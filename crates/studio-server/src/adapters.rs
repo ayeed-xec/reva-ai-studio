@@ -9,6 +9,7 @@ use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
 use studio_booking::settings::Settings as BookingSettings;
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
+use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute, VllmRouter};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
@@ -27,7 +28,7 @@ use studio_ports::grading::{GradingOutcome, GradingRunner};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
-use studio_ports::value::InvalidValue;
+use studio_ports::value::{InvalidValue, SecretText};
 
 use crate::bookings::PgBookings;
 use crate::config::{
@@ -55,6 +56,12 @@ pub enum AdapterError {
     ClusterToken(#[from] SecretFileError),
     #[error("metrics.endpoint: {0}")]
     PrometheusEndpoint(#[from] InvalidEndpoint),
+    #[error("inference.token_file: {0}")]
+    RouterToken(SecretFileError),
+    #[error("inference.endpoint: {0}")]
+    RouterEndpoint(#[from] RouterSetupError),
+    #[error("inference.default_model: {0}")]
+    RouterModel(InvalidValue),
     #[error("monitoring.gpus: {0}")]
     Gpu(InvalidValue),
     #[error("the fake inference model name is not valid: {0}")]
@@ -186,7 +193,7 @@ impl Ports {
             .build()?;
         let courier = Courier::from_config(notifications, http.clone())?;
         Ok(Self {
-            inference: inference_backend(inference)?,
+            inference: inference_backend(inference, http.clone())?,
             metrics: metrics_source(metrics, http)?,
             blobs: blob_store(blobs),
             teams_channels: courier.teams_channels(),
@@ -214,8 +221,39 @@ pub fn gpu_devices(gpus: &[GpuConfig]) -> Result<Vec<GpuDevice>, AdapterError> {
         .collect()
 }
 
-fn inference_backend(config: &InferenceConfig) -> Result<Arc<dyn InferenceBackend>, AdapterError> {
+fn inference_backend(
+    config: &InferenceConfig,
+    http: reqwest::Client,
+) -> Result<Arc<dyn InferenceBackend>, AdapterError> {
     match config {
+        InferenceConfig::VllmRouter {
+            endpoint,
+            token_file,
+            default_model,
+        } => {
+            let key = SecretText::new(
+                SecretString::from_file(token_file)
+                    .map_err(AdapterError::RouterToken)?
+                    .expose(),
+            );
+            let route = TierRoute {
+                base_url: endpoint.clone(),
+                key,
+                embedding_models: Vec::new(),
+            };
+            let config = RouterConfig {
+                student: route.clone(),
+                researcher: route,
+                timeouts: RouterTimeouts::default(),
+            };
+            let router = VllmRouter::new(http, config)?;
+            Ok(Arc::new(match default_model {
+                Some(name) => router.with_default_model(
+                    ModelId::new(name.clone()).map_err(AdapterError::RouterModel)?,
+                ),
+                None => router,
+            }))
+        }
         InferenceConfig::Fake => {
             let model = ModelId::new(FAKE_CHAT_MODEL).map_err(AdapterError::FakeModel)?;
             Ok(Arc::new(

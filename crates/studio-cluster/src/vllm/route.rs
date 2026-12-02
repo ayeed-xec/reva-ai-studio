@@ -75,7 +75,9 @@ impl Route {
             .into_iter()
             .filter_map(|card| match ModelId::new(card.id) {
                 Ok(id) => Some(ModelInfo {
-                    kind: if self.embedding_models.contains(&id) {
+                    kind: if self.embedding_models.contains(&id)
+                        || id.as_str().to_lowercase().contains("embed")
+                    {
                         ModelKind::Embedding
                     } else {
                         ModelKind::Chat

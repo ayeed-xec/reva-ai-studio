@@ -72,6 +72,11 @@ pub struct ServerConfig {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
 pub enum InferenceConfig {
+    VllmRouter {
+        endpoint: Url,
+        token_file: PathBuf,
+        default_model: Option<String>,
+    },
     Fake,
 }
 
@@ -233,6 +238,27 @@ mod tests {
         assert!(matches!(config.metrics, MetricsConfig::Prometheus { .. }));
         assert_eq!(config.monitoring.gpus.len(), 2);
         assert_eq!(config.monitoring.gpus[1].mig_instance, Some(2));
+        Ok(())
+    }
+
+    #[test]
+    fn reads_the_vllm_router_endpoint_and_token_file() -> Result<(), ConfigError> {
+        let text = MINIMAL.replace(
+            "[inference]\n        adapter = \"fake\"",
+            r#"[inference]
+            adapter = "vllm_router"
+            endpoint = "https://cluster.example.org/student/v1"
+            token_file = "/etc/reva-studio/router_token""#,
+        );
+
+        let config = Config::parse(&text, Path::new("studio.toml"))?;
+
+        assert!(matches!(
+            config.inference,
+            InferenceConfig::VllmRouter { ref endpoint, ref token_file, default_model: None }
+                if endpoint.path() == "/student/v1"
+                    && token_file == Path::new("/etc/reva-studio/router_token")
+        ));
         Ok(())
     }
 
