@@ -1,0 +1,87 @@
+use axum::http::StatusCode;
+use studio_auth::error::AuthError;
+use studio_compute::provider::ComputeError;
+use studio_plugin::{InvalidIdempotencyKey, JobQueueError, Problem};
+use studio_ports::metrics::MetricsError;
+
+use crate::domain::lifecycle::Rejected;
+use crate::domain::names::{BookingId, Minutes, Pool};
+use crate::domain::slot::SlotRefusal;
+use crate::grants::GrantError;
+
+#[derive(Debug, thiserror::Error)]
+pub enum BookingError {
+    #[error("{0}")]
+    Slot(#[from] SlotRefusal),
+    #[error(
+        "Every {} slice is booked for that slot. Pick another slot, or join standby to be offered a released one.",
+        .0.noun()
+    )]
+    NoFreeSlice(Pool),
+    #[error(
+        "You already have an upcoming booking or a place on standby. Cancel it before booking again."
+    )]
+    AlreadyWaiting,
+    #[error(
+        "This needs {needed} of GPU time and you have {remaining} left. Request more hours, then try again."
+    )]
+    NotEnoughHours { needed: Minutes, remaining: Minutes },
+    #[error("You have no booking with that id. Refresh the page to see your current bookings.")]
+    NotFound(BookingId),
+    #[error("This booking cannot change that way: {0}.")]
+    Rejected(#[from] Rejected),
+    #[error("{0}")]
+    Grants(#[from] GrantError),
+    #[error("{0}")]
+    Compute(#[from] ComputeError),
+    #[error("{0}")]
+    Metrics(#[from] MetricsError),
+    #[error("The booking records could not be read or written ({0}). Try again in a minute.")]
+    Database(#[from] sqlx::Error),
+    #[error("Booking {booking} is stored with {detail}; report this to the REVA AI Studio team.")]
+    Corrupt {
+        booking: BookingId,
+        detail: &'static str,
+    },
+    #[error("Slice {0:?} is stored with an invalid id; report this to the REVA AI Studio team.")]
+    CorruptSlice(String),
+    #[error(
+        "Booking {0} is on a slice that is no longer configured, so its session cannot start. Ask the AI Lab administrators to check the [booking] slices in studio.toml."
+    )]
+    UnknownSlice(BookingId),
+    #[error("The people directory could not be read ({0}). Try again in a minute.")]
+    People(#[from] AuthError),
+    #[error("The request could not be queued ({0}). Try again in a minute.")]
+    Queue(#[from] JobQueueError),
+    #[error("The request could not be queued ({0}).")]
+    QueueKey(#[from] InvalidIdempotencyKey),
+}
+
+impl From<BookingError> for Problem {
+    fn from(error: BookingError) -> Self {
+        let (status, code) = match &error {
+            BookingError::Slot(_) => (StatusCode::UNPROCESSABLE_ENTITY, "slot_not_bookable"),
+            BookingError::NoFreeSlice(_) => (StatusCode::CONFLICT, "slot_full"),
+            BookingError::AlreadyWaiting => (StatusCode::CONFLICT, "already_waiting"),
+            BookingError::NotEnoughHours { .. } => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "not_enough_hours")
+            }
+            BookingError::NotFound(_) => (StatusCode::NOT_FOUND, "booking_not_found"),
+            BookingError::Rejected(_) => (StatusCode::CONFLICT, "transition_refused"),
+            BookingError::Grants(_) => (StatusCode::SERVICE_UNAVAILABLE, "balance_unavailable"),
+            BookingError::Compute(_) => (StatusCode::BAD_GATEWAY, "cluster_unavailable"),
+            BookingError::Metrics(_) => (StatusCode::BAD_GATEWAY, "metrics_unavailable"),
+            BookingError::Database(_)
+            | BookingError::Corrupt { .. }
+            | BookingError::CorruptSlice(_)
+            | BookingError::UnknownSlice(_)
+            | BookingError::People(_)
+            | BookingError::Queue(_)
+            | BookingError::QueueKey(_) => {
+                tracing::error!(%error, "a booking request failed inside the server");
+                (StatusCode::SERVICE_UNAVAILABLE, "booking_unavailable")
+            }
+        };
+        Problem::new(status, code, error.to_string())
+    }
+}

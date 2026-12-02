@@ -1,0 +1,282 @@
+use std::error::Error;
+use std::num::{NonZeroU8, NonZeroU16, NonZeroU32};
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use axum::{Extension, Router};
+use serde_json::Value;
+use sqlx::PgPool;
+use studio_booking::desk::Desk;
+use studio_booking::domain::names::{BookingId, Minutes, Pool};
+use studio_booking::reconcile;
+use studio_booking::settings::{BookingConfig, GridConfig, SessionConfig, Settings, SliceConfig};
+use studio_booking::{BOOK_RESEARCHER_SLICE, BOOK_STUDENT_SLICE, Booking, MANAGE};
+use studio_compute::fakes::InMemoryCompute;
+use studio_compute::names::{Namespace, ResourceName};
+use studio_compute::node::{GpuNode, GpuResource};
+use studio_db::TestDb;
+use studio_plugin::{Caller, Clock, EventBus, ManualClock, Plugin, PluginState, UserId};
+use studio_ports::fakes::RecordedMetrics;
+use studio_ports::gpu::NodeName;
+use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::grants::InMemoryGrants;
+
+pub type TestResult = Result<(), Box<dyn Error>>;
+
+pub const SESSIONS: &str = "reva-finetune";
+pub const STUDENT_RESOURCE: &str = "nvidia.com/mig-1g.24gb";
+pub const RESEARCH_RESOURCE: &str = "nvidia.com/mig-2g.48gb";
+pub const STUDENT_NODE: &str = "worker-2";
+pub const RESEARCH_NODE: &str = "worker-1";
+pub const TEN_HOURS: Minutes = Minutes::new(600);
+
+pub struct Studio {
+    pub db: TestDb,
+    pub settings: Settings,
+    pub compute: Arc<InMemoryCompute>,
+    pub metrics: Arc<RecordedMetrics>,
+    pub grants: Arc<InMemoryGrants>,
+    pub clock: Arc<ManualClock>,
+}
+
+impl Studio {
+    pub async fn with_student_slices(slices: &[&str]) -> Result<Self, Box<dyn Error>> {
+        let advertised = u32::try_from(slices.len())?;
+        Self::new(slices, advertised).await
+    }
+
+    pub async fn new(student_slices: &[&str], advertised: u32) -> Result<Self, Box<dyn Error>> {
+        let settings = Settings::try_from(config(student_slices))?;
+        let compute = InMemoryCompute::new([Namespace::new(SESSIONS)?])
+            .with_node(node(
+                STUDENT_NODE,
+                &[("nvidia.com/gpu", 1), (STUDENT_RESOURCE, advertised)],
+            )?)
+            .with_node(node(RESEARCH_NODE, &[(RESEARCH_RESOURCE, 4)])?);
+        let studio = Self {
+            db: TestDb::new().await?,
+            settings,
+            compute: Arc::new(compute),
+            metrics: Arc::new(RecordedMetrics::new()),
+            grants: Arc::new(InMemoryGrants::default()),
+            clock: Arc::new(ManualClock::starting_at(at(9, 0))),
+        };
+        reconcile::seed_slices(&studio.desk(), studio.pool(), studio.now()).await?;
+        Ok(studio)
+    }
+
+    pub fn desk(&self) -> Desk {
+        Desk {
+            settings: self.settings.clone(),
+            compute: Arc::clone(&self.compute) as _,
+            metrics: Arc::clone(&self.metrics) as _,
+            grants: Arc::clone(&self.grants) as _,
+        }
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        self.db.db().pool()
+    }
+
+    pub fn now(&self) -> OffsetDateTime {
+        self.clock.now()
+    }
+
+    pub fn move_to(&self, moment: OffsetDateTime) {
+        self.clock.advance(moment - self.clock.now());
+    }
+
+    pub fn plugin_state(&self) -> PluginState {
+        PluginState::new(
+            self.db.db().clone(),
+            EventBus::new([]),
+            Arc::clone(&self.clock) as Arc<dyn Clock>,
+        )
+    }
+
+    pub async fn person(&self, name: &str, pool: Pool) -> Result<UserId, Box<dyn Error>> {
+        self.person_with_hours(name, pool, TEN_HOURS).await
+    }
+
+    pub async fn person_with_hours(
+        &self,
+        name: &str,
+        pool: Pool,
+        granted: Minutes,
+    ) -> Result<UserId, Box<dyn Error>> {
+        let id = Uuid::now_v7();
+        let persona = match pool {
+            Pool::Student => "student",
+            Pool::Researcher => "researcher",
+        };
+        sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, $2::persona, $3)")
+            .bind(id)
+            .bind(persona)
+            .bind(name)
+            .execute(self.pool())
+            .await?;
+        let user = UserId::from_uuid(id);
+        self.grants.grant(user, pool, granted);
+        Ok(user)
+    }
+
+    pub async fn state_of(&self, booking: BookingId) -> Result<String, Box<dyn Error>> {
+        Ok(
+            sqlx::query_scalar("SELECT state::text FROM booking_bookings WHERE id = $1")
+                .bind(booking.as_uuid())
+                .fetch_one(self.pool())
+                .await?,
+        )
+    }
+
+    pub async fn send(
+        &self,
+        caller: &Caller,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<(StatusCode, Value), Box<dyn Error>> {
+        let mut router = Router::new();
+        for route in Booking::new(self.desk()).routes() {
+            let path = route.path();
+            router = router.route(path, route.into_handler());
+        }
+        let router = router
+            .layer(Extension(caller.clone()))
+            .with_state(self.plugin_state());
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("content-type", "application/json")
+            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))?;
+        let response = router.oneshot(request).await?;
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes)?
+        };
+        Ok((status, value))
+    }
+}
+
+pub fn student(user: UserId) -> Caller {
+    Caller::new(user, [BOOK_STUDENT_SLICE])
+}
+
+pub fn researcher(user: UserId) -> Caller {
+    Caller::new(user, [BOOK_RESEARCHER_SLICE])
+}
+
+pub fn admin(user: UserId) -> Caller {
+    Caller::new(user, [MANAGE])
+}
+
+pub fn at(hour: u8, minute: u8) -> OffsetDateTime {
+    on(3, hour, minute)
+}
+
+pub fn on(day: u8, hour: u8, minute: u8) -> OffsetDateTime {
+    let date = Date::from_calendar_date(2026, Month::December, day).unwrap_or(Date::MIN);
+    let time = Time::from_hms(hour, minute, 0).unwrap_or(Time::MIDNIGHT);
+    PrimitiveDateTime::new(date, time).assume_offset(india())
+}
+
+fn india() -> UtcOffset {
+    UtcOffset::from_hms(5, 30, 0).unwrap_or(UtcOffset::UTC)
+}
+
+fn node(name: &str, resources: &[(&str, u32)]) -> Result<GpuNode, Box<dyn Error>> {
+    Ok(GpuNode {
+        name: NodeName::new(name)?,
+        schedulable: true,
+        gpus: resources
+            .iter()
+            .map(|&(resource, count)| {
+                Ok(GpuResource {
+                    resource: ResourceName::new(resource)?,
+                    capacity: count,
+                    allocatable: count,
+                })
+            })
+            .collect::<Result<_, Box<dyn Error>>>()?,
+    })
+}
+
+fn config(student_slices: &[&str]) -> BookingConfig {
+    let mut slices = vec![SliceConfig {
+        id: "T0".to_owned(),
+        node: STUDENT_NODE.to_owned(),
+        gpu: 0,
+        mig_instance: None,
+        size_gb: NonZeroU16::MIN.saturating_add(95),
+        pool: Pool::Student,
+        resource: "nvidia.com/gpu".to_owned(),
+        purpose: "Teaching model".to_owned(),
+        bookable: false,
+    }];
+    slices.extend(
+        student_slices
+            .iter()
+            .zip(1_u8..)
+            .map(|(id, instance)| bookable(id, Pool::Student, instance)),
+    );
+    slices.extend(
+        ["R1", "R2"]
+            .iter()
+            .zip(1_u8..)
+            .map(|(id, instance)| bookable(id, Pool::Researcher, instance)),
+    );
+    BookingConfig {
+        utc_offset: "+05:30".to_owned(),
+        days_ahead: NonZeroU8::MIN.saturating_add(2),
+        student: GridConfig {
+            opens_hour: 8,
+            closes_hour: 22,
+            slot_hours: NonZeroU8::MIN.saturating_add(1),
+        },
+        researcher: GridConfig {
+            opens_hour: 8,
+            closes_hour: 20,
+            slot_hours: NonZeroU8::MIN.saturating_add(3),
+        },
+        slices,
+        sessions: SessionConfig {
+            namespace: SESSIONS.to_owned(),
+            image: "registry.example.org/reva/gpu-session:1".to_owned(),
+            command: vec!["start-session".to_owned()],
+            memory_mib: NonZeroU32::MIN.saturating_add(16_383),
+            stop_grace_seconds: 120,
+        },
+        reconcile_namespaces: vec![SESSIONS.to_owned()],
+    }
+}
+
+fn bookable(id: &str, pool: Pool, instance: u8) -> SliceConfig {
+    let (node, gpu, size_gb, resource, purpose) = match pool {
+        Pool::Student => (STUDENT_NODE, 1, 24, STUDENT_RESOURCE, "Student bookings"),
+        Pool::Researcher => (
+            RESEARCH_NODE,
+            0,
+            48,
+            RESEARCH_RESOURCE,
+            "Researcher sessions",
+        ),
+    };
+    SliceConfig {
+        id: id.to_owned(),
+        node: node.to_owned(),
+        gpu,
+        mig_instance: Some(instance),
+        size_gb: NonZeroU16::MIN.saturating_add(size_gb - 1),
+        pool,
+        resource: resource.to_owned(),
+        purpose: purpose.to_owned(),
+        bookable: true,
+    }
+}

@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_bookings SET\n               state = $2, slice_id = $3, starts_at = $4, ends_at = $5, checked_in_at = $6,\n               session_started_at = $7, ended_at = $8, minutes_held = $9, updated_at = $10\n           WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "booking_state",
+            "kind": {
+              "Enum": [
+                "standby",
+                "confirmed",
+                "active",
+                "completed",
+                "released",
+                "cancelled",
+                "reclaimed"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6288456ebdac71110557d6d5b94f7cdbc29888bbde878730f538635f02bab0a6"
+}

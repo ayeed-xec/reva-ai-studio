@@ -1,0 +1,312 @@
+use std::time::Duration;
+
+use studio_booking::clock;
+use studio_booking::domain::lifecycle::{Session, Stage};
+use studio_booking::domain::names::{BookingId, Minutes, Pool};
+use studio_booking::service::{self, HolderAction};
+use studio_booking::sessions::workload_name;
+use studio_compute::fakes::Deletion;
+use studio_compute::names::{Namespace, ResourceName};
+use studio_compute::provider::{ComputeError, ComputeProvider};
+use studio_ports::gpu::{GpuDevice, NodeName};
+use studio_ports::metrics::{GpuMetric, Point};
+use time::OffsetDateTime;
+
+use crate::support::{SESSIONS, STUDENT_NODE, STUDENT_RESOURCE, Studio, TestResult, at};
+
+async fn held_slot(
+    studio: &Studio,
+    booking: BookingId,
+) -> Result<(String, OffsetDateTime, OffsetDateTime), sqlx::Error> {
+    sqlx::query_as("SELECT slice_id, starts_at, ends_at FROM booking_bookings WHERE id = $1")
+        .bind(booking.as_uuid())
+        .fetch_one(studio.pool())
+        .await
+}
+
+#[tokio::test]
+async fn releases_slot_when_holder_misses_check_in_and_offers_it_to_standby() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let desk = studio.desk();
+    let karthik = studio.person("Karthik Nair", Pool::Student).await?;
+    let meera = studio.person("Meera Iyer", Pool::Student).await?;
+    let booking = service::book(
+        &desk,
+        studio.pool(),
+        karthik,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+    let waiting =
+        service::join_standby(&desk, studio.pool(), meera, Pool::Student, studio.now()).await?;
+
+    studio.move_to(at(10, 14));
+    let before = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+    studio.move_to(at(10, 15));
+    let after = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+
+    assert_eq!((before.released, after.released), (0, 1));
+    assert_eq!(studio.state_of(booking.id).await?, "released");
+    assert_eq!(studio.state_of(waiting.id).await?, "confirmed");
+    assert_eq!(
+        held_slot(&studio, waiting.id).await?,
+        ("S3".to_owned(), at(10, 15), at(12, 0))
+    );
+
+    studio.move_to(at(10, 20));
+    let offered = service::act(
+        &desk,
+        studio.pool(),
+        meera,
+        Pool::Student,
+        waiting.id,
+        HolderAction::CheckIn,
+        studio.now(),
+    )
+    .await?;
+    assert!(matches!(offered.stage, Stage::Active(..)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn reclaims_a_session_idle_for_twenty_minutes_and_charges_the_minutes_held() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let desk = studio.desk();
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
+    let booking = service::book(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+    studio.move_to(at(10, 0));
+    check_in(&studio, diya, booking.id).await?;
+    let device = GpuDevice::mig(NodeName::new(STUDENT_NODE)?, 1, 1);
+    studio.metrics.record_gpu(
+        &device,
+        GpuMetric::Utilisation,
+        (0..=40).map(|minute| Point {
+            at: at(10, minute),
+            value: if minute <= 5 { 85.0 } else { 1.0 },
+        }),
+    );
+
+    studio.move_to(at(10, 25));
+    let nineteen_idle = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+    studio.move_to(at(10, 26));
+    let twenty_idle = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+
+    assert_eq!((nineteen_idle.reclaimed, twenty_idle.reclaimed), (0, 1));
+    assert_eq!(studio.state_of(booking.id).await?, "reclaimed");
+    assert_eq!(
+        studio.compute.deletions(),
+        [Deletion {
+            namespace: Namespace::new(SESSIONS)?,
+            name: workload_name(booking.id)?,
+            grace: Duration::from_secs(120),
+        }]
+    );
+    assert_eq!(studio.grants.charged(booking.id), Some(Minutes::new(26)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn check_in_starts_a_labelled_session_pinned_to_the_slice() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let desk = studio.desk();
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
+    let booking = service::book(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+
+    studio.move_to(at(10, 4));
+    let active = check_in(&studio, diya, booking.id).await?;
+    let spec = studio
+        .compute
+        .workload(&Namespace::new(SESSIONS)?, &workload_name(booking.id)?)
+        .await?
+        .map(|workload| workload.spec);
+
+    assert!(matches!(
+        active,
+        Stage::Active(_, Session { started_at: Some(started), .. }) if started == at(10, 4)
+    ));
+    let labels: Vec<(String, String)> = spec
+        .iter()
+        .flat_map(|spec| spec.labels.iter())
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            (
+                "studio.reva.edu.in/booking".to_owned(),
+                booking.id.to_string()
+            ),
+            (
+                "studio.reva.edu.in/user".to_owned(),
+                diya.as_uuid().simple().to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        spec.as_ref()
+            .and_then(|spec| spec.gpu.as_ref())
+            .map(|gpu| gpu.resource.clone()),
+        Some(ResourceName::new(STUDENT_RESOURCE)?)
+    );
+    assert_eq!(
+        spec.and_then(|spec| spec.pinned_node),
+        Some(NodeName::new(STUDENT_NODE)?)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn completes_at_the_slot_boundary_and_charges_every_minute_held() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let desk = studio.desk();
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
+    let booking = service::book(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+    studio.move_to(at(10, 3));
+    check_in(&studio, diya, booking.id).await?;
+
+    studio.move_to(at(11, 59));
+    let running = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+    studio.move_to(at(12, 0));
+    let ended = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+
+    assert_eq!((running.completed, ended.completed), (0, 1));
+    assert_eq!(ended.sessions_stopped, 1);
+    assert_eq!(studio.state_of(booking.id).await?, "completed");
+    assert_eq!(studio.grants.charged(booking.id), Some(Minutes::new(117)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn hours_charged_equal_minutes_held_when_the_holder_releases_early() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let desk = studio.desk();
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
+    let booking = service::book(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+    studio.move_to(at(10, 3));
+    check_in(&studio, diya, booking.id).await?;
+
+    studio.move_to(at(10, 50));
+    let released = service::act(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        booking.id,
+        HolderAction::Release,
+        studio.now(),
+    )
+    .await?;
+    let held: Option<i32> =
+        sqlx::query_scalar("SELECT minutes_held FROM booking_bookings WHERE id = $1")
+            .bind(booking.id.as_uuid())
+            .fetch_one(studio.pool())
+            .await?;
+
+    assert!(released.charged);
+    assert_eq!(held, Some(47));
+    assert_eq!(studio.grants.charged(booking.id), Some(Minutes::new(47)));
+    assert_eq!(studio.compute.deletions().len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_session_the_cluster_could_not_start_at_check_in_is_started_by_the_clock() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let desk = studio.desk();
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
+    let booking = service::book(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+    studio
+        .compute
+        .faults()
+        .fail_next_call(ComputeError::Unavailable("connection refused".to_owned()));
+
+    studio.move_to(at(10, 0));
+    let checked_in = check_in(&studio, diya, booking.id).await?;
+    studio.move_to(at(10, 1));
+    let run = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+    studio.move_to(at(10, 31));
+    service::act(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        booking.id,
+        HolderAction::Release,
+        studio.now(),
+    )
+    .await?;
+
+    assert!(matches!(
+        checked_in,
+        Stage::Active(
+            _,
+            Session {
+                started_at: None,
+                ..
+            }
+        )
+    ));
+    assert_eq!(run.sessions_started, 1);
+    assert_eq!(studio.grants.charged(booking.id), Some(Minutes::new(30)));
+    Ok(())
+}
+
+async fn check_in(
+    studio: &Studio,
+    holder: studio_plugin::UserId,
+    booking: BookingId,
+) -> Result<Stage, studio_booking::error::BookingError> {
+    service::act(
+        &studio.desk(),
+        studio.pool(),
+        holder,
+        Pool::Student,
+        booking,
+        HolderAction::CheckIn,
+        studio.now(),
+    )
+    .await
+    .map(|booking| booking.stage)
+}

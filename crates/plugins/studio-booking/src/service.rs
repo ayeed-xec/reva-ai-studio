@@ -1,0 +1,278 @@
+use serde::Deserialize;
+use sqlx::{PgConnection, PgPool};
+use studio_plugin::UserId;
+use time::OffsetDateTime;
+
+use crate::deadline::answer;
+use crate::desk::Desk;
+use crate::domain::booking::{Booking, committed};
+use crate::domain::lifecycle::{self, BookingState, Event, SHORTEST_OFFER, Stage};
+use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
+use crate::domain::slot::TimeSlot;
+use crate::error::BookingError;
+use crate::grants::GrantError;
+use crate::settle;
+use crate::store::{self, Inserted};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HolderAction {
+    CheckIn,
+    Release,
+    Cancel,
+}
+
+impl HolderAction {
+    fn event(self) -> Event {
+        match self {
+            Self::CheckIn => Event::CheckIn,
+            Self::Release => Event::Release,
+            Self::Cancel => Event::Cancel,
+        }
+    }
+}
+
+pub async fn book(
+    desk: &Desk,
+    db: &PgPool,
+    holder: UserId,
+    pool: Pool,
+    starts_at: OffsetDateTime,
+    now: OffsetDateTime,
+) -> Result<Booking, BookingError> {
+    let slot = desk.settings.grid(pool).bookable(starts_at, now)?;
+    for _ in 0..=desk.settings.slices.len() {
+        let mut transaction = db.begin().await?;
+        require(
+            available(desk, &mut transaction, holder, pool, now).await?,
+            slot.minutes(),
+        )?;
+        let Some(slice) = store::free_slice(&mut *transaction, pool, slot).await? else {
+            return Err(BookingError::NoFreeSlice(pool));
+        };
+        let booking = Booking {
+            id: BookingId::generate(),
+            holder,
+            pool,
+            slice: Some(slice),
+            stage: Stage::Confirmed(slot),
+            charged: false,
+            created_at: now,
+        };
+        match store::insert_booking(&mut *transaction, &booking, now).await? {
+            Inserted::Booked => {
+                store::insert_transition(
+                    &mut *transaction,
+                    booking.id,
+                    None,
+                    BookingState::Confirmed,
+                    Some(holder),
+                    now,
+                )
+                .await?;
+                transaction.commit().await?;
+                return Ok(booking);
+            }
+            Inserted::Contended => {}
+            Inserted::AlreadyWaiting => return Err(BookingError::AlreadyWaiting),
+        }
+    }
+    Err(BookingError::NoFreeSlice(pool))
+}
+
+pub async fn join_standby(
+    desk: &Desk,
+    db: &PgPool,
+    holder: UserId,
+    pool: Pool,
+    now: OffsetDateTime,
+) -> Result<Booking, BookingError> {
+    let mut transaction = db.begin().await?;
+    require(
+        available(desk, &mut transaction, holder, pool, now).await?,
+        Minutes::of(SHORTEST_OFFER),
+    )?;
+    let booking = Booking {
+        id: BookingId::generate(),
+        holder,
+        pool,
+        slice: None,
+        stage: Stage::Standby,
+        charged: false,
+        created_at: now,
+    };
+    match store::insert_booking(&mut *transaction, &booking, now).await? {
+        Inserted::Booked => {
+            store::insert_transition(
+                &mut *transaction,
+                booking.id,
+                None,
+                BookingState::Standby,
+                Some(holder),
+                now,
+            )
+            .await?;
+            transaction.commit().await?;
+            Ok(booking)
+        }
+        Inserted::Contended => Err(BookingError::NoFreeSlice(pool)),
+        Inserted::AlreadyWaiting => Err(BookingError::AlreadyWaiting),
+    }
+}
+
+pub async fn act(
+    desk: &Desk,
+    db: &PgPool,
+    holder: UserId,
+    pool: Pool,
+    id: BookingId,
+    action: HolderAction,
+    now: OffsetDateTime,
+) -> Result<Booking, BookingError> {
+    let mut transaction = db.begin().await?;
+    let booking = store::booking_for_update(&mut *transaction, id)
+        .await?
+        .filter(|booking| booking.holder == holder && booking.pool == pool)
+        .ok_or(BookingError::NotFound(id))?;
+    let moved = transition(
+        desk,
+        &mut transaction,
+        booking,
+        action.event(),
+        Some(holder),
+        now,
+    )
+    .await?;
+    transaction.commit().await?;
+    Ok(settle::follow_up(desk, db, moved, now).await)
+}
+
+pub async fn stop_for_admin(
+    desk: &Desk,
+    db: &PgPool,
+    admin: UserId,
+    id: BookingId,
+    now: OffsetDateTime,
+) -> Result<Booking, BookingError> {
+    let mut transaction = db.begin().await?;
+    let booking = store::booking_for_update(&mut *transaction, id)
+        .await?
+        .ok_or(BookingError::NotFound(id))?;
+    let event = match booking.stage {
+        Stage::Active(..) => Event::Release,
+        _ => Event::Cancel,
+    };
+    let moved = transition(desk, &mut transaction, booking, event, Some(admin), now).await?;
+    transaction.commit().await?;
+    Ok(settle::follow_up(desk, db, moved, now).await)
+}
+
+pub(crate) async fn apply_if_due(
+    desk: &Desk,
+    db: &PgPool,
+    id: BookingId,
+    event: Event,
+    now: OffsetDateTime,
+) -> Result<Option<Booking>, BookingError> {
+    let mut transaction = db.begin().await?;
+    let Some(current) = store::booking_for_update(&mut *transaction, id).await? else {
+        return Ok(None);
+    };
+    match transition(desk, &mut transaction, current, event, None, now).await {
+        Ok(moved) => {
+            transaction.commit().await?;
+            Ok(Some(moved))
+        }
+        Err(BookingError::Rejected(_)) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) async fn available(
+    desk: &Desk,
+    connection: &mut PgConnection,
+    holder: UserId,
+    pool: Pool,
+    now: OffsetDateTime,
+) -> Result<Minutes, BookingError> {
+    let remaining = answer(desk.grants.remaining(holder, pool), GrantError::Unavailable).await?;
+    let mine = store::holder_bookings(&mut *connection, holder, pool, now).await?;
+    Ok(remaining.saturating_sub(committed(&mine)))
+}
+
+async fn transition(
+    desk: &Desk,
+    connection: &mut PgConnection,
+    booking: Booking,
+    event: Event,
+    actor: Option<UserId>,
+    now: OffsetDateTime,
+) -> Result<Booking, BookingError> {
+    let from = booking.stage.state();
+    let was_live = matches!(booking.stage, Stage::Confirmed(_) | Stage::Active(..));
+    let moved = Booking {
+        stage: lifecycle::next(booking.stage, event, now)?,
+        ..booking
+    };
+    store::save_booking(&mut *connection, &moved, now).await?;
+    if moved.stage.state() != from {
+        store::insert_transition(
+            &mut *connection,
+            moved.id,
+            Some(from),
+            moved.stage.state(),
+            actor,
+            now,
+        )
+        .await?;
+    }
+    if let (true, Some(slice), Some(freed)) =
+        (was_live, &moved.slice, moved.stage.frees_slot_early(now))
+    {
+        offer(desk, connection, moved.pool, slice, freed, now).await?;
+    }
+    Ok(moved)
+}
+
+async fn offer(
+    desk: &Desk,
+    connection: &mut PgConnection,
+    pool: Pool,
+    slice: &SliceId,
+    freed: TimeSlot,
+    now: OffsetDateTime,
+) -> Result<(), BookingError> {
+    for waiting in store::standby_queue(&mut *connection, pool).await? {
+        if available(desk, connection, waiting.holder, pool, now).await? < freed.minutes() {
+            continue;
+        }
+        let offered = Booking {
+            slice: Some(slice.clone()),
+            stage: lifecycle::next(waiting.stage, Event::Offer(freed), now)?,
+            ..waiting
+        };
+        store::save_booking(&mut *connection, &offered, now).await?;
+        store::insert_transition(
+            &mut *connection,
+            offered.id,
+            Some(BookingState::Standby),
+            offered.stage.state(),
+            None,
+            now,
+        )
+        .await?;
+        return Ok(());
+    }
+    Ok(())
+}
+
+fn require(available: Minutes, needed: Minutes) -> Result<(), BookingError> {
+    if available >= needed {
+        Ok(())
+    } else {
+        Err(BookingError::NotEnoughHours {
+            needed,
+            remaining: available,
+        })
+    }
+}

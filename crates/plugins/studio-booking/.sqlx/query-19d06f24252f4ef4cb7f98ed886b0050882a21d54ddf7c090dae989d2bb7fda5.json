@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_slices SET in_service = false, updated_at = $2\n         WHERE in_service AND NOT (id = ANY($1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19d06f24252f4ef4cb7f98ed886b0050882a21d54ddf7c090dae989d2bb7fda5"
+}

@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind AS \"kind: DriftKind\", detail, slice_ids, first_seen_at, last_seen_at\n           FROM booking_drift\n           ORDER BY first_seen_at, key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind: DriftKind",
+        "type_info": {
+          "Custom": {
+            "name": "booking_drift_kind",
+            "kind": {
+              "Enum": [
+                "unadvertised_slices",
+                "unbooked_workload"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "detail",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "slice_ids",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "first_seen_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8bf72124032f674a672c95cb80f983faf3364b937fb90280282443efbe5d9499"
+}

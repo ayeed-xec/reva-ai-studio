@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO booking_reconciliations (id, ran_at, drift_count, created_at, updated_at)\n         VALUES ($1, $2, $3, $2, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35883c15ae87143dc34935fdc7ec56605d387d9f24ca291db293ad6c2e99bd14"
+}

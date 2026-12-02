@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO booking_slices\n               (id, node, gpu_index, mig_instance, size_gb, pool, resource, purpose, bookable,\n                in_service, created_at, updated_at)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $10)\n           ON CONFLICT (id) DO UPDATE SET\n               node = excluded.node,\n               gpu_index = excluded.gpu_index,\n               mig_instance = excluded.mig_instance,\n               size_gb = excluded.size_gb,\n               pool = excluded.pool,\n               resource = excluded.resource,\n               purpose = excluded.purpose,\n               bookable = excluded.bookable,\n               in_service = true,\n               updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int4",
+        {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "884098bbf80eda0ffc80ace99ac3e90e679309e35e36d8f3e122035b96c2fc18"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO booking_drift\n                   (key, kind, detail, slice_ids, first_seen_at, last_seen_at, created_at,\n                    updated_at)\n               VALUES ($1, $2, $3, $4, $5, $5, $5, $5)\n               ON CONFLICT (key) DO UPDATE SET\n                   kind = excluded.kind,\n                   detail = excluded.detail,\n                   slice_ids = excluded.slice_ids,\n                   last_seen_at = excluded.last_seen_at,\n                   updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "booking_drift_kind",
+            "kind": {
+              "Enum": [
+                "unadvertised_slices",
+                "unbooked_workload"
+              ]
+            }
+          }
+        },
+        "Text",
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95aecedbd1ec5c249d34b943d0edaff3352fd02f3e66c7aea3a719e63eccde01"
+}
