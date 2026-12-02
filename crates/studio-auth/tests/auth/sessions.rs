@@ -5,7 +5,7 @@ use axum::response::Response;
 use sqlx::PgPool;
 use studio_auth::error::AuthError;
 use studio_auth::http::{
-    AuthState, CURRENT_USER_PATH, LOCAL_SIGN_IN_PATH, SIGN_OUT_PATH, SignInMethod, router,
+    AuthState, CURRENT_USER_PATH, LOCAL_SIGN_IN_PATH, SIGN_OUT_PATH, SignInMethod,
 };
 use studio_auth::local::NewLocalAccount;
 use studio_auth::persona::Persona;
@@ -15,7 +15,7 @@ use studio_auth::session::{SESSION_COOKIE, SESSION_LIFETIME};
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 
-use crate::support::TestResult;
+use crate::support::{TestResult, auth_app};
 
 const PASSWORD: &str = "fixture password one";
 
@@ -118,7 +118,7 @@ async fn refuses_a_password_shorter_than_twelve_characters(pool: PgPool) -> Test
 }
 
 fn local_app(pool: PgPool) -> Router {
-    router(AuthState::new(pool, SignInMethod::Local))
+    auth_app(AuthState::new(pool, SignInMethod::Local))
 }
 
 async fn send(app: &Router, request: Request<Body>) -> TestResult<Response> {
