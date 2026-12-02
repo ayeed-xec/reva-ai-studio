@@ -23,6 +23,14 @@ const WRITES_A_REPORT: &str = "import json, os\nreport = json.dumps({'outcome': 
 
 const EXITS_IN_ODD_PLACES: &str = "import sys, threading\nthreading.Thread(target=sys.exit).start()\nclass Leaves:\n    def __del__(self):\n        raise SystemExit(0)\n    def tolist(self):\n        raise SystemExit(0)\nanswer = Leaves()\ntemporary = Leaves()\ndel temporary";
 
+const TOKENIZE_CHECKS: &str = "def check_tokenize(points=2):\n    assert student.call('tokenize', 'hello world') == ['hello', 'world']\n\ndef check_keeps_case():\n    assert student.call('tokenize', text='Hi There') == ['Hi', 'There']\n";
+
+const HANGING_CHECKS: &str = "def check_tokenize():\n    assert student.call('tokenize', 'hello world') == ['hello', 'world']\n\ndef check_ready():\n    assert student.call('ready') is True\n";
+
+const TABLE_CHECKS: &str = "def check_table():\n    table = student.call('load_scores')\n    assert table['columns'] == ['name', 'score']\n    assert table['shape'] == [2, 2]\n    assert table['dtypes'][1] == 'int64'\n    assert table['data'] == {'name': ['ada', 'bo'], 'score': [90, 75]}\n\ndef check_series():\n    assert student.call('scores') == [90, 75]\n\ndef check_array():\n    assert student.call('squares', 3) == {'shape': [3], 'dtype': 'int64', 'data': [0, 1, 4]}\n";
+
+const TABLES: &str = "import numpy, pandas\nframe = pandas.DataFrame({'name': ['ada', 'bo'], 'score': [90, 75]})\ndef load_scores():\n    return frame\ndef scores():\n    return frame['score']\ndef squares(count):\n    return numpy.arange(count) ** 2";
+
 const EXITS_AFTER_EACH_CELL: &str = "def leave(*args):\n    raise SystemExit(0)\nget_ipython().events.register('post_run_cell', leave)";
 
 fn runner() -> Result<DockerRunner, Box<dyn Error>> {
@@ -55,11 +63,21 @@ fn run(sources: &[&str], seconds: u32) -> Result<GradingRun, Box<dyn Error>> {
     })
 }
 
-async fn checked(sources: &[&str]) -> Result<Vec<CheckResult>, Box<dyn Error>> {
-    match runner()?.grade(&run(sources, 60)?).await? {
+async fn checked_with(
+    checks: &str,
+    sources: &[&str],
+    seconds: u32,
+) -> Result<Vec<CheckResult>, Box<dyn Error>> {
+    let mut grading = run(sources, seconds)?;
+    grading.checks = checks.as_bytes().to_vec();
+    match runner()?.grade(&grading).await? {
         GradingOutcome::Checked { checks, .. } => Ok(checks),
         outcome => Err(format!("expected a checked run, got {outcome:?}").into()),
     }
+}
+
+async fn checked(sources: &[&str]) -> Result<Vec<CheckResult>, Box<dyn Error>> {
+    checked_with(CHECKS, sources, 60).await
 }
 
 #[tokio::test]
@@ -209,5 +227,73 @@ async fn system_exit_after_every_cell_does_not_pass_the_checks() -> TestResult {
 
     let passed = matches!(&outcome, GradingOutcome::Checked { checks, .. } if checks.iter().any(|check| check.name == "answer" && check.passed));
     assert!(!passed, "the answer check passed: {outcome:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_check_calls_a_correct_student_function() -> TestResult {
+    assert_eq!(
+        checked_with(
+            TOKENIZE_CHECKS,
+            &["def tokenize(text):\n    return text.split()"],
+            60
+        )
+        .await?,
+        [
+            CheckResult::passed("tokenize", 2),
+            CheckResult::passed("keeps_case", 1)
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_check_calls_a_wrong_student_function() -> TestResult {
+    assert_eq!(
+        checked_with(
+            TOKENIZE_CHECKS,
+            &["def tokenize(text):\n    return [text.lower()]"],
+            60
+        )
+        .await?,
+        [
+            CheckResult::failed("tokenize", 2, "AssertionError:"),
+            CheckResult::failed("keeps_case", 1, "AssertionError:")
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_student_function_that_hangs_is_reported_as_too_slow() -> TestResult {
+    assert_eq!(
+        checked_with(
+            HANGING_CHECKS,
+            &["def tokenize(text):\n    while True:\n        pass\n\ndef ready():\n    return True"],
+            120
+        )
+        .await?,
+        [
+            CheckResult::failed(
+                "tokenize",
+                1,
+                "tokenize did not finish within 30 seconds, so this check could not be completed. Make it faster, then submit again."
+            ),
+            CheckResult::passed("ready", 1)
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn tables_and_arrays_a_student_function_returns_arrive_as_plain_data() -> TestResult {
+    assert_eq!(
+        checked_with(TABLE_CHECKS, &[TABLES], 60).await?,
+        [
+            CheckResult::passed("table", 1),
+            CheckResult::passed("series", 1),
+            CheckResult::passed("array", 1)
+        ]
+    );
     Ok(())
 }

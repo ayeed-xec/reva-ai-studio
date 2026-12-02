@@ -23,9 +23,31 @@ CHECKS_BROKEN = (
     "checks.py could not be read: {error}. "
     "Your instructor needs to correct the checks; your work is kept."
 )
+TOO_SLOW = "{name} did not finish within {seconds} seconds, so this check could not be completed. Make it faster, then submit again."
+OUT_OF_TIME = "The notebook used its whole time limit before {name} could be checked. Make the notebook faster, then submit again."
+FAILED_CALL ="{name} could not be checked: {problem}"
 LONGEST_VALUE = 4 * 1024 * 1024
+LONGEST_MESSAGE = 1000
+CALL_LIMIT = 30
 PR_SET_DUMPABLE = 4
-AS_JSON = "__import__('json').dumps({name}, default=lambda value: value.tolist())"
+PLAIN = (
+    "lambda value: "
+    "{'columns': [str(column) for column in value.columns], 'dtypes': [str(dtype) for dtype in value.dtypes], "
+    "'shape': list(value.shape), 'data': value.to_dict(orient='list')} "
+    "if type(value).__name__ == 'DataFrame' "
+    "else {'shape': list(value.shape), 'dtype': str(value.dtype), 'data': value.tolist()} "
+    "if type(value).__name__ == 'ndarray' "
+    "else value.tolist()"
+)
+CALL = "(lambda arguments: {name}(*arguments[0], **arguments[1]))(__import__('json').loads({arguments!r}))"
+
+
+class NotebookProblem(Exception):
+    pass
+
+
+class ChecksBroken(Exception):
+    pass
 
 
 def declared_checks(tree):
@@ -46,7 +68,7 @@ def declared_points(function):
 
 
 def defined_by_checks(tree):
-    names = set(dir(builtins)) | {"__builtins__"}
+    names = set(dir(builtins)) | {"__builtins__", "student"}
     for statement in tree.body:
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(statement.name)
@@ -68,27 +90,84 @@ def notebook_names(tree):
     return sorted(loaded - defined_by_checks(tree))
 
 
-def notebook_value(reply, name):
-    try:
-        result = reply["content"]["user_expressions"][name]
-        text = result["data"]["text/plain"]
-        if result["status"] != "ok" or len(text) > LONGEST_VALUE:
-            return {}
-        return {name: json.loads(ast.literal_eval(text))}
-    except Exception:
-        return {}
+def as_json(source):
+    return "__import__('json').dumps(" + source + ", default=" + PLAIN + ")"
 
 
-def notebook_values(client, names):
-    expressions = {name: AS_JSON.format(name=name) for name in names}
-    reply = client.wait_for_reply(
+def evaluate(client, expressions):
+    return client.wait_for_reply(
         client.kc.execute("", silent=True, store_history=False, user_expressions=expressions),
         nbformat.v4.new_code_cell(),
     )
+
+
+def plain_result(reply, key):
+    try:
+        result = reply["content"]["user_expressions"][key]
+        if result["status"] != "ok":
+            return False, "{}: {}".format(result["ename"], result["evalue"])
+        text = result["data"]["text/plain"]
+        if len(text) > LONGEST_VALUE:
+            return False, "it returned more than 4 MB of data"
+        return True, json.loads(ast.literal_eval(text))
+    except Exception:
+        return False, "it did not return plain data such as numbers, text, lists or tables"
+
+
+def notebook_values(client, names):
+    reply = evaluate(client, {name: as_json(name) for name in names})
     values = {}
     for name in names:
-        values.update(notebook_value(reply, name))
+        readable, value = plain_result(reply, name)
+        if readable:
+            values[name] = value
     return values
+
+
+class Student:
+    def __init__(self, client, deadline):
+        self.client = client
+        self.deadline = deadline
+
+    def call(self, name, *args, **kwargs):
+        if not name.isidentifier():
+            raise ValueError(f"{name!r} is not the name of a function")
+        seconds = min(CALL_LIMIT, int(self.deadline - time.monotonic()))
+        if seconds < 1:
+            raise NotebookProblem(OUT_OF_TIME.format(name=name))
+        call = CALL.format(name=name, arguments=json.dumps([args, kwargs]))
+        self.client.timeout = seconds
+        try:
+            reply = evaluate(self.client, {"result": as_json(call)})
+        except DeadKernelError:
+            raise NotebookProblem(KERNEL_STOPPED) from None
+        if reply is None:
+            raise NotebookProblem(TOO_SLOW.format(name=name, seconds=seconds))
+        readable, value = plain_result(reply, "result")
+        if not readable:
+            raise NotebookProblem(FAILED_CALL.format(name=name, problem=value))
+        return value
+
+
+def run_checks(scope, checks):
+    results = []
+    for check in checks:
+        try:
+            scope[check["function"]]()
+            passed, message = True, ""
+        except NotebookProblem as problem:
+            passed, message = False, str(problem)
+        except BaseException as error:
+            passed, message = False, (type(error).__name__ + ": " + str(error)).strip()
+        results.append(
+            {
+                "name": check["function"][6:],
+                "points": check["points"],
+                "passed": passed,
+                "message": message[:LONGEST_MESSAGE],
+            }
+        )
+    return results
 
 
 def time_left(deadline):
@@ -98,7 +177,7 @@ def time_left(deadline):
     return max(1, int(remaining))
 
 
-def run_notebook(notebook, names, time_limit):
+def run_and_check(notebook, tree, checks, time_limit):
     client = NotebookClient(notebook, kernel_name="python3", allow_errors=True, timeout=1)
     with client.setup_kernel():
         deadline = time.monotonic() + time_limit
@@ -106,21 +185,14 @@ def run_notebook(notebook, names, time_limit):
             client.timeout = time_left(deadline)
             client.execute_cell(cell, index)
         client.timeout = time_left(deadline)
-        return notebook_values(client, names)
-
-
-def run_checks(scope, checks):
-    results = []
-    for check in checks:
+        scope = notebook_values(client, notebook_names(tree))
+        scope["student"] = Student(client, deadline)
+        client.interrupt_on_timeout = True
         try:
-            scope[check["function"]]()
-            passed, message = True, ""
+            exec(compile(tree, "checks.py", "exec"), scope)
         except BaseException as error:
-            passed, message = False, (type(error).__name__ + ": " + str(error)).strip()
-        results.append(
-            {"name": check["function"][6:], "points": check["points"], "passed": passed, "message": message}
-        )
-    return results
+            raise ChecksBroken(CHECKS_BROKEN.format(error=error)) from None
+        return run_checks(scope, checks)
 
 
 def stopped(notebook, reason):
@@ -150,18 +222,16 @@ def grade(request):
         return stopped(None, NO_CHECKS)
     notebook = nbformat.reads(request["notebook"], as_version=4)
     try:
-        values = run_notebook(notebook, notebook_names(tree), request["time_limit"])
+        results = run_and_check(notebook, tree, checks, request["time_limit"])
     except CellTimeoutError:
         return {"outcome": "timed_out", "executed": nbformat.writes(notebook)}
     except DeadKernelError:
         return stopped(notebook, KERNEL_STOPPED)
+    except ChecksBroken as broken:
+        return stopped(notebook, str(broken))
     finally:
         end_every_other_process()
-    try:
-        exec(compile(tree, "checks.py", "exec"), values)
-    except BaseException as error:
-        return stopped(notebook, CHECKS_BROKEN.format(error=error))
-    return {"outcome": "checked", "executed": nbformat.writes(notebook), "checks": run_checks(values, checks)}
+    return {"outcome": "checked", "executed": nbformat.writes(notebook), "checks": results}
 
 
 def main():
