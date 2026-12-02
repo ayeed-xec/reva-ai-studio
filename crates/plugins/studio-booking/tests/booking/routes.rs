@@ -1,0 +1,286 @@
+use std::error::Error;
+
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use studio_booking::domain::names::Pool;
+use studio_booking::{Booking, reconcile};
+use studio_plugin::Plugin;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+use crate::support::{Studio, TestResult, admin, at, researcher, student};
+
+fn instant(value: &Value) -> Result<OffsetDateTime, Box<dyn Error>> {
+    Ok(OffsetDateTime::parse(
+        value.as_str().ok_or("not a time")?,
+        &Rfc3339,
+    )?)
+}
+
+fn slot_status(board: &Value, starts_at: OffsetDateTime) -> Result<String, Box<dyn Error>> {
+    for slot in board["days"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|day| day["slots"].as_array().into_iter().flatten())
+    {
+        if instant(&slot["starts_at"])? == starts_at {
+            return Ok(slot["status"].as_str().unwrap_or_default().to_owned());
+        }
+    }
+    Err("the board has no such slot".into())
+}
+
+#[tokio::test]
+async fn a_student_books_a_free_slot_from_the_board_and_sees_it_as_theirs() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let diya = student(studio.person("Diya Patel", Pool::Student).await?);
+
+    let (_, before) = studio
+        .send(&diya, Method::GET, "/student/board", None)
+        .await?;
+    let (status, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/student/bookings",
+            Some(json!({ "starts_at": at(10, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    let (_, after) = studio
+        .send(&diya, Method::GET, "/student/board", None)
+        .await?;
+
+    assert_eq!(slot_status(&before, at(8, 0))?, "in_progress");
+    assert_eq!(slot_status(&before, at(10, 0))?, "free");
+    assert_eq!(before["available_minutes"], 600);
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(booked["slice_id"], "S3");
+    assert_eq!(booked["state"], "confirmed");
+    assert_eq!(instant(&booked["check_in_closes_at"])?, at(10, 15));
+    assert_eq!(slot_status(&after, at(10, 0))?, "yours");
+    assert_eq!(after["available_minutes"], 480);
+    assert_eq!(after["bookings"][0]["id"], booked["id"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_full_slot_is_refused_with_the_way_forward() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let diya = student(studio.person("Diya Patel", Pool::Student).await?);
+    let karthik = student(studio.person("Karthik Nair", Pool::Student).await?);
+    let body = json!({ "starts_at": at(10, 0).format(&Rfc3339)? });
+    studio
+        .send(&diya, Method::POST, "/student/bookings", Some(body.clone()))
+        .await?;
+
+    let (status, refusal) = studio
+        .send(&karthik, Method::POST, "/student/bookings", Some(body))
+        .await?;
+    let (_, board) = studio
+        .send(&karthik, Method::GET, "/student/board", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refusal["code"], "slot_full");
+    assert_eq!(
+        refusal["message"],
+        "Every student slice is booked for that slot. Pick another slot, or join standby to be offered a released one."
+    );
+    assert_eq!(slot_status(&board, at(10, 0))?, "full");
+    Ok(())
+}
+
+#[tokio::test]
+async fn nobody_can_act_on_another_persons_booking() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let diya = student(studio.person("Diya Patel", Pool::Student).await?);
+    let karthik = student(studio.person("Karthik Nair", Pool::Student).await?);
+    let (_, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/student/bookings",
+            Some(json!({ "starts_at": at(10, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    let id = booked["id"].as_str().ok_or("no booking id")?;
+
+    let (status, refusal) = studio
+        .send(
+            &karthik,
+            Method::POST,
+            &format!("/student/bookings/{id}/cancel"),
+            None,
+        )
+        .await?;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(refusal["code"], "booking_not_found");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_researcher_books_a_four_hour_session_on_their_own_pool() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let rao = researcher(studio.person("Vikram Rao", Pool::Researcher).await?);
+
+    let (status, booked) = studio
+        .send(
+            &rao,
+            Method::POST,
+            "/researcher/bookings",
+            Some(json!({ "starts_at": at(12, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    let (_, board) = studio
+        .send(&rao, Method::GET, "/researcher/board", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(booked["slice_id"], "R1");
+    assert_eq!(instant(&booked["ends_at"])?, at(16, 0));
+    assert_eq!(board["slot_minutes"], 240);
+    let slices: Vec<&str> = board["slices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|slice| slice["id"].as_str())
+        .collect();
+    assert_eq!(slices, ["R1", "R2"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_allocation_board_names_who_holds_each_slice_and_the_drift() -> TestResult {
+    let studio = Studio::new(&["S3", "S4"], 1).await?;
+    let lab_admin = admin(studio.person("Lab Admin", Pool::Researcher).await?);
+    let diya = student(studio.person("Diya Patel", Pool::Student).await?);
+    let (_, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/student/bookings",
+            Some(json!({ "starts_at": at(10, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    let id = booked["id"].as_str().ok_or("no booking id")?;
+    studio.move_to(at(10, 2));
+    studio
+        .send(
+            &diya,
+            Method::POST,
+            &format!("/student/bookings/{id}/check-in"),
+            None,
+        )
+        .await?;
+    reconcile::reconcile(&studio.desk(), studio.pool(), studio.now()).await?;
+
+    let (status, board) = studio
+        .send(&lab_admin, Method::GET, "/allocation", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::OK);
+    let s3 = board["slices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|slice| slice["id"] == "S3")
+        .ok_or("no S3 card")?;
+    assert_eq!(s3["holding"]["holder_name"], "Diya Patel");
+    assert_eq!(s3["holding"]["state"], "active");
+    assert_eq!(s3["drift"], true);
+    assert_eq!(board["drift"][0]["kind"], "unadvertised_slices");
+    assert_eq!(board["bookings"][0]["holder_name"], "Diya Patel");
+    assert_eq!(instant(&board["last_reconciled_at"])?, at(10, 2));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_admin_stop_ends_the_session_and_charges_the_minutes_held() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let lab_admin = admin(studio.person("Lab Admin", Pool::Researcher).await?);
+    let diya = student(studio.person("Diya Patel", Pool::Student).await?);
+    let (_, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/student/bookings",
+            Some(json!({ "starts_at": at(10, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    let id = booked["id"].as_str().ok_or("no booking id")?;
+    studio.move_to(at(10, 0));
+    studio
+        .send(
+            &diya,
+            Method::POST,
+            &format!("/student/bookings/{id}/check-in"),
+            None,
+        )
+        .await?;
+    studio.move_to(at(10, 40));
+
+    let (status, stopped) = studio
+        .send(
+            &lab_admin,
+            Method::POST,
+            &format!("/allocation/bookings/{id}/release"),
+            None,
+        )
+        .await?;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(stopped["state"], "completed");
+    assert_eq!(stopped["minutes_held"], 40);
+    assert_eq!(studio.compute.deletions().len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_time_rules_button_queues_one_run_per_minute_and_the_run_releases_no_shows()
+-> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let lab_admin = admin(studio.person("Lab Admin", Pool::Researcher).await?);
+    let karthik = student(studio.person("Karthik Nair", Pool::Student).await?);
+    let (_, booked) = studio
+        .send(
+            &karthik,
+            Method::POST,
+            "/student/bookings",
+            Some(json!({ "starts_at": at(10, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    studio.move_to(at(10, 16));
+
+    let (first, _) = studio
+        .send(&lab_admin, Method::POST, "/allocation/time-rules", None)
+        .await?;
+    let (second, _) = studio
+        .send(&lab_admin, Method::POST, "/allocation/time-rules", None)
+        .await?;
+    let queued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = 'booking.apply_time_rules'")
+            .fetch_one(studio.pool())
+            .await?;
+    let handler = Booking::new(studio.desk())
+        .jobs()
+        .into_iter()
+        .find(|handler| handler.kind() == "booking.apply_time_rules")
+        .ok_or("the time rules job is not registered")?;
+    handler.run(json!({}), studio.plugin_state()).await?;
+    let id = booked["id"].as_str().ok_or("no booking id")?;
+    let state: String =
+        sqlx::query_scalar("SELECT state::text FROM booking_bookings WHERE id = $1::uuid")
+            .bind(id)
+            .fetch_one(studio.pool())
+            .await?;
+
+    assert_eq!(
+        (first, second),
+        (StatusCode::ACCEPTED, StatusCode::ACCEPTED)
+    );
+    assert_eq!(queued, 1);
+    assert_eq!(state, "released");
+    Ok(())
+}

@@ -1,0 +1,278 @@
+use std::fmt;
+
+use serde::Serialize;
+use time::{Duration, OffsetDateTime};
+
+use super::names::Minutes;
+use super::slot::TimeSlot;
+
+pub const CHECK_IN_WINDOW: Duration = Duration::minutes(15);
+pub const IDLE_LIMIT: Duration = Duration::minutes(20);
+pub const SHORTEST_OFFER: Duration = Duration::minutes(30);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "booking_state", rename_all = "snake_case")]
+pub enum BookingState {
+    Standby,
+    Confirmed,
+    Active,
+    Completed,
+    Released,
+    Cancelled,
+    Reclaimed,
+}
+
+impl BookingState {
+    pub fn is_ended(self) -> bool {
+        matches!(
+            self,
+            Self::Completed | Self::Released | Self::Cancelled | Self::Reclaimed
+        )
+    }
+}
+
+impl fmt::Display for BookingState {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Standby => "on standby",
+            Self::Confirmed => "confirmed",
+            Self::Active => "active",
+            Self::Completed => "completed",
+            Self::Released => "released",
+            Self::Cancelled => "cancelled",
+            Self::Reclaimed => "reclaimed",
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Session {
+    pub checked_in_at: OffsetDateTime,
+    pub started_at: Option<OffsetDateTime>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ending {
+    pub checked_in_at: OffsetDateTime,
+    pub started_at: Option<OffsetDateTime>,
+    pub ended_at: OffsetDateTime,
+}
+
+impl Session {
+    fn end_at(self, ended_at: OffsetDateTime) -> Ending {
+        Ending {
+            checked_in_at: self.checked_in_at,
+            started_at: self.started_at,
+            ended_at,
+        }
+    }
+}
+
+impl Ending {
+    pub fn held(self) -> Minutes {
+        self.started_at.map_or(Minutes::ZERO, |started| {
+            Minutes::between(started, self.ended_at)
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Milestones {
+    pub checked_in_at: Option<OffsetDateTime>,
+    pub session_started_at: Option<OffsetDateTime>,
+    pub ended_at: Option<OffsetDateTime>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Standby,
+    Confirmed(TimeSlot),
+    Active(TimeSlot, Session),
+    Completed(TimeSlot, Ending),
+    Released(TimeSlot),
+    Cancelled(Option<TimeSlot>),
+    Reclaimed(TimeSlot, Ending),
+}
+
+impl Stage {
+    pub fn state(self) -> BookingState {
+        match self {
+            Self::Standby => BookingState::Standby,
+            Self::Confirmed(_) => BookingState::Confirmed,
+            Self::Active(..) => BookingState::Active,
+            Self::Completed(..) => BookingState::Completed,
+            Self::Released(_) => BookingState::Released,
+            Self::Cancelled(_) => BookingState::Cancelled,
+            Self::Reclaimed(..) => BookingState::Reclaimed,
+        }
+    }
+
+    pub fn slot(self) -> Option<TimeSlot> {
+        match self {
+            Self::Standby => None,
+            Self::Cancelled(slot) => slot,
+            Self::Confirmed(slot)
+            | Self::Active(slot, _)
+            | Self::Completed(slot, _)
+            | Self::Released(slot)
+            | Self::Reclaimed(slot, _) => Some(slot),
+        }
+    }
+
+    pub fn milestones(self) -> Milestones {
+        match self {
+            Self::Active(_, session) => Milestones {
+                checked_in_at: Some(session.checked_in_at),
+                session_started_at: session.started_at,
+                ended_at: None,
+            },
+            Self::Completed(_, ending) | Self::Reclaimed(_, ending) => Milestones {
+                checked_in_at: Some(ending.checked_in_at),
+                session_started_at: ending.started_at,
+                ended_at: Some(ending.ended_at),
+            },
+            _ => Milestones::default(),
+        }
+    }
+
+    pub fn ending(self) -> Option<Ending> {
+        match self {
+            Self::Completed(_, ending) | Self::Reclaimed(_, ending) => Some(ending),
+            _ => None,
+        }
+    }
+
+    pub fn frees_slot_early(self, now: OffsetDateTime) -> Option<TimeSlot> {
+        match self {
+            Self::Released(slot)
+            | Self::Cancelled(Some(slot))
+            | Self::Completed(slot, _)
+            | Self::Reclaimed(slot, _) => slot
+                .remainder_from(now)
+                .filter(|rest| rest.end() - rest.start() >= SHORTEST_OFFER),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Offer(TimeSlot),
+    CheckIn,
+    SessionStarted,
+    Release,
+    SlotEnded,
+    CheckInMissed,
+    Cancel,
+    Reclaim { idle_for: Duration },
+}
+
+impl Event {
+    pub fn action(self) -> &'static str {
+        match self {
+            Self::Offer(_) => "offered a slot",
+            Self::CheckIn => "checked in",
+            Self::SessionStarted => "given a running session",
+            Self::Release => "released",
+            Self::SlotEnded => "ended at the slot boundary",
+            Self::CheckInMissed => "released for a missed check-in",
+            Self::Cancel => "cancelled",
+            Self::Reclaim { .. } => "reclaimed",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Rejected {
+    #[error("a booking that is {state} cannot be {action}")]
+    NotAllowed {
+        state: BookingState,
+        action: &'static str,
+    },
+    #[error("check-in opens when the slot starts")]
+    CheckInNotOpen { opens_at: OffsetDateTime },
+    #[error("check-in closed 15 minutes after the slot started")]
+    CheckInClosed { closed_at: OffsetDateTime },
+    #[error("the rule does not apply until {due}")]
+    NotDue { due: OffsetDateTime },
+    #[error("the slot on offer has already ended")]
+    SlotOver,
+    #[error("the session has been idle for {idle_minutes} minutes, under the 20-minute limit")]
+    NotIdleLongEnough { idle_minutes: i64 },
+}
+
+pub fn next(stage: Stage, event: Event, now: OffsetDateTime) -> Result<Stage, Rejected> {
+    match (stage, event) {
+        (Stage::Standby, Event::Offer(slot)) if slot.end() > now => Ok(Stage::Confirmed(slot)),
+        (Stage::Standby, Event::Offer(_)) => Err(Rejected::SlotOver),
+        (Stage::Standby, Event::Cancel) => Ok(Stage::Cancelled(None)),
+        (Stage::Confirmed(slot), Event::CheckIn) => check_in(slot, now),
+        (Stage::Confirmed(slot), Event::CheckInMissed) => miss_check_in(slot, now),
+        (Stage::Confirmed(slot), Event::Cancel) => Ok(Stage::Cancelled(Some(slot))),
+        (Stage::Active(slot, session), Event::SessionStarted) if session.started_at.is_none() => {
+            Ok(Stage::Active(
+                slot,
+                Session {
+                    started_at: Some(now.min(slot.end())),
+                    ..session
+                },
+            ))
+        }
+        (Stage::Active(slot, session), Event::Release) => {
+            Ok(Stage::Completed(slot, session.end_at(now.min(slot.end()))))
+        }
+        (Stage::Active(slot, session), Event::SlotEnded) => {
+            if now >= slot.end() {
+                Ok(Stage::Completed(slot, session.end_at(slot.end())))
+            } else {
+                Err(Rejected::NotDue { due: slot.end() })
+            }
+        }
+        (Stage::Active(slot, session), Event::Reclaim { idle_for }) => {
+            if idle_for >= IDLE_LIMIT {
+                Ok(Stage::Reclaimed(slot, session.end_at(now.min(slot.end()))))
+            } else {
+                Err(Rejected::NotIdleLongEnough {
+                    idle_minutes: idle_for.whole_minutes(),
+                })
+            }
+        }
+        (stage, event) => Err(Rejected::NotAllowed {
+            state: stage.state(),
+            action: event.action(),
+        }),
+    }
+}
+
+pub fn check_in_closes(slot: TimeSlot) -> OffsetDateTime {
+    slot.start().saturating_add(CHECK_IN_WINDOW).min(slot.end())
+}
+
+fn check_in(slot: TimeSlot, now: OffsetDateTime) -> Result<Stage, Rejected> {
+    if now < slot.start() {
+        return Err(Rejected::CheckInNotOpen {
+            opens_at: slot.start(),
+        });
+    }
+    let closes = check_in_closes(slot);
+    if now >= closes {
+        return Err(Rejected::CheckInClosed { closed_at: closes });
+    }
+    Ok(Stage::Active(
+        slot,
+        Session {
+            checked_in_at: now,
+            started_at: None,
+        },
+    ))
+}
+
+fn miss_check_in(slot: TimeSlot, now: OffsetDateTime) -> Result<Stage, Rejected> {
+    let closes = check_in_closes(slot);
+    if now >= closes {
+        Ok(Stage::Released(slot))
+    } else {
+        Err(Rejected::NotDue { due: closes })
+    }
+}

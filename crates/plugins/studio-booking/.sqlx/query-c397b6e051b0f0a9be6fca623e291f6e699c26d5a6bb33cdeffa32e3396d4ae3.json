@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_bookings SET charged_at = $2, updated_at = $2\n         WHERE id = $1 AND charged_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c397b6e051b0f0a9be6fca623e291f6e699c26d5a6bb33cdeffa32e3396d4ae3"
+}

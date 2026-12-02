@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO booking_transitions\n               (id, booking_id, from_state, to_state, actor_id, at, created_at, updated_at)\n           VALUES ($1, $2, $3, $4, $5, $6, $6, $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "booking_state",
+            "kind": {
+              "Enum": [
+                "standby",
+                "confirmed",
+                "active",
+                "completed",
+                "released",
+                "cancelled",
+                "reclaimed"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "booking_state",
+            "kind": {
+              "Enum": [
+                "standby",
+                "confirmed",
+                "active",
+                "completed",
+                "released",
+                "cancelled",
+                "reclaimed"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a5127684add40ca506a3f265dbe2f5e320e5002484537c3957fa70e7c3fb274b"
+}
