@@ -12,11 +12,13 @@ axum.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 sqlx.workspace = true
+studio-access = { path = "../plugins/studio-access" }
 studio-admin = { path = "../plugins/studio-admin" }
 studio-auth = { path = "../studio-auth" }
 studio-booking = { path = "../plugins/studio-booking" }
 studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
+studio-clusterops = { path = "../plugins/studio-clusterops" }
 studio-compute = { path = "../studio-compute", features = ["fakes"] }
 studio-db = { path = "../studio-db" }
 studio-finetune = { path = "../plugins/studio-finetune" }
@@ -31,6 +33,7 @@ studio-observability = { path = "../studio-observability" }
 studio-people = { path = "../plugins/studio-people" }
 studio-plugin = { path = "../studio-plugin" }
 studio-ports = { path = "../studio-ports", features = ["fakes"] }
+studio-queue = { path = "../plugins/studio-queue" }
 studio-releases = { path = "../plugins/studio-releases" }
 thiserror.workspace = true
 time.workspace = true

@@ -6,8 +6,10 @@ use serde::Deserialize;
 use studio_auth::config::IdentityConfig;
 use studio_booking::settings::BookingConfig;
 use studio_cluster::kubernetes::KubernetesSettings;
+use studio_clusterops::config::ClusteropsConfig;
 use studio_finetune::config::FinetuneConfig;
 use studio_messaging::config::MessagingConfig;
+use studio_queue::config::QueueConfig;
 use url::Url;
 
 const DEFAULT_MAX_CONNECTIONS: NonZeroU32 = NonZeroU32::MIN.saturating_add(9);
@@ -36,6 +38,10 @@ pub struct Config {
     pub booking: Option<BookingConfig>,
     #[serde(default)]
     pub finetune: Option<FinetuneConfig>,
+    #[serde(default)]
+    pub queue: Option<QueueConfig>,
+    #[serde(default)]
+    pub clusterops: Option<ClusteropsConfig>,
     #[serde(default)]
     pub notebooks: Option<NotebooksConfig>,
 }
@@ -288,6 +294,7 @@ mod tests {
         assert!(config.grants.is_none());
         assert!(config.booking.is_none());
         assert!(config.finetune.is_none());
+        assert!(config.clusterops.is_none());
         assert!(config.notebooks.is_none());
         Ok(())
     }

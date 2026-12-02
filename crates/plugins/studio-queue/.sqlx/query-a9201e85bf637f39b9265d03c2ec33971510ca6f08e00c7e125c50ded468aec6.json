@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE queue_windows SET state = $2, decided_by = $3, decided_at = $4\n         WHERE id = $1 AND state = 'requested'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "queue_window_state",
+            "kind": {
+              "Enum": [
+                "requested",
+                "approved",
+                "declined"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a9201e85bf637f39b9265d03c2ec33971510ca6f08e00c7e125c50ded468aec6"
+}

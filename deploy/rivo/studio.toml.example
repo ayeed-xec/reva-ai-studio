@@ -69,3 +69,14 @@ memory_mib = 16384
 models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
 ]
+
+[queue]
+namespace = "reva-finetune"
+local_queue = "researcher-jobs"
+gpu_resource = "nvidia.com/mig-2g.48gb"
+pool_shares = 4
+memory_mib = 65536
+checkpoint_root = "/checkpoints"
+max_run_hours = 72
+utc_offset = "+05:30"
+images = ["registry.example.org/reva/pytorch:2026.11"]

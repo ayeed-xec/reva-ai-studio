@@ -1,0 +1,233 @@
+import { queryOptions } from '@tanstack/react-query';
+import { answerOf, studioApi } from '../../api/client';
+import type { components } from '../../api/schema';
+import type { PillTone } from '../../ui/Pill';
+
+type Schemas = components['schemas'];
+export type ClusterAction = Schemas['ClusterAction'];
+export type ClusterPlan = Schemas['ClusterPlan'];
+export type ClusterActionRecord = Schemas['ClusterActionRecord'];
+export type ClusterArea = Schemas['ClusterArea'];
+export type ClusterServer = Schemas['ClusterServer'];
+export type ClusterProgramOnServer = Schemas['ClusterProgramOnServer'];
+export type ClusterSpace = Schemas['ClusterSpace'];
+export type ClusterAlert = Schemas['ClusterAlert'];
+export type ClusterCheck = Schemas['ClusterCheck'];
+export type ClusterProgram = Schemas['ClusterProgram'];
+export type ClusterService = Schemas['ClusterService'];
+export type ClusterContainer = Schemas['ClusterContainer'];
+export type ClusterEvent = Schemas['ClusterEvent'];
+export type ClusterRunbook = Schemas['ClusterRunbook'];
+export type ClusterRun = Schemas['ClusterRun'];
+export type ClusterRunRequest = Schemas['ClusterRunRequest'];
+export type ProgramHealth = Schemas['ProgramHealth'];
+export type ClusterOutcome = Schemas['ClusterOutcome'];
+export type ClusterProjectRole = Schemas['ClusterProjectRole'];
+export type ClusterAccessPerson = Schemas['ClusterAccessPerson'];
+export type ClusterRoleChoice = Schemas['ClusterRoleChoice'];
+export type ClusterRoleDefinition = Schemas['ClusterRoleDefinition'];
+export type ClusterSession = Schemas['ClusterSession'];
+export type ClusterSessionList = Schemas['ClusterSessionList'];
+export type ClusterSetting = Schemas['ClusterSetting'];
+export type ClusterSessionSettings = Schemas['ClusterSessionSettings'];
+export type ClusterStorageVolume = Schemas['ClusterStorageVolume'];
+export type ClusterStorageList = Schemas['ClusterStorageList'];
+
+const refreshEvery = 30 * 1000;
+
+export const consoleKey = ['clusterops'] as const;
+
+export const areasQuery = queryOptions({
+  queryKey: [...consoleKey, 'areas'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/areas')),
+});
+
+export const serversQuery = queryOptions({
+  queryKey: [...consoleKey, 'servers'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/nodes'))).servers,
+  refetchInterval: refreshEvery,
+});
+
+export const serverQuery = (name: string) =>
+  queryOptions({
+    queryKey: [...consoleKey, 'servers', name],
+    queryFn: () => answerOf(studioApi.GET('/api/clusterops/nodes/{name}', { params: { path: { name } } })),
+    refetchInterval: refreshEvery,
+  });
+
+export const spacesQuery = queryOptions({
+  queryKey: [...consoleKey, 'spaces'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/namespaces'))).spaces,
+  refetchInterval: refreshEvery,
+});
+
+export const alertsQuery = queryOptions({
+  queryKey: [...consoleKey, 'alerts'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/monitoring/alerts'))).alerts,
+  refetchInterval: refreshEvery,
+});
+
+export const checksQuery = queryOptions({
+  queryKey: [...consoleKey, 'checks'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/monitoring/checks'))).checks,
+});
+
+export const linksQuery = queryOptions({
+  queryKey: [...consoleKey, 'links'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/monitoring/links')),
+  staleTime: Infinity,
+});
+
+export const programsQuery = queryOptions({
+  queryKey: [...consoleKey, 'programs'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/troubleshoot/programs')),
+  refetchInterval: refreshEvery,
+});
+
+export const programQuery = (namespace: string, name: string) =>
+  queryOptions({
+    queryKey: [...consoleKey, 'programs', namespace, name],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET('/api/clusterops/troubleshoot/programs/{namespace}/{name}', {
+          params: { path: { namespace, name } },
+        }),
+      ),
+  });
+
+export const logQuery = (namespace: string, name: string) =>
+  queryOptions({
+    queryKey: [...consoleKey, 'programs', namespace, name, 'log'],
+    queryFn: async () =>
+      (
+        await answerOf(
+          studioApi.GET('/api/clusterops/troubleshoot/programs/{namespace}/{name}/log', {
+            params: { path: { namespace, name } },
+          }),
+        )
+      ).log,
+  });
+
+export const peopleQuery = queryOptions({
+  queryKey: [...consoleKey, 'people'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/access/people')),
+  refetchInterval: refreshEvery,
+});
+
+export const roleDefinitionsQuery = queryOptions({
+  queryKey: [...consoleKey, 'role-definitions'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/access/roles')),
+});
+
+export const sessionsQuery = queryOptions({
+  queryKey: [...consoleKey, 'sessions'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/sessions')),
+  refetchInterval: refreshEvery,
+});
+
+export const sessionSettingsQuery = queryOptions({
+  queryKey: [...consoleKey, 'session-settings'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/sessions/settings')),
+});
+
+export const storageQuery = queryOptions({
+  queryKey: [...consoleKey, 'storage'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/storage/volumes')),
+  refetchInterval: refreshEvery,
+});
+
+export const historyQuery = queryOptions({
+  queryKey: [...consoleKey, 'history'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/actions/history'))).actions,
+});
+
+export const runbooksQuery = queryOptions({
+  queryKey: [...consoleKey, 'runbooks'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/runbooks')),
+});
+
+export const previewQuery = (action: ClusterAction) =>
+  queryOptions({
+    queryKey: [...consoleKey, 'preview', action],
+    queryFn: () => answerOf(studioApi.POST('/api/clusterops/actions/preview', { body: { action } })),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+export function applyChange(
+  plan: ClusterPlan,
+  reason: string,
+  typedName: string,
+): Promise<ClusterActionRecord> {
+  return answerOf(
+    studioApi.POST('/api/clusterops/actions/apply', {
+      body: {
+        action: plan.action,
+        fingerprint: plan.fingerprint,
+        reason,
+        typed_name: plan.confirm_by_typing === null ? null : typedName,
+      },
+    }),
+  );
+}
+
+export function startRun(request: ClusterRunRequest): Promise<ClusterRun> {
+  return answerOf(studioApi.POST('/api/clusterops/runbooks/runs', { body: request }));
+}
+
+export function finishStep(id: string): Promise<ClusterRun> {
+  return answerOf(studioApi.POST('/api/clusterops/runbooks/runs/{id}/next-step', { params: { path: { id } } }));
+}
+
+export const healthWords: Record<ProgramHealth, { label: string; tone: PillTone }> = {
+  running: { label: 'Running', tone: 'ok' },
+  starting: { label: 'Starting', tone: 'info' },
+  waiting: { label: 'Waiting to start', tone: 'warn' },
+  crashing: { label: 'Crashing', tone: 'err' },
+  cannot_start: { label: 'Cannot start', tone: 'err' },
+  finished: { label: 'Finished', tone: 'neutral' },
+  failed: { label: 'Stopped with an error', tone: 'err' },
+};
+
+export const outcomeWords: Record<ClusterOutcome, { label: string; tone: PillTone }> = {
+  done: { label: 'Done', tone: 'ok' },
+  partly_done: { label: 'Partly done', tone: 'warn' },
+  failed: { label: 'Failed', tone: 'err' },
+  dry_run: { label: 'Checked only', tone: 'info' },
+};
+
+export const changeWords: Record<string, string> = {
+  cordon: 'Pause new work on',
+  uncordon: 'Allow new work on',
+  drain: 'Move all work off',
+  set_group: 'Change the group of',
+  restart_service: 'Restart',
+  add_user: 'Add a person:',
+  assign_role: 'Give a role to',
+  remove_role: 'Remove a role from',
+  deactivate_user: 'Deactivate',
+  stop_session: 'Stop the session of',
+  restart_session: 'Restart the session of',
+  edit_session_settings: 'Change the session settings',
+  edit_session_template: 'Change the session template',
+  expand_volume: 'Make bigger',
+  snapshot_volume: 'Take a snapshot of',
+  delete_volume: 'Delete',
+};
+
+export const areaPages: Partial<Record<ClusterArea['id'], string>> = {
+  nodes: '/clusterops/servers',
+  namespaces: '/clusterops/spaces',
+  monitoring: '/clusterops/alerts',
+  troubleshoot: '/clusterops/problems',
+  access: '/clusterops/access',
+  sessions: '/clusterops/sessions',
+  storage: '/clusterops/storage',
+};
+
+export const reclaimWords: Record<ClusterStorageVolume['reclaim'], string> = {
+  delete: 'Files are erased when the volume is deleted',
+  retain: 'Files stay on the disk if the volume is deleted',
+  unknown: 'Not known',
+};
