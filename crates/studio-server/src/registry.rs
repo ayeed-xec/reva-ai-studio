@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use studio_chat::Chat;
+use studio_labs::Labs;
 use studio_monitoring::Monitoring;
 use studio_people::People;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes, Subscription};
@@ -17,6 +18,7 @@ pub fn compiled_in(
     Ok(vec![
         Box::new(studio_admin::Admin::new(Arc::clone(&ports.inference))),
         Box::new(Chat::new(Arc::clone(&ports.inference))),
+        Box::new(Labs::new(Arc::clone(&ports.blobs))),
         Box::new(Monitoring::new(
             Arc::clone(&ports.metrics),
             Arc::clone(&ports.inference),

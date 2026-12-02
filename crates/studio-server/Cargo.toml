@@ -16,6 +16,7 @@ studio-auth = { path = "../studio-auth" }
 studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
 studio-db = { path = "../studio-db" }
+studio-labs = { path = "../plugins/studio-labs" }
 studio-monitoring = { path = "../plugins/studio-monitoring" }
 studio-observability = { path = "../studio-observability" }
 studio-people = { path = "../plugins/studio-people" }
