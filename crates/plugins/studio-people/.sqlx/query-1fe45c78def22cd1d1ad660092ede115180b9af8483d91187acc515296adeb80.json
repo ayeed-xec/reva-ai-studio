@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM people_cohort_faculty WHERE cohort_id = $1 AND faculty_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fe45c78def22cd1d1ad660092ede115180b9af8483d91187acc515296adeb80"
+}

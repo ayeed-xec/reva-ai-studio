@@ -1,0 +1,81 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: RunId\", name, template AS \"template: Template\", base_model,\n                  state AS \"state: RunState\", started_at, finished_at\n           FROM finetune_runs WHERE owner_id = $1\n           ORDER BY started_at DESC, id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RunId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "template: Template",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_template",
+            "kind": {
+              "Enum": [
+                "lora",
+                "qlora"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "base_model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "state: RunState",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_run_state",
+            "kind": {
+              "Enum": [
+                "starting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "9d199357533df11e30d41616c09f10df9c1d8c5e4f0e317de6079a3df7f1210c"
+}

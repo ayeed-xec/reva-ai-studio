@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 import type { ShellNav } from "../api/client";
 import { r0StudentNav } from "./navigation";
-import { gpuBoard, releasePlan, studentModel, tokenEvents, users } from "./r0";
+import { gpuBoard, historyBoard, releasePlan, studentModel, tokenEvents, users } from "./r0";
 
 export function serveShellNav(nav: ShellNav) {
   return http.get("*/api/shell/nav", () => HttpResponse.json(nav));
@@ -74,6 +74,9 @@ export const handlers = [
   serveApi("/api/chat/models", { models: [{ id: studentModel }] }),
   streamChat(tokenEvents(["Gradient", " descent", " steps", " downhill."])),
   serveApi("/api/monitoring/gpus", gpuBoard),
+  http.get("*/api/monitoring/history", ({ request }) =>
+    HttpResponse.json(historyBoard(new URL(request.url).searchParams.get("range"))),
+  ),
   serveApi("/api/monitoring/workloads", { problem: null, workloads: [] }),
   serveApi("/api/monitoring/serving", { problem: null, models: [] }),
   serveApi("/api/monitoring/alerts", { checked_at: null, alerts: [] }),

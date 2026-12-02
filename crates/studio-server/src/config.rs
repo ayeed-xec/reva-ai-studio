@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use studio_auth::config::IdentityConfig;
+use studio_messaging::config::MessagingConfig;
 use url::Url;
 
 const DEFAULT_MAX_CONNECTIONS: NonZeroU32 = NonZeroU32::MIN.saturating_add(9);
@@ -15,10 +16,13 @@ pub struct Config {
     pub identity: IdentityConfig,
     pub inference: InferenceConfig,
     pub metrics: MetricsConfig,
+    pub blobs: BlobsConfig,
     #[serde(default)]
     pub monitoring: MonitoringConfig,
     #[serde(default)]
     pub plugins: PluginsConfig,
+    #[serde(default)]
+    pub notifications: MessagingConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -39,6 +43,13 @@ pub enum InferenceConfig {
 #[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MetricsConfig {
     Prometheus { endpoint: Url, token_file: PathBuf },
+    Fake,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
+pub enum BlobsConfig {
+    Directory { root: PathBuf },
     Fake,
 }
 
@@ -149,6 +160,9 @@ mod tests {
         adapter = "fake"
 
         [metrics]
+        adapter = "fake"
+
+        [blobs]
         adapter = "fake"
     "#;
 

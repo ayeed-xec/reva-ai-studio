@@ -1,0 +1,80 @@
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use studio_auth::error::AuthError;
+use studio_db::DbError;
+use studio_plugin::Problem;
+use uuid::Uuid;
+
+use crate::domain::Invalid;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum NotificationsError {
+    #[error(transparent)]
+    Invalid(#[from] Invalid),
+    #[error("Teams channel {channel} is not set up on this server")]
+    UnknownTeamsChannel {
+        channel: String,
+        available: Vec<String>,
+    },
+    #[error("person {0} has no REVA AI Studio account")]
+    UnknownRecipient(Uuid),
+    #[error("the delivery job could not be encoded: {0}")]
+    Encode(#[from] serde_json::Error),
+    #[error("the notification tables could not be used: {0}")]
+    Store(#[from] DbError),
+    #[error("the user list could not be read: {0}")]
+    Users(#[from] AuthError),
+    #[error("{0}")]
+    Retrying(String),
+}
+
+impl From<sqlx::Error> for NotificationsError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Store(DbError::from(error))
+    }
+}
+
+impl NotificationsError {
+    fn problem(&self) -> Problem {
+        match self {
+            Self::Invalid(invalid) => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_notification_setting",
+                invalid.to_string(),
+            ),
+            Self::UnknownTeamsChannel { channel, available } => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "unknown_teams_channel",
+                if available.is_empty() {
+                    format!(
+                        "Teams channel {channel} is not set up on this server, and no Teams channel is. Choose email instead."
+                    )
+                } else {
+                    format!(
+                        "Teams channel {channel} is not set up on this server. Choose one of: {}.",
+                        available.join(", ")
+                    )
+                },
+            ),
+            Self::UnknownRecipient(_) => Problem::new(
+                StatusCode::NOT_FOUND,
+                "unknown_recipient",
+                "The person to notify has no REVA AI Studio account.",
+            ),
+            Self::Encode(_) | Self::Store(_) | Self::Users(_) | Self::Retrying(_) => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "notifications_unavailable",
+                "The notification settings could not be read or saved because the database did not answer. Try again in a minute; if it keeps failing, tell the platform administrator.",
+            ),
+        }
+    }
+}
+
+impl IntoResponse for NotificationsError {
+    fn into_response(self) -> Response {
+        if matches!(self, Self::Encode(_) | Self::Store(_) | Self::Users(_)) {
+            tracing::error!(error = %self, "a notifications request failed");
+        }
+        self.problem().into_response()
+    }
+}

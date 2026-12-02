@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notifications_deliveries\n         SET state = $2,\n             attempts = $3,\n             subject = COALESCE($4, subject),\n             last_error = $5,\n             delivered_at = CASE WHEN $2 = 'delivered'::notifications_delivery_state THEN $6::timestamptz END,\n             updated_at = $6\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "notifications_delivery_state",
+            "kind": {
+              "Enum": [
+                "queued",
+                "retrying",
+                "delivered",
+                "failed"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "51786bb13ec3b66dcb33b1f202eb18749f13e1572646511db92743561555aaed"
+}

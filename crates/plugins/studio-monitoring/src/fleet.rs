@@ -9,7 +9,7 @@ use studio_compute::workload::Workload;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{InferenceBackend, ModelId, ModelKind, Tier};
 use studio_ports::metrics::{
-    GpuMetric, GpuReading, MetricsError, MetricsSource, Reading, ServingMetric,
+    GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
 };
 
 use crate::domain::{self, Observation, Rule};
@@ -55,6 +55,14 @@ pub(crate) struct PlacedWorkload {
     pub(crate) workload: Workload,
 }
 
+pub(crate) struct UnitHistory {
+    pub(crate) device: GpuDevice,
+    pub(crate) utilisation: Vec<Point>,
+    pub(crate) memory_used: Vec<Point>,
+    pub(crate) temperature: Vec<Point>,
+    pub(crate) power: Vec<Point>,
+}
+
 pub(crate) struct Checked {
     pub(crate) rules: Vec<Rule>,
     pub(crate) observations: Vec<Observation>,
@@ -94,6 +102,38 @@ impl Fleet {
 
     pub(crate) async fn gpu_now(&self, metric: GpuMetric) -> Result<Vec<GpuReading>, MetricsError> {
         self.metrics.gpu_now(metric, &self.devices).await
+    }
+
+    pub(crate) async fn history(&self, query: &RangeQuery) -> Partial<UnitHistory> {
+        let units = join_all(self.devices.iter().map(|device| async move {
+            let read = |metric| self.metrics.gpu_range(metric, device, query);
+            let (utilisation, memory, temperature, power) = futures::join!(
+                read(GpuMetric::Utilisation),
+                read(GpuMetric::MemoryUsed),
+                read(GpuMetric::Temperature),
+                read(GpuMetric::Power),
+            );
+            let problem = [&utilisation, &memory, &temperature, &power]
+                .into_iter()
+                .find_map(|answer| answer.as_ref().err().map(ToString::to_string));
+            let history = UnitHistory {
+                device: device.clone(),
+                utilisation: utilisation.unwrap_or_default(),
+                memory_used: memory.unwrap_or_default(),
+                temperature: temperature.unwrap_or_default(),
+                power: power.unwrap_or_default(),
+            };
+            (history, problem)
+        }))
+        .await;
+        let mut board = Partial::empty();
+        for (history, problem) in units {
+            board.found.push(history);
+            if let Some(problem) = problem {
+                board.note(problem);
+            }
+        }
+        board
     }
 
     pub(crate) async fn serving(&self) -> Partial<ServingReadings> {

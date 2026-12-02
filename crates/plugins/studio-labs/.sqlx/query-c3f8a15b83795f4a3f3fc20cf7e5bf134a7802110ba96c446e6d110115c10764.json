@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: ClassSlotId\", cohort_id AS \"cohort_id: CohortId\", name, starts_at, ends_at\n           FROM labs_class_slots WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: ClassSlotId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "cohort_id: CohortId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "starts_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "ends_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c3f8a15b83795f4a3f3fc20cf7e5bf134a7802110ba96c446e6d110115c10764"
+}

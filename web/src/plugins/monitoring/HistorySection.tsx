@@ -1,0 +1,263 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { QueryStatus } from "../../shell/QueryStatus";
+import { AreaChart, type ChartTone } from "../../ui/AreaChart";
+import { measured, summarise, type Sample } from "../../ui/chartGeometry";
+import { Kpi, KpiRow } from "../../ui/Kpi";
+import { Panel } from "../../ui/Panel";
+import { Segmented } from "../../ui/Segmented";
+import {
+  historyQuery,
+  historyRanges,
+  type HistoryBoard,
+  type HistoryRange,
+  type UnitSeries,
+} from "./api";
+import { axisTime, celsius, gibibytes, percent, reading, watts } from "./format";
+import { ProblemNotice } from "./ProblemNotice";
+
+const spans: Record<HistoryRange, string> = {
+  "1h": "the last hour",
+  "6h": "the last 6 hours",
+  "24h": "the last 24 hours",
+  "7d": "the last 7 days",
+};
+
+const swatches: Record<ChartTone, string> = {
+  brand: "bg-brand",
+  info: "bg-info",
+  ok: "bg-ok",
+  warn: "bg-warn",
+  err: "bg-err",
+};
+
+function unitTitle(unit: UnitSeries) {
+  const gpu = `${unit.node} · GPU ${String(unit.index)}`;
+  return unit.mig_instance === null ? gpu : `${gpu} · MIG ${String(unit.mig_instance)}`;
+}
+
+function latestOf(series: readonly Sample[]) {
+  return summarise(series)?.latest ?? null;
+}
+
+function sum(values: readonly number[]) {
+  return values.length === 0 ? null : values.reduce((total, value) => total + value, 0);
+}
+
+function fleetFigures(units: readonly UnitSeries[]) {
+  const utilisation = units.flatMap((unit) => measured(unit.utilisation_percent));
+  const temperatures = units.flatMap((unit) => measured(unit.temperature_celsius));
+  const powerByGpu = new Map<string, number>();
+  for (const unit of units) {
+    const latest = latestOf(unit.power_watts);
+    const key = `${unit.node}/${String(unit.index)}`;
+    if (latest !== null) {
+      powerByGpu.set(key, Math.max(powerByGpu.get(key) ?? 0, latest));
+    }
+  }
+  return {
+    meanUtilisation:
+      utilisation.length === 0
+        ? null
+        : (sum(utilisation.map(([, value]) => value)) ?? 0) / utilisation.length,
+    peakTemperature:
+      temperatures.length === 0 ? null : Math.max(...temperatures.map(([, value]) => value)),
+    totalPower: sum([...powerByGpu.values()]),
+    memoryInUse: sum(
+      units.flatMap((unit) => {
+        const latest = latestOf(unit.memory_used_bytes);
+        return latest === null ? [] : [latest];
+      }),
+    ),
+  };
+}
+
+function FleetKpis({ units, range }: { units: readonly UnitSeries[]; range: HistoryRange }) {
+  const figures = fleetFigures(units);
+  const span = spans[range];
+  return (
+    <KpiRow>
+      <Kpi
+        label="Fleet utilisation"
+        value={reading(figures.meanUtilisation, percent)}
+        detail={`Average over ${span}`}
+      />
+      <Kpi
+        label="Peak temperature"
+        value={reading(figures.peakTemperature, celsius)}
+        detail={`Hottest reading over ${span}`}
+      />
+      <Kpi
+        label="Total power"
+        value={reading(figures.totalPower, watts)}
+        detail="Latest, one draw per GPU"
+      />
+      <Kpi
+        label="Memory in use"
+        value={reading(figures.memoryInUse, gibibytes)}
+        detail="Latest, all units"
+      />
+    </KpiRow>
+  );
+}
+
+function Legend({ items }: { items: readonly { name: string; tone: ChartTone }[] }) {
+  return (
+    <ul className="m-0 flex list-none gap-4 p-0 text-xs text-muted">
+      {items.map((item) => (
+        <li key={item.name} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className={`size-2 rounded-pill ${swatches[item.tone]}`} />
+          {item.name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface ChartWindow {
+  start: number;
+  end: number;
+  formatTime: (at: number) => string;
+}
+
+function Spark({
+  name,
+  unit,
+  series,
+  tone,
+  format,
+  fit,
+  window,
+}: {
+  name: string;
+  unit: string;
+  series: readonly Sample[];
+  tone: ChartTone;
+  format: (value: number) => string;
+  fit: "zero" | "tight";
+  window: ChartWindow;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs text-muted">{name}</span>
+        <span className="font-mono text-sm font-medium tabular-nums text-ink">
+          {reading(latestOf(series), format)}
+        </span>
+      </div>
+      <AreaChart
+        compact
+        label={`${name} of ${unit}`}
+        layers={[{ name, series, tone, format, fit }]}
+        {...window}
+      />
+    </div>
+  );
+}
+
+function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
+  const title = unitTitle(unit);
+  return (
+    <article
+      aria-label={`${title} history`}
+      className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4"
+    >
+      <header className="flex items-baseline justify-between gap-2">
+        <h3 className="font-mono text-sm font-semibold text-ink">{title}</h3>
+        <Legend
+          items={[
+            { name: "Utilisation", tone: "brand" },
+            { name: "Memory used", tone: "info" },
+          ]}
+        />
+      </header>
+      <AreaChart
+        label={`Utilisation over memory used on ${title}`}
+        layers={[
+          {
+            name: "Memory used",
+            series: unit.memory_used_bytes,
+            tone: "info",
+            format: gibibytes,
+          },
+          {
+            name: "Utilisation",
+            series: unit.utilisation_percent,
+            tone: "brand",
+            format: percent,
+            domain: [0, 100],
+          },
+        ]}
+        {...window}
+      />
+      <div className="grid grid-cols-2 gap-4">
+        <Spark
+          name="Temperature"
+          unit={title}
+          series={unit.temperature_celsius}
+          tone="err"
+          format={celsius}
+          fit="tight"
+          window={window}
+        />
+        <Spark
+          name="Power"
+          unit={title}
+          series={unit.power_watts}
+          tone="warn"
+          format={watts}
+          fit="zero"
+          window={window}
+        />
+      </div>
+    </article>
+  );
+}
+
+function History({ board }: { board: HistoryBoard }) {
+  if (board.units.length === 0) {
+    return <p className="text-sm text-muted">No GPUs are being watched, so there is no history.</p>;
+  }
+  const window: ChartWindow = {
+    start: Date.parse(board.start) / 1000,
+    end: Date.parse(board.end) / 1000,
+    formatTime: axisTime(board.range === "24h" || board.range === "7d"),
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <ProblemNotice problem={board.problem} />
+      <FleetKpis units={board.units} range={board.range} />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
+        {board.units.map((unit) => (
+          <UnitCard key={unitTitle(unit)} unit={unit} window={window} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function HistorySection() {
+  const [range, setRange] = useState<HistoryRange>("1h");
+  const history = useQuery(historyQuery(range));
+  return (
+    <Panel
+      title="GPU history"
+      actions={
+        <Segmented
+          label="Time range"
+          options={historyRanges.map((value) => ({ value, label: value }))}
+          value={range}
+          onChange={setRange}
+        />
+      }
+    >
+      <QueryStatus
+        query={history}
+        loading="Reading the GPU history"
+        failure="The GPU history could not be read"
+      >
+        {(board) => <History board={board} />}
+      </QueryStatus>
+    </Panel>
+  );
+}

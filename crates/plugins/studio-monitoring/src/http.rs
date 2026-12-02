@@ -1,16 +1,17 @@
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use studio_compute::workload::WorkloadPhase;
 use studio_plugin::{Caller, PluginState, Problem};
 use studio_ports::inference::Tier;
-use studio_ports::metrics::{GpuMetric, GpuReading, MetricsError, Reading};
+use studio_ports::metrics::{GpuMetric, GpuReading, MetricsError, Point, Reading};
 use time::OffsetDateTime;
 
 use crate::domain::{AlertId, Rule};
 use crate::fleet::{Fleet, PlacedWorkload, ServingReadings};
+use crate::history::{Range, Sample, with_gaps};
 use crate::service::{self, MonitoringError};
 use crate::store::AlertRow;
 
@@ -31,6 +32,34 @@ struct GpuCard {
     utilisation_percent: Option<f64>,
     temperature_celsius: Option<f64>,
     power_watts: Option<f64>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct HistoryParams {
+    range: Range,
+}
+
+#[derive(Serialize)]
+pub(crate) struct HistoryBoard {
+    range: Range,
+    step_seconds: u64,
+    #[serde(with = "time::serde::rfc3339")]
+    start: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    end: OffsetDateTime,
+    problem: Option<String>,
+    units: Vec<UnitSeries>,
+}
+
+#[derive(Serialize)]
+struct UnitSeries {
+    node: String,
+    index: u32,
+    mig_instance: Option<u32>,
+    utilisation_percent: Vec<Sample>,
+    memory_used_bytes: Vec<Sample>,
+    temperature_celsius: Vec<Sample>,
+    power_watts: Vec<Sample>,
 }
 
 #[derive(Serialize)]
@@ -124,6 +153,47 @@ pub(crate) async fn gpus(
         problem,
         gpus,
     })
+}
+
+pub(crate) async fn history(
+    State(state): State<PluginState>,
+    Extension(fleet): Extension<Fleet>,
+    params: Result<Query<HistoryParams>, QueryRejection>,
+) -> Result<Json<HistoryBoard>, Problem> {
+    let Query(HistoryParams { range }) = params.map_err(|_| unknown_range())?;
+    let end = state.clock.now();
+    let query = range.query(end).ok_or_else(unknown_range)?;
+    let answer = fleet.history(&query).await;
+    let step = range.step();
+    let series = |points: &[Point]| with_gaps(points, step);
+    Ok(Json(HistoryBoard {
+        range,
+        step_seconds: step.as_secs(),
+        start: query.start(),
+        end,
+        problem: answer.problem,
+        units: answer
+            .found
+            .iter()
+            .map(|unit| UnitSeries {
+                node: unit.device.node.to_string(),
+                index: unit.device.index,
+                mig_instance: unit.device.mig_instance,
+                utilisation_percent: series(&unit.utilisation),
+                memory_used_bytes: series(&unit.memory_used),
+                temperature_celsius: series(&unit.temperature),
+                power_watts: series(&unit.power),
+            })
+            .collect(),
+    }))
+}
+
+fn unknown_range() -> Problem {
+    Problem::new(
+        StatusCode::BAD_REQUEST,
+        "unknown_range",
+        "The range must be one of 1h, 6h, 24h or 7d.",
+    )
 }
 
 pub(crate) async fn workloads(Extension(fleet): Extension<Fleet>) -> Json<WorkloadBoard> {

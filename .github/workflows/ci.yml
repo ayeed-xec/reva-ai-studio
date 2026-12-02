@@ -161,6 +161,68 @@ jobs:
         if: failure()
         run: sudo journalctl --unit reva-jupyterhub --no-pager | tail -n 300
 
+  load:
+    name: Load test against fakes
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: load
+
+      - name: Build the host and the load tool
+        run: cargo build --release --bin studio-server --bin studio-load
+
+      - name: Start a host with every adapter faked
+        run: |
+          tools/load/fake-host.sh 300 "$RUNNER_TEMP/fake-host"
+          target/release/studio-server "$RUNNER_TEMP/fake-host/studio.toml" > "$RUNNER_TEMP/fake-host/server.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/readyz > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The fake host did not pass /readyz within 60 seconds; its log follows." >&2
+          cat "$RUNNER_TEMP/fake-host/server.log" >&2
+          exit 1
+
+      - name: Class of 60
+        run: target/release/studio-load tools/load/scenarios/fake-class-60.toml "$RUNNER_TEMP/fake-host/accounts.toml"
+
+      - name: Class of 300
+        run: target/release/studio-load tools/load/scenarios/fake-class-300.toml "$RUNNER_TEMP/fake-host/accounts.toml"
+
+      - name: Keep the reports and the host log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-reports
+          path: |
+            target/load/
+            ${{ runner.temp }}/fake-host/server.log
+          if-no-files-found: ignore
+
   web:
     name: Web gate
     runs-on: ubuntu-24.04
@@ -213,7 +275,8 @@ jobs:
       - name: Shellcheck
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
-            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh
+            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh \
+            tools/load/fake-host.sh
 
       - name: Nginx accepts the reference site
         run: |

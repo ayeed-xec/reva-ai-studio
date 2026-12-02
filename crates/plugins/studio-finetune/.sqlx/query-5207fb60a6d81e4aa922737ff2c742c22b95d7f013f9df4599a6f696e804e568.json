@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: RunId\", booking_id, name, template AS \"template: Template\",\n                  base_model, dataset, lora_rank, epochs, namespace, job_spec,\n                  state AS \"state: RunState\", outcome, started_at, finished_at\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RunId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "booking_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "template: Template",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_template",
+            "kind": {
+              "Enum": [
+                "lora",
+                "qlora"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "base_model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "dataset",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "lora_rank",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "epochs",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "namespace",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "job_spec",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 10,
+        "name": "state: RunState",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_run_state",
+            "kind": {
+              "Enum": [
+                "starting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "outcome",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "5207fb60a6d81e4aa922737ff2c742c22b95d7f013f9df4599a6f696e804e568"
+}

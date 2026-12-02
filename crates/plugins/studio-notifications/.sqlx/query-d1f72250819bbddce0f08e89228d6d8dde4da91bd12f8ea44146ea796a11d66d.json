@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notifications_preferences\n             (user_id, channel, teams_channel, quiet_from, quiet_until, utc_offset_minutes, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)\n         ON CONFLICT (user_id) DO UPDATE SET\n             channel = EXCLUDED.channel,\n             teams_channel = EXCLUDED.teams_channel,\n             quiet_from = EXCLUDED.quiet_from,\n             quiet_until = EXCLUDED.quiet_until,\n             utc_offset_minutes = EXCLUDED.utc_offset_minutes,\n             updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "notifications_channel",
+            "kind": {
+              "Enum": [
+                "email",
+                "teams",
+                "muted"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1f72250819bbddce0f08e89228d6d8dde4da91bd12f8ea44146ea796a11d66d"
+}

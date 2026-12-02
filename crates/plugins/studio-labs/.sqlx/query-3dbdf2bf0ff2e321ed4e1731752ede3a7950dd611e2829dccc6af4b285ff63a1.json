@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE labs_versions SET published_at = $3, updated_at = $3\n         WHERE lab_id = $1 AND number = $2 AND published_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3dbdf2bf0ff2e321ed4e1731752ede3a7950dd611e2829dccc6af4b285ff63a1"
+}
