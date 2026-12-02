@@ -2,12 +2,12 @@ use std::num::NonZeroU32;
 
 use axum::http::Method;
 use serde_json::{Value, json};
+use studio_auth::secret::SecretString;
 use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
 use studio_ports::blobs::BlobKey;
 use studio_ports::notebooks::{
     HubTokenId, HubUserName, NotebookError, NotebookRuntime, ServerSpec, ServerState,
 };
-use studio_ports::value::SecretText;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::net::TcpListener;
@@ -117,14 +117,19 @@ async fn hub_url_without_trailing_slash_reaches_the_same_api() -> TestResult {
 }
 
 #[test]
-fn hub_url_that_cannot_carry_a_path_is_refused() -> TestResult {
-    let url = Url::parse("mailto:hub@example.org")?;
-    let built = JupyterHub::new(
-        &url,
-        &SecretText::new(SERVICE_TOKEN),
-        reqwest::Client::new(),
-    );
-    assert!(matches!(built, Err(HubSetupError::NotABase(_))));
+fn hub_url_that_is_not_http_is_refused() -> TestResult {
+    for address in ["mailto:hub@example.org", "file:///srv/jupyterhub/"] {
+        let url = Url::parse(address)?;
+        let built = JupyterHub::new(
+            reqwest::Client::new(),
+            &url,
+            &SecretString::new(SERVICE_TOKEN),
+        );
+        assert!(
+            matches!(built, Err(HubSetupError::InvalidUrl(_))),
+            "{address}"
+        );
+    }
     Ok(())
 }
 

@@ -7,8 +7,8 @@ use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
+use studio_auth::secret::SecretString;
 use studio_cluster::jupyterhub::JupyterHub;
-use studio_ports::value::SecretText;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use url::Url;
@@ -78,7 +78,11 @@ impl RecordedHub {
 
 pub fn client_for(url: &Url) -> TestResult<JupyterHub> {
     let http = reqwest::Client::builder().no_proxy().build()?;
-    Ok(JupyterHub::new(url, &SecretText::new(SERVICE_TOKEN), http)?)
+    Ok(JupyterHub::new(
+        http,
+        url,
+        &SecretString::new(SERVICE_TOKEN),
+    )?)
 }
 
 async fn answer(

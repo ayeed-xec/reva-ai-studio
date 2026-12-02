@@ -144,8 +144,8 @@ jobs:
 
       - name: Client contract against the hub
         run: |
-          sudo cat "$HUB_TOKEN" > "$RUNNER_TEMP/hub-token"
-          cargo test -p studio-cluster --features live --test jupyterhub
+          (umask 077 && sudo cat "$HUB_TOKEN" > "$RUNNER_TEMP/hub-token")
+          cargo test -p studio-cluster --features live --test jupyterhub_live
         env:
           STUDIO_HUB_URL: http://127.0.0.1:8000/jupyter/
           STUDIO_HUB_TOKEN_FILE: ${{ runner.temp }}/hub-token

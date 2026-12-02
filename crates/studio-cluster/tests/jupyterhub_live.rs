@@ -1,18 +1,20 @@
+#![cfg(feature = "live")]
+
 use std::env;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::Value;
+use studio_auth::secret::SecretString;
 use studio_cluster::jupyterhub::JupyterHub;
 use studio_ports::blobs::BlobKey;
 use studio_ports::contract::notebooks::{self, NotebookFixture};
 use studio_ports::notebooks::{HubUserName, NotebookRuntime, ServerSpec, ServerState};
-use studio_ports::value::SecretText;
 use tokio::time::{Instant, sleep};
 use url::Url;
 
-use super::TestResult;
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 const READY_WITHIN: Duration = Duration::from_secs(180);
 
@@ -29,11 +31,10 @@ fn setting(name: &str) -> TestResult<String> {
 
 fn live_hub() -> TestResult<LiveHub> {
     let url = Url::parse(&setting("STUDIO_HUB_URL")?)?;
-    let token_file = PathBuf::from(setting("STUDIO_HUB_TOKEN_FILE")?);
-    let token = SecretText::new(std::fs::read_to_string(token_file)?.trim());
+    let token = SecretString::from_file(&PathBuf::from(setting("STUDIO_HUB_TOKEN_FILE")?))?;
     let bundle = BlobKey::new(setting("STUDIO_HUB_BUNDLE")?)?;
     let http = reqwest::Client::builder().no_proxy().build()?;
-    let runtime = JupyterHub::new(&url, &token, http.clone())?;
+    let runtime = JupyterHub::new(http.clone(), &url, &token)?;
     Ok(LiveHub {
         url,
         runtime,

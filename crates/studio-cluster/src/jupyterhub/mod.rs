@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use reqwest::header::{AUTHORIZATION, HeaderValue};
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
+use studio_auth::secret::SecretString;
 use studio_ports::notebooks::{
     HubToken, HubTokenId, HubUserName, NotebookError, NotebookRuntime, ServerSpec, ServerState,
 };
@@ -31,8 +32,10 @@ pub struct JupyterHub {
 
 #[derive(Debug, Error)]
 pub enum HubSetupError {
-    #[error("the hub URL `{0}` cannot carry an API path; give it as http://host:port/jupyter/")]
-    NotABase(Url),
+    #[error(
+        "the hub URL `{0}` must be an http or https URL ending at the hub's base path, such as http://127.0.0.1:8000/jupyter/"
+    )]
+    InvalidUrl(Url),
     #[error(
         "the hub service token holds characters that cannot be sent in an HTTP header; generate it again"
     )]
@@ -46,13 +49,17 @@ enum StartReply {
 
 impl JupyterHub {
     pub fn new(
-        hub_url: &Url,
-        service_token: &SecretText,
         http: reqwest::Client,
+        hub_url: &Url,
+        service_token: &SecretString,
     ) -> Result<Self, HubSetupError> {
+        let invalid = || HubSetupError::InvalidUrl(hub_url.clone());
+        if !matches!(hub_url.scheme(), "http" | "https") {
+            return Err(invalid());
+        }
         let mut api = hub_url.clone();
         api.path_segments_mut()
-            .map_err(|()| HubSetupError::NotABase(hub_url.clone()))?
+            .map_err(|()| invalid())?
             .pop_if_empty()
             .extend(["hub", "api", ""]);
         let mut authorization = HeaderValue::from_str(&format!("token {}", service_token.expose()))
