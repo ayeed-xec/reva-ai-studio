@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO clusterops_runbook_runs\n             (id, runbook, subject, reason, started_by, steps_done, step_count, updated_by,\n              created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int2",
+        "Int2",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cdc1ccb30d2af23c3979076e258c2b09adb294dbcd48f12e6aa6a0b08111ec8c"
+}

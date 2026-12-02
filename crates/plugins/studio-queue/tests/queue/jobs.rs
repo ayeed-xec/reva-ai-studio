@@ -1,0 +1,232 @@
+use std::time::Duration;
+
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use studio_compute::names::{LabelKey, Namespace, WorkloadName};
+use studio_compute::workload::WorkloadPhase;
+
+use crate::support::{NAMESPACE, TestResult, checkpoint_argument, job, lab};
+
+fn workload_name(id: &str, attempt: u32) -> Result<WorkloadName, Box<dyn std::error::Error>> {
+    Ok(WorkloadName::new(format!(
+        "experiment-{}-{attempt}",
+        id.replace('-', "")
+    ))?)
+}
+
+#[tokio::test]
+async fn queues_a_one_share_job_without_a_booking() -> TestResult {
+    let lab = lab(2).await?;
+    let researcher = lab.researcher().await?;
+
+    let id = lab
+        .submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+
+    let workloads = lab.workloads().await?;
+    assert_eq!(workloads.len(), 1);
+    let labels = &workloads[0].spec.labels;
+    assert_eq!(
+        labels
+            .get(&LabelKey::new("kueue.x-k8s.io/queue-name")?)
+            .map(ToString::to_string),
+        Some("researcher-jobs".to_owned())
+    );
+    assert_eq!(
+        labels
+            .get(&LabelKey::new("studio.reva.edu.in/user")?)
+            .map(ToString::to_string),
+        Some(researcher.caller.user().as_uuid().to_string())
+    );
+    assert_eq!(
+        checkpoint_argument(&workloads[0]),
+        Some(
+            format!(
+                "/checkpoints/{}/resnet-baseline/",
+                researcher.caller.user().as_uuid()
+            )
+            .as_str()
+        )
+    );
+    let shown = lab.job_on_board(&researcher, &id).await?;
+    assert_eq!(shown["state"], "waiting");
+    assert_eq!(shown["position"], 1);
+    assert_eq!(
+        shown["waiting_reason"],
+        "A GPU share is free, so your job should start within a few minutes."
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn refuses_a_job_larger_than_one_share_without_a_whole_gpu_window() -> TestResult {
+    let lab = lab(0).await?;
+    let researcher = lab.researcher().await?;
+
+    let answer = lab.post(&researcher, "/jobs", &job("llama-7b", 2)).await?;
+
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    assert_eq!(
+        answer.message(),
+        "This needs more than one GPU share. Ask for a night or weekend whole-GPU window, or reduce the batch size."
+    );
+    assert_eq!(lab.workloads().await?.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stopped_job_resumes_from_its_checkpoint() -> TestResult {
+    let lab = lab(0).await?;
+    let researcher = lab.researcher().await?;
+    let id = lab
+        .submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+    let namespace = Namespace::new(NAMESPACE)?;
+    let first = workload_name(&id, 1)?;
+    lab.compute
+        .set_phase(&namespace, &first, WorkloadPhase::Running);
+    assert_eq!(
+        lab.job_on_board(&researcher, &id).await?["state"],
+        "running"
+    );
+    let original = checkpoint_argument(&lab.workloads().await?[0])
+        .map(str::to_owned)
+        .ok_or("the first attempt has no checkpoint folder")?;
+
+    let stopped = lab
+        .post(&researcher, &format!("/jobs/{id}/stop"), &Value::Null)
+        .await?;
+    assert_eq!(stopped.status, StatusCode::NO_CONTENT);
+    let deletions = lab.compute.deletions();
+    assert_eq!(deletions.len(), 1);
+    assert_eq!(deletions[0].name, first);
+    assert_eq!(deletions[0].grace, Duration::from_secs(120));
+    assert_eq!(
+        lab.job_on_board(&researcher, &id).await?["state"],
+        "stopped"
+    );
+
+    let resumed = lab
+        .post(&researcher, &format!("/jobs/{id}/resume"), &Value::Null)
+        .await?;
+
+    assert_eq!(resumed.status, StatusCode::NO_CONTENT);
+    let workloads = lab.workloads().await?;
+    assert_eq!(workloads.len(), 1);
+    assert_eq!(workloads[0].spec.name, workload_name(&id, 2)?);
+    assert_eq!(checkpoint_argument(&workloads[0]), Some(original.as_str()));
+    let shown = lab.job_on_board(&researcher, &id).await?;
+    assert_eq!(shown["state"], "waiting");
+    assert_eq!(shown["attempt"], 2);
+    assert_eq!(shown["checkpoint_dir"], original.as_str());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_running_job_cannot_be_resumed_and_a_stopped_one_cannot_be_stopped() -> TestResult {
+    let lab = lab(0).await?;
+    let researcher = lab.researcher().await?;
+    let id = lab
+        .submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+
+    let resumed = lab
+        .post(&researcher, &format!("/jobs/{id}/resume"), &Value::Null)
+        .await?;
+    lab.post(&researcher, &format!("/jobs/{id}/stop"), &Value::Null)
+        .await?;
+    let stopped_again = lab
+        .post(&researcher, &format!("/jobs/{id}/stop"), &Value::Null)
+        .await?;
+
+    assert_eq!(resumed.status, StatusCode::CONFLICT);
+    assert_eq!(stopped_again.status, StatusCode::CONFLICT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn explains_why_a_job_is_waiting_and_where_it_is_in_the_queue() -> TestResult {
+    let lab = lab(4).await?;
+    let first = lab.researcher().await?;
+    let second = lab.researcher().await?;
+    lab.submitted(&first, &job("first-run", 1)).await?;
+    lab.clock.advance(time::Duration::minutes(1));
+
+    let id = lab.submitted(&second, &job("second-run", 1)).await?;
+
+    let shown = lab.job_on_board(&second, &id).await?;
+    assert_eq!(shown["position"], 2);
+    assert_eq!(
+        shown["waiting_reason"],
+        "1 experiment is ahead of yours. All GPU shares are busy with other experiments, fine-tune sessions or research models."
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_job_paused_for_a_booking_says_it_continues_from_its_checkpoint() -> TestResult {
+    let lab = lab(4).await?;
+    let researcher = lab.researcher().await?;
+    let id = lab
+        .submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+    let namespace = Namespace::new(NAMESPACE)?;
+    let name = workload_name(&id, 1)?;
+    lab.compute
+        .set_phase(&namespace, &name, WorkloadPhase::Running);
+    lab.board(&researcher).await?;
+
+    lab.compute
+        .set_phase(&namespace, &name, WorkloadPhase::Pending);
+
+    let shown = lab.job_on_board(&researcher, &id).await?;
+    assert_eq!(shown["state"], "waiting");
+    assert!(
+        shown["waiting_reason"]
+            .as_str()
+            .is_some_and(|reason| reason.starts_with("It was paused to make room"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn refuses_an_image_that_is_not_on_the_allowed_list() -> TestResult {
+    let lab = lab(0).await?;
+    let researcher = lab.researcher().await?;
+    let mut request = job("resnet-baseline", 1);
+    request["image"] = json!("docker.io/someone/anything:latest");
+
+    let answer = lab.post(&researcher, "/jobs", &request).await?;
+
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(lab.workloads().await?.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn two_live_jobs_may_not_share_a_checkpoint_folder() -> TestResult {
+    let lab = lab(0).await?;
+    let researcher = lab.researcher().await?;
+    lab.submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+
+    let answer = lab
+        .post(&researcher, "/jobs", &job("resnet-baseline", 1))
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    assert_eq!(answer.body["code"], "checkpoint_folder_busy");
+    assert_eq!(lab.workloads().await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_person_without_the_queue_cannot_see_the_board() -> TestResult {
+    let lab = lab(0).await?;
+    let admin = lab.admin().await?;
+
+    let answer = lab.send(&admin, Method::GET, "/board", None).await?;
+
+    assert_eq!(answer.status, StatusCode::FORBIDDEN);
+    Ok(())
+}
