@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_loans\n         SET notice_at = $2, stops_at = $3, notice_for_booking_id = $4, updated_at = $5\n         WHERE booking_id = $1 AND ended_at IS NULL AND notice_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f19890457967c89c02db07223746b44e4e1d7d569b2cc2ca97e0bd0be38db100"
+}

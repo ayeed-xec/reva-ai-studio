@@ -5,7 +5,7 @@ import { AllocationView } from './AllocationView';
 import { useAllocation } from './useAllocation';
 
 export default function AllocationPage() {
-  const { allocation, release, timeRules, reconcile } = useAllocation();
+  const { allocation, release, lend, timeRules, reconcile } = useAllocation();
   return (
     <>
       <PageHead
@@ -40,9 +40,12 @@ export default function AllocationPage() {
         {(data) => (
           <AllocationView
             allocation={data}
-            busy={release.isPending}
+            busy={release.isPending || lend.isPending}
             onRelease={(id) => {
               release.mutate(id);
+            }}
+            onLend={(lender, enabled) => {
+              lend.mutate({ lender, enabled });
             }}
           />
         )}

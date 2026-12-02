@@ -1,0 +1,208 @@
+hub:
+  baseUrl: /
+  config:
+    JupyterHub:
+      authenticator_class: "null"
+  db:
+    type: sqlite-pvc
+    pvc:
+      storageClassName: longhorn
+      storage: 1Gi
+  extraEnv:
+    STUDIO_HUB_SERVICE_TOKEN:
+      valueFrom:
+        secretKeyRef:
+          name: reva-studio-hub-token
+          key: token
+  loadRoles:
+    reva-studio:
+      services:
+        - reva-studio
+      scopes:
+        - admin:users
+        - servers
+        - tokens
+        - access:servers
+  extraConfig:
+    studio-service.py: |
+      import os
+
+      c.JupyterHub.services.append(
+          {"name": "reva-studio", "api_token": os.environ["STUDIO_HUB_SERVICE_TOKEN"]}
+      )
+    lab-memory.py: |
+      from tornado import web
+
+      MIB = 1024 * 1024
+      MIN_MEMORY_MIB = 256
+      MAX_MEMORY_MIB = 4096
+
+
+      async def apply_lab_options(spawner, options):
+          memory = options.get("memory_mib")
+          if memory is None:
+              return
+          if type(memory) is not int or not MIN_MEMORY_MIB <= memory <= MAX_MEMORY_MIB:
+              reason = f"memory_mib must be a whole number from {MIN_MEMORY_MIB} to {MAX_MEMORY_MIB}"
+              raise web.HTTPError(400, reason, reason=reason)
+          spawner.mem_limit = memory * MIB
+
+
+      c.Spawner.apply_user_options = apply_lab_options
+    notebook-security.py: |
+      c.KubeSpawner.container_security_context = {
+          "allowPrivilegeEscalation": False,
+          "readOnlyRootFilesystem": True,
+          "runAsNonRoot": True,
+          "capabilities": {"drop": ["ALL"]},
+          "seccompProfile": {"type": "RuntimeDefault"},
+      }
+  networkPolicy:
+    enabled: true
+    ingress:
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: ingress-nginx
+        ports:
+          - port: 8081
+            protocol: TCP
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+
+proxy:
+  service:
+    type: ClusterIP
+  https:
+    enabled: false
+
+ingress:
+  enabled: true
+  ingressClassName: nginx
+  pathType: Prefix
+  hosts:
+    - notebooks.example.org
+  tls:
+    - hosts:
+        - notebooks.example.org
+      secretName: reva-notebooks-tls
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+
+singleuser:
+  image:
+    name: registry.example.org/reva/notebook
+    tag: "1"
+    pullPolicy: IfNotPresent
+  uid: 1000
+  allowPrivilegeEscalation: false
+  fsGid: 1000
+  cmd:
+    - sh
+    - /opt/reva/start-notebook.sh
+  defaultUrl: /lab
+  serviceAccountName: reva-notebook-user
+  startTimeout: 300
+  cloudMetadata:
+    blockWithIptables: false
+  cpu:
+    limit: 1
+    guarantee: 0.1
+  memory:
+    limit: 1G
+    guarantee: 256M
+  extraEnv:
+    PIP_INDEX_URL: https://mirror.example.org/simple/
+    PIP_TRUSTED_HOST: mirror.example.org
+    OPENAI_BASE_URL: https://studio.example.org/api/llm/v1
+  extraPodConfig:
+    automountServiceAccountToken: false
+    enableServiceLinks: false
+  storage:
+    type: dynamic
+    homeMountPath: /home/student
+    capacity: 5Gi
+    dynamic:
+      storageClass: longhorn
+      pvcNameTemplate: reva-home-{legacy_escape_username}
+      volumeNameTemplate: reva-home-{legacy_escape_username}
+      storageAccessModes:
+        - ReadWriteOnce
+    extraVolumes:
+      - name: scratch
+        emptyDir:
+          sizeLimit: 256Mi
+    extraVolumeMounts:
+      - name: scratch
+        mountPath: /tmp
+  networkPolicy:
+    enabled: true
+    ingress: []
+    egressAllowRules:
+      cloudMetadataServer: false
+      dnsPortsCloudMetadataServer: false
+      dnsPortsKubeSystemNamespace: true
+      dnsPortsPrivateIPs: false
+      nonPrivateIPs: false
+      privateIPs: false
+    egress:
+      - to:
+          - ipBlock:
+              cidr: 192.0.2.10/32
+        ports:
+          - port: 443
+            protocol: TCP
+      - to:
+          - ipBlock:
+              cidr: 192.0.2.20/32
+        ports:
+          - port: 443
+            protocol: TCP
+  profileList:
+    - display_name: Standard notebook
+      description: One CPU core and 1 GB of memory. Enough for most labs.
+      default: true
+    - display_name: Large notebook
+      description: Two CPU cores and 4 GB of memory, for bigger datasets.
+      kubespawner_override:
+        cpu_limit: 2
+        mem_limit: 4G
+        mem_guarantee: 1G
+  extraNodeAffinity:
+    required:
+      - matchExpressions:
+          - key: reva.miphi.ai/workload
+            operator: In
+            values:
+              - student
+              - researcher
+
+scheduling:
+  userScheduler:
+    enabled: false
+  podPriority:
+    enabled: false
+  userPlaceholder:
+    enabled: false
+
+prePuller:
+  hook:
+    enabled: false
+  continuous:
+    enabled: false
+
+cull:
+  enabled: true
+  timeout: 1800
+  every: 60
+  users: false
+  removeNamedServers: true
+  maxAge: 0

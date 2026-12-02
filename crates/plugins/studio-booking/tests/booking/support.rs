@@ -49,8 +49,21 @@ impl Studio {
         Self::new(slices, advertised).await
     }
 
+    pub async fn with_three_hour_research_slots(
+        student_slices: &[&str],
+    ) -> Result<Self, Box<dyn Error>> {
+        let advertised = u32::try_from(student_slices.len())?;
+        let mut booking = config(student_slices);
+        booking.researcher.slot_hours = NonZeroU8::MIN.saturating_add(2);
+        Self::build(booking, advertised).await
+    }
+
     pub async fn new(student_slices: &[&str], advertised: u32) -> Result<Self, Box<dyn Error>> {
-        let settings = Settings::try_from(config(student_slices))?;
+        Self::build(config(student_slices), advertised).await
+    }
+
+    async fn build(booking: BookingConfig, advertised: u32) -> Result<Self, Box<dyn Error>> {
+        let settings = Settings::try_from(booking)?;
         let compute = InMemoryCompute::new([Namespace::new(SESSIONS)?])
             .with_node(node(
                 STUDENT_NODE,

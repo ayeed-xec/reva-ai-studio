@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT lender AS \"lender: Pool\", enabled FROM booking_lending_switches",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lender: Pool",
+        "type_info": {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "enabled",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "51ac05e80c748740bbb246d85eac0f9b8c57bc3e2116b748af9c234aff98bf8a"
+}
