@@ -1,0 +1,107 @@
+#![forbid(unsafe_code)]
+
+mod domain;
+mod error;
+mod gateway;
+mod http;
+mod jobs;
+mod metering;
+mod openai;
+mod scheduler;
+mod service;
+mod store;
+
+use std::sync::Arc;
+
+use axum::Extension;
+use axum::routing::{delete, get, post, put};
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_ports::inference::InferenceBackend;
+
+use crate::gateway::Gateway as Shared;
+
+pub const USE: Permission = Permission::new("gateway.use");
+pub const CONFIGURE: Permission = Permission::new("gateway.configure");
+
+pub struct Gateway {
+    shared: Arc<Shared>,
+}
+
+impl Gateway {
+    pub fn new(inference: Arc<dyn InferenceBackend>) -> Self {
+        Self {
+            shared: Arc::new(Shared::new(inference)),
+        }
+    }
+}
+
+impl Plugin for Gateway {
+    fn id(&self) -> &'static str {
+        "gateway"
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[USE, CONFIGURE]
+    }
+
+    fn routes(&self) -> Routes {
+        let shared = Extension(Arc::clone(&self.shared));
+        Routes::new()
+            .route("/v1/models", USE, get(openai::models).layer(shared.clone()))
+            .route(
+                "/v1/chat/completions",
+                USE,
+                post(openai::chat_completions).layer(shared.clone()),
+            )
+            .route("/tokens", USE, get(http::tokens).post(http::mint_token))
+            .route("/tokens/{id}", USE, delete(http::revoke_token))
+            .route(
+                "/settings",
+                CONFIGURE,
+                get(http::settings)
+                    .put(http::save_settings)
+                    .layer(shared.clone()),
+            )
+            .route("/labs", CONFIGURE, get(http::labs))
+            .route(
+                "/labs/{lab}",
+                CONFIGURE,
+                put(http::save_lab).delete(http::delete_lab),
+            )
+            .route("/people", CONFIGURE, get(http::people))
+            .route(
+                "/people/{user}",
+                CONFIGURE,
+                put(http::save_person).delete(http::delete_person),
+            )
+            .route(
+                "/models",
+                CONFIGURE,
+                get(openai::models).layer(shared.clone()),
+            )
+            .route("/queue", CONFIGURE, get(http::queue).layer(shared))
+            .route("/usage", CONFIGURE, get(http::usage))
+            .route("/warm-up", CONFIGURE, post(http::warm_up))
+    }
+
+    fn nav(&self) -> &'static [NavEntry] {
+        &[
+            NavEntry {
+                section: "AI",
+                label: "Playground",
+                path: "/playground",
+                permission: USE,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Model gateway",
+                path: "/admin/gateway",
+                permission: CONFIGURE,
+            },
+        ]
+    }
+
+    fn jobs(&self) -> Vec<JobHandler> {
+        jobs::handlers(&self.shared)
+    }
+}

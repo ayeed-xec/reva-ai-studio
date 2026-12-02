@@ -12,6 +12,7 @@ Questions raised while building. Each names the work package that raised it and 
 2. **Whether `Hostname` is the node name.** The adapter treats `Hostname` as the Kubernetes node name, so that readings line up with the nodes `ComputeProvider` lists. If the exporter reports its own pod name there, no reading will match a node. This affects every GPU reading.
 3. **What signal shows a MIG slice is idle.** DCGM does not report `DCGM_FI_DEV_GPU_UTIL` per MIG instance, so a slice's utilisation reads as no data. Reclaim after 20 minutes idle (ARCHITECTURE section 6.5) needs another signal on MIG slices, such as `DCGM_FI_PROF_GR_ENGINE_ACTIVE`, if the exporter collects profiling fields. This affects idle reclaim on MIG slices.
 4. **What the vLLM series are called.** The ServiceMonitor in ARCHITECTURE section 15, item 7, does not exist yet. Once it does, confirm that the engines export `vllm:time_to_first_token_seconds_bucket`, `vllm:num_requests_running` and `vllm:num_requests_waiting`, with a `model_name` label equal to the router's model id. Until then, the serving panels read as no data.
+
 ## WP-13 JupyterHub on rivo
 
 1. **Package mirror for student containers.** Containers have no route to the internet; `pip install` goes to the edge at `/pypi/`, which forwards to the mirror given to `install.sh`. Which mirror serves rivo (a local bandersnatch or devpi, or one the university runs), and does it publish a PEP 503 index at `<root>/simple/` with file links under the same root? Blocks: installing extra packages in server notebooks. Labs that use only the image's libraries are not blocked.
@@ -21,3 +22,8 @@ Questions raised while building. Each names the work package that raised it and 
 
 1. The routers' `GET /v1/models` does not say what a model serves, so the adapter treats a model as an embedding model only when it appears in that tier's `embedding_models` setting; every other listed model is offered for chat and completions. Can the routers report each model's task (vLLM's `--task` or the model card), or should the platform keep this list? Until one of these is decided, a newly deployed embedding model appears as a chat model until it is added to the configuration.
 2. The stream fixture in `crates/studio-cluster/tests/vllm/fixtures/` follows vLLM's documented chunk format; re-record it from each router once REVA AI Studio's router keys exist, to confirm the routers pass chunks through unchanged.
+
+## WP-40 Monitoring
+
+1. **Which GPU unit a pod holds.** Kubernetes tells which node a pod runs on and which GPU resource it requested, but not which GPU index or MIG instance the device plugin gave it. The DCGM exporter can add `namespace` and `pod` labels to its series when pod mapping is on. To confirm, run `count by (Hostname, gpu, GPU_I_ID, namespace, pod) (DCGM_FI_DEV_FB_USED)` through the service proxy. Until then, the monitoring screen lists each booked workload against its node and requested resource, not against a single unit.
+2. **The alert thresholds.** Alerts fire at 82 °C GPU temperature and at a 30 s p95 time to first token, the values in the prototype's alert rules and the class-of-60 goal. Confirm both with MiPhi and the AI Lab, and whether a GPU memory alert is wanted; that needs each unit's memory size, which neither Prometheus nor `studio.toml` gives today.

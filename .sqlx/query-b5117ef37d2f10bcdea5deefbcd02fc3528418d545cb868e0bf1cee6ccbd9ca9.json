@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.lab_id,\n                  l.priority AS \"priority?: Priority\",\n                  l.prompt_tokens AS \"lab_prompt_tokens?\",\n                  l.completion_tokens AS \"lab_completion_tokens?\",\n                  u.prompt_tokens AS \"personal_prompt_tokens?\",\n                  u.completion_tokens AS \"personal_completion_tokens?\"\n           FROM gateway_lab_tokens t\n           LEFT JOIN gateway_labs l ON l.lab_id = t.lab_id\n           LEFT JOIN gateway_user_caps u ON u.user_id = t.user_id\n           WHERE t.token_hash = $1 AND t.user_id = $2 AND t.revoked_at IS NULL AND t.expires_at > $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lab_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "priority?: Priority",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_priority",
+            "kind": {
+              "Enum": [
+                "live_class",
+                "graded_work",
+                "tutor",
+                "playground"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "lab_prompt_tokens?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "lab_completion_tokens?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "personal_prompt_tokens?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "personal_completion_tokens?",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b5117ef37d2f10bcdea5deefbcd02fc3528418d545cb868e0bf1cee6ccbd9ca9"
+}

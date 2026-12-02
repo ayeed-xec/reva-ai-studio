@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO grading_checks (submission_id, position, name, points, passed, message, created_at, updated_at)\n         SELECT $1, checked.position, checked.name, checked.points, checked.passed, checked.message, $7, $7\n         FROM unnest($2::integer[], $3::text[], $4::integer[], $5::boolean[], $6::text[])\n             AS checked (position, name, points, passed, message)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4Array",
+        "TextArray",
+        "Int4Array",
+        "BoolArray",
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf5ba814e6c10a55b2b90c73da4452a4ec24a760a672c2e5de7f06da5038b0ff"
+}

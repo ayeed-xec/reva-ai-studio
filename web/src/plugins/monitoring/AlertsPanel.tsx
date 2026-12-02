@@ -1,0 +1,125 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { StudioApiError } from "../../api/client";
+import { QueryStatus } from "../../shell/QueryStatus";
+import { Button } from "../../ui/Button";
+import { Panel } from "../../ui/Panel";
+import { Pill } from "../../ui/Pill";
+import { useToasts } from "../../ui/toasts";
+import { acknowledgeAlert, alertBoardQuery, type AlertBoard, type AlertCard } from "./api";
+import { celsius, clockTime, seconds } from "./format";
+
+const rules: Record<AlertCard["rule"], { title: string; unit: (value: number) => string }> = {
+  gpu_temperature: { title: "GPU temperature", unit: celsius },
+  first_token_latency: { title: "Time to first token, p95", unit: seconds },
+};
+
+function alertName(alert: AlertCard) {
+  return `${rules[alert.rule].title} on ${alert.subject}`;
+}
+
+function lastChecked(checkedAt: string | null) {
+  return checkedAt === null
+    ? "The alert rules have not been checked yet. The first check runs within a minute."
+    : `Rules last checked at ${clockTime(checkedAt)}.`;
+}
+
+interface AlertRowProps {
+  alert: AlertCard;
+  acknowledging: boolean;
+  onAcknowledge: (alert: AlertCard) => void;
+}
+
+function AlertRow({ alert, acknowledging, onAcknowledge }: AlertRowProps) {
+  const { unit } = rules[alert.rule];
+  const acknowledged = alert.acknowledged_at !== null;
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0">
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-semibold text-ink">{alertName(alert)}</h3>
+          <Pill tone={acknowledged ? "info" : "err"}>{acknowledged ? "Acknowledged" : "Firing"}</Pill>
+        </div>
+        <p className="text-sm text-text">
+          {unit(alert.latest_value)} now, peak {unit(alert.peak_value)}, limit {unit(alert.threshold)}.
+        </p>
+        <p className="text-xs text-muted">
+          Firing since {clockTime(alert.fired_at)}
+          {alert.acknowledged_at === null ? "" : `, acknowledged at ${clockTime(alert.acknowledged_at)}`}
+        </p>
+      </div>
+      {acknowledged ? null : (
+        <Button
+          aria-label={`Acknowledge ${alertName(alert)}`}
+          disabled={acknowledging}
+          onClick={() => {
+            onAcknowledge(alert);
+          }}
+        >
+          Acknowledge
+        </Button>
+      )}
+    </li>
+  );
+}
+
+interface AlertListProps {
+  board: AlertBoard;
+  acknowledging: string | undefined;
+  onAcknowledge: (alert: AlertCard) => void;
+}
+
+function AlertList({ board, acknowledging, onAcknowledge }: AlertListProps) {
+  return (
+    <div className="flex flex-col">
+      {board.alerts.length === 0 ? (
+        <p className="px-4 pt-4 text-sm font-semibold text-ink">No alerts are firing.</p>
+      ) : (
+        <ul aria-label="Firing alerts">
+          {board.alerts.map((alert) => (
+            <AlertRow
+              key={alert.id}
+              alert={alert}
+              acknowledging={acknowledging === alert.id}
+              onAcknowledge={onAcknowledge}
+            />
+          ))}
+        </ul>
+      )}
+      <p className="px-4 py-3 text-xs text-muted">{lastChecked(board.checked_at)}</p>
+    </div>
+  );
+}
+
+export function AlertsPanel() {
+  const board = useQuery(alertBoardQuery);
+  const queryClient = useQueryClient();
+  const showToast = useToasts((state) => state.show);
+  const acknowledge = useMutation({
+    mutationFn: (alert: AlertCard) => acknowledgeAlert(alert.id),
+    onSuccess: (alert) => {
+      showToast(`Acknowledged ${alertName(alert)}.`, "ok");
+    },
+    onError: (error) => {
+      showToast(
+        error instanceof StudioApiError ? error.message : "The acknowledgement was not saved. Try again.",
+        "err",
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: alertBoardQuery.queryKey }),
+  });
+  return (
+    <Panel title="Firing alerts" flush>
+      <QueryStatus query={board} loading="Reading the firing alerts" failure="The alerts could not be read">
+        {(data) => (
+          <AlertList
+            board={data}
+            acknowledging={acknowledge.isPending ? acknowledge.variables.id : undefined}
+            onAcknowledge={(alert) => {
+              acknowledge.mutate(alert);
+            }}
+          />
+        )}
+      </QueryStatus>
+    </Panel>
+  );
+}

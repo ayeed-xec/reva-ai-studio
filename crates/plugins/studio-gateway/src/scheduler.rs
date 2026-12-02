@@ -1,0 +1,371 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use serde::Serialize;
+use studio_plugin::UserId;
+use tokio::sync::oneshot;
+use tokio::time::Instant;
+
+use crate::domain::{PerClass, Priority, Settings, estimated_wait, next_mean_service};
+
+const FIRST_MEAN_SERVICE: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub capacity: u32,
+    pub per_user: u32,
+    pub budget: Duration,
+    pub slots: PerClass<u32>,
+}
+
+impl From<Settings> for Limits {
+    fn from(settings: Settings) -> Self {
+        Self {
+            capacity: settings.max_in_flight.get(),
+            per_user: settings.per_user_in_flight.get(),
+            budget: settings.queue_budget(),
+            slots: PerClass {
+                live_class: settings.slots.live_class.get(),
+                graded_work: settings.slots.graded_work.get(),
+                tutor: settings.slots.tutor.get(),
+                playground: settings.slots.playground.get(),
+            },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    InFlight {
+        limit: u32,
+    },
+    QueueFull {
+        position: usize,
+        retry_after: Duration,
+    },
+}
+
+pub struct Admission {
+    pub permit: Permit,
+    pub waited: Duration,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ClassLoad {
+    pub in_flight: u32,
+    pub waiting: usize,
+    pub slots: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct QueueSnapshot {
+    pub capacity: u32,
+    pub in_flight: u32,
+    pub classes: PerClass<ClassLoad>,
+}
+
+pub struct Scheduler {
+    occupancy: Mutex<Occupancy>,
+}
+
+struct Occupancy {
+    limits: Limits,
+    in_flight: PerClass<u32>,
+    total: u32,
+    queues: PerClass<VecDeque<Waiter>>,
+    outstanding: HashMap<UserId, u32>,
+    next_ticket: u64,
+    mean_service: Duration,
+}
+
+struct Waiter {
+    ticket: u64,
+    user: UserId,
+    admit: oneshot::Sender<Permit>,
+}
+
+enum Entry {
+    Admitted(Permit),
+    Queued {
+        ticket: u64,
+        admitted: oneshot::Receiver<Permit>,
+        budget: Duration,
+    },
+}
+
+impl Scheduler {
+    pub fn new(limits: Limits) -> Arc<Self> {
+        Arc::new(Self {
+            occupancy: Mutex::new(Occupancy {
+                limits,
+                in_flight: PerClass::default(),
+                total: 0,
+                queues: PerClass::default(),
+                outstanding: HashMap::new(),
+                next_ticket: 0,
+                mean_service: FIRST_MEAN_SERVICE,
+            }),
+        })
+    }
+
+    pub async fn admit(
+        self: &Arc<Self>,
+        user: UserId,
+        priority: Priority,
+    ) -> Result<Admission, Refusal> {
+        let arrived = Instant::now();
+        let (ticket, mut admitted, budget) = match self.enter(user, priority)? {
+            Entry::Admitted(permit) => {
+                return Ok(Admission {
+                    permit,
+                    waited: Duration::ZERO,
+                });
+            }
+            Entry::Queued {
+                ticket,
+                admitted,
+                budget,
+            } => (ticket, admitted, budget),
+        };
+        let mut place = Place {
+            scheduler: self,
+            priority,
+            ticket,
+            settled: false,
+        };
+        let outcome = match tokio::time::timeout(budget, &mut admitted).await {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(self.refusal_after_budget()),
+            Err(_) => match self.give_up(priority, ticket) {
+                Some(refusal) => Err(refusal),
+                None => admitted.try_recv().map_err(|_| self.refusal_after_budget()),
+            },
+        };
+        place.settled = true;
+        outcome.map(|permit| Admission {
+            permit,
+            waited: arrived.elapsed(),
+        })
+    }
+
+    pub fn reconfigure(self: &Arc<Self>, limits: Limits) {
+        let undelivered = {
+            let mut occupancy = self.lock();
+            occupancy.limits = limits;
+            self.dispatch(&mut occupancy)
+        };
+        drop(undelivered);
+    }
+
+    pub fn snapshot(&self) -> QueueSnapshot {
+        let occupancy = self.lock();
+        let load = |priority| ClassLoad {
+            in_flight: *occupancy.in_flight.get(priority),
+            waiting: occupancy.queues.get(priority).len(),
+            slots: *occupancy.limits.slots.get(priority),
+        };
+        QueueSnapshot {
+            capacity: occupancy.limits.capacity,
+            in_flight: occupancy.total,
+            classes: PerClass {
+                live_class: load(Priority::LiveClass),
+                graded_work: load(Priority::GradedWork),
+                tutor: load(Priority::Tutor),
+                playground: load(Priority::Playground),
+            },
+        }
+    }
+
+    fn enter(self: &Arc<Self>, user: UserId, priority: Priority) -> Result<Entry, Refusal> {
+        let mut occupancy = self.lock();
+        let held = occupancy.outstanding.get(&user).copied().unwrap_or(0);
+        if held >= occupancy.limits.per_user {
+            return Err(Refusal::InFlight {
+                limit: occupancy.limits.per_user,
+            });
+        }
+        if occupancy.queues.get(priority).is_empty() && occupancy.has_room(priority) {
+            occupancy.take_slot(priority);
+            occupancy.hold(user);
+            return Ok(Entry::Admitted(Permit::new(self, user, priority)));
+        }
+        let position = occupancy.waiting_ahead(priority).saturating_add(1);
+        let wait = occupancy.estimated_wait(priority, position);
+        if wait > occupancy.limits.budget {
+            return Err(Refusal::QueueFull {
+                position,
+                retry_after: wait,
+            });
+        }
+        let (admit, admitted) = oneshot::channel();
+        let ticket = occupancy.next_ticket;
+        occupancy.next_ticket = ticket.wrapping_add(1);
+        occupancy.queues.get_mut(priority).push_back(Waiter {
+            ticket,
+            user,
+            admit,
+        });
+        occupancy.hold(user);
+        Ok(Entry::Queued {
+            ticket,
+            admitted,
+            budget: occupancy.limits.budget,
+        })
+    }
+
+    fn give_up(&self, priority: Priority, ticket: u64) -> Option<Refusal> {
+        let mut occupancy = self.lock();
+        let index = occupancy
+            .queues
+            .get(priority)
+            .iter()
+            .position(|waiter| waiter.ticket == ticket)?;
+        let in_higher_classes = occupancy
+            .waiting_ahead(priority)
+            .saturating_sub(occupancy.queues.get(priority).len());
+        let position = in_higher_classes.saturating_add(index).saturating_add(1);
+        let waiter = occupancy.queues.get_mut(priority).remove(index)?;
+        occupancy.release_hold(waiter.user);
+        Some(Refusal::QueueFull {
+            position,
+            retry_after: occupancy.estimated_wait(priority, position),
+        })
+    }
+
+    fn refusal_after_budget(&self) -> Refusal {
+        Refusal::QueueFull {
+            position: 1,
+            retry_after: self.lock().mean_service,
+        }
+    }
+
+    fn leave_queue(&self, priority: Priority, ticket: u64) {
+        let mut occupancy = self.lock();
+        let queue = occupancy.queues.get_mut(priority);
+        if let Some(index) = queue.iter().position(|waiter| waiter.ticket == ticket)
+            && let Some(waiter) = queue.remove(index)
+        {
+            occupancy.release_hold(waiter.user);
+        }
+    }
+
+    fn release(self: &Arc<Self>, user: UserId, priority: Priority, served_for: Duration) {
+        let undelivered = {
+            let mut occupancy = self.lock();
+            let in_flight = occupancy.in_flight.get_mut(priority);
+            *in_flight = in_flight.saturating_sub(1);
+            occupancy.total = occupancy.total.saturating_sub(1);
+            occupancy.release_hold(user);
+            occupancy.mean_service = next_mean_service(occupancy.mean_service, served_for);
+            self.dispatch(&mut occupancy)
+        };
+        drop(undelivered);
+    }
+
+    fn dispatch(self: &Arc<Self>, occupancy: &mut Occupancy) -> Vec<Permit> {
+        let mut undelivered = Vec::new();
+        for priority in Priority::HIGHEST_FIRST {
+            while occupancy.has_room(priority) {
+                let Some(waiter) = occupancy.queues.get_mut(priority).pop_front() else {
+                    break;
+                };
+                if waiter.admit.is_closed() {
+                    occupancy.release_hold(waiter.user);
+                    continue;
+                }
+                occupancy.take_slot(priority);
+                if let Err(permit) = waiter.admit.send(Permit::new(self, waiter.user, priority)) {
+                    undelivered.push(permit);
+                }
+            }
+        }
+        undelivered
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Occupancy> {
+        self.occupancy
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Occupancy {
+    fn has_room(&self, priority: Priority) -> bool {
+        self.total < self.limits.capacity
+            && self.in_flight.get(priority) < self.limits.slots.get(priority)
+    }
+
+    fn take_slot(&mut self, priority: Priority) {
+        let in_flight = self.in_flight.get_mut(priority);
+        *in_flight = in_flight.saturating_add(1);
+        self.total = self.total.saturating_add(1);
+    }
+
+    fn hold(&mut self, user: UserId) {
+        let held = self.outstanding.entry(user).or_insert(0);
+        *held = held.saturating_add(1);
+    }
+
+    fn release_hold(&mut self, user: UserId) {
+        if let Some(held) = self.outstanding.get_mut(&user) {
+            *held = held.saturating_sub(1);
+            if *held == 0 {
+                self.outstanding.remove(&user);
+            }
+        }
+    }
+
+    fn waiting_ahead(&self, priority: Priority) -> usize {
+        Priority::HIGHEST_FIRST
+            .into_iter()
+            .filter(|&class| class <= priority)
+            .map(|class| self.queues.get(class).len())
+            .sum()
+    }
+
+    fn estimated_wait(&self, priority: Priority, position: usize) -> Duration {
+        let usable = self.limits.capacity.min(*self.limits.slots.get(priority));
+        estimated_wait(position, usable, self.mean_service)
+    }
+}
+
+struct Place<'a> {
+    scheduler: &'a Arc<Scheduler>,
+    priority: Priority,
+    ticket: u64,
+    settled: bool,
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        if !self.settled {
+            self.scheduler.leave_queue(self.priority, self.ticket);
+        }
+    }
+}
+
+pub struct Permit {
+    scheduler: Arc<Scheduler>,
+    user: UserId,
+    priority: Priority,
+    admitted_at: Instant,
+}
+
+impl Permit {
+    fn new(scheduler: &Arc<Scheduler>, user: UserId, priority: Priority) -> Self {
+        Self {
+            scheduler: Arc::clone(scheduler),
+            user,
+            priority,
+            admitted_at: Instant::now(),
+        }
+    }
+}
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        self.scheduler
+            .release(self.user, self.priority, self.admitted_at.elapsed());
+    }
+}

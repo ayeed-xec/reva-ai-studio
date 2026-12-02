@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT assignment_id AS \"id: AssignmentId\", lab_id AS \"lab: LabId\", title, checks_key,\n                  time_limit_seconds, points_possible, released_at\n           FROM grading_assignments ORDER BY created_at DESC, title",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: AssignmentId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "lab: LabId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "checks_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "time_limit_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "points_possible",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "released_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "7888d82c8b34d3a7f83c7f1855e14694d30ec9fa42da2e4b5652074dfcca8dfa"
+}

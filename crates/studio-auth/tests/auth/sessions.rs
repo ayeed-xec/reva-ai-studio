@@ -204,6 +204,7 @@ async fn reports_the_signed_in_persona_and_its_permissions(pool: PgPool) -> Test
             "shell.navigate",
             "chat.use",
             "releases.view",
+            "people.view_own_cohorts",
             "notifications.set_preferences"
         ])
     );

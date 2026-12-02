@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (s.student_id)\n                  s.id AS \"id: SubmissionId\", s.assignment_id AS \"assignment: AssignmentId\", s.student_id,\n                  s.notebook_key, s.state AS \"state: SubmissionState\", s.points_earned, s.points_possible,\n                  (SELECT o.points FROM grading_overrides o WHERE o.submission_id = s.id\n                   ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS adjusted_points,\n                  s.executed_key, s.detail, s.created_at AS submitted_at, s.graded_at\n           FROM grading_submissions s WHERE s.assignment_id = $1\n           ORDER BY s.student_id, s.created_at DESC, s.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: SubmissionId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "assignment: AssignmentId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "student_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "notebook_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "state: SubmissionState",
+        "type_info": {
+          "Custom": {
+            "name": "grading_state",
+            "kind": {
+              "Enum": [
+                "queued",
+                "graded",
+                "timed_out",
+                "stopped"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "points_earned",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "points_possible",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "adjusted_points",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "executed_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "detail",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "submitted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "graded_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "64b03d7811b11249eceaf9350d38277c68346914e47e194c27a1bcc03db69041"
+}

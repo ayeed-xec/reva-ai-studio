@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM people_cohort_faculty WHERE cohort_id = $1 AND faculty_id = $2\n           ) AS \"teaches!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "teaches!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fcb770dcfca8d9bc06de0ba080151edc91f57c2896f8c78196a63bb94cd759db"
+}
