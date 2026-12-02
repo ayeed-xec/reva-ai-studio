@@ -1,3 +1,4 @@
+mod access;
 mod admin;
 mod events;
 mod extensions;
@@ -8,6 +9,7 @@ mod nav;
 mod notifications;
 mod r0;
 mod registry;
+mod roles;
 mod routes;
 mod sample;
 mod secrets;

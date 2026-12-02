@@ -388,7 +388,7 @@ jobs:
       - name: Shellcheck
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
-            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh deploy/cluster/migrate-homes.sh \
+            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh deploy/rivo/restore-rehearsal.sh deploy/cluster/migrate-homes.sh \
             deploy/rivo/smoke-test.sh tools/load/fake-host.sh
 
       - name: Nginx accepts the reference site

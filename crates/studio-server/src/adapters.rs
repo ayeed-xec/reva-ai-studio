@@ -11,6 +11,8 @@ use studio_booking::settings::Settings as BookingSettings;
 use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
 use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute, VllmRouter};
+use studio_clusterops::Clusterops;
+use studio_clusterops::config::{Console, ConsoleError};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
@@ -21,6 +23,7 @@ use studio_labs::DirectoryBlobStore;
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
 use studio_notebooks::{HubConnection, Notebooks};
+use studio_people::ClassLists;
 use studio_plugin::Plugin;
 use studio_ports::blobs::BlobStore;
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
@@ -30,7 +33,10 @@ use studio_ports::grading::{GradingOutcome, GradingRunner};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
+use studio_ports::roster::Roster;
 use studio_ports::value::{InvalidValue, SecretText};
+use studio_queue::Queue;
+use studio_queue::config::Settings as QueueSettings;
 
 use crate::bookings::PgBookings;
 use crate::config::{
@@ -49,6 +55,7 @@ pub struct Ports {
     pub blobs: Arc<dyn BlobStore>,
     pub notifier: Arc<dyn Notifier>,
     pub teams_channels: Vec<ChannelName>,
+    pub roster: Arc<dyn Roster>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -86,6 +93,10 @@ pub enum AdapterError {
     Booking(#[from] studio_booking::settings::SettingsError),
     #[error(transparent)]
     Finetune(#[from] studio_finetune::config::SettingsError),
+    #[error(transparent)]
+    Queue(#[from] studio_queue::config::SettingsError),
+    #[error(transparent)]
+    Clusterops(#[from] ConsoleError),
     #[error("notebooks.hub.token_file: {0}")]
     NotebookHubToken(SecretFileError),
     #[error("notebooks.hub.url: {0}")]
@@ -99,7 +110,18 @@ pub fn optional_plugins(
 ) -> Result<Vec<Box<dyn Plugin>>, AdapterError> {
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
+    let queue = wants("queue");
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
+    if wants("clusterops") {
+        let section = config
+            .clusterops
+            .take()
+            .ok_or(AdapterError::NotConfigured {
+                plugin: "clusterops",
+                section: "clusterops",
+            })?;
+        plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
+    }
     if wants("notebooks") {
         let section = config.notebooks.take().ok_or(AdapterError::NotConfigured {
             plugin: "notebooks",
@@ -117,10 +139,16 @@ pub fn optional_plugins(
             grading_runner(&section)?,
         )));
     }
-    if booking || finetune {
+    if booking || finetune || queue {
         let compute =
             compute_provider(config.compute.as_ref().ok_or(AdapterError::NotConfigured {
-                plugin: if booking { "booking" } else { "finetune" },
+                plugin: if booking {
+                    "booking"
+                } else if finetune {
+                    "finetune"
+                } else {
+                    "queue"
+                },
                 section: "compute",
             })?)?;
         if booking {
@@ -146,9 +174,19 @@ pub fn optional_plugins(
             })?;
             plugins.push(Box::new(Finetune::new(
                 FinetuneSettings::try_from(settings)?,
-                compute,
+                Arc::clone(&compute),
                 Arc::new(PgBookings::new(pool.clone())),
                 Arc::clone(&ports.metrics),
+            )));
+        }
+        if queue {
+            let settings = config.queue.take().ok_or(AdapterError::NotConfigured {
+                plugin: "queue",
+                section: "queue",
+            })?;
+            plugins.push(Box::new(Queue::new(
+                QueueSettings::try_from(settings)?,
+                compute,
             )));
         }
     }
@@ -238,6 +276,7 @@ impl Ports {
         metrics: &MetricsConfig,
         blobs: &BlobsConfig,
         notifications: &MessagingConfig,
+        pool: &PgPool,
     ) -> Result<Self, AdapterError> {
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
@@ -249,6 +288,7 @@ impl Ports {
             blobs: blob_store(blobs),
             teams_channels: courier.teams_channels(),
             notifier: Arc::new(courier),
+            roster: Arc::new(ClassLists::new(pool.clone())),
         })
     }
 }

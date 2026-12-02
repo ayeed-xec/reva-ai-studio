@@ -310,7 +310,7 @@ async fn monitoring_says_when_prometheus_cannot_be_reached() -> TestResult {
 }
 
 #[tokio::test]
-async fn the_users_page_lists_every_account_with_its_persona() -> TestResult {
+async fn the_users_page_lists_every_account_with_its_role() -> TestResult {
     let r0 = r0_host().await?;
     let cookie = r0.host.sign_in(Admin).await?;
     r0.host.sign_in(Student).await?;
@@ -328,7 +328,7 @@ async fn the_users_page_lists_every_account_with_its_persona() -> TestResult {
         .map(|user| {
             (
                 user["display_name"].as_str().unwrap_or_default(),
-                user["persona"].as_str().unwrap_or_default(),
+                user["roles"][0]["key"].as_str().unwrap_or_default(),
                 user["username"].as_str().unwrap_or_default(),
             )
         })

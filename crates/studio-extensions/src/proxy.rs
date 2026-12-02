@@ -4,7 +4,6 @@ use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{OriginalUri, Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use studio_auth::persona::Persona as AccountPersona;
 use studio_auth::session::Principal;
 use studio_db::audit::{AuditId, NewAuditEvent};
 use studio_extension::token::{Claims, Persona};
@@ -228,7 +227,7 @@ impl Extensions {
             aud: installation.manifest.id.clone(),
             sub: caller.user().as_uuid().to_string(),
             installation_id: installation.id.to_string(),
-            persona: persona(principal.persona),
+            persona: persona(&principal.roles),
             permissions: installation
                 .approved
                 .iter()
@@ -244,12 +243,16 @@ impl Extensions {
     }
 }
 
-fn persona(persona: AccountPersona) -> Persona {
-    match persona {
-        AccountPersona::Student => Persona::Student,
-        AccountPersona::Faculty => Persona::Faculty,
-        AccountPersona::Researcher => Persona::Researcher,
-        AccountPersona::Admin => Persona::Admin,
+fn persona(roles: &[String]) -> Persona {
+    let held = |key: &str| roles.iter().any(|role| role.eq_ignore_ascii_case(key));
+    if held("admin") {
+        Persona::Admin
+    } else if held("faculty") {
+        Persona::Faculty
+    } else if held("researcher") {
+        Persona::Researcher
+    } else {
+        Persona::Student
     }
 }
 

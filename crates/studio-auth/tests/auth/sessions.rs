@@ -29,6 +29,7 @@ async fn create_faculty(pool: &PgPool) -> Result<(), AuthError> {
             display_name: "Fixture Faculty".to_owned(),
             persona: Persona::Faculty,
         },
+        OffsetDateTime::now_utc(),
     )
     .await
     .map(drop)
@@ -45,7 +46,7 @@ async fn signs_in_a_local_account_with_the_right_password(pool: PgPool) -> TestR
     let principal = service::principal(&pool, &session.token, now)
         .await?
         .ok_or("the new session was not found")?;
-    assert_eq!(principal.persona, Persona::Faculty);
+    assert_eq!(principal.roles, ["Faculty"]);
     assert_eq!(principal.display_name, "Fixture Faculty");
     assert_eq!(session.expires_at, now + SESSION_LIFETIME);
     Ok(())
@@ -110,6 +111,7 @@ async fn refuses_a_password_shorter_than_twelve_characters(pool: PgPool) -> Test
             display_name: "Fixture Student".to_owned(),
             persona: Persona::Student,
         },
+        OffsetDateTime::now_utc(),
     )
     .await
     .err();
@@ -182,7 +184,7 @@ async fn sets_a_secure_http_only_same_site_session_cookie(pool: PgPool) -> TestR
 }
 
 #[sqlx::test(migrations = "../studio-db/migrations")]
-async fn reports_the_signed_in_persona_and_its_permissions(pool: PgPool) -> TestResult {
+async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestResult {
     create_faculty(&pool).await?;
     let app = local_app(pool);
     let cookie = session_cookie(&send(&app, sign_in_request(PASSWORD)?).await?)?;
@@ -192,20 +194,22 @@ async fn reports_the_signed_in_persona_and_its_permissions(pool: PgPool) -> Test
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await?)?;
-    assert_eq!(body["persona"], "faculty");
+    assert_eq!(body["roles"], serde_json::json!(["Faculty"]));
     assert_eq!(body["display_name"], "Fixture Faculty");
     assert_eq!(
         body["permissions"],
         serde_json::json!([
-            "labs.author",
-            "labs.publish",
-            "grading.review",
-            "people.endorse_request",
-            "shell.navigate",
+            "booking.book_student_slice",
             "chat.use",
-            "releases.view",
+            "grading.review",
+            "labs.author",
+            "labs.create",
+            "labs.publish",
+            "notifications.set_preferences",
+            "people.endorse_request",
             "people.view_own_cohorts",
-            "notifications.set_preferences"
+            "releases.view",
+            "shell.navigate"
         ])
     );
     Ok(())
@@ -314,7 +318,8 @@ async fn lists_users_with_the_local_username_of_those_who_have_one(pool: PgPool)
 
     assert_eq!(users.len(), 1);
     assert_eq!(users[0].display_name, "Fixture Faculty");
-    assert_eq!(users[0].persona, Persona::Faculty);
+    assert_eq!(users[0].roles.len(), 1);
+    assert_eq!(users[0].roles[0].name, "Faculty");
     assert_eq!(users[0].username.as_deref(), Some("fixture.faculty"));
     Ok(())
 }

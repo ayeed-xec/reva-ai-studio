@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM role_assignments JOIN roles ON roles.id = role_assignments.role_id\n               WHERE role_assignments.user_id = $1 AND roles.key = 'admin'\n                 AND (role_assignments.expires_at IS NULL OR role_assignments.expires_at > $2)\n           ) AS \"holds!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "holds!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5a06720df27727e3288111b479cbb3263e9c28e61e00a71e38b7662971116c0b"
+}

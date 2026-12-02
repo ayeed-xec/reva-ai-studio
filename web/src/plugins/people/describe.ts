@@ -9,5 +9,5 @@ export function facultyNames(faculty: readonly FacultyMember[]) {
 }
 
 export function cohortSubtitle(cohort: CohortSummary) {
-  return `${cohort.programme} · Year ${String(cohort.year_of_study)} · ${students(cohort.enrolled)}`;
+  return `${cohort.programme ?? 'Any programme'} · Year ${String(cohort.year_of_study)} · ${students(cohort.enrolled)}`;
 }

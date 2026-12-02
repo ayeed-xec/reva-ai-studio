@@ -48,6 +48,42 @@ pub trait Plugin: Send + Sync + 'static {
     /// Every permission the plugin's routes and navigation entries use.
     fn permissions(&self) -> &'static [Permission];
 
+    /// The declared permissions whose handlers check [`Caller::holds_on`](crate::Caller::holds_on)
+    /// or filter by [`Caller::reach`](crate::Caller::reach), so a role held for one batch or lab
+    /// may grant them. A role held for one batch or lab grants no other permission.
+    ///
+    /// ```
+    /// use axum::routing::get;
+    /// use studio_plugin::{Permission, Plugin, Routes};
+    ///
+    /// const REVIEW: Permission = Permission::new("grading.review");
+    ///
+    /// struct Grading;
+    ///
+    /// impl Plugin for Grading {
+    ///     fn id(&self) -> &'static str {
+    ///         "grading"
+    ///     }
+    ///
+    ///     fn permissions(&self) -> &'static [Permission] {
+    ///         &[REVIEW]
+    ///     }
+    ///
+    ///     fn scoped_permissions(&self) -> &'static [Permission] {
+    ///         &[REVIEW]
+    ///     }
+    ///
+    ///     fn routes(&self) -> Routes {
+    ///         Routes::new().route("/reviews", REVIEW, get(|| async { "[]" }))
+    ///     }
+    /// }
+    ///
+    /// assert_eq!(Grading.scoped_permissions(), &[REVIEW]);
+    /// ```
+    fn scoped_permissions(&self) -> &'static [Permission] {
+        &[]
+    }
+
     /// The routes served under `/api/<id>`.
     fn routes(&self) -> Routes;
 

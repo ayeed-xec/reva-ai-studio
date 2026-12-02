@@ -421,7 +421,15 @@ pub async fn person(
 ) -> Result<Option<Person>, ExtensionError> {
     Ok(sqlx::query_as!(
         Person,
-        r#"SELECT id, display_name, email, persona::text AS "persona!" FROM users WHERE id = $1"#,
+        r#"SELECT users.id, users.display_name, users.email,
+                  COALESCE((SELECT roles.key
+                            FROM role_assignments JOIN roles ON roles.id = role_assignments.role_id
+                            WHERE role_assignments.user_id = users.id
+                              AND role_assignments.scope = 'global'
+                              AND roles.key IN ('admin', 'faculty', 'researcher', 'student')
+                            ORDER BY array_position(ARRAY['admin', 'faculty', 'researcher', 'student'], roles.key)
+                            LIMIT 1), 'student') AS "persona!"
+           FROM users WHERE users.id = $1"#,
         id,
     )
     .fetch_optional(executor)

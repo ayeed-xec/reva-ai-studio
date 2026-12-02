@@ -39,7 +39,7 @@ mod plugin;
 mod problem;
 mod routes;
 
-pub use access::{Caller, Permission, UserId};
+pub use access::{Caller, Catalogue, Permission, Reach, Scope, UserId};
 pub use bus::{Event, EventBus, Subscription};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use jobs::{

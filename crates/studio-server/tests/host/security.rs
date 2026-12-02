@@ -4,6 +4,7 @@ use std::error::Error;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::json;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use studio_auth::http::SIGN_OUT_PATH;
 use studio_auth::persona::Persona;
 use studio_messaging::config::MessagingConfig;
@@ -37,6 +38,7 @@ fn production_plugins() -> Result<Vec<Box<dyn Plugin>>, Box<dyn Error>> {
         &MetricsConfig::Fake,
         &BlobsConfig::Fake,
         &MessagingConfig::default(),
+        &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),
     )?;
     Ok(registry::compiled_in(&ports, Vec::new())?)
 }
@@ -71,12 +73,21 @@ fn guarded_paths(host: &Host) -> BTreeMap<String, Vec<Permission>> {
     paths
 }
 
-fn holds_any(persona: Persona, permissions: &[Permission]) -> bool {
-    persona.permissions().iter().any(|held| {
+fn holds_any(held: &[String], permissions: &[Permission]) -> bool {
+    held.iter().any(|held| {
         permissions
             .iter()
-            .any(|permission| permission.name() == held.name())
+            .any(|permission| permission.name() == held)
     })
+}
+
+async fn permissions_of(host: &Host, persona: Persona) -> Result<Vec<String>, Box<dyn Error>> {
+    Ok(studio_auth::roles::roles(host.pool())
+        .await?
+        .into_iter()
+        .find(|role| role.key.as_str() == persona.key())
+        .ok_or("a built-in role is missing")?
+        .permissions)
 }
 
 async fn refusals(
@@ -114,7 +125,8 @@ async fn every_production_route_refuses_strangers_and_personas_without_its_permi
     let host = host(production_plugins()?).await?;
     let mut cookies = Vec::new();
     for persona in PERSONAS {
-        cookies.push((persona, host.sign_in(persona).await?));
+        let held = permissions_of(&host, persona).await?;
+        cookies.push((persona, held, host.sign_in(persona).await?));
     }
     let paths = guarded_paths(&host);
     assert!(paths.len() > 40, "only {} routes were found", paths.len());
@@ -124,9 +136,9 @@ async fn every_production_route_refuses_strangers_and_personas_without_its_permi
             refusals(&host, None, path, StatusCode::UNAUTHORIZED).await?,
             "{path} never asked a stranger to sign in"
         );
-        for (persona, cookie) in cookies
+        for (persona, _, cookie) in cookies
             .iter()
-            .filter(|(persona, _)| !holds_any(*persona, permissions))
+            .filter(|(_, held, _)| !holds_any(held, permissions))
         {
             assert!(
                 refusals(&host, Some(cookie), path, StatusCode::FORBIDDEN).await?,

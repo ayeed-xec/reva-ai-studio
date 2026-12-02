@@ -107,6 +107,9 @@ async fn a_faculty_member_cannot_read_another_teachers_batch() -> TestResult {
         .await?;
 
     assert_eq!(answer.status, StatusCode::FORBIDDEN);
-    assert_eq!(answer.json()?["code"], "not_assigned");
+    assert_eq!(
+        answer.json()?["message"],
+        "You do not teach Year 3 Batch 2. Ask the AI Lab administrators to add you."
+    );
     Ok(())
 }

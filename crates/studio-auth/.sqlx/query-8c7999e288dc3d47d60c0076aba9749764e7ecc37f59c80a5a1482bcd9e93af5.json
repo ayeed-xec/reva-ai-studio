@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO roles (id, key, name, description, scope, builtin, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, false, $6, $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "role_scope",
+            "kind": {
+              "Enum": [
+                "global",
+                "batch",
+                "lab"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c7999e288dc3d47d60c0076aba9749764e7ecc37f59c80a5a1482bcd9e93af5"
+}

@@ -1,5 +1,5 @@
 import { screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { failApi, holdApi, serveApi } from '../../mocks/handlers';
 import { r0AdminNav, r0FacultyNav, r0StudentNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
@@ -8,21 +8,8 @@ import { plugins } from '..';
 
 const path = '/admin/users';
 
-const roles = {
-  roles: [
-    { persona: 'student', permissions: ['chat.use', 'labs.open'] },
-    { persona: 'faculty', permissions: ['chat.use', 'people.view_own_cohorts'] },
-    { persona: 'researcher', permissions: [] },
-    { persona: 'admin', permissions: ['chat.use', 'people.manage_cohorts'] },
-  ],
-};
-
 describe('users and roles', () => {
-  beforeEach(() => {
-    server.use(serveApi('/api/people/roles', roles));
-  });
-
-  it('lists_each_user_with_persona_batches_and_how_they_sign_in', async () => {
+  it('lists_each_user_with_roles_batches_and_how_they_sign_in', async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
     const table = await screen.findByRole('table', { name: 'Studio users' });
@@ -36,40 +23,28 @@ describe('users and roles', () => {
     expect(rows[1]).toHaveTextContent('—');
   });
 
-  it('shows_each_persona_on_its_own_tab_with_a_count', async () => {
+  it('shows_each_held_role_on_its_own_tab_with_a_count', async () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const tabs = await screen.findByRole('tablist', { name: 'Users by persona' });
+    const tabs = await screen.findByRole('tablist', { name: 'Users by role' });
     expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'All (2)',
-      'Students (1)',
-      'Faculty (0)',
-      'Researchers (0)',
-      'Admins (1)',
+      'Admin (1)',
+      'Student (1)',
     ]);
 
-    await user.click(within(tabs).getByRole('tab', { name: 'Admins (1)' }));
-    const admins = screen.getByRole('table', { name: 'Studio users: Admins' });
+    await user.click(within(tabs).getByRole('tab', { name: 'Admin (1)' }));
+    const admins = screen.getByRole('table', { name: 'Studio users: Admin' });
     const rows = within(admins).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('Lakshmi Anand');
-
-    await user.click(within(tabs).getByRole('tab', { name: 'Faculty (0)' }));
-    expect(screen.getByRole('heading', { name: 'Nobody with this role has signed in' })).toBeInTheDocument();
   });
 
-  it('shows_what_each_role_can_do', async () => {
+  it('shows_role_names_and_never_a_permission_key', async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Permissions by role' });
-    const manage = within(table).getByRole('row', { name: /people\.manage_cohorts/ });
-    expect(within(manage).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
-      'people.manage_cohorts',
-      'No',
-      'No',
-      'No',
-      'Yes',
-    ]);
+    await screen.findByRole('table', { name: 'Studio users' });
+    expect(screen.queryByText(/\b(chat|people|labs|grading|roles)\.[a-z_]+\b/)).not.toBeInTheDocument();
   });
 
   it('shows_loading_while_the_users_are_fetched', async () => {

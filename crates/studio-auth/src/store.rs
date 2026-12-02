@@ -1,8 +1,9 @@
 use sqlx::PgExecutor;
+use sqlx::types::Json;
 use time::OffsetDateTime;
 
-use crate::persona::Persona;
-use crate::session::Principal;
+use crate::roles::HeldRole;
+use crate::session::{Grant, Principal};
 use crate::user::{UserId, UserSummary};
 
 pub(crate) struct SignInAttempt {
@@ -17,7 +18,6 @@ pub(crate) struct LocalAccount {
 }
 
 pub(crate) struct UserProfile<'a> {
-    pub persona: Persona,
     pub display_name: &'a str,
     pub email: Option<&'a str>,
 }
@@ -75,9 +75,8 @@ pub(crate) async fn insert_user(
     profile: &UserProfile<'_>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO users (id, persona, display_name, email) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO users (id, display_name, email) VALUES ($1, $2, $3)",
         user_id.as_uuid(),
-        profile.persona as Persona,
         profile.display_name,
         profile.email,
     )
@@ -92,10 +91,8 @@ pub(crate) async fn update_user(
     profile: &UserProfile<'_>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE users SET persona = $2, display_name = $3, email = $4, updated_at = now()
-         WHERE id = $1",
+        "UPDATE users SET display_name = $2, email = $3, updated_at = now() WHERE id = $1",
         user_id.as_uuid(),
-        profile.persona as Persona,
         profile.display_name,
         profile.email,
     )
@@ -169,22 +166,50 @@ pub(crate) async fn insert_session(
     .map(drop)
 }
 
+struct PrincipalRow {
+    user_id: UserId,
+    display_name: String,
+    roles: Vec<String>,
+    grants: Json<Vec<Grant>>,
+}
+
 pub(crate) async fn find_principal(
     executor: impl PgExecutor<'_>,
     token_hash: &[u8],
     now: OffsetDateTime,
 ) -> Result<Option<Principal>, sqlx::Error> {
-    sqlx::query_as!(
-        Principal,
+    let row = sqlx::query_as!(
+        PrincipalRow,
         r#"SELECT users.id AS "user_id: UserId", users.display_name,
-                  users.persona AS "persona: Persona"
-           FROM sessions JOIN users ON users.id = sessions.user_id
-           WHERE sessions.token_hash = $1 AND sessions.expires_at > $2"#,
+                  coalesce(array_agg(DISTINCT roles.name ORDER BY roles.name)
+                           FILTER (WHERE roles.scope = 'global'), '{}') AS "roles!",
+                  coalesce(jsonb_agg(jsonb_build_object(
+                               'permission', role_permissions.permission,
+                               'scope', CASE WHEN role_assignments.scope = 'global' THEN NULL
+                                             ELSE jsonb_build_object('kind', role_assignments.scope,
+                                                                     'id', role_assignments.scope_id)
+                                        END))
+                           FILTER (WHERE role_permissions.permission IS NOT NULL),
+                           '[]') AS "grants!: Json<Vec<Grant>>"
+           FROM sessions
+           JOIN users ON users.id = sessions.user_id
+           LEFT JOIN role_assignments ON role_assignments.user_id = users.id
+                AND (role_assignments.expires_at IS NULL OR role_assignments.expires_at > $2)
+           LEFT JOIN roles ON roles.id = role_assignments.role_id
+           LEFT JOIN role_permissions ON role_permissions.role_id = role_assignments.role_id
+           WHERE sessions.token_hash = $1 AND sessions.expires_at > $2
+           GROUP BY users.id"#,
         token_hash,
         now,
     )
     .fetch_optional(executor)
-    .await
+    .await?;
+    Ok(row.map(|row| Principal {
+        user_id: row.user_id,
+        display_name: row.display_name,
+        roles: row.roles,
+        grants: row.grants.0,
+    }))
 }
 
 pub(crate) async fn delete_session(
@@ -197,17 +222,45 @@ pub(crate) async fn delete_session(
         .map(drop)
 }
 
+struct UserRow {
+    id: UserId,
+    display_name: String,
+    roles: Json<Vec<HeldRole>>,
+    email: Option<String>,
+    username: Option<String>,
+    created_at: OffsetDateTime,
+}
+
 pub(crate) async fn list_users(
     executor: impl PgExecutor<'_>,
 ) -> Result<Vec<UserSummary>, sqlx::Error> {
-    sqlx::query_as!(
-        UserSummary,
+    let rows = sqlx::query_as!(
+        UserRow,
         r#"SELECT users.id AS "id: UserId", users.display_name,
-                  users.persona AS "persona: Persona", users.email,
-                  local_accounts.username AS "username?", users.created_at
+                  coalesce((SELECT jsonb_agg(jsonb_build_object('id', roles.id, 'key', roles.key,
+                                                                'name', roles.name)
+                                             ORDER BY roles.name)
+                            FROM role_assignments JOIN roles ON roles.id = role_assignments.role_id
+                            WHERE role_assignments.user_id = users.id
+                              AND role_assignments.scope = 'global'
+                              AND (role_assignments.expires_at IS NULL
+                                   OR role_assignments.expires_at > now())),
+                           '[]') AS "roles!: Json<Vec<HeldRole>>",
+                  users.email, local_accounts.username AS "username?", users.created_at
            FROM users LEFT JOIN local_accounts ON local_accounts.user_id = users.id
            ORDER BY users.display_name, users.id"#,
     )
     .fetch_all(executor)
-    .await
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| UserSummary {
+            id: row.id,
+            display_name: row.display_name,
+            roles: row.roles.0,
+            email: row.email,
+            username: row.username,
+            created_at: row.created_at,
+        })
+        .collect())
 }

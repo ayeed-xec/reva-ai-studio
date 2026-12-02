@@ -16,6 +16,7 @@ use tracing::{Level, Span};
 
 use crate::error::ServerError;
 use crate::registry::Registry;
+use crate::session::Sessions;
 use crate::shell::{self, Navigation};
 use crate::{HostState, access, audit, browser, health, session, telemetry};
 
@@ -78,7 +79,10 @@ pub fn build(
     app.layer(from_fn_with_state(host.clone(), audit::record))
         .layer(from_fn(browser::refuse_cross_site_writes))
         .layer(from_fn(browser::protect_pages))
-        .layer(from_fn_with_state(auth, session::identify))
+        .layer(from_fn_with_state(
+            Sessions::new(auth, registry.catalogue()),
+            session::identify,
+        ))
         .layer(from_fn_with_state(host, telemetry::observe))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(

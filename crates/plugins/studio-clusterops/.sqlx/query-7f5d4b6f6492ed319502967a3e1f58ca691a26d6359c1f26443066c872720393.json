@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO clusterops_actions\n             (id, actor, kind, target, reason, risk, before, after, outcome, detail, created_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "clusterops_risk",
+            "kind": {
+              "Enum": [
+                "normal",
+                "high"
+              ]
+            }
+          }
+        },
+        "Jsonb",
+        "Jsonb",
+        {
+          "Custom": {
+            "name": "clusterops_outcome",
+            "kind": {
+              "Enum": [
+                "done",
+                "partly_done",
+                "failed",
+                "dry_run"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7f5d4b6f6492ed319502967a3e1f58ca691a26d6359c1f26443066c872720393"
+}

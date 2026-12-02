@@ -17,6 +17,7 @@ pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> 
         &config.metrics,
         &config.blobs,
         &config.notifications,
+        pool,
     )?;
     let optional = adapters::optional_plugins(config, &ports, pool)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;

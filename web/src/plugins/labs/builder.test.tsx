@@ -9,7 +9,7 @@ import { plugins } from '..';
 import type { ClassSlot, LabCapacity, LabDetail } from './api';
 
 const facultyNav: ShellNav = {
-  person: { display_name: 'Priya Nair', persona: 'faculty' },
+  person: { display_name: 'Priya Nair', roles: ['Faculty'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     { title: 'Teaching', entries: [{ plugin: 'labs', path: '/teaching/labs', label: 'Lab builder' }] },

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT people_cohorts.id AS \"id: CohortId\"\n           FROM people_cohorts\n           JOIN people_enrolments ON people_enrolments.cohort_id = people_cohorts.id\n           WHERE people_enrolments.email = $1\n           ORDER BY people_cohorts.created_at, people_cohorts.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: CohortId",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a60a2ce164e38c57e5d5dfd76090640c039c05d059ae95bdb045ab9a6c37ad70"
+}

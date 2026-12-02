@@ -15,11 +15,11 @@ const account = {
   entries: [{ plugin: 'notifications', path: '/settings/notifications', label: 'Notifications' }],
 };
 const studentNav: ShellNav = {
-  person: { display_name: 'Aarav Sharma', persona: 'student' },
+  person: { display_name: 'Aarav Sharma', roles: ['Student'] },
   sections: [home, account],
 };
 const adminNav: ShellNav = {
-  person: { display_name: 'Lakshmi Anand', persona: 'admin' },
+  person: { display_name: 'Lakshmi Anand', roles: ['Admin'] },
   sections: [
     home,
     account,

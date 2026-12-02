@@ -1,5 +1,6 @@
 use axum::http::StatusCode;
 use studio_auth::error::AuthError;
+use studio_auth::roles::RoleError;
 use studio_plugin::Problem;
 use uuid::Uuid;
 
@@ -10,8 +11,10 @@ use crate::roster::RosterRefused;
 pub(crate) enum PeopleError {
     #[error("no batch has the id {0}")]
     CohortNotFound(CohortId),
-    #[error("the caller does not teach batch {0}")]
-    NotAssigned(CohortId),
+    #[error("the caller does not teach {0}")]
+    NotTeaching(String),
+    #[error("the caller may only read the class list of {0}")]
+    ReadOnlyRoster(String),
     #[error("a batch named {0} already exists")]
     CohortNameTaken(String),
     #[error(transparent)]
@@ -28,6 +31,8 @@ pub(crate) enum PeopleError {
     Database(#[from] sqlx::Error),
     #[error("the user list could not be read: {0}")]
     Users(#[from] AuthError),
+    #[error(transparent)]
+    Role(#[from] RoleError),
 }
 
 impl From<PeopleError> for Problem {
@@ -38,11 +43,19 @@ impl From<PeopleError> for Problem {
                 "cohort_not_found",
                 "This batch does not exist. It may have been removed; go back to the list of batches.",
             ),
-            PeopleError::NotAssigned(_) => Self::new(
+            PeopleError::NotTeaching(name) => Self::new(
                 StatusCode::FORBIDDEN,
                 "not_assigned",
-                "You are not assigned to this batch. If you teach it, ask the AI Lab administrators to assign you.",
+                format!("You do not teach {name}. Ask the AI Lab administrators to add you."),
             ),
+            PeopleError::ReadOnlyRoster(name) => Self::new(
+                StatusCode::FORBIDDEN,
+                "roster_read_only",
+                format!(
+                    "You can see the class list of {name} but not change it. Ask a teacher of {name} or the AI Lab administrators to import it."
+                ),
+            ),
+            PeopleError::Role(error) => error.into(),
             PeopleError::CohortNameTaken(name) => Self::new(
                 StatusCode::CONFLICT,
                 "cohort_name_taken",

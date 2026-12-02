@@ -26,6 +26,9 @@ public_url = "$host"
 [database]
 url_file = "$directory/database_url"
 
+[plugins]
+enabled = ["admin", "labs", "people"]
+
 [inference]
 adapter = "fake"
 

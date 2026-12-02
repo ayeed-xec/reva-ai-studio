@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::roster::Enrolment;
+use crate::teachers::Teacher;
 
 const MAX_NAME_CHARS: usize = 80;
 const MAX_PROGRAMME_CHARS: usize = 60;
@@ -18,6 +19,10 @@ pub(crate) struct CohortId(Uuid);
 impl CohortId {
     pub(crate) fn generate() -> Self {
         Self(Uuid::now_v7())
+    }
+
+    pub(crate) fn from_uuid(id: Uuid) -> Self {
+        Self(id)
     }
 
     pub(crate) fn as_uuid(self) -> Uuid {
@@ -34,14 +39,15 @@ impl fmt::Display for CohortId {
 #[derive(Deserialize)]
 pub(crate) struct CohortDraft {
     name: String,
-    programme: String,
+    #[serde(default)]
+    programme: Option<String>,
     year_of_study: i64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct NewCohort {
     pub name: String,
-    pub programme: String,
+    pub programme: Option<String>,
     pub year_of_study: i16,
 }
 
@@ -51,8 +57,6 @@ pub(crate) enum InvalidCohort {
     BlankName,
     #[error("The batch name is longer than {MAX_NAME_CHARS} characters. Shorten it.")]
     NameTooLong,
-    #[error("Give the programme the batch belongs to, such as CSE AIML.")]
-    BlankProgramme,
     #[error("The programme is longer than {MAX_PROGRAMME_CHARS} characters. Shorten it.")]
     ProgrammeTooLong,
     #[error("The year of study must be from 1 to 5; {0} is outside that range.")]
@@ -64,17 +68,20 @@ impl TryFrom<CohortDraft> for NewCohort {
 
     fn try_from(draft: CohortDraft) -> Result<Self, Self::Error> {
         let name = collapse_spaces(&draft.name);
-        let programme = collapse_spaces(&draft.programme);
+        let programme = draft
+            .programme
+            .map(|programme| collapse_spaces(&programme))
+            .filter(|programme| !programme.is_empty());
         if name.is_empty() {
             return Err(InvalidCohort::BlankName);
         }
         if name.chars().count() > MAX_NAME_CHARS {
             return Err(InvalidCohort::NameTooLong);
         }
-        if programme.is_empty() {
-            return Err(InvalidCohort::BlankProgramme);
-        }
-        if programme.chars().count() > MAX_PROGRAMME_CHARS {
+        if programme
+            .as_ref()
+            .is_some_and(|programme| programme.chars().count() > MAX_PROGRAMME_CHARS)
+        {
             return Err(InvalidCohort::ProgrammeTooLong);
         }
         let year_of_study = i16::try_from(draft.year_of_study)
@@ -103,10 +110,10 @@ pub(crate) struct FacultyMember {
 pub(crate) struct CohortSummary {
     pub id: CohortId,
     pub name: String,
-    pub programme: String,
+    pub programme: Option<String>,
     pub year_of_study: i16,
     pub enrolled: i64,
-    pub faculty: Vec<FacultyMember>,
+    pub faculty: Vec<Teacher>,
 }
 
 #[derive(Debug, Serialize)]
@@ -127,7 +134,7 @@ mod tests {
     fn draft(name: &str, programme: &str, year_of_study: i64) -> CohortDraft {
         CohortDraft {
             name: name.to_owned(),
-            programme: programme.to_owned(),
+            programme: Some(programme.to_owned()),
             year_of_study,
         }
     }
@@ -138,21 +145,26 @@ mod tests {
             NewCohort::try_from(draft("  Year 3   Batch 1 ", " CSE  AIML", 3)),
             Ok(NewCohort {
                 name: "Year 3 Batch 1".to_owned(),
-                programme: "CSE AIML".to_owned(),
+                programme: Some("CSE AIML".to_owned()),
                 year_of_study: 3,
             })
         );
     }
 
     #[test]
-    fn refuses_a_batch_without_a_name_or_programme() {
+    fn refuses_a_batch_without_a_name() {
         assert_eq!(
             NewCohort::try_from(draft(" ", "CSE AIML", 3)),
             Err(InvalidCohort::BlankName)
         );
+    }
+
+    #[test]
+    fn an_elective_batch_needs_no_programme() {
         assert_eq!(
-            NewCohort::try_from(draft("Year 3 Batch 1", "", 3)),
-            Err(InvalidCohort::BlankProgramme)
+            NewCohort::try_from(draft("Elective: Speech AI", "  ", 3))
+                .map(|cohort| cohort.programme),
+            Ok(None)
         );
     }
 
