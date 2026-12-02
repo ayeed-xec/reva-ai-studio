@@ -19,6 +19,7 @@ pub fn compiled_in(
         Box::new(studio_admin::Admin::new(Arc::clone(&ports.inference))),
         Box::new(Chat::new(Arc::clone(&ports.inference))),
         Box::new(Labs::new(Arc::clone(&ports.blobs))),
+        Box::new(studio_gateway::Gateway::new(Arc::clone(&ports.inference))),
         Box::new(Monitoring::new(
             Arc::clone(&ports.metrics),
             Arc::clone(&ports.inference),

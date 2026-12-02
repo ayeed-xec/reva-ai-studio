@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gateway_usage (\n            id, user_id, lab_id, priority, model, outcome,\n            requested_completion_tokens, granted_completion_tokens, prompt_tokens, completion_tokens,\n            queue_wait_ms, first_token_ms, duration_ms, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        {
+          "Custom": {
+            "name": "gateway_priority",
+            "kind": {
+              "Enum": [
+                "live_class",
+                "graded_work",
+                "tutor",
+                "playground"
+              ]
+            }
+          }
+        },
+        "Text",
+        {
+          "Custom": {
+            "name": "gateway_outcome",
+            "kind": {
+              "Enum": [
+                "completed",
+                "cut_short",
+                "failed",
+                "cancelled",
+                "refused"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1b2e55698262c55821a6c0d83da8e8b43817b948b1103409ad042626a349a9f"
+}

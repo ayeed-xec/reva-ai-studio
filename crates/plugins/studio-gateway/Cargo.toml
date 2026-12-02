@@ -1,0 +1,35 @@
+[package]
+name = "studio-gateway"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+studio-plugin = { path = "../../studio-plugin" }
+studio-ports = { path = "../../studio-ports" }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+studio-auth = { path = "../../studio-auth" }
+studio-db = { path = "../../studio-db" }
+studio-observability = { path = "../../studio-observability" }
+studio-ports = { path = "../../studio-ports", features = ["fakes"] }
+studio-server = { path = "../../studio-server" }
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true
