@@ -1,0 +1,75 @@
+use serde::{Deserialize, Serialize};
+
+use crate::permission::{
+    BOOKING_BOOK_RESEARCHER_SLICE, BOOKING_BOOK_STUDENT_SLICE, BOOKING_MANAGE, BOOKING_QUEUE_JOB,
+    FINETUNE_RUN, GATEWAY_CONFIGURE, GATEWAY_USE, GRADING_REVIEW, GRADING_SUBMIT, LABS_AUTHOR,
+    LABS_OPEN, LABS_PUBLISH, MONITORING_VIEW, PEOPLE_APPROVE_REQUEST, PEOPLE_ENDORSE_REQUEST,
+    PEOPLE_REQUEST_COMPUTE, Permission,
+};
+
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type,
+)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "persona", rename_all = "lowercase")]
+pub enum Persona {
+    Student,
+    Faculty,
+    Researcher,
+    Admin,
+}
+
+const STUDENT: &[Permission] = &[
+    LABS_OPEN,
+    GRADING_SUBMIT,
+    GATEWAY_USE,
+    BOOKING_BOOK_STUDENT_SLICE,
+    PEOPLE_REQUEST_COMPUTE,
+];
+
+const FACULTY: &[Permission] = &[
+    LABS_AUTHOR,
+    LABS_PUBLISH,
+    GRADING_REVIEW,
+    PEOPLE_ENDORSE_REQUEST,
+];
+
+const RESEARCHER: &[Permission] = &[
+    BOOKING_BOOK_RESEARCHER_SLICE,
+    BOOKING_QUEUE_JOB,
+    FINETUNE_RUN,
+];
+
+const ADMIN: &[Permission] = &[
+    BOOKING_MANAGE,
+    PEOPLE_APPROVE_REQUEST,
+    MONITORING_VIEW,
+    GATEWAY_CONFIGURE,
+];
+
+impl Persona {
+    #[must_use]
+    pub fn permissions(self) -> &'static [Permission] {
+        match self {
+            Self::Student => STUDENT,
+            Self::Faculty => FACULTY,
+            Self::Researcher => RESEARCHER,
+            Self::Admin => ADMIN,
+        }
+    }
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Student => "Student",
+            Self::Faculty => "Faculty",
+            Self::Researcher => "Researcher",
+            Self::Admin => "Admin",
+        }
+    }
+
+    #[must_use]
+    pub fn grants(self, permission: Permission) -> bool {
+        self.permissions().contains(&permission)
+    }
+}

@@ -1,0 +1,77 @@
+use studio_auth::permission::{
+    BOOKING_BOOK_RESEARCHER_SLICE, BOOKING_BOOK_STUDENT_SLICE, BOOKING_MANAGE, BOOKING_QUEUE_JOB,
+    FINETUNE_RUN, GATEWAY_CONFIGURE, GATEWAY_USE, GRADING_REVIEW, GRADING_SUBMIT, LABS_AUTHOR,
+    LABS_OPEN, LABS_PUBLISH, MONITORING_VIEW, PEOPLE_APPROVE_REQUEST, PEOPLE_ENDORSE_REQUEST,
+    PEOPLE_REQUEST_COMPUTE, Permission,
+};
+use studio_auth::persona::Persona::{self, Admin, Faculty, Researcher, Student};
+
+const PERSONAS: [Persona; 4] = [Student, Faculty, Researcher, Admin];
+
+const GRANTS: &[(Permission, &[Persona])] = &[
+    (LABS_OPEN, &[Student]),
+    (LABS_AUTHOR, &[Faculty]),
+    (LABS_PUBLISH, &[Faculty]),
+    (GRADING_SUBMIT, &[Student]),
+    (GRADING_REVIEW, &[Faculty]),
+    (GATEWAY_USE, &[Student]),
+    (GATEWAY_CONFIGURE, &[Admin]),
+    (BOOKING_BOOK_STUDENT_SLICE, &[Student]),
+    (BOOKING_BOOK_RESEARCHER_SLICE, &[Researcher]),
+    (BOOKING_QUEUE_JOB, &[Researcher]),
+    (BOOKING_MANAGE, &[Admin]),
+    (PEOPLE_REQUEST_COMPUTE, &[Student]),
+    (PEOPLE_ENDORSE_REQUEST, &[Faculty]),
+    (PEOPLE_APPROVE_REQUEST, &[Admin]),
+    (FINETUNE_RUN, &[Researcher]),
+    (MONITORING_VIEW, &[Admin]),
+];
+
+#[test]
+fn each_persona_is_granted_exactly_the_permissions_in_the_table() {
+    for (permission, granted_to) in GRANTS {
+        for persona in PERSONAS {
+            assert_eq!(
+                persona.grants(*permission),
+                granted_to.contains(&persona),
+                "{persona:?} and {}",
+                permission.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn every_permission_a_persona_holds_is_in_the_table() {
+    for persona in PERSONAS {
+        for permission in persona.permissions() {
+            assert!(
+                GRANTS.iter().any(|(listed, _)| listed == permission),
+                "{} is granted to {persona:?} but missing from the table",
+                permission.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn no_persona_lists_a_permission_twice() {
+    for persona in PERSONAS {
+        let permissions = persona.permissions();
+        for (index, permission) in permissions.iter().enumerate() {
+            assert!(!permissions[index + 1..].contains(permission));
+        }
+    }
+}
+
+#[test]
+fn permission_names_follow_the_plugin_dot_action_shape() {
+    for (permission, _) in GRANTS {
+        let (plugin, action) = permission.name().split_once('.').unwrap_or_default();
+        assert!(
+            !plugin.is_empty() && !action.is_empty(),
+            "{}",
+            permission.name()
+        );
+    }
+}

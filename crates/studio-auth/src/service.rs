@@ -1,0 +1,189 @@
+use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
+use tracing::warn;
+use url::Url;
+
+use crate::error::AuthError;
+use crate::groups::Admission;
+use crate::local::{self, MIN_PASSWORD_CHARS, NewLocalAccount};
+use crate::oidc::{AuthorizationRequest, OidcClient};
+use crate::pkce::PkceVerifier;
+use crate::secret::SecretString;
+use crate::session::{NewSession, Principal, SESSION_LIFETIME, SIGN_IN_LIFETIME, SessionToken};
+use crate::store::{self, SignInAttempt, UserProfile};
+use crate::token::{random_url_safe, sha256};
+use crate::user::UserId;
+
+pub struct OidcSignIn {
+    pub client: OidcClient,
+    pub admission: Admission,
+}
+
+pub struct SignInRedirect {
+    pub state: String,
+    pub url: Url,
+}
+
+pub struct ProviderCallback<'a> {
+    pub browser_state: Option<&'a str>,
+    pub returned_state: &'a str,
+    pub code: &'a str,
+}
+
+pub async fn begin_oidc_sign_in(
+    pool: &PgPool,
+    sign_in: &OidcSignIn,
+    now: OffsetDateTime,
+) -> Result<SignInRedirect, AuthError> {
+    let state = random_url_safe()?;
+    let nonce = random_url_safe()?;
+    let verifier = PkceVerifier::generate()?;
+    let url = sign_in.client.authorization_url(&AuthorizationRequest {
+        state: &state,
+        nonce: &nonce,
+        verifier: &verifier,
+    });
+    let attempt = SignInAttempt {
+        nonce,
+        pkce_verifier: verifier.as_str().to_owned(),
+        expires_at: now + SIGN_IN_LIFETIME,
+    };
+    store::insert_sign_in_attempt(pool, &sha256(&state), &attempt).await?;
+    Ok(SignInRedirect { state, url })
+}
+
+pub async fn finish_oidc_sign_in(
+    pool: &PgPool,
+    sign_in: &OidcSignIn,
+    callback: ProviderCallback<'_>,
+    now: OffsetDateTime,
+) -> Result<NewSession, AuthError> {
+    if callback.browser_state != Some(callback.returned_state) {
+        return Err(AuthError::SignInMismatch);
+    }
+    let attempt = store::take_sign_in_attempt(pool, &sha256(callback.returned_state))
+        .await?
+        .filter(|attempt| attempt.expires_at > now)
+        .ok_or(AuthError::SignInExpired)?;
+    let verifier = PkceVerifier::from_stored(attempt.pkce_verifier);
+    let id_token = sign_in
+        .client
+        .exchange_code(callback.code, &verifier)
+        .await?;
+    let identity = sign_in
+        .client
+        .verify(&id_token, &attempt.nonce, now)
+        .await?;
+    let persona = sign_in
+        .admission
+        .persona_for(&identity.groups)
+        .inspect_err(|refused| warn!(reason = %refused.reason, "sign-in refused"))?;
+    let profile = UserProfile {
+        persona,
+        display_name: &identity.display_name,
+        email: identity.email.as_deref(),
+    };
+    let issuer = sign_in.client.issuer().as_str();
+    let mut transaction = pool.begin().await?;
+    let known_user = store::find_oidc_user(&mut *transaction, issuer, &identity.subject).await?;
+    let user_id = if let Some(user_id) = known_user {
+        store::update_user(&mut *transaction, user_id, &profile).await?;
+        user_id
+    } else {
+        let user_id = UserId::generate();
+        store::insert_user(&mut *transaction, user_id, &profile).await?;
+        store::insert_oidc_identity(&mut *transaction, issuer, &identity.subject, user_id).await?;
+        user_id
+    };
+    let session = start_session(&mut transaction, user_id, now).await?;
+    transaction.commit().await?;
+    Ok(session)
+}
+
+pub async fn sign_in_local(
+    pool: &PgPool,
+    username: &str,
+    password: SecretString,
+    now: OffsetDateTime,
+) -> Result<NewSession, AuthError> {
+    let account = store::find_local_account(pool, username).await?;
+    let stored_hash = account
+        .as_ref()
+        .map(|account| account.password_hash.clone());
+    let matches = tokio::task::spawn_blocking(move || {
+        local::password_matches(&password, stored_hash.as_deref())
+    })
+    .await?
+    .map_err(AuthError::PasswordHash)?;
+    let account = account
+        .filter(|_| matches)
+        .ok_or(AuthError::WrongCredentials)?;
+    let mut connection = pool.acquire().await?;
+    start_session(&mut connection, account.user_id, now).await
+}
+
+pub async fn create_local_account(
+    pool: &PgPool,
+    account: NewLocalAccount,
+) -> Result<UserId, AuthError> {
+    let username = account.username.trim().to_owned();
+    let display_name = account.display_name.trim().to_owned();
+    if username.is_empty() {
+        return Err(AuthError::BlankField("username"));
+    }
+    if display_name.is_empty() {
+        return Err(AuthError::BlankField("display name"));
+    }
+    if account.password.expose().chars().count() < MIN_PASSWORD_CHARS {
+        return Err(AuthError::PasswordTooShort(MIN_PASSWORD_CHARS));
+    }
+    let password = account.password;
+    let password_hash = tokio::task::spawn_blocking(move || local::hash_password(&password))
+        .await?
+        .map_err(AuthError::PasswordHash)?;
+    let user_id = UserId::generate();
+    let profile = UserProfile {
+        persona: account.persona,
+        display_name: &display_name,
+        email: None,
+    };
+    let mut transaction = pool.begin().await?;
+    store::insert_user(&mut *transaction, user_id, &profile).await?;
+    store::insert_local_account(&mut *transaction, user_id, &username, &password_hash)
+        .await
+        .map_err(|error| {
+            if error
+                .as_database_error()
+                .is_some_and(sqlx::error::DatabaseError::is_unique_violation)
+            {
+                AuthError::UsernameTaken(username.clone())
+            } else {
+                AuthError::Database(error)
+            }
+        })?;
+    transaction.commit().await?;
+    Ok(user_id)
+}
+
+pub async fn principal(
+    pool: &PgPool,
+    token: &SessionToken,
+    now: OffsetDateTime,
+) -> Result<Option<Principal>, AuthError> {
+    Ok(store::find_principal(pool, &token.hash(), now).await?)
+}
+
+pub async fn sign_out(pool: &PgPool, token: &SessionToken) -> Result<(), AuthError> {
+    Ok(store::delete_session(pool, &token.hash()).await?)
+}
+
+async fn start_session(
+    connection: &mut PgConnection,
+    user_id: UserId,
+    now: OffsetDateTime,
+) -> Result<NewSession, AuthError> {
+    let token = SessionToken::generate()?;
+    let expires_at = now + SESSION_LIFETIME;
+    store::insert_session(connection, &token.hash(), user_id, expires_at).await?;
+    Ok(NewSession { token, expires_at })
+}

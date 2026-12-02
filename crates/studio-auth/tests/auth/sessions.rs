@@ -1,0 +1,248 @@
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
+use axum::response::Response;
+use sqlx::PgPool;
+use studio_auth::error::AuthError;
+use studio_auth::http::{
+    AuthState, CURRENT_USER_PATH, LOCAL_SIGN_IN_PATH, SIGN_OUT_PATH, SignInMethod, router,
+};
+use studio_auth::local::NewLocalAccount;
+use studio_auth::persona::Persona;
+use studio_auth::secret::SecretString;
+use studio_auth::service;
+use studio_auth::session::{SESSION_COOKIE, SESSION_LIFETIME};
+use time::{Duration, OffsetDateTime};
+use tower::ServiceExt;
+
+use crate::support::TestResult;
+
+const PASSWORD: &str = "fixture password one";
+
+async fn create_faculty(pool: &PgPool) -> Result<(), AuthError> {
+    service::create_local_account(
+        pool,
+        NewLocalAccount {
+            username: "fixture.faculty".to_owned(),
+            password: SecretString::new(PASSWORD),
+            display_name: "Fixture Faculty".to_owned(),
+            persona: Persona::Faculty,
+        },
+    )
+    .await
+    .map(drop)
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn signs_in_a_local_account_with_the_right_password(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let now = OffsetDateTime::now_utc();
+
+    let session =
+        service::sign_in_local(&pool, "fixture.faculty", SecretString::new(PASSWORD), now).await?;
+
+    let principal = service::principal(&pool, &session.token, now)
+        .await?
+        .ok_or("the new session was not found")?;
+    assert_eq!(principal.persona, Persona::Faculty);
+    assert_eq!(principal.display_name, "Fixture Faculty");
+    assert_eq!(session.expires_at, now + SESSION_LIFETIME);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn refuses_a_wrong_password_and_an_unknown_username_alike(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let now = OffsetDateTime::now_utc();
+
+    let wrong_password = service::sign_in_local(
+        &pool,
+        "fixture.faculty",
+        SecretString::new("not the password"),
+        now,
+    )
+    .await
+    .err();
+    let unknown_user =
+        service::sign_in_local(&pool, "fixture.nobody", SecretString::new(PASSWORD), now)
+            .await
+            .err();
+
+    assert!(matches!(wrong_password, Some(AuthError::WrongCredentials)));
+    assert!(matches!(unknown_user, Some(AuthError::WrongCredentials)));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn a_session_ends_when_its_lifetime_is_over(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let now = OffsetDateTime::now_utc();
+    let session =
+        service::sign_in_local(&pool, "fixture.faculty", SecretString::new(PASSWORD), now).await?;
+
+    let later = now + SESSION_LIFETIME + Duration::seconds(1);
+
+    assert_eq!(
+        service::principal(&pool, &session.token, later).await?,
+        None
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn refuses_a_second_account_with_the_same_username(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+
+    let error = create_faculty(&pool).await.err();
+
+    assert!(matches!(error, Some(AuthError::UsernameTaken(name)) if name == "fixture.faculty"));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn refuses_a_password_shorter_than_twelve_characters(pool: PgPool) -> TestResult {
+    let error = service::create_local_account(
+        &pool,
+        NewLocalAccount {
+            username: "fixture.student".to_owned(),
+            password: SecretString::new("short pass"),
+            display_name: "Fixture Student".to_owned(),
+            persona: Persona::Student,
+        },
+    )
+    .await
+    .err();
+
+    assert!(matches!(error, Some(AuthError::PasswordTooShort(12))));
+    Ok(())
+}
+
+fn local_app(pool: PgPool) -> Router {
+    router(AuthState::new(pool, SignInMethod::Local))
+}
+
+async fn send(app: &Router, request: Request<Body>) -> TestResult<Response> {
+    Ok(app.clone().oneshot(request).await?)
+}
+
+fn session_cookie(response: &Response) -> TestResult<String> {
+    let set_cookie = response
+        .headers()
+        .get(header::SET_COOKIE)
+        .ok_or("no cookie was set")?
+        .to_str()?;
+    Ok(set_cookie
+        .split(';')
+        .next()
+        .ok_or("empty cookie")?
+        .to_owned())
+}
+
+fn sign_in_request(password: &str) -> TestResult<Request<Body>> {
+    let body = serde_json::json!({ "username": "fixture.faculty", "password": password });
+    Ok(Request::post(LOCAL_SIGN_IN_PATH)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))?)
+}
+
+fn current_user_request(cookie: &str) -> TestResult<Request<Body>> {
+    Ok(Request::get(CURRENT_USER_PATH)
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())?)
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn sets_a_secure_http_only_same_site_session_cookie(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let app = local_app(pool);
+
+    let response = send(&app, sign_in_request(PASSWORD)?).await?;
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let set_cookie = response
+        .headers()
+        .get(header::SET_COOKIE)
+        .ok_or("no cookie was set")?
+        .to_str()?;
+    assert!(set_cookie.starts_with(&format!("{SESSION_COOKIE}=")));
+    for attribute in [
+        "HttpOnly",
+        "Secure",
+        "SameSite=Lax",
+        "Path=/",
+        "Max-Age=43200",
+    ] {
+        assert!(
+            set_cookie.contains(attribute),
+            "{attribute} missing from {set_cookie}"
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn reports_the_signed_in_persona_and_its_permissions(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let app = local_app(pool);
+    let cookie = session_cookie(&send(&app, sign_in_request(PASSWORD)?).await?)?;
+
+    let response = send(&app, current_user_request(&cookie)?).await?;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await?)?;
+    assert_eq!(body["persona"], "faculty");
+    assert_eq!(body["display_name"], "Fixture Faculty");
+    assert_eq!(
+        body["permissions"],
+        serde_json::json!([
+            "labs.author",
+            "labs.publish",
+            "grading.review",
+            "people.endorse_request"
+        ])
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn answers_unauthorized_without_a_session(pool: PgPool) -> TestResult {
+    let app = local_app(pool);
+
+    let response = send(&app, Request::get(CURRENT_USER_PATH).body(Body::empty())?).await?;
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn answers_unauthorized_for_a_wrong_password(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let app = local_app(pool);
+
+    let response = send(&app, sign_in_request("not the password")?).await?;
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(response.headers().get(header::SET_COOKIE).is_none());
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn signing_out_ends_the_session(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let app = local_app(pool);
+    let cookie = session_cookie(&send(&app, sign_in_request(PASSWORD)?).await?)?;
+
+    let response = send(
+        &app,
+        Request::post(SIGN_OUT_PATH)
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())?,
+    )
+    .await?;
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let after = send(&app, current_user_request(&cookie)?).await?;
+    assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+    Ok(())
+}
