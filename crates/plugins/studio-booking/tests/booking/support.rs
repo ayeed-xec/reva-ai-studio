@@ -202,6 +202,7 @@ fn node(name: &str, resources: &[(&str, u32)]) -> Result<GpuNode, Box<dyn Error>
                     resource: ResourceName::new(resource)?,
                     capacity: count,
                     allocatable: count,
+                    in_use: 0,
                 })
             })
             .collect::<Result<_, Box<dyn Error>>>()?,
