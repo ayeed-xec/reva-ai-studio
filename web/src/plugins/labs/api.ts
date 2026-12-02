@@ -109,6 +109,36 @@ export function createClassSlot(slot: NewClassSlot) {
   return answerOf(studioApi.POST('/api/labs/class-slots', { body: slot }));
 }
 
+export type LabTeamMember = Schemas['LabTeamMember'];
+export type LabTeamRole = Schemas['LabTeamRole'];
+export type LabSummary = Schemas['LabSummary'];
+export type Teacher = Schemas['FacultyMember'];
+export interface BatchChoice {
+  id: string;
+  name: string;
+}
+
+export const batchChoicesQuery = queryOptions({
+  queryKey: ['labs', 'batch-choices'],
+  queryFn: async (): Promise<BatchChoice[]> =>
+    (await answerOf(studioApi.GET('/api/people/teaching/cohorts'))).cohorts.map(({ id, name }) => ({ id, name })),
+});
+
+export const facultyChoicesQuery = queryOptions({
+  queryKey: ['labs', 'faculty-choices'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/people/faculty'))).faculty,
+});
+
+export function joinTeam(lab: string, person: string, role: LabTeamRole, until: string | null) {
+  return completed(
+    studioApi.PUT('/api/labs/labs/{lab}/team/{person}', { params: { path: { lab, person } }, body: { role, until } }),
+  );
+}
+
+export function leaveTeam(lab: string, person: string) {
+  return completed(studioApi.DELETE('/api/labs/labs/{lab}/team/{person}', { params: { path: { lab, person } } }));
+}
+
 export function publish(lab: string, version: number, assignment: NewLabAssignment) {
   return answerOf(
     studioApi.POST('/api/labs/labs/{lab}/versions/{version}/assignments', {

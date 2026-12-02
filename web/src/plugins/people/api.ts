@@ -9,6 +9,7 @@ export type CohortRoster = Schemas['CohortRoster'];
 export type CohortDraft = Schemas['CohortDraft'];
 export type Enrolment = Schemas['Enrolment'];
 export type FacultyMember = Schemas['FacultyMember'];
+export type BatchTeacher = Schemas['BatchTeacher'];
 export type RosterReport = Schemas['RosterReport'];
 export type UserSummary = Schemas['UserSummary'];
 
@@ -51,18 +52,48 @@ export function createCohort(draft: CohortDraft): Promise<CohortSummary> {
   return answerOf(studioApi.POST('/api/people/cohorts', { body: draft }));
 }
 
-export function previewRoster(cohort: string, csv: string): Promise<RosterReport> {
+export type RosterRoute = 'admin' | 'teaching';
+export type TeacherRole = Schemas['BatchTeacher']['role'];
+export type LabSummary = Schemas['LabSummary'];
+export type LabDetail = Schemas['LabDetail'];
+
+export function previewRoster(cohort: string, csv: string, route: RosterRoute): Promise<RosterReport> {
+  const params = { path: { cohort } };
   return answerOf(
-    studioApi.POST('/api/people/cohorts/{cohort}/roster/preview', { params: { path: { cohort } }, body: { csv } }),
+    route === 'admin'
+      ? studioApi.POST('/api/people/cohorts/{cohort}/roster/preview', { params, body: { csv } })
+      : studioApi.POST('/api/people/teaching/cohorts/{cohort}/roster/preview', { params, body: { csv } }),
   );
 }
 
-export function importRoster(cohort: string, csv: string): Promise<RosterReport> {
-  return answerOf(studioApi.POST('/api/people/cohorts/{cohort}/roster', { params: { path: { cohort } }, body: { csv } }));
+export function importRoster(cohort: string, csv: string, route: RosterRoute): Promise<RosterReport> {
+  const params = { path: { cohort } };
+  return answerOf(
+    route === 'admin'
+      ? studioApi.POST('/api/people/cohorts/{cohort}/roster', { params, body: { csv } })
+      : studioApi.POST('/api/people/teaching/cohorts/{cohort}/roster', { params, body: { csv } }),
+  );
 }
 
-export function assignFaculty(cohort: string, faculty: string): Promise<void> {
-  return completed(studioApi.PUT('/api/people/cohorts/{cohort}/faculty/{faculty}', { params: { path: { cohort, faculty } } }));
+export function assignFaculty(cohort: string, faculty: string, role: TeacherRole, until: string | null): Promise<void> {
+  return completed(
+    studioApi.PUT('/api/people/cohorts/{cohort}/faculty/{faculty}', {
+      params: { path: { cohort, faculty } },
+      body: { role, until },
+    }),
+  );
+}
+
+export const labsQuery = queryOptions({
+  queryKey: ['people', 'labs'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/labs/labs'))).labs,
+});
+
+export function labDetailQuery(lab: string) {
+  return queryOptions({
+    queryKey: ['people', 'labs', lab],
+    queryFn: () => answerOf(studioApi.GET('/api/labs/labs/{lab}', { params: { path: { lab } } })),
+  });
 }
 
 export function unassignFaculty(cohort: string, faculty: string): Promise<void> {

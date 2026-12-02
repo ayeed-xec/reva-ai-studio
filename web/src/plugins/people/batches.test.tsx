@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
@@ -51,6 +52,19 @@ const adminNav: ShellNav = {
   ],
 };
 
+const lab = { id: 'lab-1', slug: 'G21', title: 'LoRA on regional text', latest_version: 1, latest_published: true, assignments: 1, team: [] };
+const labDetail = {
+  id: lab.id,
+  slug: lab.slug,
+  title: lab.title,
+  summary: '',
+  versions: [],
+  team: [],
+  assignments: [
+    { id: 'a1', version: 1, cohort_id: batch.id, capacity: 'ready', opens_at: '2999-01-01T03:30:00Z', due_at: '2999-01-08T03:30:00Z', class_slot: null },
+  ],
+};
+
 const classList = 'roll_number,name,email\nR23CS0103,Arjun Gowda,arjun.gowda@example.edu\n';
 
 function report(overrides: Partial<RosterReport>): RosterReport {
@@ -63,27 +77,52 @@ describe('admin batches', () => {
       serveApi('/api/people/cohorts', { cohorts: [batch, unstaffed] }),
       serveApi(`/api/people/cohorts/${batch.id}`, roster),
       serveApi('/api/people/faculty', { faculty: [priya, ravi] }),
+      serveApi('/api/labs/labs', { labs: [lab] }),
+      serveApi(`/api/labs/labs/${lab.id}`, labDetail),
     );
   });
 
-  it('lists_each_batch_with_its_size_and_faculty', async () => {
+  it('lists_each_batch_with_its_students_teachers_and_labs', async () => {
     renderStudio({ plugins, nav: adminNav, path: '/admin/batches' });
 
     const table = await screen.findByRole('table', { name: 'Batches' });
     const first = within(table).getByRole('row', { name: /Year 3 Batch 1/ });
     const second = within(table).getByRole('row', { name: /Year 2 Batch 4/ });
+    await within(first).findByText('LoRA on regional text');
     expect(within(first).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
       'Year 3 Batch 1',
-      'CSE AIML',
-      '3',
       '2',
       'Priya Nair',
+      'LoRA on regional textLab has no lead',
+      'Tue, 8 Jan',
     ]);
-    expect(second).toHaveTextContent('No faculty');
+    expect(second).toHaveTextContent('No teacher');
+    expect(second).toHaveTextContent('No labs yet');
     expect(within(first).getByRole('link', { name: 'Year 3 Batch 1' })).toHaveAttribute(
       'href',
       `/admin/batches/${batch.id}`,
     );
+  });
+
+  it('lets_an_admin_find_every_batch_without_a_teacher', async () => {
+    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/batches' });
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Show only batches with no teacher (1)' }));
+
+    const table = screen.getByRole('table', { name: 'Batches' });
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(within(table).getByRole('row', { name: /Year 2 Batch 4/ })).toBeInTheDocument();
+    expect(within(table).queryByText('Year 3 Batch 1')).not.toBeInTheDocument();
+  });
+
+  it('treats_a_batch_with_only_a_teaching_assistant_as_having_no_teacher', async () => {
+    const assistant = { ...priya, role: 'teaching_assistant' as const };
+    server.use(serveApi('/api/people/cohorts', { cohorts: [{ ...batch, faculty: [assistant] }] }));
+    renderStudio({ plugins, nav: adminNav, path: '/admin/batches' });
+
+    const row = await screen.findByRole('row', { name: /Year 3 Batch 1/ });
+    expect(row).toHaveTextContent('Priya Nair (Teaching assistant)');
+    expect(row).toHaveTextContent('No teacher');
   });
 
   it('says_when_there_are_no_batches_yet', async () => {
@@ -91,6 +130,8 @@ describe('admin batches', () => {
     renderStudio({ plugins, nav: adminNav, path: '/admin/batches' });
 
     expect(await screen.findByRole('heading', { name: 'No batches yet' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Create a batch' }));
+    expect(screen.getByLabelText('Name')).toHaveFocus();
   });
 
   it('opens_a_new_batch_once_it_is_created', async () => {
@@ -106,14 +147,33 @@ describe('admin batches', () => {
 
     const form = await screen.findByRole('form', { name: 'New batch' });
     await user.type(within(form).getByLabelText('Name'), 'Year 2 Batch 4');
-    await user.type(within(form).getByLabelText('Programme'), 'CSE AIDS');
+    await user.type(within(form).getByLabelText('Programme (optional)'), 'CSE AIDS');
     await user.selectOptions(within(form).getByLabelText('Year of study'), 'Year 2');
     await user.click(within(form).getByRole('button', { name: 'Create batch' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Year 2 Batch 4' })).toBeInTheDocument();
     expect(sent).toEqual({ name: 'Year 2 Batch 4', programme: 'CSE AIDS', year_of_study: 2 });
     expect(screen.getByText('Created Year 2 Batch 4. Import its class list next.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'No students in this batch yet' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No students yet' })).toBeInTheDocument();
+  });
+
+  it('creates_a_batch_without_a_programme', async () => {
+    let sent: unknown = null;
+    server.use(
+      http.post('*/api/people/cohorts', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ ...unstaffed, programme: null }, { status: 201 });
+      }),
+      serveApi(`/api/people/cohorts/${unstaffed.id}`, { cohort: { ...unstaffed, programme: null }, enrolments: [] }),
+    );
+    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/batches' });
+
+    const form = await screen.findByRole('form', { name: 'New batch' });
+    await user.type(within(form).getByLabelText('Name'), 'Elective: Data Ethics');
+    await user.click(within(form).getByRole('button', { name: 'Create batch' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Year 2 Batch 4' })).toBeInTheDocument();
+    expect(sent).toEqual({ name: 'Elective: Data Ethics', year_of_study: 1 });
   });
 
   it('shows_why_a_batch_could_not_be_created', async () => {
@@ -124,7 +184,7 @@ describe('admin batches', () => {
 
     const form = await screen.findByRole('form', { name: 'New batch' });
     await user.type(within(form).getByLabelText('Name'), 'Year 3 Batch 1');
-    await user.type(within(form).getByLabelText('Programme'), 'CSE AIML');
+    await user.type(within(form).getByLabelText('Programme (optional)'), 'CSE AIML');
     await user.click(within(form).getByRole('button', { name: 'Create batch' }));
 
     expect(
@@ -139,14 +199,16 @@ describe('admin batches', () => {
     expect(screen.getByText('CSE AIML · Year 3 · 2 students')).toBeInTheDocument();
     const students = screen.getByRole('table', { name: 'Students in Year 3 Batch 1' });
     expect(within(students).getAllByRole('row')).toHaveLength(3);
-    expect(within(screen.getByRole('list', { name: 'Faculty teaching Year 3 Batch 1' })).getByText('Priya Nair')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Teachers of Year 3 Batch 1' })).getByText('Priya Nair')).toBeInTheDocument();
   });
 
-  it('assigns_a_faculty_member_who_does_not_teach_the_batch_yet', async () => {
+  it('assigns_a_teaching_assistant_with_an_end_date', async () => {
     let assigned = '';
+    let body: unknown = null;
     server.use(
-      http.put('*/api/people/cohorts/:cohort/faculty/:faculty', ({ params }) => {
+      http.put('*/api/people/cohorts/:cohort/faculty/:faculty', async ({ params, request }) => {
         assigned = String(params.faculty);
+        body = await request.json();
         return new HttpResponse(null, { status: 204 });
       }),
     );
@@ -159,10 +221,44 @@ describe('admin batches', () => {
       'Ravi Kumar',
     ]);
     await user.selectOptions(picker, 'Ravi Kumar');
-    await user.click(within(form).getByRole('button', { name: 'Assign' }));
+    await user.selectOptions(within(form).getByLabelText('What will they do?'), 'teaching_assistant');
+    await user.type(within(form).getByLabelText('Until (optional)'), '2027-04-30');
+    await user.click(within(form).getByRole('button', { name: 'Add to this batch' }));
 
-    expect(await screen.findByText('Ravi Kumar now teaches Year 3 Batch 1.')).toBeInTheDocument();
+    expect(await screen.findByText('Ravi Kumar is now a teaching assistant of Year 3 Batch 1.')).toBeInTheDocument();
     expect(assigned).toBe(ravi.id);
+    expect(body).toMatchObject({ role: 'teaching_assistant' });
+    expect((body as { until: string }).until).toMatch(/^2027-04-(29|30)T/);
+  });
+
+  it('assigns_a_teacher_by_default', async () => {
+    let body: unknown = null;
+    server.use(
+      http.put('*/api/people/cohorts/:cohort/faculty/:faculty', async ({ request }) => {
+        body = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: adminNav, path: `/admin/batches/${batch.id}` });
+
+    const form = await screen.findByRole('form', { name: 'Assign faculty to Year 3 Batch 1' });
+    await user.selectOptions(within(form).getByLabelText('Faculty member'), 'Ravi Kumar');
+    await user.click(within(form).getByRole('button', { name: 'Add to this batch' }));
+
+    expect(await screen.findByText('Ravi Kumar is now a teacher of Year 3 Batch 1.')).toBeInTheDocument();
+    expect(body).toEqual({ role: 'teacher', until: null });
+  });
+
+  it('shows_each_teacher_with_their_role_and_end_date', async () => {
+    const substitute = { ...priya, id: 'sub', display_name: 'Meera Joshi', role: 'teaching_assistant' as const, until: '2027-04-30T10:00:00Z' };
+    server.use(
+      serveApi(`/api/people/cohorts/${batch.id}`, { cohort: { ...batch, faculty: [priya, substitute] }, enrolments: [] }),
+    );
+    renderStudio({ plugins, nav: adminNav, path: `/admin/batches/${batch.id}` });
+
+    const list = await screen.findByRole('list', { name: 'Teachers of Year 3 Batch 1' });
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Priya NairTeacher');
+    expect(within(list).getAllByRole('listitem')[1]).toHaveTextContent('Meera JoshiTeaching assistantuntil 30 Apr');
   });
 
   it('removes_a_faculty_member_from_the_batch', async () => {
@@ -203,7 +299,6 @@ describe('admin batches', () => {
       await screen.findByLabelText('Class list (CSV)'),
       new File([classList], 'class.csv', { type: 'text/csv' }),
     );
-    await user.click(screen.getByRole('button', { name: 'Check file' }));
 
     const errors = await screen.findByRole('table', { name: 'Rows with errors' });
     expect(within(errors).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
@@ -214,6 +309,19 @@ describe('admin batches', () => {
     expect(screen.getByText('1 row to fix')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import class list' })).toBeDisabled();
     expect(imported).toBe(false);
+  });
+
+  it('checks_the_file_as_soon_as_it_is_chosen_and_offers_a_template', async () => {
+    server.use(http.post('*/api/people/cohorts/:cohort/roster/preview', () => HttpResponse.json(report({}))));
+    const { user } = renderStudio({ plugins, nav: adminNav, path: `/admin/batches/${batch.id}` });
+
+    expect(await screen.findByRole('link', { name: 'Download CSV template' })).toHaveAttribute('download', 'class-list-template.csv');
+    expect(screen.queryByRole('button', { name: 'Check file' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import class list' })).toBeDisabled();
+    await user.upload(screen.getByLabelText('Class list (CSV)'), new File([classList], 'class.csv', { type: 'text/csv' }));
+
+    expect(await screen.findByRole('region', { name: 'Check result' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import class list' })).toBeEnabled();
   });
 
   it('imports_the_class_list_after_a_clean_dry_run', async () => {
@@ -234,14 +342,13 @@ describe('admin batches', () => {
       await screen.findByLabelText('Class list (CSV)'),
       new File([classList], 'class.csv', { type: 'text/csv' }),
     );
-    await user.click(screen.getByRole('button', { name: 'Check file' }));
     expect(
-      await screen.findByText('1 row read: 1 to add, 0 to update, 0 already enrolled as shown.'),
+      await screen.findByText('1 row read: 1 new student, 0 students with changed details, 0 already enrolled as shown.'),
     ).toBeInTheDocument();
     expect(screen.getByText('2 students enrolled in this batch are not in this file; importing keeps them enrolled.', { exact: false })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import class list' }));
 
-    expect(await screen.findByText('Imported class.csv into Year 3 Batch 1: 1 added, 0 updated.')).toBeInTheDocument();
+    expect(await screen.findByText('Imported class.csv into Year 3 Batch 1: 1 new student, 0 updated.')).toBeInTheDocument();
     expect(sent).toEqual([{ csv: classList }, { csv: classList }]);
   });
 
@@ -257,7 +364,6 @@ describe('admin batches', () => {
       await screen.findByLabelText('Class list (CSV)'),
       new File([classList], 'class.csv', { type: 'text/csv' }),
     );
-    await user.click(screen.getByRole('button', { name: 'Check file' }));
 
     expect(
       await screen.findByText('Nothing to import: every student in this file is already enrolled as shown.'),

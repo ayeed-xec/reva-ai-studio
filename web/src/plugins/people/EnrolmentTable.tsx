@@ -2,6 +2,7 @@ import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import type { Enrolment } from './api';
+import { students } from './describe';
 
 interface EnrolmentTableProps {
   batch: string;
@@ -11,10 +12,10 @@ interface EnrolmentTableProps {
 
 export function EnrolmentTable({ batch, enrolments, emptyDetail }: EnrolmentTableProps) {
   if (enrolments.length === 0) {
-    return <EmptyState title="No students in this batch yet" detail={emptyDetail} />;
+    return <EmptyState title="No students yet" detail={emptyDetail} />;
   }
   return (
-    <Panel title="Students" flush>
+    <Panel title={students(enrolments.length)} flush>
       <Table
         caption={`Students in ${batch}`}
         rows={enrolments}

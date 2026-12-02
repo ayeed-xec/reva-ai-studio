@@ -17,7 +17,11 @@ export function NewBatchForm() {
   const [programme, setProgramme] = useState('');
   const [year, setYear] = useState('1');
   const create = useMutation({
-    mutationFn: () => createCohort({ name, programme, year_of_study: Number(year) }),
+    mutationFn: () => createCohort({
+        name: name.trim(),
+        year_of_study: Number(year),
+        ...(programme.trim() === '' ? {} : { programme: programme.trim() }),
+      }),
     onSuccess: async (cohort) => {
       await queryClient.invalidateQueries({ queryKey: cohortsQuery.queryKey });
       show(`Created ${cohort.name}. Import its class list next.`, 'ok');
@@ -46,11 +50,10 @@ export function NewBatchForm() {
             />
           )}
         </Field>
-        <Field label="Programme">
+        <Field label="Programme (optional)">
           {(control) => (
             <TextInput
               {...control}
-              required
               placeholder="CSE AIML"
               value={programme}
               onChange={(event) => {
