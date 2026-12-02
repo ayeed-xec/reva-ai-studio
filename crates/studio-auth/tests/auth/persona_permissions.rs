@@ -29,6 +29,8 @@ const GRANTS: &[(Permission, &[Persona])] = &[
     (MONITORING_VIEW, &[Admin]),
     (MONITORING_ACKNOWLEDGE, &[Admin]),
     (PEOPLE_LIST_USERS, &[Admin]),
+    (studio_auth::permission::ADMIN_CONFIGURE, &[Admin]),
+    (studio_auth::permission::ADMIN_VIEW_AUDIT, &[Admin]),
     (CHAT_USE, &[Student, Faculty, Admin]),
     (RELEASES_VIEW, &[Student, Faculty, Admin]),
     (SHELL_NAVIGATE, &[Student, Faculty, Researcher, Admin]),

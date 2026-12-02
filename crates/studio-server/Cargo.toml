@@ -11,6 +11,7 @@ axum.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 sqlx.workspace = true
+studio-admin = { path = "../plugins/studio-admin" }
 studio-auth = { path = "../studio-auth" }
 studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
