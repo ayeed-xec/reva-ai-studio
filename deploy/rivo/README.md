@@ -1,109 +1,112 @@
-# Deploying REVA AI Studio to rivo
+# Deploying REVA AI Studio without root
 
-This folder installs REVA AI Studio on the development host `rivo.race.reva.edu.in` without root. Everything runs as the deploy user under `$HOME/reva-studio`, as systemd user units.
-
-rivo's nginx already proxies `/` on `https://rivo.race.reva.edu.in` to `127.0.0.1:8787`. `studio-server` listens there and serves the built web app itself, so no nginx change is needed. Taking over from the existing application means stopping that application's user unit so port 8787 is free; that is done by hand and is not part of this package.
+This folder installs REVA AI Studio on a shared host as the deploy user, with no root. Everything lives under `~/reva-studio` and runs as systemd user units.
 
 | Part | Where |
 |---|---|
-| `studio-server` (web app, API, workers) | user unit `studio-server.service`, `127.0.0.1:8787`; metrics on `127.0.0.1:9464` |
-| PostgreSQL | user unit `studio-pg.service`, `127.0.0.1:5432`, data in `$HOME/reva-studio/pgdata`, socket in `/tmp` (mode 0700) |
-| Releases | `$HOME/reva-studio/releases/<version>`, with `current` and `previous` symlinks |
-| Configuration and secrets | `$HOME/reva-studio/config/` (mode 0700): `studio.toml`, `database_url`, `db_password`, each mode 0600 |
-| Data directory | `$HOME/reva-studio/data` |
+| `studio-server` (web app, API, workers) | user unit `studio-server.service`; API on `127.0.0.1:8787`, metrics on `127.0.0.1:9464` |
+| PostgreSQL | user unit `studio-pg.service`, `127.0.0.1:5432`, data in `~/reva-studio/pgdata` |
+| Releases | `~/reva-studio/releases/<version>`, with `current` and `previous` symlinks |
+| Configuration | `~/reva-studio/config/studio.toml` (mode 600), plus `database_url` written by `postgres-setup.sh` |
+| Secrets | files under `~/reva-studio/secrets/` (directory mode 700, files mode 600), referenced from `studio.toml` by `token_file`, `password_file` and similar keys |
+| Data | `~/reva-studio/data` |
 
-`studio-server` applies its database migrations when it starts, so a release brings the schema with it. A failed migration shows as a failed `/readyz`, and `install.sh` then puts the previous release back.
+Secrets never go in the repository, in `studio.toml` itself, or in a command line. `studio-server` refuses a secret file that every user on the host can read.
 
 ## 1. Prerequisites
 
-- SSH access as the deploy user, with systemd lingering enabled so user units keep running after logout. No sudo is used.
-- A conda-style environment that provides `postgres`, `initdb`, `psql` and `pg_isready`. Pass its `bin` directory as `PG_BIN`.
-- `curl` and `tar` on the host. No Node and no recent Rust are needed on the host: the tarball is built elsewhere.
-- Outbound HTTPS to `gpu.reva.edu.in` and the identity provider (nothing connects inward from the cluster).
+- SSH access as the deploy user, with systemd lingering enabled so user units keep running after logout.
+- An environment that provides `postgres`, `initdb`, `psql` and `pg_isready`; pass its `bin` directory as `PG_BIN`.
+- `curl` and `tar` on the host. Node and Rust are not needed there: the tarball is built elsewhere.
+- Outbound HTTPS to the cluster and the identity provider.
 
 ## 2. Get a release tarball
 
-The `Release` workflow builds `reva-studio-<version>.tar.gz` on Ubuntu 24.04 for every tag `v*` and for manual runs (Actions, Release, Run workflow). Tag builds attach the tarball to the GitHub release; every build also keeps it as the workflow artifact `reva-studio-release`. To build by hand on an Ubuntu 24.04 x86_64 machine with Rust and Node 22:
+The `Release` workflow builds `reva-studio-<version>.tar.gz` for every tag `v*` and attaches it to the GitHub release. To build by hand on Ubuntu 24.04 x86_64 with Rust and Node 22:
 
 ```bash
 deploy/rivo/build-release.sh v0.1.0
 ```
 
-The result is `dist/reva-studio-v0.1.0.tar.gz`. Without an argument the version comes from `git describe`.
+The result is `dist/reva-studio-v0.1.0.tar.gz`.
 
 ## 3. First install
 
-Run on the host as the deploy user, with the tarball copied there.
-
-Unpack the tarball somewhere temporary so the scripts can be run:
+Copy the tarball to the host and unpack it somewhere temporary so the scripts can run:
 
 ```bash
 mkdir -p ~/reva-studio-upload && tar -xzf reva-studio-v0.1.0.tar.gz -C ~/reva-studio-upload
 ```
 
-Create the database password (at least 16 characters from `A-Z a-z 0-9 . _ ~ -`):
+Create the database password (at least 16 characters from `A-Z a-z 0-9 . _ ~ -`), then initialise PostgreSQL and the `reva_studio` role and database. The setup script is safe to run again:
 
 ```bash
 install -d -m 0700 ~/reva-studio/config && (umask 0177; openssl rand -hex 24 > ~/reva-studio/config/db_password)
-```
-
-Initialise PostgreSQL, start `studio-pg`, and create the role and database `reva_studio`. It runs `initdb` only once, is safe to run again, and writes `config/database_url`. Replace the path with the environment's `bin` directory:
-
-```bash
 PG_BIN=/path/to/env/bin ~/reva-studio-upload/reva-studio-v0.1.0/deploy/postgres-setup.sh
 ```
 
-Install the release. This unpacks it into `releases/`, writes `config/studio.toml` from the example if it is missing, installs and enables both user units, restarts them, and waits up to 60 seconds for `http://127.0.0.1:8787/readyz`:
+Create the secrets directory and put each secret in its own file:
+
+```bash
+install -d -m 0700 ~/reva-studio/secrets
+```
+
+Install the release. `install.sh` unpacks it into `releases/`, writes `config/studio.toml` from the example if it is missing, checks the config, installs and enables both user units, and waits up to 60 seconds for `/readyz`:
 
 ```bash
 ~/reva-studio-upload/reva-studio-v0.1.0/deploy/install.sh reva-studio-v0.1.0.tar.gz
 ```
 
-`config/studio.toml` holds only keys `studio-server` reads today, plus `server.web_dir`, which the host ignores until WP-16 adds it. Edit it when a later work package adds sections (identity, cluster, inference); `install.sh` never overwrites it.
+`install.sh` never overwrites an existing `studio.toml`. Edit it to add sections such as identity, metrics and plugins, then check it.
 
-If port 8787 is still held by the existing application, `studio-server` fails to bind and `install.sh` reports it. Stop the old unit by hand and run `systemctl --user restart studio-server.service`.
+## 4. Check the config before you install
 
-## 4. Later installs and rollback
+The new binary can validate a config without touching the database:
 
-Each install of a new tarball keeps the old release as `previous`, restarts the units and waits for `/readyz`. If `/readyz` does not pass within 60 seconds, `install.sh` restores the old `current` and exits with an error. It keeps the three newest releases plus `current` and `previous`.
+```bash
+~/reva-studio/current/bin/studio-server --check-config ~/reva-studio/config/studio.toml
+```
+
+It loads `studio.toml` exactly as startup does, builds the adapters and plugins the file enables, and confirms every referenced secret file exists, is readable and is not world-readable. It never connects to PostgreSQL and never runs migrations. It prints `config OK` and exits 0, or prints the same error startup would give and exits non-zero.
+
+`install.sh` runs this check with the new release's binary before it restarts anything or migrates. If the check fails, the install stops with a message and the running release, its units and the database are left untouched. Fix the config and run `install.sh` again.
+
+## 5. Later installs
 
 ```bash
 ~/reva-studio/current/deploy/install.sh reva-studio-v0.2.0.tar.gz
 ```
 
-To go back to the previous release at any time:
+The old release becomes `previous`, the units restart, and `install.sh` waits for `/readyz`. If `/readyz` does not pass within 60 seconds, it puts the old `current` back and exits with an error. It keeps the three newest releases plus `current` and `previous`.
+
+## 6. Check that it is running
+
+```bash
+curl -fsS http://127.0.0.1:8787/readyz
+systemctl --user status studio-server.service studio-pg.service
+journalctl --user -u studio-server.service -n 50 --no-pager
+```
+
+`/readyz` answers 200 only when the server can reach its database and has finished starting.
+
+## 7. Rollback
+
+Rollback is binary-only. It works only when the new release added no database migrations.
 
 ```bash
 ~/reva-studio/current/deploy/install.sh --rollback
 ```
 
-Rolling back again returns to the release you just left. Database migrations are not reversed; a release that needs a down migration is handled by hand.
+This points `current` back at `previous` and restarts `studio-server`. Rolling back again returns to the release you just left.
 
-Logs: `journalctl --user -u studio-server.service` and `journalctl --user -u studio-pg.service`.
+Migrations are applied forward when a release starts, and they are never reversed. Once a new release has migrated the database, an older binary refuses to run against it. In that case do not roll back: roll forward with a fixed release, or restore the database from a backup. See [docs/RUNBOOK.md](../../docs/RUNBOOK.md).
 
-## 5. Automatic deploys
+## 8. Deploys from GitHub
 
-`.github/workflows/release.yml` only builds and publishes the tarball. `.github/workflows/deploy-rivo.yml` is optional: on a tag `v*` it also builds the release, copies it and `install.sh` over SSH and runs `install.sh`. It uses the four repository secrets below, which the owner adds; no value is in the repository. Without the secrets the workflow stops at its first step with a clear error. The usual route is to download the tarball and run `install.sh` over SSH by hand.
+`.github/workflows/deploy-rivo.yml` can build a tag and install it over SSH, but it only runs when the four repository secrets `RIVO_SSH_HOST`, `RIVO_SSH_USER`, `RIVO_SSH_KEY` and `RIVO_SSH_KNOWN_HOSTS` are set. Without them the job is skipped and the workflow stays green. Deploys to the live host are manual for now: download the tarball and run `install.sh` as above.
 
-The pull request check `Deploy files` runs `shellcheck` on the scripts and `nginx -t` on the reference site, both in containers.
+The pull request check `Deploy files` runs `shellcheck` on the scripts and `nginx -t` on the reference site.
 
-## 6. What the operator provides
+## 9. Reference nginx site
 
-| Item | Detail |
-|---|---|
-| SSH access | A deploy user with lingering enabled and no sudo. For `deploy-rivo.yml`, rivo must also be reachable from GitHub-hosted runners; if it is only on the campus network or VPN, use a self-hosted runner or deploy by hand. |
-| Four repository secrets (only for `deploy-rivo.yml`) | `RIVO_SSH_HOST`, `RIVO_SSH_USER`, `RIVO_SSH_KEY` (private key of a key pair made for this purpose), `RIVO_SSH_KNOWN_HOSTS` (the host's line from `ssh-keyscan`, checked against the fingerprint IT gives). |
-| `PG_BIN` | The `bin` directory of the environment that provides PostgreSQL. |
-| Microsoft Entra redirect URI | Register `https://rivo.race.reva.edu.in/api/auth/oidc/callback` as a web redirect URI. The path is `CALLBACK_PATH` in `crates/studio-auth/src/oidc/mod.rs`; the host part comes from the public URL, which must be `https://rivo.race.reva.edu.in`. |
-| Retiring the old application | Done by hand; no script here stops or removes it. |
-
-## 7. Reference nginx site
-
-`nginx/reva-studio.conf` is not used on rivo. It is a reference for a future host where root is available and nginx can be reloaded: HTTP redirects to HTTPS and `/` is proxied to `127.0.0.1:8787` with upgrade headers, `proxy_buffering off` and 3600 s timeouts. The certificate lines are `__SSL_` placeholders to fill in from that host. CI checks that it passes `nginx -t`. Nothing in this package enables or disables an nginx site.
-
-## 8. Left out on purpose
-
-- Backups and restore (WP-53) and the fresh-host walk-through for R4 (WP-52).
-- JupyterHub, which has its own folder `deploy/rivo/jupyterhub/`.
-- Sandboxing options that need user namespaces (`ProtectSystem`, `PrivateTmp`); the units keep `NoNewPrivileges`, `UMask=0077` and the seccomp-based restrictions.
-- TLS certificates and nginx changes on rivo.
+`nginx/reva-studio.conf` is a reference for a host where root is available: HTTP redirects to HTTPS and `/` is proxied to `127.0.0.1:8787`. The certificate lines are `__SSL_` placeholders. Nothing in this folder enables or disables an nginx site.
