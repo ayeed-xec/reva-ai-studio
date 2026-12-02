@@ -2098,6 +2098,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-extension"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "hex",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "time",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "studio-observability"
 version = "0.1.0"
 dependencies = [
