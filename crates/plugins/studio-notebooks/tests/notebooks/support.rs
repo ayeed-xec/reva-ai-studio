@@ -16,8 +16,8 @@ use studio_observability::Metrics;
 use studio_plugin::{Caller, EventBus, Permission, PluginState, SystemClock, UserId};
 use studio_ports::blobs::{BlobKey, BlobStore};
 use studio_ports::fakes::{
-    CollectingNotifier, InMemoryBlobStore, InMemoryNotebooks, InMemoryRoster, RecordedMetrics,
-    ScriptedInference,
+    CollectingNotifier, InMemoryBlobStore, InMemoryLabAccess, InMemoryNotebooks, InMemoryRoster,
+    RecordedMetrics, ScriptedInference,
 };
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::notebooks::HubUserName;
@@ -60,6 +60,14 @@ impl Reply {
 
 pub fn year_one_files() -> Result<BlobKey, Failure> {
     Ok(BlobKey::new(format!("labs/{YEAR_ONE}/v1"))?)
+}
+
+fn open_labs() -> InMemoryLabAccess {
+    let labs = InMemoryLabAccess::new();
+    labs.open_to_everyone("y1-numpy", YEAR_ONE);
+    labs.open_to_everyone("g31", TRANSFORMERS);
+    labs.open_to_everyone("another-lab", Uuid::nil());
+    labs
 }
 
 fn shelf() -> Result<StockedShelf, Failure> {
@@ -131,6 +139,7 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
         notifier: Arc::new(CollectingNotifier::new()),
         teams_channels: Vec::new(),
         roster: Arc::new(InMemoryRoster::new()),
+        labs: Arc::new(open_labs()),
     };
     let mut plugins = compiled_in(&ports, Vec::new())?;
     plugins.push(Box::new(notebooks));

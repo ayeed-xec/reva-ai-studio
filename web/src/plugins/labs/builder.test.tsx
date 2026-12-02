@@ -12,7 +12,7 @@ const facultyNav: ShellNav = {
   person: { display_name: 'Priya Nair', roles: ['Faculty'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
-    { title: 'Teaching', entries: [{ plugin: 'labs', path: '/teaching/labs', label: 'Lab builder' }] },
+    { title: 'Teaching', entries: [{ plugin: 'labs', path: '/teaching/labs', label: 'Labs' }] },
   ],
 };
 
@@ -41,6 +41,7 @@ function trainingLab(publishedAt: string | null): LabDetail {
       },
     ],
     assignments: [],
+    team: [],
   };
 }
 
@@ -55,7 +56,7 @@ describe('lab builder', () => {
     server.use(
       serveApi('/api/labs/labs', {
         labs: [
-          { id: labId, slug: 'G21', title: 'LoRA on regional text', latest_version: 2, latest_published: false, assignments: 1 },
+          { id: labId, slug: 'G21', title: 'LoRA on regional text', latest_version: 2, latest_published: false, assignments: 1, team: [] },
         ],
       }),
       serveApi('/api/labs/class-slots', { class_slots: [batchTwo] }),

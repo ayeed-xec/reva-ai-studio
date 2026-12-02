@@ -2,7 +2,7 @@ use axum::http::{Method, StatusCode};
 use serde_json::json;
 use time::Duration;
 
-use crate::{Studio, TestResult, cohort, faculty, student};
+use crate::{Studio, TestResult, cohort, faculty, student, text};
 
 #[tokio::test]
 async fn a_student_sees_labs_once_they_open() -> TestResult {
@@ -12,13 +12,14 @@ async fn a_student_sees_labs_once_they_open() -> TestResult {
         .create_lab(&author, "G21", "Kannada news classification", "class_model")
         .await?;
     studio.bundle(&author, &lab, 1).await?;
+    let batch = cohort();
     let scheduled = studio
         .send(
             &author,
             Method::POST,
             &format!("/labs/{lab}/versions/1/assignments"),
             Some(json!({
-                "cohort_id": cohort(),
+                "cohort_id": batch,
                 "class_slot_id": null,
                 "opens_at": studio.at(1, 0)?,
                 "due_at": studio.at(8, 0)?,
@@ -26,7 +27,7 @@ async fn a_student_sees_labs_once_they_open() -> TestResult {
         )
         .await?;
     assert_eq!(scheduled.status, StatusCode::CREATED, "{}", scheduled.body);
-    let learner = student();
+    let learner = studio.student_of(&batch)?;
 
     let before = studio
         .send(&learner, Method::GET, "/assigned", None)
@@ -40,6 +41,8 @@ async fn a_student_sees_labs_once_they_open() -> TestResult {
     assert_eq!(after.body["labs"][0]["slug"], "G21");
     assert_eq!(after.body["labs"][0]["rung"], "class_model");
     assert_eq!(after.body["labs"][0]["assignment_id"], scheduled.body["id"]);
+    assert_eq!(text(&after.body["labs"][0]["lab_id"]), lab);
+    assert_eq!(text(&after.body["labs"][0]["cohort_id"]), batch);
     Ok(())
 }
 
@@ -57,7 +60,7 @@ async fn the_lab_page_shows_the_manifest_and_serves_the_bundle() -> TestResult {
     studio.bundle(&author, &lab, 1).await?;
     let published = studio.publish(&author, &lab, &batch, Some(&slot)).await?;
     let assignment = crate::text(&published.body["id"]);
-    let learner = student();
+    let learner = studio.student_of(&batch)?;
 
     let page = studio
         .send(
@@ -92,13 +95,14 @@ async fn a_lab_that_has_not_opened_cannot_be_read() -> TestResult {
         .create_lab(&author, "G21", "Kannada news classification", "class_model")
         .await?;
     studio.bundle(&author, &lab, 1).await?;
+    let batch = cohort();
     let scheduled = studio
         .send(
             &author,
             Method::POST,
             &format!("/labs/{lab}/versions/1/assignments"),
             Some(json!({
-                "cohort_id": cohort(),
+                "cohort_id": batch,
                 "class_slot_id": null,
                 "opens_at": studio.at(2, 0)?,
                 "due_at": studio.at(9, 0)?,
@@ -106,10 +110,49 @@ async fn a_lab_that_has_not_opened_cannot_be_read() -> TestResult {
         )
         .await?;
     let assignment = crate::text(&scheduled.body["id"]);
+    let learner = studio.student_of(&batch)?;
 
     let page = studio
         .send(
-            &student(),
+            &learner,
+            Method::GET,
+            &format!("/assigned/{assignment}"),
+            None,
+        )
+        .await?;
+    let file = studio
+        .send(
+            &learner,
+            Method::GET,
+            &format!("/assigned/{assignment}/files/notebook.ipynb"),
+            None,
+        )
+        .await?;
+
+    assert_eq!(page.status, StatusCode::NOT_FOUND);
+    assert_eq!(page.body["code"], "assignment_not_found");
+    assert_eq!(file.status, StatusCode::NOT_FOUND);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_student_cannot_open_a_lab_published_to_another_batch() -> TestResult {
+    let studio = Studio::new().await?;
+    let author = faculty();
+    let lab = studio
+        .create_lab(&author, "G21", "Kannada news classification", "class_model")
+        .await?;
+    studio.bundle(&author, &lab, 1).await?;
+    let published = studio.publish(&author, &lab, &cohort(), None).await?;
+    let assignment = text(&published.body["id"]);
+    let outsider = studio.student_of(&cohort())?;
+
+    let listed = studio
+        .send(&outsider, Method::GET, "/assigned", None)
+        .await?;
+    let page = studio
+        .send(
+            &outsider,
             Method::GET,
             &format!("/assigned/{assignment}"),
             None,
@@ -124,8 +167,8 @@ async fn a_lab_that_has_not_opened_cannot_be_read() -> TestResult {
         )
         .await?;
 
+    assert_eq!(listed.body["labs"], json!([]));
     assert_eq!(page.status, StatusCode::NOT_FOUND);
-    assert_eq!(page.body["code"], "assignment_not_found");
     assert_eq!(file.status, StatusCode::NOT_FOUND);
     Ok(())
 }
