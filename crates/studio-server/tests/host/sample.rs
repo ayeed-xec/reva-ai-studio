@@ -99,10 +99,9 @@ async fn reads_leave_no_audit_record() -> TestResult {
         )
         .await?;
 
-    assert!(
-        store::audit_by_request(host.pool(), answer.request_id()?)
-            .await?
-            .is_empty()
+    assert_eq!(
+        store::audit_by_request(host.pool(), answer.request_id()?).await?,
+        Vec::new()
     );
     Ok(())
 }

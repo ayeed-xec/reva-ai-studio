@@ -51,7 +51,7 @@ async fn every_response_carries_a_request_id() -> TestResult {
 
     let answer = host.send(Method::GET, "/healthz", None, None).await?;
 
-    assert!(!answer.request_id()?.is_empty());
+    assert_ne!(answer.request_id()?, "");
     Ok(())
 }
 

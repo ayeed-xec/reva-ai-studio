@@ -151,7 +151,7 @@ fn reads_past_update_clauses_and_set_returning_functions() {
         "SELECT id FROM unnest($1::uuid[]) AS id".to_owned(),
     ];
 
-    assert!(foreign_tables("labs", &sql).is_empty());
+    assert_eq!(foreign_tables("labs", &sql), Vec::<String>::new());
 }
 
 #[test]
@@ -199,15 +199,24 @@ fn finds_line_and_block_comments_but_not_text_inside_strings() {
 fn tells_lifetimes_char_literals_and_raw_strings_from_comments() {
     let source = "fn label<'a>(name: &'a str) -> &'a str { name }\nconst SLASH: char = '/';\nconst SQL: &str = r#\"SELECT 1 -- \"// not a comment\"#;\n";
 
-    assert!(comment_lines("crates/studio-labs/src/lib.rs", source, Syntax::Rust).is_empty());
+    assert_eq!(
+        comment_lines("crates/studio-labs/src/lib.rs", source, Syntax::Rust),
+        Vec::<usize>::new()
+    );
 }
 
 #[test]
 fn allows_rustdoc_only_in_the_contract_crates() {
     let source = "/// Books a slice.\npub fn book() {}\n";
 
-    assert!(comment_lines("crates/studio-plugin/src/jobs.rs", source, Syntax::Rust).is_empty());
-    assert!(comment_lines("crates/studio-ports/src/compute.rs", source, Syntax::Rust).is_empty());
+    assert_eq!(
+        comment_lines("crates/studio-plugin/src/jobs.rs", source, Syntax::Rust),
+        Vec::<usize>::new()
+    );
+    assert_eq!(
+        comment_lines("crates/studio-ports/src/compute.rs", source, Syntax::Rust),
+        Vec::<usize>::new()
+    );
     assert_eq!(
         comment_lines(
             "crates/plugins/studio-booking/src/lib.rs",

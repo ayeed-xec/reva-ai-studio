@@ -109,7 +109,7 @@ mod tests {
 
         assert_eq!(config.server.listen.port(), 8080);
         assert_eq!(config.database.max_connections.get(), 10);
-        assert!(config.plugins.enabled.is_empty());
+        assert_eq!(config.plugins.enabled, Vec::<String>::new());
         Ok(())
     }
 
