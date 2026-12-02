@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id AS \"id: LabId\", l.slug, l.title,\n                  v.number AS latest_version, v.published_at AS latest_published_at,\n                  (SELECT count(*) FROM labs_assignments a WHERE a.lab_id = l.id) AS \"assignments!\"\n           FROM labs_labs l\n           JOIN labs_versions v ON v.lab_id = l.id\n               AND v.number = (SELECT max(number) FROM labs_versions latest WHERE latest.lab_id = l.id)\n           WHERE l.owner_id = $1\n           ORDER BY l.created_at DESC",
+  "query": "SELECT l.id AS \"id: LabId\", l.slug, l.title,\n                  v.number AS latest_version, v.published_at AS latest_published_at,\n                  (SELECT count(*) FROM labs_assignments a WHERE a.lab_id = l.id) AS \"assignments!\"\n           FROM labs_labs l\n           JOIN labs_versions v ON v.lab_id = l.id\n               AND v.number = (SELECT max(number) FROM labs_versions latest WHERE latest.lab_id = l.id)\n           WHERE $1::uuid[] IS NULL OR l.id = ANY($1)\n           ORDER BY l.created_at DESC",
   "describe": {
     "columns": [
       {
@@ -36,7 +36,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -48,5 +48,5 @@
       null
     ]
   },
-  "hash": "267545657239ae0ca08688d0b0cc124cb69f74fefd85fd0e4cac8910cb137cae"
+  "hash": "6677185579a6569f6cc06556f42d4b31541d0859ba4bb3da648fd94cfd8b0be2"
 }

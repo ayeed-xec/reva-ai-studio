@@ -2258,6 +2258,184 @@
         }
       }
     },
+    "/api/labs/labs/{lab}/team/{person}": {
+      "put": {
+        "operationId": "joinLabTeam",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabTeamJoining"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The person is on the lab's team with that role."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person is not this lab's lead or an administrator (team_locked), or lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id is among the caller's labs, or no such person has signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lab is published and this would leave it without a lead (last_lead).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Labs could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The person is not faculty (not_faculty).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "leaveLabTeam",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person is no longer on the lab's team."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person is not this lab's lead or an administrator (team_locked), or lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id is among the caller's labs, or no such person has signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lab is published and this would leave it without a lead (last_lead).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Labs could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/labs/labs/{lab}/versions": {
       "post": {
         "operationId": "startLabVersion",
@@ -2294,7 +2472,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person teaches this lab but is not its lead (not_lab_lead).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2384,7 +2562,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person teaches this lab but is not its lead (not_lab_lead).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2577,7 +2755,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person teaches this lab but is not its lead (not_lab_lead).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2683,7 +2861,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person teaches this lab but is not its lead (not_lab_lead).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2886,7 +3064,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person does not teach this lab (not_lab_teacher) or this batch (not_batch_teacher).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7472,7 +7650,8 @@
           "title",
           "latest_version",
           "latest_published",
-          "assignments"
+          "assignments",
+          "team"
         ],
         "additionalProperties": false,
         "properties": {
@@ -7496,6 +7675,12 @@
           "assignments": {
             "type": "integer",
             "minimum": 0
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabTeamMember"
+            }
           }
         }
       },
@@ -7543,7 +7728,8 @@
           "title",
           "summary",
           "versions",
-          "assignments"
+          "assignments",
+          "team"
         ],
         "additionalProperties": false,
         "properties": {
@@ -7570,6 +7756,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LabAssignment"
+            }
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabTeamMember"
             }
           }
         }
@@ -7869,6 +8061,8 @@
         "type": "object",
         "required": [
           "assignment_id",
+          "cohort_id",
+          "lab_id",
           "slug",
           "title",
           "version",
@@ -7917,6 +8111,14 @@
                 "type": "null"
               }
             ]
+          },
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -10480,6 +10682,58 @@
             "format": "date-time"
           },
           "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "LabTeamRole": {
+        "type": "string",
+        "enum": [
+          "lead",
+          "teacher"
+        ]
+      },
+      "LabTeamMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "until"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/LabTeamRole"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "LabTeamJoining": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/LabTeamRole"
+          },
+          "until": {
             "type": [
               "string",
               "null"

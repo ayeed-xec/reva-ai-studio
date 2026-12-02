@@ -5,8 +5,9 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use studio_plugin::{Caller, PluginState, UserId};
+use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{ChatMessage, ChatRequest, ModelId, Tier};
+use studio_ports::roster::PersonId;
 use time::OffsetDateTime;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -23,6 +24,7 @@ use crate::store::{self, NewLabToken};
 const UPSTREAM_START_LIMIT: Duration = Duration::from_secs(30);
 const TOKEN_PREFIX: &str = "studio-lab-";
 const TOKEN_LIFETIME: time::Duration = time::Duration::hours(12);
+const TEACH_LAB: Permission = Permission::new("labs.publish");
 
 pub struct Question {
     pub model: ModelId,
@@ -55,6 +57,9 @@ pub async fn answer(
     let pool = state.db.pool();
     let settings = gateway.settings(pool).await?;
     let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
+    if let Some(lab) = &grant.lab {
+        ensure_lab_open(gateway, caller, lab, created).await?;
+    }
     let messages = fit_conversation(question.messages, grant.caps.prompt_tokens)?;
     let granted = granted_completion_tokens(question.requested, grant.caps.completion_tokens);
     let id = Uuid::now_v7();
@@ -140,11 +145,33 @@ async fn grant(
     })
 }
 
+async fn ensure_lab_open(
+    gateway: &Gateway,
+    caller: &Caller,
+    lab: &LabId,
+    now: OffsetDateTime,
+) -> Result<(), GatewayError> {
+    let person = PersonId::from_uuid(caller.user().as_uuid());
+    let standing = gateway.labs.standing(lab.as_str(), person, now).await?;
+    let teaches = standing
+        .labs
+        .iter()
+        .any(|&id| caller.holds_on(TEACH_LAB, Scope::Lab(id)));
+    if standing.open_to_person || teaches {
+        Ok(())
+    } else {
+        Err(GatewayError::LabNotOpen)
+    }
+}
+
 pub async fn mint_token(
+    gateway: &Gateway,
     state: &PluginState,
-    user: UserId,
+    caller: &Caller,
     lab: LabId,
 ) -> Result<MintedToken, GatewayError> {
+    ensure_lab_open(gateway, caller, &lab, state.clock.now()).await?;
+    let user = caller.user();
     let mut random = [0_u8; 32];
     getrandom::fill(&mut random)?;
     let secret = format!("{TOKEN_PREFIX}{}", URL_SAFE_NO_PAD.encode(random));

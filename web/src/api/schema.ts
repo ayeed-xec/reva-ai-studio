@@ -527,6 +527,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/labs/{lab}/team/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["joinLabTeam"];
+        post?: never;
+        delete: operations["leaveLabTeam"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/labs/{lab}/versions": {
         parameters: {
             query?: never;
@@ -1801,6 +1817,7 @@ export interface components {
             latest_version: number;
             latest_published: boolean;
             assignments: number;
+            team: components["schemas"]["LabTeamMember"][];
         };
         NewLab: {
             slug: string;
@@ -1818,6 +1835,7 @@ export interface components {
             summary: string;
             versions: components["schemas"]["LabVersion"][];
             assignments: components["schemas"]["LabAssignment"][];
+            team: components["schemas"]["LabTeamMember"][];
         };
         LabVersion: {
             number: number;
@@ -1887,6 +1905,8 @@ export interface components {
             opens_at: string;
             due_at: string;
             class_slot: components["schemas"]["ClassSlot"] | null;
+            lab_id: string;
+            cohort_id: string;
         };
         AssignedLabPage: {
             lab: components["schemas"]["AssignedLab"];
@@ -2411,6 +2431,17 @@ export interface components {
             notice_at: string | null;
             stops_at: string | null;
             ended_at: string | null;
+        };
+        LabTeamRole: "lead" | "teacher";
+        LabTeamMember: {
+            id: string;
+            display_name: string;
+            role: components["schemas"]["LabTeamRole"];
+            until: string | null;
+        };
+        LabTeamJoining: {
+            role?: components["schemas"]["LabTeamRole"];
+            until?: string | null;
         };
     };
     responses: never;
@@ -4243,6 +4274,138 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    joinLabTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LabTeamJoining"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    leaveLabTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
