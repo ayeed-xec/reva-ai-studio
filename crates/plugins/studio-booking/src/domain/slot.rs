@@ -91,7 +91,7 @@ impl SlotGrid {
                 closes: closes_hour,
             });
         }
-        if (closes_hour - opens_hour) % length_hours.get() != 0 {
+        if (closes_hour - opens_hour) % length_hours != 0 {
             return Err(InvalidGrid::Uneven {
                 length: length_hours.get(),
                 opens: opens_hour,
