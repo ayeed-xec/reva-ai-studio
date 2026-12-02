@@ -47,7 +47,7 @@ pub async fn started(
     let mock = MockRouter::start(tiers()).await?;
     let mut config = config(mock.base())?;
     adjust(&mut config);
-    let router = VllmRouter::new(config)?;
+    let router = VllmRouter::new(reqwest::Client::new(), config)?;
     Ok((mock, router))
 }
 
@@ -63,7 +63,6 @@ pub fn config(base: &str) -> TestResult<RouterConfig> {
         student: route("student", STUDENT_KEY)?,
         researcher: route("researcher", RESEARCHER_KEY)?,
         timeouts: RouterTimeouts {
-            connect: Duration::from_secs(1),
             answer: Duration::from_secs(2),
             idle: Duration::from_secs(2),
         },

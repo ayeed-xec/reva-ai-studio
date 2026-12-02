@@ -23,7 +23,10 @@ fn embedding_request(model_name: &str) -> TestResult<EmbeddingRequest> {
 #[tokio::test]
 async fn retries_once_when_the_first_connection_is_refused() -> TestResult {
     let port = free_port()?;
-    let router = VllmRouter::new(config(&format!("http://localhost:{port}"))?)?;
+    let router = VllmRouter::new(
+        reqwest::Client::new(),
+        config(&format!("http://localhost:{port}"))?,
+    )?;
     let serving = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(50)).await;
         MockRouter::start_on(port, tiers()).await
@@ -40,7 +43,10 @@ async fn retries_once_when_the_first_connection_is_refused() -> TestResult {
 #[tokio::test]
 async fn gives_up_when_the_retry_is_refused_as_well() -> TestResult {
     let port = free_port()?;
-    let router = VllmRouter::new(config(&format!("http://localhost:{port}"))?)?;
+    let router = VllmRouter::new(
+        reqwest::Client::new(),
+        config(&format!("http://localhost:{port}"))?,
+    )?;
     let started_at = Instant::now();
 
     let refused = router.models(Tier::Student).await;
@@ -136,7 +142,7 @@ async fn a_wrong_router_url_is_reported_as_a_configuration_problem() -> TestResu
     let mock = MockRouter::start(tiers()).await?;
     let mut config = config(mock.base())?;
     config.researcher.base_url = Url::parse(&format!("{}/research/v1", mock.base()))?;
-    let router = VllmRouter::new(config)?;
+    let router = VllmRouter::new(reqwest::Client::new(), config)?;
 
     let refused = router.models(Tier::Researcher).await;
 
@@ -152,7 +158,7 @@ async fn embeddings_not_yet_published_on_a_tier_are_reported_as_unavailable_ther
     let [(student_name, mut student), researcher] = tiers();
     student.embeddings_published = false;
     let mock = MockRouter::start([(student_name, student), researcher]).await?;
-    let router = VllmRouter::new(config(mock.base())?)?;
+    let router = VllmRouter::new(reqwest::Client::new(), config(mock.base())?)?;
 
     let refused = router
         .embed(Tier::Student, embedding_request("student-embed")?)

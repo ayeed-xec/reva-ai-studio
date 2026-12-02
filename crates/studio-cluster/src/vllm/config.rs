@@ -21,7 +21,6 @@ pub struct TierRoute {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouterTimeouts {
-    pub connect: Duration,
     pub answer: Duration,
     pub idle: Duration,
 }
@@ -29,7 +28,6 @@ pub struct RouterTimeouts {
 impl Default for RouterTimeouts {
     fn default() -> Self {
         Self {
-            connect: Duration::from_secs(3),
             answer: Duration::from_secs(30),
             idle: Duration::from_secs(60),
         }
@@ -48,8 +46,6 @@ pub enum RouterSetupError {
         url: Url,
         source: url::ParseError,
     },
-    #[error("the HTTP client for the inference routers could not be built: {0}")]
-    Client(#[from] reqwest::Error),
 }
 
 pub(super) fn tier_name(tier: Tier) -> &'static str {

@@ -30,10 +30,7 @@ pub struct VllmRouter {
 }
 
 impl VllmRouter {
-    pub fn new(config: RouterConfig) -> Result<Self, RouterSetupError> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(config.timeouts.connect)
-            .build()?;
+    pub fn new(http: reqwest::Client, config: RouterConfig) -> Result<Self, RouterSetupError> {
         Ok(Self {
             http,
             student: Route::new(Tier::Student, config.student)?,
