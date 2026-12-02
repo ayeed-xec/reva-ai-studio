@@ -52,6 +52,8 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
   const navOpen = useShellStore((state) => state.navOpen);
   const toggleNav = useShellStore((state) => state.toggleNav);
   const closeNav = useShellStore((state) => state.closeNav);
+  const navCollapsed = useShellStore((state) => state.navCollapsed);
+  const toggleNavCollapsed = useShellStore((state) => state.toggleNavCollapsed);
   const queryClient = useQueryClient();
   const leave = useMutation({
     mutationFn: signOut,
@@ -96,7 +98,7 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex h-screen flex-col overflow-hidden">
       <a
         href="#main"
         onClick={skipToContent}
@@ -114,13 +116,23 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
           leave.mutate();
         }}
       />
-      <div className="relative flex flex-1">
-        <Sidebar id={navId} sections={workspace?.sections ?? []} open={navOpen} onNavigate={closeNav} />
+      <div className="relative flex min-h-0 flex-1">
+        {navOpen ? (
+          <div aria-hidden="true" onClick={closeNav} className="absolute inset-0 z-10 bg-ink/40 md:hidden" />
+        ) : null}
+        <Sidebar
+          id={navId}
+          sections={workspace?.sections ?? []}
+          open={navOpen}
+          collapsed={navCollapsed}
+          onNavigate={closeNav}
+          onToggleCollapsed={toggleNavCollapsed}
+        />
         <main
           id="main"
           ref={main}
           tabIndex={-1}
-          className="flex min-w-0 flex-1 flex-col gap-4 px-6 pt-4 pb-7 focus:outline-none"
+          className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-7 focus:outline-none"
         >
           {content()}
         </main>

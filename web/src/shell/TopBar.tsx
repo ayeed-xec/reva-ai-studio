@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Pill } from '../ui/Pill';
 import { initials, personaLabels } from './persona';
-import revaLogo from './reva-logo.svg';
+import revaLogo from './reva-university-logo.png';
 
 interface TopBarProps {
   person: Person | undefined;
@@ -18,7 +18,7 @@ interface TopBarProps {
 
 export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSignOut }: TopBarProps) {
   return (
-    <header className="flex h-13 shrink-0 items-center gap-4 border-b border-line bg-bg px-4">
+    <header className="z-30 flex h-13 shrink-0 items-center gap-4 border-b border-line bg-bg px-4">
       <button
         ref={menuButton}
         type="button"
@@ -26,12 +26,12 @@ export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSign
         aria-controls={navId}
         aria-expanded={navOpen}
         onClick={onToggleNav}
-        className="rounded-box p-1.5 text-ink hover:bg-hover lg:hidden"
+        className="rounded-box p-1.5 text-ink hover:bg-hover md:hidden"
       >
         <Icon name="menu" />
       </button>
       <Link to="/" aria-label="REVA AI Studio home" className="flex items-center gap-3 rounded-box no-underline">
-        <img src={revaLogo} alt="" className="h-7.5 w-auto" />
+        <img src={revaLogo} alt="REVA University" width="251" height="30" className="h-7.5 w-auto brightness-0" />
         <span className="border-l border-line-strong pl-3 text-sm font-semibold whitespace-nowrap text-ink">
           AI Studio
         </span>
