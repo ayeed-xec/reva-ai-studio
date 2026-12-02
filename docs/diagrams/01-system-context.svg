@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 600" width="1120" height="600" font-family="'IBM Plex Sans','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="System context">
+<title>System context</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#17212B"/></marker></defs>
+<rect width="1120" height="600" fill="#FFFFFF"/>
+<text x="30" y="32" font-size="18" fill="#17212B" text-anchor="start" font-weight="600">System context</text>
+<text x="30" y="52" font-size="12.5" fill="#5B6B7B" text-anchor="start">Who uses REVA AI Studio and which systems it talks to. The browser only ever talks to REVA AI Studio.</text>
+<rect x="30" y="110" width="160" height="60" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="110.0" y="133.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Student</text>
+<text x="110.0" y="150.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">labs, tutor, book GPU</text>
+<polyline points="190,140 270,140" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="210.75" y="123.0" width="38.5" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="230.0" y="134.0" font-size="11" fill="#17212B" text-anchor="middle">HTTPS</text>
+<rect x="30" y="215" width="160" height="60" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="110.0" y="238.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Faculty</text>
+<text x="110.0" y="255.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">build, run, grade labs</text>
+<polyline points="190,245 270,245" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="30" y="320" width="160" height="60" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="110.0" y="343.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Researcher</text>
+<text x="110.0" y="360.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">48 GB slices, jobs</text>
+<polyline points="190,350 270,350" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="30" y="425" width="160" height="60" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="110.0" y="448.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Admin</text>
+<text x="110.0" y="465.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">allocation, approvals</text>
+<polyline points="190,455 270,455" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="270" y="80" width="270" height="480" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="405.0" y="246.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">REVA AI Studio</text>
+<text x="405.0" y="263.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">https://rivo.race.reva.edu.in</text>
+<text x="405.0" y="278.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">(development and test)</text>
+<text x="405.0" y="293.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle"></text>
+<text x="405.0" y="308.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">React web app</text>
+<text x="405.0" y="323.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">Rust API host + feature plugins:</text>
+<text x="405.0" y="338.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">labs · gateway · booking</text>
+<text x="405.0" y="353.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">notebooks · fine-tune</text>
+<text x="405.0" y="368.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">monitoring · admin</text>
+<text x="405.0" y="383.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle"></text>
+<text x="405.0" y="398.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">PostgreSQL · file store</text>
+<rect x="760" y="80" width="330" height="56" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="925.0" y="101.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">REVA identity provider</text>
+<text x="925.0" y="118.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">OpenID Connect · confirm with IT</text>
+<polyline points="540,108 760,108" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="581.95" y="91.0" width="136.1" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="650.0" y="102.0" font-size="11" fill="#17212B" text-anchor="middle">sign-in (OIDC + PKCE)</text>
+<rect x="740" y="160" width="370" height="340" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="752" y="179" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU cluster · https://gpu.reva.edu.in</text>
+<rect x="760" y="190" width="330" height="52" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="925.0" y="209.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Rancher Kubernetes API</text>
+<text x="925.0" y="226.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">/k8s/clusters/local · service token</text>
+<polyline points="540,216 760,216" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="591.1" y="199.0" width="117.8" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="650.0" y="210.0" font-size="11" fill="#17212B" text-anchor="middle">pods, jobs, quotas</text>
+<rect x="760" y="254" width="330" height="52" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="925.0" y="273.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Inference routers (vLLM)</text>
+<text x="925.0" y="290.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">/student/v1 · /researcher/v1</text>
+<polyline points="540,280 760,280" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="597.2" y="263.0" width="105.6" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="650.0" y="274.0" font-size="11" fill="#17212B" text-anchor="middle">chat, embeddings</text>
+<rect x="760" y="318" width="330" height="52" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="925.0" y="337.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">JupyterHub (stage 2)</text>
+<text x="925.0" y="354.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">pilot runs on rivo first</text>
+<polyline points="540,344 760,344" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="594.15" y="327.0" width="111.69999999999999" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="650.0" y="338.0" font-size="11" fill="#17212B" text-anchor="middle">notebook sessions</text>
+<rect x="760" y="382" width="330" height="52" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="925.0" y="401.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Prometheus + DCGM</text>
+<text x="925.0" y="418.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">via Rancher service proxy</text>
+<polyline points="540,408 760,408" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="627.7" y="391.0" width="44.599999999999994" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="650.0" y="402.0" font-size="11" fill="#17212B" text-anchor="middle">PromQL</text>
+<rect x="760" y="448" width="330" height="40" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="925.0" y="473.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">2 GPU workers · 4 × RTX PRO 6000 96 GB</text>
+<rect x="760" y="520" width="330" height="44" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="925.0" y="535.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Email / Teams</text>
+<text x="925.0" y="552.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">booking, approval and alert messages</text>
+<polyline points="540,542 760,542" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="606.35" y="525.0" width="87.3" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="650.0" y="536.0" font-size="11" fill="#17212B" text-anchor="middle">notifications</text>
+</svg>

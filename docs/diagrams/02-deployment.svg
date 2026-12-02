@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 730" width="1220" height="730" font-family="'IBM Plex Sans','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="Deployment: development host and GPU cluster">
+<title>Deployment: development host and GPU cluster</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#17212B"/></marker></defs>
+<rect width="1220" height="730" fill="#FFFFFF"/>
+<text x="30" y="32" font-size="18" fill="#17212B" text-anchor="start" font-weight="600">Deployment: development host and GPU cluster</text>
+<text x="30" y="52" font-size="12.5" fill="#5B6B7B" text-anchor="start">All cluster access is server-side over HTTPS 443 to gpu.reva.edu.in. Nothing is installed on the control-plane nodes by REVA AI Studio.</text>
+<rect x="30" y="250" width="130" height="70" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="95.0" y="271.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Browser</text>
+<text x="95.0" y="288.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">campus or</text>
+<text x="95.0" y="303.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">internet</text>
+<rect x="210" y="76" width="430" height="580" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="222" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">rivo.race.reva.edu.in · Ubuntu · nginx 1.24 · TLS</text>
+<rect x="230" y="110" width="390" height="60" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="425.0" y="126.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">nginx :443</text>
+<text x="425.0" y="143.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">TLS, HTTP to HTTPS redirect, buffering off for streams</text>
+<text x="425.0" y="158.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">reverse proxy to 127.0.0.1:8080</text>
+<rect x="230" y="205" width="390" height="160" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="425.0" y="241.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">studio-server · one Rust binary</text>
+<text x="425.0" y="258.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">serves the built React app</text>
+<text x="425.0" y="273.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">REST + WebSocket API, plugin routes under /api</text>
+<text x="425.0" y="288.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">inference gateway: /api/llm/v1</text>
+<text x="425.0" y="303.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">notebook proxy: /jupyter</text>
+<text x="425.0" y="318.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">workers: booking clock, idle reclaim,</text>
+<text x="425.0" y="333.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">grading, metrics pull, slice reconcile</text>
+<rect x="230" y="400" width="185" height="70" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="322.5" y="421.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">PostgreSQL 16</text>
+<text x="322.5" y="438.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">state, audit log,</text>
+<text x="322.5" y="453.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">job queue</text>
+<rect x="435" y="400" width="185" height="70" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="527.5" y="421.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">File store</text>
+<text x="527.5" y="438.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">lab bundles,</text>
+<text x="527.5" y="453.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">submissions</text>
+<rect x="230" y="495" width="390" height="60" rx="7" fill="#FFF4D6" stroke="#9A6700" stroke-width="1.3"/>
+<text x="425.0" y="518.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Secrets · files, mode 0600</text>
+<text x="425.0" y="535.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">Rancher service token · router keys · OIDC secret · JWT key</text>
+<rect x="230" y="575" width="390" height="64" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="425.0" y="593.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">JupyterHub · stage 1 pilot</text>
+<text x="425.0" y="610.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">one Docker container per student, memory-limited</text>
+<text x="425.0" y="625.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">own network: reaches only the gateway, via /jupyter</text>
+<polyline points="620,330 630,330 630,607 620,607" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<polyline points="160,285 190,285 190,140 230,140" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="170.75" y="189" width="38.5" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="190" y="200" font-size="11" fill="#17212B" text-anchor="middle">HTTPS</text>
+<polyline points="425,170 425,205" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<polyline points="322,365 322,400" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<polyline points="527,365 527,400" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="780" y="76" width="410" height="500" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="792" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU cluster · behind https://gpu.reva.edu.in</text>
+<rect x="800" y="110" width="370" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="985.0" y="132.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Rancher 2.15 · Kubernetes 1.34 proxy</text>
+<text x="985.0" y="149.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">/k8s/clusters/local · bearer service token</text>
+<rect x="800" y="184" width="370" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="985.0" y="206.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">vLLM production-stack routers</text>
+<text x="985.0" y="223.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">/student/v1 · /researcher/v1</text>
+<rect x="800" y="258" width="370" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="985.0" y="280.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">JupyterHub · reva-notebooks · stage 2</text>
+<text x="985.0" y="297.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">moves here from rivo · CPU notebook pods</text>
+<rect x="800" y="332" width="370" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="985.0" y="354.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Prometheus · DCGM exporter</text>
+<text x="985.0" y="371.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">cattle-monitoring-system, service proxy</text>
+<rect x="800" y="406" width="370" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="985.0" y="428.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Kueue · MIG slices</text>
+<text x="985.0" y="445.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">booked sessions and queued jobs</text>
+<rect x="800" y="486" width="370" height="70" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="985.0" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Worker-2 student node · Worker-1 researcher node</text>
+<text x="985.0" y="524.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">4 × RTX PRO 6000 Blackwell 96 GB</text>
+<text x="985.0" y="539.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">1 whole GPU + 4 × 24 GB · 4 × 48 GB</text>
+<polyline points="620,285 780,285" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="641.1" y="268.0" width="117.8" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="700.0" y="279.0" font-size="11" fill="#17212B" text-anchor="middle">outbound HTTPS 443</text>
+<text x="30" y="690" font-size="12.5" fill="#17212B" text-anchor="start">Move to production after IT approval: same binary, same migrations, same container image. Only studio.toml changes:</text>
+<text x="30" y="710" font-size="12.5" fill="#17212B" text-anchor="start">public URL, identity provider, cluster URL, secret paths. No code change and no data-model change.</text>
+</svg>

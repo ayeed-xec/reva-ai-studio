@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 686" width="1180" height="686" font-family="'IBM Plex Sans','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="Inference request through the gateway">
+<title>Inference request through the gateway</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#17212B"/></marker></defs>
+<rect width="1180" height="686" fill="#FFFFFF"/>
+<text x="30" y="32" font-size="18" fill="#17212B" text-anchor="start" font-weight="600">Inference request through the gateway</text>
+<text x="30" y="52" font-size="12.5" fill="#5B6B7B" text-anchor="start">A student never holds a cluster credential. The gateway decides who waits, and the cluster keys stay on the server.</text>
+<rect x="34.0" y="74" width="156" height="40" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="112.0" y="99.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Notebook / Playground</text>
+<line x1="112.0" y1="114" x2="112.0" y2="662" stroke="#C9D1DC" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="225.2" y="74" width="156" height="40" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="303.2" y="99.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Gateway plugin</text>
+<line x1="303.2" y1="114" x2="303.2" y2="662" stroke="#C9D1DC" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="416.4" y="74" width="156" height="40" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="494.4" y="99.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Admission</text>
+<line x1="494.4" y1="114" x2="494.4" y2="662" stroke="#C9D1DC" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="607.6" y="74" width="156" height="40" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="685.6" y="99.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">PostgreSQL</text>
+<line x1="685.6" y1="114" x2="685.6" y2="662" stroke="#C9D1DC" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="798.8" y="74" width="156" height="40" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="876.8" y="99.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">vLLM router</text>
+<line x1="876.8" y1="114" x2="876.8" y2="662" stroke="#C9D1DC" stroke-width="1.2" stroke-dasharray="3 4"/>
+<rect x="990.0" y="74" width="156" height="40" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="1068.0" y="99.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">vLLM engine</text>
+<line x1="1068.0" y1="114" x2="1068.0" y2="662" stroke="#C9D1DC" stroke-width="1.2" stroke-dasharray="3 4"/>
+<polyline points="112.0,158 303.2,158" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="55.099999999999994" y="139" width="305.0" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="207.6" y="151" font-size="11.5" fill="#17212B" text-anchor="middle">1. POST /api/llm/v1/chat/completions + lab token</text>
+<polyline points="303.2,208 494.4,208" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="283.49999999999994" y="189" width="230.6" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="398.79999999999995" y="201" font-size="11.5" fill="#17212B" text-anchor="middle">2. resolve user, lab, priority class</text>
+<polyline points="494.4,258 685.6,258" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="502.6" y="239" width="174.8" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="590.0" y="251" font-size="11.5" fill="#17212B" text-anchor="middle">3. caps and in-flight check</text>
+<polyline points="494.4,308 303.2,308" fill="none" stroke="#17212B" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<rect x="280.4" y="289" width="236.8" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="398.79999999999995" y="301" font-size="11.5" fill="#17212B" text-anchor="middle">4. admit · or queue position · or 429</text>
+<polyline points="303.2,358 876.8,358" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="449.9" y="339" width="280.20000000000005" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="590.0" y="351" font-size="11.5" fill="#17212B" text-anchor="middle">5. forward with tier key, max_tokens clamped</text>
+<polyline points="876.8,408 1068.0,408" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="854.0" y="389" width="236.8" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="972.4" y="401" font-size="11.5" fill="#17212B" text-anchor="middle">6. route by model, reuse prefix cache</text>
+<polyline points="1068.0,458 876.8,458" fill="none" stroke="#17212B" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<rect x="922.1999999999999" y="439" width="100.4" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="972.4" y="451" font-size="11.5" fill="#17212B" text-anchor="middle">7. token stream</text>
+<polyline points="876.8,508 303.2,508" fill="none" stroke="#17212B" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<rect x="521.2" y="489" width="137.60000000000002" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="590.0" y="501" font-size="11.5" fill="#17212B" text-anchor="middle">8. server-sent events</text>
+<polyline points="303.2,558 112.0,558" fill="none" stroke="#17212B" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<rect x="117.1" y="539" width="181.0" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="207.6" y="551" font-size="11.5" fill="#17212B" text-anchor="middle">9. stream to the cell output</text>
+<polyline points="303.2,608 685.6,608" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="366.7" y="589" width="255.4" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="494.4" y="601" font-size="11.5" fill="#17212B" text-anchor="middle">10. usage row: tokens, wait, latency, lab</text>
+</svg>

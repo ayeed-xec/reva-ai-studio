@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 584" width="1240" height="584" font-family="'IBM Plex Sans','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="Build plan: waves and work packages">
+<title>Build plan: waves and work packages</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#17212B"/></marker></defs>
+<rect width="1240" height="584" fill="#FFFFFF"/>
+<text x="30" y="32" font-size="18" fill="#17212B" text-anchor="start" font-weight="600">Build plan: waves and work packages</text>
+<text x="30" y="52" font-size="12.5" fill="#5B6B7B" text-anchor="start">Packages inside a wave can be built by separate agents in parallel. A wave starts when the previous wave has passed its gate.</text>
+<rect x="30" y="76" width="184" height="434" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="42" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Wave 0 · Foundations</text>
+<rect x="42" y="110" width="160" height="50" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="122.0" y="140.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-00 CI gates</text>
+<rect x="42" y="174" width="160" height="50" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="122.0" y="204.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-01 Plugin host</text>
+<rect x="42" y="238" width="160" height="50" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="122.0" y="268.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-02 Ports + fakes</text>
+<rect x="42" y="302" width="160" height="50" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="122.0" y="332.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-03 Roles, SSO</text>
+<rect x="42" y="366" width="160" height="50" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="122.0" y="396.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-04 Web shell</text>
+<rect x="230" y="76" width="184" height="434" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="242" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Wave 1 · Cluster, ext.</text>
+<rect x="242" y="110" width="160" height="50" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="322.0" y="140.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-10 Rancher K8s</text>
+<rect x="242" y="174" width="160" height="50" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="322.0" y="204.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-11 vLLM router</text>
+<rect x="242" y="238" width="160" height="50" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="322.0" y="268.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-12 Prometheus</text>
+<rect x="242" y="302" width="160" height="50" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="322.0" y="332.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-13 Hub on rivo</text>
+<rect x="242" y="366" width="160" height="50" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="322.0" y="396.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-14 Extension host</text>
+<rect x="242" y="430" width="160" height="50" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="322.0" y="460.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-15 SDKs</text>
+<polyline points="214,290 230,290" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="430" y="76" width="184" height="434" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="442" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Wave 2 · Teaching</text>
+<rect x="442" y="110" width="160" height="50" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="522.0" y="140.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-20 People</text>
+<rect x="442" y="174" width="160" height="50" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="522.0" y="204.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-21 Labs</text>
+<rect x="442" y="238" width="160" height="50" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="522.0" y="268.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-22 Gateway</text>
+<rect x="442" y="302" width="160" height="50" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="522.0" y="332.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-23 Notebooks</text>
+<rect x="442" y="366" width="160" height="50" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="522.0" y="396.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-24 Grading</text>
+<polyline points="414,290 430,290" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="630" y="76" width="184" height="434" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="642" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Wave 3 · GPU</text>
+<rect x="642" y="110" width="160" height="50" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="722.0" y="140.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-30 Slices</text>
+<rect x="642" y="174" width="160" height="50" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="722.0" y="204.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-31 Booking</text>
+<rect x="642" y="238" width="160" height="50" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="722.0" y="268.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-32 Grants</text>
+<rect x="642" y="302" width="160" height="50" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="722.0" y="332.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-33 Queue</text>
+<rect x="642" y="366" width="160" height="50" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="722.0" y="396.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-34 Lending</text>
+<polyline points="614,290 630,290" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="830" y="76" width="184" height="434" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="842" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Wave 4 · Operations</text>
+<rect x="842" y="110" width="160" height="50" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="922.0" y="140.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-40 Monitoring</text>
+<rect x="842" y="174" width="160" height="50" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="922.0" y="204.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-41 Admin</text>
+<rect x="842" y="238" width="160" height="50" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="922.0" y="268.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-42 Notify</text>
+<rect x="842" y="302" width="160" height="50" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="922.0" y="332.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-43 Live class</text>
+<rect x="842" y="366" width="160" height="50" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="922.0" y="396.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-44 Fine-tune</text>
+<rect x="842" y="430" width="160" height="50" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="922.0" y="460.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-45 Hub in cluster</text>
+<polyline points="814,290 830,290" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="1030" y="76" width="184" height="434" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="1042" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Wave 5 · Release</text>
+<rect x="1042" y="110" width="160" height="50" rx="7" fill="#FFF4D6" stroke="#9A6700" stroke-width="1.3"/>
+<text x="1122.0" y="140.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-50 Load test</text>
+<rect x="1042" y="174" width="160" height="50" rx="7" fill="#FFF4D6" stroke="#9A6700" stroke-width="1.3"/>
+<text x="1122.0" y="204.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-51 Security</text>
+<rect x="1042" y="238" width="160" height="50" rx="7" fill="#FFF4D6" stroke="#9A6700" stroke-width="1.3"/>
+<text x="1122.0" y="268.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-52 Deploy rivo</text>
+<rect x="1042" y="302" width="160" height="50" rx="7" fill="#FFF4D6" stroke="#9A6700" stroke-width="1.3"/>
+<text x="1122.0" y="332.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-53 Backup</text>
+<rect x="1042" y="366" width="160" height="50" rx="7" fill="#FFF4D6" stroke="#9A6700" stroke-width="1.3"/>
+<text x="1122.0" y="396.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">WP-54 IT handover</text>
+<polyline points="1014,290 1030,290" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="30" y="542" font-size="12.5" fill="#17212B" text-anchor="start">Gates: 0 host boots with a sample plugin · 1 adapters pass contract tests, Python and TS extensions run · 2 a class of 60 completes one lab</text>
+<text x="30" y="562" font-size="12.5" fill="#17212B" text-anchor="start">3 a booking survives no-show, idle reclaim and lending · 4 all four GPUs live, notebooks in the cluster · 5 IT sign-off checklist complete</text>
+</svg>

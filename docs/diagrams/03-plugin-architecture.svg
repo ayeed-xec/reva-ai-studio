@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 700" width="1220" height="700" font-family="'IBM Plex Sans','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="Plugin architecture">
+<title>Plugin architecture</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#17212B"/></marker></defs>
+<rect width="1220" height="700" fill="#FFFFFF"/>
+<text x="30" y="32" font-size="18" fill="#17212B" text-anchor="start" font-weight="600">Plugin architecture</text>
+<text x="30" y="52" font-size="12.5" fill="#5B6B7B" text-anchor="start">Core features compile in; extensions in any language run out of process. External systems sit behind traits chosen in configuration.</text>
+<rect x="30" y="72" width="1160" height="100" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="42" y="91" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">React shell · web/</text>
+<rect x="44.0" y="100" width="370.7" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="229.35" y="122.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">App shell</text>
+<text x="229.35" y="139.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">routing, session, navigation</text>
+<rect x="424.7" y="100" width="370.7" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="610.05" y="122.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Plugin manifests</text>
+<text x="610.05" y="139.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">routes, nav items, required permission</text>
+<rect x="805.3" y="100" width="370.7" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="990.65" y="122.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">UI kit + typed API client</text>
+<text x="990.65" y="139.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">generated from the OpenAPI document</text>
+<polyline points="610,172 610,198" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="686" y="179" width="142.2" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="690" y="190" font-size="11" fill="#17212B" text-anchor="start">JSON over HTTPS · /api</text>
+<rect x="30" y="198" width="1160" height="100" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="42" y="217" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Host · studio-server + studio-plugin</text>
+<rect x="44.0" y="226" width="180.3" height="58" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="134.15" y="248.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Auth</text>
+<text x="134.15" y="265.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">OIDC, sessions</text>
+<rect x="234.3" y="226" width="180.3" height="58" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="324.45000000000005" y="248.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Permissions</text>
+<text x="324.45000000000005" y="265.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">role to permission</text>
+<rect x="424.7" y="226" width="180.3" height="58" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="514.85" y="248.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Audit</text>
+<text x="514.85" y="265.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">every write</text>
+<rect x="615.0" y="226" width="180.3" height="58" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="705.15" y="248.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Migrations</text>
+<text x="705.15" y="265.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">one ordered set</text>
+<rect x="805.3" y="226" width="180.3" height="58" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="895.4499999999999" y="248.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Job runner</text>
+<text x="895.4499999999999" y="265.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">Postgres queue</text>
+<rect x="995.7" y="226" width="180.3" height="58" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="1085.8500000000001" y="248.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Event bus</text>
+<text x="1085.8500000000001" y="265.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">in-process</text>
+<polyline points="610,298 610,324" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="686" y="305" width="355.7" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="690" y="316" font-size="11" fill="#17212B" text-anchor="start">register(): routes, permissions, nav, jobs, subscriptions</text>
+<rect x="30" y="324" width="1160" height="100" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="42" y="343" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Feature plugins · core in Rust, in-process · extensions in any language, over HTTP</text>
+<rect x="44.0" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="102.45" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">people</text>
+<text x="102.45" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">cohorts, grants</text>
+<rect x="170.9" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="229.35000000000002" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">labs</text>
+<text x="229.35000000000002" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">author, assign</text>
+<rect x="297.8" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="356.25" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">grading</text>
+<text x="356.25" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">submit, re-run</text>
+<rect x="424.7" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="483.15" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">gateway</text>
+<text x="483.15" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">LLM admission</text>
+<rect x="551.6" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="610.0500000000001" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">notebooks</text>
+<text x="610.0500000000001" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">launch, proxy</text>
+<rect x="678.4" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="736.85" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">booking</text>
+<text x="736.85" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">slices, queue</text>
+<rect x="805.3" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="863.75" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">finetune</text>
+<text x="863.75" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">jobs, runs</text>
+<rect x="932.2" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="990.6500000000001" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">monitoring</text>
+<text x="990.6500000000001" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">GPU, alerts</text>
+<rect x="1059.1" y="352" width="116.9" height="58" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
+<text x="1117.55" y="374.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">extensions</text>
+<text x="1117.55" y="391.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">any language</text>
+<polyline points="610,424 610,450" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="686" y="431" width="136.1" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="690" y="442" font-size="11" fill="#17212B" text-anchor="start">depend on traits only</text>
+<rect x="30" y="450" width="1160" height="90" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="42" y="469" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Ports · traits in studio-ports and studio-compute</text>
+<rect x="44.0" y="478" width="153.1" height="48" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="120.55" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">IdentityProvider</text>
+<rect x="207.1" y="478" width="153.1" height="48" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="283.65" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">InferenceBackend</text>
+<rect x="370.3" y="478" width="153.1" height="48" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="446.85" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">NotebookRuntime</text>
+<rect x="533.4" y="478" width="153.1" height="48" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="609.9499999999999" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">ComputeProvider</text>
+<rect x="696.6" y="478" width="153.1" height="48" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="773.15" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">MetricsSource</text>
+<rect x="859.7" y="478" width="153.1" height="48" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="936.25" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">BlobStore</text>
+<rect x="1022.9" y="478" width="153.1" height="48" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="1099.45" y="507.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Notifier</text>
+<polyline points="610,566 610,540" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="686" y="547" width="62.9" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="690" y="558" font-size="11" fill="#17212B" text-anchor="start">implement</text>
+<rect x="30" y="566" width="1160" height="100" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="42" y="585" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Adapters · studio-cluster and friends, selected in studio.toml</text>
+<rect x="44.0" y="594" width="153.1" height="58" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="120.55" y="616.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">OIDC</text>
+<text x="120.55" y="633.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">or local users</text>
+<rect x="207.1" y="594" width="153.1" height="58" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="283.65" y="616.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">vLLM router</text>
+<text x="283.65" y="633.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">or mock</text>
+<rect x="370.3" y="594" width="153.1" height="58" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="446.85" y="616.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">JupyterHub</text>
+<text x="446.85" y="633.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">or mock</text>
+<rect x="533.4" y="594" width="153.1" height="58" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="609.9499999999999" y="616.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Rancher K8s</text>
+<text x="609.9499999999999" y="633.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">or kind</text>
+<rect x="696.6" y="594" width="153.1" height="58" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="773.15" y="616.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Prometheus</text>
+<text x="773.15" y="633.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">or mock</text>
+<rect x="859.7" y="594" width="153.1" height="58" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="936.25" y="616.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Filesystem</text>
+<text x="936.25" y="633.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">or S3</text>
+<rect x="1022.9" y="594" width="153.1" height="58" rx="7" fill="#F1F3F6" stroke="#8A97A6" stroke-width="1.3"/>
+<text x="1099.45" y="616.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">SMTP</text>
+<text x="1099.45" y="633.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">or Teams hook</text>
+</svg>

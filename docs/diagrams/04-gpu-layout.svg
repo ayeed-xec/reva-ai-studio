@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="'IBM Plex Sans','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="GPU layout and pools">
+<title>GPU layout and pools</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#17212B"/></marker></defs>
+<rect width="1120" height="560" fill="#FFFFFF"/>
+<text x="30" y="32" font-size="18" fill="#17212B" text-anchor="start" font-weight="600">GPU layout and pools</text>
+<text x="30" y="52" font-size="12.5" fill="#5B6B7B" text-anchor="start">Four GPUs, nine addressable units. Idle units are lent across pools; the owner gets them back with five minutes notice.</text>
+<rect x="30" y="76" width="520" height="380" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="42" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Worker-2 · student node</text>
+<rect x="50" y="106" width="480" height="110" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="62" y="125" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU 0 · 96 GB · whole</text>
+<rect x="66" y="134" width="448" height="68" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="290.0" y="154.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">T0 · Teaching LLM</text>
+<text x="290.0" y="171.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">shared inference for every lab, playground and tutor</text>
+<text x="290.0" y="186.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">always on · served through the gateway</text>
+<rect x="50" y="232" width="480" height="208" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="62" y="251" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU 1 · 96 GB · 4 × 24 GB MIG  [verify profile]</text>
+<rect x="66" y="262" width="104" height="160" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="118.0" y="328.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">S1 · 24 GB</text>
+<text x="118.0" y="345.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">small-model</text>
+<text x="118.0" y="360.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">server</text>
+<rect x="180" y="262" width="104" height="160" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="232.0" y="328.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">S2 · 24 GB</text>
+<text x="232.0" y="345.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">timetabled</text>
+<text x="232.0" y="360.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">class slot</text>
+<rect x="294" y="262" width="104" height="160" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="346.0" y="328.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">S3 · 24 GB</text>
+<text x="346.0" y="345.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">student</text>
+<text x="346.0" y="360.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">bookings</text>
+<rect x="408" y="262" width="104" height="160" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="460.0" y="328.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">S4 · 24 GB</text>
+<text x="460.0" y="345.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">student</text>
+<text x="460.0" y="360.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">bookings</text>
+<rect x="570" y="76" width="520" height="380" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="582" y="95" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">Worker-1 · researcher node</text>
+<rect x="590" y="106" width="480" height="160" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="602" y="125" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU 0 · 96 GB · 2 × 48 GB MIG</text>
+<rect x="606" y="136" width="216" height="114" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="714.0" y="179.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">R1 · 48 GB</text>
+<text x="714.0" y="196.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">researcher</text>
+<text x="714.0" y="211.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">sessions</text>
+<rect x="834" y="136" width="216" height="114" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="942.0" y="179.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">R2 · 48 GB</text>
+<text x="942.0" y="196.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">researcher</text>
+<text x="942.0" y="211.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">sessions</text>
+<rect x="590" y="278" width="480" height="160" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
+<text x="602" y="297" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU 1 · 96 GB · 2 × 48 GB MIG</text>
+<rect x="606" y="308" width="216" height="114" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="714.0" y="351.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">R3 · 48 GB</text>
+<text x="714.0" y="368.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">shared</text>
+<text x="714.0" y="383.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">endpoint</text>
+<rect x="834" y="308" width="216" height="114" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="942.0" y="351.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">R4 · 48 GB</text>
+<text x="942.0" y="368.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">batch queue</text>
+<text x="942.0" y="383.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">(Kueue)</text>
+<polyline points="440,485 680,485" fill="none" stroke="#17212B" stroke-width="1.4" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="424.85" y="467" width="270.3" height="15" fill="#FFFFFF" opacity="0.92"/>
+<text x="560" y="478" font-size="11" fill="#17212B" text-anchor="middle">lending when idle · 5-minute reclaim notice</text>
+<rect x="30" y="510" width="22" height="22" rx="7" fill="#FDEEDD" stroke="#EE780A" stroke-width="1.3"/>
+<text x="41.0" y="526.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600"></text>
+<text x="60" y="526" font-size="12" fill="#5B6B7B" text-anchor="start">always-on serving</text>
+<rect x="260" y="510" width="22" height="22" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
+<text x="271.0" y="526.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600"></text>
+<text x="290" y="526" font-size="12" fill="#5B6B7B" text-anchor="start">scheduled by the platform</text>
+<rect x="490" y="510" width="22" height="22" rx="7" fill="#E6F4EA" stroke="#1A7F37" stroke-width="1.3"/>
+<text x="501.0" y="526.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600"></text>
+<text x="520" y="526" font-size="12" fill="#5B6B7B" text-anchor="start">booked by a person</text>
+<text x="730" y="526" font-size="12" fill="#5B6B7B" text-anchor="start">Whole 96 GB GPU: nights and weekends, by approval.</text>
+</svg>
