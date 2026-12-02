@@ -1,0 +1,28 @@
+[package]
+name = "studio-cluster"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+live = []
+
+[dependencies]
+async-trait.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+studio-ports = { path = "../studio-ports" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+studio-ports = { path = "../studio-ports", features = ["contract"] }
+
+[lints]
+workspace = true
