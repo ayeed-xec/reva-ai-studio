@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -63,7 +63,7 @@ async function runPrompt(prompt: string) {
 }
 
 describe('playground', () => {
-  it('streams_the_answer_with_the_queue_wait_and_the_token_limit', async () => {
+  it('streams_the_answer_with_the_wait_and_the_length_limit', async () => {
     server.use(
       serveModels([model]),
       streamAnswer(
@@ -75,7 +75,7 @@ describe('playground', () => {
     await runPrompt('What is a tensor?');
 
     expect(await screen.findByText('A tensor is an array.')).toBeInTheDocument();
-    expect(await screen.findByText(/Waited 1\.2 s in the queue/)).toHaveTextContent('3 of 128 tokens');
+    expect(await screen.findByText(/Waited 1 s for the model/)).toHaveTextContent('about 2 of 96 words');
   });
 
   it('says_when_the_answer_reached_the_token_limit', async () => {
@@ -89,7 +89,7 @@ describe('playground', () => {
 
     await runPrompt('Tell me a story');
 
-    expect(await screen.findByText('The answer reached the 1-token limit and was cut short.')).toBeInTheDocument();
+    expect(await screen.findByText('The answer reached the length limit of about 1 words and was cut short.')).toBeInTheDocument();
   });
 
   it('gives_the_queue_position_when_the_wait_is_too_long', async () => {
@@ -132,6 +132,41 @@ describe('playground', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('router restarted');
   });
 
+  it('offers_plain_model_names_and_explains_there_is_no_key', async () => {
+    server.use(serveModels(['meta-llama/Llama-3.1-8B-Instruct', model]));
+    renderStudio({ plugins, nav: playgroundNav, path });
+
+    expect(await screen.findByRole('heading', { name: 'Practice with lab limits' })).toBeInTheDocument();
+    expect(screen.getByText(/You do not need an access key/)).toBeInTheDocument();
+    const picker = await screen.findByRole('combobox', { name: 'Choose a model' });
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Llama 3.1 8B',
+      'Class model',
+    ]);
+    expect(screen.getByText(/with the same length limits as your labs/)).toBeInTheDocument();
+  });
+
+  it('starts_with_a_clear_empty_answer_panel', async () => {
+    server.use(serveModels([model]));
+    renderStudio({ plugins, nav: playgroundNav, path });
+
+    expect(await screen.findByText('Type a question below and press Run. The answer appears here as it is written.')).toBeInTheDocument();
+  });
+
+  it('says_when_the_answer_came_without_waiting', async () => {
+    server.use(
+      serveModels([model]),
+      streamAnswer([chunk('Hi', null), chunk(null, 'stop', 1), 'data: [DONE]\n\n'], {
+        'x-studio-queue-wait-ms': '0',
+        'x-studio-max-tokens': '128',
+      }),
+    );
+
+    await runPrompt('Hello');
+
+    expect(await screen.findByText(/Answered without waiting/)).toBeInTheDocument();
+  });
+
   it('shows_loading_while_the_models_are_fetched', async () => {
     server.use(holdApi('/api/gateway/v1/models'));
     renderStudio({ plugins, nav: playgroundNav, path });
@@ -143,7 +178,7 @@ describe('playground', () => {
     server.use(serveModels([]));
     renderStudio({ plugins, nav: playgroundNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'No chat model is being served' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'The class model is not available right now' })).toBeInTheDocument();
   });
 
   it('offers_retry_when_the_models_cannot_be_loaded', async () => {

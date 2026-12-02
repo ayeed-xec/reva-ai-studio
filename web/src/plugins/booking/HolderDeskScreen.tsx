@@ -17,7 +17,7 @@ export function HolderDeskScreen({ pool, title, subtitle, showSlices }: HolderDe
   return (
     <>
       <PageHead title={title} subtitle={subtitle} />
-      <QueryStatus query={board} loading="Loading the GPU slots" failure="The GPU slots could not be loaded">
+      <QueryStatus query={board} loading="Loading the GPU times" failure="The GPU times could not be loaded">
         {(data) => (
           <HolderDesk
             board={data}

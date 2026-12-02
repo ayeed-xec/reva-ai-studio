@@ -10,15 +10,15 @@ export default function PlaygroundPage() {
   return (
     <>
       <PageHead
-        title="Playground"
-        subtitle="Try the student model with the same limits your labs use. Live classes and graded work are answered first."
+        title="Practice with lab limits"
+        subtitle="Try the class model with the same length limits your labs use. You do not need an access key; the studio signs you in. Live classes and graded work are answered first."
       />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {(list) =>
           list.length === 0 ? (
             <EmptyState
-              title="No chat model is being served"
-              detail="The student tier has no chat model running right now. Ask the AI Lab administrators to start one."
+              title="The class model is not available right now"
+              detail="Try again later, or tell the AI Lab administrators."
             />
           ) : (
             <Playground models={list.map((model) => model.id)} />

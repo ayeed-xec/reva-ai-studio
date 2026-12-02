@@ -27,6 +27,38 @@ describe('chat', () => {
     expect(screen.getByRole('button', { name: 'New chat' })).toBeEnabled();
   });
 
+  it('starts_with_a_clear_empty_state_and_example_questions', async () => {
+    const { user } = renderStudio({ plugins, path: '/chat' });
+
+    expect(await screen.findByRole('heading', { name: 'Start a conversation' })).toBeInTheDocument();
+    expect(screen.getByText(/You do not need an access key/)).toBeInTheDocument();
+    expect(screen.getAllByText(/It can be wrong, so check important answers/).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'What is overfitting and how do I spot it?' }));
+
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('What is overfitting and how do I spot it?');
+  });
+
+  it('offers_plain_model_names_and_never_the_raw_id', async () => {
+    server.use(
+      serveApi('/api/chat/models', { models: [{ id: 'meta-llama/Llama-3.1-8B-Instruct' }, { id: 'reva-student-chat' }] }),
+    );
+    renderStudio({ plugins, path: '/chat' });
+
+    const picker = await screen.findByRole('combobox', { name: 'Choose a model' });
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Llama 3.1 8B',
+      'Class model',
+    ]);
+    expect(screen.queryByText(/meta-llama/)).toBeNull();
+  });
+
+  it('calls_a_single_model_the_class_model', async () => {
+    renderStudio({ plugins, path: '/chat' });
+
+    expect(await screen.findByText(/Answers come from the class model\./)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Choose a model' })).toBeNull();
+  });
+
   it('says_when_the_answer_reached_the_length_limit', async () => {
     server.use(
       streamChat([
@@ -56,7 +88,7 @@ describe('chat', () => {
     server.use(serveApi('/api/chat/models', { models: [] }));
     renderStudio({ plugins, path: '/chat' });
 
-    expect(await screen.findByRole('heading', { name: 'No chat model is being served' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'The class model is not available right now' })).toBeInTheDocument();
   });
 
   it('offers_retry_when_the_models_cannot_be_loaded', async () => {
@@ -80,7 +112,7 @@ describe('models', () => {
   it('lists_the_student_models_for_faculty', async () => {
     renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
 
-    const table = await screen.findByRole('table', { name: 'Chat models on the student tier' });
+    const table = await screen.findByRole('table', { name: 'Models for classes' });
     expect(within(table).getByText(studentModel)).toBeInTheDocument();
   });
 
@@ -88,7 +120,7 @@ describe('models', () => {
     server.use(serveApi('/api/chat/models', { models: [] }));
     renderStudio({ plugins, path: '/models' });
 
-    expect(await screen.findByRole('heading', { name: 'No chat model is being served' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'The class model is not available right now' })).toBeInTheDocument();
   });
 
   it('shows_loading_while_the_models_are_fetched', async () => {

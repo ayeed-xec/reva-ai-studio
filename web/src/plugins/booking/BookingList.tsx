@@ -1,7 +1,7 @@
 import { Button } from '../../ui/Button';
 import { Pill, type PillTone } from '../../ui/Pill';
 import type { Booking, BookingAction, BookingState } from './api';
-import { borrowedNote, clockTime, duration, reclaimNotice, slotSummary, stateLabels } from './format';
+import { borrowedNote, clockTime, duration, reclaimNotice, slotSummary, stateLabels, type ShareSizes } from './format';
 
 const tones: Record<BookingState, PillTone> = {
   standby: 'warn',
@@ -27,9 +27,9 @@ function choices(state: BookingState): readonly Choice[] {
         { action: 'cancel', label: 'Cancel', primary: false },
       ];
     case 'active':
-      return [{ action: 'release', label: 'Release', primary: false }];
+      return [{ action: 'release', label: 'End session', primary: false }];
     case 'standby':
-      return [{ action: 'cancel', label: 'Leave standby', primary: false }];
+      return [{ action: 'cancel', label: 'Leave waiting list', primary: false }];
     case 'completed':
     case 'released':
     case 'cancelled':
@@ -41,39 +41,43 @@ function choices(state: BookingState): readonly Choice[] {
 function detail(booking: Booking): string {
   switch (booking.state) {
     case 'confirmed':
-      return booking.check_in_closes_at === null ? '' : `Check in by ${clockTime(booking.check_in_closes_at)}`;
+      return booking.starts_at === null || booking.check_in_closes_at === null
+        ? ''
+        : `Press Check in (start your session) from ${clockTime(booking.starts_at)} to ${clockTime(booking.check_in_closes_at)}.`;
     case 'active':
       return booking.session_started_at === null
-        ? 'Session starting on the GPU'
+        ? 'Your session is starting on the GPU'
         : `Session running since ${clockTime(booking.session_started_at)}`;
     case 'completed':
+      return `${duration(booking.minutes_held ?? 0)} of GPU time used`;
     case 'reclaimed':
-      return `${duration(booking.minutes_held ?? 0)} charged`;
+      return `${duration(booking.minutes_held ?? 0)} of GPU time used. The session ended because the GPU sat idle.`;
     case 'standby':
-      return 'A released slot is offered to you automatically';
+      return 'If someone cancels, their time is offered to you automatically';
     case 'released':
-      return 'Nobody checked in within 15 minutes';
+      return 'You did not check in within 15 minutes, so the time went to someone else';
     case 'cancelled':
-      return 'Nothing charged';
+      return 'Nothing used';
   }
 }
 
 interface BookingListProps {
   bookings: readonly Booking[];
   busy: boolean;
+  sizes: ShareSizes;
   onAct: (id: string, action: BookingAction) => void;
 }
 
-export function BookingList({ bookings, busy, onAct }: BookingListProps) {
+export function BookingList({ bookings, busy, sizes, onAct }: BookingListProps) {
   if (bookings.length === 0) {
-    return <p className="text-sm text-muted">No bookings yet.</p>;
+    return <p className="text-sm text-muted">No bookings yet. Pick a time on the left.</p>;
   }
   return (
     <ul className="flex flex-col divide-y divide-line">
       {bookings.map((booking) => (
         <li key={booking.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
           <div>
-            <p className="text-sm font-medium text-ink">{slotSummary(booking)}</p>
+            <p className="text-sm font-medium text-ink">{slotSummary(booking, sizes)}</p>
             <p className="text-xs text-muted">{detail(booking)}</p>
             {booking.loan === null ? null : (
               <p className="text-xs text-muted">{borrowedNote(booking.loan.lender_pool)}</p>
@@ -90,7 +94,7 @@ export function BookingList({ bookings, busy, onAct }: BookingListProps) {
               <Button
                 key={choice.action}
                 variant={choice.primary ? 'primary' : 'secondary'}
-                aria-label={`${choice.label}: ${slotSummary(booking)}`}
+                aria-label={`${choice.label}: ${slotSummary(booking, sizes)}`}
                 disabled={busy}
                 onClick={() => {
                   onAct(booking.id, choice.action);

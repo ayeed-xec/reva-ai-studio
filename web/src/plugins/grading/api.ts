@@ -11,7 +11,8 @@ export type MySubmission = Schemas['MySubmission'];
 export type MyAssignment = Schemas['MyAssignment'];
 export type MyResult = Schemas['MyResult'];
 export type GradingAssignment = Schemas['GradingAssignment'];
-export type GradingSetup = Schemas['GradingSetup'];
+export type GradingReview = Schemas['GradingReview'];
+export type GradingFeedback = Schemas['GradingFeedback'];
 export type ReviewRow = Schemas['ReviewRow'];
 export type GradedSubmission = Schemas['GradedSubmission'];
 
@@ -74,12 +75,40 @@ export function useSubmitNotebook(assignment: string) {
   });
 }
 
-export function useSetUpGrading() {
+export const classNamesQuery = queryOptions({
+  queryKey: [...reviewKey, 'class-names'],
+  queryFn: async () => {
+    const { cohorts } = await answerOf(studioApi.GET('/api/people/teaching/cohorts'));
+    return new Map(cohorts.map((cohort) => [cohort.id, cohort.name]));
+  },
+  retry: false,
+});
+
+const NO_STUDENT = '00000000-0000-0000-0000-000000000000';
+
+export function canManageQuery(assignment: string) {
+  return queryOptions({
+    queryKey: [...reviewKey, 'can-manage', assignment],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { response } = await studioApi.PUT('/api/grading/assignments/{assignment}/extensions/{student}', {
+        params: { path: { assignment, student: NO_STUDENT } },
+        body: { due_at: new Date(0).toISOString(), reason: '' },
+      });
+      return response.status !== 403;
+    },
+  });
+}
+
+export function useGrantExtension(assignment: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ assignment, setup }: { assignment: string; setup: GradingSetup }) =>
+    mutationFn: ({ student, request }: { student: string; request: Schemas['GradingExtensionRequest'] }) =>
       answerOf(
-        studioApi.PUT('/api/grading/assignments/{assignment}', { params: { path: { assignment } }, body: setup }),
+        studioApi.PUT('/api/grading/assignments/{assignment}/extensions/{student}', {
+          params: { path: { assignment, student } },
+          body: request,
+        }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: reviewKey }),
   });

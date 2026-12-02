@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, holdApi, serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
@@ -20,7 +20,7 @@ const studentNav: ShellNav = {
 const facultyNav: ShellNav = {
   person: { display_name: 'Priya Nair', roles: ['Faculty'] },
   sections: [
-    { title: 'Evaluation', entries: [{ plugin: 'grading', path: '/grading/review', label: 'Notebook grading' }] },
+    { title: 'Teaching', entries: [{ plugin: 'grading', path: '/grading/review', label: 'Grading' }] },
   ],
 };
 
@@ -83,6 +83,37 @@ function myAssignment(latest: MySubmission | null): MyAssignment {
   return { ...head, extension: null, latest };
 }
 
+const className = 'Year 3 Batch 1 (AIML)';
+
+function serveClasses() {
+  return serveApi('/api/people/teaching/cohorts', {
+    cohorts: [{ id: head.batch_id, name: className, programme: null, year_of_study: 3, enrolled: 30, faculty: [] }],
+  });
+}
+
+function extensionsApi(mayManage: boolean, onGrant?: (student: string, body: unknown) => void) {
+  return http.put(`*/api/grading/assignments/${assignmentId}/extensions/:student`, async ({ request, params }) => {
+    if (!mayManage) {
+      return HttpResponse.json(
+        { code: 'extension_not_allowed', message: 'Only a teacher of this batch can give extensions.' },
+        { status: 403 },
+      );
+    }
+    const body = (await request.json()) as { reason: string; due_at: string };
+    if (body.reason === '') {
+      return HttpResponse.json({ code: 'invalid', message: 'Give a reason.' }, { status: 422 });
+    }
+    onGrant?.(String(params.student), body);
+    return HttpResponse.json({
+      student_id: String(params.student),
+      student_name: 'Aarav Sharma',
+      due_at: body.due_at,
+      reason: body.reason,
+      granted_by_name: 'Priya Nair',
+    });
+  });
+}
+
 describe('student grades', () => {
   it('lists_each_assignment_with_its_latest_state_and_released_score', async () => {
     server.use(serveApi('/api/grading/my/assignments', { assignments: [myAssignment(graded)] }));
@@ -99,7 +130,27 @@ describe('student grades', () => {
     server.use(serveApi('/api/grading/my/assignments', { assignments: [] }));
     renderStudio({ plugins, nav: studentNav, path: '/grading' });
 
-    expect(await screen.findByRole('heading', { name: 'No graded assignments yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nothing to submit yet' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to my labs' })).toHaveAttribute('href', '/labs');
+  });
+
+  it('links_each_assignment_back_to_its_notebook_and_marks_late_work', async () => {
+    server.use(
+      serveApi('/api/grading/my/assignments', {
+        assignments: [{ ...myAssignment({ ...graded, late: true }), released_at: null }],
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: '/grading' });
+
+    const row = within(await screen.findByRole('table', { name: 'Graded assignments' })).getByRole('row', { name: /Lab 4/ });
+    expect(within(row).getByRole('link', { name: /^Open notebook/ })).toHaveAttribute('href', `/notebooks/${labId}`);
+    expect(within(row).getByRole('link', { name: /^Open Lab 4/ })).toHaveAttribute(
+      'href',
+      `/grading/assignments/${assignmentId}`,
+    );
+    expect(row).toHaveTextContent('Late');
+    expect(row).toHaveTextContent('Waiting for instructor');
+    expect(row).toHaveTextContent('Submitted, waiting for grades to be released');
   });
 
   it('shows_loading_while_the_assignments_are_fetched', async () => {
@@ -113,10 +164,26 @@ describe('student grades', () => {
     server.use(
       serveApi(`/api/grading/my/assignments/${assignmentId}`, {
         assignment: head,
+        extension: null,
         submissions: [graded],
         result: {
           submission_id: submissionId,
           checks: reviewed.checks,
+          feedback: {
+            first_failing_check: {
+              position: 3,
+              name: 'tokenizer output',
+              message: 'expected 12 tokens, got 9',
+              hint: 'Split on whitespace first.',
+              text: 'Check 3, tokenizer output: expected 12 tokens, got 9. Hint: Split on whitespace first.',
+            },
+            crash: {
+              cell: 6,
+              error: 'NameError',
+              message: "name 'df' is not defined",
+              text: "Cell 6 stopped with NameError: name 'df' is not defined",
+            },
+          },
           adjustments: [{ points: 2, reason: 'Dataset path in the bundle was wrong.', at: '2026-12-07T09:30:00Z' }],
         },
       }),
@@ -127,6 +194,42 @@ describe('student grades', () => {
     expect(within(checks).getAllByRole('row')[1]).toHaveTextContent('model was never fitted');
     expect(screen.getByText(/Dataset path in the bundle was wrong\./)).toBeInTheDocument();
     expect(screen.getByText('Score 2 / 3')).toBeInTheDocument();
+    const fix = screen.getByRole('note', { name: 'What to fix first' });
+    expect(fix).toHaveTextContent("Cell 6 stopped with NameError: name 'df' is not defined");
+    expect(fix).toHaveTextContent('Check 3, tokenizer output: expected 12 tokens, got 9. Hint: Split on whitespace first.');
+    expect(screen.getByRole('button', { name: 'Submit again' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open notebook' })).toHaveAttribute('href', `/notebooks/${labId}`);
+    expect(screen.getByRole('link', { name: 'Back to the lab' })).toHaveAttribute('href', `/labs/${assignmentId}`);
+  });
+
+  it('hides_the_score_and_says_why_until_grades_are_released', async () => {
+    server.use(
+      serveApi(`/api/grading/my/assignments/${assignmentId}`, {
+        assignment: { ...head, released_at: null },
+        extension: null,
+        submissions: [{ ...graded, score: null }],
+        result: null,
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: `/grading/assignments/${assignmentId}` });
+
+    expect(await screen.findByText('Graded: your score is hidden until your instructor releases grades.')).toBeInTheDocument();
+    expect(screen.getByText('Submitted, waiting for grades to be released')).toBeInTheDocument();
+  });
+
+  it('shows_a_personal_extension_and_a_late_badge', async () => {
+    server.use(
+      serveApi(`/api/grading/my/assignments/${assignmentId}`, {
+        assignment: head,
+        extension: { due_at: '2026-12-16T09:00:00Z', reason: 'Laptop repair' },
+        submissions: [{ ...graded, late: true }],
+        result: null,
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: `/grading/assignments/${assignmentId}` });
+
+    expect(await screen.findByText(/Your faculty gave you more time: Laptop repair/)).toBeInTheDocument();
+    expect(screen.getAllByText('Late').length).toBeGreaterThan(0);
   });
 
   it('explains_a_run_that_exceeded_the_time_limit', async () => {
@@ -139,20 +242,22 @@ describe('student grades', () => {
     server.use(
       serveApi(`/api/grading/my/assignments/${assignmentId}`, {
         assignment: { ...head, released_at: null },
+        extension: null,
         submissions: [timedOut],
         result: null,
       }),
     );
     renderStudio({ plugins, nav: studentNav, path: `/grading/assignments/${assignmentId}` });
 
-    expect(await screen.findByText('Exceeded time limit')).toBeInTheDocument();
+    expect(await screen.findByText('Took too long to run')).toBeInTheDocument();
     expect(screen.getByText(/120-second time limit passed/)).toBeInTheDocument();
+    expect(screen.getByText('Check for loops that never end, then submit again.')).toBeInTheDocument();
   });
 
   it('uploads_the_chosen_notebook_and_confirms_it', async () => {
     let received: unknown;
     server.use(
-      serveApi(`/api/grading/my/assignments/${assignmentId}`, { assignment: head, submissions: [], result: null }),
+      serveApi(`/api/grading/my/assignments/${assignmentId}`, { assignment: head, extension: null, submissions: [], result: null }),
       http.post(`*/api/grading/my/assignments/${assignmentId}/submissions`, async ({ request }) => {
         received = await request.json();
         return HttpResponse.json({ id: submissionId, state: 'queued' }, { status: 202 });
@@ -161,8 +266,8 @@ describe('student grades', () => {
     const { user } = renderStudio({ plugins, nav: studentNav, path: `/grading/assignments/${assignmentId}` });
     const notebook = new File([JSON.stringify({ nbformat: 4, cells: [] })], 'lab4.ipynb');
 
-    await user.upload(await screen.findByLabelText('Notebook file'), notebook);
-    await user.click(screen.getByRole('button', { name: 'Submit notebook' }));
+    await user.upload(await screen.findByLabelText(/^Your notebook/), notebook);
+    await user.click(screen.getByRole('button', { name: 'Submit my work' }));
 
     expect(await screen.findByText(/Submitted lab4\.ipynb for Lab 4/)).toBeInTheDocument();
     expect(received).toEqual({ nbformat: 4, cells: [] });
@@ -170,41 +275,83 @@ describe('student grades', () => {
 
   it('refuses_a_file_that_is_not_a_notebook_before_uploading_it', async () => {
     server.use(
-      serveApi(`/api/grading/my/assignments/${assignmentId}`, { assignment: head, submissions: [], result: null }),
+      serveApi(`/api/grading/my/assignments/${assignmentId}`, { assignment: head, extension: null, submissions: [], result: null }),
     );
     const { user } = renderStudio({ plugins, nav: studentNav, path: `/grading/assignments/${assignmentId}` });
 
-    await user.upload(await screen.findByLabelText('Notebook file'), new File(['%PDF-1.7'], 'report.ipynb'));
-    await user.click(screen.getByRole('button', { name: 'Submit notebook' }));
+    await user.upload(await screen.findByLabelText(/^Your notebook/), new File(['%PDF-1.7'], 'report.ipynb'));
+    await user.click(screen.getByRole('button', { name: 'Submit my work' }));
 
     expect(await screen.findByText(/This file is not a Jupyter notebook/)).toBeInTheDocument();
   });
 });
 
 describe('faculty review', () => {
+  const submitted = {
+    id: submissionId,
+    student_id: reviewed.student_id,
+    student_name: 'Aarav Sharma',
+    submitted_at: '2026-12-07T09:00:00Z',
+    late: false,
+    state: 'graded',
+    points_from_checks: 1,
+    points: 1,
+    points_possible: 3,
+    adjusted: false,
+  };
+  const counted: GradingAssignment = { ...overview, students: 23, enrolled: 30, waiting: 2 };
   const review = {
-    assignment: overview,
-    submissions: [
-      {
-        id: submissionId,
-        student_id: reviewed.student_id,
-        student_name: 'Aarav Sharma',
-        submitted_at: '2026-12-07T09:00:00Z',
-        state: 'graded',
-        points_from_checks: 1,
-        points: 1,
-        points_possible: 3,
-        adjusted: false,
-      },
-    ],
+    assignment: counted,
+    submissions: [submitted],
+    not_submitted: [{ roll_number: '21CS007', display_name: 'Meera Pillai', email: 'meera@reva.edu.in' }],
+    extensions: [],
   };
 
+  beforeEach(() => {
+    server.use(serveClasses(), extensionsApi(true));
+  });
+
   it('lists_assignments_with_how_many_students_submitted', async () => {
-    server.use(serveApi('/api/grading/assignments', { assignments: [overview] }));
+    server.use(serveApi('/api/grading/assignments', { assignments: [counted] }));
     renderStudio({ plugins, nav: facultyNav, path: '/grading/review' });
 
     const table = await screen.findByRole('table', { name: 'Assignments with grading' });
-    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Not released');
+    const row = within(table).getAllByRole('row')[1];
+    expect(row).toHaveTextContent('Grades hidden from students');
+    expect(row).toHaveTextContent('23 of 30');
+    expect(await within(table).findByText(`${head.title}, ${className}`)).toBeInTheDocument();
+  });
+
+  it('points_to_the_lab_builder_when_nothing_is_published', async () => {
+    server.use(serveApi('/api/grading/assignments', { assignments: [] }));
+    renderStudio({ plugins, nav: facultyNav, path: '/grading/review' });
+
+    expect(await screen.findByRole('heading', { name: 'Nothing to grade yet' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Lab builder' })).toHaveAttribute('href', '/teaching/labs');
+  });
+
+  it('shows_submitted_of_enrolled_and_who_has_not_submitted', async () => {
+    server.use(serveApi(`/api/grading/assignments/${assignmentId}/submissions`, review));
+    renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
+
+    expect(await screen.findByText('23 of 30')).toBeInTheDocument();
+    expect(screen.getByText('Not submitted yet (1)')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Students who have not submitted', hidden: true })).toHaveTextContent(
+      'Meera Pillai',
+    );
+  });
+
+  it('marks_late_submissions_with_a_badge', async () => {
+    server.use(
+      serveApi(`/api/grading/assignments/${assignmentId}/submissions`, {
+        ...review,
+        submissions: [{ ...submitted, late: true }],
+      }),
+    );
+    renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
+
+    const table = await screen.findByRole('table', { name: 'Latest submission per student' });
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Late');
   });
 
   it('changes_a_score_only_with_a_reason', async () => {
@@ -220,32 +367,119 @@ describe('faculty review', () => {
     const { user } = renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
 
     await user.click(await screen.findByRole('button', { name: 'Review Aarav Sharma' }));
-    await user.type(await screen.findByLabelText('New points, out of 3'), '3');
+    const points = await screen.findByLabelText('New points, out of 3');
+    expect(points).toHaveValue(1);
+    await user.clear(points);
+    await user.type(points, '3');
     await user.click(screen.getByRole('button', { name: 'Change score' }));
-    expect(await screen.findByText(/the reason is kept with the audit record/)).toBeInTheDocument();
+    expect(await screen.findByText('Give the new points and a short reason.')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('Reason'), 'Dataset path in the bundle was wrong.');
+    await user.type(screen.getByLabelText('Reason (the student will see this)'), 'Dataset path in the bundle was wrong.');
     await user.click(screen.getByRole('button', { name: 'Change score' }));
 
     expect(await screen.findByText('Aarav Sharma now has 3 / 3.')).toBeInTheDocument();
     expect(received).toEqual({ points: 3, reason: 'Dataset path in the bundle was wrong.' });
   });
 
-  it('releases_the_grades_to_students', async () => {
+  it('shows_why_a_check_failed_in_the_review_panel', async () => {
+    server.use(
+      serveApi(`/api/grading/assignments/${assignmentId}/submissions`, review),
+      serveApi(`/api/grading/submissions/${submissionId}`, reviewed),
+    );
+    const { user } = renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
+
+    await user.click(await screen.findByRole('button', { name: 'Review Aarav Sharma' }));
+
+    expect(await screen.findByRole('note', { name: 'What to fix first' })).toHaveTextContent(
+      'Check 1, trains model: model was never fitted.',
+    );
+  });
+
+  it('asks_who_will_see_the_grades_before_releasing_them', async () => {
     let released = false;
     server.use(
       serveApi(`/api/grading/assignments/${assignmentId}/submissions`, review),
       http.post(`*/api/grading/assignments/${assignmentId}/release`, () => {
         released = true;
-        return HttpResponse.json({ ...overview, released_at: '2026-12-07T11:00:00Z' });
+        return HttpResponse.json({ ...counted, released_at: '2026-12-07T11:00:00Z' });
       }),
     );
     const { user } = renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
 
     await user.click(await screen.findByRole('button', { name: 'Release grades' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Release grades for Lab 4 · Baseline classifier?' });
+    expect(dialog).toHaveTextContent(`The 23 students in ${className} who submitted will see their score and feedback now.`);
+    expect(dialog).toHaveTextContent('2 still waiting to be graded.');
+    expect(released).toBe(false);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(released).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Release grades' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Release grades now' }));
 
     expect(await screen.findByText(/are released to students/)).toBeInTheDocument();
     expect(released).toBe(true);
+  });
+
+  it('gives_one_student_an_extension_from_a_dialog', async () => {
+    let granted: { student: string; body: unknown } | undefined;
+    server.use(
+      serveApi(`/api/grading/assignments/${assignmentId}/submissions`, review),
+      extensionsApi(true, (student, body) => {
+        granted = { student, body };
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
+
+    await user.click(await screen.findByRole('button', { name: 'Give extension to Aarav Sharma' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give Aarav Sharma more time' });
+    await user.click(within(dialog).getByRole('button', { name: 'Give extension' }));
+    expect(await within(dialog).findByText('Choose the new due date and give a short reason.')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Reason (the student will see this)'), 'Laptop repair');
+    await user.click(within(dialog).getByRole('button', { name: 'Give extension' }));
+
+    expect(await screen.findByText(/Aarav Sharma can now submit until/)).toBeInTheDocument();
+    expect(granted?.student).toBe(reviewed.student_id);
+    expect(granted?.body).toMatchObject({ reason: 'Laptop repair' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('lists_the_extensions_already_given', async () => {
+    server.use(
+      serveApi(`/api/grading/assignments/${assignmentId}/submissions`, {
+        ...review,
+        extensions: [
+          {
+            student_id: reviewed.student_id,
+            student_name: 'Aarav Sharma',
+            due_at: '2026-12-16T09:00:00Z',
+            reason: 'Laptop repair',
+            granted_by_name: 'Priya Nair',
+          },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
+
+    expect(await screen.findByRole('table', { name: 'Extensions given' })).toHaveTextContent('Laptop repair');
+  });
+
+  it('shows_a_teaching_assistant_no_release_or_extension_buttons', async () => {
+    server.use(
+      serveApi(`/api/grading/assignments/${assignmentId}/submissions`, review),
+      serveApi(`/api/grading/submissions/${submissionId}`, reviewed),
+      extensionsApi(false),
+    );
+    const { user } = renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
+
+    await user.click(await screen.findByRole('button', { name: 'Review Aarav Sharma' }));
+    expect(await screen.findByRole('button', { name: 'Change score' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Release grades' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Give extension/ })).toBeNull();
+    expect(screen.getByText('A teacher of this class releases the grades.')).toBeInTheDocument();
   });
 
   it('offers_the_marks_as_a_csv_download', async () => {

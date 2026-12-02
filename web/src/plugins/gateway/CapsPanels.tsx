@@ -229,7 +229,7 @@ export function PersonalCapsPanel() {
             list.length === 0 ? (
               <EmptyState
                 title="Nobody has caps of their own"
-                detail="Personal caps replace the lab and playground caps for one person, for example for an exam adjustment."
+                detail="Personal caps replace the lab limits for one person, for example for an exam adjustment."
               />
             ) : (
               <Table
