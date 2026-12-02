@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio.reva.edu.in/spec/plugin-protocol/v1/manifest.schema.json",
+  "title": "REVA AI Studio extension manifest",
+  "description": "The plugin.json an extension serves at <base_url>/plugin.json. Cross-field rules that a schema cannot state are listed in README.md and checked by the host and the conformance suite.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "id", "name", "version", "base_url"],
+  "dependentRequired": {
+    "pages": ["ui"],
+    "ui": ["pages"]
+  },
+  "properties": {
+    "protocol": {
+      "description": "The protocol version this manifest follows.",
+      "const": "v1"
+    },
+    "id": {
+      "description": "The extension's id. The host serves its routes under /api/ext/<id> and its pages under /ext/<id>.",
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 40,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "description": "The name shown to admins and in the navigation.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "description": {
+      "description": "One or two sentences on what the extension does, shown at installation.",
+      "type": "string",
+      "maxLength": 280
+    },
+    "version": {
+      "description": "The extension's own version, in semantic versioning.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "base_url": {
+      "description": "Where the host reaches the extension, without a trailing slash.",
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https?://[^\\s/?#]+(/[^\\s?#]*[^\\s/?#])?$"
+    },
+    "permissions": {
+      "description": "The permissions the extension defines. Each name starts with the extension's id and a dot.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/permissionDefinition" }
+    },
+    "host_permissions": {
+      "description": "The host permissions the installation token needs, such as kv.read or labs.open.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/permissionName" }
+    },
+    "routes": {
+      "description": "The routes the host forwards from /api/ext/<id>. Each names a permission the extension defines.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/route" }
+    },
+    "pages": {
+      "description": "Pages the shell shows at /ext/<id>/<path>, each a custom element from the UI module.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/page" }
+    },
+    "ui": {
+      "description": "The ES module that defines the custom elements of every page.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module"],
+      "properties": {
+        "module": { "$ref": "#/$defs/fixedPath" }
+      }
+    },
+    "webhook": {
+      "description": "Where the host delivers the events the extension subscribes to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "events"],
+      "properties": {
+        "path": { "$ref": "#/$defs/fixedPath" },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/eventType" }
+        }
+      }
+    },
+    "callbacks": {
+      "description": "Routes the host calls when a schedule the extension created fires.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/callback" }
+    }
+  },
+  "$defs": {
+    "permissionName": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+    },
+    "eventType": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+    },
+    "persona": {
+      "type": "string",
+      "enum": ["student", "faculty", "researcher", "admin"]
+    },
+    "fixedPath": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(/[A-Za-z0-9._~-]+)+$"
+    },
+    "routePath": {
+      "description": "A path whose segments are literal or a {parameter}.",
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(/([A-Za-z0-9._~-]+|\\{[a-z][a-z0-9_]*\\}))+$"
+    },
+    "permissionDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description", "personas"],
+      "properties": {
+        "name": { "$ref": "#/$defs/permissionName" },
+        "description": {
+          "description": "What holding the permission lets a person do, shown to the admin.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "personas": {
+          "description": "The personas the extension suggests should hold it. The admin decides at approval.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/persona" }
+        }
+      }
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "path", "permission"],
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        },
+        "path": { "$ref": "#/$defs/routePath" },
+        "permission": { "$ref": "#/$defs/permissionName" }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "label", "element", "permission"],
+      "properties": {
+        "path": {
+          "description": "The page's segment in /ext/<id>/<path>.",
+          "type": "string",
+          "maxLength": 60,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "label": {
+          "description": "The navigation link's text.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "element": {
+          "description": "The custom element the UI module defines for this page.",
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$"
+        },
+        "permission": { "$ref": "#/$defs/permissionName" }
+      }
+    },
+    "callback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "path"],
+      "properties": {
+        "name": {
+          "description": "The name a schedule refers to.",
+          "type": "string",
+          "maxLength": 60,
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "path": { "$ref": "#/$defs/fixedPath" }
+      }
+    }
+  }
+}

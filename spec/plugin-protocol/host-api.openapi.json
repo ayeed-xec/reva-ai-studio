@@ -1,0 +1,379 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "REVA AI Studio host API for extensions",
+    "version": "1.0.0",
+    "description": "The endpoints an extension calls on the host. Every call except the key set carries the installation token as a bearer token and is limited to the host permissions the admin approved. A rate limit applies per installation; a 429 answer carries Retry-After."
+  },
+  "servers": [{ "url": "https://studio.reva.edu.in", "description": "The host named by STUDIO_HOST_URL" }],
+  "security": [{ "installationToken": [] }],
+  "paths": {
+    "/.well-known/jwks.json": {
+      "get": {
+        "operationId": "getJwks",
+        "summary": "The public keys that sign request tokens",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The key set",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JwkSet" } } }
+          }
+        }
+      }
+    },
+    "/api/extensions/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Whether the host is up and accepts this installation token, and the host's clock",
+        "responses": {
+          "200": {
+            "description": "The host is up",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/installation": {
+      "get": {
+        "operationId": "getInstallation",
+        "summary": "The installation this token belongs to and the host permissions it holds",
+        "responses": {
+          "200": {
+            "description": "The installation",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Installation" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/kv": {
+      "get": {
+        "operationId": "listKvKeys",
+        "summary": "Keys in the installation's store, in ascending order. Needs kv.read.",
+        "parameters": [
+          {
+            "name": "prefix",
+            "in": "query",
+            "required": false,
+            "description": "Only keys that start with this text",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Only keys after this one; pass the previous page's next_after",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "The most keys to return, 100 when absent",
+            "schema": { "type": "integer", "format": "int32", "minimum": 1, "maximum": 1000 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of keys",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KvKeyPage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/kv/{key}": {
+      "parameters": [{ "$ref": "#/components/parameters/Key" }],
+      "get": {
+        "operationId": "getKvEntry",
+        "summary": "One entry. Needs kv.read.",
+        "responses": {
+          "200": {
+            "description": "The entry",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KvEntry" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      },
+      "put": {
+        "operationId": "putKvEntry",
+        "summary": "Create or replace an entry. Needs kv.write. With if_version, succeeds only if the entry is at that version, 0 meaning absent.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KvWrite" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The entry as stored",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KvEntry" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteKvEntry",
+        "summary": "Delete an entry; deleting an absent entry succeeds. Needs kv.write.",
+        "responses": {
+          "204": { "description": "The entry is gone" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/schedules": {
+      "get": {
+        "operationId": "listSchedules",
+        "summary": "The installation's schedules. Needs schedules.manage.",
+        "responses": {
+          "200": {
+            "description": "Every schedule",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScheduleList" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      },
+      "post": {
+        "operationId": "createSchedule",
+        "summary": "Ask for a callback on a cron expression or once after a delay. Needs schedules.manage.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScheduleRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "The schedule",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Schedule" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/Unprocessable" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/schedules/{schedule_id}": {
+      "parameters": [{ "$ref": "#/components/parameters/ScheduleId" }],
+      "delete": {
+        "operationId": "deleteSchedule",
+        "summary": "Stop a schedule. Needs schedules.manage.",
+        "responses": {
+          "204": { "description": "The schedule will not fire again" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/events": {
+      "post": {
+        "operationId": "publishEvent",
+        "summary": "Publish an event under the extension's id to its subscribers. Needs events.publish.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventPublication" } } }
+        },
+        "responses": {
+          "202": {
+            "description": "The event is in the outbox",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PublishedEvent" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "422": { "$ref": "#/components/responses/Unprocessable" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "installationToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The installation token from STUDIO_INSTALLATION_TOKEN"
+      }
+    },
+    "parameters": {
+      "Key": {
+        "name": "key",
+        "in": "path",
+        "required": true,
+        "description": "Letters, digits and . _ : - only",
+        "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,200}$" }
+      },
+      "ScheduleId": {
+        "name": "schedule_id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "format": "uuid" }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "The installation token is missing, unknown or revoked, or the installation is suspended",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Forbidden": {
+        "description": "The installation does not hold the host permission this call needs",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "NotFound": {
+        "description": "Nothing with that key or id belongs to this installation",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Conflict": {
+        "description": "The entry is not at the version given in if_version",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "TooLarge": {
+        "description": "The value or event data is larger than 64 KiB once encoded",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Unprocessable": {
+        "description": "The request is well-formed JSON but breaks a rule stated in the message",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "TooManyRequests": {
+        "description": "The installation's rate limit is spent; retry after the Retry-After header",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string", "description": "Stable, for programs to match on" },
+          "message": { "type": "string", "description": "What failed and what to do about it" }
+        }
+      },
+      "Jwk": {
+        "type": "object",
+        "required": ["kty", "crv", "kid", "x"],
+        "properties": {
+          "kty": { "type": "string", "enum": ["OKP"] },
+          "crv": { "type": "string", "enum": ["Ed25519"] },
+          "kid": { "type": "string" },
+          "x": { "type": "string", "description": "The public key, base64url without padding" },
+          "alg": { "type": "string", "enum": ["EdDSA"] },
+          "use": { "type": "string", "enum": ["sig"] }
+        }
+      },
+      "JwkSet": {
+        "type": "object",
+        "required": ["keys"],
+        "properties": {
+          "keys": { "type": "array", "items": { "$ref": "#/components/schemas/Jwk" } }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["status", "protocol", "time"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] },
+          "protocol": { "type": "string", "enum": ["v1"] },
+          "time": { "type": "string", "format": "date-time", "description": "The host's clock, to compare with the extension's" }
+        }
+      },
+      "Installation": {
+        "type": "object",
+        "required": ["id", "extension_id", "version", "host_permissions", "installed_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "extension_id": { "type": "string" },
+          "version": { "type": "string", "description": "The manifest version the admin approved" },
+          "host_permissions": { "type": "array", "items": { "type": "string" } },
+          "installed_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "KvEntry": {
+        "type": "object",
+        "required": ["key", "value", "version", "updated_at"],
+        "properties": {
+          "key": { "type": "string" },
+          "value": { "description": "Any JSON value" },
+          "version": { "type": "integer", "format": "int64", "minimum": 1, "description": "Starts at 1 and grows by one on every write" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "KvWrite": {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+          "value": { "description": "Any JSON value, at most 64 KiB once encoded" },
+          "if_version": { "type": "integer", "format": "int64", "minimum": 0 }
+        }
+      },
+      "KvKeyPage": {
+        "type": "object",
+        "required": ["keys"],
+        "properties": {
+          "keys": { "type": "array", "items": { "type": "string" } },
+          "next_after": { "type": "string", "description": "Present when more keys follow" }
+        }
+      },
+      "ScheduleRequest": {
+        "type": "object",
+        "required": ["callback"],
+        "description": "Exactly one of cron and delay_seconds",
+        "properties": {
+          "callback": { "type": "string", "description": "A callback name from the manifest" },
+          "cron": { "type": "string", "description": "Five fields, minute to day of week, in UTC" },
+          "delay_seconds": { "type": "integer", "format": "int32", "minimum": 1, "maximum": 2592000 },
+          "payload": { "type": "object", "additionalProperties": true, "description": "Sent back in the callback, at most 16 KiB" }
+        }
+      },
+      "Schedule": {
+        "type": "object",
+        "required": ["id", "callback", "next_run_at", "payload", "created_at"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "callback": { "type": "string" },
+          "cron": { "type": "string", "description": "Present for a repeating schedule" },
+          "next_run_at": { "type": "string", "format": "date-time" },
+          "payload": { "type": "object", "additionalProperties": true },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ScheduleList": {
+        "type": "object",
+        "required": ["schedules"],
+        "properties": {
+          "schedules": { "type": "array", "items": { "$ref": "#/components/schemas/Schedule" } }
+        }
+      },
+      "EventPublication": {
+        "type": "object",
+        "required": ["type", "data"],
+        "properties": {
+          "type": { "type": "string", "description": "<extension id>.<name>, such as lab-feedback.form_closed" },
+          "data": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "PublishedEvent": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "The delivery id subscribers will see" }
+        }
+      }
+    }
+  }
+}

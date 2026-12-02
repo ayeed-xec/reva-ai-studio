@@ -1,0 +1,181 @@
+{
+  "secrets": [
+    "vector-secret-current-not-used-anywhere-else"
+  ],
+  "now": 1796200000,
+  "cases": [
+    {
+      "name": "a delivery signed now",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": null
+    },
+    {
+      "name": "a delivery signed exactly 300 seconds ago",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796199700",
+        "studio-delivery-signature": "v1=af1fda5676d90f626fd4ae4352e948a557ab51f5e61aaee463a49ba72002d6a6"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": null
+    },
+    {
+      "name": "a delivery signed with the retired and the current secret",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=6dea0c56cf7d9404a1b8de871433af03b4f8bb01509f714feb879677fd955155 v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": null
+    },
+    {
+      "name": "a delivery that also carries a signature of an unknown scheme",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v0=deadbeef v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": null
+    },
+    {
+      "name": "a delivery without a signature",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "missing_header"
+    },
+    {
+      "name": "a delivery without a timestamp",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-signature": "v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "missing_header"
+    },
+    {
+      "name": "a delivery without an id",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "missing_header"
+    },
+    {
+      "name": "a delivery whose timestamp is not a number",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-signature": "v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d",
+        "studio-delivery-timestamp": "yesterday"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "malformed_timestamp"
+    },
+    {
+      "name": "a delivery signed 301 seconds ago",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796199699",
+        "studio-delivery-signature": "v1=694b60c78a4b0f4fccef61246c07465f1a6981e1e8976571d7ca145afec88704"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "timestamp_out_of_range"
+    },
+    {
+      "name": "a delivery signed 301 seconds ahead",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200301",
+        "studio-delivery-signature": "v1=9b9fe1fcf4e1d2612e3d06b1ed979f422ae9a99ebc6672f0dee356c8b30c81bb"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "timestamp_out_of_range"
+    },
+    {
+      "name": "a delivery signed only with the retired secret",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=6dea0c56cf7d9404a1b8de871433af03b4f8bb01509f714feb879677fd955155"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "bad_signature"
+    },
+    {
+      "name": "a delivery whose body changed after signing",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Retention from scratch\"}}",
+      "reason": "bad_signature"
+    },
+    {
+      "name": "a delivery whose signature leaves out the timestamp",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=2665aaba43ddec8e89fe1d476668cfe0c4c267b282b101b905bcd959111c32c3"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "bad_signature"
+    },
+    {
+      "name": "a signed delivery whose body is not JSON",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=55cf42a8b01684e92741840b55ae603f223113ac9da761fc95f752d848010eb7"
+      },
+      "body": "labs.lab_published",
+      "reason": "malformed_body"
+    },
+    {
+      "name": "a signed delivery without data",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "620a8b09-0793-4c5b-aace-67992d0dccd9",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=e369fb3e443a5e3bb91cc6613c3fbff201614cbff3131f9063ae5f42fb518d05"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\"}",
+      "reason": "malformed_body"
+    },
+    {
+      "name": "a signed delivery whose header id differs from the body id",
+      "headers": {
+        "content-type": "application/json",
+        "studio-delivery-id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "studio-delivery-timestamp": "1796200000",
+        "studio-delivery-signature": "v1=538f2517ba87a254daf90460cb114f48040f57db61e2519045e988ed638b419d"
+      },
+      "body": "{\"id\":\"620a8b09-0793-4c5b-aace-67992d0dccd9\",\"type\":\"labs.lab_published\",\"occurred_at\":\"2026-12-02T08:26:38Z\",\"data\":{\"lab_id\":\"2b7e4c1a-5d3f-4e8b-9a6c-1f0e2d3c4b5a\",\"version\":3,\"title\":\"Attention from scratch\"}}",
+      "reason": "id_mismatch"
+    }
+  ]
+}
