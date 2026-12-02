@@ -73,6 +73,7 @@ export const users: Schemas["UserSummary"][] = [
     email: "aarav.sharma@example.edu",
     username: null,
     created_at: "2026-11-20T08:15:00Z",
+    cohorts: ["Year 3 Batch 1"],
   },
   {
     id: "0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a02",
@@ -81,6 +82,7 @@ export const users: Schemas["UserSummary"][] = [
     email: null,
     username: "lab.admin",
     created_at: "2026-11-18T10:00:00Z",
+    cohorts: [],
   },
 ];
 
