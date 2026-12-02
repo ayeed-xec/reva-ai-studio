@@ -17,6 +17,7 @@ studio-auth = { path = "../studio-auth" }
 studio-booking = { path = "../plugins/studio-booking" }
 studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
+studio-clusterops = { path = "../plugins/studio-clusterops" }
 studio-compute = { path = "../studio-compute", features = ["fakes"] }
 studio-db = { path = "../studio-db" }
 studio-finetune = { path = "../plugins/studio-finetune" }
@@ -25,6 +26,7 @@ studio-grading = { path = "../plugins/studio-grading" }
 studio-labs = { path = "../plugins/studio-labs" }
 studio-messaging = { path = "../studio-messaging" }
 studio-monitoring = { path = "../plugins/studio-monitoring" }
+studio-notebooks = { path = "../plugins/studio-notebooks" }
 studio-notifications = { path = "../plugins/studio-notifications" }
 studio-observability = { path = "../studio-observability" }
 studio-people = { path = "../plugins/studio-people" }

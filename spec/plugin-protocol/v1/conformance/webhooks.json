@@ -1,0 +1,303 @@
+{
+  "protocol": "v1",
+  "description": "Webhook vectors. Feed each case's deliveries in order to one fresh receiver configured with secret, at the case's now; each result is valid or a rejection code from README.md section 4.3. signature, where present, is the exact header a signer must produce for that timestamp and body.",
+  "secret": "conformance-webhook-secret",
+  "tolerance_seconds": 300,
+  "cases": [
+    {
+      "name": "valid",
+      "description": "A fresh, correctly signed delivery",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}",
+          "signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+        }
+      ],
+      "expect": [
+        "valid"
+      ]
+    },
+    {
+      "name": "rotated_secret",
+      "description": "Two signatures during a secret rotation, the second one matches",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=d0d8cc45ad2290fa61e75e41857e227017f947f7837aadac0f775b5a5590d2f8,v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "valid"
+      ]
+    },
+    {
+      "name": "unknown_scheme_ignored",
+      "description": "An entry with another scheme is skipped",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v0=abababababababababababababababababababababababababababababababab,v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "valid"
+      ]
+    },
+    {
+      "name": "old_timestamp",
+      "description": "Signed correctly 301 seconds ago",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761299",
+            "Studio-Webhook-Signature": "v1=bd8109c122e0e15aaa30852bc4e37713ea20419e3116d1519e3403f4244133c5"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "timestamp_outside_tolerance"
+      ]
+    },
+    {
+      "name": "future_timestamp",
+      "description": "Signed correctly 301 seconds in the future",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761901",
+            "Studio-Webhook-Signature": "v1=c2fcf62dd60abe2ff128fa3a069f5b22cf27c9578b874d3ca232e24ab6c1d0ad"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "timestamp_outside_tolerance"
+      ]
+    },
+    {
+      "name": "tampered_body",
+      "description": "Body changed after signing",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenizers\"}}"
+        }
+      ],
+      "expect": [
+        "bad_signature"
+      ]
+    },
+    {
+      "name": "wrong_secret",
+      "description": "Signed with another secret",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=2ce8627ad7adcbd6ebffb99f9f1acd5a2c18d81c89b3dd8d5549422bf2ab952a"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "bad_signature"
+      ]
+    },
+    {
+      "name": "timestamp_changed",
+      "description": "Timestamp header changed after signing",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761599",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "bad_signature"
+      ]
+    },
+    {
+      "name": "missing_signature",
+      "description": "No signature header",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "missing_header"
+      ]
+    },
+    {
+      "name": "missing_timestamp",
+      "description": "No timestamp header",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "missing_header"
+      ]
+    },
+    {
+      "name": "malformed_signature_header",
+      "description": "No v1 entry",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "sha256=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "malformed_header"
+      ]
+    },
+    {
+      "name": "malformed_timestamp",
+      "description": "Timestamp is not decimal digits",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "2026-12-31T23:59:58Z",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "malformed_header"
+      ]
+    },
+    {
+      "name": "replayed_delivery",
+      "description": "The same signed delivery sent twice",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        },
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "valid",
+        "replayed"
+      ]
+    },
+    {
+      "name": "retry_of_handled_event",
+      "description": "A re-signed retry of an event already handled",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        },
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761599",
+            "Studio-Webhook-Signature": "v1=3462029cd613c786f18355a2f50941cd83303e06bb8ccd0c01a0cac011d47be7"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "valid",
+        "replayed"
+      ]
+    },
+    {
+      "name": "two_events",
+      "description": "Two different events in a row",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=c0f7587fc22f3553e425fda0e32637e2db8e923386ebc2224b977736cf640cdf"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3c\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        },
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761599",
+            "Studio-Webhook-Signature": "v1=d184298e884383f8a8359647a8ba6d4792ce3c4efd7c53468781a8be567c1e04"
+          },
+          "body": "{\"id\":\"0193f7a2-5c1e-7b55-9d4e-0c8f6a1e2b3d\",\"type\":\"labs.published\",\"occurred_at\":\"2026-12-31T23:59:50Z\",\"installation_id\":\"0193f7a2-0000-7000-8000-000000000001\",\"data\":{\"lab_id\":\"0193f7a2-1111-7000-8000-000000000002\",\"title\":\"Tokenisers\"}}"
+        }
+      ],
+      "expect": [
+        "valid",
+        "valid"
+      ]
+    },
+    {
+      "name": "body_not_an_event",
+      "description": "Correctly signed, but not an event envelope",
+      "now": 1798761600,
+      "deliveries": [
+        {
+          "headers": {
+            "Studio-Webhook-Timestamp": "1798761598",
+            "Studio-Webhook-Signature": "v1=1818455b06c5c56d7894b06e834e2728c045c87982cba0f0b0886d183812b407"
+          },
+          "body": "[]"
+        }
+      ],
+      "expect": [
+        "malformed_body"
+      ]
+    }
+  ]
+}

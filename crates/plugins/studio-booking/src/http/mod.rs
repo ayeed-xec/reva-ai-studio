@@ -5,7 +5,7 @@ mod views;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use studio_plugin::{Permission, Routes};
 
 use crate::desk::Desk;
@@ -54,6 +54,11 @@ pub fn routes(desk: &Arc<Desk>) -> Routes {
             "/allocation",
             MANAGE,
             get(admin::allocation).layer(desk.clone()),
+        )
+        .route(
+            "/allocation/lending/{lender}",
+            MANAGE,
+            put(admin::set_lending),
         )
         .route(
             "/allocation/bookings/{id}/release",

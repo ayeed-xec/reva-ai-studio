@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE clusterops_runbook_runs\n         SET steps_done = steps_done + 1, updated_by = $2, updated_at = $3\n         WHERE id = $1 AND steps_done < step_count",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95726df0d1441d22fc4bca7fd94c257b638d74a65d60279102018b55e968f593"
+}

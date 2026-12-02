@@ -4,20 +4,23 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState, Problem};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::views::BookingView;
+use super::views::LoanView;
 use crate::boards;
 use crate::desk::Desk;
 use crate::domain::booking::Booking;
 use crate::domain::drift::DriftKind;
+use crate::domain::lending::{Loan, Switches};
 use crate::domain::lifecycle::Stage;
 use crate::domain::names::{BookingId, Pool, SliceId};
 use crate::error::BookingError;
 use crate::jobs::{self, ApplyTimeRules, Reconcile};
+use crate::lending;
 use crate::service;
 use crate::store::{DriftRow, SliceRow};
 
@@ -31,6 +34,19 @@ pub struct Allocation {
     bookings: Vec<HeldBooking>,
     standby: Vec<HeldBooking>,
     drift: Vec<DriftView>,
+    lending: LendingView,
+    loans: Vec<LoanView>,
+}
+
+#[derive(Serialize)]
+pub struct LendingView {
+    student_lends: bool,
+    researcher_lends: bool,
+}
+
+#[derive(Deserialize)]
+pub struct LendingChoice {
+    enabled: bool,
 }
 
 #[derive(Serialize)]
@@ -76,7 +92,12 @@ pub async fn allocation(
 ) -> Result<Json<Allocation>, Problem> {
     let now = state.clock.now();
     let overview = boards::allocation(&desk, state.db.pool(), now).await?;
-    let held = |booking: &Booking| held(booking, &overview.names);
+    let loans: HashMap<BookingId, &Loan> = overview
+        .loans
+        .iter()
+        .map(|loan| (loan.booking, loan))
+        .collect();
+    let held = |booking: &Booking| held(booking, &overview.names, &loans);
     Ok(Json(Allocation {
         read_at: now,
         last_reconciled_at: overview.last_reconciled_at,
@@ -99,6 +120,12 @@ pub async fn allocation(
         bookings: overview.today.iter().map(held).collect(),
         standby: overview.standby.iter().map(held).collect(),
         drift: overview.drift.into_iter().map(DriftView::from).collect(),
+        lending: lending_view(overview.switches),
+        loans: overview
+            .loans
+            .iter()
+            .map(|loan| LoanView::new(loan, &overview.names))
+            .collect(),
     }))
 }
 
@@ -112,6 +139,23 @@ pub async fn release(
         service::stop_for_admin(&desk, state.db.pool(), caller.user(), id, state.clock.now())
             .await?;
     Ok(Json(BookingView::from(&booking)))
+}
+
+pub async fn set_lending(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(lender): Path<Pool>,
+    Json(choice): Json<LendingChoice>,
+) -> Result<Json<LendingView>, Problem> {
+    let switches = lending::set_switch(
+        state.db.pool(),
+        caller.user(),
+        lender,
+        choice.enabled,
+        state.clock.now(),
+    )
+    .await?;
+    Ok(Json(lending_view(switches)))
 }
 
 pub async fn queue_time_rules(
@@ -148,14 +192,25 @@ pub async fn queue_reconcile(
     ))
 }
 
-fn held(booking: &Booking, names: &HashMap<Uuid, String>) -> HeldBooking {
+fn lending_view(switches: Switches) -> LendingView {
+    LendingView {
+        student_lends: switches.lends(Pool::Student),
+        researcher_lends: switches.lends(Pool::Researcher),
+    }
+}
+
+fn held(
+    booking: &Booking,
+    names: &HashMap<Uuid, String>,
+    loans: &HashMap<BookingId, &Loan>,
+) -> HeldBooking {
     let holder = booking.holder.as_uuid();
     HeldBooking {
         holder_name: names
             .get(&holder)
             .cloned()
             .unwrap_or_else(|| holder.to_string()),
-        booking: BookingView::from(booking),
+        booking: BookingView::from(booking).lent_by(loans.get(&booking.id).copied()),
     }
 }
 

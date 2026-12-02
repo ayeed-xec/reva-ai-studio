@@ -1,4 +1,4 @@
-import type { Booking, BookingState } from './api';
+import type { Booking, BookingPool, BookingState, LoanNote } from './api';
 
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
@@ -51,3 +51,16 @@ export const stateLabels: Record<BookingState, string> = {
   cancelled: 'Cancelled',
   reclaimed: 'Reclaimed, GPU idle',
 };
+
+export const poolNames: Record<BookingPool, string> = { student: 'student pool', researcher: 'research pool' };
+
+export function borrowedNote(lender: BookingPool): string {
+  return `Borrowed from the ${poolNames[lender]}, may be reclaimed with 5 minutes' notice`;
+}
+
+export function reclaimNotice(loan: LoanNote): string | null {
+  if (loan.stops_at === null) {
+    return null;
+  }
+  return `The ${poolNames[loan.lender_pool]} needs this GPU back. Your session stops at ${clockTime(loan.stops_at)}. Save your work before then.`;
+}

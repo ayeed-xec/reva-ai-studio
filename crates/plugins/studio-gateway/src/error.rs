@@ -119,6 +119,10 @@ impl GatewayError {
                 tracing::error!(error = %self, "a lab token could not be generated");
                 "A lab token could not be generated. Try again; if it keeps failing, tell the platform administrator.".to_owned()
             }
+            Self::Inference(InferenceError::Unavailable(_)) => {
+                tracing::error!(error = %self, "the model service could not be reached");
+                "The model is not reachable right now. Try again in a minute.".to_owned()
+            }
             _ => self.to_string(),
         }
     }
