@@ -16,6 +16,9 @@ pub(crate) struct Meta {
     #[serde(default)]
     pub(crate) namespace: String,
     #[serde(default)]
+    pub(crate) uid: String,
+    pub(crate) creation_timestamp: Option<String>,
+    #[serde(default)]
     pub(crate) labels: BTreeMap<String, String>,
     #[serde(default)]
     pub(crate) annotations: BTreeMap<String, String>,
@@ -80,6 +83,20 @@ pub(crate) struct PodSpec {
     pub(crate) node_name: Option<String>,
     #[serde(default)]
     pub(crate) containers: Vec<Container>,
+    #[serde(default)]
+    pub(crate) volumes: Vec<Volume>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Volume {
+    pub(crate) persistent_volume_claim: Option<ClaimSource>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ClaimSource {
+    pub(crate) claim_name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,6 +219,14 @@ impl Pod {
             })
             .filter_map(|count| count.parse::<u32>().ok())
             .fold(0, u32::saturating_add)
+    }
+
+    pub(crate) fn claims(&self) -> impl Iterator<Item = &str> {
+        self.spec
+            .volumes
+            .iter()
+            .filter_map(|volume| volume.persistent_volume_claim.as_ref())
+            .map(|claim| claim.claim_name.as_str())
     }
 
     pub(crate) fn restarts(&self) -> u32 {

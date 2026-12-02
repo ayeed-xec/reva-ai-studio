@@ -23,6 +23,7 @@ struct Scripted {
     path: String,
     status: StatusCode,
     body: Value,
+    remaining: Option<usize>,
 }
 
 #[derive(Default)]
@@ -35,28 +36,57 @@ type Shared = Arc<Mutex<Book>>;
 
 pub struct MockCluster {
     pub root: Url,
+    pub origin: Url,
     book: Shared,
 }
 
 impl MockCluster {
     pub async fn start() -> Result<Self, Box<dyn std::error::Error>> {
         let listener = TcpListener::bind("localhost:0").await?;
-        let root = Url::parse(&format!(
-            "http://localhost:{}{ROOT}",
+        let origin = Url::parse(&format!(
+            "http://localhost:{}",
             listener.local_addr()?.port()
         ))?;
+        let root = Url::parse(&format!("{origin}{}", ROOT.trim_start_matches('/')))?;
         let book = Shared::default();
         let app = Router::new().fallback(serve).with_state(Arc::clone(&book));
         tokio::spawn(async move { axum::serve(listener, app).await });
-        Ok(Self { root, book })
+        Ok(Self { root, origin, book })
     }
 
     pub fn answer(&self, method: Method, path: &str, status: StatusCode, body: Value) {
+        self.script(method, format!("{ROOT}{path}"), status, body, None);
+    }
+
+    pub fn answer_times(
+        &self,
+        times: usize,
+        method: Method,
+        path: &str,
+        status: StatusCode,
+        body: Value,
+    ) {
+        self.script(method, format!("{ROOT}{path}"), status, body, Some(times));
+    }
+
+    pub fn answer_rancher(&self, method: Method, path: &str, status: StatusCode, body: Value) {
+        self.script(method, format!("/v3{path}"), status, body, None);
+    }
+
+    fn script(
+        &self,
+        method: Method,
+        path: String,
+        status: StatusCode,
+        body: Value,
+        remaining: Option<usize>,
+    ) {
         lock(&self.book).script.push(Scripted {
             method,
-            path: format!("{ROOT}{path}"),
+            path,
             status,
             body,
+            remaining,
         });
     }
 
@@ -82,8 +112,12 @@ async fn serve(State(book): State<Shared>, method: Method, uri: Uri, body: Bytes
         body: serde_json::from_slice(&body).unwrap_or(Value::Null),
     });
     book.script
-        .iter()
-        .find(|scripted| scripted.method == method && scripted.path == uri.path())
+        .iter_mut()
+        .find(|scripted| {
+            scripted.method == method
+                && scripted.path == uri.path()
+                && scripted.remaining != Some(0)
+        })
         .map_or_else(
             || {
                 (
@@ -92,6 +126,9 @@ async fn serve(State(book): State<Shared>, method: Method, uri: Uri, body: Bytes
                 )
                     .into_response()
             },
-            |scripted| (scripted.status, scripted.body.to_string()).into_response(),
+            |scripted| {
+                scripted.remaining = scripted.remaining.map(|left| left.saturating_sub(1));
+                (scripted.status, scripted.body.to_string()).into_response()
+            },
         )
 }

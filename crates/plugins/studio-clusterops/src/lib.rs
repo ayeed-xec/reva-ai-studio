@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod access;
 mod actions;
 mod areas;
 pub mod config;
@@ -11,6 +12,8 @@ mod nodes;
 mod objects;
 mod runbooks;
 mod service;
+mod sessions;
+mod storage;
 mod store;
 mod troubleshoot;
 
@@ -91,6 +94,31 @@ impl Plugin for Clusterops {
                 "/troubleshoot/programs/{namespace}/{name}/log",
                 READ,
                 get(troubleshoot::log).layer(console.clone()),
+            )
+            .route(
+                "/access/people",
+                READ,
+                get(access::people).layer(console.clone()),
+            )
+            .route(
+                "/access/roles",
+                READ,
+                get(access::role_definitions).layer(console.clone()),
+            )
+            .route(
+                "/sessions",
+                READ,
+                get(sessions::list).layer(console.clone()),
+            )
+            .route(
+                "/sessions/settings",
+                READ,
+                get(sessions::settings).layer(console.clone()),
+            )
+            .route(
+                "/storage/volumes",
+                READ,
+                get(storage::volumes).layer(console.clone()),
             )
             .route(
                 "/actions/preview",

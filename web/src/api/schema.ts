@@ -879,54 +879,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/notebooks/labs/{lab}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getNotebook"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/notebooks/labs/{lab}/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startNotebook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/notebooks/labs/{lab}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["stopNotebook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/grading/my/assignments/{assignment}": {
         parameters: {
             query?: never;
@@ -1679,6 +1631,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clusterops/access/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clusterops/access/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterRoleDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clusterops/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clusterops/sessions/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterSessionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clusterops/storage/volumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/booking/allocation/lending/{lender}": {
         parameters: {
             query?: never;
@@ -1695,18 +1727,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notebooks/labs/{lab}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getNotebook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notebooks/labs/{lab}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startNotebook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notebooks/labs/{lab}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopNotebook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        NotebookPage: {
-            title: string;
-            runs_in: "browser" | "server";
-            server: "stopped" | "starting" | "running" | null;
-            browser_ready: boolean;
-            address: string;
-            grading_assignment: string | null;
-        };
         ShellNav: {
             person: components["schemas"]["Person"];
             sections: components["schemas"]["NavSection"][];
@@ -2767,6 +2839,49 @@ export interface components {
             kind: "restart_service";
             namespace: string;
             service: string;
+        } | {
+            kind: "add_user";
+            username: string;
+            display_name: string;
+        } | {
+            kind: "assign_role";
+            username: string;
+            role: components["schemas"]["ClusterProjectRole"];
+        } | {
+            kind: "remove_role";
+            username: string;
+            role: components["schemas"]["ClusterProjectRole"];
+        } | {
+            kind: "deactivate_user";
+            username: string;
+        } | {
+            kind: "stop_session";
+            user: string;
+            force: boolean;
+        } | {
+            kind: "restart_session";
+            user: string;
+        } | {
+            kind: "edit_session_settings";
+            changes: {
+                [key: string]: string;
+            };
+        } | {
+            kind: "edit_session_template";
+            pod_yaml: string;
+        } | {
+            kind: "expand_volume";
+            namespace: string;
+            volume: string;
+            size_gib: number;
+        } | {
+            kind: "snapshot_volume";
+            namespace: string;
+            volume: string;
+        } | {
+            kind: "delete_volume";
+            namespace: string;
+            volume: string;
         };
         ClusterPreviewRequest: {
             action: components["schemas"]["ClusterAction"];
@@ -2846,6 +2961,111 @@ export interface components {
             subject: string;
             reason: string;
         };
+        ClusterProjectRole: "inference_student" | "inference_researcher" | "inference_all_tiers" | "finetune_researcher";
+        ClusterAccessKey: {
+            present: boolean;
+            last_used: string | null;
+        };
+        ClusterRoleHeld: {
+            role: components["schemas"]["ClusterProjectRole"];
+            plain: string;
+            project: string;
+        };
+        ClusterAccessPerson: {
+            id: string;
+            username: string;
+            display_name: string;
+            active: boolean;
+            basic_sign_in_only: boolean;
+            extra_access: string[];
+            roles: components["schemas"]["ClusterRoleHeld"][];
+            other_roles: string[];
+            key: components["schemas"]["ClusterAccessKey"];
+        };
+        ClusterRoleChoice: {
+            role: components["schemas"]["ClusterProjectRole"];
+            name: string;
+            plain: string;
+        };
+        ClusterPeopleList: {
+            people: components["schemas"]["ClusterAccessPerson"][];
+            roles: components["schemas"]["ClusterRoleChoice"][];
+        };
+        ClusterRoleDefinition: {
+            id: string;
+            name: string;
+            plain: string | null;
+            built_in: boolean;
+        };
+        ClusterRoleDefinitions: {
+            roles: components["schemas"]["ClusterRoleDefinition"][];
+            warning: string;
+        };
+        ClusterSession: {
+            user: string;
+            state: string;
+            health: components["schemas"]["ProgramHealth"];
+            gpu_shares: number;
+            gpu_label: string | null;
+            started_at: string | null;
+            age: string | null;
+            home_folder: string | null;
+            server: string | null;
+            connect_command: string;
+        };
+        ClusterConnect: {
+            host: string;
+            port: number;
+            steps: string[];
+        };
+        ClusterSessionList: {
+            sessions: components["schemas"]["ClusterSession"][];
+            connect: components["schemas"]["ClusterConnect"];
+        };
+        ClusterSetting: {
+            name: string;
+            value: string;
+            can_change: boolean;
+            high_risk: boolean;
+            note: string | null;
+        };
+        ClusterSessionSettings: {
+            settings: components["schemas"]["ClusterSetting"][];
+            template: string | null;
+            template_note: string;
+        };
+        ClusterVolumePurpose: "researcher_home" | "shared_files" | "monitoring" | "other";
+        ClusterReclaim: "delete" | "retain" | "unknown";
+        ClusterStorageVolume: {
+            namespace: string;
+            name: string;
+            purpose: components["schemas"]["ClusterVolumePurpose"];
+            purpose_words: string;
+            owner: string | null;
+            status: string;
+            size_gb: number | null;
+            requested_gb: number | null;
+            used_gb: number | null;
+            reclaim: components["schemas"]["ClusterReclaim"];
+            used_by: string[];
+            snapshots: number;
+            last_snapshot: string | null;
+            can_expand: boolean;
+            can_snapshot: boolean;
+            can_delete: boolean;
+            not_deletable_because: string | null;
+        };
+        ClusterFreeSpace: {
+            server: string;
+            free_gb: number;
+            total_gb: number;
+        };
+        ClusterStorageList: {
+            volumes: components["schemas"]["ClusterStorageVolume"][];
+            free_space: components["schemas"]["ClusterFreeSpace"][];
+            longhorn_readable: boolean;
+            usage_readable: boolean;
+        };
         LoanNote: {
             lender_pool: components["schemas"]["BookingPool"];
             notice_at: string | null;
@@ -2868,6 +3088,14 @@ export interface components {
             notice_at: string | null;
             stops_at: string | null;
             ended_at: string | null;
+        };
+        NotebookPage: {
+            title: string;
+            runs_in: "browser" | "server";
+            server: "stopped" | "starting" | "running" | null;
+            browser_ready: boolean;
+            address: string;
+            grading_assignment: string | null;
         };
     };
     responses: never;
@@ -5859,123 +6087,6 @@ export interface operations {
             };
         };
     };
-    getNotebook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lab: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotebookPage"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    startNotebook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lab: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotebookPage"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    stopNotebook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lab: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
     getMyGradingAssignment: {
         parameters: {
             query?: never;
@@ -8404,6 +8515,261 @@ export interface operations {
             };
         };
     };
+    getClusterPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterPeopleList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterRoleDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterRoleDefinitions"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterSessionList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterSessionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterSessionSettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterStorageList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     setBookingLending: {
         parameters: {
             query?: never;
@@ -8436,6 +8802,123 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getNotebook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookPage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    startNotebook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookPage"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stopNotebook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

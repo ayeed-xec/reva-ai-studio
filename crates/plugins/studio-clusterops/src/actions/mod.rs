@@ -1,9 +1,16 @@
+mod calls;
 mod plan;
+
+use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use plan::{Plan, execute, prepare};
+pub(crate) use calls::{Call, Object};
+pub(crate) use plan::{Draft, Plan, execute, prepare};
+
+use crate::access::ProjectRole;
+use crate::sessions::{SETTINGS_MAP, TEMPLATE_MAP};
 
 const LONGEST_REASON: usize = 500;
 
@@ -26,6 +33,47 @@ pub(crate) enum Action {
     RestartService {
         namespace: String,
         service: String,
+    },
+    AddUser {
+        username: String,
+        display_name: String,
+    },
+    AssignRole {
+        username: String,
+        role: ProjectRole,
+    },
+    RemoveRole {
+        username: String,
+        role: ProjectRole,
+    },
+    DeactivateUser {
+        username: String,
+    },
+    StopSession {
+        user: String,
+        force: bool,
+    },
+    RestartSession {
+        user: String,
+    },
+    EditSessionSettings {
+        changes: BTreeMap<String, String>,
+    },
+    EditSessionTemplate {
+        pod_yaml: String,
+    },
+    ExpandVolume {
+        namespace: String,
+        volume: String,
+        size_gib: u32,
+    },
+    SnapshotVolume {
+        namespace: String,
+        volume: String,
+    },
+    DeleteVolume {
+        namespace: String,
+        volume: String,
     },
 }
 
@@ -73,6 +121,10 @@ pub(crate) enum Refusal {
         "Another change to the cluster is running. Wait for it to finish, then review your change again."
     )]
     Busy,
+    #[error("{0}")]
+    NotAllowed(String),
+    #[error("{0}")]
+    Invalid(String),
 }
 
 impl Refusal {
@@ -85,6 +137,8 @@ impl Refusal {
             Self::NotConfirmed(_) => (StatusCode::UNPROCESSABLE_ENTITY, "not_confirmed"),
             Self::ChangedSinceReview => (StatusCode::CONFLICT, "changed_since_review"),
             Self::Busy => (StatusCode::CONFLICT, "cluster_busy"),
+            Self::NotAllowed(_) => (StatusCode::CONFLICT, "not_allowed"),
+            Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_input"),
         }
     }
 }
@@ -99,8 +153,34 @@ pub(crate) struct Approval<'a> {
 impl Action {
     pub(crate) fn risk(&self) -> Risk {
         match self {
-            Self::Cordon { .. } | Self::Uncordon { .. } => Risk::Normal,
-            Self::Drain { .. } | Self::SetGroup { .. } | Self::RestartService { .. } => Risk::High,
+            Self::Cordon { .. }
+            | Self::Uncordon { .. }
+            | Self::AddUser { .. }
+            | Self::AssignRole { .. }
+            | Self::RemoveRole { .. }
+            | Self::RestartSession { .. }
+            | Self::ExpandVolume { .. }
+            | Self::SnapshotVolume { .. } => Risk::Normal,
+            Self::Drain { .. }
+            | Self::SetGroup { .. }
+            | Self::RestartService { .. }
+            | Self::DeactivateUser { .. }
+            | Self::EditSessionTemplate { .. }
+            | Self::DeleteVolume { .. } => Risk::High,
+            Self::StopSession { force, .. } => {
+                if *force {
+                    Risk::High
+                } else {
+                    Risk::Normal
+                }
+            }
+            Self::EditSessionSettings { changes } => {
+                if changes.contains_key(crate::sessions::PREEMPT_KEY) {
+                    Risk::High
+                } else {
+                    Risk::Normal
+                }
+            }
         }
     }
 
@@ -111,6 +191,17 @@ impl Action {
             Self::Drain { .. } => "drain",
             Self::SetGroup { .. } => "set_group",
             Self::RestartService { .. } => "restart_service",
+            Self::AddUser { .. } => "add_user",
+            Self::AssignRole { .. } => "assign_role",
+            Self::RemoveRole { .. } => "remove_role",
+            Self::DeactivateUser { .. } => "deactivate_user",
+            Self::StopSession { .. } => "stop_session",
+            Self::RestartSession { .. } => "restart_session",
+            Self::EditSessionSettings { .. } => "edit_session_settings",
+            Self::EditSessionTemplate { .. } => "edit_session_template",
+            Self::ExpandVolume { .. } => "expand_volume",
+            Self::SnapshotVolume { .. } => "snapshot_volume",
+            Self::DeleteVolume { .. } => "delete_volume",
         }
     }
 
@@ -121,6 +212,16 @@ impl Action {
             | Self::Drain { server }
             | Self::SetGroup { server, .. } => server,
             Self::RestartService { service, .. } => service,
+            Self::AddUser { username, .. }
+            | Self::AssignRole { username, .. }
+            | Self::RemoveRole { username, .. }
+            | Self::DeactivateUser { username } => username,
+            Self::StopSession { user, .. } | Self::RestartSession { user } => user,
+            Self::EditSessionSettings { .. } => SETTINGS_MAP,
+            Self::EditSessionTemplate { .. } => TEMPLATE_MAP,
+            Self::ExpandVolume { volume, .. }
+            | Self::SnapshotVolume { volume, .. }
+            | Self::DeleteVolume { volume, .. } => volume,
         }
     }
 }

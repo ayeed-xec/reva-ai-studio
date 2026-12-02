@@ -55,6 +55,10 @@ impl Studio {
             alertmanager: "cattle-monitoring-system/alertmanager:9093".parse()?,
             prometheus: "cattle-monitoring-system/prometheus:9090".parse()?,
             grafana_url: "https://grafana.example.org/".parse()?,
+            rancher_url: self.cluster.origin.clone(),
+            rancher_cluster: "local".to_owned(),
+            session_host: "researcher.example.org".to_owned(),
+            session_port: 32222,
         })?)
     }
 
@@ -74,6 +78,42 @@ impl Studio {
         )
         .fetch_all(self.db.db().pool())
         .await?)
+    }
+
+    pub async fn preview(&self, action: &Value) -> Result<(StatusCode, Value), Box<dyn Error>> {
+        let user = self.person("Lakshmi Anand").await?;
+        self.send(
+            false,
+            &administrator(user),
+            Method::POST,
+            "/actions/preview",
+            Some(json!({ "action": action })),
+        )
+        .await
+    }
+
+    pub async fn apply(
+        &self,
+        caller: &Caller,
+        dry_run_only: bool,
+        action: &Value,
+        reviewed: &Value,
+        reason: &str,
+        typed_name: Option<&str>,
+    ) -> Result<(StatusCode, Value), Box<dyn Error>> {
+        self.send(
+            dry_run_only,
+            caller,
+            Method::POST,
+            "/actions/apply",
+            Some(json!({
+                "action": action,
+                "fingerprint": reviewed["fingerprint"],
+                "reason": reason,
+                "typed_name": typed_name,
+            })),
+        )
+        .await
     }
 
     pub async fn send(

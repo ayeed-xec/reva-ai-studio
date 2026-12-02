@@ -133,6 +133,19 @@ impl ClusterClient {
         read(self.send(call, &request).await?, &request).await
     }
 
+    pub async fn create(
+        &self,
+        kind: Kind,
+        namespace: Option<&str>,
+        body: &Value,
+    ) -> Result<Value, ClusterError> {
+        let request = format!("create {kind}");
+        let call = self
+            .call(Method::POST, &kind.path(namespace, None)?)
+            .json(body);
+        read(self.send(call, &request).await?, &request).await
+    }
+
     pub async fn apply(
         &self,
         object: ObjectRef<'_>,

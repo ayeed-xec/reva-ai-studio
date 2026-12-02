@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 use serde_json::Value;
+use sqlx::PgConnection;
 use studio_auth::service as people;
 use studio_plugin::{Caller, PluginState};
 use time::OffsetDateTime;
@@ -71,7 +72,27 @@ pub(crate) async fn apply(
     confirmation: Confirmation,
 ) -> Result<ActionRecord, ConsoleFailure> {
     let mut transaction = state.db.pool().begin().await?;
-    if !store::take_cluster_lock(&mut transaction).await? {
+    match apply_locked(state, console, caller, confirmation, &mut transaction).await {
+        Ok(row) => {
+            transaction.commit().await?;
+            let names = Names::load(state).await?;
+            Ok(record(row, &names))
+        }
+        Err(failure) => {
+            transaction.rollback().await?;
+            Err(failure)
+        }
+    }
+}
+
+async fn apply_locked(
+    state: &PluginState,
+    console: &Console,
+    caller: &Caller,
+    confirmation: Confirmation,
+    transaction: &mut PgConnection,
+) -> Result<ActionRow, ConsoleFailure> {
+    if !store::take_cluster_lock(transaction).await? {
         return Err(Refusal::Busy.into());
     }
     let plan = actions::prepare(console, &confirmation.action, state.clock.now()).await?;
@@ -109,9 +130,7 @@ pub(crate) async fn apply(
         created_at: state.clock.now(),
     };
     store::record_action(&mut *transaction, &row).await?;
-    transaction.commit().await?;
-    let names = Names::load(state).await?;
-    Ok(record(row, &names))
+    Ok(row)
 }
 
 pub(crate) async fn history(state: &PluginState) -> Result<Vec<ActionRecord>, ConsoleFailure> {

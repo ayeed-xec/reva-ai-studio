@@ -3661,73 +3661,6 @@
         }
       }
     },
-    "/api/notebooks/labs/{lab}": {
-      "get": {
-        "operationId": "getNotebook",
-        "parameters": [
-          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
-        ],
-        "responses": {
-          "200": {
-            "description": "Where the lab's notebook runs for the caller, and its state.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotebookPage" } } }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
-          },
-          "404": {
-            "description": "The lab has no open assignment.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
-          }
-        }
-      }
-    },
-    "/api/notebooks/labs/{lab}/start": {
-      "post": {
-        "operationId": "startNotebook",
-        "parameters": [
-          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
-        ],
-        "responses": {
-          "200": {
-            "description": "The notebook is ready to open; a server lab's server is starting or running.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotebookPage" } } }
-          },
-          "404": {
-            "description": "The lab has no open assignment.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
-          },
-          "502": {
-            "description": "The notebook server did not start.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
-          },
-          "503": {
-            "description": "The notebook service could not be reached.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
-          }
-        }
-      }
-    },
-    "/api/notebooks/labs/{lab}/stop": {
-      "post": {
-        "operationId": "stopNotebook",
-        "parameters": [
-          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
-        ],
-        "responses": {
-          "204": { "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked." },
-          "404": {
-            "description": "The lab has no open assignment.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
-          }
-        }
-      }
-    },
     "/api/grading/my/assignments/{assignment}": {
       "get": {
         "operationId": "getMyGradingAssignment",
@@ -6315,7 +6248,7 @@
             }
           },
           "409": {
-            "description": "There is nothing to change.",
+            "description": "There is nothing to change, or the console refuses the change and says why.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6325,7 +6258,7 @@
             }
           },
           "422": {
-            "description": "A name or group is not valid.",
+            "description": "A name, group, size or setting is not valid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6412,7 +6345,7 @@
             }
           },
           "409": {
-            "description": "The cluster changed since the review, another change is running, or there is nothing to change.",
+            "description": "The cluster changed since the review, another change is running, or there is nothing to change, or the console refuses the change and says why.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6694,6 +6627,291 @@
         }
       }
     },
+    "/api/clusterops/access/people": {
+      "get": {
+        "operationId": "getClusterPeople",
+        "responses": {
+          "200": {
+            "description": "Every Rancher person with their access in plain words and whether an access key exists. No key value is ever returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterPeopleList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/access/roles": {
+      "get": {
+        "operationId": "getClusterRoleDefinitions",
+        "responses": {
+          "200": {
+            "description": "The project roles Rancher has, read only, with the warning about editing them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRoleDefinitions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/sessions": {
+      "get": {
+        "operationId": "getClusterSessions",
+        "responses": {
+          "200": {
+            "description": "The researchers' fine-tuning sessions and how to connect to them. No password is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterSessionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/sessions/settings": {
+      "get": {
+        "operationId": "getClusterSessionSettings",
+        "responses": {
+          "200": {
+            "description": "The fine-tuning session settings and the session template, read only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterSessionSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/storage/volumes": {
+      "get": {
+        "operationId": "getClusterStorage",
+        "responses": {
+          "200": {
+            "description": "Every storage volume with size, use, reclaim policy, owner, snapshots and what may be changed, plus free space in Longhorn.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterStorageList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/booking/allocation/lending/{lender}": {
       "put": {
         "operationId": "setBookingLending",
@@ -6750,36 +6968,157 @@
           }
         }
       }
+    },
+    "/api/notebooks/labs/{lab}": {
+      "get": {
+        "operationId": "getNotebook",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the lab's notebook runs for the caller, and its state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/start": {
+      "post": {
+        "operationId": "startNotebook",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notebook is ready to open; a server lab's server is starting or running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The notebook server did not start.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/stop": {
+      "post": {
+        "operationId": "stopNotebook",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked."
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
-      "NotebookPage": {
-        "type": "object",
-        "required": ["title", "runs_in", "server", "browser_ready", "address", "grading_assignment"],
-        "properties": {
-          "title": { "type": "string" },
-          "runs_in": { "type": "string", "enum": ["browser", "server"] },
-          "server": {
-            "description": "Where the caller's notebook server is in its life; null when the notebook runs in the browser.",
-            "type": ["string", "null"],
-            "enum": ["stopped", "starting", "running", null]
-          },
-          "browser_ready": {
-            "description": "Whether the files for notebooks that run in the browser are installed on this server.",
-            "type": "boolean"
-          },
-          "address": {
-            "description": "Where the notebook opens, on this origin.",
-            "type": "string"
-          },
-          "grading_assignment": {
-            "description": "The grading assignment of the lab's open assignment, when grading is set up.",
-            "type": ["string", "null"],
-            "format": "uuid"
-          }
-        }
-      },
       "ShellNav": {
         "type": "object",
         "required": [
@@ -12024,6 +12363,251 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "username",
+              "display_name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "add_user"
+                ]
+              },
+              "username": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "username",
+              "role"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "assign_role"
+                ]
+              },
+              "username": {
+                "type": "string"
+              },
+              "role": {
+                "$ref": "#/components/schemas/ClusterProjectRole"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "username",
+              "role"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "remove_role"
+                ]
+              },
+              "username": {
+                "type": "string"
+              },
+              "role": {
+                "$ref": "#/components/schemas/ClusterProjectRole"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "username"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "deactivate_user"
+                ]
+              },
+              "username": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "user",
+              "force"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stop_session"
+                ]
+              },
+              "user": {
+                "type": "string"
+              },
+              "force": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "user"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "restart_session"
+                ]
+              },
+              "user": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "changes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "edit_session_settings"
+                ]
+              },
+              "changes": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "pod_yaml"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "edit_session_template"
+                ]
+              },
+              "pod_yaml": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "namespace",
+              "volume",
+              "size_gib"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "expand_volume"
+                ]
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "volume": {
+                "type": "string"
+              },
+              "size_gib": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "namespace",
+              "volume"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "snapshot_volume"
+                ]
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "volume": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "namespace",
+              "volume"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "delete_volume"
+                ]
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "volume": {
+                "type": "string"
+              }
+            }
           }
         ]
       },
@@ -12352,6 +12936,529 @@
           }
         }
       },
+      "ClusterProjectRole": {
+        "type": "string",
+        "enum": [
+          "inference_student",
+          "inference_researcher",
+          "inference_all_tiers",
+          "finetune_researcher"
+        ]
+      },
+      "ClusterAccessKey": {
+        "type": "object",
+        "required": [
+          "present",
+          "last_used"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "present": {
+            "type": "boolean"
+          },
+          "last_used": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterRoleHeld": {
+        "type": "object",
+        "required": [
+          "role",
+          "plain",
+          "project"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/ClusterProjectRole"
+          },
+          "plain": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterAccessPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "active",
+          "basic_sign_in_only",
+          "extra_access",
+          "roles",
+          "other_roles",
+          "key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "basic_sign_in_only": {
+            "type": "boolean"
+          },
+          "extra_access": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterRoleHeld"
+            }
+          },
+          "other_roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "key": {
+            "$ref": "#/components/schemas/ClusterAccessKey"
+          }
+        }
+      },
+      "ClusterRoleChoice": {
+        "type": "object",
+        "required": [
+          "role",
+          "name",
+          "plain"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/ClusterProjectRole"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plain": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterPeopleList": {
+        "type": "object",
+        "required": [
+          "people",
+          "roles"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAccessPerson"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterRoleChoice"
+            }
+          }
+        }
+      },
+      "ClusterRoleDefinition": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "plain",
+          "built_in"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "built_in": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClusterRoleDefinitions": {
+        "type": "object",
+        "required": [
+          "roles",
+          "warning"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterRoleDefinition"
+            }
+          },
+          "warning": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterSession": {
+        "type": "object",
+        "required": [
+          "user",
+          "state",
+          "health",
+          "gpu_shares",
+          "gpu_label",
+          "started_at",
+          "age",
+          "home_folder",
+          "server",
+          "connect_command"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ProgramHealth"
+          },
+          "gpu_shares": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpu_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "age": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "home_folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connect_command": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterConnect": {
+        "type": "object",
+        "required": [
+          "host",
+          "port",
+          "steps"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ClusterSessionList": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "connect"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterSession"
+            }
+          },
+          "connect": {
+            "$ref": "#/components/schemas/ClusterConnect"
+          }
+        }
+      },
+      "ClusterSetting": {
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "can_change",
+          "high_risk",
+          "note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "can_change": {
+            "type": "boolean"
+          },
+          "high_risk": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterSessionSettings": {
+        "type": "object",
+        "required": [
+          "settings",
+          "template",
+          "template_note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterSetting"
+            }
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template_note": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterVolumePurpose": {
+        "type": "string",
+        "enum": [
+          "researcher_home",
+          "shared_files",
+          "monitoring",
+          "other"
+        ]
+      },
+      "ClusterReclaim": {
+        "type": "string",
+        "enum": [
+          "delete",
+          "retain",
+          "unknown"
+        ]
+      },
+      "ClusterStorageVolume": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "purpose",
+          "purpose_words",
+          "owner",
+          "status",
+          "size_gb",
+          "requested_gb",
+          "used_gb",
+          "reclaim",
+          "used_by",
+          "snapshots",
+          "last_snapshot",
+          "can_expand",
+          "can_snapshot",
+          "can_delete",
+          "not_deletable_because"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/ClusterVolumePurpose"
+          },
+          "purpose_words": {
+            "type": "string"
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "size_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "requested_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "used_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "reclaim": {
+            "$ref": "#/components/schemas/ClusterReclaim"
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "snapshots": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_snapshot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_expand": {
+            "type": "boolean"
+          },
+          "can_snapshot": {
+            "type": "boolean"
+          },
+          "can_delete": {
+            "type": "boolean"
+          },
+          "not_deletable_because": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterFreeSpace": {
+        "type": "object",
+        "required": [
+          "server",
+          "free_gb",
+          "total_gb"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string"
+          },
+          "free_gb": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_gb": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterStorageList": {
+        "type": "object",
+        "required": [
+          "volumes",
+          "free_space",
+          "longhorn_readable",
+          "usage_readable"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterStorageVolume"
+            }
+          },
+          "free_space": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterFreeSpace"
+            }
+          },
+          "longhorn_readable": {
+            "type": "boolean"
+          },
+          "usage_readable": {
+            "type": "boolean"
+          }
+        }
+      },
       "LoanNote": {
         "type": "object",
         "required": [
@@ -12463,6 +13570,58 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "NotebookPage": {
+        "type": "object",
+        "required": [
+          "title",
+          "runs_in",
+          "server",
+          "browser_ready",
+          "address",
+          "grading_assignment"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "runs_in": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "server"
+            ]
+          },
+          "server": {
+            "description": "Where the caller's notebook server is in its life; null when the notebook runs in the browser.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "stopped",
+              "starting",
+              "running",
+              null
+            ]
+          },
+          "browser_ready": {
+            "description": "Whether the files for notebooks that run in the browser are installed on this server.",
+            "type": "boolean"
+          },
+          "address": {
+            "description": "Where the notebook opens, on this origin.",
+            "type": "string"
+          },
+          "grading_assignment": {
+            "description": "The grading assignment of the lab's open assignment, when grading is set up.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       }

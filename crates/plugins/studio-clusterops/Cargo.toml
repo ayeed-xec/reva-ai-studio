@@ -17,13 +17,13 @@ studio-cluster = { path = "../../studio-cluster" }
 studio-plugin = { path = "../../studio-plugin" }
 thiserror.workspace = true
 time.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 studio-db = { path = "../../studio-db" }
-tokio.workspace = true
 tower.workspace = true
 
 [lints]

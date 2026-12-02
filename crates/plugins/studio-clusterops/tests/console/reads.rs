@@ -187,6 +187,6 @@ async fn walks_a_runbook_step_by_step_until_it_is_finished() -> TestResult {
     assert_eq!(body["code"], "run_finished");
     assert_eq!(list["runs"][0]["steps_done"], 4);
     assert_eq!(list["runs"][0]["next_step"], serde_json::Value::Null);
-    assert_eq!(list["runbooks"].as_array().map(Vec::len), Some(2));
+    assert_eq!(list["runbooks"].as_array().map(Vec::len), Some(10));
     Ok(())
 }

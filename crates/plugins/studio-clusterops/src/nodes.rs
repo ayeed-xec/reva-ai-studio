@@ -165,7 +165,7 @@ fn server(console: &Console, node: &Node, pods: &[&Pod]) -> Server {
     }
 }
 
-fn gpu_label(resource: &str) -> String {
+pub(crate) fn gpu_label(resource: &str) -> String {
     let memory = resource
         .rsplit_once('.')
         .map(|(_, size)| size)

@@ -3,6 +3,7 @@ mod model;
 use reqwest::{Client, Method, RequestBuilder};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 use studio_auth::secret::SecretString;
 use url::Url;
 
@@ -11,8 +12,8 @@ use crate::kubernetes::client::{checked, http_client, read, unavailable};
 use crate::kubernetes::kind::segment;
 
 pub use model::{
-    ClusterInfo, ClusterVersion, GlobalRoleBinding, Project, ProjectRoleBinding, TokenMetadata,
-    User,
+    ClusterInfo, ClusterVersion, GlobalRoleBinding, Project, ProjectRoleBinding, RoleTemplate,
+    TokenMetadata, User,
 };
 
 const MOST_PAGES: usize = 20;
@@ -86,6 +87,73 @@ impl RancherClient {
             .await
     }
 
+    pub async fn role_templates(&self, context: &str) -> Result<Vec<RoleTemplate>, ClusterError> {
+        self.collection("roletemplates", &[("context", context)])
+            .await
+    }
+
+    pub async fn create_user(&self, username: &str, name: &str) -> Result<User, ClusterError> {
+        let request = format!("create Rancher user `{username}`");
+        let body = json!({
+            "username": username,
+            "name": name,
+            "enabled": true,
+            "mustChangePassword": true,
+        });
+        self.created("users", &body, &request).await
+    }
+
+    pub async fn create_global_role_binding(
+        &self,
+        user_id: &str,
+        global_role_id: &str,
+    ) -> Result<GlobalRoleBinding, ClusterError> {
+        let request = format!("give `{user_id}` the global role `{global_role_id}`");
+        let body = json!({ "userId": user_id, "globalRoleId": global_role_id });
+        self.created("globalrolebindings", &body, &request).await
+    }
+
+    pub async fn create_project_role_binding(
+        &self,
+        project_id: &str,
+        user_id: &str,
+        role_template_id: &str,
+    ) -> Result<ProjectRoleBinding, ClusterError> {
+        let request = format!("give `{user_id}` the project role `{role_template_id}`");
+        let body = json!({
+            "projectId": project_id,
+            "userId": user_id,
+            "roleTemplateId": role_template_id,
+        });
+        self.created("projectroletemplatebindings", &body, &request)
+            .await
+    }
+
+    pub async fn delete_project_role_binding(&self, id: &str) -> Result<bool, ClusterError> {
+        let request = format!("remove project role binding `{id}`");
+        let path = format!("projectroletemplatebindings/{}", binding_segment(id)?);
+        let response = self.send(Method::DELETE, &path, &request).await?;
+        Ok(checked(response, &request).await?.is_some())
+    }
+
+    pub async fn set_user_enabled(&self, id: &str, enabled: bool) -> Result<bool, ClusterError> {
+        let request = format!("change Rancher user `{id}`");
+        let path = format!("users/{}", segment(id)?);
+        let response = self.send(Method::GET, &path, &request).await?;
+        let Some(response) = checked(response, &request).await? else {
+            return Ok(false);
+        };
+        let mut user: Value = read(Some(response), &request).await?;
+        user["enabled"] = Value::Bool(enabled);
+        let response = self
+            .call(Method::PUT, &path)
+            .json(&user)
+            .send()
+            .await
+            .map_err(|error| unavailable(&request, error))?;
+        Ok(checked(response, &request).await?.is_some())
+    }
+
     pub async fn cluster(&self, cluster_id: &str) -> Result<Option<ClusterInfo>, ClusterError> {
         let request = format!("read Rancher cluster `{cluster_id}`");
         let path = format!("clusters/{}", segment(cluster_id)?);
@@ -104,6 +172,21 @@ impl RancherClient {
         let path = format!("tokens/{}", segment(name)?);
         let response = self.send(Method::DELETE, &path, &request).await?;
         Ok(checked(response, &request).await?.is_some())
+    }
+
+    async fn created<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &Value,
+        request: &str,
+    ) -> Result<T, ClusterError> {
+        let response = self
+            .call(Method::POST, path)
+            .json(body)
+            .send()
+            .await
+            .map_err(|error| unavailable(request, error))?;
+        read(checked(response, request).await?, request).await
     }
 
     async fn collection<T: DeserializeOwned>(
@@ -164,5 +247,20 @@ impl RancherClient {
 
     fn authorised(&self, call: RequestBuilder) -> RequestBuilder {
         call.bearer_auth(self.token.expose())
+    }
+}
+
+fn binding_segment(id: &str) -> Result<&str, ClusterError> {
+    let valid = !id.is_empty()
+        && id.len() <= 253
+        && id.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-.:".contains(&byte)
+        });
+    if valid {
+        Ok(id)
+    } else {
+        Err(ClusterError::Invalid(format!(
+            "`{id}` is not a valid Rancher binding id"
+        )))
     }
 }

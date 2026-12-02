@@ -138,6 +138,118 @@ async fn deletes_a_token_by_name() -> TestResult {
 }
 
 #[tokio::test]
+async fn creates_a_user_who_must_change_the_password_and_sets_none() -> TestResult {
+    let (recorder, client) = rancher().await?;
+    recorder.answer(
+        Method::POST,
+        "/v3/users",
+        StatusCode::CREATED,
+        &json!({ "id": "u-new01", "username": "asha", "name": "Asha Rao", "enabled": true }),
+    );
+
+    let user = client.create_user("asha", "Asha Rao").await?;
+
+    let seen = recorder.only()?;
+    assert_eq!(user.id, "u-new01");
+    assert_eq!(
+        seen.body,
+        json!({ "username": "asha", "name": "Asha Rao", "enabled": true, "mustChangePassword": true })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn binds_and_unbinds_roles_by_id() -> TestResult {
+    let (recorder, client) = rancher().await?;
+    recorder.answer(
+        Method::POST,
+        "/v3/globalrolebindings",
+        StatusCode::CREATED,
+        &json!({ "id": "grb-1", "userId": "u-new01", "globalRoleId": "user-base" }),
+    );
+    recorder.answer(
+        Method::POST,
+        "/v3/projectroletemplatebindings",
+        StatusCode::CREATED,
+        &json!({ "id": "p-1:prtb-1", "projectId": "local:p-1", "userId": "u-new01", "roleTemplateId": "inference-student" }),
+    );
+    recorder.answer(
+        Method::DELETE,
+        "/v3/projectroletemplatebindings/p-1:prtb-1",
+        StatusCode::NO_CONTENT,
+        &json!(null),
+    );
+
+    client
+        .create_global_role_binding("u-new01", "user-base")
+        .await?;
+    client
+        .create_project_role_binding("local:p-1", "u-new01", "inference-student")
+        .await?;
+    let removed = client.delete_project_role_binding("p-1:prtb-1").await?;
+    let refused = client.delete_project_role_binding("../tokens").await;
+
+    let seen = recorder.seen();
+    assert!(removed);
+    assert!(matches!(refused, Err(ClusterError::Invalid(_))));
+    assert_eq!(
+        seen[0].body,
+        json!({ "userId": "u-new01", "globalRoleId": "user-base" })
+    );
+    assert_eq!(
+        seen[1].body,
+        json!({ "projectId": "local:p-1", "userId": "u-new01", "roleTemplateId": "inference-student" })
+    );
+    assert_eq!(seen.len(), 3);
+    Ok(())
+}
+
+#[tokio::test]
+async fn deactivates_a_user_by_putting_the_whole_user_back_with_enabled_false() -> TestResult {
+    let (recorder, client) = rancher().await?;
+    recorder.answer(
+        Method::GET,
+        "/v3/users/u-abc12",
+        StatusCode::OK,
+        &json!({ "id": "u-abc12", "username": "asha", "enabled": true, "links": { "self": "x" } }),
+    );
+    recorder.answer(
+        Method::PUT,
+        "/v3/users/u-abc12",
+        StatusCode::OK,
+        &json!({ "id": "u-abc12", "enabled": false }),
+    );
+
+    let changed = client.set_user_enabled("u-abc12", false).await?;
+    let missing = client.set_user_enabled("u-gone", false).await?;
+
+    let seen = recorder.seen();
+    assert!(changed);
+    assert!(!missing);
+    assert_eq!(seen[1].method, Method::PUT);
+    assert_eq!(seen[1].body["enabled"], false);
+    assert_eq!(seen[1].body["username"], "asha");
+    Ok(())
+}
+
+#[tokio::test]
+async fn lists_project_role_templates() -> TestResult {
+    let (recorder, client) = rancher().await?;
+    recorder.answer(
+        Method::GET,
+        "/v3/roletemplates",
+        StatusCode::OK,
+        &json!({ "data": [{ "id": "inference-student", "name": "Inference Student", "builtin": false }] }),
+    );
+
+    let templates = client.role_templates("project").await?;
+
+    assert_eq!(templates[0].name, "Inference Student");
+    assert_eq!(recorder.only()?.query, "context=project");
+    Ok(())
+}
+
+#[tokio::test]
 async fn reports_a_refused_rancher_token_as_unauthenticated() -> TestResult {
     let (recorder, client) = rancher().await?;
     recorder.answer(
