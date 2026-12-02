@@ -2066,6 +2066,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "studio-auth",
  "studio-ports",
  "thiserror",
  "time",

@@ -5,13 +5,23 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
+use axum::Router;
 use jsonwebtoken::jwk::JwkSet;
 use serde::Deserialize;
 use studio_auth::config::{IdentityConfig, OidcConfig};
+use studio_auth::http::{AuthState, routes};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+
+pub fn auth_app(state: AuthState) -> Router {
+    routes(state)
+        .into_iter()
+        .fold(Router::new(), |app, (path, handler)| {
+            app.route(path, handler)
+        })
+}
 
 pub const CLIENT_ID: &str = "fixture-client-id";
 pub const FIXTURE_ISSUER: &str = "https://login.example.org/fixture-tenant/v2.0";

@@ -11,7 +11,7 @@ use crate::notifier::{Notification, Notifier, NotifyError};
 /// use studio_ports::fakes::CollectingNotifier;
 ///
 /// let notifier = CollectingNotifier::new();
-/// assert!(notifier.sent().is_empty());
+/// assert_eq!(notifier.sent().len(), 0);
 /// ```
 pub struct CollectingNotifier {
     sent: Mutex<Vec<Notification>>,

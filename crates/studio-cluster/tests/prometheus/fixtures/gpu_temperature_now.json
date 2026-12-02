@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "vector",
+    "result": [
+      { "metric": { "Hostname": "worker-1", "gpu": "0" }, "value": [1796202600.123, "66"] },
+      { "metric": { "Hostname": "worker-1", "gpu": "1" }, "value": [1796202600.123, "44"] },
+      { "metric": { "Hostname": "worker-2", "gpu": "0" }, "value": [1796202600.123, "53"] },
+      { "metric": { "Hostname": "worker-2", "gpu": "1" }, "value": [1796202600.123, "40"] }
+    ]
+  }
+}

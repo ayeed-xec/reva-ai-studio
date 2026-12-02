@@ -47,7 +47,7 @@ function importsOf(file: SourceFile) {
 }
 
 function pluginFolderOf(path: string) {
-  const match = /^src\/plugins\/([^/]+)\//.exec(path);
+  const match = new RegExp('^src/plugins/([^/]+)/').exec(path);
   return match?.[1];
 }
 

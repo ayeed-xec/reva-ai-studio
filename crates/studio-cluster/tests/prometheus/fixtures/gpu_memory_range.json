@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "matrix",
+    "result": [
+      {
+        "metric": { "Hostname": "worker-1", "gpu": "1", "GPU_I_ID": "2" },
+        "values": [[1796202000, "30720"], [1796202060, "30784"], [1796202120, "31744"]]
+      }
+    ]
+  }
+}

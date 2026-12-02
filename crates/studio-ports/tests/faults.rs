@@ -115,7 +115,7 @@ async fn every_fake_reports_its_injected_failure() -> TestResult {
         body: "Lab 4 grades are available.".to_owned(),
     };
     assert_eq!(notifier.send(&notification).await, Err(no_mail));
-    assert!(notifier.sent().is_empty());
+    assert_eq!(notifier.sent().len(), 0);
     Ok(())
 }
 

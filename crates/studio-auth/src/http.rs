@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::{FromRef, FromRequestParts, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::routing::{MethodRouter, get, post};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -55,24 +55,29 @@ impl AuthState {
     }
 }
 
-pub fn router(state: AuthState) -> Router {
-    let method_routes = match &state.method {
-        SignInMethod::Oidc(sign_in) => Router::new()
-            .route(OIDC_START_PATH, get(start_oidc_sign_in))
-            .route(CALLBACK_PATH, get(finish_oidc_sign_in))
-            .with_state(OidcState {
+pub fn routes(state: AuthState) -> Vec<(&'static str, MethodRouter)> {
+    let mut routes = match &state.method {
+        SignInMethod::Oidc(sign_in) => {
+            let oidc = OidcState {
                 pool: state.pool.clone(),
                 sign_in: Arc::clone(sign_in),
-            }),
-        SignInMethod::Local => Router::new()
-            .route(LOCAL_SIGN_IN_PATH, post(sign_in_local))
-            .with_state(state.pool.clone()),
+            };
+            vec![
+                (
+                    OIDC_START_PATH,
+                    get(start_oidc_sign_in).with_state(oidc.clone()),
+                ),
+                (CALLBACK_PATH, get(finish_oidc_sign_in).with_state(oidc)),
+            ]
+        }
+        SignInMethod::Local => vec![(
+            LOCAL_SIGN_IN_PATH,
+            post(sign_in_local).with_state(state.pool.clone()),
+        )],
     };
-    Router::new()
-        .route(SIGN_OUT_PATH, post(sign_out))
-        .route(CURRENT_USER_PATH, get(current_user))
-        .with_state(state)
-        .merge(method_routes)
+    routes.push((SIGN_OUT_PATH, post(sign_out).with_state(state.clone())));
+    routes.push((CURRENT_USER_PATH, get(current_user).with_state(state)));
+    routes
 }
 
 #[derive(Deserialize)]

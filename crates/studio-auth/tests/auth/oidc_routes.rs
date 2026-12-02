@@ -6,7 +6,7 @@ use axum::http::{Request, StatusCode, header};
 use axum::response::Response;
 use sqlx::PgPool;
 use studio_auth::groups::Admission;
-use studio_auth::http::{AuthState, OIDC_START_PATH, SignInMethod, router};
+use studio_auth::http::{AuthState, OIDC_START_PATH, SignInMethod};
 use studio_auth::oidc::{CALLBACK_PATH, OidcClient};
 use studio_auth::service::OidcSignIn;
 use studio_auth::session::SIGN_IN_COOKIE;
@@ -14,7 +14,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use crate::support::provider::{FakeProvider, http_client};
-use crate::support::{STUDENT_GROUPS, TestResult, id_tokens, oidc_config};
+use crate::support::{STUDENT_GROUPS, TestResult, auth_app, id_tokens, oidc_config};
 
 struct SignInStarted {
     cookie: String,
@@ -33,7 +33,7 @@ async fn oidc_app(pool: PgPool, provider: &FakeProvider) -> TestResult<Router> {
         client,
         admission: Admission::new(config.groups, config.access_contact),
     };
-    Ok(router(AuthState::new(
+    Ok(auth_app(AuthState::new(
         pool,
         SignInMethod::Oidc(Arc::new(sign_in)),
     )))
@@ -116,7 +116,7 @@ async fn refuses_a_callback_for_a_sign_in_another_browser_started(pool: PgPool) 
     let response = send(&app, callback(&ours.cookie, &theirs.state)?).await?;
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert!(provider.token_requests().await.is_empty());
+    assert_eq!(provider.token_requests().await.len(), 0);
     Ok(())
 }
 
