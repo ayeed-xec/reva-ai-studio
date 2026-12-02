@@ -1,0 +1,182 @@
+{
+  "kind": "NodeList",
+  "apiVersion": "v1",
+  "metadata": {
+    "resourceVersion": "48211903"
+  },
+  "items": [
+    {
+      "metadata": {
+        "name": "control-01",
+        "uid": "0b6f8d52-6a64-4c39-9a0f-6d1c9b1a2e01",
+        "labels": {
+          "kubernetes.io/hostname": "control-01",
+          "node-role.kubernetes.io/control-plane": "true"
+        }
+      },
+      "spec": {
+        "taints": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "effect": "NoSchedule"
+          }
+        ]
+      },
+      "status": {
+        "capacity": {
+          "cpu": "16",
+          "memory": "65577012Ki",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "16",
+          "memory": "65474612Ki",
+          "pods": "110"
+        },
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False",
+            "reason": "KubeletHasSufficientMemory"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady",
+            "message": "kubelet is posting ready status"
+          }
+        ],
+        "nodeInfo": {
+          "kubeletVersion": "v1.34.1+rke2r1",
+          "containerRuntimeVersion": "containerd://2.1.4-k3s1"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "name": "gpu-student-01",
+        "uid": "5c0e3a51-1f0e-4b0a-8f6a-7f2f1b7c3d02",
+        "labels": {
+          "kubernetes.io/hostname": "gpu-student-01",
+          "nvidia.com/gpu.present": "true",
+          "reva.miphi.ai/workload": "student"
+        }
+      },
+      "spec": {},
+      "status": {
+        "capacity": {
+          "cpu": "64",
+          "memory": "528005036Ki",
+          "nvidia.com/gpu": "2",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "64",
+          "memory": "527902636Ki",
+          "nvidia.com/gpu": "2",
+          "pods": "110"
+        },
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady",
+            "message": "kubelet is posting ready status"
+          }
+        ],
+        "nodeInfo": {
+          "kubeletVersion": "v1.34.1+rke2r1",
+          "containerRuntimeVersion": "containerd://2.1.4-k3s1"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "name": "gpu-student-02",
+        "uid": "9e7d2c40-3b5a-4e8f-a1c2-2d4e6f8a0b03",
+        "labels": {
+          "kubernetes.io/hostname": "gpu-student-02",
+          "nvidia.com/gpu.present": "true",
+          "reva.miphi.ai/workload": "student"
+        }
+      },
+      "spec": {
+        "unschedulable": true,
+        "taints": [
+          {
+            "key": "node.kubernetes.io/unschedulable",
+            "effect": "NoSchedule",
+            "timeAdded": "2026-12-01T18:04:11Z"
+          }
+        ]
+      },
+      "status": {
+        "capacity": {
+          "cpu": "64",
+          "memory": "528005036Ki",
+          "nvidia.com/gpu": "2",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "64",
+          "memory": "527902636Ki",
+          "nvidia.com/gpu": "1",
+          "pods": "110"
+        },
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady",
+            "message": "kubelet is posting ready status"
+          }
+        ],
+        "nodeInfo": {
+          "kubeletVersion": "v1.34.1+rke2r1",
+          "containerRuntimeVersion": "containerd://2.1.4-k3s1"
+        }
+      }
+    },
+    {
+      "metadata": {
+        "name": "gpu-researcher-01",
+        "uid": "3a1b5c7d-9e0f-4a2b-8c4d-6e8f0a2b4c04",
+        "labels": {
+          "kubernetes.io/hostname": "gpu-researcher-01",
+          "nvidia.com/gpu.present": "true",
+          "nvidia.com/mig.strategy": "mixed",
+          "reva.miphi.ai/workload": "researcher"
+        }
+      },
+      "spec": {},
+      "status": {
+        "capacity": {
+          "cpu": "64",
+          "memory": "528005036Ki",
+          "nvidia.com/gpu": "0",
+          "nvidia.com/mig-2g.48gb": "4",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "64",
+          "memory": "527902636Ki",
+          "nvidia.com/gpu": "0",
+          "nvidia.com/mig-2g.48gb": "4",
+          "pods": "110"
+        },
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady",
+            "message": "kubelet is posting ready status"
+          }
+        ],
+        "nodeInfo": {
+          "kubeletVersion": "v1.34.1+rke2r1",
+          "containerRuntimeVersion": "containerd://2.1.4-k3s1"
+        }
+      }
+    }
+  ]
+}
