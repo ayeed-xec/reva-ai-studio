@@ -35,3 +35,38 @@ export const adminNav: ShellNav = {
     },
   ],
 };
+const r0Home = { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] };
+const r0Ai = {
+  title: 'AI',
+  entries: [
+    { plugin: 'chat', path: '/chat', label: 'Chat' },
+    { plugin: 'chat', path: '/models', label: 'Models' },
+  ],
+};
+const r0About = { title: 'About', entries: [{ plugin: 'releases', path: '/releases', label: "What's built" }] };
+
+export const r0StudentNav: ShellNav = {
+  person: { display_name: 'Aarav Sharma', persona: 'student' },
+  sections: [r0Home, r0Ai, r0About],
+};
+
+export const r0FacultyNav: ShellNav = {
+  person: { display_name: 'Priya Nair', persona: 'faculty' },
+  sections: [r0Home, r0Ai, r0About],
+};
+
+export const r0AdminNav: ShellNav = {
+  person: { display_name: 'Lakshmi Anand', persona: 'admin' },
+  sections: [
+    r0Home,
+    r0Ai,
+    {
+      title: 'Administration',
+      entries: [
+        { plugin: 'monitoring', path: '/admin/monitoring', label: 'GPU monitoring' },
+        { plugin: 'people', path: '/admin/users', label: 'Users' },
+      ],
+    },
+    r0About,
+  ],
+};

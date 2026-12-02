@@ -1,10 +1,29 @@
 import { Link } from 'react-router';
-import { personaLabels } from '../../shell/persona';
+import type { Persona } from '../../api/client';
 import { useWorkspace, type WorkspaceSection } from '../../shell/workspace';
 import { Icon } from '../../ui/Icon';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
+
+const welcomes: Record<Persona, { subtitle: string; lead: string }> = {
+  student: {
+    subtitle: 'Student workspace',
+    lead: 'Chat with the student model and see which parts of the studio are ready to use.',
+  },
+  faculty: {
+    subtitle: 'Faculty workspace',
+    lead: 'Try the student model your classes will use, and follow what each release brings to your courses.',
+  },
+  researcher: {
+    subtitle: 'Researcher workspace',
+    lead: 'Research tools arrive in a later release. Your account is ready for them.',
+  },
+  admin: {
+    subtitle: 'Admin workspace',
+    lead: 'Watch the GPUs, see who has signed in and check the models the studio serves.',
+  },
+};
 
 function withoutHome(sections: readonly WorkspaceSection[]) {
   return sections
@@ -18,7 +37,8 @@ export default function HomePage() {
   const firstName = person.display_name.trim().split(/\s+/).at(0) ?? person.display_name;
   return (
     <>
-      <PageHead title={`Welcome, ${firstName}`} subtitle={`${personaLabels[person.persona]} workspace`} />
+      <PageHead title={`Welcome, ${firstName}`} subtitle={welcomes[person.persona].subtitle} />
+      <p className="max-w-prose text-sm text-text">{welcomes[person.persona].lead}</p>
       {areas.length === 0 ? (
         <EmptyState
           title="No studio areas are open to you yet"

@@ -1,6 +1,7 @@
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import type { ShellNav } from '../api/client';
-import { studentNav } from './navigation';
+import { r0StudentNav } from './navigation';
+import { gpuBoard, releasePlan, studentModel, tokenEvents, users } from './r0';
 
 export function serveShellNav(nav: ShellNav) {
   return http.get('*/api/shell/nav', () => HttpResponse.json(nav));
@@ -10,4 +11,58 @@ export function failShellNav(status: number, message: string) {
   return http.get('*/api/shell/nav', () => HttpResponse.json({ message }, { status }));
 }
 
-export const handlers = [serveShellNav(studentNav)];
+export function failApi(path: string, status: number, message: string, method: 'get' | 'post' = 'get') {
+  return http[method](`*${path}`, () => HttpResponse.json({ code: 'refused', message }, { status }));
+}
+
+export function serveApi(path: string, body: object) {
+  return http.get(`*${path}`, () => HttpResponse.json(body));
+}
+
+export function holdApi(path: string) {
+  return http.get(`*${path}`, async () => {
+    await delay('infinite');
+    return HttpResponse.json({});
+  });
+}
+
+export function streamChat(events: readonly string[]) {
+  return http.post('*/api/chat/completions', () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const event of events) {
+          controller.enqueue(encoder.encode(event));
+        }
+        controller.close();
+      },
+    });
+    return new HttpResponse(stream, { headers: { 'content-type': 'text/event-stream' } });
+  });
+}
+
+let signedIn = true;
+
+export const handlers = [
+  http.get('*/api/shell/nav', () =>
+    signedIn ? HttpResponse.json(r0StudentNav) : HttpResponse.json({ error: 'not_signed_in' }, { status: 401 }),
+  ),
+  http.get('*/api/auth/sign-in-method', () => HttpResponse.json({ method: 'local' })),
+  http.post('*/api/auth/local/sign-in', () => {
+    signedIn = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post('*/api/auth/sign-out', () => {
+    signedIn = false;
+    return new HttpResponse(null, { status: 204 });
+  }),
+  serveApi('/api/chat/models', { models: [{ id: studentModel }] }),
+  streamChat(tokenEvents(['Gradient', ' descent', ' steps', ' downhill.'])),
+  serveApi('/api/monitoring/gpus', gpuBoard),
+  serveApi('/api/people/users', { users }),
+  serveApi('/api/releases/status', releasePlan),
+];
+
+export function resetMockSession() {
+  signedIn = true;
+}

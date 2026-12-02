@@ -1,4 +1,10 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import {
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react';
 
 export interface ControlProps {
   id: string;
@@ -9,7 +15,7 @@ export interface ControlProps {
 interface FieldProps {
   label: string;
   hint?: string;
-  error?: string;
+  error?: string | undefined;
   children: (control: ControlProps) => ReactNode;
 }
 
@@ -47,6 +53,17 @@ type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'className' | 
 
 export function TextInput(props: TextInputProps) {
   return <input className={controlShape} {...props} />;
+}
+
+type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className' | 'style'>;
+
+export function TextArea(props: TextAreaProps) {
+  return (
+    <textarea
+      className="min-h-20 w-full rounded-box border border-line-strong bg-bg px-2.5 py-2 text-sm text-text aria-invalid:border-err"
+      {...props}
+    />
+  );
 }
 
 export interface SelectOption {

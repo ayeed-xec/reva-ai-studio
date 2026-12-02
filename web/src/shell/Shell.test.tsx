@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { failShellNav } from '../mocks/handlers';
+import { http, HttpResponse } from 'msw';
+import { failShellNav, serveApi } from '../mocks/handlers';
 import { adminNav, studentNav } from '../mocks/navigation';
 import { server } from '../mocks/server';
 import { homePlugin } from '../plugins/home';
@@ -32,14 +33,54 @@ describe('shell', () => {
     expect(within(learn).getAllByRole('link').map((link) => link.textContent)).toEqual(['Labs', 'Submissions']);
   });
 
-  it('tells_a_signed_out_person_to_sign_in_again', async () => {
+  it('asks_a_signed_out_person_to_sign_in', async () => {
     server.use(failShellNav(401, 'no session'));
     renderStudio({ plugins: [homePlugin] });
 
-    const alert = await screen.findByRole('alert');
-    expect(within(alert).getByRole('heading', { name: 'You are signed out' })).toBeInTheDocument();
-    expect(alert).toHaveTextContent('Reload the page to sign in again with your REVA account');
-    expect(within(alert).getByRole('button', { name: 'Reload page' })).toBeInTheDocument();
+    const form = await screen.findByRole('form', { name: 'Sign in' });
+    expect(within(form).getByLabelText('Username')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Password')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+  });
+
+  it('signs_out_and_back_in_with_a_local_account', async () => {
+    const { user } = renderStudio({ plugins: [homePlugin] });
+
+    await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' });
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    const form = await screen.findByRole('form', { name: 'Sign in' });
+    await user.type(within(form).getByLabelText('Username'), 'aarav.sharma');
+    await user.type(within(form).getByLabelText('Password'), 'correct horse battery');
+    await user.click(within(form).getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' })).toBeInTheDocument();
+  });
+
+  it('shows_why_a_sign_in_was_refused', async () => {
+    server.use(
+      failShellNav(401, 'no session'),
+      http.post('*/api/auth/local/sign-in', () =>
+        HttpResponse.json({ error: 'The username or password is wrong.' }, { status: 401 }),
+      ),
+    );
+    const { user } = renderStudio({ plugins: [homePlugin] });
+
+    const form = await screen.findByRole('form', { name: 'Sign in' });
+    await user.type(within(form).getByLabelText('Username'), 'aarav.sharma');
+    await user.type(within(form).getByLabelText('Password'), 'not the password');
+    await user.click(within(form).getByRole('button', { name: 'Sign in' }));
+
+    expect(await within(form).findByText('The username or password is wrong.')).toBeInTheDocument();
+  });
+
+  it('sends_reva_accounts_to_the_university_sign_in', async () => {
+    server.use(failShellNav(401, 'no session'), serveApi('/api/auth/sign-in-method', { method: 'oidc' }));
+    renderStudio({ plugins: [homePlugin] });
+
+    expect(await screen.findByRole('link', { name: 'Sign in with your REVA account' })).toHaveAttribute(
+      'href',
+      '/api/auth/oidc/start',
+    );
   });
 
   it('offers_retry_when_the_server_fails_and_recovers_on_retry', async () => {

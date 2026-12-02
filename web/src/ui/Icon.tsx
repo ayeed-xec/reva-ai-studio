@@ -2,6 +2,11 @@ const iconPaths = {
   home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
   menu: 'M4 6h16M4 12h16M4 18h16',
   close: 'M6 6l12 12M18 6 6 18',
+  chat: 'M4 5h16v11H9l-5 4z',
+  model: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9',
+  gpu: 'M5 7h14v10H5zM9 7V4M15 7V4M9 20v-3M15 20v-3M9 11h6v2H9z',
+  users: 'M15 20v-2a3 3 0 0 0-6 0v2M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 20v-2a3 3 0 0 0-2-2.8M16 6.2a3 3 0 0 1 0 5.6',
+  releases: 'M5 21V4h9l1 3h4v9h-6l-1-3H5',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

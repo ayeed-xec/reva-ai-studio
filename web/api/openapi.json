@@ -13,7 +13,9 @@
             "description": "Navigation the signed-in person is permitted to see.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ShellNav" }
+                "schema": {
+                  "$ref": "#/components/schemas/ShellNav"
+                }
               }
             }
           },
@@ -21,7 +23,361 @@
             "description": "No signed-in session.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ApiError" }
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-in-method": {
+      "get": {
+        "operationId": "getSignInMethod",
+        "responses": {
+          "200": {
+            "description": "How people sign in on this host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInMethod"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/local/sign-in": {
+      "post": {
+        "operationId": "signInLocal",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalSignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Signed in; the session cookie is set."
+          },
+          "401": {
+            "description": "The username or password is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sign-out": {
+      "post": {
+        "operationId": "signOut",
+        "responses": {
+          "204": {
+            "description": "Signed out; the session cookie is removed."
+          }
+        }
+      }
+    },
+    "/api/chat/models": {
+      "get": {
+        "operationId": "getChatModels",
+        "responses": {
+          "200": {
+            "description": "Chat models served on the student tier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The inference service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/completions": {
+      "post": {
+        "operationId": "streamChat",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Conversation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server-sent events: `token` events carry ChatToken, then one `done` event carries ChatDone, or an `error` event carries ChatFailure.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The conversation is longer than the limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The conversation or model is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The answer stopped part way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The inference service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/gpus": {
+      "get": {
+        "operationId": "getGpuBoard",
+        "responses": {
+          "200": {
+            "description": "The latest reading of each watched GPU.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuBoard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Prometheus refused the query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Prometheus could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/users": {
+      "get": {
+        "operationId": "getUsers",
+        "responses": {
+          "200": {
+            "description": "Every account, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The user list could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/releases/status": {
+      "get": {
+        "operationId": "getReleaseStatus",
+        "responses": {
+          "200": {
+            "description": "Each release and how far along it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -33,57 +389,440 @@
     "schemas": {
       "ShellNav": {
         "type": "object",
-        "required": ["person", "sections"],
+        "required": [
+          "person",
+          "sections"
+        ],
         "additionalProperties": false,
         "properties": {
-          "person": { "$ref": "#/components/schemas/Person" },
+          "person": {
+            "$ref": "#/components/schemas/Person"
+          },
           "sections": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/NavSection" }
+            "items": {
+              "$ref": "#/components/schemas/NavSection"
+            }
           }
         }
       },
       "Person": {
         "type": "object",
-        "required": ["display_name", "persona"],
+        "required": [
+          "display_name",
+          "persona"
+        ],
         "additionalProperties": false,
         "properties": {
-          "display_name": { "type": "string" },
-          "persona": { "$ref": "#/components/schemas/Persona" }
+          "display_name": {
+            "type": "string"
+          },
+          "persona": {
+            "$ref": "#/components/schemas/Persona"
+          }
         }
       },
       "Persona": {
         "type": "string",
-        "enum": ["student", "faculty", "researcher", "admin"]
+        "enum": [
+          "student",
+          "faculty",
+          "researcher",
+          "admin"
+        ]
       },
       "NavSection": {
         "type": "object",
-        "required": ["title", "entries"],
+        "required": [
+          "title",
+          "entries"
+        ],
         "additionalProperties": false,
         "properties": {
-          "title": { "type": ["string", "null"] },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "entries": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/NavEntry" }
+            "items": {
+              "$ref": "#/components/schemas/NavEntry"
+            }
           }
         }
       },
       "NavEntry": {
         "type": "object",
-        "required": ["plugin", "path", "label"],
+        "required": [
+          "plugin",
+          "path",
+          "label"
+        ],
         "additionalProperties": false,
         "properties": {
-          "plugin": { "type": "string" },
-          "path": { "type": "string" },
-          "label": { "type": "string" }
+          "plugin": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
         }
       },
       "ApiError": {
         "type": "object",
-        "required": ["message"],
+        "required": [
+          "code",
+          "message"
+        ],
         "additionalProperties": false,
         "properties": {
-          "message": { "type": "string" }
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "SignInMethod": {
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "local",
+              "oidc"
+            ]
+          }
+        }
+      },
+      "LocalSignIn": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "ModelList": {
+        "type": "object",
+        "required": [
+          "models"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatModel"
+            }
+          }
+        }
+      },
+      "ChatModel": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "Conversation": {
+        "type": "object",
+        "required": [
+          "model",
+          "messages"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatToken": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatDone": {
+        "type": "object",
+        "required": [
+          "reason",
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "stop",
+              "length"
+            ]
+          },
+          "prompt_tokens": {
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "type": "integer"
+          }
+        }
+      },
+      "ChatFailure": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "GpuBoard": {
+        "type": "object",
+        "required": [
+          "read_at",
+          "gpus"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuCard"
+            }
+          }
+        }
+      },
+      "GpuCard": {
+        "type": "object",
+        "required": [
+          "node",
+          "index",
+          "mig_instance",
+          "memory_used_bytes",
+          "utilisation_percent",
+          "temperature_celsius",
+          "power_watts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "mig_instance": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "utilisation_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "temperature_celsius": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "power_watts": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "UserList": {
+        "type": "object",
+        "required": [
+          "users"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserSummary"
+            }
+          }
+        }
+      },
+      "UserSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "persona",
+          "email",
+          "username",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "persona": {
+            "$ref": "#/components/schemas/Persona"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReleasePlan": {
+        "type": "object",
+        "required": [
+          "releases"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Release"
+            }
+          }
+        }
+      },
+      "Release": {
+        "type": "object",
+        "required": [
+          "id",
+          "tag",
+          "theme",
+          "work_packages",
+          "demo",
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "work_packages": {
+            "type": "string"
+          },
+          "demo": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "in_progress",
+              "released"
+            ]
+          }
         }
       }
     }

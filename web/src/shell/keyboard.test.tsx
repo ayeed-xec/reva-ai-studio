@@ -31,6 +31,7 @@ describe('keyboard navigation of the shell', () => {
       screen.getByRole('link', { name: 'Skip to content' }),
       screen.getByRole('button', { name: 'Navigation menu' }),
       screen.getByRole('link', { name: 'REVA AI Studio home' }),
+      screen.getByRole('button', { name: 'Sign out' }),
       within(nav).getByRole('link', { name: 'Home' }),
       within(nav).getByRole('link', { name: 'Labs' }),
     ];

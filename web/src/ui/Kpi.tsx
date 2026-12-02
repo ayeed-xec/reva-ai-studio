@@ -13,7 +13,7 @@ interface KpiProps {
   label: string;
   value: string;
   detail?: string;
-  progress?: { value: number; max: number };
+  progress?: { value: number; max: number } | undefined;
 }
 
 export function Kpi({ label, value, detail, progress }: KpiProps) {
