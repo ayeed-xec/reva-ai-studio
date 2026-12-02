@@ -367,6 +367,7 @@ async fn one_query_reads_the_callers_roles_and_permissions_per_request() -> Test
 
     let answer = {
         let _counting = tracing::subscriber::set_default(subscriber);
+        tracing::callsite::rebuild_interest_cache();
         r0.host
             .send_as(&cookie, Method::GET, "/api/shell/nav", None)
             .await?

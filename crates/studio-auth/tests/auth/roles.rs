@@ -282,7 +282,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
 #[sqlx::test(migrations = false)]
 async fn migration_gives_each_user_the_role_of_their_persona(pool: PgPool) -> TestResult {
     studio_db::MIGRATOR.run(&pool).await?;
-    studio_db::MIGRATOR.undo(&pool, 11).await?;
+    studio_db::MIGRATOR.undo(&pool, 12).await?;
     let (faculty, admin) = (Uuid::now_v7(), Uuid::now_v7());
     sqlx::query(
         "INSERT INTO users (id, persona, display_name) VALUES ($1, 'faculty', 'Fixture Faculty'), ($2, 'admin', 'Fixture Admin')",
@@ -319,7 +319,7 @@ async fn down_migration_restores_persona(pool: PgPool) -> TestResult {
     roles::ensure_role(&pool, both, Persona::Researcher, now()).await?;
     roles::ensure_role(&pool, both, Persona::Faculty, now()).await?;
 
-    studio_db::MIGRATOR.undo(&pool, 11).await?;
+    studio_db::MIGRATOR.undo(&pool, 12).await?;
 
     let personas: Vec<(String, String)> = sqlx::query_as(
         "SELECT display_name, persona::text FROM users WHERE id IN ($1, $2) ORDER BY display_name",
