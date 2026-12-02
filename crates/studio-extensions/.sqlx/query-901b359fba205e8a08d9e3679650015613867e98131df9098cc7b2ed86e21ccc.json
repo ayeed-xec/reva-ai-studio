@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.id, users.display_name, users.email,\n                  COALESCE((SELECT roles.key\n                            FROM role_assignments JOIN roles ON roles.id = role_assignments.role_id\n                            WHERE role_assignments.user_id = users.id\n                              AND role_assignments.scope = 'global'\n                              AND roles.key IN ('admin', 'faculty', 'researcher', 'student')\n                            ORDER BY array_position(ARRAY['admin', 'faculty', 'researcher', 'student'], roles.key)\n                            LIMIT 1), 'student') AS \"persona!\"\n           FROM users WHERE users.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "persona!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "901b359fba205e8a08d9e3679650015613867e98131df9098cc7b2ed86e21ccc"
+}

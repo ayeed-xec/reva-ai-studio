@@ -316,6 +316,69 @@ jobs:
       - name: Rust SDK and the shared conformance vectors
         run: cargo test -p studio-extension
 
+  extensions:
+    name: Both examples against the real host
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/typescript/package-lock.json
+            examples/typescript-hello/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: extensions
+
+      - name: Build the host
+        run: cargo build --bin studio-server
+
+      - name: Build both examples
+        run: |
+          python -m pip install -e sdk/python
+          npm ci --prefix sdk/typescript
+          npm --prefix sdk/typescript run build
+          npm ci --prefix examples/typescript-hello
+          npm --prefix examples/typescript-hello run build
+
+      - name: Install, approve and call both examples through the host
+        run: bash tools/extensions/real-host.sh target/debug/studio-server "$RUNNER_TEMP/extensions"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-logs
+          path: ${{ runner.temp }}/extensions/*.log
+          if-no-files-found: ignore
+
   deploy:
     name: Deploy files
     runs-on: ubuntu-24.04

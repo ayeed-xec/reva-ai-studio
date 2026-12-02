@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE extension_installations SET failed_polls = failed_polls + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5b70f2817ab590d5ff2c35d0f7af65cc5ef752c8e64cea8569941d418d6f63a7"
+}

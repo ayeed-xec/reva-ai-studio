@@ -1,0 +1,18 @@
+[package]
+name = "studio-access"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+serde.workspace = true
+studio-auth = { path = "../../studio-auth" }
+studio-plugin = { path = "../../studio-plugin" }
+thiserror.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

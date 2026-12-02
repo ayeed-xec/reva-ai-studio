@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE extension_installations SET state = $2, updated_at = $3\n         WHERE id = $1 AND state <> 'waiting_for_approval'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "extension_state",
+            "kind": {
+              "Enum": [
+                "waiting_for_approval",
+                "on",
+                "off"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2a288ae80112b7e47ff751bdb167172cff9efe44367758d558967bb5a370b76"
+}
