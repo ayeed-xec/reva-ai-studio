@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE grading_submissions\n         SET state = $2, points_earned = $3, points_possible = $4, executed_key = $5, detail = $6,\n             graded_at = $7, updated_at = $7\n         WHERE id = $1 AND state = 'queued'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "grading_state",
+            "kind": {
+              "Enum": [
+                "queued",
+                "graded",
+                "timed_out",
+                "stopped"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Int4",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "88e6b6c71b0f63a86075f532919ee894f359da087f5897863c372180db8723ce"
+}
