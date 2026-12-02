@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
-import { Field, Select } from '../../ui/Field';
+import { Field, Select, TextInput } from '../../ui/Field';
+import { Pill } from '../../ui/Pill';
 import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
 import {
@@ -14,7 +15,26 @@ import {
   usersQuery,
   type CohortSummary,
   type FacultyMember,
+  type TeacherRole,
 } from './api';
+import { roleLabel } from './describe';
+
+interface Appointment {
+  member: FacultyMember;
+  role: TeacherRole;
+  until: string | null;
+}
+
+const roleOptions = [
+  { value: 'teacher', label: 'Teacher: publishes labs, grades and releases grades' },
+  { value: 'teaching_assistant', label: 'Teaching assistant: sees the class list and grades only' },
+];
+
+function endOfDay(value: string) {
+  return value === '' ? null : new Date(`${value}T23:59`).toISOString();
+}
+
+const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
 
 function useFacultyChanges(cohort: CohortSummary) {
   const queryClient = useQueryClient();
@@ -26,10 +46,13 @@ function useFacultyChanges(cohort: CohortSummary) {
       ),
     );
   const assign = useMutation({
-    mutationFn: (member: FacultyMember) => assignFaculty(cohort.id, member.id),
-    onSuccess: async (_, member) => {
+    mutationFn: ({ member, role, until }: Appointment) => assignFaculty(cohort.id, member.id, role, until),
+    onSuccess: async (_, { member, role }) => {
       await refresh();
-      show(`${member.display_name} now teaches ${cohort.name}.`, 'ok');
+      show(
+        `${member.display_name} is now ${role === 'teacher' ? 'a teacher' : 'a teaching assistant'} of ${cohort.name}.`,
+        'ok',
+      );
     },
   });
   const unassign = useMutation({
@@ -45,27 +68,30 @@ function useFacultyChanges(cohort: CohortSummary) {
 interface AssignFormProps {
   cohort: CohortSummary;
   members: readonly FacultyMember[];
-  onAssign: (member: FacultyMember) => void;
+  onAssign: (appointment: Appointment) => void;
   pending: boolean;
   error: string | undefined;
 }
 
 function AssignForm({ cohort, members, onAssign, pending, error }: AssignFormProps) {
   const [chosen, setChosen] = useState('');
+  const [role, setRole] = useState<TeacherRole>('teacher');
+  const [until, setUntil] = useState('');
   const available = members.filter((member) => !cohort.faculty.some((teacher) => teacher.id === member.id));
   if (members.length === 0) {
-    return <p className="text-sm text-muted">No faculty member has signed in yet. Faculty appear here after their first sign-in.</p>;
+    return <p className="text-sm text-muted">No faculty member has signed in yet. Faculty appear here after their first sign-in, then you can add them.</p>;
   }
   if (available.length === 0) {
-    return <p className="text-sm text-muted">Every faculty member who has signed in already teaches this batch.</p>;
+    return <p className="text-sm text-muted">Every faculty member who has signed in is already on this batch.</p>;
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const member = available.find((candidate) => candidate.id === chosen);
     if (member !== undefined) {
-      onAssign(member);
+      onAssign({ member, role, until: endOfDay(until) });
       setChosen('');
+      setUntil('');
     }
   }
 
@@ -88,8 +114,36 @@ function AssignForm({ cohort, members, onAssign, pending, error }: AssignFormPro
           )}
         </Field>
       </div>
+      <div className="min-w-60 flex-1">
+        <Field label="What will they do?">
+          {(control) => (
+            <Select
+              {...control}
+              value={role}
+              options={roleOptions}
+              onChange={(event) => {
+                setRole(event.target.value as TeacherRole);
+              }}
+            />
+          )}
+        </Field>
+      </div>
+      <div className="min-w-40">
+        <Field label="Until (optional)" hint="For a substitute.">
+          {(control) => (
+            <TextInput
+              {...control}
+              type="date"
+              value={until}
+              onChange={(event) => {
+                setUntil(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+      </div>
       <Button type="submit" variant="primary" disabled={chosen === '' || pending}>
-        {pending ? 'Assigning' : 'Assign'}
+        {pending ? 'Adding' : 'Add to this batch'}
       </Button>
     </form>
   );
@@ -99,17 +153,23 @@ export function FacultyPanel({ cohort }: { cohort: CohortSummary }) {
   const faculty = useQuery(facultyQuery);
   const { assign, unassign } = useFacultyChanges(cohort);
   return (
-    <Panel title="Faculty">
+    <Panel title="Teachers">
       <div className="flex flex-col gap-4">
         {cohort.faculty.length === 0 ? (
           <p className="text-sm text-text">
-            No faculty teach this batch yet. Until someone is assigned, no faculty member sees it.
+            No one teaches this batch yet. Add a teacher below; until then, no faculty member sees this batch.
           </p>
         ) : (
-          <ul aria-label={`Faculty teaching ${cohort.name}`} className="flex flex-col divide-y divide-line">
+          <ul aria-label={`Teachers of ${cohort.name}`} className="flex flex-col divide-y divide-line">
             {cohort.faculty.map((member) => (
               <li key={member.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="text-sm text-ink">{member.display_name}</span>
+                <span className="flex items-center gap-2 text-sm text-ink">
+                  {member.display_name}
+                  <Pill tone={member.role === 'teacher' ? 'ok' : 'info'}>{roleLabel(member)}</Pill>
+                  {member.until === null ? null : (
+                    <span className="text-xs text-muted">{`until ${day.format(new Date(member.until))}`}</span>
+                  )}
+                </span>
                 <Button
                   aria-label={`Remove ${member.display_name} from ${cohort.name}`}
                   disabled={unassign.isPending}
@@ -133,8 +193,8 @@ export function FacultyPanel({ cohort }: { cohort: CohortSummary }) {
             <AssignForm
               cohort={cohort}
               members={members}
-              onAssign={(member) => {
-                assign.mutate(member);
+              onAssign={(appointment) => {
+                assign.mutate(appointment);
               }}
               pending={assign.isPending}
               error={assign.error?.message}

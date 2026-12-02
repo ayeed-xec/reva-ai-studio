@@ -1,21 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Button } from '../../ui/Button';
+import { QueryStatus } from '../../shell/QueryStatus';
+import { Button, ButtonLink } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
+import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
+  batchChoicesQuery,
   capacityQuery,
   classSlotsQuery,
   publish,
+  type BatchChoice,
   type ClassSlot,
   type LabCapacity,
   type LabDetail,
   type LabVersion,
   type Rung,
 } from './api';
-import { describeSlot, formatPeriod, fromLocalInput, readyReasons, toLocalInput } from './labels';
+import { describeSlot, formatMoment, formatPeriod, fromLocalInput, readyReasons, toLocalInput } from './labels';
 
 const requiredFiles = ['notebook.ipynb', 'checks.py'];
 const week = 7 * 24 * 60 * 60 * 1000;
@@ -38,15 +42,15 @@ function CapacityNotice({ rung, slot, answer }: NoticeProps) {
   if (slot === undefined) {
     return (
       <p role="status" className="flex items-start gap-2 text-sm text-text">
-        <Pill tone="warn">Class slot needed</Pill>
-        A training lab reserves the shared GPU slice for its class&apos;s time. Choose a class slot.
+        <Pill tone="warn">Class session needed</Pill>
+        Pick a class session so the studio can reserve the training GPU for it.
       </p>
     );
   }
   if (answer === undefined) {
     return (
       <p role="status" className="text-sm text-muted">
-        Checking the shared GPU slice for {slot.name}
+        Checking the shared training GPU for {slot.name}
       </p>
     );
   }
@@ -54,29 +58,38 @@ function CapacityNotice({ rung, slot, answer }: NoticeProps) {
     return (
       <p role="status" className="flex items-start gap-2 text-sm text-text">
         <Pill tone="err">Conflict</Pill>
-        The shared training slice is reserved for {answer.conflict.class_name} ({answer.conflict.lab_title}),{' '}
-        {formatPeriod(answer.conflict.starts_at, answer.conflict.ends_at)}. Choose another class slot, or change this
-        lab to a shared model.
+        The shared training GPU is reserved for {answer.conflict.class_name} ({answer.conflict.lab_title}),{' '}
+        {formatPeriod(answer.conflict.starts_at, answer.conflict.ends_at)}. Pick another class session, or change this
+        lab to use the class model.
       </p>
     );
   }
   return (
     <p role="status" className="flex items-start gap-2 text-sm text-text">
       <Pill tone="info">Reserved</Pill>
-      The shared training slice will be held for {describeSlot(slot)}. Keep the models small: the class shares one
-      slice.
+      The shared training GPU will be held for {describeSlot(slot)}. Keep the models small: the whole class shares one
+      GPU.
     </p>
   );
 }
 
-export function PublishPanel({ lab, version }: { lab: LabDetail; version: LabVersion }) {
+interface PublishFormProps {
+  lab: LabDetail;
+  version: LabVersion;
+  batches: readonly BatchChoice[];
+}
+
+function PublishForm({ lab, version, batches }: PublishFormProps) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const slots = useQuery(classSlotsQuery);
   const [slotId, setSlotId] = useState('');
-  const [cohort, setCohort] = useState('');
+  const [chosen, setChosen] = useState('');
   const [opensAt, setOpensAt] = useState(() => toLocalInput(new Date()));
   const [dueAt, setDueAt] = useState(() => toLocalInput(new Date(Date.now() + week)));
+  const [published, setPublished] = useState<string | null>(null);
+  const batchId = chosen !== '' ? chosen : batches.length === 1 ? (batches[0]?.id ?? '') : '';
+  const batch = batches.find((candidate) => candidate.id === batchId);
   const slot = slots.data?.find((candidate) => candidate.id === slotId);
   const rung = version.manifest.rung;
   const needsCheck = rung === 'training_slice' && slot !== undefined;
@@ -84,19 +97,21 @@ export function PublishPanel({ lab, version }: { lab: LabDetail; version: LabVer
   const missing = requiredFiles.filter((name) => !version.files.includes(name));
   const blocked =
     missing.length > 0 ||
-    cohort.trim() === '' ||
+    batch === undefined ||
     (rung === 'training_slice' && (slot === undefined || capacity.data?.state !== 'reserved'));
   const release = useMutation({
     mutationFn: () =>
       publish(lab.id, version.number, {
-        cohort_id: cohort.trim(),
+        cohort_id: batchId,
         class_slot_id: slot?.id ?? null,
         opens_at: fromLocalInput(opensAt),
         due_at: fromLocalInput(dueAt),
       }),
     onSuccess: async ({ capacity: held }) => {
-      const reserved = held === 'reserved' && slot !== undefined ? ` The shared training slice is held for ${slot.name}.` : '';
-      show(`Published ${lab.slug} version ${String(version.number)}.${reserved}`, 'ok');
+      const reserved = held === 'reserved' && slot !== undefined ? ` The shared training GPU is held for ${slot.name}.` : '';
+      const text = `Published ${lab.slug} to ${batch?.name ?? 'your batch'}. Students see it from ${formatMoment(fromLocalInput(opensAt))}.${reserved}`;
+      setPublished(text);
+      show(text, 'ok');
       await queryClient.invalidateQueries({ queryKey: ['labs'] });
     },
   });
@@ -107,90 +122,128 @@ export function PublishPanel({ lab, version }: { lab: LabDetail; version: LabVer
   }
 
   const slotOptions = [
-    { value: '', label: 'No class slot (self-paced)' },
-    ...(slots.data ?? []).map((candidate) => ({ value: candidate.id, label: describeSlot(candidate) })),
+    { value: '', label: 'No class session (students work on their own)' },
+    ...(slots.data ?? [])
+      .filter((candidate) => candidate.cohort_id === batchId)
+      .map((candidate) => ({ value: candidate.id, label: describeSlot(candidate) })),
   ];
 
   return (
-    <Panel title={`Publish version ${String(version.number)}`}>
-      <form aria-label="Publish" onSubmit={submit} className="flex flex-col gap-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Class slot" error={slots.isError ? 'Class slots could not be loaded.' : undefined}>
+    <form aria-label="Publish" onSubmit={submit} className="flex flex-col gap-3">
+      <p className="text-sm text-muted">
+        Students in the batch see this lab from the Opens time and can work on it until Due. After publishing, the files
+        are locked; make changes in a new version.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Batch">
+          {(control) => (
+            <Select
+              {...control}
+              required
+              value={batchId}
+              onChange={(event) => {
+                setChosen(event.target.value);
+                setSlotId('');
+              }}
+              options={[{ value: '', label: 'Choose a batch' }, ...batches.map((item) => ({ value: item.id, label: item.name }))]}
+            />
+          )}
+        </Field>
+        <div className="hidden sm:block" />
+        <Field label="Opens">
+          {(control) => (
+            <TextInput
+              {...control}
+              type="datetime-local"
+              required
+              value={opensAt}
+              onChange={(event) => {
+                setOpensAt(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Due">
+          {(control) => (
+            <TextInput
+              {...control}
+              type="datetime-local"
+              required
+              value={dueAt}
+              onChange={(event) => {
+                setDueAt(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+      </div>
+      <details open={rung === 'training_slice'}>
+        <summary className="cursor-pointer text-sm font-medium text-ink">Class session (optional)</summary>
+        <div className="mt-3 max-w-md">
+          <Field
+            label="Class session"
+            hint="Choose one if students will run this lab together in class."
+            error={slots.isError ? 'Class sessions could not be loaded.' : undefined}
+          >
             {(control) => (
               <Select
                 {...control}
                 options={slotOptions}
                 value={slotId}
                 onChange={(event) => {
-                  const chosen = slots.data?.find((candidate) => candidate.id === event.target.value);
                   setSlotId(event.target.value);
-                  if (chosen !== undefined) {
-                    setCohort(chosen.cohort_id);
-                  }
-                }}
-              />
-            )}
-          </Field>
-          <Field label="Cohort id" hint="Filled in from the class slot; enter it for a self-paced lab.">
-            {(control) => (
-              <TextInput
-                {...control}
-                required
-                readOnly={slot !== undefined}
-                value={cohort}
-                onChange={(event) => {
-                  setCohort(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Field label="Opens">
-            {(control) => (
-              <TextInput
-                {...control}
-                type="datetime-local"
-                required
-                value={opensAt}
-                onChange={(event) => {
-                  setOpensAt(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Field label="Due">
-            {(control) => (
-              <TextInput
-                {...control}
-                type="datetime-local"
-                required
-                value={dueAt}
-                onChange={(event) => {
-                  setDueAt(event.target.value);
                 }}
               />
             )}
           </Field>
         </div>
-        <CapacityNotice rung={rung} slot={slot} answer={capacity.data} />
-        {missing.length === 0 ? null : (
-          <p className="text-sm text-warn">Upload {missing.join(' and ')} before publishing.</p>
-        )}
-        {capacity.error === null ? null : (
-          <p role="alert" className="text-sm font-medium text-err">
-            {capacity.error.message}
-          </p>
-        )}
-        {release.error === null ? null : (
-          <p role="alert" className="text-sm font-medium text-err">
-            {release.error.message}
-          </p>
-        )}
-        <div>
-          <Button type="submit" variant="primary" disabled={blocked || release.isPending}>
-            {release.isPending ? 'Publishing' : `Publish version ${String(version.number)}`}
-          </Button>
-        </div>
-      </form>
+      </details>
+      <CapacityNotice rung={rung} slot={slot} answer={capacity.data} />
+      {missing.length === 0 ? null : (
+        <p className="text-sm text-warn">Add {missing.join(' and ')} to the lab files before publishing.</p>
+      )}
+      {capacity.error === null ? null : (
+        <p role="alert" className="text-sm font-medium text-err">
+          {capacity.error.message}
+        </p>
+      )}
+      {release.error === null ? null : (
+        <p role="alert" className="text-sm font-medium text-err">
+          {release.error.message}
+        </p>
+      )}
+      {published === null ? null : (
+        <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-text">
+          {published}
+          <ButtonLink to="/grading/review">See submissions</ButtonLink>
+        </p>
+      )}
+      <div>
+        <Button type="submit" variant="primary" disabled={blocked || release.isPending}>
+          {release.isPending ? 'Publishing' : batch === undefined ? 'Publish to a batch' : `Publish to ${batch.name}`}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function PublishPanel({ lab, version }: { lab: LabDetail; version: LabVersion }) {
+  const batches = useQuery(batchChoicesQuery);
+  return (
+    <Panel title="Publish to a batch">
+      <QueryStatus query={batches} loading="Loading your batches" failure="Your batches could not be loaded">
+        {(list) =>
+          list.length === 0 ? (
+            <EmptyState
+              title="You do not teach any batch yet"
+              detail="The AI Lab administrators add you to the batches you teach. Once they have, come back here to publish this lab."
+              action={<ButtonLink to="/batches">Go to My batches</ButtonLink>}
+            />
+          ) : (
+            <PublishForm lab={lab} version={version} batches={list} />
+          )
+        }
+      </QueryStatus>
     </Panel>
   );
 }

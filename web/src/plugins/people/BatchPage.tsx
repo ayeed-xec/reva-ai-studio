@@ -23,12 +23,12 @@ export default function BatchPage() {
           />
           <div className="grid gap-4 lg:grid-cols-2">
             <FacultyPanel cohort={cohort} />
-            <RosterImport cohort={cohort} />
+            <RosterImport cohort={cohort} route="admin" />
           </div>
           <EnrolmentTable
             batch={cohort.name}
             enrolments={enrolments}
-            emptyDetail="Import the class list above to enrol its students."
+            emptyDetail="Choose the class list (CSV) above to add its students."
           />
         </>
       )}

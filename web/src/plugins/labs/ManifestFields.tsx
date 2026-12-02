@@ -45,7 +45,7 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="What does this lab need?" hint="Students never pick a GPU; the studio reserves what the lab needs.">
+      <Field label="What does this lab need?" hint="Students never pick a GPU. The studio reserves what the lab needs.">
         {(control) => (
           <Select
             {...control}
@@ -62,8 +62,8 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
         label="Where does the notebook run?"
         hint={
           value.rung === 'training_slice'
-            ? 'Training on the GPU slice needs a notebook server.'
-            : 'Browser notebooks cannot load PyTorch or Transformers.'
+            ? 'Training together needs a REVA server.'
+            : 'Notebooks in the browser cannot load PyTorch or Transformers.'
         }
       >
         {(control) => (
@@ -78,8 +78,11 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
           />
         )}
       </Field>
+      <details className="sm:col-span-2">
+        <summary className="cursor-pointer text-sm font-medium text-ink">Advanced (defaults are fine)</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
       {value.memory_mb === null ? null : (
-        <Field label="Notebook memory (MB)" hint="256 to 16,384 MB. One gigabyte suits most labs.">
+        <Field label="Notebook memory (MB)" hint="Leave as is unless a lab runs out of memory. 256 to 16,384 MB; 1,024 suits most labs.">
           {(control) => (
             <TextInput
               {...control}
@@ -95,7 +98,7 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
           )}
         </Field>
       )}
-      <Field label="Input tokens per model call" hint="512 for most labs; 2,048 for retrieval labs.">
+      <Field label="Input tokens per model call" hint="Leave as is unless students paste long documents. 512 for most labs; 2,048 for retrieval labs.">
         {(control) => (
           <TextInput
             {...control}
@@ -110,7 +113,7 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
           />
         )}
       </Field>
-      <Field label="Output tokens per model call" hint="128 keeps a class of 60 inside its time budget.">
+      <Field label="Output tokens per model call" hint="Leave as is unless answers get cut off. 128 keeps a class of 60 within its time budget.">
         {(control) => (
           <TextInput
             {...control}
@@ -125,6 +128,8 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
           />
         )}
       </Field>
+        </div>
+      </details>
     </div>
   );
 }
