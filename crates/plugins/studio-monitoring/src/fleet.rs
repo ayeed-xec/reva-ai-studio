@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use futures::future::join_all;
@@ -192,20 +193,25 @@ impl Fleet {
 
     async fn first_token_latencies(&self) -> Partial<Observation> {
         let served = self.served_models().await;
-        let answers = join_all(served.found.iter().map(|served| {
+        let models: BTreeSet<ModelId> = served
+            .found
+            .into_iter()
+            .map(|served| served.model)
+            .collect();
+        let answers = join_all(models.iter().map(|model| {
             self.metrics
-                .serving_now(ServingMetric::TimeToFirstTokenP95, &served.model)
+                .serving_now(ServingMetric::TimeToFirstTokenP95, model)
         }))
         .await;
         let mut latencies = Partial {
             found: Vec::new(),
             problem: served.problem,
         };
-        for (served, answer) in served.found.into_iter().zip(answers) {
+        for (model, answer) in models.into_iter().zip(answers) {
             match answer {
                 Ok(reading) => latencies.found.push(Observation::of(
                     Rule::FirstTokenLatency,
-                    served.model.to_string(),
+                    model.to_string(),
                     reading,
                 )),
                 Err(error) => latencies.note(error.to_string()),

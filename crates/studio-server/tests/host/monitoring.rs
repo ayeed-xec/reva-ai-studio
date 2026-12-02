@@ -36,10 +36,17 @@ struct Monitored {
 }
 
 async fn monitored(compute_configured: bool) -> Result<Monitored, Box<dyn Error>> {
+    let inference =
+        ScriptedInference::new().with_chat_model(Tier::Student, ModelId::new(TEACHING_MODEL)?);
+    monitored_serving(inference, compute_configured).await
+}
+
+async fn monitored_serving(
+    inference: ScriptedInference,
+    compute_configured: bool,
+) -> Result<Monitored, Box<dyn Error>> {
     let metrics = Arc::new(RecordedMetrics::new());
-    let inference = Arc::new(
-        ScriptedInference::new().with_chat_model(Tier::Student, ModelId::new(TEACHING_MODEL)?),
-    );
+    let inference = Arc::new(inference);
     let compute = Arc::new(InMemoryCompute::new([Namespace::new(NAMESPACE)?]));
     let worker_1 = NodeName::new("worker-1")?;
     let worker_2 = NodeName::new("worker-2")?;
@@ -352,6 +359,24 @@ async fn acknowledging_an_alert_is_recorded_in_the_audit_log() -> TestResult {
         board["alerts"][0]["acknowledged_at"],
         "2026-12-01T09:00:00Z"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_slow_model_served_on_both_routers_fires_one_alert() -> TestResult {
+    let model = ModelId::new(TEACHING_MODEL)?;
+    let inference = ScriptedInference::new()
+        .with_chat_model(Tier::Student, model.clone())
+        .with_chat_model(Tier::Researcher, model.clone());
+    let monitored = monitored_serving(inference, true).await?;
+    monitored
+        .metrics
+        .record_serving(&model, ServingMetric::TimeToFirstTokenP95, 33.0);
+
+    let board = monitored.firing_after_evaluation().await?;
+
+    assert_eq!(board["alerts"].as_array().map(Vec::len), Some(1));
+    assert_eq!(board["alerts"][0]["subject"], TEACHING_MODEL);
     Ok(())
 }
 
