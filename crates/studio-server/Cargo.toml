@@ -21,6 +21,7 @@ studio-cluster = { path = "../studio-cluster" }
 studio-clusterops = { path = "../plugins/studio-clusterops" }
 studio-compute = { path = "../studio-compute", features = ["fakes"] }
 studio-db = { path = "../studio-db" }
+studio-extensions = { path = "../studio-extensions" }
 studio-finetune = { path = "../plugins/studio-finetune" }
 studio-gateway = { path = "../plugins/studio-gateway" }
 studio-grading = { path = "../plugins/studio-grading" }
@@ -47,6 +48,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+studio-extension = { path = "../../sdk/rust" }
 studio-sample = { path = "../plugins/studio-sample" }
 tower = { workspace = true, features = ["util"] }
 

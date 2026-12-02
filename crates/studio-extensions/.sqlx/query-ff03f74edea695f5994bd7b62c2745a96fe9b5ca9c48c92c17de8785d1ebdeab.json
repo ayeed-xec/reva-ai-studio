@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE extension_installations\n         SET failed_polls = CASE WHEN $2 THEN 0 ELSE failed_polls + 1 END, polled_at = $3\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff03f74edea695f5994bd7b62c2745a96fe9b5ca9c48c92c17de8785d1ebdeab"
+}

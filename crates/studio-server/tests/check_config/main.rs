@@ -141,3 +141,24 @@ fn rejects_a_config_that_is_not_toml() -> TestResult {
     assert!(!output.status.success());
     Ok(())
 }
+
+#[test]
+fn checks_the_extension_signing_key_and_secret_files() -> TestResult {
+    let dir = healthy_dir()?;
+    let seed = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60\n";
+    write(&dir.join("signing-2026-12"), seed, 0o600)?;
+    write(&dir.join("extension-secret"), "not hexadecimal\n", 0o600)?;
+    let section = format!(
+        "[extensions]\nsecret_file = \"{dir}/extension-secret\"\nsigning_keys = [{{ kid = \"2026-12\", seed_file = \"{dir}/signing-2026-12\" }}]\n",
+        dir = dir.display()
+    );
+
+    let refused = check(&dir, &section)?;
+    write(&dir.join("extension-secret"), seed, 0o600)?;
+    let accepted = check(&dir, &section)?;
+
+    assert!(!refused.status.success());
+    assert!(String::from_utf8(refused.stderr)?.contains("extensions.secret_file"));
+    assert!(accepted.status.success());
+    Ok(())
+}

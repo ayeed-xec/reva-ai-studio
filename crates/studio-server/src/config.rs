@@ -7,6 +7,7 @@ use studio_auth::config::IdentityConfig;
 use studio_booking::settings::BookingConfig;
 use studio_cluster::kubernetes::KubernetesSettings;
 use studio_clusterops::config::ClusteropsConfig;
+use studio_extensions::ExtensionsConfig;
 use studio_finetune::config::FinetuneConfig;
 use studio_messaging::config::MessagingConfig;
 use studio_queue::config::QueueConfig;
@@ -44,6 +45,8 @@ pub struct Config {
     pub clusterops: Option<ClusteropsConfig>,
     #[serde(default)]
     pub notebooks: Option<NotebooksConfig>,
+    #[serde(default)]
+    pub extensions: Option<ExtensionsConfig>,
 }
 
 #[derive(Debug, Deserialize)]
