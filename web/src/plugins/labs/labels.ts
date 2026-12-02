@@ -1,29 +1,39 @@
-import type { ClassSlot, Rung, Runtime } from './api';
+import type { ClassSlot, LabTeamRole, Rung, Runtime } from './api';
 
 export const rungLabels: Record<Rung, string> = {
-  cpu_only: 'CPU only: classical ML',
-  class_model: 'Use the class LLM (shared)',
-  frozen_model: 'Use a frozen model: vision, speech, sentiment (shared)',
-  training_slice: 'Train a small network as a class (shared GPU slice)',
+  cpu_only: 'No GPU: classical machine learning',
+  class_model: 'Ask the class model (shared, no GPU booking)',
+  frozen_model: 'Use a ready-made model: vision, speech, sentiment',
+  training_slice: 'Train a small model together (needs the class GPU for the session)',
 };
 
 export const runtimeLabels: Record<Runtime, string> = {
-  browser: 'In the browser',
-  server: 'On a notebook server',
+  browser: 'In the browser (nothing to install)',
+  server: 'On a REVA server (faster, supports PyTorch)',
+};
+
+export const roleLabels: Record<LabTeamRole, string> = {
+  lead: 'Lead',
+  teacher: 'Teacher',
 };
 
 export const readyReasons: Record<Exclude<Rung, 'training_slice'>, string> = {
-  cpu_only: 'CPU notebooks only. Nothing to reserve.',
-  class_model: 'The class LLM is always on. Each student gets one request at a time, with a visible queue position.',
-  frozen_model: 'This model is already on the small-model server. No reservation needed.',
+  cpu_only: 'No GPU is needed. Nothing to reserve.',
+  class_model: 'The class model is always on. Each student gets one request at a time and sees their place in line.',
+  frozen_model: 'This model is already running. No reservation needed.',
 };
 
 const day = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 const clock = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+const date = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
 
 export function formatMoment(iso: string) {
   const moment = new Date(iso);
   return `${day.format(moment)}, ${clock.format(moment)}`;
+}
+
+export function formatDate(iso: string) {
+  return date.format(new Date(iso));
 }
 
 export function formatPeriod(startsAt: string, endsAt: string) {
@@ -41,4 +51,23 @@ export function toLocalInput(moment: Date) {
 
 export function fromLocalInput(value: string) {
   return new Date(value).toISOString();
+}
+
+export function endOfDay(value: string) {
+  return value === '' ? null : fromLocalInput(`${value}T23:59`);
+}
+
+export function nextFullHour(now: Date) {
+  const next = new Date(now);
+  next.setHours(next.getHours() + 1, 0, 0, 0);
+  return next;
+}
+
+export function batchName(names: ReadonlyMap<string, string>, id: string) {
+  return names.get(id) ?? 'A batch you do not teach';
+}
+
+export function teamSummary(team: readonly { display_name: string; role: LabTeamRole }[]) {
+  const lead = team.filter((member) => member.role === 'lead').map((member) => member.display_name);
+  return lead.length === 0 ? null : lead.join(', ');
 }

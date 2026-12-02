@@ -5,13 +5,13 @@ import { students } from './describe';
 
 function summary(report: RosterReport) {
   const rows = report.rows === 1 ? '1 row' : `${String(report.rows)} rows`;
-  return `${rows} read: ${String(report.added)} to add, ${String(report.updated)} to update, ${String(report.unchanged)} already enrolled as shown.`;
+  return `${rows} read: ${students(report.added, 'new')}, ${students(report.updated, 'with changed details')}, ${String(report.unchanged)} already enrolled as shown.`;
 }
 
 export function RosterReportView({ report }: { report: RosterReport }) {
   const changes = report.added + report.updated;
   return (
-    <section aria-label="Dry run" className="flex flex-col gap-3">
+    <section aria-label="Check result" className="flex flex-col gap-3">
       <p className="text-sm text-text">{summary(report)}</p>
       {report.not_in_file === 0 ? null : (
         <p className="text-sm text-muted">

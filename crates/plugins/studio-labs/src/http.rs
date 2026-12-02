@@ -138,11 +138,20 @@ fn status_of(error: &LabError) -> (StatusCode, &'static str) {
         LabError::ClassSlotNotFound => (StatusCode::NOT_FOUND, "class_slot_not_found"),
         LabError::AlreadyAssigned => (StatusCode::CONFLICT, "already_assigned"),
         LabError::AssignmentNotFound => (StatusCode::NOT_FOUND, "assignment_not_found"),
+        LabError::NotLead => (StatusCode::FORBIDDEN, "not_lab_lead"),
+        LabError::TeamLocked => (StatusCode::FORBIDDEN, "team_locked"),
+        LabError::NotLabTeacher => (StatusCode::FORBIDDEN, "not_lab_teacher"),
+        LabError::NotBatchTeacher => (StatusCode::FORBIDDEN, "not_batch_teacher"),
+        LabError::LastLead => (StatusCode::CONFLICT, "last_lead"),
+        LabError::NotFaculty(_) => (StatusCode::UNPROCESSABLE_ENTITY, "not_faculty"),
+        LabError::PersonNotFound => (StatusCode::NOT_FOUND, "person_not_found"),
+        LabError::Role(_) => (StatusCode::INTERNAL_SERVER_ERROR, "role_refused"),
+        LabError::Roster(_) => (StatusCode::SERVICE_UNAVAILABLE, "class_lists_unavailable"),
         LabError::FileNotFound(_) => (StatusCode::NOT_FOUND, "file_not_found"),
         LabError::Files(_) | LabError::FileKey(_) => {
             (StatusCode::SERVICE_UNAVAILABLE, "lab_files_unavailable")
         }
-        LabError::Database(_) | LabError::StoredValue(_) => {
+        LabError::Database(_) | LabError::StoredValue(_) | LabError::Users(_) => {
             (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable")
         }
     }
@@ -150,6 +159,9 @@ fn status_of(error: &LabError) -> (StatusCode, &'static str) {
 
 impl From<LabError> for Problem {
     fn from(error: LabError) -> Self {
+        if let LabError::Role(refused) = error {
+            return refused.into();
+        }
         let (status, code) = status_of(&error);
         if status != StatusCode::SERVICE_UNAVAILABLE {
             return Problem::new(status, code, error.to_string());
@@ -157,6 +169,8 @@ impl From<LabError> for Problem {
         tracing::error!(%error, "a labs request failed");
         let message = if code == "lab_files_unavailable" {
             "Lab files could not be read or stored. Try again in a minute; if it keeps failing, ask an administrator to check the lab file store."
+        } else if code == "class_lists_unavailable" {
+            "Your batches could not be read right now. Try again in a minute."
         } else {
             "Labs could not be read from the database. Try again in a minute; if it keeps failing, check the server log."
         };

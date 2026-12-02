@@ -12,12 +12,13 @@ const studentNav: ShellNav = {
   person: { display_name: 'Aarav Sharma', roles: ['Student'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
-    { title: 'Learn', entries: [{ plugin: 'labs', path: '/labs', label: 'Labs' }] },
+    { title: 'Learn', entries: [{ plugin: 'labs', path: '/labs', label: 'My labs' }] },
   ],
 };
 
 const tinyCnn: AssignedLab = {
   assignment_id: '00000000-0000-7000-8000-000000000021',
+  lab_id: '00000000-0000-7000-8000-000000000051',
   slug: 'G09',
   title: 'Tiny CNN',
   version: 1,
@@ -32,6 +33,7 @@ const tinyCnn: AssignedLab = {
     starts_at: '2027-01-14T04:30:00Z',
     ends_at: '2027-01-14T05:30:00Z',
   },
+  cohort_id: '00000000-0000-7000-8000-000000000041',
 };
 
 const kannadaNews: AssignedLab = {
@@ -45,21 +47,24 @@ const kannadaNews: AssignedLab = {
 };
 
 describe('lab list', () => {
-  it('lists_each_open_lab_with_where_it_runs_and_its_class', async () => {
+  it('lists_each_open_lab_with_its_due_date_and_a_way_to_open_the_notebook', async () => {
     server.use(serveApi('/api/labs/assigned', { labs: [tinyCnn, kannadaNews] }));
     renderStudio({ plugins, nav: studentNav, path: '/labs' });
 
     const table = await screen.findByRole('table', { name: 'Open labs' });
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows[0]).toHaveTextContent('G09 · Tiny CNN');
-    expect(rows[0]).toHaveTextContent('On a notebook server');
-    expect(rows[0]).toHaveTextContent('Y3 Batch 1');
-    expect(rows[1]).toHaveTextContent('In the browser');
-    expect(rows[1]).toHaveTextContent('Self-paced');
-    expect(within(rows[0] ?? table).getByRole('link', { name: 'G09 · Tiny CNN' })).toHaveAttribute(
+    expect(rows[0]).toHaveTextContent('Tiny CNN');
+    expect(rows[0]).toHaveTextContent('G09');
+    expect(rows[0]).toHaveTextContent('Mon, 18 Jan');
+    expect(within(rows[0] ?? table).getByRole('link', { name: /^Tiny CNN/ })).toHaveAttribute(
       'href',
       `/labs/${tinyCnn.assignment_id}`,
     );
+    expect(within(rows[0] ?? table).getByRole('link', { name: 'Open notebook for Tiny CNN' })).toHaveAttribute(
+      'href',
+      `/notebooks/${tinyCnn.lab_id}`,
+    );
+    expect(within(rows[1] ?? table).getByRole('link', { name: 'Open notebook for Kannada news classification' })).toBeInTheDocument();
   });
 
   it('shows_loading_while_the_labs_are_fetched', async () => {
@@ -74,6 +79,8 @@ describe('lab list', () => {
     renderStudio({ plugins, nav: studentNav, path: '/labs' });
 
     expect(await screen.findByRole('heading', { name: 'No labs are open yet' })).toBeInTheDocument();
+    expect(screen.getByText(/check that you are signed in with your REVA account/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
   });
 
   it('offers_retry_when_the_labs_cannot_be_loaded', async () => {
@@ -94,7 +101,7 @@ describe('lab list', () => {
 describe('lab page', () => {
   const path = `/labs/${tinyCnn.assignment_id}`;
 
-  it('shows_the_manifest_the_class_and_the_files_to_download', async () => {
+  it('shows_the_next_step_the_class_and_the_files_to_download', async () => {
     server.use(
       serveApi(`/api/labs/assigned/${tinyCnn.assignment_id}`, {
         lab: tinyCnn,
@@ -106,8 +113,15 @@ describe('lab page', () => {
     renderStudio({ plugins, nav: studentNav, path });
 
     expect(await screen.findByRole('heading', { name: 'G09 · Tiny CNN' })).toBeInTheDocument();
-    expect(screen.getByText('1024 MB')).toBeInTheDocument();
-    expect(screen.getByText('512 tokens in, 128 out')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open notebook' })).toHaveAttribute('href', `/notebooks/${tinyCnn.lab_id}`);
+    expect(screen.getByRole('link', { name: 'Submit my work' })).toHaveAttribute(
+      'href',
+      `/grading/assignments/${tinyCnn.assignment_id}`,
+    );
+    expect(screen.getByText(/1 Open the notebook. 2 Work through it. 3 Submit it for grading./)).toBeInTheDocument();
+    expect(screen.getByText(/You do not need a key/)).toBeInTheDocument();
+    expect(screen.queryByText('1024 MB')).not.toBeInTheDocument();
+    expect(screen.queryByText(/tokens in/)).not.toBeInTheDocument();
     expect(screen.getByText(/Run this lab in class: Y3 Batch 1/)).toBeInTheDocument();
     const files = screen.getByRole('list', { name: 'Lab files' });
     expect(within(files).getByRole('link', { name: 'Download notebook.ipynb' })).toHaveAttribute(

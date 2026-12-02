@@ -9,10 +9,8 @@ import { EmptyState } from '../../ui/states';
 import { assignedFilePath, assignedLabQuery, type Manifest } from './api';
 import { describeSlot, formatMoment, rungLabels, runtimeLabels } from './labels';
 
-function modelCalls(manifest: Manifest) {
-  return manifest.rung === 'cpu_only'
-    ? 'None'
-    : `${String(manifest.input_tokens)} tokens in, ${String(manifest.output_tokens)} out`;
+function usesClassModel(manifest: Manifest) {
+  return manifest.rung === 'class_model' ? 'Yes' : 'No';
 }
 
 export default function LabPage() {
@@ -25,17 +23,25 @@ export default function LabPage() {
           <PageHead
             title={`${lab.slug} · ${lab.title}`}
             {...(summary === '' ? {} : { subtitle: summary })}
-            actions={<ButtonLink to="/labs">All labs</ButtonLink>}
+            actions={
+              <>
+                <ButtonLink to="/labs">All labs</ButtonLink>
+                <ButtonLink to={`/grading/assignments/${lab.assignment_id}`}>Submit my work</ButtonLink>
+                <ButtonLink variant="primary" to={`/notebooks/${lab.lab_id}`}>
+                  Open notebook
+                </ButtonLink>
+              </>
+            }
           />
           <KpiRow>
             <Kpi label="Notebook" value={runtimeLabels[manifest.runtime]} detail={rungLabels[manifest.rung]} />
-            <Kpi
-              label="Notebook memory"
-              value={manifest.memory_mb === null ? 'Your computer' : `${String(manifest.memory_mb)} MB`}
-            />
-            <Kpi label="Model calls" value={modelCalls(manifest)} />
+            <Kpi label="Uses the class model" value={usesClassModel(manifest)} />
             <Kpi label="Due" value={formatMoment(lab.due_at)} />
           </KpiRow>
+          <p className="text-sm text-text">
+            How this works: 1 Open the notebook. 2 Work through it. 3 Submit it for grading. You do not need a key: the
+            studio signs you in to the model when you open the notebook.
+          </p>
           <Panel title="Class">
             <p className="text-sm text-text">
               {lab.class_slot === null
@@ -46,7 +52,7 @@ export default function LabPage() {
           <Panel title="Lab files" flush>
             {files.length === 0 ? (
               <div className="p-4">
-                <EmptyState title="This lab has no files" detail="Ask your faculty member to check the lab bundle." />
+                <EmptyState title="This lab has no files" detail="Ask your faculty member to check the lab files." />
               </div>
             ) : (
               <ul aria-label="Lab files">

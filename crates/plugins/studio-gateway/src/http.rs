@@ -73,12 +73,13 @@ pub async fn tokens(
 }
 
 pub async fn mint_token(
+    Extension(gateway): Extension<Arc<Gateway>>,
     State(state): State<PluginState>,
     caller: Caller,
     Json(request): Json<TokenRequest>,
 ) -> Result<(StatusCode, Json<MintedToken>), Problem> {
     let lab = LabId::new(request.lab_id).map_err(GatewayError::from)?;
-    let minted = service::mint_token(&state, caller.user(), lab).await?;
+    let minted = service::mint_token(&gateway, &state, &caller, lab).await?;
     Ok((
         StatusCode::CREATED,
         Json(MintedToken {

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO extension_installations\n             (id, extension_id, manifest, state, installed_by, installed_at, updated_at)\n         VALUES ($1, $2, $3, 'waiting_for_approval', $4, $5, $5)\n         ON CONFLICT (extension_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "701e4f7ed8ce5645c0bbfafa0cb74cc6a5fac025b3b2d9bbfac983f46463c914"
+}

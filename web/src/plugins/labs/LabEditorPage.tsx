@@ -6,34 +6,43 @@ import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
-import { labQuery, type LabAssignment } from './api';
-import { formatMoment, formatPeriod } from './labels';
+import { batchChoicesQuery, labQuery, type LabAssignment, type LabDetail } from './api';
+import { batchName, formatMoment, formatPeriod } from './labels';
 import { PublishPanel } from './PublishPanel';
+import { Steps } from './Steps';
+import { TeamPanel } from './TeamPanel';
+import { useLabRights } from './useLabRights';
 import { VersionPanel } from './VersionPanel';
 
 function Assignments({ assignments }: { assignments: readonly LabAssignment[] }) {
+  const batches = useQuery(batchChoicesQuery);
+  const names = new Map((batches.data ?? []).map((batch) => [batch.id, batch.name]));
   return (
-    <Panel title="Assignments" flush>
+    <Panel
+      title="Published to"
+      flush
+      actions={<ButtonLink to="/grading/review">Grading</ButtonLink>}
+    >
       <div className="p-4">
         {assignments.length === 0 ? (
-          <p className="text-sm text-muted">Not published to any cohort yet.</p>
+          <p className="text-sm text-muted">Not published to any batch yet. Use Publish to a batch above.</p>
         ) : (
           <Table
-            caption="Assignments"
+            caption="Published to"
             rows={assignments}
             rowKey={(assignment) => assignment.id}
             columns={[
               { header: 'Version', cell: (assignment) => assignment.version, numeric: true },
-              { header: 'Cohort', cell: (assignment) => <span className="font-mono text-xs">{assignment.cohort_id}</span> },
+              { header: 'Batch', cell: (assignment) => batchName(names, assignment.cohort_id) },
               {
-                header: 'Class',
+                header: 'Class session',
                 cell: (assignment) =>
                   assignment.class_slot === null
                     ? 'Self-paced'
                     : `${assignment.class_slot.name}, ${formatPeriod(assignment.class_slot.starts_at, assignment.class_slot.ends_at)}`,
               },
               {
-                header: 'GPU slice',
+                header: 'GPU share',
                 cell: (assignment) =>
                   assignment.capacity === 'reserved' ? <Pill tone="info">Reserved</Pill> : <Pill tone="ok">Ready</Pill>,
               },
@@ -47,43 +56,62 @@ function Assignments({ assignments }: { assignments: readonly LabAssignment[] })
   );
 }
 
+function stepOf(detail: LabDetail) {
+  if (detail.assignments.length > 0) {
+    return 4;
+  }
+  return detail.team.length === 0 ? 2 : 3;
+}
+
 export default function LabEditorPage() {
   const { labId = '' } = useParams();
   const lab = useQuery(labQuery(labId));
   return (
     <QueryStatus query={lab} loading="Loading the lab" failure="The lab could not be loaded">
-      {(detail) => {
-        const [latest, ...earlier] = detail.versions;
-        return (
-          <div className="flex flex-col gap-4">
-            <PageHead
-              title={`${detail.slug} · ${detail.title}`}
-              {...(detail.summary === '' ? {} : { subtitle: detail.summary })}
-              actions={<ButtonLink to="/teaching/labs">All labs</ButtonLink>}
-            />
-            {latest === undefined ? null : (
-              <>
-                <VersionPanel key={latest.number} lab={detail.id} version={latest} />
-                <PublishPanel key={`publish-${String(latest.number)}`} lab={detail} version={latest} />
-              </>
-            )}
-            <Assignments assignments={detail.assignments} />
-            {earlier.length === 0 ? null : (
-              <Panel title="Earlier versions">
-                <ul className="flex flex-col gap-1 text-sm">
-                  {earlier.map((version) => (
-                    <li key={version.number}>
-                      Version {version.number}
-                      {version.published_at === null ? ', draft' : `, published ${formatMoment(version.published_at)}`}
-                      {`, ${String(version.files.length)} ${version.files.length === 1 ? 'file' : 'files'}`}
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
-            )}
-          </div>
-        );
-      }}
+      {(detail) => <LabEditor detail={detail} />}
     </QueryStatus>
+  );
+}
+
+function LabEditor({ detail }: { detail: LabDetail }) {
+  const { canEdit, isAdmin } = useLabRights(detail.team);
+  const [latest, ...earlier] = detail.versions;
+  const publishable = canEdit ? latest : detail.versions.find((version) => version.published_at !== null);
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHead
+        title={`${detail.title} · ${detail.slug}`}
+        {...(detail.summary === '' ? {} : { subtitle: detail.summary })}
+        actions={<ButtonLink to="/teaching/labs">All labs</ButtonLink>}
+      />
+      <Steps current={stepOf(detail)} />
+      <TeamPanel lab={detail} canManage={canEdit || isAdmin} />
+      {latest === undefined ? null : (
+        <VersionPanel key={latest.number} lab={detail.id} version={latest} canEdit={canEdit} />
+      )}
+      {publishable === undefined ? (
+        <Panel title="Publish to a batch">
+          <p className="text-sm text-muted">
+            The lead of this lab has not published it yet. You can publish it to your batch once they have.
+          </p>
+        </Panel>
+      ) : (
+        <PublishPanel key={`publish-${String(publishable.number)}`} lab={detail} version={publishable} />
+      )}
+      <Assignments assignments={detail.assignments} />
+      {earlier.length === 0 ? null : (
+        <Panel title="Earlier versions">
+          <ul className="flex flex-col gap-1 text-sm">
+            {earlier.map((version) => (
+              <li key={version.number}>
+                Version {version.number}
+                {version.published_at === null ? ', draft' : `, published ${formatMoment(version.published_at)}`}
+                {`, ${String(version.files.length)} ${version.files.length === 1 ? 'file' : 'files'}`}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </div>
   );
 }

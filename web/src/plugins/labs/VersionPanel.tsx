@@ -8,6 +8,7 @@ import { useToasts } from '../../ui/toasts';
 import { editManifest, filePath, removeFile, startVersion, uploadFile, type LabVersion, type Manifest } from './api';
 import { formatMoment } from './labels';
 import { ManifestFields } from './ManifestFields';
+import { starterFiles } from './starterFiles';
 
 interface VersionProps {
   lab: string;
@@ -26,7 +27,7 @@ function ManifestEditor({ lab, version }: VersionProps) {
   const save = useMutation({
     mutationFn: () => editManifest(lab, version.number, manifest),
     onSuccess: async () => {
-      show(`Saved the manifest of version ${String(version.number)}.`, 'ok');
+      show(`Saved the settings of version ${String(version.number)}.`, 'ok');
       await changed();
     },
   });
@@ -45,7 +46,7 @@ function ManifestEditor({ lab, version }: VersionProps) {
             save.mutate();
           }}
         >
-          {save.isPending ? 'Saving the manifest' : 'Save manifest'}
+          {save.isPending ? 'Saving the settings' : 'Save settings'}
         </Button>
       </div>
     </div>
@@ -75,9 +76,20 @@ function BundleFiles({ lab, version, editable }: VersionProps & { editable: bool
 
   return (
     <div className="flex flex-col gap-3">
-      <ul aria-label={`Bundle of version ${String(version.number)}`} className="rounded-box border border-line">
+      <ul aria-label={`Lab files of version ${String(version.number)}`} className="rounded-box border border-line">
         {version.files.length === 0 ? (
-          <li className="px-3.5 py-2.5 text-sm text-muted">No files yet. A lab needs notebook.ipynb and checks.py.</li>
+          <li className="flex flex-col gap-2 px-3.5 py-2.5 text-sm text-muted">
+            <span>No files yet. A lab needs notebook.ipynb (the task) and checks.py (how it is marked).</span>
+            {editable ? (
+              <span className="flex flex-wrap gap-3">
+                {starterFiles.map((file) => (
+                  <a key={file.name} href={file.href} download={file.name} className="font-medium text-action">
+                    {file.label}
+                  </a>
+                ))}
+              </span>
+            ) : null}
+          </li>
         ) : (
           version.files.map((name) => (
             <li key={name} className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-2 last:border-b-0">
@@ -99,7 +111,7 @@ function BundleFiles({ lab, version, editable }: VersionProps & { editable: bool
         )}
       </ul>
       {editable ? (
-        <Field label="Add files" hint="Upload notebook.ipynb, checks.py and any data files, up to 25 MB each.">
+        <Field label="Add files" hint="Choose notebook.ipynb, checks.py and any data files, up to 25 MB each.">
           {(control) => <TextInput {...control} type="file" multiple disabled={upload.isPending} onChange={chosen} />}
         </Field>
       ) : null}
@@ -112,7 +124,7 @@ function BundleFiles({ lab, version, editable }: VersionProps & { editable: bool
   );
 }
 
-function StartVersion({ lab, version }: VersionProps) {
+function StartVersion({ lab, version, canEdit }: VersionProps & { canEdit: boolean }) {
   const changed = useLabChanged();
   const show = useToasts((state) => state.show);
   const start = useMutation({
@@ -133,22 +145,24 @@ function StartVersion({ lab, version }: VersionProps) {
           {start.error.message}
         </p>
       )}
-      <div>
-        <Button
-          variant="primary"
-          disabled={start.isPending}
-          onClick={() => {
-            start.mutate();
-          }}
-        >
-          Start version {version.number + 1}
-        </Button>
-      </div>
+      {canEdit ? (
+        <div>
+          <Button
+            variant="primary"
+            disabled={start.isPending}
+            onClick={() => {
+              start.mutate();
+            }}
+          >
+            Start version {version.number + 1}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-export function VersionPanel({ lab, version }: VersionProps) {
+export function VersionPanel({ lab, version, canEdit }: VersionProps & { canEdit: boolean }) {
   const published = version.published_at;
   return (
     <Panel
@@ -162,15 +176,19 @@ export function VersionPanel({ lab, version }: VersionProps) {
       }
     >
       <div className="flex flex-col gap-4">
-        {published === null ? (
+        {published === null && canEdit ? (
           <ManifestEditor key={version.number} lab={lab} version={version} />
         ) : (
           <>
             <ManifestFields value={version.manifest} />
-            <StartVersion lab={lab} version={version} />
+            {published === null ? (
+              <p className="text-sm text-muted">The lead of this lab is still preparing this version.</p>
+            ) : (
+              <StartVersion lab={lab} version={version} canEdit={canEdit} />
+            )}
           </>
         )}
-        <BundleFiles lab={lab} version={version} editable={published === null} />
+        <BundleFiles lab={lab} version={version} editable={published === null && canEdit} />
       </div>
     </Panel>
   );

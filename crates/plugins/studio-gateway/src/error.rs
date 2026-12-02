@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use studio_plugin::Problem;
 use studio_ports::inference::InferenceError;
+use studio_ports::labs::LabAccessError;
 
 use crate::domain::{InvalidLabId, InvalidSettings, PromptOverCap};
 use crate::scheduler::Refusal;
@@ -29,6 +30,12 @@ pub enum GatewayError {
         "This lab token is not valid: it has expired, was revoked, or belongs to someone else. Reopen the lab to get a new one."
     )]
     InvalidLabToken,
+    #[error(
+        "This lab is not open to you. Open it from your lab list; if it is not there, ask your faculty to publish it to your batch."
+    )]
+    LabNotOpen,
+    #[error(transparent)]
+    Labs(#[from] LabAccessError),
     #[error(
         "Your message is about {estimated} tokens, more than the {cap} this lab accepts even after leaving out earlier turns. Shorten it and send it again."
     )]
@@ -100,6 +107,8 @@ impl GatewayError {
             Self::InvalidRequest(_) => (StatusCode::BAD_REQUEST, "invalid_request"),
             Self::InvalidLab(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_lab"),
             Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
+            Self::LabNotOpen => (StatusCode::FORBIDDEN, "lab_not_open"),
+            Self::Labs(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
             Self::PromptOverCap { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
             Self::InFlight { .. } => (StatusCode::TOO_MANY_REQUESTS, "request_in_flight"),
             Self::QueueFull { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_full"),
@@ -118,6 +127,10 @@ impl GatewayError {
             Self::Randomness(_) => {
                 tracing::error!(error = %self, "a lab token could not be generated");
                 "A lab token could not be generated. Try again; if it keeps failing, tell the platform administrator.".to_owned()
+            }
+            Self::Labs(_) => {
+                tracing::error!(error = %self, "the labs could not be read");
+                "Your labs could not be checked right now. Try again in a minute.".to_owned()
             }
             Self::Inference(InferenceError::Unavailable(_)) => {
                 tracing::error!(error = %self, "the model service could not be reached");

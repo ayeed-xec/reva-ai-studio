@@ -10,6 +10,7 @@ async-trait.workspace = true
 axum.workspace = true
 serde.workspace = true
 sqlx.workspace = true
+studio-auth = { path = "../../studio-auth" }
 studio-db = { path = "../../studio-db" }
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
@@ -21,7 +22,9 @@ uuid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes", "contract"] }
+studio-server = { path = "../../studio-server" }
 tower = { workspace = true, features = ["util"] }
 
 [lints]
