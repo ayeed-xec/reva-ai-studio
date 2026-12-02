@@ -1,4 +1,5 @@
 use proptest::prelude::*;
+use studio_booking::domain::lending::RECLAIM_NOTICE;
 use studio_booking::domain::lifecycle::{
     BookingState, CHECK_IN_WINDOW, Ending, Event, IDLE_LIMIT, Rejected, Stage, next,
 };
@@ -127,6 +128,71 @@ proptest! {
         if let Ok(stage) = reclaimed {
             prop_assert_eq!(stage.state(), BookingState::Reclaimed);
             prop_assert_eq!(stage.ending().map(Ending::held), Some(Minutes::between(checked_in, now.min(slot.end()))));
+        }
+    }
+}
+
+fn running(slot: TimeSlot) -> Result<Stage, Rejected> {
+    next(Stage::Confirmed(slot), Event::CheckIn, slot.start())
+        .and_then(|stage| next(stage, Event::SessionStarted, slot.start()))
+}
+
+proptest! {
+    #[test]
+    fn a_recalled_session_runs_five_minutes_past_the_notice_and_no_longer(slot in slots(), into in 0_i64..480) {
+        let now = slot.start() + Duration::minutes(into);
+        prop_assume!(now < slot.end());
+        let recalled = running(slot).and_then(|stage| next(stage, Event::Recall, now));
+        let stop = now + RECLAIM_NOTICE;
+
+        let Ok(Stage::Active(held, session)) = recalled else {
+            return Err(TestCaseError::fail(format!("{recalled:?}")));
+        };
+        prop_assert_eq!(held.start(), slot.start());
+        prop_assert_eq!(held.end(), slot.end().min(stop));
+        prop_assert_eq!(session.started_at, Some(slot.start()));
+        if slot.end() > stop {
+            prop_assert_eq!(held.end() - now, RECLAIM_NOTICE);
+        }
+    }
+
+    #[test]
+    fn a_recall_never_lengthens_or_repeats_a_booking(slot in slots(), into in 0_i64..480, later in 0_i64..60) {
+        let now = slot.start() + Duration::minutes(into);
+        prop_assume!(now < slot.end());
+        let once = running(slot).and_then(|stage| next(stage, Event::Recall, now));
+        let twice = once.and_then(|stage| next(stage, Event::Recall, now + Duration::minutes(later)));
+
+        prop_assert!(twice.is_ok());
+        let ends = |stage: Result<Stage, Rejected>| stage.ok().and_then(Stage::slot).map(TimeSlot::end);
+        prop_assert!(ends(twice) <= ends(once));
+        prop_assert!(ends(once) <= Some(slot.end()));
+    }
+
+    #[test]
+    fn a_confirmed_booking_that_would_start_after_the_notice_is_cancelled_the_rest_are_shortened(slot in slots(), before in -120_i64..60) {
+        let now = slot.start() + Duration::minutes(before);
+        prop_assume!(now < slot.end());
+        let recalled = next(Stage::Confirmed(slot), Event::Recall, now);
+
+        if slot.start() >= now + RECLAIM_NOTICE {
+            prop_assert_eq!(recalled, Ok(Stage::Cancelled(Some(slot))));
+        } else {
+            prop_assert_eq!(
+                recalled.map(|stage| stage.slot().map(TimeSlot::end)),
+                Ok(Some(slot.end().min(now + RECLAIM_NOTICE)))
+            );
+        }
+    }
+
+    #[test]
+    fn an_ended_booking_cannot_be_recalled((slot, steps) in histories(), late in 0_i64..2_000) {
+        let ended = replay(slot, &steps)
+            .into_iter()
+            .map(|(_, _, _, to)| to)
+            .filter(|stage| stage.state().is_ended());
+        for stage in ended {
+            prop_assert!(next(stage, Event::Recall, minute(late)).is_err());
         }
     }
 }

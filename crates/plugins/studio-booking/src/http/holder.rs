@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -12,9 +12,11 @@ use super::views::BookingView;
 use crate::boards::{self, HolderOverview};
 use crate::desk::Desk;
 use crate::domain::booking::Booking;
+use crate::domain::lending::{Loan, notice_fits_before};
 use crate::domain::lifecycle::Stage;
 use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slot::TimeSlot;
+use crate::lending;
 use crate::service::{self, HolderAction};
 use crate::store::SliceRow;
 
@@ -25,6 +27,7 @@ pub struct HolderBoard {
     pool: Pool,
     slot_minutes: Minutes,
     available_minutes: Minutes,
+    borrow_from: Option<Pool>,
     days: Vec<DayView>,
     slices: Vec<SliceNow>,
     bookings: Vec<BookingView>,
@@ -44,6 +47,7 @@ struct SlotView {
     ends_at: OffsetDateTime,
     status: SlotStatus,
     free: usize,
+    borrowable: bool,
 }
 
 #[derive(Serialize)]
@@ -98,13 +102,18 @@ pub async fn board(
         pool,
         slot_minutes: desk.settings.grid(pool).slot_minutes(),
         available_minutes: overview.available,
+        borrow_from: overview.lendable.first().map(|slice| slice.pool),
         days: days(&overview, caller.user(), now),
         slices: overview
             .slices
             .iter()
             .map(|slice| slice_now(slice, &overview.pool_bookings, now))
             .collect(),
-        bookings: overview.mine.iter().map(BookingView::from).collect(),
+        bookings: overview
+            .mine
+            .iter()
+            .map(|booking| BookingView::from(booking).lent_by(overview.loans.get(&booking.id)))
+            .collect(),
     }))
 }
 
@@ -123,7 +132,11 @@ pub async fn book(
         state.clock.now(),
     )
     .await?;
-    Ok((StatusCode::CREATED, Json(BookingView::from(&booking))))
+    let loan = lending::loan_of(state.db.pool(), booking.id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(BookingView::from(&booking).lent_by(loan.as_ref())),
+    ))
 }
 
 pub async fn join_standby(
@@ -158,15 +171,28 @@ pub async fn act(
         state.clock.now(),
     )
     .await?;
-    Ok(Json(BookingView::from(&booking)))
+    let loan = lending::loan_of(state.db.pool(), booking.id).await?;
+    Ok(Json(BookingView::from(&booking).lent_by(loan.as_ref())))
+}
+
+struct Calendar<'a> {
+    overview: &'a HolderOverview,
+    bookable: usize,
+    holder: UserId,
+    now: OffsetDateTime,
 }
 
 fn days(overview: &HolderOverview, holder: UserId, now: OffsetDateTime) -> Vec<DayView> {
-    let bookable = overview
-        .slices
-        .iter()
-        .filter(|slice| slice.bookable)
-        .count();
+    let calendar = Calendar {
+        overview,
+        bookable: overview
+            .slices
+            .iter()
+            .filter(|slice| slice.bookable)
+            .count(),
+        holder,
+        now,
+    };
     overview
         .days
         .iter()
@@ -175,45 +201,67 @@ fn days(overview: &HolderOverview, holder: UserId, now: OffsetDateTime) -> Vec<D
             slots: day
                 .slots
                 .iter()
-                .map(|&slot| slot_view(slot, &overview.pool_bookings, bookable, holder, now))
+                .map(|&slot| calendar.slot_view(slot))
                 .collect(),
         })
         .collect()
 }
 
-fn slot_view(
+impl Calendar<'_> {
+    fn slot_view(&self, slot: TimeSlot) -> SlotView {
+        let overview = self.overview;
+        let recallable = notice_fits_before(slot.start(), self.now);
+        let taken = taken_slices(&overview.pool_bookings, &overview.loans, slot, recallable);
+        let free = self.bookable.saturating_sub(taken.len());
+        let lent_out = taken_slices(&overview.lender_bookings, &overview.loans, slot, false);
+        let borrowable = free == 0 && overview.lendable.len() > lent_out.len();
+        let mine = overview
+            .mine
+            .iter()
+            .chain(&overview.pool_bookings)
+            .any(|booking| {
+                booking.holder == self.holder
+                    && holds(booking).is_some_and(|held| held.overlaps(slot))
+            });
+        let status = if slot.end() <= self.now {
+            SlotStatus::Past
+        } else if mine {
+            SlotStatus::Yours
+        } else if slot.start() <= self.now {
+            SlotStatus::InProgress
+        } else if free == 0 {
+            SlotStatus::Full
+        } else {
+            SlotStatus::Free
+        };
+        SlotView {
+            starts_at: slot.start(),
+            ends_at: slot.end(),
+            status,
+            free,
+            borrowable,
+        }
+    }
+}
+
+fn taken_slices<'a>(
+    bookings: &'a [Booking],
+    loans: &HashMap<BookingId, Loan>,
     slot: TimeSlot,
-    bookings: &[Booking],
-    bookable: usize,
-    holder: UserId,
-    now: OffsetDateTime,
-) -> SlotView {
-    let live: Vec<&Booking> = bookings
+    skipping_loans: bool,
+) -> BTreeSet<&'a SliceId> {
+    bookings
         .iter()
         .filter(|booking| holds(booking).is_some_and(|held| held.overlaps(slot)))
-        .collect();
-    let taken: BTreeSet<&SliceId> = live
-        .iter()
+        .filter(|booking| !(skipping_loans && is_open_loan(loans, booking)))
         .filter_map(|booking| booking.slice.as_ref())
-        .collect();
-    let free = bookable.saturating_sub(taken.len());
-    let status = if slot.end() <= now {
-        SlotStatus::Past
-    } else if live.iter().any(|booking| booking.holder == holder) {
-        SlotStatus::Yours
-    } else if slot.start() <= now {
-        SlotStatus::InProgress
-    } else if free == 0 {
-        SlotStatus::Full
-    } else {
-        SlotStatus::Free
-    };
-    SlotView {
-        starts_at: slot.start(),
-        ends_at: slot.end(),
-        status,
-        free,
-    }
+        .collect()
+}
+
+fn is_open_loan(loans: &HashMap<BookingId, Loan>, booking: &Booking) -> bool {
+    loans
+        .get(&booking.id)
+        .is_some_and(|loan| loan.stage.ended_at().is_none())
 }
 
 fn slice_now(slice: &SliceRow, bookings: &[Booking], now: OffsetDateTime) -> SliceNow {

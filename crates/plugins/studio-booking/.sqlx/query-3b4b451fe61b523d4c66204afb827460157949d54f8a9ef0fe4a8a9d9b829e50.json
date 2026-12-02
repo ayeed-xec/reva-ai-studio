@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT candidate.id AS \"slice_id!\", held.id AS \"booking_id!\"\n           FROM booking_slices candidate\n           JOIN booking_bookings held\n             ON held.slice_id = candidate.id\n            AND held.state IN ('confirmed', 'active')\n            AND held.starts_at < $3 AND held.ends_at > $2\n           JOIN booking_loans loan ON loan.booking_id = held.id AND loan.ended_at IS NULL\n           WHERE candidate.pool = $1 AND candidate.bookable AND candidate.in_service\n             AND NOT EXISTS (\n                 SELECT 1 FROM booking_bookings other\n                 WHERE other.slice_id = candidate.id\n                   AND other.state IN ('confirmed', 'active')\n                   AND other.starts_at < $3 AND other.ends_at > $2\n                   AND NOT EXISTS (\n                       SELECT 1 FROM booking_loans lent\n                       WHERE lent.booking_id = other.id AND lent.ended_at IS NULL))\n           ORDER BY candidate.id, held.starts_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slice_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "booking_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        },
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "3b4b451fe61b523d4c66204afb827460157949d54f8a9ef0fe4a8a9d9b829e50"
+}

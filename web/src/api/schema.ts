@@ -1631,6 +1631,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/booking/allocation/lending/{lender}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setBookingLending"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clusterops/models": {
         parameters: {
             query?: never;
@@ -2550,6 +2566,7 @@ export interface components {
             ended_at: string | null;
             minutes_held: number | null;
             created_at: string;
+            loan: components["schemas"]["LoanNote"] | null;
         };
         HeldBooking: components["schemas"]["Booking"] & {
             holder_name: string;
@@ -2559,6 +2576,7 @@ export interface components {
             pool: components["schemas"]["BookingPool"];
             slot_minutes: number;
             available_minutes: number;
+            borrow_from: components["schemas"]["BookingPool"] | null;
             days: components["schemas"]["BookingDay"][];
             slices: components["schemas"]["SliceNow"][];
             bookings: components["schemas"]["Booking"][];
@@ -2572,6 +2590,7 @@ export interface components {
             ends_at: string;
             status: "past" | "in_progress" | "free" | "full" | "yours";
             free: number;
+            borrowable: boolean;
         };
         SliceNow: {
             id: string;
@@ -2586,6 +2605,8 @@ export interface components {
             bookings: components["schemas"]["HeldBooking"][];
             standby: components["schemas"]["HeldBooking"][];
             drift: components["schemas"]["Drift"][];
+            lending: components["schemas"]["LendingSwitches"];
+            loans: components["schemas"]["Loan"][];
         };
         AllocatedSlice: {
             id: string;
@@ -2877,6 +2898,29 @@ export interface components {
             runbook: string;
             subject: string;
             reason: string;
+        };
+        LoanNote: {
+            lender_pool: components["schemas"]["BookingPool"];
+            notice_at: string | null;
+            stops_at: string | null;
+        };
+        LendingSwitches: {
+            student_lends: boolean;
+            researcher_lends: boolean;
+        };
+        LendingChoice: {
+            enabled: boolean;
+        };
+        Loan: {
+            booking_id: string;
+            borrower_name: string;
+            borrower_pool: components["schemas"]["BookingPool"];
+            lender_pool: components["schemas"]["BookingPool"];
+            slice_id: string;
+            starts_at: string;
+            notice_at: string | null;
+            stops_at: string | null;
+            ended_at: string | null;
         };
         ClusterEngineModel: {
             engine: string;
@@ -8387,6 +8431,47 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setBookingLending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lender: components["schemas"]["BookingPool"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LendingChoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingSwitches"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

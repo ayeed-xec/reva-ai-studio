@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StudioApiError } from '../../api/client';
 import { useToasts } from '../../ui/toasts';
 import { boardQuery, holderDeskApi, type Booking, type BookingAction, type BookingPool } from './api';
-import { duration, slotSummary } from './format';
+import { borrowedNote, duration, slotSummary } from './format';
 
 export function refusalMessage(error: Error): string {
   return error instanceof StudioApiError
@@ -43,7 +43,8 @@ export function useHolderDesk(pool: BookingPool) {
   const book = useMutation({
     mutationFn: api.book,
     onSuccess: (booking) => {
-      show(`Booked ${slotSummary(booking)}. Check in within 15 minutes of the start.`, 'ok');
+      const borrowed = booking.loan === null ? '' : ` ${borrowedNote(booking.loan.lender_pool)}.`;
+      show(`Booked ${slotSummary(booking)}. Check in within 15 minutes of the start.${borrowed}`, 'ok');
     },
     onError: refuse,
     onSettled: refresh,
