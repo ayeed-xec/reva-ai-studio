@@ -1,0 +1,230 @@
+use std::collections::BTreeSet;
+
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes, Subscription};
+
+pub fn compiled_in() -> Vec<Box<dyn Plugin>> {
+    vec![]
+}
+
+const RESERVED_IDS: [&str; 2] = ["shell", "ext"];
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum RegistryError {
+    #[error("plugin id {id:?} must be lowercase letters and digits, starting with a letter")]
+    InvalidId { id: &'static str },
+    #[error("plugin id {id} is reserved for the host")]
+    ReservedId { id: &'static str },
+    #[error("two plugins use the id {id}")]
+    DuplicateId { id: &'static str },
+    #[error(
+        "plugin {plugin} declares permission {permission}, which must be named {plugin}.<action>"
+    )]
+    ForeignPermission {
+        plugin: &'static str,
+        permission: Permission,
+    },
+    #[error("plugin {plugin} uses permission {permission} on {place} without declaring it")]
+    UndeclaredPermission {
+        plugin: &'static str,
+        permission: Permission,
+        place: &'static str,
+    },
+    #[error("plugin {plugin} has a route {path:?} that does not start with /")]
+    InvalidPath {
+        plugin: &'static str,
+        path: &'static str,
+    },
+    #[error("plugin {plugin} handles job kind {kind}, which must be named {plugin}.<verb>")]
+    ForeignJobKind {
+        plugin: &'static str,
+        kind: &'static str,
+    },
+    #[error("job kind {kind} has more than one handler")]
+    DuplicateJobKind { kind: &'static str },
+    #[error(
+        "studio.toml enables plugin {id}, which this build does not include; it includes: {available}"
+    )]
+    UnknownPlugin { id: String, available: String },
+}
+
+struct Registered {
+    id: &'static str,
+    routes: Routes,
+    nav: &'static [NavEntry],
+    jobs: Vec<JobHandler>,
+    subscriptions: Vec<Subscription>,
+}
+
+pub struct Registry {
+    plugins: Vec<Registered>,
+}
+
+impl Registry {
+    pub fn new(plugins: Vec<Box<dyn Plugin>>) -> Result<Self, RegistryError> {
+        let mut ids = BTreeSet::new();
+        let mut kinds = BTreeSet::new();
+        let mut registered = Vec::with_capacity(plugins.len());
+        for plugin in plugins {
+            let entry = register(plugin.as_ref())?;
+            if !ids.insert(entry.id) {
+                return Err(RegistryError::DuplicateId { id: entry.id });
+            }
+            for job in &entry.jobs {
+                if !kinds.insert(job.kind()) {
+                    return Err(RegistryError::DuplicateJobKind { kind: job.kind() });
+                }
+            }
+            registered.push(entry);
+        }
+        Ok(Self {
+            plugins: registered,
+        })
+    }
+
+    pub fn enabled(
+        available: Vec<Box<dyn Plugin>>,
+        enabled: &[String],
+    ) -> Result<Self, RegistryError> {
+        if let Some(unknown) = enabled
+            .iter()
+            .find(|id| !available.iter().any(|plugin| plugin.id() == id.as_str()))
+        {
+            let names: Vec<&str> = available.iter().map(|plugin| plugin.id()).collect();
+            return Err(RegistryError::UnknownPlugin {
+                id: unknown.clone(),
+                available: if names.is_empty() {
+                    "no plugins".to_owned()
+                } else {
+                    names.join(", ")
+                },
+            });
+        }
+        Self::new(
+            available
+                .into_iter()
+                .filter(|plugin| enabled.iter().any(|id| id == plugin.id()))
+                .collect(),
+        )
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.plugins.iter().map(|plugin| plugin.id)
+    }
+
+    pub fn routes(&self) -> impl Iterator<Item = (&'static str, Routes)> + '_ {
+        self.plugins
+            .iter()
+            .map(|plugin| (plugin.id, plugin.routes.clone()))
+    }
+
+    pub fn navigation(&self) -> Vec<(&'static str, NavEntry)> {
+        self.plugins
+            .iter()
+            .flat_map(|plugin| plugin.nav.iter().map(|entry| (plugin.id, *entry)))
+            .collect()
+    }
+
+    pub fn jobs(&self) -> Vec<JobHandler> {
+        self.plugins
+            .iter()
+            .flat_map(|plugin| plugin.jobs.iter().cloned())
+            .collect()
+    }
+
+    pub fn subscriptions(&self) -> Vec<Subscription> {
+        self.plugins
+            .iter()
+            .flat_map(|plugin| plugin.subscriptions.iter().cloned())
+            .collect()
+    }
+}
+
+fn register(plugin: &dyn Plugin) -> Result<Registered, RegistryError> {
+    let id = plugin.id();
+    check_id(id)?;
+    let declared = check_permissions(id, plugin.permissions())?;
+    let routes = plugin.routes();
+    for route in routes.iter() {
+        if !route.path().starts_with('/') {
+            return Err(RegistryError::InvalidPath {
+                plugin: id,
+                path: route.path(),
+            });
+        }
+        check_declared(id, &declared, route.permission(), route.path())?;
+    }
+    let nav = plugin.nav();
+    for entry in nav {
+        check_declared(id, &declared, entry.permission, entry.path)?;
+    }
+    let jobs = plugin.jobs();
+    for job in &jobs {
+        if !is_owned_name(id, job.kind()) {
+            return Err(RegistryError::ForeignJobKind {
+                plugin: id,
+                kind: job.kind(),
+            });
+        }
+    }
+    Ok(Registered {
+        id,
+        routes,
+        nav,
+        jobs,
+        subscriptions: plugin.subscriptions(),
+    })
+}
+
+fn check_id(id: &'static str) -> Result<(), RegistryError> {
+    let mut chars = id.chars();
+    let well_formed = chars.next().is_some_and(|first| first.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    if !well_formed {
+        return Err(RegistryError::InvalidId { id });
+    }
+    if RESERVED_IDS.contains(&id) {
+        return Err(RegistryError::ReservedId { id });
+    }
+    Ok(())
+}
+
+fn check_permissions(
+    id: &'static str,
+    permissions: &'static [Permission],
+) -> Result<BTreeSet<Permission>, RegistryError> {
+    permissions
+        .iter()
+        .map(|&permission| {
+            if is_owned_name(id, permission.name()) {
+                Ok(permission)
+            } else {
+                Err(RegistryError::ForeignPermission {
+                    plugin: id,
+                    permission,
+                })
+            }
+        })
+        .collect()
+}
+
+fn check_declared(
+    plugin: &'static str,
+    declared: &BTreeSet<Permission>,
+    permission: Permission,
+    place: &'static str,
+) -> Result<(), RegistryError> {
+    if declared.contains(&permission) {
+        Ok(())
+    } else {
+        Err(RegistryError::UndeclaredPermission {
+            plugin,
+            permission,
+            place,
+        })
+    }
+}
+
+fn is_owned_name(id: &str, name: &str) -> bool {
+    name.split_once('.')
+        .is_some_and(|(owner, action)| owner == id && !action.is_empty())
+}

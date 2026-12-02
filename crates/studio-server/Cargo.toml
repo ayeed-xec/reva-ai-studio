@@ -1,0 +1,31 @@
+[package]
+name = "studio-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+serde.workspace = true
+studio-db = { path = "../studio-db" }
+studio-observability = { path = "../studio-observability" }
+studio-plugin = { path = "../studio-plugin" }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+sqlx.workspace = true
+studio-sample = { path = "../plugins/studio-sample" }
+tower = { workspace = true, features = ["util"] }
+uuid.workspace = true
+
+[lints]
+workspace = true

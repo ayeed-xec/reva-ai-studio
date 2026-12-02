@@ -1,0 +1,41 @@
+//! Events that plugins publish and subscribe to.
+//!
+//! A plugin names another plugin's event only through this module, never through that
+//! plugin's crate, so no plugin crate depends on another.
+//!
+//! ```
+//! use studio_plugin::Event;
+//! use studio_plugin::events::SampleSignalled;
+//!
+//! assert_eq!(SampleSignalled::NAME, "sample.signalled");
+//! ```
+
+use crate::{Event, UserId};
+
+/// The sample plugin received a signal from a caller.
+///
+/// Published only by `studio-sample`, the plugin that exercises this contract in tests.
+///
+/// ```
+/// use studio_plugin::UserId;
+/// use studio_plugin::events::SampleSignalled;
+/// use uuid::Uuid;
+///
+/// let event = SampleSignalled {
+///     user: UserId::from_uuid(Uuid::nil()),
+///     text: "ready".to_owned(),
+/// };
+///
+/// assert_eq!(event.text, "ready");
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SampleSignalled {
+    /// Who sent the signal.
+    pub user: UserId,
+    /// What they sent.
+    pub text: String,
+}
+
+impl Event for SampleSignalled {
+    const NAME: &'static str = "sample.signalled";
+}

@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "time::OffsetDateTime::now_utc", reason = "read the time from PluginState::clock so tests can move it" },
+    { path = "std::time::SystemTime::now", reason = "read the time from PluginState::clock so tests can move it" },
+]

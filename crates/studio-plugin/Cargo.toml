@@ -1,0 +1,21 @@
+[package]
+name = "studio-plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+studio-db = { path = "../studio-db" }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
