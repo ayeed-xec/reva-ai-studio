@@ -1,6 +1,5 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use studio_auth::persona::Persona::{Faculty, Student};
 
 use crate::support::{ASSIGNMENT, Class, Person, TestResult, class, expect, grader, notebook};
 
@@ -37,9 +36,9 @@ pub async fn release(class: &Class, faculty: &Person) -> TestResult {
 #[tokio::test]
 async fn a_submission_that_edits_its_own_outputs_scores_the_same_as_its_rerun() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let honest = class.person(Student, "Aarav Sharma").await?;
-    let forger = class.person(Student, "Rohan Verma").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let honest = class.student("Aarav Sharma").await?;
+    let forger = class.student("Rohan Verma").await?;
     class.set_up(&faculty, 60).await?;
 
     class
@@ -71,8 +70,8 @@ async fn a_submission_that_edits_its_own_outputs_scores_the_same_as_its_rerun() 
 #[tokio::test]
 async fn a_job_that_exceeds_the_time_limit_is_reported_as_timed_out() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Meera Iyer").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Meera Iyer").await?;
     class.set_up(&faculty, 30).await?;
 
     class
@@ -108,8 +107,8 @@ async fn a_job_that_exceeds_the_time_limit_is_reported_as_timed_out() -> TestRes
 #[tokio::test]
 async fn a_student_sees_the_score_only_once_grades_are_released() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Sneha Kulkarni").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Sneha Kulkarni").await?;
     class.set_up(&faculty, 60).await?;
     class
         .submit(
@@ -137,8 +136,8 @@ async fn a_student_sees_the_score_only_once_grades_are_released() -> TestResult 
 #[tokio::test]
 async fn a_submission_waits_in_the_queue_until_the_grading_job_runs() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Karthik Nair").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Karthik Nair").await?;
     class.set_up(&faculty, 60).await?;
 
     class.submit(&student, &notebook(UNTRAINED, None)).await?;
@@ -159,8 +158,8 @@ async fn a_submission_waits_in_the_queue_until_the_grading_job_runs() -> TestRes
 #[tokio::test]
 async fn a_file_that_is_not_a_notebook_is_refused_with_what_to_upload() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Aarav Sharma").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Aarav Sharma").await?;
     class.set_up(&faculty, 60).await?;
 
     let answer = class
@@ -180,7 +179,7 @@ async fn a_file_that_is_not_a_notebook_is_refused_with_what_to_upload() -> TestR
 #[tokio::test]
 async fn submitting_to_an_assignment_without_grading_is_refused() -> TestResult {
     let class = class(grader).await?;
-    let student = class.person(Student, "Aarav Sharma").await?;
+    let student = class.student("Aarav Sharma").await?;
 
     let answer = class
         .send(
@@ -192,6 +191,6 @@ async fn submitting_to_an_assignment_without_grading_is_refused() -> TestResult 
         .await?;
 
     expect(&answer, StatusCode::NOT_FOUND)?;
-    assert!(answer.text.contains("Ask your instructor"));
+    assert!(answer.text.contains("ask your instructor"));
     Ok(())
 }

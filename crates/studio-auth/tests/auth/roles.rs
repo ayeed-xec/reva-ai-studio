@@ -213,7 +213,6 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             &[
                 "booking.book_student_slice",
                 "chat.use",
-                "grading.review",
                 "labs.create",
                 "notifications.set_preferences",
                 "people.endorse_request",

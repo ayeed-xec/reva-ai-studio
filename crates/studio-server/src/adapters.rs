@@ -139,6 +139,7 @@ pub fn optional_plugins(
         plugins.push(Box::new(Grading::new(
             Arc::clone(&ports.blobs),
             grading_runner(&section)?,
+            Arc::clone(&ports.roster),
         )));
     }
     if booking || finetune || queue {

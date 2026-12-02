@@ -4,9 +4,10 @@ use studio_db::DbError;
 use studio_plugin::Problem;
 use studio_ports::blobs::BlobError;
 use studio_ports::grading::GradingError;
+use studio_ports::roster::RosterError;
 use studio_ports::value::InvalidValue;
 
-use crate::domain::Invalid;
+use crate::domain::{Duty, Invalid};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -18,6 +19,12 @@ pub enum Error {
     NotGraded,
     #[error("the submission has no executed notebook")]
     NoExecutedNotebook,
+    #[error("the caller may not {0:?} grades of this batch")]
+    NotTeaching(Duty),
+    #[error("the student is not on the batch's class list")]
+    NotOnClassList,
+    #[error(transparent)]
+    Roster(#[from] RosterError),
     #[error(transparent)]
     Invalid(#[from] Invalid),
     #[error("the database could not be used: {0}")]
@@ -46,7 +53,27 @@ impl From<Error> for Problem {
             Error::NoSuchAssignment => Problem::new(
                 StatusCode::NOT_FOUND,
                 "assignment_not_set_up",
-                "This assignment has no grading set up. Ask your instructor to add its checks.",
+                "There is no grading for this lab in your batches. Grading starts when the lab is published to a batch; ask your instructor if you expected it.",
+            ),
+            Error::NotTeaching(Duty::Review) => Problem::new(
+                StatusCode::FORBIDDEN,
+                "not_teaching",
+                "You do not teach this batch, so you cannot see or change its grades. Ask the AI Lab administrators to add you.",
+            ),
+            Error::NotTeaching(Duty::Release) => Problem::new(
+                StatusCode::FORBIDDEN,
+                "release_not_allowed",
+                "Only a teacher of this batch or the lab's lead can release its grades. Ask one of them or the AI Lab administrators.",
+            ),
+            Error::NotTeaching(Duty::Extend) => Problem::new(
+                StatusCode::FORBIDDEN,
+                "extension_not_allowed",
+                "Only a teacher of this batch or the lab's lead can give extensions. Ask one of them or the AI Lab administrators.",
+            ),
+            Error::NotOnClassList => Problem::new(
+                StatusCode::NOT_FOUND,
+                "not_on_class_list",
+                "This student is not on the class list of this batch. Check the class list, then try again.",
             ),
             Error::NoSuchSubmission => Problem::new(
                 StatusCode::NOT_FOUND,

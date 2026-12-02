@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT assignment_id AS \"id: AssignmentId\", lab_id AS \"lab: LabId\", title, checks_key,\n                  time_limit_seconds, points_possible, released_at\n           FROM grading_assignments WHERE assignment_id = $1",
+  "query": "SELECT assignment_id AS \"id: AssignmentId\", lab_id AS \"lab: LabId\", cohort_id, due_at, title,\n                  checks_key, time_limit_seconds, points_possible, released_at\n           FROM grading_assignments ORDER BY created_at DESC, title",
   "describe": {
     "columns": [
       {
@@ -15,36 +15,46 @@
       },
       {
         "ordinal": 2,
+        "name": "cohort_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "due_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
         "name": "title",
         "type_info": "Text"
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "checks_key",
         "type_info": "Text"
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "time_limit_seconds",
         "type_info": "Int4"
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "points_possible",
         "type_info": "Int4"
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "released_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
+      false,
+      false,
       false,
       false,
       false,
@@ -54,5 +64,5 @@
       true
     ]
   },
-  "hash": "7d45b28f5b2500286bf1626ffcee9e601fa9dad847beae96af438202b34dea3f"
+  "hash": "3f0b689d42cb0ca5574641885998be3fca62cef0e9fe944e6390fac5e5f00865"
 }

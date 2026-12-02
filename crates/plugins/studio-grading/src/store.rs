@@ -12,6 +12,8 @@ use crate::domain::{AssignmentId, Grade, LabId, Setup, SubmissionId, SubmissionS
 pub struct Assignment {
     pub id: AssignmentId,
     pub lab: LabId,
+    pub batch: Uuid,
+    pub due_at: OffsetDateTime,
     pub title: String,
     pub checks_key: String,
     pub time_limit: TimeLimit,
@@ -30,6 +32,7 @@ pub struct Submission {
     pub adjusted_points: Option<u32>,
     pub executed_key: Option<String>,
     pub detail: Option<String>,
+    pub late: bool,
     pub submitted_at: OffsetDateTime,
     pub graded_at: Option<OffsetDateTime>,
 }
@@ -52,7 +55,16 @@ pub struct NewSubmission<'a> {
     pub assignment: AssignmentId,
     pub student: UserId,
     pub notebook_key: &'a str,
+    pub late: bool,
     pub at: OffsetDateTime,
+}
+
+pub struct Publication<'a> {
+    pub id: AssignmentId,
+    pub batch: Uuid,
+    pub due_at: OffsetDateTime,
+    pub setup: &'a Setup,
+    pub checks_key: &'a str,
 }
 
 pub struct NewAdjustment<'a> {
@@ -67,6 +79,8 @@ pub struct NewAdjustment<'a> {
 struct AssignmentRow {
     id: AssignmentId,
     lab: LabId,
+    cohort_id: Uuid,
+    due_at: OffsetDateTime,
     title: String,
     checks_key: String,
     time_limit_seconds: i32,
@@ -85,27 +99,29 @@ struct SubmissionRow {
     adjusted_points: Option<i32>,
     executed_key: Option<String>,
     detail: Option<String>,
+    late: bool,
     submitted_at: OffsetDateTime,
     graded_at: Option<OffsetDateTime>,
 }
 
-pub async fn save_setup(
+pub async fn save_publication(
     executor: impl PgExecutor<'_>,
-    id: AssignmentId,
-    setup: &Setup,
-    checks_key: &str,
+    publication: &Publication<'_>,
     at: OffsetDateTime,
 ) -> Result<(), DbError> {
+    let setup = publication.setup;
     sqlx::query!(
         "INSERT INTO grading_assignments
-             (assignment_id, lab_id, title, checks_key, time_limit_seconds, points_possible, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-         ON CONFLICT (assignment_id) DO UPDATE SET
-             lab_id = $2, title = $3, checks_key = $4, time_limit_seconds = $5, points_possible = $6, updated_at = $7",
-        id as AssignmentId,
+             (assignment_id, lab_id, cohort_id, due_at, title, checks_key, time_limit_seconds,
+              points_possible, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+         ON CONFLICT (assignment_id) DO UPDATE SET title = $5, due_at = $4, updated_at = $9",
+        publication.id as AssignmentId,
         setup.lab as LabId,
+        publication.batch,
+        publication.due_at,
         setup.title.as_str(),
-        checks_key,
+        publication.checks_key,
         to_column(setup.time_limit.seconds(), "time_limit_seconds")?,
         to_column(setup.points_possible.get(), "points_possible")?,
         at,
@@ -115,14 +131,39 @@ pub async fn save_setup(
     Ok(())
 }
 
+pub async fn change_settings(
+    executor: impl PgExecutor<'_>,
+    id: AssignmentId,
+    setup: &Setup,
+    checks_key: &str,
+    at: OffsetDateTime,
+) -> Result<bool, DbError> {
+    let changed = sqlx::query!(
+        "UPDATE grading_assignments
+         SET title = $3, checks_key = $4, time_limit_seconds = $5, points_possible = $6, updated_at = $7
+         WHERE assignment_id = $1 AND lab_id = $2",
+        id as AssignmentId,
+        setup.lab as LabId,
+        setup.title.as_str(),
+        checks_key,
+        to_column(setup.time_limit.seconds(), "time_limit_seconds")?,
+        to_column(setup.points_possible.get(), "points_possible")?,
+        at,
+    )
+    .execute(executor)
+    .await?
+    .rows_affected();
+    Ok(changed == 1)
+}
+
 pub async fn assignment(
     executor: impl PgExecutor<'_>,
     id: AssignmentId,
 ) -> Result<Option<Assignment>, DbError> {
     sqlx::query_as!(
         AssignmentRow,
-        r#"SELECT assignment_id AS "id: AssignmentId", lab_id AS "lab: LabId", title, checks_key,
-                  time_limit_seconds, points_possible, released_at
+        r#"SELECT assignment_id AS "id: AssignmentId", lab_id AS "lab: LabId", cohort_id, due_at, title,
+                  checks_key, time_limit_seconds, points_possible, released_at
            FROM grading_assignments WHERE assignment_id = $1"#,
         id as AssignmentId,
     )
@@ -135,9 +176,33 @@ pub async fn assignment(
 pub async fn assignments(executor: impl PgExecutor<'_>) -> Result<Vec<Assignment>, DbError> {
     sqlx::query_as!(
         AssignmentRow,
-        r#"SELECT assignment_id AS "id: AssignmentId", lab_id AS "lab: LabId", title, checks_key,
-                  time_limit_seconds, points_possible, released_at
+        r#"SELECT assignment_id AS "id: AssignmentId", lab_id AS "lab: LabId", cohort_id, due_at, title,
+                  checks_key, time_limit_seconds, points_possible, released_at
            FROM grading_assignments ORDER BY created_at DESC, title"#,
+    )
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .map(Assignment::try_from)
+    .collect()
+}
+
+pub async fn visible_assignments(
+    executor: impl PgExecutor<'_>,
+    student: UserId,
+    batches: &[Uuid],
+) -> Result<Vec<Assignment>, DbError> {
+    sqlx::query_as!(
+        AssignmentRow,
+        r#"SELECT a.assignment_id AS "id: AssignmentId", a.lab_id AS "lab: LabId", a.cohort_id, a.due_at,
+                  a.title, a.checks_key, a.time_limit_seconds, a.points_possible, a.released_at
+           FROM grading_assignments a
+           WHERE a.cohort_id = ANY($2)
+              OR EXISTS (SELECT 1 FROM grading_submissions s
+                         WHERE s.assignment_id = a.assignment_id AND s.student_id = $1)
+           ORDER BY a.due_at, a.title"#,
+        student.as_uuid(),
+        batches,
     )
     .fetch_all(executor)
     .await?
@@ -173,19 +238,18 @@ pub async fn release(
     id: AssignmentId,
     by: UserId,
     at: OffsetDateTime,
-) -> Result<Option<OffsetDateTime>, DbError> {
-    let released = sqlx::query_scalar!(
-        r#"UPDATE grading_assignments
-           SET released_at = COALESCE(released_at, $3), released_by = COALESCE(released_by, $2), updated_at = $3
-           WHERE assignment_id = $1
-           RETURNING released_at AS "released_at!""#,
+) -> Result<bool, DbError> {
+    let released = sqlx::query!(
+        "UPDATE grading_assignments SET released_at = $3, released_by = $2, updated_at = $3
+         WHERE assignment_id = $1 AND released_at IS NULL",
         id as AssignmentId,
         by.as_uuid(),
         at,
     )
-    .fetch_optional(executor)
-    .await?;
-    Ok(released)
+    .execute(executor)
+    .await?
+    .rows_affected();
+    Ok(released == 1)
 }
 
 pub async fn insert_submission(
@@ -193,12 +257,14 @@ pub async fn insert_submission(
     submission: &NewSubmission<'_>,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "INSERT INTO grading_submissions (id, assignment_id, student_id, notebook_key, state, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, 'queued', $5, $5)",
+        "INSERT INTO grading_submissions
+             (id, assignment_id, student_id, notebook_key, state, late, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 'queued', $5, $6, $6)",
         submission.id as SubmissionId,
         submission.assignment as AssignmentId,
         submission.student.as_uuid(),
         submission.notebook_key,
+        submission.late,
         submission.at,
     )
     .execute(executor)
@@ -216,7 +282,7 @@ pub async fn submission(
                   s.notebook_key, s.state AS "state: SubmissionState", s.points_earned, s.points_possible,
                   (SELECT o.points FROM grading_overrides o WHERE o.submission_id = s.id
                    ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS adjusted_points,
-                  s.executed_key, s.detail, s.created_at AS submitted_at, s.graded_at
+                  s.executed_key, s.detail, s.late, s.created_at AS submitted_at, s.graded_at
            FROM grading_submissions s WHERE s.id = $1"#,
         id as SubmissionId,
     )
@@ -237,7 +303,7 @@ pub async fn latest_submissions(
                   s.notebook_key, s.state AS "state: SubmissionState", s.points_earned, s.points_possible,
                   (SELECT o.points FROM grading_overrides o WHERE o.submission_id = s.id
                    ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS adjusted_points,
-                  s.executed_key, s.detail, s.created_at AS submitted_at, s.graded_at
+                  s.executed_key, s.detail, s.late, s.created_at AS submitted_at, s.graded_at
            FROM grading_submissions s WHERE s.assignment_id = $1
            ORDER BY s.student_id, s.created_at DESC, s.id DESC"#,
         assignment as AssignmentId,
@@ -259,7 +325,7 @@ pub async fn student_submissions(
                   s.notebook_key, s.state AS "state: SubmissionState", s.points_earned, s.points_possible,
                   (SELECT o.points FROM grading_overrides o WHERE o.submission_id = s.id
                    ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS adjusted_points,
-                  s.executed_key, s.detail, s.created_at AS submitted_at, s.graded_at
+                  s.executed_key, s.detail, s.late, s.created_at AS submitted_at, s.graded_at
            FROM grading_submissions s WHERE s.student_id = $1
            ORDER BY s.created_at DESC, s.id DESC"#,
         student.as_uuid(),
@@ -408,6 +474,8 @@ impl TryFrom<AssignmentRow> for Assignment {
         Ok(Self {
             id: row.id,
             lab: row.lab,
+            batch: row.cohort_id,
+            due_at: row.due_at,
             title: row.title,
             checks_key: row.checks_key,
             time_limit: TimeLimit::from_seconds(seconds).map_err(|_| DbError::OutOfRange {
@@ -443,6 +511,7 @@ impl TryFrom<SubmissionRow> for Submission {
                 .transpose()?,
             executed_key: row.executed_key,
             detail: row.detail,
+            late: row.late,
             submitted_at: row.submitted_at,
             graded_at: row.graded_at,
         })

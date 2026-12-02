@@ -7,12 +7,15 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState, Problem, UserId};
+use studio_ports::roster::RosterEntry;
 use time::OffsetDateTime;
 
-use super::{AssignmentView, CheckView, Ports, notebook_download};
+use super::{AssignmentView, CheckView, FeedbackView, Ports, notebook_download};
 use crate::domain::{AssignmentId, LabId, Setup, SubmissionId, SubmissionState};
 use crate::error::Error;
 use crate::export::grades_csv;
+use crate::extensions::store::Extension as GrantedExtension;
+use crate::extensions::{self, ExtensionRequest};
 use crate::service::{self, Override, SubmissionDetail};
 use crate::store::Submission;
 
@@ -36,6 +39,25 @@ pub struct SetupRequest {
 pub struct ReviewPage {
     assignment: AssignmentView,
     submissions: Vec<ReviewRow>,
+    not_submitted: Vec<WaitingStudent>,
+    extensions: Vec<ExtensionView>,
+}
+
+#[derive(Serialize)]
+pub struct WaitingStudent {
+    roll_number: String,
+    display_name: String,
+    email: String,
+}
+
+#[derive(Serialize)]
+pub struct ExtensionView {
+    student_id: UserId,
+    student_name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    due_at: OffsetDateTime,
+    reason: String,
+    granted_by_name: String,
 }
 
 #[derive(Serialize)]
@@ -45,6 +67,7 @@ pub struct ReviewRow {
     student_name: String,
     #[serde(with = "time::serde::rfc3339")]
     submitted_at: OffsetDateTime,
+    late: bool,
     state: SubmissionState,
     points_from_checks: Option<u32>,
     points: Option<u32>,
@@ -62,6 +85,7 @@ pub struct SubmissionView {
     detail: Option<String>,
     has_executed_notebook: bool,
     checks: Vec<CheckView>,
+    feedback: FeedbackView,
     adjustments: Vec<AdjustmentView>,
 }
 
@@ -80,10 +104,19 @@ pub struct OverrideRequest {
     reason: String,
 }
 
+#[derive(Deserialize)]
+pub struct ExtensionBody {
+    #[serde(with = "time::serde::rfc3339")]
+    due_at: OffsetDateTime,
+    reason: String,
+}
+
 pub async fn assignments(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
+    caller: Caller,
 ) -> Result<Json<AssignmentList>, Problem> {
-    let assignments = service::summaries(&state)
+    let assignments = service::summaries(&state, &ports, &caller)
         .await?
         .iter()
         .map(AssignmentView::from)
@@ -91,9 +124,10 @@ pub async fn assignments(
     Ok(Json(AssignmentList { assignments }))
 }
 
-pub async fn set_up(
+pub async fn change_settings(
     State(state): State<PluginState>,
     Extension(ports): Extension<Ports>,
+    caller: Caller,
     Path(id): Path<AssignmentId>,
     Json(request): Json<SetupRequest>,
 ) -> Result<Json<AssignmentView>, Problem> {
@@ -105,41 +139,75 @@ pub async fn set_up(
         request.points_possible,
     )
     .map_err(Error::from)?;
-    let summary = service::set_up(&state, &ports, id, setup).await?;
+    let summary = service::change_settings(&state, &ports, &caller, id, setup).await?;
     Ok(Json(AssignmentView::from(&summary)))
 }
 
 pub async fn submissions(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
+    caller: Caller,
     Path(id): Path<AssignmentId>,
 ) -> Result<Json<ReviewPage>, Problem> {
-    let (summary, submissions) = service::latest_submissions(&state, id).await?;
+    let sheet = service::review_sheet(&state, &ports, &caller, id).await?;
     let names = service::names(&state).await?;
-    let mut rows: Vec<ReviewRow> = submissions
+    let mut rows: Vec<ReviewRow> = sheet
+        .submissions
         .iter()
         .map(|submission| review_row(submission, &names))
         .collect();
     rows.sort_by(|left, right| left.student_name.cmp(&right.student_name));
     Ok(Json(ReviewPage {
-        assignment: AssignmentView::from(&summary),
+        assignment: AssignmentView::from(&sheet.summary),
         submissions: rows,
+        not_submitted: sheet.not_submitted.into_iter().map(waiting).collect(),
+        extensions: sheet
+            .extensions
+            .into_iter()
+            .map(|extension| extension_view(extension, &names))
+            .collect(),
     }))
 }
 
 pub async fn release(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
     caller: Caller,
     Path(id): Path<AssignmentId>,
 ) -> Result<Json<AssignmentView>, Problem> {
-    let summary = service::release(&state, id, caller.user()).await?;
+    let summary = service::release(&state, &ports, &caller, id).await?;
     Ok(Json(AssignmentView::from(&summary)))
+}
+
+pub async fn extend(
+    State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
+    caller: Caller,
+    Path((id, student)): Path<(AssignmentId, UserId)>,
+    Json(body): Json<ExtensionBody>,
+) -> Result<Json<ExtensionView>, Problem> {
+    let extension = extensions::extend(
+        &state,
+        &ports,
+        &caller,
+        ExtensionRequest {
+            assignment: id,
+            student,
+            due_at: body.due_at,
+            reason: &body.reason,
+        },
+    )
+    .await?;
+    let names = service::names(&state).await?;
+    Ok(Json(extension_view(extension, &names)))
 }
 
 pub async fn grades(
     State(state): State<PluginState>,
+    caller: Caller,
     Path(id): Path<AssignmentId>,
 ) -> Result<Response, Problem> {
-    let (_, submissions) = service::latest_submissions(&state, id).await?;
+    let submissions = service::latest_submissions(&state, &caller, id).await?;
     let names = service::names(&state).await?;
     Ok((
         [
@@ -156,15 +224,19 @@ pub async fn grades(
 
 pub async fn submission(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
+    caller: Caller,
     Path(id): Path<SubmissionId>,
 ) -> Result<Json<SubmissionView>, Problem> {
-    let detail = service::detail(&state, id).await?;
+    service::reviewed_submission(&state, &caller, id).await?;
+    let detail = service::detail(&state, &ports, id).await?;
     let names = service::names(&state).await?;
     Ok(Json(submission_view(detail, &names)))
 }
 
 pub async fn adjust(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
     caller: Caller,
     headers: HeaderMap,
     Path(id): Path<SubmissionId>,
@@ -176,9 +248,10 @@ pub async fn adjust(
         .unwrap_or_default();
     let detail = service::adjust(
         &state,
+        &ports,
         Override {
             submission: id,
-            reviewer: caller.user(),
+            reviewer: &caller,
             points: request.points,
             reason: &request.reason,
             request_id,
@@ -192,9 +265,11 @@ pub async fn adjust(
 pub async fn executed(
     State(state): State<PluginState>,
     Extension(ports): Extension<Ports>,
+    caller: Caller,
     Path(id): Path<SubmissionId>,
 ) -> Result<Response, Problem> {
-    let notebook = service::executed_notebook(&state, &ports, id, None).await?;
+    let submission = service::reviewed_submission(&state, &caller, id).await?;
+    let notebook = service::executed_notebook(&ports, submission).await?;
     Ok(notebook_download(id, notebook))
 }
 
@@ -205,12 +280,31 @@ fn name_of(names: &HashMap<UserId, String>, user: UserId) -> String {
         .unwrap_or_else(|| "Unknown person".to_owned())
 }
 
+fn waiting(entry: RosterEntry) -> WaitingStudent {
+    WaitingStudent {
+        roll_number: entry.roll_number,
+        display_name: entry.display_name,
+        email: entry.email,
+    }
+}
+
+fn extension_view(extension: GrantedExtension, names: &HashMap<UserId, String>) -> ExtensionView {
+    ExtensionView {
+        student_id: extension.student,
+        student_name: name_of(names, extension.student),
+        due_at: extension.due_at,
+        reason: extension.reason,
+        granted_by_name: name_of(names, extension.granted_by),
+    }
+}
+
 fn review_row(submission: &Submission, names: &HashMap<UserId, String>) -> ReviewRow {
     ReviewRow {
         id: submission.id,
         student_id: submission.student,
         student_name: name_of(names, submission.student),
         submitted_at: submission.submitted_at,
+        late: submission.late,
         state: submission.state,
         points_from_checks: submission.points_earned,
         points: submission.adjusted_points.or(submission.points_earned),
@@ -227,6 +321,7 @@ fn submission_view(detail: SubmissionDetail, names: &HashMap<UserId, String>) ->
         detail: detail.submission.detail.clone(),
         has_executed_notebook: detail.submission.executed_key.is_some(),
         checks: detail.checks.iter().map(CheckView::from).collect(),
+        feedback: FeedbackView::from(&detail.feedback),
         adjustments: detail
             .adjustments
             .into_iter()
