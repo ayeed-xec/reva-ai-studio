@@ -1,3 +1,10 @@
 # Open questions
 
 Questions raised while building. Each names the work package that raised it and what is blocked. Questions known at design time are in ARCHITECTURE.md section 15.
+
+## WP-12 Prometheus
+
+1. **Which label names a MIG instance.** The adapter keys a MIG instance by the DCGM exporter's `GPU_I_ID` label, next to `Hostname` and `gpu`. On the cluster only `GPU_I_PROFILE` has been confirmed so far. To confirm, run `count by (Hostname, gpu, GPU_I_ID, GPU_I_PROFILE) (DCGM_FI_DEV_FB_USED)` through the service proxy. Until then, per-slice readings on partitioned GPUs may read as no data. This affects the monitoring screen's nine units and idle reclaim.
+2. **Whether `Hostname` is the node name.** The adapter treats `Hostname` as the Kubernetes node name, so that readings line up with the nodes `ComputeProvider` lists. If the exporter reports its own pod name there, no reading will match a node. This affects every GPU reading.
+3. **What signal shows a MIG slice is idle.** DCGM does not report `DCGM_FI_DEV_GPU_UTIL` per MIG instance, so a slice's utilisation reads as no data. Reclaim after 20 minutes idle (ARCHITECTURE section 6.5) needs another signal on MIG slices, such as `DCGM_FI_PROF_GR_ENGINE_ACTIVE`, if the exporter collects profiling fields. This affects idle reclaim on MIG slices.
+4. **What the vLLM series are called.** The ServiceMonitor in ARCHITECTURE section 15, item 7, does not exist yet. Once it does, confirm that the engines export `vllm:time_to_first_token_seconds_bucket`, `vllm:num_requests_running` and `vllm:num_requests_waiting`, with a `model_name` label equal to the router's model id. Until then, the serving panels read as no data.
