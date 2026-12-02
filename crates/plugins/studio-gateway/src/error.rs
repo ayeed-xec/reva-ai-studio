@@ -1,0 +1,215 @@
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use axum::Json;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::Serialize;
+use studio_plugin::Problem;
+use studio_ports::inference::InferenceError;
+
+use crate::domain::{InvalidLabId, InvalidSettings, PromptOverCap};
+use crate::scheduler::Refusal;
+
+#[derive(Debug, thiserror::Error)]
+pub enum GatewayError {
+    #[error("the gateway tables could not be used: {0}")]
+    Store(#[from] sqlx::Error),
+    #[error("column {column} holds a value outside the range the gateway accepts")]
+    StoredValueOutOfRange { column: &'static str },
+    #[error("a lab token could not be generated: {0}")]
+    Randomness(#[from] getrandom::Error),
+    #[error(transparent)]
+    Inference(#[from] InferenceError),
+    #[error("{0}")]
+    InvalidRequest(String),
+    #[error(transparent)]
+    InvalidLab(#[from] InvalidLabId),
+    #[error(
+        "This lab token is not valid: it has expired, was revoked, or belongs to someone else. Reopen the lab to get a new one."
+    )]
+    InvalidLabToken,
+    #[error(
+        "Your message is about {estimated} tokens, more than the {cap} this lab accepts even after leaving out earlier turns. Shorten it and send it again."
+    )]
+    PromptOverCap { estimated: u32, cap: NonZeroU32 },
+    #[error(
+        "You already have {limit} request(s) waiting or running, the most allowed at once. Wait for an answer to finish, then send the next one."
+    )]
+    InFlight { limit: u32 },
+    #[error(
+        "You are number {position} in the queue, and the wait is longer than this lab allows. Try again in {} seconds.", retry_seconds(*retry_after)
+    )]
+    QueueFull {
+        position: usize,
+        retry_after: Duration,
+    },
+    #[error(
+        "The model service did not start answering within {} seconds. Try again shortly; if it keeps happening, tell the platform administrator.", .0.as_secs()
+    )]
+    UpstreamTimeout(Duration),
+    #[error(transparent)]
+    InvalidSettings(#[from] InvalidSettings),
+    #[error("{0}")]
+    NotFound(String),
+}
+
+impl From<PromptOverCap> for GatewayError {
+    fn from(over: PromptOverCap) -> Self {
+        Self::PromptOverCap {
+            estimated: over.estimated,
+            cap: over.cap,
+        }
+    }
+}
+
+impl From<Refusal> for GatewayError {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::InFlight { limit } => Self::InFlight { limit },
+            Refusal::QueueFull {
+                position,
+                retry_after,
+            } => Self::QueueFull {
+                position,
+                retry_after,
+            },
+        }
+    }
+}
+
+impl GatewayError {
+    fn status_and_code(&self) -> (StatusCode, &'static str) {
+        match self {
+            Self::Store(_) | Self::StoredValueOutOfRange { .. } => {
+                (StatusCode::SERVICE_UNAVAILABLE, "gateway_store_unavailable")
+            }
+            Self::Randomness(_) => (StatusCode::SERVICE_UNAVAILABLE, "token_unavailable"),
+            Self::Inference(InferenceError::Unavailable(_)) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "inference_unavailable")
+            }
+            Self::Inference(InferenceError::ModelNotFound(_)) => {
+                (StatusCode::NOT_FOUND, "model_not_found")
+            }
+            Self::Inference(InferenceError::Rejected(_)) => {
+                (StatusCode::BAD_REQUEST, "request_rejected")
+            }
+            Self::Inference(InferenceError::Interrupted(_)) => {
+                (StatusCode::BAD_GATEWAY, "answer_interrupted")
+            }
+            Self::InvalidRequest(_) => (StatusCode::BAD_REQUEST, "invalid_request"),
+            Self::InvalidLab(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_lab"),
+            Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
+            Self::PromptOverCap { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
+            Self::InFlight { .. } => (StatusCode::TOO_MANY_REQUESTS, "request_in_flight"),
+            Self::QueueFull { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_full"),
+            Self::UpstreamTimeout(_) => (StatusCode::GATEWAY_TIMEOUT, "upstream_timeout"),
+            Self::InvalidSettings(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings"),
+            Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
+        }
+    }
+
+    fn message(&self) -> String {
+        match self {
+            Self::Store(_) | Self::StoredValueOutOfRange { .. } => {
+                tracing::error!(error = %self, "the gateway could not use its tables");
+                "The gateway could not reach its database. Try again in a minute; if it keeps failing, tell the platform administrator.".to_owned()
+            }
+            Self::Randomness(_) => {
+                tracing::error!(error = %self, "a lab token could not be generated");
+                "A lab token could not be generated. Try again; if it keeps failing, tell the platform administrator.".to_owned()
+            }
+            _ => self.to_string(),
+        }
+    }
+
+    fn retry_after(&self) -> Option<u64> {
+        match self {
+            Self::QueueFull { retry_after, .. } => Some(retry_seconds(*retry_after)),
+            Self::InFlight { .. } => Some(1),
+            _ => None,
+        }
+    }
+
+    fn position(&self) -> Option<usize> {
+        match self {
+            Self::QueueFull { position, .. } => Some(*position),
+            _ => None,
+        }
+    }
+}
+
+fn retry_seconds(wait: Duration) -> u64 {
+    wait.as_secs().saturating_add(1)
+}
+
+impl From<GatewayError> for Problem {
+    fn from(error: GatewayError) -> Self {
+        let (status, code) = error.status_and_code();
+        Problem::new(status, code, error.message())
+    }
+}
+
+pub struct OpenAiError(GatewayError);
+
+impl<E: Into<GatewayError>> From<E> for OpenAiError {
+    fn from(error: E) -> Self {
+        Self(error.into())
+    }
+}
+
+#[derive(Serialize)]
+struct OpenAiBody {
+    error: OpenAiDetail,
+}
+
+#[derive(Serialize)]
+pub struct OpenAiDetail {
+    pub message: String,
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub code: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
+}
+
+impl OpenAiError {
+    pub fn detail(&self) -> OpenAiDetail {
+        let (status, code) = self.0.status_and_code();
+        OpenAiDetail {
+            message: self.0.message(),
+            kind: error_kind(status),
+            code,
+            position: self.0.position(),
+        }
+    }
+}
+
+fn error_kind(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::UNAUTHORIZED => "authentication_error",
+        StatusCode::TOO_MANY_REQUESTS => "rate_limit_error",
+        status if status.is_client_error() => "invalid_request_error",
+        _ => "server_error",
+    }
+}
+
+impl IntoResponse for OpenAiError {
+    fn into_response(self) -> Response {
+        let (status, _) = self.0.status_and_code();
+        let retry_after = self.0.retry_after();
+        let mut response = (
+            status,
+            Json(OpenAiBody {
+                error: self.detail(),
+            }),
+        )
+            .into_response();
+        if let Some(seconds) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
+    }
+}

@@ -16,6 +16,7 @@ pub fn compiled_in(
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
     Ok(vec![
         Box::new(Chat::new(Arc::clone(&ports.inference))),
+        Box::new(studio_gateway::Gateway::new(Arc::clone(&ports.inference))),
         Box::new(Monitoring::new(Arc::clone(&ports.metrics), gpus)),
         Box::new(People),
         Box::new(Releases::bundled()?),

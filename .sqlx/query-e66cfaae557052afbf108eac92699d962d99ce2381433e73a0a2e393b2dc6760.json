@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT lab_id, priority AS \"priority: Priority\", prompt_tokens, completion_tokens\n           FROM gateway_labs ORDER BY lab_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lab_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "priority: Priority",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_priority",
+            "kind": {
+              "Enum": [
+                "live_class",
+                "graded_work",
+                "tutor",
+                "playground"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "prompt_tokens",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "completion_tokens",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e66cfaae557052afbf108eac92699d962d99ce2381433e73a0a2e393b2dc6760"
+}

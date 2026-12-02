@@ -2113,6 +2113,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-gateway"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "studio-auth",
+ "studio-db",
+ "studio-observability",
+ "studio-plugin",
+ "studio-ports",
+ "studio-server",
+ "thiserror",
+ "time",
+ "tokio",
+ "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "studio-monitoring"
 version = "0.1.0"
 dependencies = [
@@ -2205,6 +2231,7 @@ dependencies = [
  "studio-chat",
  "studio-cluster",
  "studio-db",
+ "studio-gateway",
  "studio-monitoring",
  "studio-observability",
  "studio-people",

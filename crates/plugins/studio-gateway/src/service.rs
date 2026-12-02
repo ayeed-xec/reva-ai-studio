@@ -1,0 +1,194 @@
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use studio_plugin::{Caller, PluginState, UserId};
+use studio_ports::inference::{ChatMessage, ChatRequest, ModelId, Tier};
+use time::OffsetDateTime;
+use tokio::time::Instant;
+use uuid::Uuid;
+
+use crate::domain::{
+    Grant, LabId, LabToken, Outcome, Priority, Settings, estimated_tokens, fit_conversation,
+    granted_completion_tokens,
+};
+use crate::error::GatewayError;
+use crate::gateway::Gateway;
+use crate::metering::{Draft, MeteredStream};
+use crate::store::{self, NewLabToken};
+
+const UPSTREAM_START_LIMIT: Duration = Duration::from_secs(30);
+const TOKEN_PREFIX: &str = "studio-lab-";
+const TOKEN_LIFETIME: time::Duration = time::Duration::hours(12);
+
+pub struct Question {
+    pub model: ModelId,
+    pub messages: Vec<ChatMessage>,
+    pub requested: Option<NonZeroU32>,
+}
+
+pub struct Answer {
+    pub id: Uuid,
+    pub model: ModelId,
+    pub created: OffsetDateTime,
+    pub granted: NonZeroU32,
+    pub tokens: MeteredStream,
+}
+
+pub struct MintedToken {
+    pub token: LabToken,
+    pub secret: String,
+}
+
+pub async fn answer(
+    gateway: &Gateway,
+    state: &PluginState,
+    caller: &Caller,
+    lab_token: Option<&str>,
+    question: Question,
+) -> Result<Answer, GatewayError> {
+    let arrived = Instant::now();
+    let created = state.clock.now();
+    let pool = state.db.pool();
+    let settings = gateway.settings(pool).await?;
+    let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
+    let messages = fit_conversation(question.messages, grant.caps.prompt_tokens)?;
+    let granted = granted_completion_tokens(question.requested, grant.caps.completion_tokens);
+    let id = Uuid::now_v7();
+    let draft = Draft {
+        pool: pool.clone(),
+        id,
+        user: caller.user(),
+        lab: grant.lab,
+        priority: grant.priority,
+        model: question.model.as_str().to_owned(),
+        requested: question.requested,
+        granted,
+        prompt_estimate: messages
+            .iter()
+            .map(|message| estimated_tokens(&message.content))
+            .fold(0, u32::saturating_add),
+        arrived,
+        at: created,
+    };
+    let admission = match gateway.scheduler.admit(caller.user(), grant.priority).await {
+        Ok(admission) => admission,
+        Err(refusal) => {
+            draft.unanswered(Outcome::Refused, arrived.elapsed());
+            return Err(refusal.into());
+        }
+    };
+    let request = ChatRequest {
+        model: question.model.clone(),
+        messages,
+        max_tokens: granted,
+    };
+    let started = tokio::time::timeout(
+        UPSTREAM_START_LIMIT,
+        gateway.inference.chat(Tier::Student, request),
+    )
+    .await;
+    let tokens = match started {
+        Ok(Ok(tokens)) => tokens,
+        Ok(Err(error)) => {
+            draft.unanswered(Outcome::Failed, admission.waited);
+            return Err(error.into());
+        }
+        Err(_) => {
+            draft.unanswered(Outcome::Failed, admission.waited);
+            return Err(GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT));
+        }
+    };
+    Ok(Answer {
+        id,
+        model: question.model,
+        created,
+        granted,
+        tokens: MeteredStream::new(tokens, admission.permit, draft, admission.waited),
+    })
+}
+
+async fn grant(
+    pool: &PgPool,
+    settings: Settings,
+    user: UserId,
+    lab_token: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<Grant, GatewayError> {
+    let Some(secret) = lab_token else {
+        return Ok(Grant {
+            lab: None,
+            priority: Priority::Playground,
+            caps: store::personal_caps(pool, user)
+                .await?
+                .unwrap_or(settings.playground_caps),
+        });
+    };
+    let found = store::token_grant(pool, &digest(secret), user, now)
+        .await?
+        .ok_or(GatewayError::InvalidLabToken)?;
+    let (priority, lab_caps) = found
+        .lab_caps
+        .unwrap_or((Priority::GradedWork, settings.lab_caps));
+    Ok(Grant {
+        lab: Some(found.lab),
+        priority,
+        caps: found.personal.unwrap_or(lab_caps),
+    })
+}
+
+pub async fn mint_token(
+    state: &PluginState,
+    user: UserId,
+    lab: LabId,
+) -> Result<MintedToken, GatewayError> {
+    let mut random = [0_u8; 32];
+    getrandom::fill(&mut random)?;
+    let secret = format!("{TOKEN_PREFIX}{}", URL_SAFE_NO_PAD.encode(random));
+    let at = state.clock.now();
+    let token = LabToken {
+        id: Uuid::now_v7(),
+        lab_id: lab,
+        expires_at: at.saturating_add(TOKEN_LIFETIME),
+    };
+    store::insert_token(
+        state.db.pool(),
+        &NewLabToken {
+            id: token.id,
+            hash: &digest(&secret),
+            user,
+            lab: &token.lab_id,
+            expires_at: token.expires_at,
+            at,
+        },
+    )
+    .await?;
+    Ok(MintedToken { token, secret })
+}
+
+pub async fn save_settings(
+    gateway: &Gateway,
+    state: &PluginState,
+    settings: Settings,
+) -> Result<Settings, GatewayError> {
+    let settings = settings.check()?;
+    let pool = state.db.pool();
+    gateway.settings(pool).await?;
+    store::save_settings(pool, &settings, state.clock.now()).await?;
+    gateway.apply(settings);
+    Ok(settings)
+}
+
+pub fn lab_token_of(authorization: &str) -> Option<&str> {
+    authorization
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+}
+
+fn digest(secret: &str) -> [u8; 32] {
+    Sha256::digest(secret.as_bytes()).into()
+}
