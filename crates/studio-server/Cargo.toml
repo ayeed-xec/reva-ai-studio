@@ -17,6 +17,7 @@ studio-auth = { path = "../studio-auth" }
 studio-booking = { path = "../plugins/studio-booking" }
 studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
+studio-clusterops = { path = "../plugins/studio-clusterops" }
 studio-compute = { path = "../studio-compute", features = ["fakes"] }
 studio-db = { path = "../studio-db" }
 studio-finetune = { path = "../plugins/studio-finetune" }
