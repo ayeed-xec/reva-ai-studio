@@ -3624,6 +3624,153 @@
         }
       }
     },
+    "/api/notebooks/labs/{lab}": {
+      "get": {
+        "operationId": "getNotebook",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the lab's notebook runs for the caller, and its state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/start": {
+      "post": {
+        "operationId": "startNotebook",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notebook is ready to open; a server lab's server is starting or running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The notebook server did not start.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/stop": {
+      "post": {
+        "operationId": "stopNotebook",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked."
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/grading/my/assignments/{assignment}": {
       "get": {
         "operationId": "getMyGradingAssignment",
@@ -5353,6 +5500,63 @@
         }
       }
     },
+    "/api/booking/allocation/lending/{lender}": {
+      "put": {
+        "operationId": "setBookingLending",
+        "parameters": [
+          {
+            "name": "lender",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BookingPool"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LendingChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Which pools lend idle GPU capacity after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LendingSwitches"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/booking/allocation/bookings/{id}/release": {
       "post": {
         "operationId": "releaseBookingForAdmin",
@@ -5484,6 +5688,620 @@
           },
           "403": {
             "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/roles": {
+      "get": {
+        "operationId": "getAccessRoles",
+        "responses": {
+          "200": {
+            "description": "Every role, built-in ones first, with its permissions and how many people hold it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRoleList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAccessRole",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRoleDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRole"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person may not manage roles, or may not give access they do not hold themselves (codes roles_manage_required, permission_not_held).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another role already has this name (code role_name_taken).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name is blank, too long or unusable, or a permission is unknown or cannot be limited to one batch or lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/roles/{role}": {
+      "put": {
+        "operationId": "editAccessRole",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRoleEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The role as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRole"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person may not manage roles, or may not give access they do not hold themselves (codes roles_manage_required, permission_not_held).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No role has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken, a built-in role was renamed, the Admin role would lose the right to manage roles, or nobody would be left to manage roles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A permission is unknown or cannot be limited to one batch or lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAccessRole",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The role is deleted."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person may not manage roles, or may not give access they do not hold themselves (codes roles_manage_required, permission_not_held).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No role has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The role is built in or people still hold it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/catalogue": {
+      "get": {
+        "operationId": "getAccessCatalogue",
+        "responses": {
+          "200": {
+            "description": "Every permission the studio knows and whether it can be limited to one batch or lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessCatalogue"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/assignments": {
+      "get": {
+        "operationId": "getAccessAssignments",
+        "responses": {
+          "200": {
+            "description": "Every person who has signed in, with the roles they hold and where.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessPeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "giveAccessRole",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessNewAssignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The role was given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessAssignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person may not manage roles, or may not give access they do not hold themselves (codes roles_manage_required, permission_not_held).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The role or the person no longer exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person already holds the role there, or nobody would be left to manage roles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The role needs a different place, or the end date is not in the future.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/assignments/{assignment}": {
+      "delete": {
+        "operationId": "removeAccessRole",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person no longer holds the role there."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person may not manage roles, or may not give access they do not hold themselves (codes roles_manage_required, permission_not_held).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person no longer holds this role there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The role comes from REVA sign-in, or the person is the last who can manage roles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access/history": {
+      "get": {
+        "operationId": "getAccessHistory",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Role changes, newest first; pass next_before as before for older ones.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The roles records could not be read or saved (code roles_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "responses": {
+          "200": {
+            "description": "The signed-in person, their studio-wide role names and every permission they hold anywhere.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7389,214 +8207,62 @@
           }
         }
       }
-    },
-    "/api/booking/allocation/lending/{lender}": {
-      "put": {
-        "operationId": "setBookingLending",
-        "parameters": [
-          {
-            "name": "lender",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/BookingPool"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LendingChoice"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Which pools lend idle GPU capacity after the change.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LendingSwitches"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/notebooks/labs/{lab}": {
-      "get": {
-        "operationId": "getNotebook",
-        "parameters": [
-          {
-            "name": "lab",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Where the lab's notebook runs for the caller, and its state.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotebookPage"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The lab has no open assignment.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/notebooks/labs/{lab}/start": {
-      "post": {
-        "operationId": "startNotebook",
-        "parameters": [
-          {
-            "name": "lab",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The notebook is ready to open; a server lab's server is starting or running.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotebookPage"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The lab has no open assignment.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "The notebook server did not start.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The notebook service could not be reached.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/notebooks/labs/{lab}/stop": {
-      "post": {
-        "operationId": "stopNotebook",
-        "parameters": [
-          {
-            "name": "lab",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked."
-          },
-          "404": {
-            "description": "The lab has no open assignment.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
     "schemas": {
+      "NotebookPage": {
+        "type": "object",
+        "required": [
+          "title",
+          "runs_in",
+          "server",
+          "browser_ready",
+          "address",
+          "grading_assignment"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "runs_in": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "server"
+            ]
+          },
+          "server": {
+            "description": "Where the caller's notebook server is in its life; null when the notebook runs in the browser.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "stopped",
+              "starting",
+              "running",
+              null
+            ]
+          },
+          "browser_ready": {
+            "description": "Whether the files for notebooks that run in the browser are installed on this server.",
+            "type": "boolean"
+          },
+          "address": {
+            "description": "Where the notebook opens, on this origin.",
+            "type": "string"
+          },
+          "grading_assignment": {
+            "description": "The grading assignment of the lab's open assignment, when grading is set up.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "ShellNav": {
         "type": "object",
         "required": [
@@ -12079,6 +12745,599 @@
           }
         }
       },
+      "LoanNote": {
+        "type": "object",
+        "required": [
+          "lender_pool",
+          "notice_at",
+          "stops_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lender_pool": {
+            "$ref": "#/components/schemas/BookingPool"
+          },
+          "notice_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stops_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "LendingSwitches": {
+        "type": "object",
+        "required": [
+          "student_lends",
+          "researcher_lends"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "student_lends": {
+            "type": "boolean"
+          },
+          "researcher_lends": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LendingChoice": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Loan": {
+        "type": "object",
+        "required": [
+          "booking_id",
+          "borrower_name",
+          "borrower_pool",
+          "lender_pool",
+          "slice_id",
+          "starts_at",
+          "notice_at",
+          "stops_at",
+          "ended_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrower_name": {
+            "type": "string"
+          },
+          "borrower_pool": {
+            "$ref": "#/components/schemas/BookingPool"
+          },
+          "lender_pool": {
+            "$ref": "#/components/schemas/BookingPool"
+          },
+          "slice_id": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notice_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stops_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AccessScope": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "batch"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "lab"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "AccessRoleScope": {
+        "type": "string",
+        "enum": [
+          "global",
+          "batch",
+          "lab"
+        ]
+      },
+      "AccessPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessRole": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "description",
+          "scope",
+          "builtin",
+          "permissions",
+          "holders"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/AccessRoleScope"
+          },
+          "builtin": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "holders": {
+            "type": "integer"
+          }
+        }
+      },
+      "AccessRoleList": {
+        "type": "object",
+        "required": [
+          "roles"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessRole"
+            }
+          }
+        }
+      },
+      "AccessRoleDraft": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "scope",
+          "permissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/AccessRoleScope"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AccessRoleEdit": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "permissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AccessCataloguePermission": {
+        "type": "object",
+        "required": [
+          "key",
+          "scopable"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "scopable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccessCatalogue": {
+        "type": "object",
+        "required": [
+          "permissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessCataloguePermission"
+            }
+          }
+        }
+      },
+      "AccessAssignment": {
+        "type": "object",
+        "required": [
+          "id",
+          "person",
+          "role",
+          "scope",
+          "source",
+          "granted_by",
+          "expires_at",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person": {
+            "$ref": "#/components/schemas/AccessPerson"
+          },
+          "role": {
+            "$ref": "#/components/schemas/HeldRole"
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "admin",
+              "system"
+            ]
+          },
+          "granted_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AccessPersonRoles": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "assignments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessAssignment"
+            }
+          }
+        }
+      },
+      "AccessPeople": {
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessPersonRoles"
+            }
+          }
+        }
+      },
+      "AccessNewAssignment": {
+        "type": "object",
+        "required": [
+          "user",
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AccessChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "request_id",
+          "action",
+          "role_id",
+          "role_name",
+          "person",
+          "scope",
+          "detail"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "role_created",
+              "role_edited",
+              "role_deleted",
+              "assigned",
+              "unassigned",
+              "expired",
+              "directory_sync",
+              "kept_last_admin"
+            ]
+          },
+          "role_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "role_name": {
+            "type": "string"
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {}
+        }
+      },
+      "AccessHistory": {
+        "type": "object",
+        "required": [
+          "changes",
+          "next_before"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessChange"
+            }
+          },
+          "next_before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "CurrentUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "roles",
+          "permissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "QueueJobState": {
         "type": "string",
         "enum": [
@@ -14257,172 +15516,6 @@
           },
           "usage_readable": {
             "type": "boolean"
-          }
-        }
-      },
-      "LoanNote": {
-        "type": "object",
-        "required": [
-          "lender_pool",
-          "notice_at",
-          "stops_at"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "lender_pool": {
-            "$ref": "#/components/schemas/BookingPool"
-          },
-          "notice_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "stops_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
-      "LendingSwitches": {
-        "type": "object",
-        "required": [
-          "student_lends",
-          "researcher_lends"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "student_lends": {
-            "type": "boolean"
-          },
-          "researcher_lends": {
-            "type": "boolean"
-          }
-        }
-      },
-      "LendingChoice": {
-        "type": "object",
-        "required": [
-          "enabled"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Loan": {
-        "type": "object",
-        "required": [
-          "booking_id",
-          "borrower_name",
-          "borrower_pool",
-          "lender_pool",
-          "slice_id",
-          "starts_at",
-          "notice_at",
-          "stops_at",
-          "ended_at"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "booking_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "borrower_name": {
-            "type": "string"
-          },
-          "borrower_pool": {
-            "$ref": "#/components/schemas/BookingPool"
-          },
-          "lender_pool": {
-            "$ref": "#/components/schemas/BookingPool"
-          },
-          "slice_id": {
-            "type": "string"
-          },
-          "starts_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "notice_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "stops_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
-      "NotebookPage": {
-        "type": "object",
-        "required": [
-          "title",
-          "runs_in",
-          "server",
-          "browser_ready",
-          "address",
-          "grading_assignment"
-        ],
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "runs_in": {
-            "type": "string",
-            "enum": [
-              "browser",
-              "server"
-            ]
-          },
-          "server": {
-            "description": "Where the caller's notebook server is in its life; null when the notebook runs in the browser.",
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "stopped",
-              "starting",
-              "running",
-              null
-            ]
-          },
-          "browser_ready": {
-            "description": "Whether the files for notebooks that run in the browser are installed on this server.",
-            "type": "boolean"
-          },
-          "address": {
-            "description": "Where the notebook opens, on this origin.",
-            "type": "string"
-          },
-          "grading_assignment": {
-            "description": "The grading assignment of the lab's open assignment, when grading is set up.",
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
           }
         }
       }
