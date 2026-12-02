@@ -1,0 +1,16 @@
+[package]
+name = "studio-chat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+futures.workspace = true
+serde.workspace = true
+studio-plugin = { path = "../../studio-plugin" }
+studio-ports = { path = "../../studio-ports" }
+
+[lints]
+workspace = true

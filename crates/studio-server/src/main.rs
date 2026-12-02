@@ -7,7 +7,9 @@ use anyhow::Context;
 use studio_db::Db;
 use studio_observability::Metrics;
 use studio_plugin::{Clock, EventBus, PluginState, SystemClock};
+use studio_server::adapters::{self, Ports};
 use studio_server::config::Config;
+use studio_server::identity;
 use studio_server::registry::{self, Registry};
 use studio_server::runner::JobRunner;
 use studio_server::{HostState, router};
@@ -41,7 +43,18 @@ async fn main() -> anyhow::Result<()> {
     .context("could not connect to the database named in database.url_file")?;
     db.migrate().await?;
 
-    let registry = Registry::enabled(registry::compiled_in(), &config.plugins.enabled)?;
+    let auth = identity::sign_in(
+        config.identity,
+        &config.server.public_url,
+        db.pool().clone(),
+    )
+    .await?;
+    let ports = Ports::from_config(&config.inference, &config.metrics)?;
+    let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
+    let registry = Registry::enabled(
+        registry::compiled_in(&ports, gpus)?,
+        &config.plugins.enabled,
+    )?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let state = PluginState::new(db, EventBus::new(registry.subscriptions()), clock);
     let metrics = Arc::new(Metrics::new()?);
@@ -66,8 +79,8 @@ async fn main() -> anyhow::Result<()> {
         "studio-server started",
     );
 
-    let api = axum::serve(api_listener, router::build(&registry, host))
-        .with_graceful_shutdown(stopped(stopping.clone()));
+    let app = router::build(&registry, host, auth, config.server.web_root.as_deref());
+    let api = axum::serve(api_listener, app).with_graceful_shutdown(stopped(stopping.clone()));
     let scrape = axum::serve(metrics_listener, router::metrics(metrics))
         .with_graceful_shutdown(stopped(stopping));
     let signalled = async {

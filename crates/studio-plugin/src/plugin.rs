@@ -34,7 +34,7 @@ use crate::{Clock, Event, EventBus, JobHandler, JobQueue, Permission, Routes, Su
 ///     }
 ///
 ///     fn nav(&self) -> &'static [NavEntry] {
-///         &[NavEntry { label: "Labs", path: "/labs", permission: OPEN_LAB }]
+///         &[NavEntry { section: "Learn", label: "Labs", path: "/labs", permission: OPEN_LAB }]
 ///     }
 /// }
 ///
@@ -69,10 +69,13 @@ pub trait Plugin: Send + Sync + 'static {
 
 /// A link in the navigation shell, shown only to callers holding its permission.
 ///
+/// The shell groups links under their section heading, in the order sections first appear.
+///
 /// ```
 /// use studio_plugin::{NavEntry, Permission};
 ///
 /// const BOOK_GPU: NavEntry = NavEntry {
+///     section: "Compute",
 ///     label: "Book GPU",
 ///     path: "/booking",
 ///     permission: Permission::new("booking.book_student_slice"),
@@ -82,6 +85,8 @@ pub trait Plugin: Send + Sync + 'static {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NavEntry {
+    /// The heading the link is grouped under, such as `Learn` or `Administration`.
+    pub section: &'static str,
     /// The text of the link.
     pub label: &'static str,
     /// The web app route the link opens.

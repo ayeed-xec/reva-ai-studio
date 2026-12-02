@@ -29,6 +29,7 @@ pub const OIDC_START_PATH: &str = "/api/auth/oidc/start";
 pub const LOCAL_SIGN_IN_PATH: &str = "/api/auth/local/sign-in";
 pub const SIGN_OUT_PATH: &str = "/api/auth/sign-out";
 pub const CURRENT_USER_PATH: &str = "/api/auth/me";
+pub const SIGN_IN_METHOD_PATH: &str = "/api/auth/sign-in-method";
 
 #[derive(Clone)]
 pub struct AuthState {
@@ -75,9 +76,29 @@ pub fn routes(state: AuthState) -> Vec<(&'static str, MethodRouter)> {
             post(sign_in_local).with_state(state.pool.clone()),
         )],
     };
+    let method = match state.method {
+        SignInMethod::Oidc(_) => MethodName::Oidc,
+        SignInMethod::Local => MethodName::Local,
+    };
+    routes.push((
+        SIGN_IN_METHOD_PATH,
+        get(move || async move { Json(SignInMethodResponse { method }) }),
+    ));
     routes.push((SIGN_OUT_PATH, post(sign_out).with_state(state.clone())));
     routes.push((CURRENT_USER_PATH, get(current_user).with_state(state)));
     routes
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum MethodName {
+    Oidc,
+    Local,
+}
+
+#[derive(Serialize)]
+struct SignInMethodResponse {
+    method: MethodName,
 }
 
 #[derive(Deserialize)]

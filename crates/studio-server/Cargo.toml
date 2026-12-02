@@ -8,10 +8,19 @@ publish = false
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+reqwest.workspace = true
 serde.workspace = true
+sqlx.workspace = true
+studio-auth = { path = "../studio-auth" }
+studio-chat = { path = "../plugins/studio-chat" }
+studio-cluster = { path = "../studio-cluster" }
 studio-db = { path = "../studio-db" }
+studio-monitoring = { path = "../plugins/studio-monitoring" }
 studio-observability = { path = "../studio-observability" }
+studio-people = { path = "../plugins/studio-people" }
 studio-plugin = { path = "../studio-plugin" }
+studio-ports = { path = "../studio-ports", features = ["fakes"] }
+studio-releases = { path = "../plugins/studio-releases" }
 thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true
@@ -19,10 +28,10 @@ toml.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-sqlx.workspace = true
 studio-sample = { path = "../plugins/studio-sample" }
 tower = { workspace = true, features = ["util"] }
 uuid.workspace = true

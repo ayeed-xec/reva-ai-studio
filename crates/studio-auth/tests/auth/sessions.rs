@@ -5,7 +5,8 @@ use axum::response::Response;
 use sqlx::PgPool;
 use studio_auth::error::AuthError;
 use studio_auth::http::{
-    AuthState, CURRENT_USER_PATH, LOCAL_SIGN_IN_PATH, SIGN_OUT_PATH, SignInMethod,
+    AuthState, CURRENT_USER_PATH, LOCAL_SIGN_IN_PATH, SIGN_IN_METHOD_PATH, SIGN_OUT_PATH,
+    SignInMethod,
 };
 use studio_auth::local::NewLocalAccount;
 use studio_auth::persona::Persona;
@@ -199,7 +200,10 @@ async fn reports_the_signed_in_persona_and_its_permissions(pool: PgPool) -> Test
             "labs.author",
             "labs.publish",
             "grading.review",
-            "people.endorse_request"
+            "people.endorse_request",
+            "shell.navigate",
+            "chat.use",
+            "releases.view"
         ])
     );
     Ok(())
@@ -244,5 +248,31 @@ async fn signing_out_ends_the_session(pool: PgPool) -> TestResult {
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     let after = send(&app, current_user_request(&cookie)?).await?;
     assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn tells_the_browser_to_show_the_local_sign_in_form(pool: PgPool) -> TestResult {
+    let app = local_app(pool);
+
+    let response = send(&app, Request::get(SIGN_IN_METHOD_PATH).body(Body::empty())?).await?;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await?)?;
+    assert_eq!(body, serde_json::json!({ "method": "local" }));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn lists_users_with_the_local_username_of_those_who_have_one(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+
+    let users = service::users(&pool).await?;
+
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].display_name, "Fixture Faculty");
+    assert_eq!(users[0].persona, Persona::Faculty);
+    assert_eq!(users[0].username.as_deref(), Some("fixture.faculty"));
     Ok(())
 }

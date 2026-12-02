@@ -1,0 +1,15 @@
+[package]
+name = "studio-releases"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+serde.workspace = true
+studio-plugin = { path = "../../studio-plugin" }
+toml.workspace = true
+
+[lints]
+workspace = true

@@ -5,12 +5,29 @@ use serde::Deserialize;
 use url::Url;
 
 use crate::groups::GroupMap;
+use crate::persona::Persona;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "adapter", rename_all = "snake_case")]
 pub enum IdentityConfig {
     Oidc(OidcConfig),
-    Local,
+    Local(LocalConfig),
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalConfig {
+    #[serde(default)]
+    pub accounts: Vec<LocalAccountConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalAccountConfig {
+    pub username: String,
+    pub display_name: String,
+    pub persona: Persona,
+    pub password_file: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]

@@ -1,0 +1,39 @@
+[[releases]]
+id = "R0"
+tag = "v0.1.0"
+theme = "MVP for Admin, Faculty, Student"
+work_packages = "WP-00 to WP-04, WP-10 to WP-12, WP-15, WP-16, WP-52a"
+demo = "Each of Admin, Faculty and Student signs in and lands on their own home; chat with the student model; admin sees all four GPUs live and the user list; release status page"
+state = "in_progress"
+
+[[releases]]
+id = "R1"
+tag = "v0.2.0"
+theme = "Teaching core: Faculty and Student"
+work_packages = "WP-13, WP-20 to WP-24"
+demo = "Admin imports a roster; faculty publishes a lab; students run it in a notebook with the model gateway and submit; faculty grades"
+state = "planned"
+
+[[releases]]
+id = "R2"
+tag = "v0.3.0"
+theme = "Operations: Admin and Faculty"
+work_packages = "WP-40 to WP-43"
+demo = "Admin monitoring with alerts, audit viewer, model catalogue, notifications; faculty live class view"
+state = "planned"
+
+[[releases]]
+id = "R3"
+tag = "v0.4.0"
+theme = "GPU allocation, research and extensions"
+work_packages = "WP-14, WP-30 to WP-34, WP-44, WP-45"
+demo = "Researcher books a GPU slice and runs a queued job; fine-tune; notebooks in the cluster; an extension installs"
+state = "planned"
+
+[[releases]]
+id = "R4"
+tag = "v1.0.0"
+theme = "Hardening and release"
+work_packages = "WP-50 to WP-54"
+demo = "Load test report, security review, backup and restore rehearsal, IT handover"
+state = "planned"

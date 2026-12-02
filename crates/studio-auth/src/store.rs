@@ -3,7 +3,7 @@ use time::OffsetDateTime;
 
 use crate::persona::Persona;
 use crate::session::Principal;
-use crate::user::UserId;
+use crate::user::{UserId, UserSummary};
 
 pub(crate) struct SignInAttempt {
     pub nonce: String,
@@ -195,4 +195,19 @@ pub(crate) async fn delete_session(
         .execute(executor)
         .await
         .map(drop)
+}
+
+pub(crate) async fn list_users(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<UserSummary>, sqlx::Error> {
+    sqlx::query_as!(
+        UserSummary,
+        r#"SELECT users.id AS "id: UserId", users.display_name,
+                  users.persona AS "persona: Persona", users.email,
+                  local_accounts.username AS "username?", users.created_at
+           FROM users LEFT JOIN local_accounts ON local_accounts.user_id = users.id
+           ORDER BY users.display_name, users.id"#,
+    )
+    .fetch_all(executor)
+    .await
 }

@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.id AS \"id: UserId\", users.display_name,\n                  users.persona AS \"persona: Persona\", users.email,\n                  local_accounts.username AS \"username?\", users.created_at\n           FROM users LEFT JOIN local_accounts ON local_accounts.user_id = users.id\n           ORDER BY users.display_name, users.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: UserId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "persona: Persona",
+        "type_info": {
+          "Custom": {
+            "name": "persona",
+            "kind": {
+              "Enum": [
+                "student",
+                "faculty",
+                "researcher",
+                "admin"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "username?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "eceee14e8b5b531110a263bc3b541e787eba7c6d75baf758f0bbf8757e3b8172"
+}

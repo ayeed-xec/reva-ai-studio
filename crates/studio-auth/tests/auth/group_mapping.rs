@@ -183,6 +183,32 @@ groups = { "fixture-group-students" = "student" }
 fn local_accounts_need_no_further_configuration() -> TestResult {
     let config: IdentityConfig = toml::from_str(r#"adapter = "local""#)?;
 
-    assert!(matches!(config, IdentityConfig::Local));
+    assert!(matches!(config, IdentityConfig::Local(_)));
+    Ok(())
+}
+
+#[test]
+fn local_accounts_read_each_password_from_its_own_file() -> TestResult {
+    let config: IdentityConfig = toml::from_str(
+        r#"
+adapter = "local"
+
+[[accounts]]
+username = "lab.admin"
+display_name = "AI Lab Administrator"
+persona = "admin"
+password_file = "/etc/reva-studio/lab_admin_password"
+"#,
+    )?;
+
+    let IdentityConfig::Local(local) = config else {
+        return Err("the configuration parsed as OIDC".into());
+    };
+    assert_eq!(local.accounts.len(), 1);
+    assert_eq!(local.accounts[0].persona, Persona::Admin);
+    assert_eq!(
+        local.accounts[0].password_file,
+        std::path::Path::new("/etc/reva-studio/lab_admin_password")
+    );
     Ok(())
 }

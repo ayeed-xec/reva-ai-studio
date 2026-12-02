@@ -1,0 +1,114 @@
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
+use axum::http::{Method, StatusCode};
+use serde_json::json;
+use studio_auth::config::IdentityConfig;
+use studio_auth::http::LOCAL_SIGN_IN_PATH;
+use studio_auth::service;
+use studio_sample::Sample;
+use studio_server::identity;
+use url::Url;
+use uuid::Uuid;
+
+use crate::support::{TestResult, host, host_serving};
+
+const ADMIN_PASSWORD: &str = "first admin password from the operator";
+
+fn private_file(contents: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let path = std::env::temp_dir().join(format!("studio-server-{}", Uuid::new_v4()));
+    fs::write(&path, contents)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    Ok(path)
+}
+
+fn local_accounts(password_file: &std::path::Path) -> Result<IdentityConfig, toml::de::Error> {
+    toml::from_str(&format!(
+        r#"
+adapter = "local"
+
+[[accounts]]
+username = "lab.admin"
+display_name = "AI Lab Administrator"
+persona = "admin"
+password_file = "{}"
+"#,
+        password_file.display()
+    ))
+}
+
+#[tokio::test]
+async fn creates_the_first_admin_from_the_operators_password_file_once() -> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let password_file = private_file(&format!("{ADMIN_PASSWORD}\n"))?;
+    let public_url = Url::parse("https://studio.example.org")?;
+
+    identity::sign_in(
+        local_accounts(&password_file)?,
+        &public_url,
+        host.pool().clone(),
+    )
+    .await?;
+    identity::sign_in(
+        local_accounts(&password_file)?,
+        &public_url,
+        host.pool().clone(),
+    )
+    .await?;
+
+    let users = service::users(host.pool()).await?;
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].display_name, "AI Lab Administrator");
+    let answer = host
+        .send(
+            Method::POST,
+            LOCAL_SIGN_IN_PATH,
+            None,
+            Some(&json!({ "username": "lab.admin", "password": ADMIN_PASSWORD })),
+        )
+        .await?;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn refuses_to_start_with_a_password_file_every_user_can_read() -> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let password_file = private_file(ADMIN_PASSWORD)?;
+    fs::set_permissions(&password_file, fs::Permissions::from_mode(0o644))?;
+
+    let refused = identity::sign_in(
+        local_accounts(&password_file)?,
+        &Url::parse("https://studio.example.org")?,
+        host.pool().clone(),
+    )
+    .await
+    .err()
+    .map(|error| error.to_string())
+    .unwrap_or_default();
+
+    assert!(refused.contains("chmod o-r"), "{refused}");
+    assert!(service::users(host.pool()).await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn serves_the_web_app_for_page_addresses_and_json_errors_for_unknown_api_paths() -> TestResult
+{
+    let web_root = std::env::temp_dir().join(format!("studio-web-{}", Uuid::new_v4()));
+    fs::create_dir_all(&web_root)?;
+    fs::write(web_root.join("index.html"), "<div id=\"root\"></div>")?;
+    let host = host_serving(vec![Box::new(Sample)], Some(&web_root)).await?;
+
+    let page = host
+        .send(Method::GET, "/admin/monitoring", None, None)
+        .await?;
+    let unknown_api = host.send(Method::GET, "/api/timetable", None, None).await?;
+
+    assert_eq!(page.status, StatusCode::OK);
+    assert_eq!(page.text, "<div id=\"root\"></div>");
+    assert_eq!(unknown_api.status, StatusCode::NOT_FOUND);
+    assert_eq!(unknown_api.json()?["code"], "not_found");
+    Ok(())
+}

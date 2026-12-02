@@ -1,12 +1,28 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
+use studio_chat::Chat;
+use studio_monitoring::Monitoring;
+use studio_people::People;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes, Subscription};
+use studio_ports::gpu::GpuDevice;
+use studio_releases::Releases;
 
-pub fn compiled_in() -> Vec<Box<dyn Plugin>> {
-    vec![]
+use crate::adapters::Ports;
+
+pub fn compiled_in(
+    ports: &Ports,
+    gpus: Vec<GpuDevice>,
+) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
+    Ok(vec![
+        Box::new(Chat::new(Arc::clone(&ports.inference))),
+        Box::new(Monitoring::new(Arc::clone(&ports.metrics), gpus)),
+        Box::new(People),
+        Box::new(Releases::bundled()?),
+    ])
 }
 
-const RESERVED_IDS: [&str; 2] = ["shell", "ext"];
+const RESERVED_IDS: [&str; 3] = ["shell", "ext", "auth"];
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RegistryError {

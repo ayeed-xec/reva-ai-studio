@@ -1,0 +1,89 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use studio_auth::secret::{SecretFileError, SecretString};
+use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
+use studio_ports::fakes::{RecordedMetrics, ScriptedInference};
+use studio_ports::gpu::{GpuDevice, NodeName};
+use studio_ports::inference::{InferenceBackend, ModelId, Tier};
+use studio_ports::metrics::MetricsSource;
+use studio_ports::value::InvalidValue;
+
+use crate::config::{GpuConfig, InferenceConfig, MetricsConfig};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const FAKE_CHAT_MODEL: &str = "fake-student-chat";
+
+pub struct Ports {
+    pub inference: Arc<dyn InferenceBackend>,
+    pub metrics: Arc<dyn MetricsSource>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AdapterError {
+    #[error("the cluster HTTP client could not be built: {0}")]
+    HttpClient(#[from] reqwest::Error),
+    #[error("metrics.token_file: {0}")]
+    ClusterToken(#[from] SecretFileError),
+    #[error("metrics.endpoint: {0}")]
+    PrometheusEndpoint(#[from] InvalidEndpoint),
+    #[error("monitoring.gpus: {0}")]
+    Gpu(InvalidValue),
+    #[error("the fake inference model name is not valid: {0}")]
+    FakeModel(InvalidValue),
+}
+
+impl Ports {
+    pub fn from_config(
+        inference: &InferenceConfig,
+        metrics: &MetricsConfig,
+    ) -> Result<Self, AdapterError> {
+        let http = reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .build()?;
+        Ok(Self {
+            inference: inference_backend(inference)?,
+            metrics: metrics_source(metrics, http)?,
+        })
+    }
+}
+
+pub fn gpu_devices(gpus: &[GpuConfig]) -> Result<Vec<GpuDevice>, AdapterError> {
+    gpus.iter()
+        .map(|gpu| {
+            let node = NodeName::new(gpu.node.clone()).map_err(AdapterError::Gpu)?;
+            Ok(match gpu.mig_instance {
+                Some(instance) => GpuDevice::mig(node, gpu.index, instance),
+                None => GpuDevice::whole(node, gpu.index),
+            })
+        })
+        .collect()
+}
+
+fn inference_backend(config: &InferenceConfig) -> Result<Arc<dyn InferenceBackend>, AdapterError> {
+    match config {
+        InferenceConfig::Fake => {
+            let model = ModelId::new(FAKE_CHAT_MODEL).map_err(AdapterError::FakeModel)?;
+            Ok(Arc::new(
+                ScriptedInference::new().with_chat_model(Tier::Student, model),
+            ))
+        }
+    }
+}
+
+fn metrics_source(
+    config: &MetricsConfig,
+    http: reqwest::Client,
+) -> Result<Arc<dyn MetricsSource>, AdapterError> {
+    match config {
+        MetricsConfig::Prometheus {
+            endpoint,
+            token_file,
+        } => Ok(Arc::new(PrometheusSource::new(
+            http,
+            endpoint,
+            SecretString::from_file(token_file)?,
+        )?)),
+        MetricsConfig::Fake => Ok(Arc::new(RecordedMetrics::new())),
+    }
+}

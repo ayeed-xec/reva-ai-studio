@@ -1,41 +1,64 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::get;
+use studio_auth::http::AuthState;
 use studio_observability::Metrics;
 use studio_plugin::Routes;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, Span};
 
 use crate::error::ServerError;
 use crate::registry::Registry;
 use crate::shell::{self, Navigation};
-use crate::{HostState, access, audit, health, telemetry};
+use crate::{HostState, access, audit, health, session, telemetry};
 
 pub(crate) const REQUEST_ID: &str = "x-request-id";
 
-pub fn build(registry: &Registry, host: HostState) -> Router {
+pub fn build(
+    registry: &Registry,
+    host: HostState,
+    auth: AuthState,
+    web_root: Option<&Path>,
+) -> Router {
     let shell = mount(shell::routes()).with_state(Navigation::new(registry.navigation()));
-    let api = registry.routes().fold(
-        Router::new().nest(&format!("/{}", shell::ID), shell),
-        |api, (id, routes)| {
-            api.nest(
-                &format!("/{id}"),
-                mount(routes).with_state(host.plugin.clone()),
-            )
-        },
-    );
-
-    Router::new()
+    let api = registry
+        .routes()
+        .fold(
+            Router::new().nest(&format!("/{}", shell::ID), shell),
+            |api, (id, routes)| {
+                api.nest(
+                    &format!("/{id}"),
+                    mount(routes).with_state(host.plugin.clone()),
+                )
+            },
+        )
+        .fallback(not_found);
+    let sign_in = studio_auth::http::routes(auth.clone())
+        .into_iter()
+        .fold(Router::new(), |router, (path, handler)| {
+            router.route(path, handler)
+        });
+    let app = Router::new()
         .route("/healthz", get(health::live))
         .route("/readyz", get(health::ready))
         .nest("/api", api)
-        .fallback(not_found)
         .with_state(host.clone())
-        .layer(from_fn_with_state(host.clone(), audit::record))
+        .merge(sign_in);
+    let app = match web_root {
+        Some(root) => app.fallback_service(
+            ServeDir::new(root).fallback(ServeFile::new(root.join("index.html"))),
+        ),
+        None => app.fallback(not_found),
+    };
+
+    app.layer(from_fn_with_state(host.clone(), audit::record))
+        .layer(from_fn_with_state(auth, session::identify))
         .layer(from_fn_with_state(host, telemetry::observe))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(
