@@ -1,0 +1,10 @@
+[server]
+listen = "127.0.0.1:8080"
+metrics_listen = "127.0.0.1:9464"
+
+[database]
+url_file = "/etc/reva-studio/database_url"
+max_connections = 10
+
+[plugins]
+enabled = []

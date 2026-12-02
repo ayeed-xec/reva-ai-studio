@@ -1,0 +1,68 @@
+name: Deploy to rivo
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-rivo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and install
+    runs-on: ubuntu-24.04
+    env:
+      RIVO_SSH_HOST: ${{ secrets.RIVO_SSH_HOST }}
+      RIVO_SSH_USER: ${{ secrets.RIVO_SSH_USER }}
+      RIVO_SSH_KEY: ${{ secrets.RIVO_SSH_KEY }}
+      RIVO_SSH_KNOWN_HOSTS: ${{ secrets.RIVO_SSH_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the deploy secrets are present
+        run: |
+          for name in RIVO_SSH_HOST RIVO_SSH_USER RIVO_SSH_KEY RIVO_SSH_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret $name is not set."
+              exit 1
+            fi
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the release
+        id: build
+        run: |
+          deploy/rivo/build-release.sh "$GITHUB_REF_NAME"
+          echo "tarball=dist/reva-studio-$GITHUB_REF_NAME.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - name: Install the SSH key
+        run: |
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$RIVO_SSH_KEY" > ~/.ssh/rivo_deploy
+          chmod 0600 ~/.ssh/rivo_deploy
+          printf '%s\n' "$RIVO_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy the release and run install.sh
+        env:
+          TARBALL: ${{ steps.build.outputs.tarball }}
+        run: |
+          ssh_options=(-i "$HOME/.ssh/rivo_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
+          remote="$RIVO_SSH_USER@$RIVO_SSH_HOST"
+          upload="reva-studio-upload"
+          name="$(basename "$TARBALL")"
+          ssh "${ssh_options[@]}" "$remote" "rm -rf $upload && mkdir -m 0700 $upload"
+          scp "${ssh_options[@]}" "$TARBALL" deploy/rivo/install.sh "$remote:$upload/"
+          ssh "${ssh_options[@]}" "$remote" "sudo bash $upload/install.sh $upload/$name; status=\$?; rm -rf $upload; exit \$status"
