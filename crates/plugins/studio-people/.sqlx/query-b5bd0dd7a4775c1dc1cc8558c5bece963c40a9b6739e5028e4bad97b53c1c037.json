@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT people_enrolments.email, people_cohorts.name AS cohort\n         FROM people_enrolments\n         JOIN people_cohorts ON people_cohorts.id = people_enrolments.cohort_id\n         ORDER BY people_cohorts.year_of_study, people_cohorts.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "cohort",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b5bd0dd7a4775c1dc1cc8558c5bece963c40a9b6739e5028e4bad97b53c1c037"
+}
