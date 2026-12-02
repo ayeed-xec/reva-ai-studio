@@ -325,6 +325,7 @@ fn inference_backend(
             endpoint,
             token_file,
             default_model,
+            embedding_models,
         } => {
             let key = SecretText::new(
                 SecretString::from_file(token_file)
@@ -334,7 +335,10 @@ fn inference_backend(
             let route = TierRoute {
                 base_url: endpoint.clone(),
                 key,
-                embedding_models: Vec::new(),
+                embedding_models: embedding_models
+                    .iter()
+                    .map(|name| ModelId::new(name.clone()).map_err(AdapterError::RouterModel))
+                    .collect::<Result<_, _>>()?,
             };
             let config = RouterConfig {
                 student: route.clone(),

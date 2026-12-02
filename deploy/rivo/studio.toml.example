@@ -11,6 +11,7 @@ max_connections = 10
 adapter = "vllm_router"
 endpoint = "https://cluster.example.org/student/v1"
 token_file = "__HOME__/reva-studio/config/router_token"
+embedding_models = ["bge-small-en-v1.5"]
 
 [plugins]
 enabled = []
