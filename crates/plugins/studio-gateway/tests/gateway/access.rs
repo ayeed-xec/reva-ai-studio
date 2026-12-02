@@ -151,6 +151,20 @@ async fn refuses_settings_that_give_a_class_more_slots_than_the_total() -> TestR
 }
 
 #[tokio::test]
+async fn the_queue_shows_the_configured_capacity_before_any_request() -> TestResult {
+    let lab = lab(backend()?).await?;
+
+    let queue = lab
+        .call(&admin(), Method::GET, "/api/gateway/queue", None)
+        .await?
+        .json()?;
+
+    assert_eq!(queue["capacity"], 64);
+    assert_eq!(queue["classes"]["playground"]["slots"], 4);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_lab_cannot_be_given_the_playground_class() -> TestResult {
     let lab = lab(backend()?).await?;
 

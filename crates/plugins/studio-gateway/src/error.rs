@@ -34,7 +34,7 @@ pub enum GatewayError {
     )]
     PromptOverCap { estimated: u32, cap: NonZeroU32 },
     #[error(
-        "You already have {limit} request(s) waiting or running, the most allowed at once. Wait for an answer to finish, then send the next one."
+        "You already have the most requests allowed at once waiting or running ({limit}). Wait for an answer to finish, then send the next one."
     )]
     InFlight { limit: u32 },
     #[error(

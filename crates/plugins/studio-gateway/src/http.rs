@@ -197,8 +197,12 @@ pub async fn delete_person(
     )
 }
 
-pub async fn queue(Extension(gateway): Extension<Arc<Gateway>>) -> Json<QueueSnapshot> {
-    Json(gateway.scheduler.snapshot())
+pub async fn queue(
+    Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
+) -> Result<Json<QueueSnapshot>, Problem> {
+    gateway.settings(state.db.pool()).await?;
+    Ok(Json(gateway.scheduler.snapshot()))
 }
 
 pub async fn usage(State(state): State<PluginState>) -> Result<Json<UsageReport>, Problem> {
