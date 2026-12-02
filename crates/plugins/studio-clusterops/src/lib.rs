@@ -97,11 +97,7 @@ impl Plugin for Clusterops {
                 WRITE,
                 post(http::preview).layer(console.clone()),
             )
-            .route(
-                "/actions/apply",
-                WRITE,
-                post(http::apply).layer(console),
-            )
+            .route("/actions/apply", WRITE, post(http::apply).layer(console))
             .route("/actions/history", READ, get(http::history))
             .route("/runbooks", READ, get(http::runbooks))
             .route("/runbooks/runs", WRITE, post(http::start_run))

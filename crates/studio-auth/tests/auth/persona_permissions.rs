@@ -43,6 +43,9 @@ const GRANTS: &[(Permission, &[Persona])] = &[
         &[Student, Faculty, Researcher, Admin],
     ),
     (NOTIFICATIONS_CONFIGURE, &[Admin]),
+    (studio_auth::permission::CLUSTEROPS_READ, &[Admin]),
+    (studio_auth::permission::CLUSTEROPS_WRITE, &[Admin]),
+    (studio_auth::permission::CLUSTEROPS_HIGH_RISK, &[Admin]),
 ];
 
 #[test]

@@ -5531,6 +5531,1101 @@
           }
         }
       }
+    },
+    "/api/clusterops/areas": {
+      "get": {
+        "operationId": "getClusterAreas",
+        "responses": {
+          "200": {
+            "description": "The console's areas, how many catalogue tasks each covers, which are ready, and whether changes are only checked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterAreaList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/nodes": {
+      "get": {
+        "operationId": "getClusterServers",
+        "responses": {
+          "200": {
+            "description": "Every server with its group, readiness, whether it takes new work, and its GPUs in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterServerList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/nodes/{name}": {
+      "get": {
+        "operationId": "getClusterServer",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The server's name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One server and the programs running on it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterServerDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no server with this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name is not a valid server name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/namespaces": {
+      "get": {
+        "operationId": "getClusterSpaces",
+        "responses": {
+          "200": {
+            "description": "Every space with its programs, programs in trouble and GPUs in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterSpaceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/monitoring/alerts": {
+      "get": {
+        "operationId": "getClusterAlerts",
+        "responses": {
+          "200": {
+            "description": "Alerts firing now in the cluster's Alertmanager, not silenced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterAlertList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/monitoring/checks": {
+      "get": {
+        "operationId": "getClusterChecks",
+        "responses": {
+          "200": {
+            "description": "Each source Prometheus collects from, with how many answer and the last error, silent sources first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterCheckList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/monitoring/links": {
+      "get": {
+        "operationId": "getClusterLinks",
+        "responses": {
+          "200": {
+            "description": "Links to Grafana, Prometheus and Alertmanager.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterLinks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/troubleshoot/programs": {
+      "get": {
+        "operationId": "getClusterPrograms",
+        "responses": {
+          "200": {
+            "description": "Programs and services in the watched spaces, programs in trouble first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterPrograms"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/troubleshoot/programs/{namespace}/{name}": {
+      "get": {
+        "operationId": "getClusterProgram",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "description": "The space the program runs in; it must be one REVA AI Studio watches.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The program's name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One program, its parts and its recent events with plain explanations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterProgramDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The program is gone or its space is not watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A name is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/troubleshoot/programs/{namespace}/{name}/log": {
+      "get": {
+        "operationId": "getClusterProgramLog",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "description": "The space the program runs in; it must be one REVA AI Studio watches.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The program's name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "container",
+            "in": "query",
+            "required": false,
+            "description": "Which part of the program; the first one when left out.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lines",
+            "in": "query",
+            "required": false,
+            "description": "How many lines from the end, 1 to 2000; 200 when left out.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The last lines of the program's log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterLog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The program is gone or its space is not watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A name is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/actions/preview": {
+      "post": {
+        "operationId": "previewClusterAction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the change does, in words and as a before and after of the object, with the fingerprint to confirm it with. Nothing is changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server or service does not exist, or its space is not watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is nothing to change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A name or group is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/actions/apply": {
+      "post": {
+        "operationId": "applyClusterAction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change ran, partly ran, failed or was only checked; the record says which and is kept in the history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterActionRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The change is high risk and the person may not make high-risk changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server or service does not exist, or its space is not watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The cluster changed since the review, another change is running, or there is nothing to change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The reason is missing or the typed name does not match.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/actions/history": {
+      "get": {
+        "operationId": "getClusterHistory",
+        "responses": {
+          "200": {
+            "description": "The latest 100 changes made from the console, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The history could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/runbooks": {
+      "get": {
+        "operationId": "getClusterRunbooks",
+        "responses": {
+          "200": {
+            "description": "The runbooks for work done outside the console, and the latest 50 runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRunbookList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The runs could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/runbooks/runs": {
+      "post": {
+        "operationId": "startClusterRunbook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The run is recorded with no step done yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The runbook is unknown, or the subject or reason is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The run could not be saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/runbooks/runs/{id}/next-step": {
+      "post": {
+        "operationId": "finishClusterRunbookStep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The run.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The next step of the run is marked done by the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every step is already done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The run could not be saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9991,6 +11086,1082 @@
         "properties": {
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "ProgramHealth": {
+        "type": "string",
+        "enum": [
+          "running",
+          "starting",
+          "waiting",
+          "crashing",
+          "cannot_start",
+          "finished",
+          "failed"
+        ]
+      },
+      "ClusterRisk": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "high"
+        ]
+      },
+      "ClusterOutcome": {
+        "type": "string",
+        "enum": [
+          "done",
+          "partly_done",
+          "failed",
+          "dry_run"
+        ]
+      },
+      "ClusterArea": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "purpose",
+          "tasks",
+          "ready"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "access",
+              "namespaces",
+              "nodes",
+              "sessions",
+              "storage",
+              "models",
+              "serving",
+              "monitoring",
+              "backup",
+              "troubleshoot"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClusterAreaList": {
+        "type": "object",
+        "required": [
+          "areas",
+          "dry_run_only"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterArea"
+            }
+          },
+          "dry_run_only": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClusterGpuUse": {
+        "type": "object",
+        "required": [
+          "resource",
+          "label",
+          "total",
+          "in_use"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "in_use": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterServer": {
+        "type": "object",
+        "required": [
+          "name",
+          "group",
+          "ready",
+          "takes_new_work",
+          "warnings",
+          "gpus",
+          "programs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "takes_new_work": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterGpuUse"
+            }
+          },
+          "programs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterServerList": {
+        "type": "object",
+        "required": [
+          "servers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterServer"
+            }
+          }
+        }
+      },
+      "ClusterProgramOnServer": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "health",
+          "gpus",
+          "moves_when_emptied"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ProgramHealth"
+          },
+          "gpus": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "moves_when_emptied": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClusterServerDetail": {
+        "type": "object",
+        "required": [
+          "name",
+          "group",
+          "ready",
+          "takes_new_work",
+          "warnings",
+          "gpus",
+          "programs",
+          "running"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "takes_new_work": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterGpuUse"
+            }
+          },
+          "programs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "running": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterProgramOnServer"
+            }
+          }
+        }
+      },
+      "ClusterSpace": {
+        "type": "object",
+        "required": [
+          "name",
+          "watched",
+          "programs",
+          "in_trouble",
+          "gpus_in_use"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "watched": {
+            "type": "boolean"
+          },
+          "programs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "in_trouble": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpus_in_use": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterSpaceList": {
+        "type": "object",
+        "required": [
+          "spaces"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "spaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterSpace"
+            }
+          }
+        }
+      },
+      "ClusterAlert": {
+        "type": "object",
+        "required": [
+          "name",
+          "severity",
+          "summary",
+          "since"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "severity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterAlertList": {
+        "type": "object",
+        "required": [
+          "alerts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAlert"
+            }
+          }
+        }
+      },
+      "ClusterCheck": {
+        "type": "object",
+        "required": [
+          "source",
+          "answering",
+          "silent",
+          "last_error"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "answering": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "silent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterCheckList": {
+        "type": "object",
+        "required": [
+          "checks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterCheck"
+            }
+          }
+        }
+      },
+      "ClusterLinks": {
+        "type": "object",
+        "required": [
+          "grafana",
+          "prometheus",
+          "alertmanager"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "grafana": {
+            "type": "string"
+          },
+          "prometheus": {
+            "type": "string"
+          },
+          "alertmanager": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterProgram": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "server",
+          "restarts",
+          "health",
+          "problem"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restarts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "health": {
+            "$ref": "#/components/schemas/ProgramHealth"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterService": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "ready",
+          "wanted"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wanted": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterPrograms": {
+        "type": "object",
+        "required": [
+          "programs",
+          "services"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "programs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterProgram"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterService"
+            }
+          }
+        }
+      },
+      "ClusterContainer": {
+        "type": "object",
+        "required": [
+          "name",
+          "ready",
+          "restarts",
+          "waiting_because",
+          "last_stop_because"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "restarts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waiting_because": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_stop_because": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterEvent": {
+        "type": "object",
+        "required": [
+          "warning",
+          "reason",
+          "message",
+          "times",
+          "at",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "warning": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "times": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "explanation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterProgramDetail": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "server",
+          "restarts",
+          "health",
+          "problem",
+          "containers",
+          "events"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restarts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "health": {
+            "$ref": "#/components/schemas/ProgramHealth"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterContainer"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterEvent"
+            }
+          }
+        }
+      },
+      "ClusterLog": {
+        "type": "object",
+        "required": [
+          "log"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "log": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "server"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cordon"
+                ]
+              },
+              "server": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "server"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "uncordon"
+                ]
+              },
+              "server": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "server"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "drain"
+                ]
+              },
+              "server": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "server",
+              "group"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "set_group"
+                ]
+              },
+              "server": {
+                "type": "string"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "namespace",
+              "service"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "restart_service"
+                ]
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "service": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "ClusterPreviewRequest": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ClusterAction"
+          }
+        }
+      },
+      "ClusterPlan": {
+        "type": "object",
+        "required": [
+          "action",
+          "risk",
+          "summary",
+          "impact",
+          "before",
+          "after",
+          "fingerprint",
+          "confirm_by_typing",
+          "dry_run_only"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ClusterAction"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/ClusterRisk"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "before": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The parts of the cluster object the change touches."
+          },
+          "after": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The parts of the cluster object the change touches."
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "confirm_by_typing": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dry_run_only": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ClusterApplyRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "fingerprint",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ClusterAction"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "typed_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterActionRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "by",
+          "kind",
+          "target",
+          "reason",
+          "risk",
+          "outcome",
+          "detail",
+          "before",
+          "after",
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ClusterPerson"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/ClusterRisk"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ClusterOutcome"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "before": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The parts of the cluster object the change touches."
+          },
+          "after": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The parts of the cluster object the change touches."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ClusterHistory": {
+        "type": "object",
+        "required": [
+          "actions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterActionRecord"
+            }
+          }
+        }
+      },
+      "ClusterRunbook": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "purpose",
+          "subject",
+          "steps"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ClusterRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "runbook",
+          "title",
+          "subject",
+          "reason",
+          "started_by",
+          "started_at",
+          "steps_done",
+          "step_count",
+          "next_step",
+          "last_by",
+          "last_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runbook": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "started_by": {
+            "$ref": "#/components/schemas/ClusterPerson"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "steps_done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "step_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next_step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_by": {
+            "$ref": "#/components/schemas/ClusterPerson"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ClusterRunbookList": {
+        "type": "object",
+        "required": [
+          "runbooks",
+          "runs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runbooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterRunbook"
+            }
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterRun"
+            }
+          }
+        }
+      },
+      "ClusterRunRequest": {
+        "type": "object",
+        "required": [
+          "runbook",
+          "subject",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runbook": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
           }
         }
       }

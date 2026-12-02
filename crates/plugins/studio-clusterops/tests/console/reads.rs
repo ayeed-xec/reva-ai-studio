@@ -102,7 +102,11 @@ async fn refuses_to_open_programs_outside_the_watched_spaces() -> TestResult {
         .await?;
 
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert!(body["message"].as_str().is_some_and(|text| text.contains("kube-system")));
+    assert!(
+        body["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("kube-system"))
+    );
     Ok(())
 }
 
@@ -122,7 +126,13 @@ async fn reads_firing_alerts_through_the_cluster_proxy() -> TestResult {
     let user = studio.person("Ravi Kumar").await?;
 
     let (status, body) = studio
-        .send(false, &operator(user), Method::GET, "/monitoring/alerts", None)
+        .send(
+            false,
+            &operator(user),
+            Method::GET,
+            "/monitoring/alerts",
+            None,
+        )
         .await?;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -154,13 +164,22 @@ async fn walks_a_runbook_step_by_step_until_it_is_finished() -> TestResult {
         )
         .await?;
     assert_eq!(status, StatusCode::CREATED, "{run}");
-    let next = format!("/runbooks/runs/{}/next-step", run["id"].as_str().unwrap_or_default());
+    let next = format!(
+        "/runbooks/runs/{}/next-step",
+        run["id"].as_str().unwrap_or_default()
+    );
     for _ in 0..4 {
-        let (status, _) = studio.send(false, &caller, Method::POST, &next, None).await?;
+        let (status, _) = studio
+            .send(false, &caller, Method::POST, &next, None)
+            .await?;
         assert_eq!(status, StatusCode::OK);
     }
-    let (finished, body) = studio.send(false, &caller, Method::POST, &next, None).await?;
-    let (_, list) = studio.send(false, &caller, Method::GET, "/runbooks", None).await?;
+    let (finished, body) = studio
+        .send(false, &caller, Method::POST, &next, None)
+        .await?;
+    let (_, list) = studio
+        .send(false, &caller, Method::GET, "/runbooks", None)
+        .await?;
 
     assert_eq!(run["steps_done"], 0);
     assert_eq!(run["step_count"], 4);

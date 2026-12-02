@@ -111,8 +111,8 @@ fn find(id: &str) -> Option<&'static Runbook> {
 pub(crate) fn check(
     request: &NewRun,
 ) -> Result<(&'static Runbook, String, String), RunbookRefusal> {
-    let runbook =
-        find(&request.runbook).ok_or_else(|| RunbookRefusal::UnknownRunbook(request.runbook.clone()))?;
+    let runbook = find(&request.runbook)
+        .ok_or_else(|| RunbookRefusal::UnknownRunbook(request.runbook.clone()))?;
     let subject = request.subject.trim();
     if subject.is_empty() || subject.chars().count() > LONGEST_SUBJECT {
         return Err(RunbookRefusal::NoSubject);
@@ -157,7 +157,11 @@ mod tests {
 
     #[test]
     fn starts_a_known_runbook_with_a_subject_and_a_reason() {
-        let checked = check(&request("gpu_shares", " worker-1 ", "Researchers need 4 shares"));
+        let checked = check(&request(
+            "gpu_shares",
+            " worker-1 ",
+            "Researchers need 4 shares",
+        ));
 
         assert_eq!(
             checked.map(|(runbook, subject, _)| (runbook.id, subject)),

@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use studio_clusterops::config::{ClusteropsConfig, Console};
 use studio_clusterops::{Clusterops, HIGH_RISK, READ, WRITE};
 use studio_db::TestDb;
-use studio_plugin::{Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId};
+use studio_plugin::{
+    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
+};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -45,7 +47,10 @@ impl Studio {
             token_file: self.token_file.clone(),
             dry_run_only,
             pool_label: "reva.miphi.ai/workload".to_owned(),
-            gpu_resources: vec!["nvidia.com/gpu".to_owned(), "nvidia.com/mig-2g.48gb".to_owned()],
+            gpu_resources: vec![
+                "nvidia.com/gpu".to_owned(),
+                "nvidia.com/mig-2g.48gb".to_owned(),
+            ],
             watched_namespaces: vec!["reva-inference".to_owned(), "reva-finetune".to_owned()],
             alertmanager: "cattle-monitoring-system/alertmanager:9093".parse()?,
             prometheus: "cattle-monitoring-system/prometheus:9090".parse()?,
@@ -89,7 +94,11 @@ impl Studio {
         ));
         let router = router
             .layer(Extension(caller.clone()))
-            .with_state(PluginState::new(self.db.db().clone(), EventBus::new([]), clock));
+            .with_state(PluginState::new(
+                self.db.db().clone(),
+                EventBus::new([]),
+                clock,
+            ));
         let request = Request::builder()
             .method(method)
             .uri(path)

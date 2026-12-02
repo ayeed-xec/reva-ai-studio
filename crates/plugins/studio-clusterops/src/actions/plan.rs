@@ -58,9 +58,11 @@ pub(crate) async fn prepare(
             let node = nodes::node(console, server).await?;
             empty(console, &node, &nodes::pods_on(console, server).await?)?
         }
-        Action::SetGroup { server, group } => {
-            regroup(console, &nodes::node(console, server).await?, group.as_deref())?
-        }
+        Action::SetGroup { server, group } => regroup(
+            console,
+            &nodes::node(console, server).await?,
+            group.as_deref(),
+        )?,
         Action::RestartService { namespace, service } => {
             restart(console, namespace, service, now).await?
         }
@@ -185,7 +187,11 @@ fn pause(node: &Node, stop: bool) -> Result<Draft, Refusal> {
             vec![format!("New programs can start on {name} again.")]
         },
         before: node_state(node),
-        patch: if stop { patches::cordon() } else { patches::uncordon() },
+        patch: if stop {
+            patches::cordon()
+        } else {
+            patches::uncordon()
+        },
         evict: Vec::new(),
         target: node_target(node),
     })
@@ -202,7 +208,12 @@ fn empty(console: &Console, node: &Node, pods: &[Pod]) -> Result<Draft, Refusal>
     }
     let on_gpus = moving
         .iter()
-        .filter(|pod| console.gpu_resources.iter().any(|resource| pod.wants(resource) > 0))
+        .filter(|pod| {
+            console
+                .gpu_resources
+                .iter()
+                .any(|resource| pod.wants(resource) > 0)
+        })
         .count();
     let mut impact = vec![format!("No new programs will start on {name}.")];
     impact.push(if moving.is_empty() {
@@ -258,7 +269,11 @@ fn regroup(console: &Console, node: &Node, group: Option<&str>) -> Result<Draft,
     if let Some(group) = group.filter(|group| !valid_group(group)) {
         return Err(Refusal::BadGroup(group.to_owned()));
     }
-    let current = node.metadata.labels.get(&console.pool_label).map(String::as_str);
+    let current = node
+        .metadata
+        .labels
+        .get(&console.pool_label)
+        .map(String::as_str);
     if current == group {
         return Err(Refusal::NothingToChange(format!(
             "{name} is already in {}.",
@@ -289,7 +304,10 @@ fn regroup(console: &Console, node: &Node, group: Option<&str>) -> Result<Draft,
 }
 
 fn describe_group(group: Option<&str>) -> String {
-    group.map_or_else(|| "no group".to_owned(), |group| format!("the {group} group"))
+    group.map_or_else(
+        || "no group".to_owned(),
+        |group| format!("the {group} group"),
+    )
 }
 
 async fn restart(

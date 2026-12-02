@@ -85,7 +85,13 @@ async fn serve(State(book): State<Shared>, method: Method, uri: Uri, body: Bytes
         .iter()
         .find(|scripted| scripted.method == method && scripted.path == uri.path())
         .map_or_else(
-            || (StatusCode::NOT_FOUND, r#"{"message":"not found"}"#.to_owned()).into_response(),
+            || {
+                (
+                    StatusCode::NOT_FOUND,
+                    r#"{"message":"not found"}"#.to_owned(),
+                )
+                    .into_response()
+            },
             |scripted| (scripted.status, scripted.body.to_string()).into_response(),
         )
 }

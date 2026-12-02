@@ -91,10 +91,13 @@ pub fn optional_plugins(
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
     if wants("clusterops") {
-        let section = config.clusterops.take().ok_or(AdapterError::NotConfigured {
-            plugin: "clusterops",
-            section: "clusterops",
-        })?;
+        let section = config
+            .clusterops
+            .take()
+            .ok_or(AdapterError::NotConfigured {
+                plugin: "clusterops",
+                section: "clusterops",
+            })?;
         plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
     }
     if grading {

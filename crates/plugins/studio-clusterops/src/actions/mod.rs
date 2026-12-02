@@ -10,11 +10,23 @@ const LONGEST_REASON: usize = 500;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Action {
-    Cordon { server: String },
-    Uncordon { server: String },
-    Drain { server: String },
-    SetGroup { server: String, group: Option<String> },
-    RestartService { namespace: String, service: String },
+    Cordon {
+        server: String,
+    },
+    Uncordon {
+        server: String,
+    },
+    Drain {
+        server: String,
+    },
+    SetGroup {
+        server: String,
+        group: Option<String>,
+    },
+    RestartService {
+        namespace: String,
+        service: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
@@ -43,7 +55,9 @@ pub(crate) enum Refusal {
         "`{0}` is not a valid group name. Use letters, digits, `-`, `_` and `.`, up to 63 characters, such as student or researcher."
     )]
     BadGroup(String),
-    #[error("Write why you are making this change, in up to 500 characters. It goes in the change history.")]
+    #[error(
+        "Write why you are making this change, in up to 500 characters. It goes in the change history."
+    )]
     ReasonMissing,
     #[error(
         "This change can interrupt people's work, and your account may not make such changes. Ask a cluster administrator who may make high-risk changes."
@@ -55,7 +69,9 @@ pub(crate) enum Refusal {
         "The cluster changed since you reviewed this change, so nothing was done. Review the change again and confirm the new version."
     )]
     ChangedSinceReview,
-    #[error("Another change to the cluster is running. Wait for it to finish, then review your change again.")]
+    #[error(
+        "Another change to the cluster is running. Wait for it to finish, then review your change again."
+    )]
     Busy,
 }
 
@@ -164,8 +180,14 @@ mod tests {
             server: "worker-1".to_owned(),
         });
 
-        assert_eq!(approve(&pause, &approval("  ", None, false)), Err(Refusal::ReasonMissing));
-        assert_eq!(approve(&pause, &approval("GPU fan check", None, false)), Ok(()));
+        assert_eq!(
+            approve(&pause, &approval("  ", None, false)),
+            Err(Refusal::ReasonMissing)
+        );
+        assert_eq!(
+            approve(&pause, &approval("GPU fan check", None, false)),
+            Ok(())
+        );
     }
 
     #[test]
@@ -203,8 +225,9 @@ mod tests {
 
     #[test]
     fn reads_actions_by_their_kind() -> Result<(), serde_json::Error> {
-        let action: Action =
-            serde_json::from_value(json!({ "kind": "set_group", "server": "worker-1", "group": "student" }))?;
+        let action: Action = serde_json::from_value(
+            json!({ "kind": "set_group", "server": "worker-1", "group": "student" }),
+        )?;
 
         assert_eq!(action.risk(), Risk::High);
         assert_eq!(action.target(), "worker-1");

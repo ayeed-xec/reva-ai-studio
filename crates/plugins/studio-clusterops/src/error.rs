@@ -34,7 +34,9 @@ impl ConsoleFailure {
             Self::Cluster(ClusterError::Invalid(_)) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, "invalid_name")
             }
-            Self::Cluster(ClusterError::Changed { .. }) => (StatusCode::CONFLICT, "cluster_changed"),
+            Self::Cluster(ClusterError::Changed { .. }) => {
+                (StatusCode::CONFLICT, "cluster_changed")
+            }
             Self::Cluster(ClusterError::Unavailable { .. }) => {
                 (StatusCode::SERVICE_UNAVAILABLE, "cluster_unavailable")
             }

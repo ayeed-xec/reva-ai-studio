@@ -109,7 +109,10 @@ pub(crate) async fn program(
     Path((namespace, name)): Path<(String, String)>,
 ) -> Result<Json<ProgramDetail>, ConsoleFailure> {
     let pod = watched_pod(&console, &namespace, &name).await?;
-    let selector = format!("involvedObject.kind=Pod,involvedObject.name={}", pod.metadata.name);
+    let selector = format!(
+        "involvedObject.kind=Pod,involvedObject.name={}",
+        pod.metadata.name
+    );
     let events: Vec<Event> = console
         .cluster
         .list(
@@ -175,7 +178,11 @@ pub(crate) async fn log(
     Ok(Json(LogView { log }))
 }
 
-async fn watched_pod(console: &Console, namespace: &str, name: &str) -> Result<Pod, ConsoleFailure> {
+async fn watched_pod(
+    console: &Console,
+    namespace: &str,
+    name: &str,
+) -> Result<Pod, ConsoleFailure> {
     if !console.watches(namespace) {
         return Err(ConsoleFailure::NotWatched(namespace.to_owned()));
     }

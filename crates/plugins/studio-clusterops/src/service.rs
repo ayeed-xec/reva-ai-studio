@@ -7,12 +7,12 @@ use studio_plugin::{Caller, PluginState};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::HIGH_RISK;
 use crate::actions::{self, Action, Approval, Outcome, Refusal, Risk};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::runbooks::{self, NewRun, RunView, RunbookRefusal};
 use crate::store::{self, ActionRow, RunRow};
-use crate::HIGH_RISK;
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct Person {

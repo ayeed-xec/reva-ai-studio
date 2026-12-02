@@ -50,7 +50,12 @@ pub(crate) async fn spaces(
                     .count(),
                 gpus_in_use: here
                     .iter()
-                    .flat_map(|pod| console.gpu_resources.iter().map(|resource| pod.wants(resource)))
+                    .flat_map(|pod| {
+                        console
+                            .gpu_resources
+                            .iter()
+                            .map(|resource| pod.wants(resource))
+                    })
                     .fold(0, u32::saturating_add),
                 name,
             }

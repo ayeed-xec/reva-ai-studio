@@ -11,7 +11,9 @@ fn drain() -> Value {
 }
 
 fn busy_worker(studio: &Studio) {
-    studio.cluster.answer(Method::GET, NODE, StatusCode::OK, worker("worker-1", false));
+    studio
+        .cluster
+        .answer(Method::GET, NODE, StatusCode::OK, worker("worker-1", false));
     studio.cluster.answer(
         Method::GET,
         PODS,
@@ -51,7 +53,10 @@ async fn previewing_a_drain_names_what_moves_and_what_stays_and_asks_for_the_nam
     assert_eq!(plan["summary"], "Move all work off worker-1");
     let impact = plan["impact"].to_string();
     assert!(impact.contains("2 programs are moved off"), "{impact}");
-    assert!(impact.contains("researcher-llm-0, aidaptiv-priya"), "{impact}");
+    assert!(
+        impact.contains("researcher-llm-0, aidaptiv-priya"),
+        "{impact}"
+    );
     assert!(impact.contains("2 of them use GPUs"), "{impact}");
     assert!(impact.contains("1 system programs stay"), "{impact}");
     assert_eq!(plan["before"]["spec"]["unschedulable"], false);
@@ -112,7 +117,10 @@ async fn refuses_a_high_risk_change_until_the_name_is_typed_exactly() -> TestRes
         .await?;
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["message"], "Type worker-1 exactly to confirm this change.");
+    assert_eq!(
+        body["message"],
+        "Type worker-1 exactly to confirm this change."
+    );
     assert_eq!(studio.cluster.writes().len(), 0);
     Ok(())
 }
@@ -172,7 +180,11 @@ async fn a_dry_run_console_checks_everything_sends_nothing_and_records_the_check
     assert_eq!(studio.cluster.writes().len(), 0);
     assert_eq!(
         studio.recorded().await?,
-        [("drain".to_owned(), "worker-1".to_owned(), "dry_run".to_owned())]
+        [(
+            "drain".to_owned(),
+            "worker-1".to_owned(),
+            "dry_run".to_owned()
+        )]
     );
     Ok(())
 }
@@ -182,9 +194,12 @@ async fn a_drain_pauses_the_server_evicts_and_reports_programs_a_disruption_budg
 -> TestResult {
     let studio = Studio::start().await?;
     busy_worker(&studio);
-    studio
-        .cluster
-        .answer(Method::PATCH, NODE, StatusCode::OK, worker("worker-1", true));
+    studio.cluster.answer(
+        Method::PATCH,
+        NODE,
+        StatusCode::OK,
+        worker("worker-1", true),
+    );
     studio.cluster.answer(
         Method::POST,
         "/api/v1/namespaces/reva-inference/pods/researcher-llm-0/eviction",
@@ -228,7 +243,11 @@ async fn a_drain_pauses_the_server_evicts_and_reports_programs_a_disruption_budg
     assert!(writes[2].path.ends_with("aidaptiv-priya/eviction"));
     assert_eq!(
         studio.recorded().await?,
-        [("drain".to_owned(), "worker-1".to_owned(), "partly_done".to_owned())]
+        [(
+            "drain".to_owned(),
+            "worker-1".to_owned(),
+            "partly_done".to_owned()
+        )]
     );
     Ok(())
 }
@@ -236,10 +255,15 @@ async fn a_drain_pauses_the_server_evicts_and_reports_programs_a_disruption_budg
 #[tokio::test]
 async fn pausing_needs_no_typed_name_and_shows_in_the_history() -> TestResult {
     let studio = Studio::start().await?;
-    studio.cluster.answer(Method::GET, NODE, StatusCode::OK, worker("worker-1", false));
     studio
         .cluster
-        .answer(Method::PATCH, NODE, StatusCode::OK, worker("worker-1", true));
+        .answer(Method::GET, NODE, StatusCode::OK, worker("worker-1", false));
+    studio.cluster.answer(
+        Method::PATCH,
+        NODE,
+        StatusCode::OK,
+        worker("worker-1", true),
+    );
     let pause = json!({ "kind": "cordon", "server": "worker-1" });
     let plan = reviewed(&studio, pause.clone()).await?;
     let user = studio.person("Ravi Kumar").await?;
@@ -254,7 +278,13 @@ async fn pausing_needs_no_typed_name_and_shows_in_the_history() -> TestResult {
         )
         .await?;
     let (_, history) = studio
-        .send(false, &operator(user), Method::GET, "/actions/history", None)
+        .send(
+            false,
+            &operator(user),
+            Method::GET,
+            "/actions/history",
+            None,
+        )
         .await?;
 
     assert_eq!(status, StatusCode::OK);
@@ -268,7 +298,9 @@ async fn pausing_needs_no_typed_name_and_shows_in_the_history() -> TestResult {
 #[tokio::test]
 async fn says_there_is_nothing_to_change_when_a_server_is_already_paused() -> TestResult {
     let studio = Studio::start().await?;
-    studio.cluster.answer(Method::GET, NODE, StatusCode::OK, worker("worker-1", true));
+    studio
+        .cluster
+        .answer(Method::GET, NODE, StatusCode::OK, worker("worker-1", true));
     let user = studio.person("Ravi Kumar").await?;
 
     let (status, body) = studio

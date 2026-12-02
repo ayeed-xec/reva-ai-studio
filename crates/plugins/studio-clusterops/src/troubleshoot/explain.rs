@@ -67,7 +67,9 @@ pub(crate) fn diagnose(pod: &Pod) -> Diagnosis {
         }
         Some("Running") => health(
             Health::Starting,
-            Some("It is running but not ready to answer yet. Give it a few minutes, then read its log."),
+            Some(
+                "It is running but not ready to answer yet. Give it a few minutes, then read its log.",
+            ),
         ),
         Some("Succeeded") => health(Health::Finished, None),
         Some("Failed") if pod.status.reason.as_deref() == Some("Evicted") => health(
@@ -96,11 +98,9 @@ pub(crate) fn explain_event(reason: &str, message: &str) -> Option<&'static str>
         "FailedScheduling" if message.contains("Insufficient nvidia.com") => Some(
             "No free GPU or GPU share of the kind it asks for. It starts when one frees up; stop other work on that kind of GPU to free one now.",
         ),
-        "FailedScheduling" if message.contains("unbound immediate PersistentVolumeClaims") => {
-            Some(
-                "The storage it needs is missing or has a different name. Check that its storage claim exists and is bound.",
-            )
-        }
+        "FailedScheduling" if message.contains("unbound immediate PersistentVolumeClaims") => Some(
+            "The storage it needs is missing or has a different name. Check that its storage claim exists and is bound.",
+        ),
         "FailedScheduling" if message.contains("node affinity") || message.contains("selector") => {
             Some(
                 "No server in the group it asks for can take it. Check the server group on the Servers page.",
@@ -119,8 +119,12 @@ pub(crate) fn explain_event(reason: &str, message: &str) -> Option<&'static str>
         "OOMKilling" | "OOMKilled" => {
             Some("It used more memory than it is allowed and was stopped.")
         }
-        "Unhealthy" => Some("Its health check failed. It may still be starting, or it may be stuck."),
-        "FailedMount" | "FailedAttachVolume" => Some("Its storage could not be attached to the server."),
+        "Unhealthy" => {
+            Some("Its health check failed. It may still be starting, or it may be stuck.")
+        }
+        "FailedMount" | "FailedAttachVolume" => {
+            Some("Its storage could not be attached to the server.")
+        }
         "Evicted" => Some(
             "It was moved off its server, usually because the server ran short of memory or disk.",
         ),
@@ -155,7 +159,11 @@ mod tests {
         let diagnosis = diagnose(&crashing);
 
         assert_eq!(diagnosis.health, Health::Crashing);
-        assert!(diagnosis.problem.is_some_and(|text| text.contains("memory")));
+        assert!(
+            diagnosis
+                .problem
+                .is_some_and(|text| text.contains("memory"))
+        );
         Ok(())
     }
 
@@ -168,7 +176,13 @@ mod tests {
             &json!({ "phase": "Running", "containerStatuses": [{ "name": "router", "ready": false }] }),
         )?;
 
-        assert_eq!(diagnose(&ready), Diagnosis { health: Health::Running, problem: None });
+        assert_eq!(
+            diagnose(&ready),
+            Diagnosis {
+                health: Health::Running,
+                problem: None
+            }
+        );
         assert_eq!(diagnose(&starting).health, Health::Starting);
         Ok(())
     }
@@ -182,8 +196,11 @@ mod tests {
 
         assert!(explanation.is_some_and(|text| text.starts_with("No free GPU")));
         assert!(
-            explain_event("FailedScheduling", "pod has unbound immediate PersistentVolumeClaims")
-                .is_some_and(|text| text.contains("storage"))
+            explain_event(
+                "FailedScheduling",
+                "pod has unbound immediate PersistentVolumeClaims"
+            )
+            .is_some_and(|text| text.contains("storage"))
         );
         assert_eq!(explain_event("Pulled", "Successfully pulled image"), None);
     }
