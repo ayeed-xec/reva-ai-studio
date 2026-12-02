@@ -113,6 +113,7 @@ async fn serve(State(book): State<Shared>, method: Method, uri: Uri, body: Bytes
     });
     book.script
         .iter_mut()
+        .rev()
         .find(|scripted| {
             scripted.method == method
                 && scripted.path == uri.path()
@@ -128,7 +129,11 @@ async fn serve(State(book): State<Shared>, method: Method, uri: Uri, body: Bytes
             },
             |scripted| {
                 scripted.remaining = scripted.remaining.map(|left| left.saturating_sub(1));
-                (scripted.status, scripted.body.to_string()).into_response()
+                let text = match &scripted.body {
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                (scripted.status, text).into_response()
             },
         )
 }

@@ -32,6 +32,13 @@ export type ClusterSetting = Schemas['ClusterSetting'];
 export type ClusterSessionSettings = Schemas['ClusterSessionSettings'];
 export type ClusterStorageVolume = Schemas['ClusterStorageVolume'];
 export type ClusterStorageList = Schemas['ClusterStorageList'];
+export type ClusterServerFiles = Schemas['ClusterServerFiles'];
+export type ClusterFolder = Schemas['ClusterFolder'];
+export type ClusterTier = Schemas['ClusterTier'];
+export type ClusterEngine = Schemas['ClusterEngine'];
+export type ClusterEngineModel = Schemas['ClusterEngineModel'];
+export type ClusterServingChange = Schemas['ClusterServingChange'];
+export type ClusterServingMove = Schemas['ClusterServingStepRequest']['step'];
 
 const refreshEvery = 30 * 1000;
 
@@ -136,6 +143,29 @@ export const storageQuery = queryOptions({
   refetchInterval: refreshEvery,
 });
 
+export const modelFilesQuery = queryOptions({
+  queryKey: [...consoleKey, 'models'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/models')),
+  refetchInterval: refreshEvery,
+});
+
+export const servingQuery = queryOptions({
+  queryKey: [...consoleKey, 'serving'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/serving')),
+  refetchInterval: refreshEvery,
+});
+
+export const modelListKeys = [
+  ['chat', 'models'],
+  ['admin', 'models'],
+  ['gateway', 'models'],
+  ['gateway', 'playground-models'],
+] as const;
+
+export function stepChange(id: string, step: ClusterServingMove): Promise<ClusterServingChange> {
+  return answerOf(studioApi.POST('/api/clusterops/serving/changes/{id}', { params: { path: { id } }, body: { step } }));
+}
+
 export const historyQuery = queryOptions({
   queryKey: [...consoleKey, 'history'],
   queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/actions/history'))).actions,
@@ -214,6 +244,16 @@ export const changeWords: Record<string, string> = {
   expand_volume: 'Make bigger',
   snapshot_volume: 'Take a snapshot of',
   delete_volume: 'Delete',
+  scan_model_folders: 'Check folder sizes on',
+  download_model: 'Download a model to',
+  remove_model_folder: 'Delete the folder',
+  scale_engine: 'Start or stop',
+  tune_engine: 'Change the memory settings of',
+  set_tool_calling: 'Change tool calling of',
+  switch_model: 'Switch the model of',
+  add_engine: 'Add the engine',
+  remove_engine: 'Remove the engine',
+  change_engine_settings: 'Change the settings of',
 };
 
 export const areaPages: Partial<Record<ClusterArea['id'], string>> = {
@@ -224,6 +264,9 @@ export const areaPages: Partial<Record<ClusterArea['id'], string>> = {
   access: '/clusterops/access',
   sessions: '/clusterops/sessions',
   storage: '/clusterops/storage',
+  models: '/clusterops/models',
+  serving: '/clusterops/serving',
+  backup: '/clusterops/storage',
 };
 
 export const reclaimWords: Record<ClusterStorageVolume['reclaim'], string> = {

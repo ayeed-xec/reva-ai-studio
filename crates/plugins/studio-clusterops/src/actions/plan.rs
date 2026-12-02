@@ -10,7 +10,8 @@ use super::{Action, Outcome, Refusal, Risk, valid_group};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::objects::{Node, Pod};
-use crate::{access, nodes, sessions, storage};
+use crate::serving::ChangeSeed;
+use crate::{access, models, nodes, serving, sessions, storage};
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Plan {
@@ -23,6 +24,9 @@ pub(crate) struct Plan {
     pub(crate) fingerprint: String,
     pub(crate) confirm_by_typing: Option<String>,
     pub(crate) dry_run_only: bool,
+    pub(crate) steps: Vec<&'static str>,
+    #[serde(skip)]
+    pub(crate) change: Option<ChangeSeed>,
     #[serde(skip)]
     target: Target,
     #[serde(skip)]
@@ -48,6 +52,7 @@ pub(crate) struct Draft {
     patch: Value,
     evict: Vec<(String, String)>,
     calls: Vec<Call>,
+    change: Option<ChangeSeed>,
     target: Target,
 }
 
@@ -67,7 +72,21 @@ impl Draft {
             patch: json!({}),
             evict: Vec::new(),
             calls,
+            change: None,
             target: Target::default(),
+        }
+    }
+
+    pub(crate) fn stepwise(
+        summary: String,
+        impact: Vec<String>,
+        before: Value,
+        after: Value,
+        change: ChangeSeed,
+    ) -> Self {
+        Self {
+            change: Some(change),
+            ..Self::guarded(summary, impact, before, after, Vec::new())
         }
     }
 }
@@ -77,7 +96,44 @@ pub(crate) async fn prepare(
     action: &Action,
     now: OffsetDateTime,
 ) -> Result<Plan, ConsoleFailure> {
-    let draft = match action {
+    let draft = draft(console, action, now).await?;
+    let mut after = draft.after.unwrap_or_else(|| {
+        let mut after = draft.before.clone();
+        merge(&mut after, &draft.patch);
+        after
+    });
+    if !draft.evict.is_empty() {
+        after["programs"] = json!([]);
+    }
+    let fingerprint = fingerprint(&draft.before, &draft.evict);
+    Ok(Plan {
+        steps: draft
+            .change
+            .as_ref()
+            .map_or_else(Vec::new, |change| change.kind.step_titles()),
+        change: draft.change,
+        risk: action.risk(),
+        confirm_by_typing: (action.risk() == Risk::High).then(|| action.target().to_owned()),
+        action: action.clone(),
+        summary: draft.summary,
+        impact: draft.impact,
+        before: draft.before,
+        after,
+        fingerprint,
+        dry_run_only: console.dry_run_only,
+        target: draft.target,
+        patch: draft.patch,
+        evict: draft.evict,
+        calls: draft.calls,
+    })
+}
+
+async fn draft(
+    console: &Console,
+    action: &Action,
+    now: OffsetDateTime,
+) -> Result<Draft, ConsoleFailure> {
+    Ok(match action {
         Action::Cordon { server } => pause(&nodes::node(console, server).await?, true)?,
         Action::Uncordon { server } => pause(&nodes::node(console, server).await?, false)?,
         Action::Drain { server } => {
@@ -122,30 +178,45 @@ pub(crate) async fn prepare(
         Action::DeleteVolume { namespace, volume } => {
             storage::delete(console, namespace, volume).await?
         }
-    };
-    let mut after = draft.after.unwrap_or_else(|| {
-        let mut after = draft.before.clone();
-        merge(&mut after, &draft.patch);
-        after
-    });
-    if !draft.evict.is_empty() {
-        after["programs"] = json!([]);
-    }
-    let fingerprint = fingerprint(&draft.before, &draft.evict);
-    Ok(Plan {
-        risk: action.risk(),
-        confirm_by_typing: (action.risk() == Risk::High).then(|| action.target().to_owned()),
-        action: action.clone(),
-        summary: draft.summary,
-        impact: draft.impact,
-        before: draft.before,
-        after,
-        fingerprint,
-        dry_run_only: console.dry_run_only,
-        target: draft.target,
-        patch: draft.patch,
-        evict: draft.evict,
-        calls: draft.calls,
+        Action::ScanModelFolders { server } => models::scan(console, server, now).await?,
+        Action::DownloadModel {
+            server,
+            repository,
+            folder,
+            dataset,
+            token_secret,
+        } => {
+            let secret = token_secret
+                .as_deref()
+                .map(str::trim)
+                .filter(|secret| !secret.is_empty());
+            models::download(console, server, repository, folder, *dataset, secret, now).await?
+        }
+        Action::RemoveModelFolder {
+            server,
+            folder,
+            dataset,
+        } => models::remove(console, server, folder, *dataset, now).await?,
+        Action::ScaleEngine { engine, running } => {
+            serving::scale(console, engine, *running).await?
+        }
+        Action::TuneEngine {
+            engine,
+            gpu_memory_percent,
+            longest_request,
+        } => serving::tune(console, engine, *gpu_memory_percent, *longest_request).await?,
+        Action::SetToolCalling {
+            engine,
+            parser,
+            chat_template,
+        } => serving::tools(console, engine, parser.as_deref(), chat_template.as_deref()).await?,
+        Action::SwitchModel { model } => serving::switch(console, model).await?,
+        Action::AddEngine {
+            tier,
+            copy_from,
+            model,
+        } => serving::add(console, tier, copy_from, model).await?,
+        Action::RemoveEngine { engine } => serving::remove(console, engine).await?,
     })
 }
 
@@ -258,6 +329,7 @@ fn pause(node: &Node, stop: bool) -> Result<Draft, Refusal> {
         },
         evict: Vec::new(),
         calls: Vec::new(),
+        change: None,
         target: node_target(node),
     })
 }
@@ -327,6 +399,7 @@ fn empty(console: &Console, node: &Node, pods: &[Pod]) -> Result<Draft, Refusal>
             .map(|pod| (pod.metadata.namespace.clone(), pod.metadata.name.clone()))
             .collect(),
         calls: Vec::new(),
+        change: None,
         target: node_target(node),
     })
 }
@@ -368,6 +441,7 @@ fn regroup(console: &Console, node: &Node, group: Option<&str>) -> Result<Draft,
         patch: patches::label(&console.pool_label, group),
         evict: Vec::new(),
         calls: Vec::new(),
+        change: None,
         target: node_target(node),
     })
 }
@@ -418,6 +492,7 @@ async fn restart(
         patch: patches::restart(now),
         evict: Vec::new(),
         calls: Vec::new(),
+        change: None,
         target: Target {
             kind: Some(Kind::DEPLOYMENTS),
             namespace: Some(namespace.to_owned()),
@@ -448,6 +523,8 @@ impl Plan {
             after: Value::Null,
             fingerprint: fingerprint.to_owned(),
             dry_run_only: false,
+            steps: Vec::new(),
+            change: None,
             target: Target::default(),
             patch: Value::Null,
             evict: Vec::new(),

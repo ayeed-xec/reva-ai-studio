@@ -80,9 +80,11 @@ impl Area {
             Self::Sessions => "Researchers' fine-tuning sessions and their settings.",
             Self::Storage => "Volumes, their sizes and snapshots.",
             Self::Models => "Model and dataset folders on the GPU servers.",
-            Self::Serving => "Which models each tier serves and switching them.",
+            Self::Serving => {
+                "Which model each tier serves, switching it, adding or removing engines and their settings."
+            }
             Self::Monitoring => "Alerts that are firing now and links to the dashboards.",
-            Self::Backup => "Snapshots taken before data is removed.",
+            Self::Backup => "Snapshots of the volumes, taken before data is removed.",
             Self::Troubleshoot => {
                 "Programs that are stuck or crashing, why, their logs, and restarting a service."
             }
@@ -99,6 +101,9 @@ impl Area {
                 | Self::Access
                 | Self::Sessions
                 | Self::Storage
+                | Self::Models
+                | Self::Serving
+                | Self::Backup
         )
     }
 
@@ -163,7 +168,10 @@ mod tests {
                 Area::Troubleshoot,
                 Area::Access,
                 Area::Sessions,
-                Area::Storage
+                Area::Storage,
+                Area::Models,
+                Area::Serving,
+                Area::Backup
             ]
         );
     }

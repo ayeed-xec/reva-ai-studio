@@ -13,11 +13,11 @@ pub(crate) use actions::{delete, expand, snapshot};
 
 use crate::config::Console;
 use crate::error::ConsoleFailure;
+use crate::serving::NAMESPACE as INFERENCE_NAMESPACE;
 use crate::sessions::{HOME_PREFIX, NAMESPACE as FINETUNE_NAMESPACE};
 use model::{Claim, LonghornNode, LonghornSnapshot, LonghornVolume, Usage, Volume};
 
 pub(crate) const LONGHORN_NAMESPACE: &str = "longhorn-system";
-const INFERENCE_NAMESPACE: &str = "reva-inference";
 const MONITORING_NAMESPACE: &str = "cattle-monitoring-system";
 const LONGHORN_NODES: Kind = Kind::custom("longhorn.io", "v1beta2", "nodes", true);
 const USED_BYTES: &str = "/api/v1/query?query=kubelet_volume_stats_used_bytes";

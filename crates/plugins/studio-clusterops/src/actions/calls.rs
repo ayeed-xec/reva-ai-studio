@@ -82,7 +82,7 @@ pub(crate) async fn run(console: &Console, calls: &[Call], summary: &str) -> (Ou
     (Outcome::Done, format!("Done: {summary}."))
 }
 
-async fn send(console: &Console, call: &Call) -> Result<(), ClusterError> {
+pub(crate) async fn send(console: &Console, call: &Call) -> Result<(), ClusterError> {
     match call {
         Call::Patch { target, patch } => console
             .cluster

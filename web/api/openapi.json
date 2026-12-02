@@ -7841,6 +7841,219 @@
         }
       }
     },
+    "/api/clusterops/models": {
+      "get": {
+        "operationId": "getClusterModelFiles",
+        "responses": {
+          "200": {
+            "description": "The model and dataset folders on each serving server, from its latest folder check, with the engines using each.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterModelFiles"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/serving": {
+      "get": {
+        "operationId": "getClusterServing",
+        "responses": {
+          "200": {
+            "description": "Each serving tier with its router, cache server, embedder and engines, and the recent serving changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterServing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/serving/changes/{id}": {
+      "post": {
+        "operationId": "stepClusterServingChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The serving change.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterServingStepRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The change after this move: the next step ran, a wait was checked, it was rolled back or closed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterServingChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such serving change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change is already finished or closed, or another change holds the cluster.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/booking/allocation/lending/{lender}": {
       "put": {
         "operationId": "setBookingLending",
@@ -15320,6 +15533,246 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "server"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "scan_model_folders"
+                ]
+              },
+              "server": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "server",
+              "repository",
+              "folder",
+              "dataset",
+              "token_secret"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "download_model"
+                ]
+              },
+              "server": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "dataset": {
+                "type": "boolean"
+              },
+              "token_secret": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "server",
+              "folder",
+              "dataset"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "remove_model_folder"
+                ]
+              },
+              "server": {
+                "type": "string"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "dataset": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "engine",
+              "running"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "scale_engine"
+                ]
+              },
+              "engine": {
+                "type": "string"
+              },
+              "running": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "engine",
+              "gpu_memory_percent",
+              "longest_request"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tune_engine"
+                ]
+              },
+              "engine": {
+                "type": "string"
+              },
+              "gpu_memory_percent": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "longest_request": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "engine",
+              "parser",
+              "chat_template"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "set_tool_calling"
+                ]
+              },
+              "engine": {
+                "type": "string"
+              },
+              "parser": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "chat_template": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "model"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "switch_model"
+                ]
+              },
+              "model": {
+                "$ref": "#/components/schemas/ClusterEngineModel"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "tier",
+              "copy_from",
+              "model"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "add_engine"
+                ]
+              },
+              "tier": {
+                "type": "string"
+              },
+              "copy_from": {
+                "type": "string"
+              },
+              "model": {
+                "$ref": "#/components/schemas/ClusterEngineModel"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "engine"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "remove_engine"
+                ]
+              },
+              "engine": {
+                "type": "string"
+              }
+            }
           }
         ]
       },
@@ -15346,7 +15799,8 @@
           "after",
           "fingerprint",
           "confirm_by_typing",
-          "dry_run_only"
+          "dry_run_only",
+          "steps"
         ],
         "additionalProperties": false,
         "properties": {
@@ -15386,6 +15840,13 @@
           },
           "dry_run_only": {
             "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For a serving change, the steps it runs in order; empty otherwise."
           }
         }
       },
@@ -16168,6 +16629,458 @@
           },
           "usage_readable": {
             "type": "boolean"
+          }
+        }
+      },
+      "ClusterEngineModel": {
+        "type": "object",
+        "required": [
+          "engine",
+          "model_url",
+          "served_name",
+          "gpu_memory_percent",
+          "longest_request",
+          "tool_parser",
+          "chat_template"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "model_url": {
+            "type": "string"
+          },
+          "served_name": {
+            "type": "string"
+          },
+          "gpu_memory_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "longest_request": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "tool_parser": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "chat_template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterFolder": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "size_kb",
+          "tool_template",
+          "used_by"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "model",
+              "dataset"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "size_kb": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tool_template": {
+            "type": "boolean"
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ClusterFolderScan": {
+        "type": "object",
+        "required": [
+          "at",
+          "state",
+          "folders"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterFolder"
+            }
+          }
+        }
+      },
+      "ClusterServerFiles": {
+        "type": "object",
+        "required": [
+          "server",
+          "tier",
+          "scan"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "scan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClusterFolderScan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ClusterModelFiles": {
+        "type": "object",
+        "required": [
+          "data_dir",
+          "servers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "data_dir": {
+            "type": "string"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterServerFiles"
+            }
+          }
+        }
+      },
+      "ClusterServingCheck": {
+        "type": "object",
+        "required": [
+          "label",
+          "ok",
+          "detail"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterTierPart": {
+        "type": "object",
+        "required": [
+          "role",
+          "name",
+          "ready",
+          "wanted"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wanted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterEngine": {
+        "type": "object",
+        "required": [
+          "name",
+          "model_url",
+          "served_name",
+          "running",
+          "ready",
+          "tool_parser",
+          "gpu_memory_percent",
+          "longest_request"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "model_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "served_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tool_parser": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu_memory_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "longest_request": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterTier": {
+        "type": "object",
+        "required": [
+          "name",
+          "people",
+          "parts",
+          "engines"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "people": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterTierPart"
+            }
+          },
+          "engines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterEngine"
+            }
+          }
+        }
+      },
+      "ClusterServingStep": {
+        "type": "object",
+        "required": [
+          "title",
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "current",
+              "stopped",
+              "to_do"
+            ]
+          }
+        }
+      },
+      "ClusterServingChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "tier",
+          "engine",
+          "reason",
+          "rolled_back",
+          "state",
+          "steps",
+          "note",
+          "waiting",
+          "started_by",
+          "started_at",
+          "last_by",
+          "last_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "switch_model",
+              "change_settings",
+              "add_engine",
+              "remove_engine"
+            ]
+          },
+          "tier": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rolled_back": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped",
+              "finished",
+              "closed"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterServingStep"
+            }
+          },
+          "note": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "boolean"
+          },
+          "started_by": {
+            "$ref": "#/components/schemas/ClusterPerson"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_by": {
+            "$ref": "#/components/schemas/ClusterPerson"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ClusterServing": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "checks",
+          "tiers",
+          "changes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string",
+            "description": "The space the serving tiers run in."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterServingCheck"
+            }
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterTier"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterServingChange"
+            }
+          }
+        }
+      },
+      "ClusterServingStepRequest": {
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "roll_back",
+              "close"
+            ]
           }
         }
       },
