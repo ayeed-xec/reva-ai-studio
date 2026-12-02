@@ -89,7 +89,7 @@ async fn refuses_to_start_with_a_password_file_every_user_can_read() -> TestResu
     .unwrap_or_default();
 
     assert!(refused.contains("chmod o-r"), "{refused}");
-    assert!(service::users(host.pool()).await?.is_empty());
+    assert_eq!(service::users(host.pool()).await?.len(), 0);
     Ok(())
 }
 
