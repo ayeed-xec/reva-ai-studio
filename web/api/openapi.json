@@ -280,6 +280,64 @@
         }
       }
     },
+    "/api/monitoring/history": {
+      "get": {
+        "operationId": "getGpuHistory",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": true,
+            "description": "How far back to read: 1h, 6h, 24h or 7d.",
+            "schema": {
+              "$ref": "#/components/schemas/HistoryRange"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each watched GPU unit's utilisation, memory, temperature and power over the range, as [unix seconds, value] pairs. A stretch Prometheus has no samples for is a pair whose value is null, never zero; a metric with no series is an empty list, and problem says why a query failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryBoard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range is not one of the allowed values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/monitoring/workloads": {
       "get": {
         "operationId": "getWorkloadBoard",
@@ -3295,6 +3353,108 @@
         "properties": {
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "HistoryRange": {
+        "type": "string",
+        "enum": ["1h", "6h", "24h", "7d"]
+      },
+      "HistorySample": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "integer",
+            "format": "int64"
+          },
+          {
+            "type": ["number", "null"]
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "HistoryBoard": {
+        "type": "object",
+        "required": ["range", "step_seconds", "start", "end", "problem", "units"],
+        "additionalProperties": false,
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/HistoryRange"
+          },
+          "step_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": ["string", "null"]
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitSeries"
+            }
+          }
+        }
+      },
+      "UnitSeries": {
+        "type": "object",
+        "required": [
+          "node",
+          "index",
+          "mig_instance",
+          "utilisation_percent",
+          "memory_used_bytes",
+          "temperature_celsius",
+          "power_watts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mig_instance": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "minimum": 0
+          },
+          "utilisation_percent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "memory_used_bytes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "temperature_celsius": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "power_watts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
           }
         }
       },

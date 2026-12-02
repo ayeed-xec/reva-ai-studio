@@ -1,6 +1,7 @@
 import { PageHead } from "../../ui/PageHead";
 import { AlertsPanel } from "./AlertsPanel";
 import { GpuSection } from "./GpuSection";
+import { HistorySection } from "./HistorySection";
 import { ServingPanel } from "./ServingPanel";
 import { WorkloadsPanel } from "./WorkloadsPanel";
 
@@ -13,6 +14,7 @@ export default function MonitoringPage() {
       />
       <div className="flex flex-col gap-4">
         <AlertsPanel />
+        <HistorySection />
         <GpuSection />
         <WorkloadsPanel />
         <ServingPanel />

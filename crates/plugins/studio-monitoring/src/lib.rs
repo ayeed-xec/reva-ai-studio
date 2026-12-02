@@ -2,6 +2,7 @@
 
 mod domain;
 mod fleet;
+mod history;
 mod http;
 mod jobs;
 mod service;
@@ -63,6 +64,7 @@ impl Plugin for Monitoring {
         let fleet = Extension(self.fleet.clone());
         Routes::new()
             .route("/gpus", VIEW, get(http::gpus).layer(fleet.clone()))
+            .route("/history", VIEW, get(http::history).layer(fleet.clone()))
             .route(
                 "/workloads",
                 VIEW,
