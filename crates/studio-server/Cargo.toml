@@ -7,16 +7,21 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
+async-trait.workspace = true
 axum.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 studio-admin = { path = "../plugins/studio-admin" }
 studio-auth = { path = "../studio-auth" }
+studio-booking = { path = "../plugins/studio-booking" }
 studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
+studio-compute = { path = "../studio-compute", features = ["fakes"] }
 studio-db = { path = "../studio-db" }
+studio-finetune = { path = "../plugins/studio-finetune" }
 studio-gateway = { path = "../plugins/studio-gateway" }
+studio-grading = { path = "../plugins/studio-grading" }
 studio-labs = { path = "../plugins/studio-labs" }
 studio-messaging = { path = "../studio-messaging" }
 studio-monitoring = { path = "../plugins/studio-monitoring" }
@@ -34,13 +39,12 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-studio-compute = { path = "../studio-compute", features = ["fakes"] }
 studio-sample = { path = "../plugins/studio-sample" }
 tower = { workspace = true, features = ["util"] }
-uuid.workspace = true
 
 [lints]
 workspace = true
