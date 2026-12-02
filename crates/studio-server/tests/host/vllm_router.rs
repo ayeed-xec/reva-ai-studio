@@ -41,7 +41,9 @@ type Record = Arc<Mutex<Seen>>;
 
 async fn models(State(seen): State<Record>, headers: HeaderMap) -> Json<Value> {
     note(&seen, &headers);
-    Json(json!({ "data": [{ "id": "first-model" }, { "id": "second-model" }] }))
+    Json(
+        json!({ "data": [{ "id": "student-embed" }, { "id": "first-model" }, { "id": "second-model" }] }),
+    )
 }
 
 async fn chat(
@@ -87,10 +89,15 @@ fn token_file() -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(path)
 }
 
-fn ports(endpoint: &str, token_file: PathBuf) -> Result<Ports, Box<dyn std::error::Error>> {
+fn ports(
+    endpoint: &str,
+    token_file: PathBuf,
+    default_model: Option<&str>,
+) -> Result<Ports, Box<dyn std::error::Error>> {
     let inference = InferenceConfig::VllmRouter {
         endpoint: Url::parse(endpoint)?,
         token_file,
+        default_model: default_model.map(str::to_owned),
     };
     Ok(Ports::from_config(
         &inference,
@@ -109,7 +116,7 @@ async fn chat_host(ports: &Ports) -> Result<crate::support::Host, Box<dyn std::e
 async fn chat_streams_tokens_from_the_router_with_the_token_and_the_first_listed_model()
 -> TestResult {
     let (address, seen) = serve_mock().await?;
-    let ports = ports(&format!("http://{address}/student/v1"), token_file()?)?;
+    let ports = ports(&format!("http://{address}/student/v1"), token_file()?, None)?;
     let host = chat_host(&ports).await?;
     let cookie = host.sign_in(Student).await?;
     let body = json!({ "messages": [{ "role": "user", "content": "What is gradient descent?" }] });
@@ -139,11 +146,33 @@ async fn chat_streams_tokens_from_the_router_with_the_token_and_the_first_listed
 }
 
 #[tokio::test]
+async fn chat_uses_the_configured_default_model_when_the_request_names_none() -> TestResult {
+    let (address, seen) = serve_mock().await?;
+    let ports = ports(
+        &format!("http://{address}/student/v1"),
+        token_file()?,
+        Some("second-model"),
+    )?;
+    let host = chat_host(&ports).await?;
+    let cookie = host.sign_in(Student).await?;
+    let body = json!({ "messages": [{ "role": "user", "content": "Hello" }] });
+
+    let answer = host
+        .send_as(&cookie, Method::POST, "/api/chat/completions", Some(&body))
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    let seen = seen.lock().map_err(|_| "the mock state is poisoned")?;
+    assert_eq!(seen.chat_models, ["second-model"]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn chat_tells_the_user_plainly_when_the_router_is_down() -> TestResult {
     let closed = TcpListener::bind("127.0.0.1:0").await?;
     let address = closed.local_addr()?;
     drop(closed);
-    let ports = ports(&format!("http://{address}/student/v1"), token_file()?)?;
+    let ports = ports(&format!("http://{address}/student/v1"), token_file()?, None)?;
     let host = chat_host(&ports).await?;
     let cookie = host.sign_in(Student).await?;
     let body = json!({ "messages": [{ "role": "user", "content": "Hello" }] });
@@ -166,10 +195,14 @@ async fn chat_tells_the_user_plainly_when_the_router_is_down() -> TestResult {
 async fn startup_names_the_token_file_when_it_is_missing() {
     let missing = std::env::temp_dir().join(format!("studio-no-token-{}", Uuid::new_v4()));
 
-    let error = ports("https://cluster.example.org/student/v1", missing.clone())
-        .err()
-        .map(|error| error.to_string())
-        .unwrap_or_default();
+    let error = ports(
+        "https://cluster.example.org/student/v1",
+        missing.clone(),
+        None,
+    )
+    .err()
+    .map(|error| error.to_string())
+    .unwrap_or_default();
 
     assert!(error.starts_with("inference.token_file"), "{error}");
     assert!(error.contains(&missing.display().to_string()), "{error}");

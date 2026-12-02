@@ -62,3 +62,29 @@ async fn lists_only_the_configured_embedding_models_as_embedding_models() -> Tes
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn treats_a_model_named_embed_as_an_embedding_model_without_being_told() -> TestResult {
+    let (_mock, router) = started(|config| config.student.embedding_models.clear()).await?;
+
+    let kinds: Vec<ModelKind> = router
+        .models(Tier::Student)
+        .await?
+        .into_iter()
+        .map(|info| info.kind)
+        .collect();
+
+    assert_eq!(kinds, [ModelKind::Chat, ModelKind::Embedding]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn lists_the_default_model_first() -> TestResult {
+    let (_mock, router) = started(|_| {}).await?;
+    let router = router.with_default_model(model("student-embed")?);
+
+    let first = router.models(Tier::Student).await?.remove(0);
+
+    assert_eq!(first.id.to_string(), "student-embed");
+    Ok(())
+}

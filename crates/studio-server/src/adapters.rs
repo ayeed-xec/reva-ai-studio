@@ -60,6 +60,8 @@ pub enum AdapterError {
     RouterToken(SecretFileError),
     #[error("inference.endpoint: {0}")]
     RouterEndpoint(#[from] RouterSetupError),
+    #[error("inference.default_model: {0}")]
+    RouterModel(InvalidValue),
     #[error("monitoring.gpus: {0}")]
     Gpu(InvalidValue),
     #[error("the fake inference model name is not valid: {0}")]
@@ -227,6 +229,7 @@ fn inference_backend(
         InferenceConfig::VllmRouter {
             endpoint,
             token_file,
+            default_model,
         } => {
             let key = SecretText::new(
                 SecretString::from_file(token_file)
@@ -243,7 +246,13 @@ fn inference_backend(
                 researcher: route,
                 timeouts: RouterTimeouts::default(),
             };
-            Ok(Arc::new(VllmRouter::new(http, config)?))
+            let router = VllmRouter::new(http, config)?;
+            Ok(Arc::new(match default_model {
+                Some(name) => router.with_default_model(
+                    ModelId::new(name.clone()).map_err(AdapterError::RouterModel)?,
+                ),
+                None => router,
+            }))
         }
         InferenceConfig::Fake => {
             let model = ModelId::new(FAKE_CHAT_MODEL).map_err(AdapterError::FakeModel)?;
