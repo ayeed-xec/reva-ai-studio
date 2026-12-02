@@ -1,0 +1,35 @@
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[serde(transparent)]
+pub struct Permission(&'static str);
+
+impl Permission {
+    #[must_use]
+    pub const fn new(name: &'static str) -> Self {
+        Self(name)
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        self.0
+    }
+}
+
+pub const LABS_OPEN: Permission = Permission::new("labs.open");
+pub const LABS_AUTHOR: Permission = Permission::new("labs.author");
+pub const LABS_PUBLISH: Permission = Permission::new("labs.publish");
+pub const GRADING_SUBMIT: Permission = Permission::new("grading.submit");
+pub const GRADING_REVIEW: Permission = Permission::new("grading.review");
+pub const GATEWAY_USE: Permission = Permission::new("gateway.use");
+pub const GATEWAY_CONFIGURE: Permission = Permission::new("gateway.configure");
+pub const BOOKING_BOOK_STUDENT_SLICE: Permission = Permission::new("booking.book_student_slice");
+pub const BOOKING_BOOK_RESEARCHER_SLICE: Permission =
+    Permission::new("booking.book_researcher_slice");
+pub const BOOKING_QUEUE_JOB: Permission = Permission::new("booking.queue_job");
+pub const BOOKING_MANAGE: Permission = Permission::new("booking.manage");
+pub const PEOPLE_REQUEST_COMPUTE: Permission = Permission::new("people.request_compute");
+pub const PEOPLE_ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request");
+pub const PEOPLE_APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
+pub const FINETUNE_RUN: Permission = Permission::new("finetune.run");
+pub const MONITORING_VIEW: Permission = Permission::new("monitoring.view");

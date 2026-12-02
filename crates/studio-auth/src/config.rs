@@ -1,0 +1,79 @@
+use std::net::IpAddr;
+use std::path::PathBuf;
+
+use serde::Deserialize;
+use url::Url;
+
+use crate::groups::GroupMap;
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case")]
+pub enum IdentityConfig {
+    Oidc(OidcConfig),
+    Local,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OidcConfig {
+    pub issuer: IssuerUrl,
+    pub client_id: String,
+    pub client_secret_file: PathBuf,
+    pub access_contact: String,
+    pub groups: GroupMap,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct IssuerUrl(String);
+
+impl IssuerUrl {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn discovery_url(&self) -> Result<Url, url::ParseError> {
+        Url::parse(&format!(
+            "{}/.well-known/openid-configuration",
+            self.0.trim_end_matches('/')
+        ))
+    }
+}
+
+impl TryFrom<String> for IssuerUrl {
+    type Error = IssuerUrlError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let url = Url::parse(&value).map_err(|source| IssuerUrlError::NotAUrl {
+            value: value.clone(),
+            source,
+        })?;
+        let encrypted = url.scheme() == "https";
+        let local = url.scheme() == "http" && url.host_str().is_some_and(is_loopback);
+        if encrypted || local {
+            Ok(Self(value))
+        } else {
+            Err(IssuerUrlError::NotHttps { value })
+        }
+    }
+}
+
+fn is_loopback(host: &str) -> bool {
+    host == "localhost"
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum IssuerUrlError {
+    #[error("the identity issuer `{value}` is not a URL: {source}")]
+    NotAUrl {
+        value: String,
+        source: url::ParseError,
+    },
+    #[error("the identity issuer `{value}` must use https")]
+    NotHttps { value: String },
+}

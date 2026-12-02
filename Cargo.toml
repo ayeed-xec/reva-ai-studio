@@ -16,6 +16,7 @@ missing_errors_doc = "allow"
 must_use_candidate = "allow"
 unwrap_used = "deny"
 expect_used = "deny"
+missing_errors_doc = "allow"
 panic = "deny"
 
 [workspace.dependencies]
@@ -23,12 +24,16 @@ anyhow = "1"
 argon2 = "0.5"
 async-trait = "0.1"
 axum = { version = "0.8", features = ["macros", "ws"] }
+axum-extra = { version = "0.10", features = ["cookie"] }
+base64 = "0.22"
 futures = "0.3"
+getrandom = "0.3"
 jsonwebtoken = "9"
 prometheus = { version = "0.14", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "macros", "migrate", "json"] }
 thiserror = "2"
 time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
@@ -38,4 +43,5 @@ tower = "0.5"
 tower-http = { version = "0.6", features = ["trace", "fs", "request-id", "timeout"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }

@@ -1,0 +1,254 @@
+use std::sync::Arc;
+
+use axum::extract::{FromRef, FromRequestParts, Query, State};
+use axum::http::StatusCode;
+use axum::http::request::Parts;
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::PgPool;
+use time::{Duration, OffsetDateTime};
+use tracing::error;
+
+use crate::error::AuthError;
+use crate::oidc::{CALLBACK_PATH, OidcError};
+use crate::permission::Permission;
+use crate::persona::Persona;
+use crate::secret::SecretString;
+use crate::service::{self, OidcSignIn, ProviderCallback};
+use crate::session::{
+    NewSession, Principal, SESSION_COOKIE, SESSION_LIFETIME, SIGN_IN_COOKIE, SIGN_IN_LIFETIME,
+    SessionToken,
+};
+use crate::user::UserId;
+
+pub const OIDC_START_PATH: &str = "/api/auth/oidc/start";
+pub const LOCAL_SIGN_IN_PATH: &str = "/api/auth/local/sign-in";
+pub const SIGN_OUT_PATH: &str = "/api/auth/sign-out";
+pub const CURRENT_USER_PATH: &str = "/api/auth/me";
+
+#[derive(Clone)]
+pub struct AuthState {
+    pool: PgPool,
+    method: SignInMethod,
+}
+
+#[derive(Clone)]
+pub enum SignInMethod {
+    Oidc(Arc<OidcSignIn>),
+    Local,
+}
+
+#[derive(Clone)]
+struct OidcState {
+    pool: PgPool,
+    sign_in: Arc<OidcSignIn>,
+}
+
+impl AuthState {
+    #[must_use]
+    pub fn new(pool: PgPool, method: SignInMethod) -> Self {
+        Self { pool, method }
+    }
+}
+
+pub fn router(state: AuthState) -> Router {
+    let method_routes = match &state.method {
+        SignInMethod::Oidc(sign_in) => Router::new()
+            .route(OIDC_START_PATH, get(start_oidc_sign_in))
+            .route(CALLBACK_PATH, get(finish_oidc_sign_in))
+            .with_state(OidcState {
+                pool: state.pool.clone(),
+                sign_in: Arc::clone(sign_in),
+            }),
+        SignInMethod::Local => Router::new()
+            .route(LOCAL_SIGN_IN_PATH, post(sign_in_local))
+            .with_state(state.pool.clone()),
+    };
+    Router::new()
+        .route(SIGN_OUT_PATH, post(sign_out))
+        .route(CURRENT_USER_PATH, get(current_user))
+        .with_state(state)
+        .merge(method_routes)
+}
+
+#[derive(Deserialize)]
+struct CallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LocalSignIn {
+    username: String,
+    password: SecretString,
+}
+
+#[derive(Serialize)]
+struct CurrentUser {
+    id: UserId,
+    display_name: String,
+    persona: Persona,
+    permissions: &'static [Permission],
+}
+
+async fn start_oidc_sign_in(
+    State(state): State<OidcState>,
+    jar: CookieJar,
+) -> Result<(CookieJar, Redirect), AuthError> {
+    let redirect =
+        service::begin_oidc_sign_in(&state.pool, &state.sign_in, OffsetDateTime::now_utc()).await?;
+    let jar = jar.add(private_cookie(
+        SIGN_IN_COOKIE,
+        redirect.state,
+        SIGN_IN_LIFETIME,
+    ));
+    Ok((jar, Redirect::to(redirect.url.as_str())))
+}
+
+async fn finish_oidc_sign_in(
+    State(state): State<OidcState>,
+    jar: CookieJar,
+    Query(query): Query<CallbackQuery>,
+) -> Result<(CookieJar, Redirect), AuthError> {
+    if let Some(error) = query.error {
+        return Err(AuthError::ProviderDeclined(error));
+    }
+    let (Some(code), Some(returned_state)) = (query.code, query.state) else {
+        return Err(AuthError::SignInMismatch);
+    };
+    let callback = ProviderCallback {
+        browser_state: jar.get(SIGN_IN_COOKIE).map(Cookie::value),
+        returned_state: &returned_state,
+        code: &code,
+    };
+    let session = service::finish_oidc_sign_in(
+        &state.pool,
+        &state.sign_in,
+        callback,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    let jar = jar
+        .remove(removal_cookie(SIGN_IN_COOKIE))
+        .add(session_cookie(&session));
+    Ok((jar, Redirect::to("/")))
+}
+
+async fn sign_in_local(
+    State(pool): State<PgPool>,
+    jar: CookieJar,
+    Json(request): Json<LocalSignIn>,
+) -> Result<(CookieJar, StatusCode), AuthError> {
+    let session = service::sign_in_local(
+        &pool,
+        &request.username,
+        request.password,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok((jar.add(session_cookie(&session)), StatusCode::NO_CONTENT))
+}
+
+async fn sign_out(
+    State(state): State<AuthState>,
+    jar: CookieJar,
+) -> Result<(CookieJar, StatusCode), AuthError> {
+    if let Some(cookie) = jar.get(SESSION_COOKIE) {
+        service::sign_out(&state.pool, &SessionToken::from_cookie(cookie.value())).await?;
+    }
+    Ok((
+        jar.remove(removal_cookie(SESSION_COOKIE)),
+        StatusCode::NO_CONTENT,
+    ))
+}
+
+async fn current_user(principal: Principal) -> Json<CurrentUser> {
+    Json(CurrentUser {
+        id: principal.user_id,
+        permissions: principal.persona.permissions(),
+        display_name: principal.display_name,
+        persona: principal.persona,
+    })
+}
+
+impl<S> FromRequestParts<S> for Principal
+where
+    AuthState: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AuthError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let state = AuthState::from_ref(state);
+        let jar = CookieJar::from_headers(&parts.headers);
+        let cookie = jar.get(SESSION_COOKIE).ok_or(AuthError::NotSignedIn)?;
+        service::principal(
+            &state.pool,
+            &SessionToken::from_cookie(cookie.value()),
+            OffsetDateTime::now_utc(),
+        )
+        .await?
+        .ok_or(AuthError::NotSignedIn)
+    }
+}
+
+fn session_cookie(session: &NewSession) -> Cookie<'static> {
+    private_cookie(
+        SESSION_COOKIE,
+        session.token.as_str().to_owned(),
+        SESSION_LIFETIME,
+    )
+}
+
+fn private_cookie(name: &'static str, value: String, lifetime: Duration) -> Cookie<'static> {
+    Cookie::build((name, value))
+        .path("/")
+        .secure(true)
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .max_age(lifetime)
+        .build()
+}
+
+fn removal_cookie(name: &'static str) -> Cookie<'static> {
+    Cookie::build(name)
+        .path("/")
+        .secure(true)
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .build()
+}
+
+impl IntoResponse for AuthError {
+    fn into_response(self) -> Response {
+        let status = match &self {
+            Self::AccessRefused(_) => StatusCode::FORBIDDEN,
+            Self::WrongCredentials | Self::NotSignedIn => StatusCode::UNAUTHORIZED,
+            Self::SignInExpired | Self::SignInMismatch | Self::ProviderDeclined(_) => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::Provider(OidcError::IdToken(_) | OidcError::CodeRefused { .. }) => {
+                StatusCode::BAD_GATEWAY
+            }
+            Self::PasswordTooShort(_) | Self::BlankField(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::UsernameTaken(_) => StatusCode::CONFLICT,
+            Self::Provider(_)
+            | Self::Database(_)
+            | Self::Randomness(_)
+            | Self::PasswordHash(_)
+            | Self::HashingTask(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        let message = if status.is_server_error() && status != StatusCode::BAD_GATEWAY {
+            error!(error = %self, "sign-in failed inside the server");
+            "Sign-in is not working on the server right now. Try again in a few minutes; if it keeps failing, tell the REVA AI Studio administrators.".to_owned()
+        } else {
+            self.to_string()
+        };
+        (status, Json(json!({ "error": message }))).into_response()
+    }
+}
