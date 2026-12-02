@@ -6,11 +6,13 @@ use time::OffsetDateTime;
 use crate::deadline::answer;
 use crate::desk::Desk;
 use crate::domain::booking::{Booking, committed};
+use crate::domain::lending::{Loan, LoanStage};
 use crate::domain::lifecycle::{self, BookingState, Event, SHORTEST_OFFER, Stage};
 use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
 use crate::grants::GrantError;
+use crate::lending::{self, Placement};
 use crate::settle;
 use crate::store::{self, Inserted};
 
@@ -47,14 +49,20 @@ pub async fn book(
             available(desk, &mut transaction, holder, pool, now).await?,
             slot.minutes(),
         )?;
-        let Some(slice) = store::free_slice(&mut *transaction, pool, slot).await? else {
+        let id = BookingId::generate();
+        let Some(placement) = lending::place(desk, &mut transaction, pool, slot, id, now).await?
+        else {
             return Err(BookingError::NoFreeSlice(pool));
         };
+        let (slice, lender) = match placement {
+            Placement::Own(slice) => (slice, None),
+            Placement::Borrowed { slice, lender } => (slice, Some(lender)),
+        };
         let booking = Booking {
-            id: BookingId::generate(),
+            id,
             holder,
             pool,
-            slice: Some(slice),
+            slice: Some(slice.clone()),
             stage: Stage::Confirmed(slot),
             charged: false,
             created_at: now,
@@ -70,6 +78,20 @@ pub async fn book(
                     now,
                 )
                 .await?;
+                if let Some(lender) = lender {
+                    let loan = Loan {
+                        booking: booking.id,
+                        borrower: holder,
+                        borrower_pool: pool,
+                        lender_pool: lender,
+                        slice,
+                        starts_at: slot.start(),
+                        ends_at: slot.end(),
+                        stage: LoanStage::Lent,
+                    };
+                    lending::store::insert_loan(&mut *transaction, &loan, now).await?;
+                    lending::record_start(&mut transaction, booking.id, holder, now).await?;
+                }
                 transaction.commit().await?;
                 return Ok(booking);
             }
@@ -226,10 +248,14 @@ async fn transition(
         )
         .await?;
     }
+    if moved.stage.state().is_ended() {
+        lending::close(&mut *connection, moved.id, now).await?;
+    }
     if let (true, Some(slice), Some(freed)) =
         (was_live, &moved.slice, moved.stage.frees_slot_early(now))
     {
-        offer(desk, connection, moved.pool, slice, freed, now).await?;
+        let owner = desk.slice(slice).map_or(moved.pool, |owned| owned.pool);
+        offer(desk, connection, owner, slice, freed, now).await?;
     }
     Ok(moved)
 }
