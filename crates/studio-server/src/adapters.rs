@@ -9,6 +9,8 @@ use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
 use studio_booking::settings::Settings as BookingSettings;
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
+use studio_clusterops::Clusterops;
+use studio_clusterops::config::{Console, ConsoleError};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
@@ -76,6 +78,8 @@ pub enum AdapterError {
     Booking(#[from] studio_booking::settings::SettingsError),
     #[error(transparent)]
     Finetune(#[from] studio_finetune::config::SettingsError),
+    #[error(transparent)]
+    Clusterops(#[from] ConsoleError),
 }
 
 pub fn optional_plugins(
@@ -86,6 +90,13 @@ pub fn optional_plugins(
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
+    if wants("clusterops") {
+        let section = config.clusterops.take().ok_or(AdapterError::NotConfigured {
+            plugin: "clusterops",
+            section: "clusterops",
+        })?;
+        plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
+    }
     if grading {
         let section = config.grading.take().ok_or(AdapterError::NotConfigured {
             plugin: "grading",

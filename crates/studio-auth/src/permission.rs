@@ -46,3 +46,6 @@ pub const NOTIFICATIONS_CONFIGURE: Permission = Permission::new("notifications.c
 pub const SHELL_NAVIGATE: Permission = Permission::new("shell.navigate");
 pub const ADMIN_CONFIGURE: Permission = Permission::new("admin.configure");
 pub const ADMIN_VIEW_AUDIT: Permission = Permission::new("admin.view_audit");
+pub const CLUSTEROPS_READ: Permission = Permission::new("clusterops.read");
+pub const CLUSTEROPS_WRITE: Permission = Permission::new("clusterops.write");
+pub const CLUSTEROPS_HIGH_RISK: Permission = Permission::new("clusterops.high_risk");

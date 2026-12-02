@@ -1,0 +1,183 @@
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::service::{Names, Person};
+use crate::store::RunRow;
+
+const LONGEST_REASON: usize = 500;
+const LONGEST_SUBJECT: usize = 100;
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Runbook {
+    pub(crate) id: &'static str,
+    title: &'static str,
+    purpose: &'static str,
+    subject: &'static str,
+    steps: &'static [&'static str],
+}
+
+pub(crate) const RUNBOOKS: [Runbook; 2] = [
+    Runbook {
+        id: "gpu_shares",
+        title: "Change how a server's GPUs are split into shares",
+        purpose: "Every program on the GPUs being changed stops, so plan it for a quiet time and tell people first.",
+        subject: "Server",
+        steps: &[
+            "Open the server on the Servers page. Note who has work or bookings on its GPUs and tell them when the change happens.",
+            "On the Servers page, choose Pause new work for the server.",
+            "On the Servers page, choose Move all work off, and wait until no program uses its GPUs.",
+            "The server administrator applies the new GPU share layout with the GPU operator (the nvidia.com/mig.config label) and waits until it reports success.",
+            "Reload the server on the Servers page and check it shows the new GPU shares and their sizes.",
+            "If the shares changed, update the GPU share list in the booking settings. Then choose Allow new work for the server.",
+        ],
+    },
+    Runbook {
+        id: "data_folders",
+        title: "Let an administrator change the model and dataset folders",
+        purpose: "Gives a person write access to the shared model and dataset folders on one server. It is done on the server itself, not in the cluster.",
+        subject: "Person and server",
+        steps: &[
+            "Agree which server the person needs, and write the reason below.",
+            "The server administrator signs in to that server with their own account.",
+            "They run: sudo usermod -aG reva-data followed by the person's account name.",
+            "The person signs out of the server and back in, runs id, and checks that reva-data is listed.",
+        ],
+    },
+];
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct NewRun {
+    runbook: String,
+    subject: String,
+    reason: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct RunView {
+    id: Uuid,
+    runbook: &'static str,
+    title: &'static str,
+    subject: String,
+    reason: String,
+    started_by: Person,
+    #[serde(with = "time::serde::rfc3339")]
+    started_at: OffsetDateTime,
+    steps_done: usize,
+    step_count: usize,
+    next_step: Option<&'static str>,
+    last_by: Person,
+    #[serde(with = "time::serde::rfc3339")]
+    last_at: OffsetDateTime,
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum RunbookRefusal {
+    #[error("There is no runbook called {0}. Reload the Runbooks page.")]
+    UnknownRunbook(String),
+    #[error("Name what this run is about, such as the server, in up to 100 characters.")]
+    NoSubject,
+    #[error("Write why this is being done, in up to 500 characters.")]
+    NoReason,
+    #[error("This runbook run does not exist. Reload the Runbooks page.")]
+    UnknownRun,
+    #[error("Every step of this run is already marked done.")]
+    AlreadyFinished,
+}
+
+impl RunbookRefusal {
+    pub(crate) fn status(&self) -> (StatusCode, &'static str) {
+        match self {
+            Self::UnknownRunbook(_) | Self::NoSubject | Self::NoReason => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "invalid_run")
+            }
+            Self::UnknownRun => (StatusCode::NOT_FOUND, "unknown_run"),
+            Self::AlreadyFinished => (StatusCode::CONFLICT, "run_finished"),
+        }
+    }
+}
+
+impl Runbook {
+    pub(crate) fn step_count(&self) -> i16 {
+        i16::try_from(self.steps.len()).unwrap_or(i16::MAX)
+    }
+}
+
+fn find(id: &str) -> Option<&'static Runbook> {
+    RUNBOOKS.iter().find(|runbook| runbook.id == id)
+}
+
+pub(crate) fn check(
+    request: &NewRun,
+) -> Result<(&'static Runbook, String, String), RunbookRefusal> {
+    let runbook =
+        find(&request.runbook).ok_or_else(|| RunbookRefusal::UnknownRunbook(request.runbook.clone()))?;
+    let subject = request.subject.trim();
+    if subject.is_empty() || subject.chars().count() > LONGEST_SUBJECT {
+        return Err(RunbookRefusal::NoSubject);
+    }
+    let reason = request.reason.trim();
+    if reason.is_empty() || reason.chars().count() > LONGEST_REASON {
+        return Err(RunbookRefusal::NoReason);
+    }
+    Ok((runbook, subject.to_owned(), reason.to_owned()))
+}
+
+pub(crate) fn view(row: RunRow, names: &Names) -> Option<RunView> {
+    let runbook = find(&row.runbook)?;
+    let steps_done = usize::try_from(row.steps_done).ok()?;
+    Some(RunView {
+        id: row.id,
+        runbook: runbook.id,
+        title: runbook.title,
+        subject: row.subject,
+        reason: row.reason,
+        started_by: names.person(row.started_by),
+        started_at: row.created_at,
+        steps_done,
+        step_count: runbook.steps.len(),
+        next_step: runbook.steps.get(steps_done).copied(),
+        last_by: names.person(row.updated_by),
+        last_at: row.updated_at,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(runbook: &str, subject: &str, reason: &str) -> NewRun {
+        NewRun {
+            runbook: runbook.to_owned(),
+            subject: subject.to_owned(),
+            reason: reason.to_owned(),
+        }
+    }
+
+    #[test]
+    fn starts_a_known_runbook_with_a_subject_and_a_reason() {
+        let checked = check(&request("gpu_shares", " worker-1 ", "Researchers need 4 shares"));
+
+        assert_eq!(
+            checked.map(|(runbook, subject, _)| (runbook.id, subject)),
+            Ok(("gpu_shares", "worker-1".to_owned()))
+        );
+    }
+
+    #[test]
+    fn refuses_an_unknown_runbook_and_blank_fields() {
+        assert_eq!(
+            check(&request("reboot", "worker-1", "why")).err(),
+            Some(RunbookRefusal::UnknownRunbook("reboot".to_owned()))
+        );
+        assert_eq!(
+            check(&request("gpu_shares", "  ", "why")).err(),
+            Some(RunbookRefusal::NoSubject)
+        );
+        assert_eq!(
+            check(&request("data_folders", "Priya on worker-1", "")).err(),
+            Some(RunbookRefusal::NoReason)
+        );
+    }
+}

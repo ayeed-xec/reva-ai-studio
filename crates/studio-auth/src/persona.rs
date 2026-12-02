@@ -70,6 +70,9 @@ const ADMIN: &[Permission] = &[
     PEOPLE_MANAGE_COHORTS,
     NOTIFICATIONS_SET_PREFERENCES,
     NOTIFICATIONS_CONFIGURE,
+    crate::permission::CLUSTEROPS_READ,
+    crate::permission::CLUSTEROPS_WRITE,
+    crate::permission::CLUSTEROPS_HIGH_RISK,
 ];
 
 impl Persona {

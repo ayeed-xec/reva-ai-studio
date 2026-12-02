@@ -2352,6 +2352,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-clusterops"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "studio-auth",
+ "studio-cluster",
+ "studio-db",
+ "studio-plugin",
+ "thiserror",
+ "time",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "studio-compute"
 version = "0.1.0"
 dependencies = [
@@ -2630,6 +2653,7 @@ dependencies = [
  "studio-booking",
  "studio-chat",
  "studio-cluster",
+ "studio-clusterops",
  "studio-compute",
  "studio-db",
  "studio-finetune",

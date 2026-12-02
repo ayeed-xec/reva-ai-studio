@@ -1,0 +1,123 @@
+#![forbid(unsafe_code)]
+
+mod actions;
+mod areas;
+pub mod config;
+mod error;
+mod http;
+mod monitoring;
+mod namespaces;
+mod nodes;
+mod objects;
+mod runbooks;
+mod service;
+mod store;
+mod troubleshoot;
+
+use std::sync::Arc;
+
+use axum::Extension;
+use axum::routing::{get, post};
+use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+
+use crate::config::Console;
+
+pub const READ: Permission = Permission::new("clusterops.read");
+pub const WRITE: Permission = Permission::new("clusterops.write");
+pub const HIGH_RISK: Permission = Permission::new("clusterops.high_risk");
+
+pub struct Clusterops {
+    console: Arc<Console>,
+}
+
+impl Clusterops {
+    pub fn new(console: Console) -> Self {
+        Self {
+            console: Arc::new(console),
+        }
+    }
+}
+
+impl Plugin for Clusterops {
+    fn id(&self) -> &'static str {
+        "clusterops"
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[READ, WRITE, HIGH_RISK]
+    }
+
+    fn routes(&self) -> Routes {
+        let console = Extension(Arc::clone(&self.console));
+        Routes::new()
+            .route("/areas", READ, get(http::areas).layer(console.clone()))
+            .route("/nodes", READ, get(nodes::servers).layer(console.clone()))
+            .route(
+                "/nodes/{name}",
+                READ,
+                get(nodes::server_detail).layer(console.clone()),
+            )
+            .route(
+                "/namespaces",
+                READ,
+                get(namespaces::spaces).layer(console.clone()),
+            )
+            .route(
+                "/monitoring/alerts",
+                READ,
+                get(monitoring::alerts).layer(console.clone()),
+            )
+            .route(
+                "/monitoring/checks",
+                READ,
+                get(monitoring::checks).layer(console.clone()),
+            )
+            .route(
+                "/monitoring/links",
+                READ,
+                get(monitoring::links).layer(console.clone()),
+            )
+            .route(
+                "/troubleshoot/programs",
+                READ,
+                get(troubleshoot::programs).layer(console.clone()),
+            )
+            .route(
+                "/troubleshoot/programs/{namespace}/{name}",
+                READ,
+                get(troubleshoot::program).layer(console.clone()),
+            )
+            .route(
+                "/troubleshoot/programs/{namespace}/{name}/log",
+                READ,
+                get(troubleshoot::log).layer(console.clone()),
+            )
+            .route(
+                "/actions/preview",
+                WRITE,
+                post(http::preview).layer(console.clone()),
+            )
+            .route(
+                "/actions/apply",
+                WRITE,
+                post(http::apply).layer(console),
+            )
+            .route("/actions/history", READ, get(http::history))
+            .route("/runbooks", READ, get(http::runbooks))
+            .route("/runbooks/runs", WRITE, post(http::start_run))
+            .route(
+                "/runbooks/runs/{id}/next-step",
+                WRITE,
+                post(http::finish_step),
+            )
+    }
+
+    fn nav(&self) -> &'static [NavEntry] {
+        &[NavEntry {
+            section: "Administration",
+            label: "Cluster console",
+            path: "/clusterops",
+            permission: READ,
+        }]
+    }
+}
