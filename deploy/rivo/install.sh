@@ -1,25 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-base=/opt/reva-studio
-config_dir=/etc/reva-studio
-data_dir=/var/lib/reva-studio
-unit=studio-server.service
-ready_url=http://127.0.0.1:8080/readyz
+base="$HOME/reva-studio"
+config_dir="$base/config"
+unit_dir="$HOME/.config/systemd/user"
+ready_url=http://127.0.0.1:8787/readyz
 keep=3
 
 usage() {
-  echo "Usage: $0 <reva-studio-VERSION.tar.gz> | --release VERSION" >&2
+  echo "Usage: $0 <reva-studio-VERSION.tar.gz> | --rollback" >&2
   exit 2
 }
 
-[ "$(id -u)" -eq 0 ] || { echo "Run as root: sudo $0 ..." >&2; exit 1; }
+[ "$(id -u)" -ne 0 ] || { echo "Run as the deploy user, not root; everything lives under \$HOME." >&2; exit 1; }
 [ $# -ge 1 ] || usage
 
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+
 case "$1" in
-  --release)
-    [ $# -eq 2 ] || usage
-    version="$2"
+  --rollback)
+    [ $# -eq 1 ] || usage
+    if ! release="$(readlink -e "$base/previous")"; then
+      echo "There is no previous release to roll back to." >&2
+      exit 1
+    fi
+    version="$(basename "$release")"
     ;;
   *)
     [ $# -eq 1 ] && [ -f "$1" ] || usage
@@ -27,36 +33,22 @@ case "$1" in
     top="$(tar -tzf "$tarball" | sed -n 1p)"
     top="${top%%/*}"
     version="${top#reva-studio-}"
+    release="$base/releases/$version"
     ;;
 esac
 if ! [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   echo "The release version '$version' may only use letters, digits, '.', '_' and '-'." >&2
   exit 1
 fi
-release="$base/releases/$version"
 
-for required in "$config_dir/studio.toml" "$config_dir/database_url"; do
-  if [ ! -f "$required" ]; then
-    echo "$required is missing; follow 'First install' in deploy/rivo/README.md." >&2
-    exit 1
-  fi
-done
+if [ ! -f "$config_dir/database_url" ]; then
+  echo "$config_dir/database_url is missing; run postgres-setup.sh first (see deploy/rivo/README.md)." >&2
+  exit 1
+fi
 
-getent group reva-studio >/dev/null || groupadd --system reva-studio
-getent passwd reva-studio >/dev/null || useradd --system --gid reva-studio --home-dir "$data_dir" \
-  --no-create-home --shell /usr/sbin/nologin reva-studio
-
-install -d -m 0755 "$base/releases"
-install -d -m 0750 -o reva-studio -g reva-studio "$data_dir"
-chown root:reva-studio "$config_dir/studio.toml"
-chmod 0640 "$config_dir/studio.toml"
-for secret in "$config_dir"/*; do
-  case "$(basename "$secret")" in
-    studio.toml | db_password | nginx-previous-site) continue ;;
-  esac
-  chown reva-studio:reva-studio "$secret"
-  chmod 0600 "$secret"
-done
+install -d -m 0700 "$config_dir" "$base/data"
+install -d -m 0755 "$base/releases" "$unit_dir"
+find "$config_dir" -type f -exec chmod 0600 {} +
 
 if [ -n "${tarball:-}" ] && [ ! -d "$release" ]; then
   partial="$base/releases/.$version.partial"
@@ -70,18 +62,25 @@ if [ ! -x "$release/bin/studio-server" ]; then
   exit 1
 fi
 
-install -m 0644 "$release/deploy/$unit" "/etc/systemd/system/$unit"
-systemctl daemon-reload
-systemctl enable "$unit"
+if [ ! -f "$config_dir/studio.toml" ]; then
+  sed "s#__HOME__#$HOME#g" "$release/deploy/studio.toml.example" > "$config_dir/studio.toml"
+  chmod 0600 "$config_dir/studio.toml"
+fi
+
+install -m 0644 "$release/deploy/studio-pg.service" "$release/deploy/studio-server.service" "$unit_dir/"
+systemctl --user daemon-reload
+systemctl --user enable studio-pg.service studio-server.service
+systemctl --user restart studio-pg.service
 
 current_target="$(readlink -e "$base/current" || true)"
-if [ -n "$current_target" ] && [ "$current_target" != "$(readlink -e "$release")" ]; then
+previous_target="$(readlink -e "$base/previous" || true)"
+if [ -n "$current_target" ] && [ "$current_target" != "$release" ]; then
   ln -sfn "$current_target" "$base/previous.new"
   mv -T "$base/previous.new" "$base/previous"
 fi
 ln -sfn "$release" "$base/current.new"
 mv -T "$base/current.new" "$base/current"
-systemctl restart "$unit"
+systemctl --user restart studio-server.service
 
 ready=false
 for _ in $(seq 1 60); do
@@ -93,12 +92,18 @@ for _ in $(seq 1 60); do
 done
 
 if [ "$ready" != true ]; then
-  echo "$unit did not pass $ready_url within 60 seconds." >&2
-  journalctl -u "$unit" -n 30 --no-pager >&2 || true
-  if [ -n "$current_target" ] && [ -d "$current_target" ] && [ "$current_target" != "$(readlink -e "$release")" ]; then
+  echo "studio-server did not pass $ready_url within 60 seconds." >&2
+  journalctl --user -u studio-server.service -n 30 --no-pager >&2 || true
+  if [ -n "$current_target" ] && [ -d "$current_target" ] && [ "$current_target" != "$release" ]; then
     ln -sfn "$current_target" "$base/current.new"
     mv -T "$base/current.new" "$base/current"
-    systemctl restart "$unit"
+    if [ -n "$previous_target" ]; then
+      ln -sfn "$previous_target" "$base/previous.new"
+      mv -T "$base/previous.new" "$base/previous"
+    else
+      rm -f "$base/previous"
+    fi
+    systemctl --user restart studio-server.service
     echo "Restored the previous release $(basename "$current_target")." >&2
   fi
   exit 1

@@ -65,4 +65,4 @@ jobs:
           name="$(basename "$TARBALL")"
           ssh "${ssh_options[@]}" "$remote" "rm -rf $upload && mkdir -m 0700 $upload"
           scp "${ssh_options[@]}" "$TARBALL" deploy/rivo/install.sh "$remote:$upload/"
-          ssh "${ssh_options[@]}" "$remote" "sudo bash $upload/install.sh $upload/$name; status=\$?; rm -rf $upload; exit \$status"
+          ssh "${ssh_options[@]}" "$remote" "bash $upload/install.sh $upload/$name; status=\$?; rm -rf $upload; exit \$status"

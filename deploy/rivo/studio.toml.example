@@ -1,9 +1,10 @@
 [server]
-listen = "127.0.0.1:8080"
+listen = "127.0.0.1:8787"
 metrics_listen = "127.0.0.1:9464"
+web_dir = "__HOME__/reva-studio/current/web"
 
 [database]
-url_file = "/etc/reva-studio/database_url"
+url_file = "__HOME__/reva-studio/config/database_url"
 max_connections = 10
 
 [plugins]

@@ -1,0 +1,17 @@
+[Unit]
+Description=REVA AI Studio PostgreSQL
+
+[Service]
+Type=exec
+ExecStart=%h/reva-studio/pg-bin/postgres -D %h/reva-studio/pgdata -k /tmp -c listen_addresses=127.0.0.1 -p 5432 -c unix_socket_permissions=0700
+KillSignal=SIGINT
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true
+
+[Install]
+WantedBy=default.target

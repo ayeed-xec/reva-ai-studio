@@ -123,10 +123,9 @@ jobs:
       - name: Shellcheck
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
-            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh \
-            deploy/rivo/switch-nginx.sh deploy/rivo/rollback-nginx.sh
+            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh
 
-      - name: Nginx accepts the site
+      - name: Nginx accepts the reference site
         run: |
           work="$(mktemp -d)"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=rivo.race.reva.edu.in" \

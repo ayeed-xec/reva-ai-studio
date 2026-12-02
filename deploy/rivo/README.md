@@ -1,26 +1,29 @@
 # Deploying REVA AI Studio to rivo
 
-This folder installs REVA AI Studio on the development host `rivo.race.reva.edu.in` next to the application that is served there today. Installing does not change what visitors see. Switching nginx to the new site is a separate, manual step that needs approval (section 3).
+This folder installs REVA AI Studio on the development host `rivo.race.reva.edu.in` without root. Everything runs as the deploy user under `$HOME/reva-studio`, as systemd user units.
 
-What runs on the host after install:
+rivo's nginx already proxies `/` on `https://rivo.race.reva.edu.in` to `127.0.0.1:8787`. `studio-server` listens there and serves the built web app itself, so no nginx change is needed. Taking over from the existing application means stopping that application's user unit so port 8787 is free; that is done by hand and is not part of this package.
 
 | Part | Where |
 |---|---|
-| `studio-server` (API, workers, metrics) | systemd unit `studio-server.service`, listens on `127.0.0.1:8080`, metrics on `127.0.0.1:9464` |
-| React app | static files in `/opt/reva-studio/current/web`, served by nginx |
-| PostgreSQL | Ubuntu package, database and role `reva_studio` on `127.0.0.1` |
-| Release files | `/opt/reva-studio/releases/<version>`, `current` and `previous` symlinks |
-| Configuration | `/etc/reva-studio/studio.toml` and secret files next to it |
-| Data directory | `/var/lib/reva-studio`, owned by the `reva-studio` user |
+| `studio-server` (web app, API, workers) | user unit `studio-server.service`, `127.0.0.1:8787`; metrics on `127.0.0.1:9464` |
+| PostgreSQL | user unit `studio-pg.service`, `127.0.0.1:5432`, data in `$HOME/reva-studio/pgdata`, socket in `/tmp` (mode 0700) |
+| Releases | `$HOME/reva-studio/releases/<version>`, with `current` and `previous` symlinks |
+| Configuration and secrets | `$HOME/reva-studio/config/` (mode 0700): `studio.toml`, `database_url`, `db_password`, each mode 0600 |
+| Data directory | `$HOME/reva-studio/data` |
 
-`studio-server` applies its database migrations when it starts, so a release brings the schema with it and no separate migration step exists. A failed migration shows as a failed `/readyz`, and `install.sh` then puts the previous release back.
+`studio-server` applies its database migrations when it starts, so a release brings the schema with it. A failed migration shows as a failed `/readyz`, and `install.sh` then puts the previous release back.
 
 ## 1. Prerequisites
 
-- Ubuntu 24.04 x86_64 with nginx 1.24 already serving `https://rivo.race.reva.edu.in`.
-- A person with root access, or an SSH user with passwordless `sudo`, for the install steps.
-- Outbound HTTPS from the host to `gpu.reva.edu.in` and the identity provider (no inbound connection from the cluster).
-- Release tarball: built by the `Deploy to rivo` workflow on a `v*` tag, or on any Ubuntu 24.04 x86_64 machine with Rust, Node 22 and Git:
+- SSH access as the deploy user, with systemd lingering enabled so user units keep running after logout. No sudo is used.
+- A conda-style environment that provides `postgres`, `initdb`, `psql` and `pg_isready`. Pass its `bin` directory as `PG_BIN`.
+- `curl` and `tar` on the host. No Node and no recent Rust are needed on the host: the tarball is built elsewhere.
+- Outbound HTTPS to `gpu.reva.edu.in` and the identity provider (nothing connects inward from the cluster).
+
+## 2. Get a release tarball
+
+The `Release` workflow builds `reva-studio-<version>.tar.gz` on Ubuntu 24.04 for every tag `v*` and for manual runs (Actions, Release, Run workflow). Tag builds attach the tarball to the GitHub release; every build also keeps it as the workflow artifact `reva-studio-release`. To build by hand on an Ubuntu 24.04 x86_64 machine with Rust and Node 22:
 
 ```bash
 deploy/rivo/build-release.sh v0.1.0
@@ -28,108 +31,79 @@ deploy/rivo/build-release.sh v0.1.0
 
 The result is `dist/reva-studio-v0.1.0.tar.gz`. Without an argument the version comes from `git describe`.
 
-## 2. First install
+## 3. First install
 
-Run these on the host as root. Copy the tarball to the host first.
+Run on the host as the deploy user, with the tarball copied there.
 
-Create the configuration directory and the database password. The password needs at least 16 characters from `A-Z a-z 0-9 . _ ~ -`.
-
-```bash
-install -d -m 0755 /etc/reva-studio
-```
+Unpack the tarball somewhere temporary so the scripts can be run:
 
 ```bash
-(umask 0177; openssl rand -hex 24 > /etc/reva-studio/db_password)
+mkdir -p ~/reva-studio-upload && tar -xzf reva-studio-v0.1.0.tar.gz -C ~/reva-studio-upload
 ```
 
-Install PostgreSQL if needed and create the role and database. The script is safe to run again; it also rewrites `/etc/reva-studio/database_url` with the connection URL and checks that the role can log in.
+Create the database password (at least 16 characters from `A-Z a-z 0-9 . _ ~ -`):
 
 ```bash
-tar -xzOf reva-studio-v0.1.0.tar.gz reva-studio-v0.1.0/deploy/postgres-setup.sh | bash
+install -d -m 0700 ~/reva-studio/config && (umask 0177; openssl rand -hex 24 > ~/reva-studio/config/db_password)
 ```
 
-Write `studio.toml` from the example inside the tarball and adjust it. The keys are the ones `studio-server` reads; nothing else belongs in this file yet.
+Initialise PostgreSQL, start `studio-pg`, and create the role and database `reva_studio`. It runs `initdb` only once, is safe to run again, and writes `config/database_url`. Replace the path with the environment's `bin` directory:
 
 ```bash
-tar -xzOf reva-studio-v0.1.0.tar.gz reva-studio-v0.1.0/deploy/studio.toml.example > /etc/reva-studio/studio.toml
+PG_BIN=/path/to/env/bin ~/reva-studio-upload/reva-studio-v0.1.0/deploy/postgres-setup.sh
 ```
 
-Install the release. This creates the `reva-studio` user, unpacks the release, installs and enables the unit, starts it and waits up to 60 seconds for `http://127.0.0.1:8080/readyz`.
+Install the release. This unpacks it into `releases/`, writes `config/studio.toml` from the example if it is missing, installs and enables both user units, restarts them, and waits up to 60 seconds for `http://127.0.0.1:8787/readyz`:
 
 ```bash
-tar -xzOf reva-studio-v0.1.0.tar.gz reva-studio-v0.1.0/deploy/install.sh | bash -s -- "$PWD/reva-studio-v0.1.0.tar.gz"
+~/reva-studio-upload/reva-studio-v0.1.0/deploy/install.sh reva-studio-v0.1.0.tar.gz
 ```
 
-`install.sh` does not touch nginx. Visitors still see the old application.
+`config/studio.toml` holds only keys `studio-server` reads today, plus `server.web_dir`, which the host ignores until WP-16 adds it. Edit it when a later work package adds sections (identity, cluster, inference); `install.sh` never overwrites it.
 
-Secrets live in files in `/etc/reva-studio/`, mode 0600, owned by `reva-studio`. `install.sh` sets that on every file there except `studio.toml`, `db_password` and `nginx-previous-site`. Keep `db_password` at mode 0600 owned by root; the service never reads it.
+If port 8787 is still held by the existing application, `studio-server` fails to bind and `install.sh` reports it. Stop the old unit by hand and run `systemctl --user restart studio-server.service`.
 
-### Later installs and rollback of the application
+## 4. Later installs and rollback
 
-Every `v*` tag runs the same install. By hand:
+Each install of a new tarball keeps the old release as `previous`, restarts the units and waits for `/readyz`. If `/readyz` does not pass within 60 seconds, `install.sh` restores the old `current` and exits with an error. It keeps the three newest releases plus `current` and `previous`.
 
 ```bash
-sudo bash install.sh reva-studio-v0.2.0.tar.gz
+~/reva-studio/current/deploy/install.sh reva-studio-v0.2.0.tar.gz
 ```
 
-`install.sh` keeps the three newest releases plus `current` and `previous`. If the new release does not pass `/readyz` within 60 seconds, the script restores the old `current` and exits with an error. To go back to an earlier release later:
+To go back to the previous release at any time:
 
 ```bash
-sudo /opt/reva-studio/current/deploy/install.sh --release v0.1.0
+~/reva-studio/current/deploy/install.sh --rollback
 ```
 
-## 3. Cut-over to REVA AI Studio
+Rolling back again returns to the release you just left. Database migrations are not reversed; a release that needs a down migration is handled by hand.
 
-Do this only after approval. It replaces the existing nginx site for `rivo.race.reva.edu.in` with `reva-studio.conf`.
+Logs: `journalctl --user -u studio-server.service` and `journalctl --user -u studio-pg.service`.
 
-1. Confirm `systemctl is-active studio-server` and `curl -fsS http://127.0.0.1:8080/readyz` succeed.
-2. Copy the site file and set the certificate paths. Take both paths from the existing site's `ssl_certificate` and `ssl_certificate_key` lines, and copy over any other TLS lines it carries (for example a certbot options include or `ssl_dhparam`). If certificate renewal answers HTTP-01 challenges from a webroot on port 80, copy that `location` into the port 80 block as well.
+## 5. Automatic deploys
 
-```bash
-install -m 0644 /opt/reva-studio/current/deploy/nginx/reva-studio.conf /etc/nginx/sites-available/reva-studio.conf
-```
+`.github/workflows/release.yml` only builds and publishes the tarball. `.github/workflows/deploy-rivo.yml` is optional: on a tag `v*` it also builds the release, copies it and `install.sh` over SSH and runs `install.sh`. It uses the four repository secrets below, which the owner adds; no value is in the repository. Without the secrets the workflow stops at its first step with a clear error. The usual route is to download the tarball and run `install.sh` over SSH by hand.
 
-```bash
-editor /etc/nginx/sites-available/reva-studio.conf
-```
+The pull request check `Deploy files` runs `shellcheck` on the scripts and `nginx -t` on the reference site, both in containers.
 
-3. Run the switch. It finds the enabled site whose `server_name` is `rivo.race.reva.edu.in`; if it cannot pick one, pass the name of the link in `sites-enabled`.
-
-```bash
-sudo /opt/reva-studio/current/deploy/switch-nginx.sh
-```
-
-The script refuses to run while a `__SSL_` placeholder is left in the site file or `/readyz` is failing. It removes only the old site's link in `/etc/nginx/sites-enabled` (the old file stays in `sites-available`), links `reva-studio.conf`, runs `nginx -t`, reloads nginx and requests `https://rivo.race.reva.edu.in/` locally. If any of those fail it puts the old link back. It records the old link in `/etc/reva-studio/nginx-previous-site`.
-
-4. Open `https://rivo.race.reva.edu.in/` in a browser and sign in.
-
-### Rolling the cut-over back
-
-```bash
-sudo /opt/reva-studio/current/deploy/rollback-nginx.sh
-```
-
-This is the exact reverse: it removes the `reva-studio.conf` link, restores the recorded link to the old site, runs `nginx -t` and reloads nginx. If `nginx -t` rejects the old site, it re-links the new site and stops. `studio-server` keeps running and can be stopped separately with `systemctl stop studio-server`.
-
-## 4. Automatic deploys
-
-`.github/workflows/deploy-rivo.yml` runs only when a tag matching `v*` is pushed. It builds the release, copies the tarball and `install.sh` to the host over SSH and runs `install.sh` with `sudo`. It never runs `switch-nginx.sh`, so a tag cannot change what visitors see.
-
-The pull request check `Deploy files` runs `shellcheck` on the scripts and `nginx -t` against the site on nginx 1.24, both in containers.
-
-## 5. What the operator provides
+## 6. What the operator provides
 
 | Item | Detail |
 |---|---|
-| SSH access for the workflow | A user on rivo with passwordless `sudo`, reachable from GitHub-hosted runners. If rivo is only reachable on the campus network or VPN, a self-hosted runner on that network is needed instead, and the workflow's `runs-on` changes. |
-| Four repository secrets | `RIVO_SSH_HOST` (host name), `RIVO_SSH_USER` (login), `RIVO_SSH_KEY` (private key of a key pair made for this purpose), `RIVO_SSH_KNOWN_HOSTS` (the host's line from `ssh-keyscan`, checked against the fingerprint IT gives). Add them under Settings, Secrets and variables, Actions. The workflow stops with a clear error if one is empty. |
-| Microsoft Entra redirect URI | Register `https://rivo.race.reva.edu.in/api/auth/oidc/callback` as a web redirect URI on the application. The path is `CALLBACK_PATH` in `crates/studio-auth/src/oidc/mod.rs`; the host part comes from the public URL, which must be `https://rivo.race.reva.edu.in`. |
-| Certificate paths | From the existing nginx site, as described in section 3. |
-| Sign-in and cluster settings | The identity, cluster and inference sections of `studio.toml` and their secret files are added with the work that reads them; this package ships only what `config.rs` reads today. |
+| SSH access | A deploy user with lingering enabled and no sudo. For `deploy-rivo.yml`, rivo must also be reachable from GitHub-hosted runners; if it is only on the campus network or VPN, use a self-hosted runner or deploy by hand. |
+| Four repository secrets (only for `deploy-rivo.yml`) | `RIVO_SSH_HOST`, `RIVO_SSH_USER`, `RIVO_SSH_KEY` (private key of a key pair made for this purpose), `RIVO_SSH_KNOWN_HOSTS` (the host's line from `ssh-keyscan`, checked against the fingerprint IT gives). |
+| `PG_BIN` | The `bin` directory of the environment that provides PostgreSQL. |
+| Microsoft Entra redirect URI | Register `https://rivo.race.reva.edu.in/api/auth/oidc/callback` as a web redirect URI. The path is `CALLBACK_PATH` in `crates/studio-auth/src/oidc/mod.rs`; the host part comes from the public URL, which must be `https://rivo.race.reva.edu.in`. |
+| Retiring the old application | Done by hand; no script here stops or removes it. |
 
-## 6. Left out on purpose
+## 7. Reference nginx site
 
-- Backups and restore (WP-53), and the fresh-host walk-through that reaches `/readyz` from this README alone (WP-52, R4).
+`nginx/reva-studio.conf` is not used on rivo. It is a reference for a future host where root is available and nginx can be reloaded: HTTP redirects to HTTPS and `/` is proxied to `127.0.0.1:8787` with upgrade headers, `proxy_buffering off` and 3600 s timeouts. The certificate lines are `__SSL_` placeholders to fill in from that host. CI checks that it passes `nginx -t`. Nothing in this package enables or disables an nginx site.
+
+## 8. Left out on purpose
+
+- Backups and restore (WP-53) and the fresh-host walk-through for R4 (WP-52).
 - JupyterHub, which has its own folder `deploy/rivo/jupyterhub/`.
-- Obtaining or renewing TLS certificates. The certificate stays with the existing site setup.
-- Enabling the nginx site or disabling the old one from any automated path.
+- Sandboxing options that need user namespaces (`ProtectSystem`, `PrivateTmp`); the units keep `NoNewPrivileges`, `UMask=0077` and the seccomp-based restrictions.
+- TLS certificates and nginx changes on rivo.

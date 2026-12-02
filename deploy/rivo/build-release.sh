@@ -32,10 +32,9 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$name/bin" "$stage/$name/deploy"
 install -m 0755 target/release/studio-server "$stage/$name/bin/studio-server"
 cp -R web/dist "$stage/$name/web"
-cp -R deploy/rivo/nginx "$stage/$name/deploy/nginx"
-install -m 0755 deploy/rivo/install.sh deploy/rivo/postgres-setup.sh \
-  deploy/rivo/switch-nginx.sh deploy/rivo/rollback-nginx.sh "$stage/$name/deploy/"
-install -m 0644 deploy/rivo/studio-server.service deploy/rivo/studio.toml.example "$stage/$name/deploy/"
+install -m 0755 deploy/rivo/install.sh deploy/rivo/postgres-setup.sh "$stage/$name/deploy/"
+install -m 0644 deploy/rivo/studio-server.service deploy/rivo/studio-pg.service \
+  deploy/rivo/studio.toml.example "$stage/$name/deploy/"
 printf '%s\n' "$version" > "$stage/$name/VERSION"
 
 mkdir -p "$out"
