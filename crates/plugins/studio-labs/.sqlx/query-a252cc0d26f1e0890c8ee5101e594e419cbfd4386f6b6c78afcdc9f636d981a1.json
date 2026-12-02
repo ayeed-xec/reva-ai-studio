@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id AS \"id: AssignmentId\", a.version, a.cohort_id AS \"cohort_id: CohortId\",\n                  a.capacity AS \"capacity: Capacity\", a.opens_at, a.due_at,\n                  s.id AS \"class_slot_id?: ClassSlotId\", s.name AS \"class_name?\",\n                  s.starts_at AS \"starts_at?\", s.ends_at AS \"ends_at?\"\n           FROM labs_assignments a\n           LEFT JOIN labs_class_slots s ON s.id = a.class_slot_id\n           WHERE a.lab_id = $1\n           ORDER BY a.opens_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: AssignmentId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "cohort_id: CohortId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "capacity: Capacity",
+        "type_info": {
+          "Custom": {
+            "name": "labs_capacity",
+            "kind": {
+              "Enum": [
+                "ready",
+                "reserved"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "opens_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "due_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "class_slot_id?: ClassSlotId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "class_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "starts_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "ends_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a252cc0d26f1e0890c8ee5101e594e419cbfd4386f6b6c78afcdc9f636d981a1"
+}

@@ -7,10 +7,23 @@ publish = false
 
 [dependencies]
 axum.workspace = true
+csv.workspace = true
 serde.workspace = true
+sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-plugin = { path = "../../studio-plugin" }
+thiserror.workspace = true
+time.workspace = true
 tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+studio-db = { path = "../../studio-db" }
+studio-observability = { path = "../../studio-observability" }
+studio-server = { path = "../../studio-server" }
+tokio.workspace = true
+tower = { workspace = true, features = ["util"] }
 
 [lints]
 workspace = true

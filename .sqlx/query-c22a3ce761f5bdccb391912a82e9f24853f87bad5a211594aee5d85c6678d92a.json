@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE admin_model_switches\n           SET state = $2, resolved_by = $3, resolution_note = $4, resolved_at = $5, updated_at = $5\n           WHERE id = $1\n           RETURNING id, tier AS \"tier: RouterTier\", current_model, requested_model, reason,\n                     state AS \"state: SwitchState\", requested_by, resolved_by, resolution_note,\n                     resolved_at, created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "tier: RouterTier",
+        "type_info": {
+          "Custom": {
+            "name": "admin_router_tier",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "current_model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "requested_model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "state: SwitchState",
+        "type_info": {
+          "Custom": {
+            "name": "admin_switch_state",
+            "kind": {
+              "Enum": [
+                "requested",
+                "completed",
+                "withdrawn"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "requested_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "resolved_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "resolution_note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "resolved_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "admin_switch_state",
+            "kind": {
+              "Enum": [
+                "requested",
+                "completed",
+                "withdrawn"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "c22a3ce761f5bdccb391912a82e9f24853f87bad5a211594aee5d85c6678d92a"
+}

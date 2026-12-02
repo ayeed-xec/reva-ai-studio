@@ -1,25 +1,52 @@
 #![forbid(unsafe_code)]
 
+mod domain;
+mod fleet;
+mod history;
 mod http;
+mod jobs;
+mod service;
+mod store;
 
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::get;
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use axum::routing::{get, post};
+use studio_compute::names::Namespace;
+use studio_compute::provider::ComputeProvider;
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 use studio_ports::gpu::GpuDevice;
+use studio_ports::inference::InferenceBackend;
 use studio_ports::metrics::MetricsSource;
 
+use crate::fleet::Fleet;
+
 pub const VIEW: Permission = Permission::new("monitoring.view");
+pub const ACKNOWLEDGE: Permission = Permission::new("monitoring.acknowledge");
 
 pub struct Monitoring {
-    fleet: Arc<http::Fleet>,
+    fleet: Fleet,
 }
 
 impl Monitoring {
-    pub fn new(metrics: Arc<dyn MetricsSource>, devices: Vec<GpuDevice>) -> Self {
+    pub fn new(
+        metrics: Arc<dyn MetricsSource>,
+        inference: Arc<dyn InferenceBackend>,
+        devices: Vec<GpuDevice>,
+    ) -> Self {
         Self {
-            fleet: Arc::new(http::Fleet { metrics, devices }),
+            fleet: Fleet::new(metrics, inference, devices),
+        }
+    }
+
+    #[must_use]
+    pub fn placing_workloads(
+        self,
+        compute: Arc<dyn ComputeProvider>,
+        namespaces: Vec<Namespace>,
+    ) -> Self {
+        Self {
+            fleet: self.fleet.with_cluster(compute, namespaces),
         }
     }
 }
@@ -30,15 +57,26 @@ impl Plugin for Monitoring {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[VIEW]
+        &[VIEW, ACKNOWLEDGE]
     }
 
     fn routes(&self) -> Routes {
-        Routes::new().route(
-            "/gpus",
-            VIEW,
-            get(http::gpus).layer(Extension(Arc::clone(&self.fleet))),
-        )
+        let fleet = Extension(self.fleet.clone());
+        Routes::new()
+            .route("/gpus", VIEW, get(http::gpus).layer(fleet.clone()))
+            .route("/history", VIEW, get(http::history).layer(fleet.clone()))
+            .route(
+                "/workloads",
+                VIEW,
+                get(http::workloads).layer(fleet.clone()),
+            )
+            .route("/serving", VIEW, get(http::serving).layer(fleet))
+            .route("/alerts", VIEW, get(http::alerts))
+            .route(
+                "/alerts/{id}/acknowledge",
+                ACKNOWLEDGE,
+                post(http::acknowledge),
+            )
     }
 
     fn nav(&self) -> &'static [NavEntry] {
@@ -48,5 +86,9 @@ impl Plugin for Monitoring {
             path: "/admin/monitoring",
             permission: VIEW,
         }]
+    }
+
+    fn jobs(&self) -> Vec<JobHandler> {
+        vec![jobs::evaluate_alerts(self.fleet.clone())]
     }
 }

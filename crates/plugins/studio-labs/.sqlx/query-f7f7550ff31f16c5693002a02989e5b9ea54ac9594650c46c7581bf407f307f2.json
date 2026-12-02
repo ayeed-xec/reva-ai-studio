@@ -1,0 +1,81 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT number, rung AS \"rung: Rung\", runtime AS \"runtime: RuntimeKind\", memory_mb,\n                  input_tokens, output_tokens, published_at\n           FROM labs_versions WHERE lab_id = $1 AND number = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "rung: Rung",
+        "type_info": {
+          "Custom": {
+            "name": "labs_rung",
+            "kind": {
+              "Enum": [
+                "cpu_only",
+                "class_model",
+                "frozen_model",
+                "training_slice"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "runtime: RuntimeKind",
+        "type_info": {
+          "Custom": {
+            "name": "labs_runtime",
+            "kind": {
+              "Enum": [
+                "browser",
+                "server"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "memory_mb",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "input_tokens",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "output_tokens",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "published_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f7f7550ff31f16c5693002a02989e5b9ea54ac9594650c46c7581bf407f307f2"
+}
