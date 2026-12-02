@@ -1,0 +1,121 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
+import { describe, expect, it } from 'vitest';
+import type { ShellNav } from '../../api/client';
+import { failApi, serveApi } from '../../mocks/handlers';
+import { server } from '../../mocks/server';
+import { renderStudio } from '../../test/renderStudio';
+import { plugins } from '..';
+import type { NotebookPage } from './api';
+
+const lab = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01';
+const path = `/notebooks/${lab}`;
+
+const studentNav: ShellNav = {
+  person: { display_name: 'Aarav Sharma', persona: 'student' },
+  sections: [
+    {
+      title: 'Learn',
+      entries: [
+        { plugin: 'labs', path: '/labs', label: 'Labs' },
+        { plugin: 'notebooks', path: '/notebooks', label: 'Notebooks' },
+      ],
+    },
+  ],
+};
+
+const yearOne: NotebookPage = {
+  title: 'Arrays with NumPy',
+  runs_in: 'browser',
+  server: null,
+  browser_ready: true,
+  address: `/api/notebooks/lite/${lab}/lab/index.html?path=intro.ipynb`,
+  grading_assignment: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
+};
+
+const transformers: NotebookPage = {
+  ...yearOne,
+  title: 'Fine-tuning a small transformer',
+  runs_in: 'server',
+  server: 'stopped',
+  address: 'https://notebooks.example.org/jupyter/user/0190a1b2/lab/tree/labs/x',
+  grading_assignment: null,
+};
+
+const jargon = /\b(hub|kernel|token|jupyterlite|spec)\b/i;
+
+function serveStart(page: NotebookPage) {
+  return http.post(`*/api/notebooks/labs/${lab}/start`, () => HttpResponse.json(page));
+}
+
+describe('notebook', () => {
+  it('opens_a_browser_lab_with_one_start_and_shows_how_to_ask_the_model', async () => {
+    server.use(serveApi(`/api/notebooks/labs/${lab}`, yearOne), serveStart(yearOne));
+    renderStudio({ plugins, nav: studentNav, path });
+
+    expect(await screen.findByRole('heading', { name: 'Arrays with NumPy' })).toBeInTheDocument();
+    expect(screen.getByText(/from reva import ask/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Submit my work' })).toHaveAttribute(
+      'href',
+      '/grading/assignments/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+
+    const frame = await screen.findByTitle('Notebook for Arrays with NumPy');
+    expect(frame).toHaveAttribute('src', yearOne.address);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(jargon);
+  });
+
+  it('says_plainly_when_browser_notebooks_are_not_set_up', async () => {
+    server.use(serveApi(`/api/notebooks/labs/${lab}`, { ...yearOne, browser_ready: false }));
+    renderStudio({ plugins, nav: studentNav, path });
+
+    expect(await screen.findByText('Notebooks are not set up on this server yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
+  });
+
+  it('explains_a_server_that_did_not_start_in_one_sentence', async () => {
+    server.use(
+      serveApi(`/api/notebooks/labs/${lab}`, transformers),
+      failApi(
+        `/api/notebooks/labs/${lab}/start`,
+        502,
+        'Your notebook could not start. Try again; if it keeps failing, tell your faculty.',
+        'post',
+      ),
+    );
+    renderStudio({ plugins, nav: studentNav, path });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your notebook could not start. Try again; if it keeps failing, tell your faculty.',
+    );
+    expect(screen.queryByText(/from reva import ask/)).not.toBeInTheDocument();
+  });
+
+  it(
+    'says_the_work_is_saved_when_the_server_stopped_after_sitting_idle',
+    async () => {
+      let state: NotebookPage['server'] = 'running';
+      server.use(
+        http.get(`*/api/notebooks/labs/${lab}`, () => HttpResponse.json({ ...transformers, server: state })),
+        serveStart({ ...transformers, server: 'running' }),
+      );
+      renderStudio({ plugins, nav: studentNav, path });
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+      expect(await screen.findByRole('link', { name: 'Open my notebook' })).toHaveAttribute('target', '_blank');
+      state = 'stopped';
+
+      expect(
+        await screen.findByText('Your notebook stopped after 30 minutes of no activity', {}, { timeout: 8000 }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Your work is saved. Press Start to open it again.')).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(jargon);
+    },
+    12000,
+  );
+});

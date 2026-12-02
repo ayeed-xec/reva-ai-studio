@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:reva-ai-studio:plugin-protocol:v1:manifest",
+  "title": "REVA AI Studio extension manifest, protocol v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "id", "name", "version", "base_url", "permissions"],
+  "properties": {
+    "protocol": { "const": "v1" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,31}$"
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "base_url": {
+      "type": "string",
+      "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*$"
+    },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/permission" }
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "label", "section", "permission"],
+        "properties": {
+          "path": { "$ref": "#/$defs/path" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "section": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "permission": { "$ref": "#/$defs/permission" }
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["method", "path", "permission"],
+        "properties": {
+          "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+          "path": { "$ref": "#/$defs/path" },
+          "permission": { "$ref": "#/$defs/permission" }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event", "path"],
+        "properties": {
+          "event": { "type": "string", "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*$" },
+          "path": { "$ref": "#/$defs/path" }
+        }
+      }
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "cron", "path"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+          "cron": {
+            "type": "string",
+            "pattern": "^[0-9*,/-]+ [0-9*,/-]+ [0-9*,/-]+ [0-9*,/-]+ [0-9*,/-]+$"
+          },
+          "path": { "$ref": "#/$defs/path" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(/([A-Za-z0-9._~-]+|\\{[a-z_][a-z0-9_]*\\}))+$",
+      "not": { "enum": ["/healthz", "/plugin.json"] }
+    },
+    "permission": {
+      "enum": [
+        "admin.configure",
+        "admin.view_audit",
+        "booking.book_researcher_slice",
+        "booking.book_student_slice",
+        "booking.manage",
+        "booking.queue_job",
+        "chat.use",
+        "finetune.run",
+        "finetune.run_research",
+        "gateway.configure",
+        "gateway.use",
+        "grading.release",
+        "grading.review",
+        "grading.submit",
+        "labs.author",
+        "labs.open",
+        "labs.publish",
+        "monitoring.acknowledge",
+        "monitoring.view",
+        "notifications.configure",
+        "notifications.set_preferences",
+        "people.approve_request",
+        "people.endorse_request",
+        "people.list_users",
+        "people.manage_cohorts",
+        "people.request_compute",
+        "people.view_own_cohorts",
+        "releases.view",
+        "shell.navigate"
+      ]
+    }
+  }
+}

@@ -9,8 +9,9 @@ import { gradingPlugin } from './grading';
 import { homePlugin } from './home';
 import { labsPlugin } from './labs';
 import { monitoringPlugin } from './monitoring';
+import { notebooksPlugin } from './notebooks';
 import { notificationsPlugin } from './notifications';
 import { peoplePlugin } from './people';
 import { releasesPlugin } from './releases';
 
-export const plugins: readonly StudioPlugin[] = [homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin];
+export const plugins: readonly StudioPlugin[] = [homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin, notebooksPlugin];

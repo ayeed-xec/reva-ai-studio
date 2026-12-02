@@ -1,0 +1,28 @@
+use async_trait::async_trait;
+use sqlx::PgPool;
+use studio_notebooks::{LabNotebook, LabShelf, ShelfError};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::store;
+
+pub struct PgLabShelf {
+    pool: PgPool,
+}
+
+impl PgLabShelf {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl LabShelf for PgLabShelf {
+    async fn open_lab(
+        &self,
+        lab: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Option<LabNotebook>, ShelfError> {
+        store::open_notebook(&self.pool, lab, now).await
+    }
+}

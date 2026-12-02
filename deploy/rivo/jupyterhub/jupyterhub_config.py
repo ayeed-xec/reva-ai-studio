@@ -58,6 +58,8 @@ def bundle_parts(key):
 
 def unpacked_bundle(key, parts):
     archive = blob_root.joinpath(*parts)
+    if archive.is_dir():
+        return archive
     if not archive.is_file():
         raise refuse(f"bundle {key} is not in the file store")
     target = bundle_cache / hashlib.sha256(key.encode()).hexdigest()

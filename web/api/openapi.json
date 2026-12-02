@@ -3661,6 +3661,73 @@
         }
       }
     },
+    "/api/notebooks/labs/{lab}": {
+      "get": {
+        "operationId": "getNotebook",
+        "parameters": [
+          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the lab's notebook runs for the caller, and its state.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotebookPage" } } }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/start": {
+      "post": {
+        "operationId": "startNotebook",
+        "parameters": [
+          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notebook is ready to open; a server lab's server is starting or running.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotebookPage" } } }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "502": {
+            "description": "The notebook server did not start.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "503": {
+            "description": "The notebook service could not be reached.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/stop": {
+      "post": {
+        "operationId": "stopNotebook",
+        "parameters": [
+          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "204": { "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked." },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
     "/api/grading/my/assignments/{assignment}": {
       "get": {
         "operationId": "getMyGradingAssignment",
@@ -6687,6 +6754,32 @@
   },
   "components": {
     "schemas": {
+      "NotebookPage": {
+        "type": "object",
+        "required": ["title", "runs_in", "server", "browser_ready", "address", "grading_assignment"],
+        "properties": {
+          "title": { "type": "string" },
+          "runs_in": { "type": "string", "enum": ["browser", "server"] },
+          "server": {
+            "description": "Where the caller's notebook server is in its life; null when the notebook runs in the browser.",
+            "type": ["string", "null"],
+            "enum": ["stopped", "starting", "running", null]
+          },
+          "browser_ready": {
+            "description": "Whether the files for notebooks that run in the browser are installed on this server.",
+            "type": "boolean"
+          },
+          "address": {
+            "description": "Where the notebook opens, on this origin.",
+            "type": "string"
+          },
+          "grading_assignment": {
+            "description": "The grading assignment of the lab's open assignment, when grading is set up.",
+            "type": ["string", "null"],
+            "format": "uuid"
+          }
+        }
+      },
       "ShellNav": {
         "type": "object",
         "required": [
