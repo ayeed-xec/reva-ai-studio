@@ -4,58 +4,61 @@ Work is delivered as five releases. Each release is tagged `v0.N.0`, deploys to 
 
 The live "What's built" page in the product reads the table below, so stakeholders can see progress without asking.
 
+## Priority
+
+Admin, Faculty and Student come first; Researcher and everything else follow. R0 to R2 serve those three personas. GPU allocation for research, fine-tuning and extensions come after.
+
 ## Release summary
 
 | Release | Tag | Theme | Work packages | Demo |
 |---|---|---|---|---|
-| R0 | v0.1.0 | MVP: sign in, chat, GPU monitoring | WP-00 to WP-04, WP-10 to WP-12, WP-15, WP-16, WP-52a | Sign in with REVA Entra, chat with the student model, see all four GPUs live, list users, see release status |
-| R1 | v0.2.0 | Teaching core | WP-13, WP-14, WP-20 to WP-24 | Faculty publishes a lab, students run it in a notebook with the model gateway, submit, faculty grades |
-| R2 | v0.3.0 | GPU allocation | WP-30 to WP-34 | Researcher books a GPU slice, checks in, runs a queued job; admin sees allocation and loans |
-| R3 | v0.4.0 | Operations | WP-40 to WP-45 | Admin monitoring with alerts, audit viewer, notifications, live class view, fine-tune, notebooks in the cluster |
+| R0 | v0.1.0 | MVP for Admin, Faculty, Student | WP-00 to WP-04, WP-10 to WP-12, WP-15, WP-16, WP-52a | Each of Admin, Faculty and Student signs in and lands on their own home; chat with the student model; admin sees all four GPUs live and the user list; release status page |
+| R1 | v0.2.0 | Teaching core: Faculty and Student | WP-13, WP-20 to WP-24 | Admin imports a roster; faculty publishes a lab; students run it in a notebook with the model gateway and submit; faculty grades |
+| R2 | v0.3.0 | Operations: Admin and Faculty | WP-40 to WP-43 | Admin monitoring with alerts, audit viewer, model catalogue, notifications; faculty live class view |
+| R3 | v0.4.0 | GPU allocation, research and extensions | WP-14, WP-30 to WP-34, WP-44, WP-45 | Researcher books a GPU slice and runs a queued job; fine-tune; notebooks in the cluster; an extension installs |
 | R4 | v1.0.0 | Hardening and release | WP-50 to WP-54 | Load test report, security review, backup and restore rehearsal, IT handover |
 
 ## R0: MVP (v0.1.0)
 
-Goal: a stakeholder opens rivo, signs in and sees real work running against the real cluster.
+Goal: a stakeholder opens rivo, signs in as Admin, Faculty or Student and sees real work running against the real cluster.
 
 Scope:
-- Entra sign-in and local fallback accounts (WP-03).
-- Home page with the signed-in person's persona and navigation (WP-04).
-- Chat with the student model through the vLLM router adapter (WP-11), streaming.
+- Entra sign-in and local fallback accounts for the three personas (WP-03).
+- A home page per persona with its own navigation (WP-04).
+- Chat with the student model through the vLLM router adapter (WP-11), streaming, for all three personas.
 - Model list from the router.
-- Monitoring page with all four GPUs, memory, utilisation, temperature and power, from Prometheus (WP-12).
-- Admin users page.
+- Admin: monitoring page with all four GPUs (memory, utilisation, temperature, power) from Prometheus (WP-12) and a users page.
 - "What's built" page listing releases and their state (this file).
 - WP-16 wires the adapters into the host and the screens into `web/`.
 - WP-52a brings the rivo deployment forward from WP-52 so R0 can be shown live: release build, systemd unit, Postgres, nginx site, tag-triggered deploy workflow.
 
-Not in R0: labs, notebooks, grading, booking, notifications, extensions UI.
+Not in R0: labs, notebooks, grading, booking, notifications, researcher screens, extensions UI.
 
-Exit criteria: CI green on `main`; `/readyz` passes on rivo; a student signs in, chats and sees tokens stream; an admin sees four GPUs with live numbers; "What's built" shows R0 as released.
+Exit criteria: CI green on `main`; `/readyz` passes on rivo; Admin, Faculty and Student each sign in and see only their own navigation; a student chats and sees tokens stream; an admin sees four GPUs with live numbers; "What's built" shows R0 as released.
 
 ## R1: teaching core (v0.2.0)
 
 Goal: one class can run a lab end to end.
 
-Scope: JupyterHub client and rivo pilot (WP-13), extension host (WP-14), people (WP-20), labs (WP-21), gateway (WP-22), notebooks (WP-23), grading (WP-24).
+Scope: JupyterHub client and rivo pilot (WP-13), people (WP-20), labs (WP-21), gateway (WP-22), notebooks (WP-23), grading (WP-24).
 
 Exit criteria: Gate 2 passes on rivo with real notebooks.
 
-## R2: GPU allocation (v0.3.0)
+## R2: operations for Admin and Faculty (v0.3.0)
 
-Goal: researchers book and queue GPU time; admins see and control allocation.
+Goal: admins run the system and faculty run a live class without the builders.
 
-Scope: slices (WP-30), booking (WP-31), requests and grants (WP-32), queue (WP-33), lending (WP-34).
+Scope: monitoring with alerts (WP-40), admin console with audit viewer and model catalogue (WP-41), notifications (WP-42), live class (WP-43).
 
-Exit criteria: Gate 3 passes against the real cluster.
+Exit criteria: every admin write appears in the audit viewer; a failed notification is retried without blocking its action; live class figures match the usage and submission tables.
 
-## R3: operations (v0.4.0)
+## R3: GPU allocation, research and extensions (v0.4.0)
 
-Goal: the system can be run by IT without the builders.
+Goal: researchers book and queue GPU time; admins control allocation; outside developers can extend the platform.
 
-Scope: monitoring (WP-40), admin console (WP-41), notifications (WP-42), live class (WP-43), fine-tune (WP-44), notebooks in the cluster (WP-45).
+Scope: extension host (WP-14), slices (WP-30), booking (WP-31), requests and grants (WP-32), queue (WP-33), lending (WP-34), fine-tune (WP-44), notebooks in the cluster (WP-45).
 
-Exit criteria: Gate 4 passes: an admin traces any GPU-hour to a person; notebooks run in the cluster.
+Exit criteria: Gates 3 and 4 pass against the real cluster; an example extension installs and runs.
 
 ## R4: hardening and release (v1.0.0)
 
