@@ -16,6 +16,8 @@ pub(crate) enum ServerError {
     MetricsUnavailable(MetricsError),
     #[error("no route matches the path")]
     NotFound,
+    #[error("a change was sent from another site")]
+    CrossSite,
 }
 
 impl ServerError {
@@ -43,6 +45,11 @@ impl ServerError {
                 StatusCode::NOT_FOUND,
                 "not_found",
                 "There is nothing at this address. Check the link, or go back to the start page.",
+            ),
+            Self::CrossSite => Problem::new(
+                StatusCode::FORBIDDEN,
+                "cross_site_request",
+                "Nothing was changed because the request came from another website. Open REVA AI Studio directly and try again.",
             ),
         }
     }
