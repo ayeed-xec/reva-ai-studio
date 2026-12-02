@@ -28,7 +28,7 @@ pub(crate) async fn faculty(pool: &PgPool) -> Result<Vec<FacultyMember>, PeopleE
     Ok(accounts::users(pool)
         .await?
         .into_iter()
-        .filter(|user| user.persona == Persona::Faculty)
+        .filter(|user| user.holds(Persona::Faculty))
         .map(|user| FacultyMember {
             id: user.id.as_uuid(),
             display_name: user.display_name,
@@ -153,7 +153,7 @@ pub(crate) async fn assign_faculty(
         .into_iter()
         .find(|user| user.id.as_uuid() == faculty_id)
         .ok_or(PeopleError::PersonNotFound(faculty_id))?;
-    if person.persona != Persona::Faculty {
+    if !person.holds(Persona::Faculty) {
         return Err(PeopleError::NotFaculty(person.display_name));
     }
     store::assign_faculty(pool, id, faculty_id, now)

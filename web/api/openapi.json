@@ -584,43 +584,6 @@
         }
       }
     },
-    "/api/people/roles": {
-      "get": {
-        "operationId": "getRoles",
-        "responses": {
-          "200": {
-            "description": "What each persona may do, as permission names.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoleList"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/people/faculty": {
       "get": {
         "operationId": "getFaculty",
@@ -5558,26 +5521,42 @@
         "type": "object",
         "required": [
           "display_name",
-          "persona"
+          "roles"
         ],
         "additionalProperties": false,
         "properties": {
           "display_name": {
             "type": "string"
           },
-          "persona": {
-            "$ref": "#/components/schemas/Persona"
+          "roles": {
+            "description": "The names of the person's studio-wide roles, in alphabetical order.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
-      "Persona": {
-        "type": "string",
-        "enum": [
-          "student",
-          "faculty",
-          "researcher",
-          "admin"
-        ]
+      "HeldRole": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "NavSection": {
         "type": "object",
@@ -6245,7 +6224,7 @@
         "required": [
           "id",
           "display_name",
-          "persona",
+          "roles",
           "email",
           "username",
           "created_at",
@@ -6260,8 +6239,12 @@
           "display_name": {
             "type": "string"
           },
-          "persona": {
-            "$ref": "#/components/schemas/Persona"
+          "roles": {
+            "description": "The person's current studio-wide roles, in alphabetical order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldRole"
+            }
           },
           "email": {
             "type": [
@@ -6280,40 +6263,6 @@
             "format": "date-time"
           },
           "cohorts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "RoleList": {
-        "type": "object",
-        "required": [
-          "roles"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Role"
-            }
-          }
-        }
-      },
-      "Role": {
-        "type": "object",
-        "required": [
-          "persona",
-          "permissions"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "persona": {
-            "$ref": "#/components/schemas/Persona"
-          },
-          "permissions": {
             "type": "array",
             "items": {
               "type": "string"

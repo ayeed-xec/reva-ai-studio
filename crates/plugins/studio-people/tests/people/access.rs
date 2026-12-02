@@ -26,7 +26,6 @@ fn people_routes(batch: &str, faculty: &Session) -> Vec<PeopleRoute> {
     let assignment = format!("/api/people/cohorts/{batch}/faculty/{}", faculty.user_id);
     vec![
         route(Method::GET, "/api/people/users".into(), None, &[Admin]),
-        route(Method::GET, "/api/people/roles".into(), None, &[Admin]),
         route(Method::GET, "/api/people/faculty".into(), None, &[Admin]),
         route(Method::GET, "/api/people/cohorts".into(), None, &[Admin]),
         route(

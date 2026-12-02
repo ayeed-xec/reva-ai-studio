@@ -1,7 +1,7 @@
 import type { ShellNav } from "../api/client";
 
 export const studentNav: ShellNav = {
-  person: { display_name: "Aarav Sharma", persona: "student" },
+  person: { display_name: "Aarav Sharma", roles: ["Student"] },
   sections: [
     { title: null, entries: [{ plugin: "home", path: "/", label: "Home" }] },
     {
@@ -19,7 +19,7 @@ export const studentNav: ShellNav = {
 };
 
 export const adminNav: ShellNav = {
-  person: { display_name: "Lakshmi Anand", persona: "admin" },
+  person: { display_name: "Lakshmi Anand", roles: ["Admin"] },
   sections: [
     { title: null, entries: [{ plugin: "home", path: "/", label: "Home" }] },
     {
@@ -62,17 +62,17 @@ const r0About = {
 };
 
 export const r0StudentNav: ShellNav = {
-  person: { display_name: "Aarav Sharma", persona: "student" },
+  person: { display_name: "Aarav Sharma", roles: ["Student"] },
   sections: [r0Home, r0Ai, r0About],
 };
 
 export const r0FacultyNav: ShellNav = {
-  person: { display_name: "Priya Nair", persona: "faculty" },
+  person: { display_name: "Priya Nair", roles: ["Faculty"] },
   sections: [r0Home, r0Ai, r0About],
 };
 
 export const r0AdminNav: ShellNav = {
-  person: { display_name: "Lakshmi Anand", persona: "admin" },
+  person: { display_name: "Lakshmi Anand", roles: ["Admin"] },
   sections: [
     r0Home,
     r0Ai,

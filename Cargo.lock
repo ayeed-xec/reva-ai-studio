@@ -2286,6 +2286,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "studio-db",
+ "studio-plugin",
  "thiserror",
  "time",
  "tokio",

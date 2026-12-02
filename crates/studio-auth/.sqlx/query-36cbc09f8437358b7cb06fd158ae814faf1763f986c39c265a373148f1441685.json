@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO role_assignments\n             (id, user_id, role_id, scope, scope_id, source, granted_by, expires_at,\n              created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)\n         ON CONFLICT DO NOTHING\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "role_scope",
+            "kind": {
+              "Enum": [
+                "global",
+                "batch",
+                "lab"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        {
+          "Custom": {
+            "name": "role_source",
+            "kind": {
+              "Enum": [
+                "directory",
+                "admin",
+                "system"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "36cbc09f8437358b7cb06fd158ae814faf1763f986c39c265a373148f1441685"
+}

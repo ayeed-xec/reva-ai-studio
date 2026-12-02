@@ -13,7 +13,7 @@ const runId = '0193a1c4-5b6e-7c00-8d00-000000000214';
 const bookingId = '0193a1c4-5b6e-7c00-8d00-0000000000b3';
 
 const studentNav: ShellNav = {
-  person: { display_name: 'Aarav Sharma', persona: 'student' },
+  person: { display_name: 'Aarav Sharma', roles: ['Student'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     { title: 'Compute', entries: [{ plugin: 'finetune', path: '/finetune', label: 'Fine-tune' }] },

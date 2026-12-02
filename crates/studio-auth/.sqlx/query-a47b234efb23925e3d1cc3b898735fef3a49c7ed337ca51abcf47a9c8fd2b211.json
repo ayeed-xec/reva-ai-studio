@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO role_changes\n             (id, actor_id, request_id, action, role_id, role_name, user_id, scope, scope_id,\n              detail, at, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $11)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "role_scope",
+            "kind": {
+              "Enum": [
+                "global",
+                "batch",
+                "lab"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a47b234efb23925e3d1cc3b898735fef3a49c7ed337ca51abcf47a9c8fd2b211"
+}

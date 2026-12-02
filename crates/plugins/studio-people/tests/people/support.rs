@@ -92,6 +92,7 @@ impl Host {
                 display_name: display_name.to_owned(),
                 persona,
             },
+            self.clock.now(),
         )
         .await?;
         let response = self

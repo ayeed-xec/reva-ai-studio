@@ -1,18 +1,10 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
-use studio_auth::persona::Persona;
 use studio_auth::user::UserSummary;
 use uuid::Uuid;
 
 use crate::store::{EnrolledIn, Teaches};
-
-const PERSONAS: [Persona; 4] = [
-    Persona::Student,
-    Persona::Faculty,
-    Persona::Researcher,
-    Persona::Admin,
-];
 
 #[derive(Debug, Serialize)]
 pub(crate) struct ListedUser {
@@ -24,33 +16,6 @@ pub(crate) struct ListedUser {
 #[derive(Debug, Serialize)]
 pub(crate) struct UserList {
     pub users: Vec<ListedUser>,
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct Role {
-    pub persona: Persona,
-    pub permissions: Vec<&'static str>,
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct RoleList {
-    pub roles: Vec<Role>,
-}
-
-pub(crate) fn roles() -> RoleList {
-    RoleList {
-        roles: PERSONAS
-            .into_iter()
-            .map(|persona| Role {
-                persona,
-                permissions: persona
-                    .permissions()
-                    .iter()
-                    .map(|permission| permission.name())
-                    .collect(),
-            })
-            .collect(),
-    }
 }
 
 pub(crate) fn people(
@@ -91,18 +56,17 @@ pub(crate) fn people(
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
-    use studio_auth::persona::Persona;
     use studio_auth::user::UserSummary;
     use time::OffsetDateTime;
 
     use super::people;
     use crate::store::EnrolledIn;
 
-    fn user(persona: Persona, email: Option<&str>) -> Result<UserSummary, serde_json::Error> {
+    fn user(email: Option<&str>) -> Result<UserSummary, serde_json::Error> {
         Ok(UserSummary {
             id: serde_json::from_value(json!("0190d1a0-0000-7000-8000-000000000001"))?,
             display_name: "Diya Patel".to_owned(),
-            persona,
+            roles: Vec::new(),
             email: email.map(str::to_owned),
             username: None,
             created_at: OffsetDateTime::UNIX_EPOCH,
@@ -112,10 +76,7 @@ mod tests {
     #[test]
     fn a_student_is_matched_to_their_batch_by_email_in_any_case() -> Result<(), serde_json::Error> {
         let listed = people(
-            vec![
-                user(Persona::Student, Some("Diya.Patel@Example.edu"))?,
-                user(Persona::Student, None)?,
-            ],
+            vec![user(Some("Diya.Patel@Example.edu"))?, user(None)?],
             vec![EnrolledIn {
                 email: "diya.patel@example.edu".to_owned(),
                 cohort: "Year 3 Batch 1".to_owned(),

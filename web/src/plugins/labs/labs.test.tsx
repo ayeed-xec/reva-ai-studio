@@ -9,7 +9,7 @@ import { plugins } from '..';
 import type { AssignedLab } from './api';
 
 const studentNav: ShellNav = {
-  person: { display_name: 'Aarav Sharma', persona: 'student' },
+  person: { display_name: 'Aarav Sharma', roles: ['Student'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     { title: 'Learn', entries: [{ plugin: 'labs', path: '/labs', label: 'Labs' }] },

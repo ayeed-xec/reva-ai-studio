@@ -32,7 +32,6 @@ impl Plugin for People {
     fn routes(&self) -> Routes {
         Routes::new()
             .route("/users", LIST_USERS, get(http::users))
-            .route("/roles", LIST_USERS, get(http::roles))
             .route("/faculty", MANAGE_COHORTS, get(cohorts::faculty))
             .route(
                 "/cohorts",

@@ -123,6 +123,7 @@ async fn no_configured_secret_reaches_the_log_at_debug_level() -> TestResult {
         first_admin()?,
         &Url::parse("https://studio.example.org")?,
         host.pool().clone(),
+        &host.registry.catalogue(),
     )
     .await?;
 

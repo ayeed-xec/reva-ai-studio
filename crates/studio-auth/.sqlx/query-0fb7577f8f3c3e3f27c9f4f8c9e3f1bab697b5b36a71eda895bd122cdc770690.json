@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT role_assignments.id AS \"id: AssignmentId\", roles.id AS \"role_id: RoleId\",\n                  roles.name AS role_name,\n                  EXISTS (SELECT 1 FROM role_permissions\n                          WHERE role_permissions.role_id = roles.id\n                            AND role_permissions.permission = $2) AS \"manages_roles!\"\n           FROM role_assignments JOIN roles ON roles.id = role_assignments.role_id\n           WHERE role_assignments.user_id = $1 AND role_assignments.source = 'directory'\n             AND role_assignments.scope = 'global'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: AssignmentId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id: RoleId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "role_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "manages_roles!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "0fb7577f8f3c3e3f27c9f4f8c9e3f1bab697b5b36a71eda895bd122cdc770690"
+}

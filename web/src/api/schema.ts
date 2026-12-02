@@ -207,22 +207,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/people/roles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getRoles"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/people/faculty": {
         parameters: {
             query?: never;
@@ -1385,9 +1369,13 @@ export interface components {
         };
         Person: {
             display_name: string;
-            persona: components["schemas"]["Persona"];
+            roles: string[];
         };
-        Persona: "student" | "faculty" | "researcher" | "admin";
+        HeldRole: {
+            id: string;
+            key: string;
+            name: string;
+        };
         NavSection: {
             title: string | null;
             entries: components["schemas"]["NavEntry"][];
@@ -1519,18 +1507,11 @@ export interface components {
         UserSummary: {
             id: string;
             display_name: string;
-            persona: components["schemas"]["Persona"];
+            roles: components["schemas"]["HeldRole"][];
             email: string | null;
             username: string | null;
             created_at: string;
             cohorts: string[];
-        };
-        RoleList: {
-            roles: components["schemas"]["Role"][];
-        };
-        Role: {
-            persona: components["schemas"]["Persona"];
-            permissions: string[];
         };
         FacultyList: {
             faculty: components["schemas"]["FacultyMember"][];
@@ -2808,41 +2789,6 @@ export interface operations {
                 };
             };
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    getRoles: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoleList"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

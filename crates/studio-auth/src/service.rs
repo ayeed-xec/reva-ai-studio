@@ -8,6 +8,7 @@ use crate::groups::Admission;
 use crate::local::{self, MIN_PASSWORD_CHARS, NewLocalAccount};
 use crate::oidc::{AuthorizationRequest, OidcClient};
 use crate::pkce::PkceVerifier;
+use crate::roles;
 use crate::secret::SecretString;
 use crate::session::{NewSession, Principal, SESSION_LIFETIME, SIGN_IN_LIFETIME, SessionToken};
 use crate::store::{self, SignInAttempt, UserProfile};
@@ -28,6 +29,7 @@ pub struct ProviderCallback<'a> {
     pub browser_state: Option<&'a str>,
     pub returned_state: &'a str,
     pub code: &'a str,
+    pub request_id: &'a str,
 }
 
 pub async fn begin_oidc_sign_in(
@@ -74,12 +76,11 @@ pub async fn finish_oidc_sign_in(
         .client
         .verify(&id_token, &attempt.nonce, now)
         .await?;
-    let persona = sign_in
+    let roles = sign_in
         .admission
-        .persona_for(&identity.groups)
+        .roles_for(&identity.groups)
         .inspect_err(|refused| warn!(reason = %refused.reason, "sign-in refused"))?;
     let profile = UserProfile {
-        persona,
         display_name: &identity.display_name,
         email: identity.email.as_deref(),
     };
@@ -95,6 +96,7 @@ pub async fn finish_oidc_sign_in(
         store::insert_oidc_identity(&mut *transaction, issuer, &identity.subject, user_id).await?;
         user_id
     };
+    roles::sync_directory(&mut transaction, user_id, &roles, callback.request_id, now).await?;
     let session = start_session(&mut transaction, user_id, now).await?;
     transaction.commit().await?;
     Ok(session)
@@ -125,6 +127,7 @@ pub async fn sign_in_local(
 pub async fn create_local_account(
     pool: &PgPool,
     account: NewLocalAccount,
+    now: OffsetDateTime,
 ) -> Result<UserId, AuthError> {
     let username = account.username.trim().to_owned();
     let display_name = account.display_name.trim().to_owned();
@@ -143,7 +146,6 @@ pub async fn create_local_account(
         .map_err(AuthError::PasswordHash)?;
     let user_id = UserId::generate();
     let profile = UserProfile {
-        persona: account.persona,
         display_name: &display_name,
         email: None,
     };
@@ -161,8 +163,15 @@ pub async fn create_local_account(
                 AuthError::Database(error)
             }
         })?;
+    roles::give_system_role(&mut transaction, user_id, account.persona, now).await?;
     transaction.commit().await?;
     Ok(user_id)
+}
+
+pub async fn local_account(pool: &PgPool, username: &str) -> Result<Option<UserId>, AuthError> {
+    Ok(store::find_local_account(pool, username)
+        .await?
+        .map(|account| account.user_id))
 }
 
 pub async fn principal(

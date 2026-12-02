@@ -55,6 +55,7 @@ async fn main() -> anyhow::Result<()> {
         config.identity,
         &config.server.public_url,
         db.pool().clone(),
+        &registry.catalogue(),
     )
     .await?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);

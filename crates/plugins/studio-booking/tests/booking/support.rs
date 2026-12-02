@@ -109,13 +109,8 @@ impl Studio {
         granted: Minutes,
     ) -> Result<UserId, Box<dyn Error>> {
         let id = Uuid::now_v7();
-        let persona = match pool {
-            Pool::Student => "student",
-            Pool::Researcher => "researcher",
-        };
-        sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, $2::persona, $3)")
+        sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, $2)")
             .bind(id)
-            .bind(persona)
             .bind(name)
             .execute(self.pool())
             .await?;

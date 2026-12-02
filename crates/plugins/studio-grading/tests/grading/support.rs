@@ -161,6 +161,7 @@ impl Class {
                 display_name: name.to_owned(),
                 persona,
             },
+            self.clock.now(),
         )
         .await?
         .as_uuid();

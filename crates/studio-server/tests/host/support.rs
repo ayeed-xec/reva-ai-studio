@@ -149,6 +149,7 @@ impl Host {
                 display_name: format!("Fixture {}", persona.label()),
                 persona,
             },
+            OffsetDateTime::now_utc(),
         )
         .await?;
         let answer = self

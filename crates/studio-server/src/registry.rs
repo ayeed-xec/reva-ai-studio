@@ -6,7 +6,7 @@ use studio_labs::Labs;
 use studio_monitoring::Monitoring;
 use studio_notifications::Notifications;
 use studio_people::People;
-use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes, Subscription};
+use studio_plugin::{Catalogue, JobHandler, NavEntry, Permission, Plugin, Routes, Subscription};
 use studio_ports::gpu::GpuDevice;
 use studio_releases::Releases;
 
@@ -78,6 +78,8 @@ pub enum RegistryError {
 
 struct Registered {
     id: &'static str,
+    permissions: &'static [Permission],
+    scoped: &'static [Permission],
     routes: Routes,
     nav: &'static [NavEntry],
     jobs: Vec<JobHandler>,
@@ -153,6 +155,17 @@ impl Registry {
             .collect()
     }
 
+    pub fn catalogue(&self) -> Catalogue {
+        Catalogue::new(
+            self.plugins
+                .iter()
+                .flat_map(|plugin| plugin.permissions.iter().copied()),
+            self.plugins
+                .iter()
+                .flat_map(|plugin| plugin.scoped.iter().copied()),
+        )
+    }
+
     pub fn jobs(&self) -> Vec<JobHandler> {
         self.plugins
             .iter()
@@ -172,6 +185,16 @@ fn register(plugin: &dyn Plugin) -> Result<Registered, RegistryError> {
     let id = plugin.id();
     check_id(id)?;
     let declared = check_permissions(id, plugin.permissions())?;
+    let scoped = plugin.scoped_permissions();
+    for &permission in scoped {
+        if !declared.contains(&permission) {
+            return Err(RegistryError::UndeclaredPermission {
+                plugin: id,
+                permission,
+                place: "scoped_permissions",
+            });
+        }
+    }
     let routes = plugin.routes();
     for route in routes.iter() {
         if !route.path().starts_with('/') {
@@ -197,6 +220,8 @@ fn register(plugin: &dyn Plugin) -> Result<Registered, RegistryError> {
     }
     Ok(Registered {
         id,
+        permissions: plugin.permissions(),
+        scoped,
         routes,
         nav,
         jobs,
@@ -242,7 +267,7 @@ fn check_declared(
     permission: Permission,
     place: &'static str,
 ) -> Result<(), RegistryError> {
-    if declared.contains(&permission) {
+    if declared.contains(&permission) || Permission::HOST.contains(&permission) {
         Ok(())
     } else {
         Err(RegistryError::UndeclaredPermission {
