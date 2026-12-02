@@ -23,6 +23,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'chat.use': { label: 'Chat with the class model', group: 'Learning' },
   'gateway.use': { label: 'Use the class model from notebooks and the playground', group: 'Learning' },
   'labs.open': { label: 'Open labs published to your batches', group: 'Learning' },
+  'notebooks.open': { label: 'Open the notebook for a lab', group: 'Learning' },
   'grading.submit': { label: 'Submit your work for grading', group: 'Learning' },
   'notifications.set_preferences': { label: 'Choose which notifications you get', group: 'Learning' },
   'releases.view': { label: 'See what is new in the studio', group: 'Learning' },

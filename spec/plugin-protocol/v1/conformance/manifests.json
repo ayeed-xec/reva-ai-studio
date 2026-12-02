@@ -1,0 +1,368 @@
+{
+  "protocol": "v1",
+  "description": "Manifest vectors. Each manifest is accepted by manifest.schema.json exactly when valid is true. Rules in README.md section 2.2 that need the host's state are not covered here.",
+  "cases": [
+    {
+      "name": "full",
+      "description": "Every section used",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate",
+          "people.list_users"
+        ],
+        "pages": [
+          {
+            "path": "/hello",
+            "label": "Hello",
+            "section": "Extensions",
+            "permission": "shell.navigate"
+          }
+        ],
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/greeting",
+            "permission": "shell.navigate"
+          }
+        ],
+        "events": [
+          {
+            "event": "labs.published",
+            "path": "/events/labs-published"
+          }
+        ],
+        "schedules": [
+          {
+            "name": "daily_digest",
+            "cron": "0 7 * * *",
+            "path": "/schedules/daily-digest"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "minimal",
+      "description": "Only the required fields",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "https_with_path",
+      "description": "Base URL behind a path prefix",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "https://ext.example.edu/hello",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "path_parameter",
+      "description": "A route with a path parameter",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "routes": [
+          {
+            "method": "DELETE",
+            "path": "/notes/{note_id}",
+            "permission": "shell.navigate"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "unknown_permission",
+      "description": "A permission the host does not define",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "labs.delete_everything"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "sample_permission",
+      "description": "The internal sample plugin's permission",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "sample.read"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "uppercase_id",
+      "description": "Ids are lowercase",
+      "manifest": {
+        "protocol": "v1",
+        "id": "Hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "hyphen_in_id",
+      "description": "Ids are letters and digits",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello-world",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "missing_base_url",
+      "description": "base_url is required",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "trailing_slash",
+      "description": "base_url has no trailing slash",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801/",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "base_url_with_credentials",
+      "description": "No credentials in base_url",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://user:pass@127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "other_protocol",
+      "description": "Only v1",
+      "manifest": {
+        "protocol": "v2",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "extra_field",
+      "description": "Unknown top-level field",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "ui_module": "/ui.js"
+      },
+      "valid": false
+    },
+    {
+      "name": "reserved_path",
+      "description": "/healthz is reserved",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/healthz",
+            "permission": "shell.navigate"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "relative_path",
+      "description": "Paths start with a slash",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "pages": [
+          {
+            "path": "hello",
+            "label": "Hello",
+            "section": "Extensions",
+            "permission": "shell.navigate"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "route_without_permission",
+      "description": "Every route names a permission",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "routes": [
+          {
+            "method": "GET",
+            "path": "/greeting"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown_method",
+      "description": "Only the five methods",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "routes": [
+          {
+            "method": "TRACE",
+            "path": "/greeting",
+            "permission": "shell.navigate"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "event_without_namespace",
+      "description": "Events are <source>.<name>",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "events": [
+          {
+            "event": "published",
+            "path": "/events"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "six_field_cron",
+      "description": "Cron has five fields",
+      "manifest": {
+        "protocol": "v1",
+        "id": "hello",
+        "name": "Hello",
+        "version": "1.0.0",
+        "base_url": "http://127.0.0.1:8801",
+        "permissions": [
+          "shell.navigate"
+        ],
+        "schedules": [
+          {
+            "name": "nightly",
+            "cron": "0 0 2 * * *",
+            "path": "/nightly"
+          }
+        ]
+      },
+      "valid": false
+    }
+  ]
+}

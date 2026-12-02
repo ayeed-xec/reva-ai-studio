@@ -1,0 +1,217 @@
+use std::error::Error;
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::body::{Body, to_bytes};
+use axum::http::{Method, Request, StatusCode};
+use axum::{Extension, Router};
+use serde_json::Value;
+use studio_auth::http::{AuthState, SignInMethod};
+use studio_db::TestDb;
+use studio_notebooks::{
+    HubConnection, LabCode, LabNotebook, Notebooks, OPEN, RunsOn, StockedShelf,
+};
+use studio_observability::Metrics;
+use studio_plugin::{Caller, EventBus, Permission, PluginState, SystemClock, UserId};
+use studio_ports::blobs::{BlobKey, BlobStore};
+use studio_ports::fakes::{
+    CollectingNotifier, InMemoryBlobStore, InMemoryNotebooks, RecordedMetrics, ScriptedInference,
+};
+use studio_ports::inference::{ModelId, Tier};
+use studio_ports::notebooks::HubUserName;
+use studio_server::adapters::Ports;
+use studio_server::registry::{Registry, compiled_in};
+use studio_server::{HostState, router};
+use tokio::net::TcpListener;
+use tower::ServiceExt;
+use url::Url;
+use uuid::Uuid;
+
+pub type Failure = Box<dyn Error + Send + Sync>;
+pub type TestResult = Result<(), Failure>;
+
+pub const YEAR_ONE: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0001);
+pub const TRANSFORMERS: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0002);
+pub const YEAR_ONE_GRADING: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0021);
+pub const MODEL: &str = "class-model";
+pub const NOTEBOOK_HOST: &str = "notebooks.test";
+
+pub struct Studio {
+    pub app: Router,
+    pub hub: Arc<InMemoryNotebooks>,
+    pub student: Caller,
+    pub browser: PathBuf,
+    pub database: TestDb,
+}
+
+pub struct Reply {
+    pub status: StatusCode,
+    pub headers: axum::http::HeaderMap,
+    pub text: String,
+}
+
+impl Reply {
+    pub fn json(&self) -> Result<Value, serde_json::Error> {
+        serde_json::from_str(&self.text)
+    }
+}
+
+pub fn year_one_files() -> Result<BlobKey, Failure> {
+    Ok(BlobKey::new(format!("labs/{YEAR_ONE}/v1"))?)
+}
+
+fn shelf() -> Result<StockedShelf, Failure> {
+    Ok(StockedShelf::new([
+        (
+            YEAR_ONE,
+            LabNotebook {
+                code: LabCode::new("y1-numpy")?,
+                title: "Arrays with NumPy".to_owned(),
+                runs_on: RunsOn::Browser,
+                files: year_one_files()?,
+                grading_assignment: Some(YEAR_ONE_GRADING),
+            },
+        ),
+        (
+            TRANSFORMERS,
+            LabNotebook {
+                code: LabCode::new("g31")?,
+                title: "Fine-tuning a small transformer".to_owned(),
+                runs_on: RunsOn::Server {
+                    memory_mib: NonZeroU32::try_from(2048)?,
+                },
+                files: BlobKey::new(format!("labs/{TRANSFORMERS}/v2"))?,
+                grading_assignment: None,
+            },
+        ),
+    ]))
+}
+
+pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Failure> {
+    let database = TestDb::new().await?;
+    let files = Arc::new(InMemoryBlobStore::new());
+    let folder = year_one_files()?;
+    files
+        .put(&folder.join("intro.ipynb")?, br#"{"cells": []}"#.to_vec())
+        .await?;
+    files
+        .put(&folder.join("marks.csv")?, b"name,mark\nasha,9\n".to_vec())
+        .await?;
+    let browser = std::env::temp_dir().join(format!("reva-lite-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(browser.join("lab"))?;
+    if installed {
+        std::fs::write(
+            browser.join("jupyter-lite.json"),
+            r#"{"jupyter-config-data": {"appName": "JupyterLite"}}"#,
+        )?;
+        std::fs::write(browser.join("lab/index.html"), "<title>lab</title>")?;
+    }
+    let hub = Arc::new(InMemoryNotebooks::new());
+    let origin = Url::parse(&format!("http://{NOTEBOOK_HOST}/"))?;
+    let notebooks = Notebooks::new(
+        Arc::new(shelf()?),
+        files.clone(),
+        browser.clone(),
+        hub_url.map(|url| HubConnection {
+            runtime: hub.clone(),
+            url,
+            origin,
+        }),
+    )?;
+    let ports = Ports {
+        inference: Arc::new(
+            ScriptedInference::new()
+                .with_chat_model(Tier::Student, ModelId::new(MODEL)?)
+                .with_reply(["Hello", " from the class model."]),
+        ),
+        metrics: Arc::new(RecordedMetrics::new()),
+        blobs: files,
+        notifier: Arc::new(CollectingNotifier::new()),
+        teams_channels: Vec::new(),
+    };
+    let mut plugins = compiled_in(&ports, Vec::new())?;
+    plugins.push(Box::new(notebooks));
+    let registry = Registry::new(plugins)?;
+    let state = PluginState::new(
+        database.db().clone(),
+        EventBus::new(registry.subscriptions()),
+        Arc::new(SystemClock),
+    );
+    let app = router::build(
+        &registry,
+        HostState::new(state, Arc::new(Metrics::new()?), &registry),
+        AuthState::new(database.db().pool().clone(), SignInMethod::Local),
+        None,
+    );
+    Ok(Studio {
+        app,
+        hub,
+        student: Caller::new(
+            UserId::from_uuid(Uuid::now_v7()),
+            [OPEN, Permission::new("gateway.use")],
+        ),
+        browser,
+        database,
+    })
+}
+
+impl Drop for Studio {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.browser);
+    }
+}
+
+impl Studio {
+    pub fn hub_user(&self) -> Result<HubUserName, Failure> {
+        Ok(HubUserName::new(self.student.user().as_uuid().to_string())?)
+    }
+
+    pub async fn call(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+    ) -> Result<Reply, Failure> {
+        self.call_with(method, uri, body, &[]).await
+    }
+
+    pub async fn call_with(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+        headers: &[(&str, &str)],
+    ) -> Result<Reply, Failure> {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .extension(self.student.clone());
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        let request = match body {
+            Some(body) => builder
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(body)?))?,
+            None => builder.body(Body::empty())?,
+        };
+        let response = self.app.clone().oneshot(request).await?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await?;
+        Ok(Reply {
+            status,
+            headers,
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+        })
+    }
+
+    pub async fn serve(&self) -> Result<String, Failure> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let app = self.app.clone().layer(Extension(self.student.clone()));
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        Ok(format!("127.0.0.1:{}", address.port()))
+    }
+}

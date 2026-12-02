@@ -1,0 +1,222 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "REVA AI Studio host API for extensions",
+    "version": "1.0.0",
+    "description": "The endpoints an installed extension calls on the host, protocol v1. Every operation except getSigningKeys takes the installation token as a bearer credential. See README.md in this folder for the protocol."
+  },
+  "servers": [
+    {
+      "url": "{host}",
+      "variables": { "host": { "default": "http://127.0.0.1:8790", "description": "STUDIO_HOST_URL" } }
+    }
+  ],
+  "security": [{ "installationToken": [] }],
+  "paths": {
+    "/api/extensions/v1/kv/{key}": {
+      "parameters": [{ "$ref": "#/components/parameters/key" }],
+      "get": {
+        "operationId": "getValue",
+        "summary": "Read a value the installation stored",
+        "responses": {
+          "200": { "description": "The stored entry", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Entry" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      },
+      "put": {
+        "operationId": "putValue",
+        "summary": "Store a value under a key, replacing any earlier value",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EntryWrite" } } }
+        },
+        "responses": {
+          "200": { "description": "The entry as stored", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Entry" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteValue",
+        "summary": "Delete a stored value; deleting a missing key succeeds",
+        "responses": {
+          "204": { "description": "The key holds no value" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/events": {
+      "post": {
+        "operationId": "publishEvent",
+        "summary": "Publish an event under the extension's own id",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventPublish" } } }
+        },
+        "responses": {
+          "202": { "description": "The event is in the outbox", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventAccepted" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/users/{user_id}": {
+      "parameters": [
+        { "name": "user_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      ],
+      "get": {
+        "operationId": "getUser",
+        "summary": "Look up a person by user id; needs the approved permission people.list_users",
+        "responses": {
+          "200": { "description": "The person", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/extensions/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Check that the host is up and the installation token is accepted",
+        "responses": {
+          "200": { "description": "The host accepts the token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/.well-known/jwks.json": {
+      "get": {
+        "operationId": "getSigningKeys",
+        "summary": "The public keys that verify request tokens",
+        "security": [],
+        "responses": {
+          "200": { "description": "The host's JWK set", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KeySet" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "installationToken": { "type": "http", "scheme": "bearer", "description": "The installation token issued when an admin approved the installation" }
+    },
+    "parameters": {
+      "key": {
+        "name": "key",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,200}$" }
+      }
+    },
+    "schemas": {
+      "Entry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "value", "updated_at"],
+        "properties": {
+          "key": { "type": "string" },
+          "value": { "description": "Any JSON value up to 64 KiB once serialised" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "EntryWrite": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value"],
+        "properties": {
+          "value": { "description": "Any JSON value up to 64 KiB once serialised" }
+        }
+      },
+      "EventPublish": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "data"],
+        "properties": {
+          "type": { "type": "string", "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*$", "description": "<extension id>.<name>" },
+          "data": { "type": "object", "description": "Up to 64 KiB once serialised" }
+        }
+      },
+      "EventAccepted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "display_name", "email", "persona"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "display_name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "persona": { "$ref": "#/components/schemas/Persona" }
+        }
+      },
+      "Persona": { "enum": ["student", "faculty", "researcher", "admin"] },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "protocol", "installation_id"],
+        "properties": {
+          "status": { "const": "ok" },
+          "protocol": { "const": "v1" },
+          "installation_id": { "type": "string", "format": "uuid" }
+        }
+      },
+      "KeySet": {
+        "type": "object",
+        "required": ["keys"],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["kty", "crv", "x", "kid", "alg", "use"],
+              "properties": {
+                "kty": { "const": "OKP" },
+                "crv": { "const": "Ed25519" },
+                "x": { "type": "string", "description": "base64url public key, no padding" },
+                "kid": { "type": "string" },
+                "alg": { "const": "EdDSA" },
+                "use": { "const": "sig" }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string", "description": "Stable, for programs to match on" },
+          "message": { "type": "string", "description": "What failed and what to do, for a person" }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": { "description": "The request does not match this document", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Unauthorized": { "description": "The installation token is missing, revoked or wrong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Forbidden": { "description": "The installation's approved permissions do not cover this call", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "Nothing exists at this key or id", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "TooLarge": { "description": "The value or event data is over 64 KiB", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "TooManyRequests": {
+        "description": "The installation's rate limit is used up",
+        "headers": { "Retry-After": { "schema": { "type": "integer" }, "description": "Seconds to wait" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    }
+  }
+}

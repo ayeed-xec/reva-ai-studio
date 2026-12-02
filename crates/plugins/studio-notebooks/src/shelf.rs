@@ -1,0 +1,96 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::num::NonZeroU32;
+
+use async_trait::async_trait;
+use studio_ports::blobs::BlobKey;
+use studio_ports::value::InvalidValue;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+#[async_trait]
+pub trait LabShelf: Send + Sync {
+    async fn open_lab(
+        &self,
+        lab: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Option<LabNotebook>, ShelfError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabNotebook {
+    pub code: LabCode,
+    pub title: String,
+    pub runs_on: RunsOn,
+    pub files: BlobKey,
+    pub grading_assignment: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunsOn {
+    Browser,
+    Server { memory_mib: NonZeroU32 },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabCode(String);
+
+impl LabCode {
+    pub fn new(value: impl Into<String>) -> Result<Self, InvalidValue> {
+        let value = value.into();
+        let well_formed = value
+            .bytes()
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase() || first.is_ascii_digit())
+            && value.len() <= 63
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+        if well_formed {
+            Ok(Self(value))
+        } else {
+            Err(InvalidValue::new(
+                "lab code",
+                value,
+                "it must be 1 to 63 lowercase letters, digits and hyphens, starting with a letter or digit",
+            ))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for LabCode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("the lab could not be read: {0}")]
+pub struct ShelfError(pub String);
+
+pub struct StockedShelf {
+    labs: HashMap<Uuid, LabNotebook>,
+}
+
+impl StockedShelf {
+    pub fn new(labs: impl IntoIterator<Item = (Uuid, LabNotebook)>) -> Self {
+        Self {
+            labs: labs.into_iter().collect(),
+        }
+    }
+}
+
+#[async_trait]
+impl LabShelf for StockedShelf {
+    async fn open_lab(
+        &self,
+        lab: Uuid,
+        _now: OffsetDateTime,
+    ) -> Result<Option<LabNotebook>, ShelfError> {
+        Ok(self.labs.get(&lab).cloned())
+    }
+}
