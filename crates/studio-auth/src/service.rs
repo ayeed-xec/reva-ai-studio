@@ -12,7 +12,7 @@ use crate::secret::SecretString;
 use crate::session::{NewSession, Principal, SESSION_LIFETIME, SIGN_IN_LIFETIME, SessionToken};
 use crate::store::{self, SignInAttempt, UserProfile};
 use crate::token::{random_url_safe, sha256};
-use crate::user::UserId;
+use crate::user::{UserId, UserSummary};
 
 pub struct OidcSignIn {
     pub client: OidcClient,
@@ -171,6 +171,10 @@ pub async fn principal(
     now: OffsetDateTime,
 ) -> Result<Option<Principal>, AuthError> {
     Ok(store::find_principal(pool, &token.hash(), now).await?)
+}
+
+pub async fn users(pool: &PgPool) -> Result<Vec<UserSummary>, AuthError> {
+    Ok(store::list_users(pool).await?)
 }
 
 pub async fn sign_out(pool: &PgPool, token: &SessionToken) -> Result<(), AuthError> {

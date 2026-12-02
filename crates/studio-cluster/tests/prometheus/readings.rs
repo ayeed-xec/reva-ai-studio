@@ -149,3 +149,41 @@ async fn latency_without_recent_requests_reads_no_data() -> TestResult {
     assert_eq!(reading, Reading::NoData);
     Ok(())
 }
+
+#[tokio::test]
+async fn utilisation_covers_whole_gpus_and_each_mig_instance() -> TestResult {
+    let prometheus = FakePrometheus::start(vec![Fixture::instant(
+        "DCGM_FI_PROF_GR_ENGINE_ACTIVE",
+        include_str!("fixtures/gpu_utilisation_mig_now.json"),
+    )])
+    .await?;
+    let worker_1 = NodeName::new("worker-1")?;
+    let worker_2 = NodeName::new("worker-2")?;
+    let devices = [
+        GpuDevice::whole(worker_2.clone(), 0),
+        GpuDevice::whole(worker_2, 1),
+        GpuDevice::mig(worker_1.clone(), 0, 1),
+        GpuDevice::mig(worker_1.clone(), 0, 2),
+        GpuDevice::mig(worker_1.clone(), 1, 1),
+        GpuDevice::mig(worker_1, 1, 2),
+    ];
+
+    let readings = prometheus
+        .source()?
+        .gpu_now(GpuMetric::Utilisation, &devices)
+        .await?;
+
+    let values: Vec<Reading> = readings.iter().map(|reading| reading.reading).collect();
+    assert_eq!(
+        values,
+        [
+            Reading::Value(64.0),
+            Reading::Value(0.0),
+            Reading::Value(25.0),
+            Reading::Value(0.0),
+            Reading::Value(92.5),
+            Reading::NoData,
+        ]
+    );
+    Ok(())
+}

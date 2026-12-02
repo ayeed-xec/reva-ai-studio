@@ -1,16 +1,29 @@
 use std::error::Error;
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
+use studio_auth::http::{AuthState, LOCAL_SIGN_IN_PATH, SignInMethod};
+use studio_auth::local::NewLocalAccount;
+use studio_auth::persona::Persona;
+use studio_auth::secret::SecretString;
+use studio_auth::service;
+use studio_chat::Chat;
 use studio_db::TestDb;
+use studio_monitoring::Monitoring;
 use studio_observability::Metrics;
+use studio_people::People;
 use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
 };
+use studio_ports::fakes::{RecordedMetrics, ScriptedInference};
+use studio_ports::gpu::{GpuDevice, NodeName};
+use studio_ports::inference::{ModelId, Tier};
+use studio_releases::Releases;
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
 use time::OffsetDateTime;
@@ -20,6 +33,7 @@ use uuid::Uuid;
 pub type TestResult = Result<(), Box<dyn Error>>;
 
 const MONDAY_NINE_AM: i64 = 1_796_115_600;
+pub const PASSWORD: &str = "fixture password for every persona";
 
 pub struct Host {
     pub app: Router,
@@ -37,6 +51,13 @@ pub struct Answer {
 }
 
 pub async fn host(plugins: Vec<Box<dyn Plugin>>) -> Result<Host, Box<dyn Error>> {
+    host_serving(plugins, None).await
+}
+
+pub async fn host_serving(
+    plugins: Vec<Box<dyn Plugin>>,
+    web_dir: Option<&Path>,
+) -> Result<Host, Box<dyn Error>> {
     let database = TestDb::new().await?;
     let registry = Registry::new(plugins)?;
     let clock = Arc::new(ManualClock::starting_at(
@@ -52,6 +73,8 @@ pub async fn host(plugins: Vec<Box<dyn Plugin>>) -> Result<Host, Box<dyn Error>>
     let app = router::build(
         &registry,
         HostState::new(state.clone(), Arc::clone(&metrics), &registry),
+        AuthState::new(database.db().pool().clone(), SignInMethod::Local),
+        web_dir,
     );
     Ok(Host {
         app,
@@ -115,6 +138,54 @@ impl Host {
     pub fn pool(&self) -> &PgPool {
         self.database.db().pool()
     }
+
+    pub async fn sign_in(&self, persona: Persona) -> Result<String, Box<dyn Error>> {
+        let username = format!("fixture.{}", persona.label().to_lowercase());
+        service::create_local_account(
+            self.pool(),
+            NewLocalAccount {
+                username: username.clone(),
+                password: SecretString::new(PASSWORD),
+                display_name: format!("Fixture {}", persona.label()),
+                persona,
+            },
+        )
+        .await?;
+        let answer = self
+            .send(
+                Method::POST,
+                LOCAL_SIGN_IN_PATH,
+                None,
+                Some(&json!({ "username": username, "password": PASSWORD })),
+            )
+            .await?;
+        if answer.status != StatusCode::NO_CONTENT {
+            return Err(format!("signing in as {username} answered {}", answer.status).into());
+        }
+        Ok(answer
+            .headers
+            .get(header::SET_COOKIE)
+            .ok_or("signing in set no cookie")?
+            .to_str()?
+            .split(';')
+            .next()
+            .ok_or("the session cookie is empty")?
+            .to_owned())
+    }
+
+    pub async fn send_as(
+        &self,
+        cookie: &str,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+    ) -> Result<Answer, Box<dyn Error>> {
+        let mut request = request(method, uri, None, body)?;
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.parse()?);
+        answer(&self.app, request).await
+    }
 }
 
 impl Answer {
@@ -129,4 +200,42 @@ impl Answer {
             .ok_or("the response has no x-request-id header")?
             .to_str()?)
     }
+}
+
+pub struct R0 {
+    pub host: Host,
+    pub inference: Arc<ScriptedInference>,
+    pub metrics: Arc<RecordedMetrics>,
+    pub gpus: Vec<GpuDevice>,
+}
+
+pub const STUDENT_MODEL: &str = "fixture-student-chat";
+
+pub async fn r0_host() -> Result<R0, Box<dyn Error>> {
+    let inference = Arc::new(
+        ScriptedInference::new()
+            .with_chat_model(Tier::Student, ModelId::new(STUDENT_MODEL)?)
+            .with_reply(["Gradient", " descent", " steps", " downhill."]),
+    );
+    let metrics = Arc::new(RecordedMetrics::new());
+    let node_a = NodeName::new("gpu-node-a")?;
+    let node_b = NodeName::new("gpu-node-b")?;
+    let gpus = vec![
+        GpuDevice::whole(node_a.clone(), 0),
+        GpuDevice::whole(node_a, 1),
+        GpuDevice::whole(node_b.clone(), 0),
+        GpuDevice::mig(node_b, 1, 2),
+    ];
+    let plugins: Vec<Box<dyn Plugin>> = vec![
+        Box::new(Chat::new(inference.clone())),
+        Box::new(Monitoring::new(metrics.clone(), gpus.clone())),
+        Box::new(People),
+        Box::new(Releases::bundled()?),
+    ];
+    Ok(R0 {
+        host: host(plugins).await?,
+        inference,
+        metrics,
+        gpus,
+    })
 }

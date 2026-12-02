@@ -76,7 +76,7 @@ access_contact = "{ACCESS_CONTACT}"
     );
     match toml::from_str::<IdentityConfig>(&toml)? {
         IdentityConfig::Oidc(config) => Ok(config),
-        IdentityConfig::Local => Err("fixture configuration parsed as local accounts".into()),
+        IdentityConfig::Local(_) => Err("fixture configuration parsed as local accounts".into()),
     }
 }
 

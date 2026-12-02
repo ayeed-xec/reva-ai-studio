@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { Link } from 'react-router';
 import type { Person } from '../api/client';
+import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Pill } from '../ui/Pill';
 import { initials, personaLabels } from './persona';
@@ -12,9 +13,10 @@ interface TopBarProps {
   navOpen: boolean;
   onToggleNav: () => void;
   menuButton: RefObject<HTMLButtonElement>;
+  onSignOut: () => void;
 }
 
-export function TopBar({ person, navId, navOpen, onToggleNav, menuButton }: TopBarProps) {
+export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSignOut }: TopBarProps) {
   return (
     <header className="flex h-13 shrink-0 items-center gap-4 border-b border-line bg-bg px-4">
       <button
@@ -46,6 +48,7 @@ export function TopBar({ person, navId, navOpen, onToggleNav, menuButton }: TopB
           >
             {initials(person.display_name)}
           </span>
+          <Button onClick={onSignOut}>Sign out</Button>
         </div>
       )}
     </header>

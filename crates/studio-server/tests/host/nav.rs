@@ -1,36 +1,85 @@
 use axum::http::{Method, StatusCode};
-use serde_json::json;
-use studio_plugin::Permission;
+use serde_json::{Value, json};
+use studio_auth::persona::Persona;
 use studio_sample::{READ, Sample};
 
-use crate::support::{TestResult, caller, host};
+use crate::support::{TestResult, caller, host, r0_host};
+
+async fn navigation_of(persona: Persona) -> Result<Value, Box<dyn std::error::Error>> {
+    let r0 = r0_host().await?;
+    let cookie = r0.host.sign_in(persona).await?;
+    let answer = r0
+        .host
+        .send_as(&cookie, Method::GET, "/api/shell/nav", None)
+        .await?;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    answer.json()
+}
+
+fn home() -> Value {
+    json!({ "title": null, "entries": [{ "plugin": "home", "label": "Home", "path": "/" }] })
+}
+
+fn ai() -> Value {
+    json!({ "title": "AI", "entries": [
+        { "plugin": "chat", "label": "Chat", "path": "/chat" },
+        { "plugin": "chat", "label": "Models", "path": "/models" },
+    ] })
+}
+
+fn about() -> Value {
+    json!({ "title": "About", "entries": [
+        { "plugin": "releases", "label": "What's built", "path": "/releases" },
+    ] })
+}
 
 #[tokio::test]
-async fn navigation_lists_only_the_entries_the_caller_may_open() -> TestResult {
-    let host = host(vec![Box::new(Sample)]).await?;
-
-    let reader = host
-        .send(
-            Method::GET,
-            "/api/shell/nav",
-            Some(caller(&[Permission::SHELL_NAVIGATE, READ])),
-            None,
-        )
-        .await?;
-    let outsider = host
-        .send(
-            Method::GET,
-            "/api/shell/nav",
-            Some(caller(&[Permission::SHELL_NAVIGATE])),
-            None,
-        )
-        .await?;
+async fn a_student_sees_chat_models_and_releases_but_no_administration() -> TestResult {
+    let nav = navigation_of(Persona::Student).await?;
 
     assert_eq!(
-        reader.json()?,
-        json!({ "entries": [{ "plugin": "sample", "label": "Sample", "path": "/sample" }] })
+        nav,
+        json!({
+            "person": { "display_name": "Fixture Student", "persona": "student" },
+            "sections": [home(), ai(), about()],
+        })
     );
-    assert_eq!(outsider.json()?, json!({ "entries": [] }));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_faculty_member_sees_the_same_areas_as_a_student_in_r0() -> TestResult {
+    let nav = navigation_of(Persona::Faculty).await?;
+
+    assert_eq!(nav["person"]["persona"], "faculty");
+    assert_eq!(nav["sections"], json!([home(), ai(), about()]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_admin_also_sees_monitoring_and_users_under_administration() -> TestResult {
+    let nav = navigation_of(Persona::Admin).await?;
+
+    assert_eq!(
+        nav["sections"],
+        json!([
+            home(),
+            ai(),
+            { "title": "Administration", "entries": [
+                { "plugin": "monitoring", "label": "GPU monitoring", "path": "/admin/monitoring" },
+                { "plugin": "people", "label": "Users", "path": "/admin/users" },
+            ] },
+            about(),
+        ])
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_researcher_sees_only_home_until_their_release() -> TestResult {
+    let nav = navigation_of(Persona::Researcher).await?;
+
+    assert_eq!(nav["sections"], json!([home()]));
     Ok(())
 }
 

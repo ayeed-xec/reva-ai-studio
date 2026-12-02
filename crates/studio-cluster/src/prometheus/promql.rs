@@ -9,12 +9,24 @@ const GPU_INDEX_LABEL: &str = "gpu";
 const MIG_INSTANCE_LABEL: &str = "GPU_I_ID";
 const MODEL_LABEL: &str = "model_name";
 const BYTES_PER_MEBIBYTE: f64 = 1_048_576.0;
+const MIG_ENGINE_ACTIVE: &str = "DCGM_FI_PROF_GR_ENGINE_ACTIVE";
+const PERCENT: u8 = 100;
 
 pub(super) fn gpu_by_device(metric: GpuMetric) -> String {
-    format!(
-        "max by ({NODE_LABEL}, {GPU_INDEX_LABEL}, {MIG_INSTANCE_LABEL}) ({})",
-        dcgm_series(metric)
-    )
+    let whole = by_device(dcgm_series(metric));
+    match metric {
+        GpuMetric::Utilisation => format!(
+            "{whole} or {}",
+            by_device(&format!(
+                "{MIG_ENGINE_ACTIVE}{{{MIG_INSTANCE_LABEL}!=\"\"}} * {PERCENT}"
+            ))
+        ),
+        GpuMetric::MemoryUsed | GpuMetric::Temperature | GpuMetric::Power => whole,
+    }
+}
+
+fn by_device(series: &str) -> String {
+    format!("max by ({NODE_LABEL}, {GPU_INDEX_LABEL}, {MIG_INSTANCE_LABEL}) ({series})")
 }
 
 pub(super) fn serving(metric: ServingMetric, model: &ModelId) -> String {
@@ -60,6 +72,17 @@ fn escaped(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn utilisation_reads_whole_gpus_and_mig_instances_from_their_own_series() {
+        assert_eq!(
+            gpu_by_device(GpuMetric::Utilisation),
+            concat!(
+                "max by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL) or ",
+                r#"max by (Hostname, gpu, GPU_I_ID) (DCGM_FI_PROF_GR_ENGINE_ACTIVE{GPU_I_ID!=""} * 100)"#
+            )
+        );
+    }
 
     #[test]
     fn model_name_cannot_close_its_label_matcher() -> Result<(), Box<dyn std::error::Error>> {

@@ -33,13 +33,37 @@ The host reads its configuration from the path given as its only argument, `/etc
 [server]
 listen = "127.0.0.1:8080"
 metrics_listen = "127.0.0.1:9464"
+public_url = "https://studio.example.org"
+web_dir = "/usr/share/reva-studio/web"
 
 [database]
 url_file = "/etc/reva-studio/database_url"
 
+[identity]
+adapter = "local"
+
+[[identity.accounts]]
+username = "lab.admin"
+display_name = "AI Lab Admin"
+persona = "admin"
+password_file = "/etc/reva-studio/lab_admin_password"
+
+[inference]
+adapter = "fake"
+
+[metrics]
+adapter = "prometheus"
+endpoint = "https://cluster.example.org/prometheus"
+token_file = "/etc/reva-studio/prometheus_token"
+
+[monitoring]
+gpus = [{ node = "gpu-node-a", index = 0 }, { node = "gpu-node-a", index = 1 }]
+
 [plugins]
 enabled = []
 ```
+
+`[identity]` chooses how people sign in. `adapter = "local"` creates each listed account on first start, reading its password from `password_file`, which must be readable only by the studio's user (mode 0600); an account that already exists is left alone. `adapter = "oidc"` signs people in with Microsoft Entra ID (`issuer`, `client_id`, `client_secret_file`, `access_contact` and the `[identity.groups]` map). `[inference]` and `[metrics]` each choose a real adapter or `"fake"`; inference has only the fake until the vLLM adapter lands. `web_dir` is optional: when set, the host serves the built web app from it.
 
 `/healthz` and `/readyz` answer on `listen`; Prometheus scrapes `/metrics` on `metrics_listen`.
 

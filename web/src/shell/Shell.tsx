@@ -1,10 +1,13 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { signOut } from '../api/client';
 import { Toaster } from '../ui/Toaster';
 import { ErrorState, LoadingState } from '../ui/states';
-import { describeNavFailure } from './failure';
+import { describeNavFailure, isSignedOut } from './failure';
 import type { StudioPlugin } from './plugin';
 import { Sidebar } from './Sidebar';
+import { SignIn } from './SignIn';
 import { useShellStore } from './shellStore';
 import { TopBar } from './TopBar';
 import { useShellNav } from './useShellNav';
@@ -49,6 +52,11 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
   const navOpen = useShellStore((state) => state.navOpen);
   const toggleNav = useShellStore((state) => state.toggleNav);
   const closeNav = useShellStore((state) => state.closeNav);
+  const queryClient = useQueryClient();
+  const leave = useMutation({
+    mutationFn: signOut,
+    onSuccess: () => queryClient.resetQueries(),
+  });
   const workspace = useMemo(
     () => (nav.data === undefined ? null : buildWorkspace(nav.data, plugins)),
     [nav.data, plugins],
@@ -63,17 +71,11 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
 
   function content() {
     if (nav.isError) {
+      if (isSignedOut(nav.error)) {
+        return <SignIn />;
+      }
       const failure = describeNavFailure(nav.error);
-      return failure.recovery === 'reload' ? (
-        <ErrorState
-          title={failure.title}
-          detail={failure.detail}
-          retryLabel="Reload page"
-          onRetry={() => {
-            window.location.reload();
-          }}
-        />
-      ) : (
+      return (
         <ErrorState
           title={failure.title}
           detail={failure.detail}
@@ -108,6 +110,9 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
         navOpen={navOpen}
         onToggleNav={toggleNav}
         menuButton={menuButton}
+        onSignOut={() => {
+          leave.mutate();
+        }}
       />
       <div className="relative flex flex-1">
         <Sidebar id={navId} sections={workspace?.sections ?? []} open={navOpen} onNavigate={closeNav} />

@@ -3,6 +3,8 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use studio_auth::config::IdentityConfig;
+use url::Url;
 
 const DEFAULT_MAX_CONNECTIONS: NonZeroU32 = NonZeroU32::MIN.saturating_add(9);
 
@@ -10,6 +12,11 @@ const DEFAULT_MAX_CONNECTIONS: NonZeroU32 = NonZeroU32::MIN.saturating_add(9);
 pub struct Config {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
+    pub identity: IdentityConfig,
+    pub inference: InferenceConfig,
+    pub metrics: MetricsConfig,
+    #[serde(default)]
+    pub monitoring: MonitoringConfig,
     #[serde(default)]
     pub plugins: PluginsConfig,
 }
@@ -18,6 +25,36 @@ pub struct Config {
 pub struct ServerConfig {
     pub listen: SocketAddr,
     pub metrics_listen: SocketAddr,
+    pub public_url: Url,
+    pub web_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
+pub enum InferenceConfig {
+    Fake,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MetricsConfig {
+    Prometheus { endpoint: Url, token_file: PathBuf },
+    Fake,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonitoringConfig {
+    #[serde(default)]
+    pub gpus: Vec<GpuConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GpuConfig {
+    pub node: String,
+    pub index: u32,
+    pub mig_instance: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,13 +131,25 @@ mod tests {
 
     use super::{Config, ConfigError};
 
+    use super::{InferenceConfig, MetricsConfig};
+
     const MINIMAL: &str = r#"
         [server]
         listen = "127.0.0.1:8080"
         metrics_listen = "127.0.0.1:9464"
+        public_url = "https://studio.example.org"
 
         [database]
         url_file = "/etc/reva-studio/database_url"
+
+        [identity]
+        adapter = "local"
+
+        [inference]
+        adapter = "fake"
+
+        [metrics]
+        adapter = "fake"
     "#;
 
     #[test]
@@ -110,6 +159,30 @@ mod tests {
         assert_eq!(config.server.listen.port(), 8080);
         assert_eq!(config.database.max_connections.get(), 10);
         assert_eq!(config.plugins.enabled, Vec::<String>::new());
+        assert_eq!(config.server.web_dir, None);
+        assert!(matches!(config.inference, InferenceConfig::Fake));
+        assert!(config.monitoring.gpus.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn reads_prometheus_and_the_gpus_to_watch() -> Result<(), ConfigError> {
+        let text = MINIMAL.replace(
+            "[metrics]\n        adapter = \"fake\"",
+            r#"[metrics]
+            adapter = "prometheus"
+            endpoint = "https://cluster.example.org/prometheus"
+            token_file = "/etc/reva-studio/cluster_token"
+
+            [monitoring]
+            gpus = [{ node = "gpu-node-a", index = 0 }, { node = "gpu-node-a", index = 1, mig_instance = 2 }]"#,
+        );
+
+        let config = Config::parse(&text, Path::new("studio.toml"))?;
+
+        assert!(matches!(config.metrics, MetricsConfig::Prometheus { .. }));
+        assert_eq!(config.monitoring.gpus.len(), 2);
+        assert_eq!(config.monitoring.gpus[1].mig_instance, Some(2));
         Ok(())
     }
 

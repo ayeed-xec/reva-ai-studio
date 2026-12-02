@@ -23,6 +23,7 @@ pub const GRADING_SUBMIT: Permission = Permission::new("grading.submit");
 pub const GRADING_REVIEW: Permission = Permission::new("grading.review");
 pub const GATEWAY_USE: Permission = Permission::new("gateway.use");
 pub const GATEWAY_CONFIGURE: Permission = Permission::new("gateway.configure");
+pub const CHAT_USE: Permission = Permission::new("chat.use");
 pub const BOOKING_BOOK_STUDENT_SLICE: Permission = Permission::new("booking.book_student_slice");
 pub const BOOKING_BOOK_RESEARCHER_SLICE: Permission =
     Permission::new("booking.book_researcher_slice");
@@ -33,3 +34,6 @@ pub const PEOPLE_ENDORSE_REQUEST: Permission = Permission::new("people.endorse_r
 pub const PEOPLE_APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
 pub const FINETUNE_RUN: Permission = Permission::new("finetune.run");
 pub const MONITORING_VIEW: Permission = Permission::new("monitoring.view");
+pub const PEOPLE_LIST_USERS: Permission = Permission::new("people.list_users");
+pub const RELEASES_VIEW: Permission = Permission::new("releases.view");
+pub const SHELL_NAVIGATE: Permission = Permission::new("shell.navigate");

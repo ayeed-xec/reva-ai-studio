@@ -27,6 +27,7 @@ impl Plugin for Sample {
 
     fn nav(&self) -> &'static [NavEntry] {
         &[NavEntry {
+            section: "Samples",
             label: "Sample",
             path: "/sample",
             permission: READ,
