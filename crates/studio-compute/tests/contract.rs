@@ -19,6 +19,7 @@ async fn in_memory_compute_meets_contract() -> Result<(), ContractViolation> {
             resource: ResourceName::new("nvidia.com/mig-4g.48gb").during("fixture")?,
             capacity: 4,
             allocatable: 4,
+            in_use: 1,
         }],
     };
     let compute = InMemoryCompute::new([fixture.allowed.clone()]).with_node(researcher_node);
