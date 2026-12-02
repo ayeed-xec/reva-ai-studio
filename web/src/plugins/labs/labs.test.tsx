@@ -12,12 +12,13 @@ const studentNav: ShellNav = {
   person: { display_name: 'Aarav Sharma', roles: ['Student'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
-    { title: 'Learn', entries: [{ plugin: 'labs', path: '/labs', label: 'Labs' }] },
+    { title: 'Learn', entries: [{ plugin: 'labs', path: '/labs', label: 'My labs' }] },
   ],
 };
 
 const tinyCnn: AssignedLab = {
   assignment_id: '00000000-0000-7000-8000-000000000021',
+  lab_id: '00000000-0000-7000-8000-000000000051',
   slug: 'G09',
   title: 'Tiny CNN',
   version: 1,
@@ -32,6 +33,7 @@ const tinyCnn: AssignedLab = {
     starts_at: '2027-01-14T04:30:00Z',
     ends_at: '2027-01-14T05:30:00Z',
   },
+  cohort_id: '00000000-0000-7000-8000-000000000041',
 };
 
 const kannadaNews: AssignedLab = {

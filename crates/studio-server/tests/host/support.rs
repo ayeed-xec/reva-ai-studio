@@ -25,7 +25,7 @@ use studio_people::People;
 use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
 };
-use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
+use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster, RecordedMetrics, ScriptedInference};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{ModelId, Tier};
 use studio_releases::Releases;
@@ -73,7 +73,10 @@ pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>
     let plugins: Vec<Box<dyn Plugin>> = vec![
         Box::new(People),
         Box::new(Admin::new(Arc::new(ScriptedInference::new()))),
-        Box::new(Labs::new(Arc::new(InMemoryBlobStore::new()))),
+        Box::new(Labs::new(
+            Arc::new(InMemoryBlobStore::new()),
+            Arc::new(InMemoryRoster::new()),
+        )),
     ];
     let (host, extensions) = host_built(plugins, None, true, MONDAY_NINE_AM).await?;
     Ok((

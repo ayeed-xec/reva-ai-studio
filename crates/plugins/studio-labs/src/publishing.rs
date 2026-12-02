@@ -73,8 +73,9 @@ pub(crate) struct AssignmentCreated {
 
 pub(crate) async fn class_slots(
     State(state): State<PluginState>,
+    caller: Caller,
 ) -> Result<Json<ClassSlotList>, Problem> {
-    let slots = service::class_slots(&state).await?;
+    let slots = service::class_slots(&state, &caller).await?;
     Ok(Json(ClassSlotList {
         class_slots: slots.iter().map(ClassSlotBody::of).collect(),
     }))
@@ -91,7 +92,7 @@ pub(crate) async fn add_class_slot(
         name: ClassName::parse(&body.name).map_err(LabError::from)?,
         period: TimeSlot::new(body.starts_at, body.ends_at).map_err(LabError::from)?,
     };
-    service::add_class_slot(&state, caller.user(), &slot).await?;
+    service::add_class_slot(&state, &caller, &slot).await?;
     Ok((StatusCode::CREATED, Json(ClassSlotBody::of(&slot))))
 }
 
@@ -101,8 +102,7 @@ pub(crate) async fn capacity(
     Path(path): Path<(LabId, u32)>,
     Query(query): Query<CapacityQuery>,
 ) -> Result<Json<CapacityAnswer>, Problem> {
-    let check =
-        service::capacity(&state, caller.user(), version_path(path)?, query.class_slot).await?;
+    let check = service::capacity(&state, &caller, version_path(path)?, query.class_slot).await?;
     let answer = match check {
         CapacityCheck::Ready => CapacityAnswer {
             state: CapacityState::Ready,
@@ -140,7 +140,7 @@ pub(crate) async fn publish(
     let (id, capacity) = service::publish(
         &state,
         files.as_ref(),
-        caller.user(),
+        &caller,
         version_path(path)?,
         &publication,
     )

@@ -19,7 +19,7 @@ use studio_compute::provider::ComputeProvider;
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
 use studio_grading::{DockerRunner, Grading};
-use studio_labs::DirectoryBlobStore;
+use studio_labs::{DirectoryBlobStore, LabStandings};
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
 use studio_notebooks::{HubConnection, Notebooks};
@@ -31,6 +31,7 @@ use studio_ports::fakes::{ScriptedGradingRunner, ScriptedRun};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::grading::{GradingOutcome, GradingRunner};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
+use studio_ports::labs::LabAccess;
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;
@@ -56,6 +57,7 @@ pub struct Ports {
     pub notifier: Arc<dyn Notifier>,
     pub teams_channels: Vec<ChannelName>,
     pub roster: Arc<dyn Roster>,
+    pub labs: Arc<dyn LabAccess>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -282,13 +284,15 @@ impl Ports {
             .connect_timeout(CONNECT_TIMEOUT)
             .build()?;
         let courier = Courier::from_config(notifications, http.clone())?;
+        let roster: Arc<dyn Roster> = Arc::new(ClassLists::new(pool.clone()));
         Ok(Self {
             inference: inference_backend(inference, http.clone())?,
             metrics: metrics_source(metrics, http)?,
             blobs: blob_store(blobs),
             teams_channels: courier.teams_channels(),
             notifier: Arc::new(courier),
-            roster: Arc::new(ClassLists::new(pool.clone())),
+            labs: Arc::new(LabStandings::new(pool.clone(), Arc::clone(&roster))),
+            roster,
         })
     }
 }

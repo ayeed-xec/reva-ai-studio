@@ -5,14 +5,15 @@ mod publishing;
 use std::error::Error;
 use std::sync::Arc;
 
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode, header};
+use axum::{Extension, Router};
 use serde_json::{Value, json};
 use studio_db::TestDb;
-use studio_labs::{AUTHOR, Labs, OPEN, PUBLISH};
-use studio_plugin::{Caller, Clock, EventBus, ManualClock, Plugin, PluginState, UserId};
-use studio_ports::fakes::InMemoryBlobStore;
+use studio_labs::{AUTHOR, CREATE, Labs, MANAGE_TEAM, OPEN, PUBLISH};
+use studio_plugin::{Caller, Catalogue, Clock, EventBus, ManualClock, Plugin, PluginState, UserId};
+use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster};
+use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
@@ -26,6 +27,7 @@ struct Studio {
     app: Router,
     clock: Arc<ManualClock>,
     files: Arc<InMemoryBlobStore>,
+    roster: Arc<InMemoryRoster>,
     database: TestDb,
 }
 
@@ -43,19 +45,41 @@ impl Studio {
         let shared_clock: Arc<dyn Clock> = clock.clone();
         let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
         let files = Arc::new(InMemoryBlobStore::new());
-        let app = Labs::new(files.clone())
+        let roster = Arc::new(InMemoryRoster::new());
+        let labs = Labs::new(files.clone(), roster.clone());
+        let catalogue = Catalogue::new(
+            labs.permissions().iter().copied(),
+            labs.scoped_permissions().iter().copied(),
+        );
+        let app = labs
             .routes()
             .into_iter()
             .fold(Router::new(), |router, route| {
                 router.route(route.path(), route.into_handler())
             })
+            .layer(Extension(catalogue))
             .with_state(state);
         Ok(Self {
             app,
             clock,
             files,
+            roster,
             database,
         })
+    }
+
+    fn student_of(&self, batch: &str) -> Result<Caller, Box<dyn Error>> {
+        let learner = student();
+        self.roster.enrol(
+            BatchId::from_uuid(Uuid::parse_str(batch)?),
+            RosterEntry {
+                roll_number: format!("R{}", learner.user().as_uuid().simple()),
+                display_name: "Diya Patel".to_owned(),
+                email: format!("{}@example.edu", learner.user().as_uuid().simple()),
+                person: Some(PersonId::from_uuid(learner.user().as_uuid())),
+            },
+        );
+        Ok(learner)
     }
 
     fn at(&self, days: i64, hours: i64) -> Result<String, Box<dyn Error>> {
@@ -229,7 +253,7 @@ fn person(permissions: &[studio_plugin::Permission]) -> Caller {
 }
 
 fn faculty() -> Caller {
-    person(&[AUTHOR, PUBLISH])
+    person(&[CREATE, AUTHOR, PUBLISH, MANAGE_TEAM])
 }
 
 fn student() -> Caller {

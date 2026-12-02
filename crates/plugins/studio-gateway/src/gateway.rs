@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 use studio_ports::inference::InferenceBackend;
+use studio_ports::labs::LabAccess;
 use tokio::sync::Mutex;
 
 use crate::domain::{PerClass, Settings};
@@ -12,15 +13,17 @@ use crate::store;
 
 pub struct Gateway {
     pub inference: Arc<dyn InferenceBackend>,
+    pub labs: Arc<dyn LabAccess>,
     pub scheduler: Arc<Scheduler>,
     settings: RwLock<Option<Settings>>,
     loading: Mutex<()>,
 }
 
 impl Gateway {
-    pub fn new(inference: Arc<dyn InferenceBackend>) -> Self {
+    pub fn new(inference: Arc<dyn InferenceBackend>, labs: Arc<dyn LabAccess>) -> Self {
         Self {
             inference,
+            labs,
             scheduler: Scheduler::new(Limits {
                 capacity: 0,
                 per_user: 0,

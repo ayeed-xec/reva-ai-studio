@@ -1,16 +1,22 @@
 use sqlx::PgConnection;
-use studio_plugin::events::LabPublished;
-use studio_plugin::{PluginState, UserId};
+use studio_plugin::events::LabPublished as AddOnLabPublished;
+use studio_plugin::events::teaching::LabPublished;
+use studio_plugin::{Caller, PluginState, Reach};
 use studio_ports::blobs::BlobStore;
+use studio_ports::roster::{BatchId, PersonId, Roster};
+use uuid::Uuid;
 
+use crate::AUTHOR;
+use crate::access::{Need, reach, teaches_batch, visible_labs};
 use crate::bundle;
 use crate::capacity::{self, AssignmentWindow, CapacityCheck, ClassSlot};
 use crate::domain::{
-    AssignmentId, ClassSlotId, CohortId, FileName, Lab, LabId, Manifest, Version, VersionNumber,
-    ensure_bundle_complete,
+    AssignmentId, CHECKS, ClassSlotId, CohortId, FileName, Lab, LabId, Manifest, Version,
+    VersionNumber, ensure_bundle_complete,
 };
 use crate::error::LabError;
 use crate::store::{self, AssignmentRow, LabListing, NewAssignment, OpenLabRow};
+use crate::team::{self, Acting, TeamRole};
 
 const SLUG_CONSTRAINT: &str = "labs_labs_slug_key";
 const ASSIGNMENT_CONSTRAINT: &str = "labs_assignments_lab_id_version_cohort_id_key";
@@ -37,6 +43,11 @@ pub struct OpenLab {
     pub files: Vec<FileName>,
 }
 
+pub(crate) struct Learner<'a> {
+    pub caller: &'a Caller,
+    pub roster: &'a dyn Roster,
+}
+
 fn violates(error: &LabError, constraint: &str) -> bool {
     match error {
         LabError::Database(error) => {
@@ -49,12 +60,14 @@ fn violates(error: &LabError, constraint: &str) -> bool {
     }
 }
 
-async fn owned_lab(
+async fn reached_lab(
     connection: &mut PgConnection,
+    caller: &Caller,
     lab: LabId,
-    owner: UserId,
+    need: Need,
 ) -> Result<Lab, LabError> {
-    store::find_lab(connection, lab, owner)
+    reach(caller, lab, need)?;
+    store::find_lab(connection, lab)
         .await?
         .ok_or(LabError::LabNotFound)
 }
@@ -85,12 +98,12 @@ async fn class_slot(
 
 pub async fn create_lab(
     state: &PluginState,
-    owner: UserId,
+    acting: &Acting<'_>,
     lab: &Lab,
     manifest: &Manifest,
 ) -> Result<(), LabError> {
     let mut tx = state.db.pool().begin().await?;
-    store::insert_lab(&mut *tx, lab, owner)
+    store::insert_lab(&mut *tx, lab, acting.caller.user())
         .await
         .map_err(LabError::from)
         .map_err(|error| {
@@ -101,30 +114,33 @@ pub async fn create_lab(
             }
         })?;
     store::insert_version(&mut *tx, lab.id, VersionNumber::FIRST, manifest).await?;
+    if acting.caller.reach(AUTHOR) != Some(&Reach::Everywhere) {
+        let creator = acting.caller.user().as_uuid();
+        team::appoint(state, acting, lab.id, creator, TeamRole::Lead, None).await?;
+    }
     tx.commit().await?;
     Ok(())
 }
 
-pub async fn labs_of(state: &PluginState, owner: UserId) -> Result<Vec<LabListing>, LabError> {
-    Ok(store::labs_owned_by(state.db.pool(), owner).await?)
+pub async fn labs_of(state: &PluginState, caller: &Caller) -> Result<Vec<LabListing>, LabError> {
+    Ok(store::labs_among(state.db.pool(), visible_labs(caller).as_deref()).await?)
 }
 
 pub async fn lab_detail(
     state: &PluginState,
     blobs: &dyn BlobStore,
-    owner: UserId,
+    caller: &Caller,
     lab: LabId,
 ) -> Result<LabDetail, LabError> {
     let pool = state.db.pool();
-    let lab = store::find_lab(pool, lab, owner)
-        .await?
-        .ok_or(LabError::LabNotFound)?;
+    let mut connection = pool.acquire().await?;
+    let lab = reached_lab(&mut connection, caller, lab, Need::See).await?;
     let mut versions = Vec::new();
-    for version in store::versions(pool, lab.id).await? {
+    for version in store::versions(&mut *connection, lab.id).await? {
         let files = bundle::files(blobs, lab.id, version.number).await?;
         versions.push(VersionFiles { version, files });
     }
-    let assignments = store::assignments_of_lab(pool, lab.id).await?;
+    let assignments = store::assignments_of_lab(&mut *connection, lab.id).await?;
     Ok(LabDetail {
         lab,
         versions,
@@ -134,13 +150,13 @@ pub async fn lab_detail(
 
 pub async fn edit_manifest(
     state: &PluginState,
-    owner: UserId,
+    caller: &Caller,
     lab: LabId,
     number: VersionNumber,
     manifest: &Manifest,
 ) -> Result<(), LabError> {
     let mut tx = state.db.pool().begin().await?;
-    let lab = owned_lab(&mut tx, lab, owner).await?;
+    let lab = reached_lab(&mut tx, caller, lab, Need::Edit).await?;
     locked_version(&mut tx, lab.id, number)
         .await?
         .ensure_draft(&lab.slug)?;
@@ -152,13 +168,13 @@ pub async fn edit_manifest(
 pub async fn store_file(
     state: &PluginState,
     blobs: &dyn BlobStore,
-    owner: UserId,
+    caller: &Caller,
     (lab, number): (LabId, VersionNumber),
     name: &FileName,
     bytes: Vec<u8>,
 ) -> Result<(), LabError> {
     let mut tx = state.db.pool().begin().await?;
-    let lab = owned_lab(&mut tx, lab, owner).await?;
+    let lab = reached_lab(&mut tx, caller, lab, Need::Edit).await?;
     locked_version(&mut tx, lab.id, number)
         .await?
         .ensure_draft(&lab.slug)?;
@@ -170,12 +186,12 @@ pub async fn store_file(
 pub async fn remove_file(
     state: &PluginState,
     blobs: &dyn BlobStore,
-    owner: UserId,
+    caller: &Caller,
     (lab, number): (LabId, VersionNumber),
     name: &FileName,
 ) -> Result<(), LabError> {
     let mut tx = state.db.pool().begin().await?;
-    let lab = owned_lab(&mut tx, lab, owner).await?;
+    let lab = reached_lab(&mut tx, caller, lab, Need::Edit).await?;
     locked_version(&mut tx, lab.id, number)
         .await?
         .ensure_draft(&lab.slug)?;
@@ -186,27 +202,26 @@ pub async fn remove_file(
     Ok(())
 }
 
-pub async fn read_own_file(
+pub async fn read_lab_file(
     state: &PluginState,
     blobs: &dyn BlobStore,
-    owner: UserId,
+    caller: &Caller,
     (lab, number): (LabId, VersionNumber),
     name: &FileName,
 ) -> Result<Vec<u8>, LabError> {
-    let lab = store::find_lab(state.db.pool(), lab, owner)
-        .await?
-        .ok_or(LabError::LabNotFound)?;
+    let mut connection = state.db.pool().acquire().await?;
+    let lab = reached_lab(&mut connection, caller, lab, Need::See).await?;
     bundle::read(blobs, lab.id, number, name).await
 }
 
 pub async fn start_version(
     state: &PluginState,
     blobs: &dyn BlobStore,
-    owner: UserId,
+    caller: &Caller,
     lab: LabId,
 ) -> Result<VersionNumber, LabError> {
     let mut tx = state.db.pool().begin().await?;
-    let lab = owned_lab(&mut tx, lab, owner).await?;
+    let lab = reached_lab(&mut tx, caller, lab, Need::Edit).await?;
     let latest = store::lock_latest_version(&mut tx, lab.id)
         .await?
         .ok_or(LabError::StoredValue("version"))?;
@@ -221,26 +236,33 @@ pub async fn start_version(
     Ok(next)
 }
 
-pub async fn class_slots(state: &PluginState) -> Result<Vec<ClassSlot>, LabError> {
-    store::class_slots_ending_after(state.db.pool(), state.clock.now()).await
+pub async fn class_slots(state: &PluginState, caller: &Caller) -> Result<Vec<ClassSlot>, LabError> {
+    Ok(
+        store::class_slots_ending_after(state.db.pool(), state.clock.now())
+            .await?
+            .into_iter()
+            .filter(|slot| teaches_batch(caller, slot.cohort).is_ok())
+            .collect(),
+    )
 }
 
 pub async fn add_class_slot(
     state: &PluginState,
-    created_by: UserId,
+    caller: &Caller,
     slot: &ClassSlot,
 ) -> Result<(), LabError> {
-    Ok(store::insert_class_slot(state.db.pool(), slot, created_by).await?)
+    teaches_batch(caller, slot.cohort)?;
+    Ok(store::insert_class_slot(state.db.pool(), slot, caller.user()).await?)
 }
 
 pub async fn capacity(
     state: &PluginState,
-    owner: UserId,
+    caller: &Caller,
     (lab, number): (LabId, VersionNumber),
     slot: Option<ClassSlotId>,
 ) -> Result<CapacityCheck, LabError> {
     let mut connection = state.db.pool().acquire().await?;
-    let lab = owned_lab(&mut connection, lab, owner).await?;
+    let lab = reached_lab(&mut connection, caller, lab, Need::Publish).await?;
     let version = store::versions(&mut *connection, lab.id)
         .await?
         .into_iter()
@@ -261,13 +283,15 @@ pub async fn capacity(
 pub async fn publish(
     state: &PluginState,
     blobs: &dyn BlobStore,
-    owner: UserId,
+    caller: &Caller,
     (lab, number): (LabId, VersionNumber),
     publication: &Publication,
 ) -> Result<(AssignmentId, capacity::Capacity), LabError> {
+    reach(caller, lab, Need::Publish)?;
+    teaches_batch(caller, publication.cohort)?;
     let mut tx = state.db.pool().begin().await?;
     store::serialize_publishing(&mut tx).await?;
-    let lab = owned_lab(&mut tx, lab, owner).await?;
+    let lab = reached_lab(&mut tx, caller, lab, Need::Publish).await?;
     let version = locked_version(&mut tx, lab.id, number).await?;
     ensure_bundle_complete(&bundle::files(blobs, lab.id, number).await?)?;
     let slot = class_slot(&mut tx, publication.class_slot).await?;
@@ -291,7 +315,7 @@ pub async fn publish(
         capacity,
         opens_at: publication.window.opens_at,
         due_at: publication.window.due_at,
-        published_by: owner,
+        published_by: caller.user(),
     };
     store::insert_assignment(&mut *tx, &assignment)
         .await
@@ -303,35 +327,69 @@ pub async fn publish(
             }
         })?;
     store::mark_published(&mut *tx, lab.id, number, state.clock.now()).await?;
+    let checks_key = bundle::file_key(lab.id, number, &FileName::parse(CHECKS)?)?;
     tx.commit().await?;
     state.publish(&LabPublished {
+        assignment: id.as_uuid(),
+        lab: lab.id.as_uuid(),
+        batch: publication.cohort.as_uuid(),
+        version: number.get(),
+        title: lab.title.to_string(),
+        checks_key: checks_key.to_string(),
+        opens_at: publication.window.opens_at,
+        due_at: publication.window.due_at,
+        published_by: caller.user(),
+    });
+    state.publish(&AddOnLabPublished {
         lab_id: lab.id.as_uuid(),
         title: lab.title.to_string(),
     });
     Ok((id, capacity))
 }
 
-pub async fn open_labs(state: &PluginState) -> Result<Vec<OpenLabRow>, LabError> {
-    Ok(store::open_assignments(state.db.pool(), state.clock.now(), None).await?)
+async fn batches_of(learner: &Learner<'_>) -> Result<Vec<Uuid>, LabError> {
+    Ok(learner
+        .roster
+        .batches_of(PersonId::from_uuid(learner.caller.user().as_uuid()))
+        .await?
+        .into_iter()
+        .map(BatchId::as_uuid)
+        .collect())
+}
+
+pub async fn open_labs(
+    state: &PluginState,
+    learner: &Learner<'_>,
+) -> Result<Vec<OpenLabRow>, LabError> {
+    let batches = batches_of(learner).await?;
+    Ok(store::open_assignments(state.db.pool(), state.clock.now(), &batches, None).await?)
 }
 
 async fn open_assignment(
     state: &PluginState,
+    learner: &Learner<'_>,
     assignment: AssignmentId,
 ) -> Result<OpenLabRow, LabError> {
-    store::open_assignments(state.db.pool(), state.clock.now(), Some(assignment))
-        .await?
-        .into_iter()
-        .next()
-        .ok_or(LabError::AssignmentNotFound)
+    let batches = batches_of(learner).await?;
+    store::open_assignments(
+        state.db.pool(),
+        state.clock.now(),
+        &batches,
+        Some(assignment),
+    )
+    .await?
+    .into_iter()
+    .next()
+    .ok_or(LabError::AssignmentNotFound)
 }
 
 pub async fn open_lab(
     state: &PluginState,
     blobs: &dyn BlobStore,
+    learner: &Learner<'_>,
     assignment: AssignmentId,
 ) -> Result<OpenLab, LabError> {
-    let row = open_assignment(state, assignment).await?;
+    let row = open_assignment(state, learner, assignment).await?;
     let version = store::read_version_number(row.version)?;
     let files = bundle::files(blobs, row.lab_id, version).await?;
     Ok(OpenLab { row, files })
@@ -340,10 +398,11 @@ pub async fn open_lab(
 pub async fn read_open_file(
     state: &PluginState,
     blobs: &dyn BlobStore,
+    learner: &Learner<'_>,
     assignment: AssignmentId,
     name: &FileName,
 ) -> Result<Vec<u8>, LabError> {
-    let row = open_assignment(state, assignment).await?;
+    let row = open_assignment(state, learner, assignment).await?;
     let version = store::read_version_number(row.version)?;
     bundle::read(blobs, row.lab_id, version, name).await
 }
