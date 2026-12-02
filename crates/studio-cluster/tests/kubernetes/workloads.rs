@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::{WorkloadKind, WorkloadPhase};
@@ -10,6 +10,57 @@ use crate::support::fake_api::{FakeKubernetes, Kind};
 use crate::support::{
     BOOKING, MIG, NAMESPACE, TestResult, USER, booked, by_booking, fixture, provider,
 };
+
+fn assert_locked_down(pod_spec: &Value) {
+    assert_eq!(pod_spec["automountServiceAccountToken"], false);
+    assert_eq!(
+        pod_spec["securityContext"],
+        json!({ "runAsNonRoot": true, "seccompProfile": { "type": "RuntimeDefault" } })
+    );
+    for host_access in ["hostNetwork", "hostPID", "hostIPC", "volumes"] {
+        assert_eq!(pod_spec[host_access], Value::Null, "{host_access} is set");
+    }
+    let containers = pod_spec["containers"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    assert_eq!(containers.len(), 1);
+    for container in containers {
+        assert_eq!(
+            container["securityContext"],
+            json!({
+                "privileged": false,
+                "allowPrivilegeEscalation": false,
+                "capabilities": { "drop": ["ALL"] }
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_session_and_job_runs_unprivileged_without_host_access() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let provider = provider(&fake)?;
+    let session = booked("session-b-2340", WorkloadKind::Session, "b-2340")?;
+    let job = booked("finetune-b-2341", WorkloadKind::BatchJob, "b-2341")?;
+    let mut bare = booked("session-b-2342", WorkloadKind::Session, "b-2342")?;
+    bare.gpu = None;
+    bare.pinned_node = None;
+    for spec in [&session, &job, &bare] {
+        provider.create_workload(spec).await?;
+    }
+
+    for name in ["session-b-2340", "session-b-2342"] {
+        let pod = fake
+            .object(Kind::Pod, NAMESPACE, name)
+            .ok_or("the pod was not created")?;
+        assert_locked_down(&pod["spec"]);
+    }
+    let job = fake
+        .object(Kind::Job, NAMESPACE, "finetune-b-2341")
+        .ok_or("the job was not created")?;
+    assert_locked_down(&job["spec"]["template"]["spec"]);
+    Ok(())
+}
 
 #[tokio::test]
 async fn session_becomes_a_labelled_pod_pinned_to_its_node() -> TestResult {
