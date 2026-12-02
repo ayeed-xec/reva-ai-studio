@@ -13,7 +13,7 @@ use studio_auth::service;
 use studio_auth::user::UserId;
 use studio_plugin::{Caller, Catalogue, Permission, Plugin, Routes, Scope};
 use time::{Duration, OffsetDateTime};
-use tracing::{Event, Subscriber};
+use tracing::{Dispatch, Event, Subscriber};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use uuid::Uuid;
 
@@ -363,10 +363,12 @@ async fn one_query_reads_the_callers_roles_and_permissions_per_request() -> Test
     let r0 = r0_host().await?;
     let cookie = r0.host.sign_in(Persona::Faculty).await?;
     let queries = Arc::new(AtomicUsize::new(0));
-    let subscriber = tracing_subscriber::registry().with(Queries(Arc::clone(&queries)));
+    let _witness = Dispatch::new(tracing_subscriber::registry());
+    let counting =
+        Dispatch::new(tracing_subscriber::registry().with(Queries(Arc::clone(&queries))));
 
     let answer = {
-        let _counting = tracing::subscriber::set_default(subscriber);
+        let _scope = tracing::dispatcher::set_default(&counting);
         tracing::callsite::rebuild_interest_cache();
         r0.host
             .send_as(&cookie, Method::GET, "/api/shell/nav", None)
