@@ -33,7 +33,7 @@ async fn main() -> anyhow::Result<()> {
     let config_path = std::env::args_os()
         .nth(1)
         .map_or_else(|| PathBuf::from(DEFAULT_CONFIG), PathBuf::from);
-    let config = Config::load(&config_path)?;
+    let mut config = Config::load(&config_path)?;
 
     let db = Db::connect(
         &config.database.read_url()?,
@@ -43,23 +43,23 @@ async fn main() -> anyhow::Result<()> {
     .context("could not connect to the database named in database.url_file")?;
     db.migrate().await?;
 
-    let auth = identity::sign_in(
-        config.identity,
-        &config.server.public_url,
-        db.pool().clone(),
-    )
-    .await?;
     let ports = Ports::from_config(
         &config.inference,
         &config.metrics,
         &config.blobs,
         &config.notifications,
     )?;
+    let optional = adapters::optional_plugins(&mut config, &ports, db.pool())?;
+    let auth = identity::sign_in(
+        config.identity,
+        &config.server.public_url,
+        db.pool().clone(),
+    )
+    .await?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let registry = Registry::enabled(
-        registry::compiled_in(&ports, gpus)?,
-        &config.plugins.enabled,
-    )?;
+    let mut available = registry::compiled_in(&ports, gpus)?;
+    available.extend(optional);
+    let registry = Registry::enabled(available, &config.plugins.enabled)?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let state = PluginState::new(db, EventBus::new(registry.subscriptions()), clock);
     let metrics = Arc::new(Metrics::new()?);

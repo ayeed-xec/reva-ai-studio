@@ -33,6 +33,7 @@ pub const PEOPLE_REQUEST_COMPUTE: Permission = Permission::new("people.request_c
 pub const PEOPLE_ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request");
 pub const PEOPLE_APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
 pub const FINETUNE_RUN: Permission = Permission::new("finetune.run");
+pub const FINETUNE_RUN_RESEARCH: Permission = Permission::new("finetune.run_research");
 pub const MONITORING_VIEW: Permission = Permission::new("monitoring.view");
 pub const MONITORING_ACKNOWLEDGE: Permission = Permission::new("monitoring.acknowledge");
 pub const PEOPLE_LIST_USERS: Permission = Permission::new("people.list_users");
