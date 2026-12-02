@@ -69,7 +69,10 @@ async fn a_finished_notebook_is_checked_and_its_outputs_come_from_this_run() -> 
 async fn checks_the_notebook_defines_for_itself_are_not_scored() -> TestResult {
     let outcome = runner()?
         .grade(&run(
-            &["answer = 41\ndef check_bonus(points=100):\n    pass", OFFLINE],
+            &[
+                "answer = 41\ndef check_bonus(points=100):\n    pass",
+                OFFLINE,
+            ],
             60,
         )?)
         .await?;
