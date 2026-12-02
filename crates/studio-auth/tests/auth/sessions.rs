@@ -203,7 +203,8 @@ async fn reports_the_signed_in_persona_and_its_permissions(pool: PgPool) -> Test
             "people.endorse_request",
             "shell.navigate",
             "chat.use",
-            "releases.view"
+            "releases.view",
+            "notifications.set_preferences"
         ])
     );
     Ok(())

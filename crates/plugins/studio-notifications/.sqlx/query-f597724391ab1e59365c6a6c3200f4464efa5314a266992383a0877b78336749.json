@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notifications_deliveries\n             (id, recipient_id, recipient_name, topic, reference, facts, channel, address, state,\n              last_error, deliver_after, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)\n         ON CONFLICT (recipient_id, topic, reference) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        {
+          "Custom": {
+            "name": "notifications_channel",
+            "kind": {
+              "Enum": [
+                "email",
+                "teams",
+                "muted"
+              ]
+            }
+          }
+        },
+        "Text",
+        {
+          "Custom": {
+            "name": "notifications_delivery_state",
+            "kind": {
+              "Enum": [
+                "queued",
+                "retrying",
+                "delivered",
+                "failed"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f597724391ab1e59365c6a6c3200f4464efa5314a266992383a0877b78336749"
+}

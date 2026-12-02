@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use studio_chat::Chat;
 use studio_monitoring::Monitoring;
+use studio_notifications::Notifications;
 use studio_people::People;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes, Subscription};
 use studio_ports::gpu::GpuDevice;
@@ -17,6 +18,10 @@ pub fn compiled_in(
     Ok(vec![
         Box::new(Chat::new(Arc::clone(&ports.inference))),
         Box::new(Monitoring::new(Arc::clone(&ports.metrics), gpus)),
+        Box::new(Notifications::new(
+            Arc::clone(&ports.notifier),
+            ports.teams_channels.clone(),
+        )),
         Box::new(People),
         Box::new(Releases::bundled()?),
     ])

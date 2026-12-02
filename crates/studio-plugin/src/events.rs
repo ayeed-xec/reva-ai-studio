@@ -10,6 +10,10 @@
 //! assert_eq!(SampleSignalled::NAME, "sample.signalled");
 //! ```
 
+mod notification;
+
+pub use self::notification::NotificationRequested;
+
 use crate::{Event, UserId};
 
 /// The sample plugin received a signal from a caller.

@@ -8,6 +8,7 @@ const iconPaths = {
   users: 'M15 20v-2a3 3 0 0 0-6 0v2M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 20v-2a3 3 0 0 0-2-2.8M16 6.2a3 3 0 0 1 0 5.6',
   collapse: 'M11 17l-5-5 5-5M18 17l-5-5 5-5',
   releases: 'M5 21V4h9l1 3h4v9h-6l-1-3H5',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

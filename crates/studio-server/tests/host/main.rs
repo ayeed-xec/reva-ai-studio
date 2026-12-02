@@ -2,6 +2,7 @@ mod events;
 mod health;
 mod jobs;
 mod nav;
+mod notifications;
 mod r0;
 mod registry;
 mod routes;

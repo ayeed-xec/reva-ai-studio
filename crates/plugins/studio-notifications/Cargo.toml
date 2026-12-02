@@ -1,0 +1,23 @@
+[package]
+name = "studio-notifications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+studio-auth = { path = "../../studio-auth" }
+studio-db = { path = "../../studio-db" }
+studio-plugin = { path = "../../studio-plugin" }
+studio-ports = { path = "../../studio-ports" }
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

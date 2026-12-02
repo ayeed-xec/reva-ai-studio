@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT channel AS \"channel: ChannelKind\", teams_channel, quiet_from, quiet_until, utc_offset_minutes\n           FROM notifications_preferences WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel: ChannelKind",
+        "type_info": {
+          "Custom": {
+            "name": "notifications_channel",
+            "kind": {
+              "Enum": [
+                "email",
+                "teams",
+                "muted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "teams_channel",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "quiet_from",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "quiet_until",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "utc_offset_minutes",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "919b02c9dd93bc204b0fc877aedb566db2014822c7c108464a815e94ff447d92"
+}
