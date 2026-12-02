@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use studio_auth::secret::{SecretFileError, SecretString};
 use studio_cluster::kubernetes::{ClusterClient, ServiceRef};
+use studio_cluster::rancher::RancherClient;
 use url::Url;
 
 #[derive(Debug, Deserialize)]
@@ -17,6 +18,20 @@ pub struct ClusteropsConfig {
     pub alertmanager: ServiceRef,
     pub prometheus: ServiceRef,
     pub grafana_url: Url,
+    pub rancher_url: Url,
+    #[serde(default = "local_cluster")]
+    pub rancher_cluster: String,
+    pub session_host: String,
+    #[serde(default = "ssh_port")]
+    pub session_port: u16,
+}
+
+fn local_cluster() -> String {
+    "local".to_owned()
+}
+
+fn ssh_port() -> u16 {
+    32222
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -40,6 +55,10 @@ pub struct Console {
     pub(crate) alertmanager: ServiceRef,
     pub(crate) prometheus: ServiceRef,
     pub(crate) grafana_url: Url,
+    pub(crate) rancher: RancherClient,
+    pub(crate) rancher_cluster: String,
+    pub(crate) session_host: String,
+    pub(crate) session_port: u16,
 }
 
 impl Console {
@@ -54,7 +73,18 @@ impl Console {
         if config.watched_namespaces.is_empty() {
             return Err(ConsoleError::Empty("watched_namespaces"));
         }
+        if config.session_host.trim().is_empty() {
+            return Err(ConsoleError::Empty("session_host"));
+        }
+        let rancher = RancherClient::new(
+            &config.rancher_url,
+            SecretString::from_file(&config.token_file)?,
+        )?;
         Ok(Self {
+            rancher,
+            rancher_cluster: config.rancher_cluster,
+            session_host: config.session_host,
+            session_port: config.session_port,
             cluster: ClusterClient::new(&config.api_url, token)?,
             dry_run_only: config.dry_run_only,
             pool_label: config.pool_label,

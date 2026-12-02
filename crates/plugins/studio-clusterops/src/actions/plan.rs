@@ -5,11 +5,12 @@ use studio_cluster::kubernetes::patches::{self, merge};
 use studio_cluster::kubernetes::{Eviction, Kind, ObjectRef};
 use time::OffsetDateTime;
 
+use super::calls::{self, Call};
 use super::{Action, Outcome, Refusal, Risk, valid_group};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
-use crate::nodes;
 use crate::objects::{Node, Pod};
+use crate::{access, nodes, sessions, storage};
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Plan {
@@ -28,6 +29,8 @@ pub(crate) struct Plan {
     patch: Value,
     #[serde(skip)]
     evict: Vec<(String, String)>,
+    #[serde(skip)]
+    calls: Vec<Call>,
 }
 
 #[derive(Debug, Default)]
@@ -37,13 +40,36 @@ struct Target {
     name: String,
 }
 
-struct Draft {
+pub(crate) struct Draft {
     summary: String,
     impact: Vec<String>,
     before: Value,
+    after: Option<Value>,
     patch: Value,
     evict: Vec<(String, String)>,
+    calls: Vec<Call>,
     target: Target,
+}
+
+impl Draft {
+    pub(crate) fn guarded(
+        summary: String,
+        impact: Vec<String>,
+        before: Value,
+        after: Value,
+        calls: Vec<Call>,
+    ) -> Self {
+        Self {
+            summary,
+            impact,
+            before,
+            after: Some(after),
+            patch: json!({}),
+            evict: Vec::new(),
+            calls,
+            target: Target::default(),
+        }
+    }
 }
 
 pub(crate) async fn prepare(
@@ -66,9 +92,42 @@ pub(crate) async fn prepare(
         Action::RestartService { namespace, service } => {
             restart(console, namespace, service, now).await?
         }
+        Action::AddUser {
+            username,
+            display_name,
+        } => access::add_user(console, username, display_name).await?,
+        Action::AssignRole { username, role } => {
+            access::assign_role(console, username, *role).await?
+        }
+        Action::RemoveRole { username, role } => {
+            access::remove_role(console, username, *role).await?
+        }
+        Action::DeactivateUser { username } => access::deactivate_user(console, username).await?,
+        Action::StopSession { user, force } => sessions::stop(console, user, *force).await?,
+        Action::RestartSession { user } => sessions::restart(console, user).await?,
+        Action::EditSessionSettings { changes } => {
+            sessions::edit_settings(console, changes).await?
+        }
+        Action::EditSessionTemplate { pod_yaml } => {
+            sessions::edit_template(console, pod_yaml).await?
+        }
+        Action::ExpandVolume {
+            namespace,
+            volume,
+            size_gib,
+        } => storage::expand(console, namespace, volume, *size_gib).await?,
+        Action::SnapshotVolume { namespace, volume } => {
+            storage::snapshot(console, namespace, volume, now).await?
+        }
+        Action::DeleteVolume { namespace, volume } => {
+            storage::delete(console, namespace, volume).await?
+        }
     };
-    let mut after = draft.before.clone();
-    merge(&mut after, &draft.patch);
+    let mut after = draft.after.unwrap_or_else(|| {
+        let mut after = draft.before.clone();
+        merge(&mut after, &draft.patch);
+        after
+    });
     if !draft.evict.is_empty() {
         after["programs"] = json!([]);
     }
@@ -86,10 +145,14 @@ pub(crate) async fn prepare(
         target: draft.target,
         patch: draft.patch,
         evict: draft.evict,
+        calls: draft.calls,
     })
 }
 
 pub(crate) async fn execute(console: &Console, plan: &Plan) -> (Outcome, String) {
+    if !plan.calls.is_empty() {
+        return calls::run(console, &plan.calls, &plan.summary).await;
+    }
     let changed = match plan.target.kind {
         Some(kind) if plan.patch != json!({}) => console
             .cluster
@@ -187,12 +250,14 @@ fn pause(node: &Node, stop: bool) -> Result<Draft, Refusal> {
             vec![format!("New programs can start on {name} again.")]
         },
         before: node_state(node),
+        after: None,
         patch: if stop {
             patches::cordon()
         } else {
             patches::uncordon()
         },
         evict: Vec::new(),
+        calls: Vec::new(),
         target: node_target(node),
     })
 }
@@ -251,6 +316,7 @@ fn empty(console: &Console, node: &Node, pods: &[Pod]) -> Result<Draft, Refusal>
         summary: format!("Move all work off {name}"),
         impact,
         before,
+        after: None,
         patch: if node.spec.unschedulable {
             json!({})
         } else {
@@ -260,6 +326,7 @@ fn empty(console: &Console, node: &Node, pods: &[Pod]) -> Result<Draft, Refusal>
             .iter()
             .map(|pod| (pod.metadata.namespace.clone(), pod.metadata.name.clone()))
             .collect(),
+        calls: Vec::new(),
         target: node_target(node),
     })
 }
@@ -297,8 +364,10 @@ fn regroup(console: &Console, node: &Node, group: Option<&str>) -> Result<Draft,
             ),
         ],
         before: node_state(node),
+        after: None,
         patch: patches::label(&console.pool_label, group),
         evict: Vec::new(),
+        calls: Vec::new(),
         target: node_target(node),
     })
 }
@@ -345,8 +414,10 @@ async fn restart(
                 "template": { "metadata": { "annotations": deployment["spec"]["template"]["metadata"]["annotations"] } },
             },
         }),
+        after: None,
         patch: patches::restart(now),
         evict: Vec::new(),
+        calls: Vec::new(),
         target: Target {
             kind: Some(Kind::DEPLOYMENTS),
             namespace: Some(namespace.to_owned()),
@@ -380,6 +451,7 @@ impl Plan {
             target: Target::default(),
             patch: Value::Null,
             evict: Vec::new(),
+            calls: Vec::new(),
         }
     }
 }

@@ -92,7 +92,13 @@ impl Area {
     fn ready(self) -> bool {
         matches!(
             self,
-            Self::Nodes | Self::Namespaces | Self::Monitoring | Self::Troubleshoot
+            Self::Nodes
+                | Self::Namespaces
+                | Self::Monitoring
+                | Self::Troubleshoot
+                | Self::Access
+                | Self::Sessions
+                | Self::Storage
         )
     }
 
@@ -154,7 +160,10 @@ mod tests {
                 Area::Nodes,
                 Area::Namespaces,
                 Area::Monitoring,
-                Area::Troubleshoot
+                Area::Troubleshoot,
+                Area::Access,
+                Area::Sessions,
+                Area::Storage
             ]
         );
     }

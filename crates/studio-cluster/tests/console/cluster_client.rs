@@ -97,6 +97,24 @@ async fn cordons_a_node_with_a_merge_patch() -> TestResult {
 }
 
 #[tokio::test]
+async fn creates_an_object_with_a_post_to_the_collection() -> TestResult {
+    let (recorder, client) = cluster().await?;
+    let path = format!("{PROXY}/apis/longhorn.io/v1beta2/namespaces/longhorn-system/snapshots");
+    let body = json!({ "metadata": { "name": "snap-1" }, "spec": { "volume": "pvc-1" } });
+    recorder.answer(Method::POST, &path, StatusCode::CREATED, &body);
+
+    client
+        .create(Kind::LONGHORN_SNAPSHOTS, Some("longhorn-system"), &body)
+        .await?;
+
+    let seen = recorder.only()?;
+    assert_eq!(seen.method, Method::POST);
+    assert_eq!(seen.path, path);
+    assert_eq!(seen.body, body);
+    Ok(())
+}
+
+#[tokio::test]
 async fn applies_a_runtime_server_side_as_the_studio_field_manager() -> TestResult {
     let (recorder, client) = cluster().await?;
     let path = format!(
