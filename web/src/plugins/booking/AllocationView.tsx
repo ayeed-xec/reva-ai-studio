@@ -4,8 +4,9 @@ import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
 import { Table } from '../../ui/Table';
-import type { Allocation, Drift, HeldBooking } from './api';
+import type { Allocation, BookingPool, Drift, HeldBooking } from './api';
 import { clockTime, span, stateLabels } from './format';
+import { LendingPanel } from './LendingPanel';
 import { SliceCards } from './SliceCards';
 
 const driftLabels: Record<Drift['kind'], string> = {
@@ -48,9 +49,10 @@ interface AllocationViewProps {
   allocation: Allocation;
   busy: boolean;
   onRelease: (id: string) => void;
+  onLend: (lender: BookingPool, enabled: boolean) => void;
 }
 
-export function AllocationView({ allocation, busy, onRelease }: AllocationViewProps) {
+export function AllocationView({ allocation, busy, onRelease, onLend }: AllocationViewProps) {
   if (allocation.slices.length === 0) {
     return (
       <EmptyState
@@ -113,6 +115,7 @@ export function AllocationView({ allocation, busy, onRelease }: AllocationViewPr
           />
         )}
       </Panel>
+      <LendingPanel lending={allocation.lending} loans={allocation.loans} busy={busy} onSwitch={onLend} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Standby queue" flush>
           {allocation.standby.length === 0 ? (

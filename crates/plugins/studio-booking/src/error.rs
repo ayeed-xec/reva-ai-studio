@@ -36,6 +36,8 @@ pub enum BookingError {
     Compute(#[from] ComputeError),
     #[error("{0}")]
     Metrics(#[from] MetricsError),
+    #[error("The lending record could not be written ({0}). Try again in a minute.")]
+    Audit(#[from] studio_db::DbError),
     #[error("The booking records could not be read or written ({0}). Try again in a minute.")]
     Database(#[from] sqlx::Error),
     #[error("Booking {booking} is stored with {detail}; report this to the REVA AI Studio team.")]
@@ -76,6 +78,7 @@ impl From<BookingError> for Problem {
             | BookingError::CorruptSlice(_)
             | BookingError::UnknownSlice(_)
             | BookingError::People(_)
+            | BookingError::Audit(_)
             | BookingError::Queue(_)
             | BookingError::QueueKey(_) => {
                 tracing::error!(%error, "a booking request failed inside the server");

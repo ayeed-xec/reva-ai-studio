@@ -5,9 +5,9 @@ import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import type { BookingAction, BookingBoard } from './api';
 import { BookingList } from './BookingList';
-import { clockTime, duration, slotSummary, span, stateLabels, weekday } from './format';
+import { borrowedNote, clockTime, duration, poolNames, slotSummary, span, stateLabels, weekday } from './format';
 import { SlicesNow } from './SlicesNow';
-import { SlotPicker } from './SlotPicker';
+import { isBookable, SlotPicker } from './SlotPicker';
 
 interface HolderDeskProps {
   board: BookingBoard;
@@ -18,7 +18,7 @@ interface HolderDeskProps {
   onAct: (id: string, action: BookingAction) => void;
 }
 
-function BookingRules({ slotMinutes }: { slotMinutes: number }) {
+function BookingRules({ slotMinutes, borrowFrom }: { slotMinutes: number; borrowFrom: BookingBoard['borrow_from'] }) {
   return (
     <ul className="flex list-disc flex-col gap-1 pl-4 text-sm text-text">
       <li>{`One upcoming booking at a time, ${duration(slotMinutes)} each.`}</li>
@@ -28,6 +28,9 @@ function BookingRules({ slotMinutes }: { slotMinutes: number }) {
         session held the GPU.
       </li>
       <li>The session stops when the slot ends.</li>
+      {borrowFrom === null ? null : (
+        <li>{`When every slice is booked you can borrow an idle one from the ${poolNames[borrowFrom]}. ${borrowedNote(borrowFrom)}.`}</li>
+      )}
     </ul>
   );
 }
@@ -45,8 +48,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
     );
   }
   const selected =
-    board.days.flatMap((day) => day.slots).find((slot) => slot.starts_at === chosen && slot.status === 'free') ??
-    null;
+    board.days.flatMap((day) => day.slots).find((slot) => slot.starts_at === chosen && isBookable(slot)) ?? null;
   const upcoming = board.bookings.find((booking) => booking.state === 'confirmed' || booking.state === 'active');
   const standby = board.bookings.find((booking) => booking.state === 'standby');
   return (
@@ -83,16 +85,22 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
             <SlotPicker
               days={board.days}
               sliceLabel={`${String(firstBookable.size_gb)} GB slice`}
+              borrowFrom={board.borrow_from}
               selected={selected?.starts_at ?? null}
               onSelect={setChosen}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3.5 py-3">
-            <p className="text-sm text-muted">
-              {selected === null
-                ? 'No slot selected'
-                : `Selected ${weekday(selected.starts_at)} ${span(selected.starts_at, selected.ends_at)}`}
-            </p>
+            <div>
+              <p className="text-sm text-muted">
+                {selected === null
+                  ? 'No slot selected'
+                  : `Selected ${weekday(selected.starts_at)} ${span(selected.starts_at, selected.ends_at)}`}
+              </p>
+              {selected?.status === 'full' && board.borrow_from !== null ? (
+                <p className="text-sm text-warn">{borrowedNote(board.borrow_from)}</p>
+              ) : null}
+            </div>
             <div className="flex gap-2">
               <Button disabled={busy || standby !== undefined} onClick={onJoinStandby}>
                 Join standby
@@ -116,7 +124,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
             <BookingList bookings={board.bookings} busy={busy} onAct={onAct} />
           </Panel>
           <Panel title="Booking rules">
-            <BookingRules slotMinutes={board.slot_minutes} />
+            <BookingRules slotMinutes={board.slot_minutes} borrowFrom={board.borrow_from} />
           </Panel>
         </div>
       </div>

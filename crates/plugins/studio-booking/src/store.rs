@@ -30,6 +30,7 @@ struct BookingRow {
     created_at: OffsetDateTime,
 }
 
+#[derive(Clone)]
 pub struct SliceRow {
     pub id: String,
     pub node: String,
@@ -136,11 +137,13 @@ pub async fn free_slice(
     executor: impl PgExecutor<'_>,
     pool: Pool,
     slot: TimeSlot,
+    at_least_gb: i32,
 ) -> Result<Option<SliceId>, BookingError> {
     let id = sqlx::query_scalar!(
         r#"SELECT candidate.id
            FROM booking_slices candidate
            WHERE candidate.pool = $1 AND candidate.bookable AND candidate.in_service
+             AND candidate.size_gb >= $4
              AND NOT EXISTS (
                  SELECT 1 FROM booking_bookings held
                  WHERE held.slice_id = candidate.id
@@ -151,6 +154,7 @@ pub async fn free_slice(
         pool as Pool,
         slot.start(),
         slot.end(),
+        at_least_gb,
     )
     .fetch_optional(executor)
     .await?;
