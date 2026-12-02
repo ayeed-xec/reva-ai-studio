@@ -2619,6 +2619,7 @@ name = "studio-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "axum",
  "reqwest",
  "serde",
@@ -2626,11 +2627,14 @@ dependencies = [
  "sqlx",
  "studio-admin",
  "studio-auth",
+ "studio-booking",
  "studio-chat",
  "studio-cluster",
  "studio-compute",
  "studio-db",
+ "studio-finetune",
  "studio-gateway",
+ "studio-grading",
  "studio-labs",
  "studio-messaging",
  "studio-monitoring",
