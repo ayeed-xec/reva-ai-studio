@@ -8,7 +8,9 @@ use studio_booking::desk::Desk;
 use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
 use studio_booking::settings::Settings as BookingSettings;
+use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
+use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute, VllmRouter};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
@@ -18,6 +20,7 @@ use studio_grading::{DockerRunner, Grading};
 use studio_labs::DirectoryBlobStore;
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
+use studio_notebooks::{HubConnection, Notebooks};
 use studio_people::ClassLists;
 use studio_plugin::Plugin;
 use studio_ports::blobs::BlobStore;
@@ -29,14 +32,15 @@ use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;
-use studio_ports::value::InvalidValue;
+use studio_ports::value::{InvalidValue, SecretText};
 
 use crate::bookings::PgBookings;
 use crate::config::{
     BlobsConfig, ComputeConfig, Config, GpuConfig, GradingConfig, GrantsConfig, InferenceConfig,
-    MetricsConfig,
+    MetricsConfig, NotebooksConfig,
 };
 use crate::grants::AllowanceGrants;
+use crate::notebooks::PgLabShelf;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const FAKE_CHAT_MODEL: &str = "fake-student-chat";
@@ -58,6 +62,12 @@ pub enum AdapterError {
     ClusterToken(#[from] SecretFileError),
     #[error("metrics.endpoint: {0}")]
     PrometheusEndpoint(#[from] InvalidEndpoint),
+    #[error("inference.token_file: {0}")]
+    RouterToken(SecretFileError),
+    #[error("inference.endpoint: {0}")]
+    RouterEndpoint(#[from] RouterSetupError),
+    #[error("inference.default_model: {0}")]
+    RouterModel(InvalidValue),
     #[error("monitoring.gpus: {0}")]
     Gpu(InvalidValue),
     #[error("the fake inference model name is not valid: {0}")]
@@ -79,6 +89,10 @@ pub enum AdapterError {
     Booking(#[from] studio_booking::settings::SettingsError),
     #[error(transparent)]
     Finetune(#[from] studio_finetune::config::SettingsError),
+    #[error("notebooks.hub.token_file: {0}")]
+    NotebookHubToken(SecretFileError),
+    #[error("notebooks.hub.url: {0}")]
+    NotebookHub(#[from] HubSetupError),
 }
 
 pub fn optional_plugins(
@@ -89,6 +103,13 @@ pub fn optional_plugins(
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
+    if wants("notebooks") {
+        let section = config.notebooks.take().ok_or(AdapterError::NotConfigured {
+            plugin: "notebooks",
+            section: "notebooks",
+        })?;
+        plugins.push(Box::new(notebooks(section, ports, pool)?));
+    }
     if grading {
         let section = config.grading.take().ok_or(AdapterError::NotConfigured {
             plugin: "grading",
@@ -135,6 +156,43 @@ pub fn optional_plugins(
         }
     }
     Ok(plugins)
+}
+
+fn notebooks(
+    config: NotebooksConfig,
+    ports: &Ports,
+    pool: &PgPool,
+) -> Result<Notebooks, AdapterError> {
+    let hub = match (config.hub, config.server_origin) {
+        (Some(hub), Some(origin)) => Some((hub, origin)),
+        (Some(_), None) => {
+            tracing::warn!(
+                "notebooks that need a server are off: [notebooks] has a hub but no server_origin. Give notebook servers a host name of their own, such as server_origin = \"https://notebooks.example.org\"; until then every lab runs in the browser"
+            );
+            None
+        }
+        (None, _) => None,
+    };
+    let hub = hub
+        .map(|(hub, origin)| -> Result<HubConnection, AdapterError> {
+            let http = reqwest::Client::builder()
+                .connect_timeout(CONNECT_TIMEOUT)
+                .build()?;
+            let token =
+                SecretString::from_file(&hub.token_file).map_err(AdapterError::NotebookHubToken)?;
+            Ok(HubConnection {
+                runtime: Arc::new(JupyterHub::new(http, &hub.url, &token)?),
+                url: hub.url,
+                origin,
+            })
+        })
+        .transpose()?;
+    Ok(Notebooks::new(
+        Arc::new(PgLabShelf::new(pool.clone())),
+        Arc::clone(&ports.blobs),
+        config.browser_assets,
+        hub,
+    )?)
 }
 
 fn compute_provider(config: &ComputeConfig) -> Result<Arc<dyn ComputeProvider>, AdapterError> {
@@ -190,7 +248,7 @@ impl Ports {
             .build()?;
         let courier = Courier::from_config(notifications, http.clone())?;
         Ok(Self {
-            inference: inference_backend(inference)?,
+            inference: inference_backend(inference, http.clone())?,
             metrics: metrics_source(metrics, http)?,
             blobs: blob_store(blobs),
             teams_channels: courier.teams_channels(),
@@ -219,8 +277,39 @@ pub fn gpu_devices(gpus: &[GpuConfig]) -> Result<Vec<GpuDevice>, AdapterError> {
         .collect()
 }
 
-fn inference_backend(config: &InferenceConfig) -> Result<Arc<dyn InferenceBackend>, AdapterError> {
+fn inference_backend(
+    config: &InferenceConfig,
+    http: reqwest::Client,
+) -> Result<Arc<dyn InferenceBackend>, AdapterError> {
     match config {
+        InferenceConfig::VllmRouter {
+            endpoint,
+            token_file,
+            default_model,
+        } => {
+            let key = SecretText::new(
+                SecretString::from_file(token_file)
+                    .map_err(AdapterError::RouterToken)?
+                    .expose(),
+            );
+            let route = TierRoute {
+                base_url: endpoint.clone(),
+                key,
+                embedding_models: Vec::new(),
+            };
+            let config = RouterConfig {
+                student: route.clone(),
+                researcher: route,
+                timeouts: RouterTimeouts::default(),
+            };
+            let router = VllmRouter::new(http, config)?;
+            Ok(Arc::new(match default_model {
+                Some(name) => router.with_default_model(
+                    ModelId::new(name.clone()).map_err(AdapterError::RouterModel)?,
+                ),
+                None => router,
+            }))
+        }
         InferenceConfig::Fake => {
             let model = ModelId::new(FAKE_CHAT_MODEL).map_err(AdapterError::FakeModel)?;
             Ok(Arc::new(

@@ -49,6 +49,21 @@ pub struct PodSpec {
     pub node_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub affinity: Option<Affinity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security_context: Option<PodSecurityContext>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PodSecurityContext {
+    pub run_as_non_root: bool,
+    pub seccomp_profile: SeccompProfile,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct SeccompProfile {
+    #[serde(rename = "type", default)]
+    pub kind: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -60,6 +75,22 @@ pub struct Container {
     pub command: Vec<String>,
     #[serde(default)]
     pub resources: Resources,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security_context: Option<SecurityContext>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SecurityContext {
+    pub privileged: bool,
+    pub allow_privilege_escalation: bool,
+    pub capabilities: Capabilities,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Capabilities {
+    #[serde(default)]
+    pub drop: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

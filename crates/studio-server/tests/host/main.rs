@@ -14,4 +14,5 @@ mod secrets;
 mod security;
 mod startup;
 mod support;
+mod vllm_router;
 mod wiring;

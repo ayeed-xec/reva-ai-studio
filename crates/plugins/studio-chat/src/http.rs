@@ -14,6 +14,8 @@ use studio_ports::inference::{
 
 const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(1023);
 const MAX_CONVERSATION_CHARS: usize = 32_000;
+const NOT_REACHABLE: &str = "The model is not reachable right now. Try again in a minute.";
+const NO_MODEL: &str = "No model is available right now. Try again in a minute.";
 
 type Inference = Arc<dyn InferenceBackend>;
 
@@ -29,7 +31,8 @@ struct Model {
 
 #[derive(Deserialize)]
 pub(crate) struct Conversation {
-    model: String,
+    #[serde(default)]
+    model: Option<String>,
     messages: Vec<Message>,
 }
 
@@ -85,7 +88,8 @@ pub(crate) async fn complete(
     Extension(inference): Extension<Inference>,
     Json(conversation): Json<Conversation>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, axum::Error>>>, Problem> {
-    let request = chat_request(conversation)?;
+    let model = chosen_model(&inference, conversation.model.as_deref()).await?;
+    let request = chat_request(model, conversation)?;
     let answer = inference
         .chat(Tier::Student, request)
         .await
@@ -93,14 +97,34 @@ pub(crate) async fn complete(
     Ok(Sse::new(answer.map(|event| sse_event(&event))).keep_alive(KeepAlive::default()))
 }
 
-fn chat_request(conversation: Conversation) -> Result<ChatRequest, Problem> {
-    let model = ModelId::new(conversation.model).map_err(|error| {
-        Problem::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "invalid_model",
-            error.to_string(),
-        )
-    })?;
+async fn chosen_model(inference: &Inference, named: Option<&str>) -> Result<ModelId, Problem> {
+    if let Some(name) = named {
+        return ModelId::new(name).map_err(|error| {
+            Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_model",
+                error.to_string(),
+            )
+        });
+    }
+    let listed = inference
+        .models(Tier::Student)
+        .await
+        .map_err(|error| refused(&error))?;
+    listed
+        .into_iter()
+        .find(|model| model.kind == ModelKind::Chat)
+        .map(|model| model.id)
+        .ok_or_else(|| {
+            Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "inference_unavailable",
+                NO_MODEL,
+            )
+        })
+}
+
+fn chat_request(model: ModelId, conversation: Conversation) -> Result<ChatRequest, Problem> {
     if conversation.messages.last().map(|message| message.role) != Some(Speaker::User) {
         return Err(Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -151,7 +175,7 @@ fn sse_event(event: &Result<StreamEvent, InferenceError>) -> Result<Event, axum:
             completion_tokens: finish.usage.completion_tokens,
         }),
         Err(error) => Event::default().event("error").json_data(Failure {
-            message: error.to_string(),
+            message: plain(error),
         }),
     }
 }
@@ -165,5 +189,12 @@ fn refused(error: &InferenceError) -> Problem {
         InferenceError::Rejected(_) => (StatusCode::UNPROCESSABLE_ENTITY, "request_rejected"),
         InferenceError::Interrupted(_) => (StatusCode::BAD_GATEWAY, "answer_interrupted"),
     };
-    Problem::new(status, code, error.to_string())
+    Problem::new(status, code, plain(error))
+}
+
+fn plain(error: &InferenceError) -> String {
+    match error {
+        InferenceError::Unavailable(_) => NOT_REACHABLE.to_owned(),
+        other => other.to_string(),
+    }
 }
