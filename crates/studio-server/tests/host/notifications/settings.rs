@@ -152,7 +152,16 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
         .flatten()
         .filter_map(|template| template["topic"].as_str())
         .collect();
-    assert_eq!(topics, ["booking.confirmed", "grading.released"]);
+    assert_eq!(
+        topics,
+        [
+            "booking.confirmed",
+            "grading.released",
+            "teaching.due_soon",
+            "teaching.grades_released",
+            "teaching.new_lab",
+        ]
+    );
     assert_eq!(list["templates"][1]["subject"], "{{lab}} is graded");
     Ok(())
 }
