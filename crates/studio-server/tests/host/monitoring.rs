@@ -450,3 +450,115 @@ async fn faculty_can_neither_read_nor_acknowledge_alerts() -> TestResult {
     assert_eq!(acknowledge.status, StatusCode::FORBIDDEN);
     Ok(())
 }
+
+fn seconds_before_now(monitored: &Monitored, seconds: i64) -> time::OffsetDateTime {
+    monitored.host.clock.now() - Duration::seconds(seconds)
+}
+
+#[tokio::test]
+async fn history_picks_a_step_that_keeps_each_range_near_three_hundred_points() -> TestResult {
+    let monitored = monitored(true).await?;
+
+    for (range, step) in [("1h", 15), ("6h", 90), ("24h", 300), ("7d", 2400)] {
+        let history = monitored
+            .get(&format!("/api/monitoring/history?range={range}"))
+            .await?;
+
+        assert_eq!(history["range"], range);
+        assert_eq!(history["step_seconds"], step, "{range}");
+        assert_eq!(history["units"].as_array().map(Vec::len), Some(6));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn history_marks_missing_stretches_as_gaps_and_never_as_zeros() -> TestResult {
+    let monitored = monitored(true).await?;
+    let first = monitored.gpus.first().ok_or("no unit")?;
+    let offsets = [90, 75, 60, 15, 0];
+    monitored.metrics.record_gpu(
+        first,
+        GpuMetric::Utilisation,
+        offsets.map(|offset| Point {
+            at: seconds_before_now(&monitored, offset),
+            value: f64::from(100 - i32::try_from(offset).unwrap_or(0)),
+        }),
+    );
+    let now = monitored.host.clock.now().unix_timestamp();
+
+    let history = monitored.get("/api/monitoring/history?range=1h").await?;
+
+    assert_eq!(history["problem"], Value::Null);
+    assert_eq!(
+        history["units"][0]["utilisation_percent"],
+        json!([
+            [now - 90, 10.0],
+            [now - 75, 25.0],
+            [now - 60, 40.0],
+            [now - 45, null],
+            [now - 15, 85.0],
+            [now, 100.0],
+        ])
+    );
+    assert_eq!(history["units"][0]["power_watts"], json!([]));
+    assert_eq!(history["units"][1]["utilisation_percent"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn history_explains_when_the_metrics_service_is_down() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored
+        .metrics
+        .faults()
+        .fail_every_call(MetricsError::Unavailable("connection refused".to_owned()));
+
+    let history = monitored.get("/api/monitoring/history?range=6h").await?;
+
+    assert!(
+        history["problem"]
+            .as_str()
+            .is_some_and(|problem| problem.contains("connection refused"))
+    );
+    assert_eq!(history["units"][0]["temperature_celsius"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn history_refuses_a_range_outside_the_allow_list() -> TestResult {
+    let monitored = monitored(true).await?;
+
+    for path in [
+        "/api/monitoring/history?range=30d",
+        "/api/monitoring/history?range=",
+        "/api/monitoring/history",
+    ] {
+        let answer = monitored
+            .host
+            .send_as(&monitored.admin, Method::GET, path, None)
+            .await?;
+
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{path}");
+        assert_eq!(answer.json()?["code"], "unknown_range");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn faculty_cannot_read_history() -> TestResult {
+    let monitored = monitored(true).await?;
+    let faculty = monitored.host.sign_in(Faculty).await?;
+
+    let answer = monitored
+        .host
+        .send_as(
+            &faculty,
+            Method::GET,
+            "/api/monitoring/history?range=1h",
+            None,
+        )
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::FORBIDDEN);
+    Ok(())
+}

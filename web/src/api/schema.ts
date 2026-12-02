@@ -111,6 +111,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getGpuHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/workloads": {
         parameters: {
             query?: never;
@@ -523,6 +539,28 @@ export interface components {
         };
         ChatFailure: {
             message: string;
+        };
+        HistoryRange: "1h" | "6h" | "24h" | "7d";
+        HistorySample: [
+            number,
+            number | null
+        ];
+        HistoryBoard: {
+            range: components["schemas"]["HistoryRange"];
+            step_seconds: number;
+            start: string;
+            end: string;
+            problem: string | null;
+            units: components["schemas"]["UnitSeries"][];
+        };
+        UnitSeries: {
+            node: string;
+            index: number;
+            mig_instance: number | null;
+            utilisation_percent: components["schemas"]["HistorySample"][];
+            memory_used_bytes: components["schemas"]["HistorySample"][];
+            temperature_celsius: components["schemas"]["HistorySample"][];
+            power_watts: components["schemas"]["HistorySample"][];
         };
         GpuBoard: {
             read_at: string;
@@ -999,6 +1037,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GpuBoard"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getGpuHistory: {
+        parameters: {
+            query: {
+                range: components["schemas"]["HistoryRange"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryBoard"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             401: {
