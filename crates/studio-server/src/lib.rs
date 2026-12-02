@@ -3,6 +3,7 @@
 mod access;
 pub mod adapters;
 mod audit;
+mod browser;
 pub mod config;
 mod error;
 mod health;
