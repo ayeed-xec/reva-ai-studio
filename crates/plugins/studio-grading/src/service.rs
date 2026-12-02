@@ -1,60 +1,105 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use studio_plugin::{PluginState, UserId};
+use studio_plugin::events::teaching::{GradesReleased, LabPublished};
+use studio_plugin::{Caller, PluginState, Scope, UserId};
 use studio_ports::blobs::BlobKey;
 use studio_ports::grading::{CheckResult, GradingRun};
+use studio_ports::roster::{BatchId, RosterEntry};
 use uuid::Uuid;
 
 use crate::GradingPorts;
+use crate::checks::{self, points_possible};
 use crate::domain::{
-    self, AssignmentId, Reason, Setup, SubmissionId, SubmissionState, adjusted_points,
-    cleared_notebook,
+    self, AssignmentId, DEFAULT_TIME_LIMIT_SECONDS, Duty, LabId, Reason, Setup, SubmissionId,
+    SubmissionState, adjusted_points, cleared_notebook,
 };
 use crate::error::Error;
-use crate::jobs;
-use crate::store::{self, Adjustment, Assignment, NewAdjustment, NewSubmission, Submission};
+use crate::extensions::store::{self as extensions, Extension};
+use crate::feedback::{self, Feedback};
+use crate::store::{self, Adjustment, Assignment, NewAdjustment, Publication, Submission};
 
 pub struct AssignmentSummary {
     pub assignment: Assignment,
     pub students: u32,
     pub waiting: u32,
+    pub enrolled: u32,
+}
+
+pub struct ReviewSheet {
+    pub summary: AssignmentSummary,
+    pub submissions: Vec<Submission>,
+    pub not_submitted: Vec<RosterEntry>,
+    pub extensions: Vec<Extension>,
 }
 
 pub struct SubmissionDetail {
     pub submission: Submission,
     pub checks: Vec<CheckResult>,
     pub adjustments: Vec<Adjustment>,
-}
-
-pub struct StudentAssignment {
-    pub assignment: Assignment,
-    pub submissions: Vec<Submission>,
-    pub released_result: Option<SubmissionDetail>,
+    pub feedback: Feedback,
 }
 
 pub struct Override<'a> {
     pub submission: SubmissionId,
-    pub reviewer: UserId,
+    pub reviewer: &'a Caller,
     pub points: u32,
     pub reason: &'a str,
     pub request_id: &'a str,
 }
 
-pub async fn set_up(
+impl Assignment {
+    pub fn taught_by(&self, caller: &Caller, duty: Duty) -> bool {
+        let permission = duty.permission();
+        caller.holds_on(permission, Scope::Batch(self.batch))
+            || caller.holds_on(permission, Scope::Lab(self.lab.as_uuid()))
+    }
+}
+
+pub async fn set_up_published(
     state: &PluginState,
     ports: &GradingPorts,
+    published: LabPublished,
+) -> Result<(), Error> {
+    let source = ports
+        .blobs
+        .get(&BlobKey::new(published.checks_key)?)
+        .await?;
+    let checks = String::from_utf8_lossy(&source).into_owned();
+    let points = points_possible(&checks::declared(&checks));
+    let setup = Setup::new(
+        LabId::from_uuid(published.lab),
+        &published.title,
+        checks,
+        DEFAULT_TIME_LIMIT_SECONDS,
+        points.get(),
+    )?;
+    let id = AssignmentId::from_uuid(published.assignment);
+    let checks_key = kept_checks(ports, id, &setup).await?;
+    store::save_publication(
+        state.db.pool(),
+        &Publication {
+            id,
+            batch: published.batch,
+            due_at: published.due_at,
+            setup: &setup,
+            checks_key: checks_key.as_str(),
+        },
+        state.clock.now(),
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn change_settings(
+    state: &PluginState,
+    ports: &GradingPorts,
+    caller: &Caller,
     id: AssignmentId,
     setup: Setup,
 ) -> Result<AssignmentSummary, Error> {
-    let checks_key = BlobKey::new(format!(
-        "grading/assignments/{id}/checks/{}.py",
-        Uuid::now_v7().simple()
-    ))?;
-    ports
-        .blobs
-        .put(&checks_key, setup.checks.as_bytes().to_vec())
-        .await?;
-    store::save_setup(
+    let assignment = taught(state, caller, Duty::Release, id).await?;
+    let checks_key = kept_checks(ports, id, &setup).await?;
+    let changed = store::change_settings(
         state.db.pool(),
         id,
         &setup,
@@ -62,80 +107,41 @@ pub async fn set_up(
         state.clock.now(),
     )
     .await?;
-    summary(state, id).await
+    if !changed {
+        return Err(Error::NoSuchAssignment);
+    }
+    summary(state, ports, assignment.id).await
 }
 
-pub async fn summaries(state: &PluginState) -> Result<Vec<AssignmentSummary>, Error> {
-    let pool = state.db.pool();
-    let counts: HashMap<AssignmentId, (u32, u32)> = store::submission_counts(pool)
+pub async fn summaries(
+    state: &PluginState,
+    ports: &GradingPorts,
+    caller: &Caller,
+) -> Result<Vec<AssignmentSummary>, Error> {
+    let taught = store::assignments(state.db.pool())
         .await?
         .into_iter()
-        .map(|counts| (counts.assignment, (counts.students, counts.waiting)))
+        .filter(|assignment| assignment.taught_by(caller, Duty::Review))
         .collect();
-    Ok(store::assignments(pool)
-        .await?
-        .into_iter()
-        .map(|assignment| {
-            let (students, waiting) = counts.get(&assignment.id).copied().unwrap_or_default();
-            AssignmentSummary {
-                assignment,
-                students,
-                waiting,
-            }
-        })
-        .collect())
-}
-
-pub async fn summary(state: &PluginState, id: AssignmentId) -> Result<AssignmentSummary, Error> {
-    summaries(state)
-        .await?
-        .into_iter()
-        .find(|summary| summary.assignment.id == id)
-        .ok_or(Error::NoSuchAssignment)
+    summarise(state, ports, taught).await
 }
 
 pub async fn release(
     state: &PluginState,
-    id: AssignmentId,
-    by: UserId,
-) -> Result<AssignmentSummary, Error> {
-    store::release(state.db.pool(), id, by, state.clock.now())
-        .await?
-        .ok_or(Error::NoSuchAssignment)?;
-    summary(state, id).await
-}
-
-pub async fn submit(
-    state: &PluginState,
     ports: &GradingPorts,
-    assignment: AssignmentId,
-    student: UserId,
-    notebook: Vec<u8>,
-) -> Result<SubmissionId, Error> {
-    let pool = state.db.pool();
-    store::assignment(pool, assignment)
-        .await?
-        .ok_or(Error::NoSuchAssignment)?;
-    cleared_notebook(&notebook)?;
-    let id = SubmissionId::generate();
-    let notebook_key = BlobKey::new(format!("grading/submissions/{id}/submitted.ipynb"))?;
-    ports.blobs.put(&notebook_key, notebook).await?;
+    caller: &Caller,
+    id: AssignmentId,
+) -> Result<AssignmentSummary, Error> {
+    let assignment = taught(state, caller, Duty::Release, id).await?;
     let now = state.clock.now();
-    let mut transaction = pool.begin().await?;
-    store::insert_submission(
-        &mut *transaction,
-        &NewSubmission {
-            id,
-            assignment,
-            student,
-            notebook_key: notebook_key.as_str(),
-            at: now,
-        },
-    )
-    .await?;
-    jobs::enqueue(&mut transaction, id, now).await?;
-    transaction.commit().await?;
-    Ok(id)
+    if store::release(state.db.pool(), id, caller.user(), now).await? {
+        state.publish(&GradesReleased {
+            assignment: id.as_uuid(),
+            batch: assignment.batch,
+            released_by: caller.user(),
+        });
+    }
+    summary(state, ports, id).await
 }
 
 pub async fn grade(
@@ -193,19 +199,17 @@ pub async fn grade(
 
 pub async fn adjust(
     state: &PluginState,
+    ports: &GradingPorts,
     adjustment: Override<'_>,
 ) -> Result<SubmissionDetail, Error> {
-    let reason = Reason::new(adjustment.reason)?;
-    let pool = state.db.pool();
-    let submission = store::submission(pool, adjustment.submission)
-        .await?
-        .ok_or(Error::NoSuchSubmission)?;
+    let reason = Reason::for_score(adjustment.reason)?;
+    let submission = reviewed_submission(state, adjustment.reviewer, adjustment.submission).await?;
     let possible = submission.points_possible.ok_or(Error::NotGraded)?;
     store::insert_adjustment(
-        pool,
+        state.db.pool(),
         &NewAdjustment {
             submission: submission.id,
-            reviewer: adjustment.reviewer,
+            reviewer: adjustment.reviewer.user(),
             points: adjusted_points(adjustment.points, possible)?,
             reason: reason.as_str(),
             request_id: adjustment.request_id,
@@ -213,88 +217,82 @@ pub async fn adjust(
         },
     )
     .await?;
-    detail(state, submission.id).await
+    detail(state, ports, submission.id).await
+}
+
+pub async fn review_sheet(
+    state: &PluginState,
+    ports: &GradingPorts,
+    caller: &Caller,
+    id: AssignmentId,
+) -> Result<ReviewSheet, Error> {
+    let assignment = taught(state, caller, Duty::Review, id).await?;
+    let pool = state.db.pool();
+    let submissions = store::latest_submissions(pool, id).await?;
+    let submitted: HashSet<Uuid> = submissions
+        .iter()
+        .map(|submission| submission.student.as_uuid())
+        .collect();
+    let not_submitted = class_list(ports, assignment.batch)
+        .await?
+        .into_iter()
+        .filter(|entry| {
+            entry
+                .person
+                .is_none_or(|person| !submitted.contains(&person.as_uuid()))
+        })
+        .collect();
+    Ok(ReviewSheet {
+        summary: summary(state, ports, id).await?,
+        submissions,
+        not_submitted,
+        extensions: extensions::of_assignment(pool, id).await?,
+    })
 }
 
 pub async fn latest_submissions(
     state: &PluginState,
-    assignment: AssignmentId,
-) -> Result<(AssignmentSummary, Vec<Submission>), Error> {
-    let summary = summary(state, assignment).await?;
-    let submissions = store::latest_submissions(state.db.pool(), assignment).await?;
-    Ok((summary, submissions))
+    caller: &Caller,
+    id: AssignmentId,
+) -> Result<Vec<Submission>, Error> {
+    taught(state, caller, Duty::Review, id).await?;
+    Ok(store::latest_submissions(state.db.pool(), id).await?)
 }
 
-pub async fn detail(state: &PluginState, id: SubmissionId) -> Result<SubmissionDetail, Error> {
+pub async fn reviewed_submission(
+    state: &PluginState,
+    caller: &Caller,
+    id: SubmissionId,
+) -> Result<Submission, Error> {
+    let submission = store::submission(state.db.pool(), id)
+        .await?
+        .ok_or(Error::NoSuchSubmission)?;
+    taught(state, caller, Duty::Review, submission.assignment).await?;
+    Ok(submission)
+}
+
+pub async fn detail(
+    state: &PluginState,
+    ports: &GradingPorts,
+    id: SubmissionId,
+) -> Result<SubmissionDetail, Error> {
     let pool = state.db.pool();
     let submission = store::submission(pool, id)
         .await?
         .ok_or(Error::NoSuchSubmission)?;
+    let checks = store::checks(pool, id).await?;
     Ok(SubmissionDetail {
-        checks: store::checks(pool, id).await?,
+        feedback: feedback_on(state, ports, &submission, &checks).await?,
         adjustments: store::adjustments(pool, id).await?,
+        checks,
         submission,
     })
 }
 
-pub async fn student_assignments(
-    state: &PluginState,
-    student: UserId,
-) -> Result<Vec<(Assignment, Option<Submission>)>, Error> {
-    let pool = state.db.pool();
-    let mut latest: HashMap<AssignmentId, Submission> = HashMap::new();
-    for submission in store::student_submissions(pool, student).await? {
-        latest.entry(submission.assignment).or_insert(submission);
-    }
-    Ok(store::assignments(pool)
-        .await?
-        .into_iter()
-        .map(|assignment| {
-            let submission = latest.remove(&assignment.id);
-            (assignment, submission)
-        })
-        .collect())
-}
-
-pub async fn student_assignment(
-    state: &PluginState,
-    student: UserId,
-    id: AssignmentId,
-) -> Result<StudentAssignment, Error> {
-    let pool = state.db.pool();
-    let assignment = store::assignment(pool, id)
-        .await?
-        .ok_or(Error::NoSuchAssignment)?;
-    let submissions: Vec<Submission> = store::student_submissions(pool, student)
-        .await?
-        .into_iter()
-        .filter(|submission| submission.assignment == id)
-        .collect();
-    let released_result = match submissions.first() {
-        Some(latest)
-            if assignment.released_at.is_some() && latest.state != SubmissionState::Queued =>
-        {
-            Some(detail(state, latest.id).await?)
-        }
-        _ => None,
-    };
-    Ok(StudentAssignment {
-        assignment,
-        submissions,
-        released_result,
-    })
-}
-
 pub async fn executed_notebook(
-    state: &PluginState,
     ports: &GradingPorts,
-    id: SubmissionId,
-    owner: Option<UserId>,
+    submission: Submission,
 ) -> Result<Vec<u8>, Error> {
-    let submission = store::submission(state.db.pool(), id)
-        .await?
-        .filter(|submission| owner.is_none_or(|owner| submission.student == owner))
-        .ok_or(Error::NoSuchSubmission)?;
     let key = submission.executed_key.ok_or(Error::NoExecutedNotebook)?;
     Ok(ports.blobs.get(&BlobKey::new(key)?).await?)
 }
@@ -305,4 +303,115 @@ pub async fn names(state: &PluginState) -> Result<HashMap<UserId, String>, Error
         .into_iter()
         .map(|user| (UserId::from_uuid(user.id.as_uuid()), user.display_name))
         .collect())
+}
+
+pub async fn taught(
+    state: &PluginState,
+    caller: &Caller,
+    duty: Duty,
+    id: AssignmentId,
+) -> Result<Assignment, Error> {
+    let assignment = store::assignment(state.db.pool(), id)
+        .await?
+        .ok_or(Error::NoSuchAssignment)?;
+    if assignment.taught_by(caller, duty) {
+        Ok(assignment)
+    } else {
+        Err(Error::NotTeaching(duty))
+    }
+}
+
+pub async fn class_list(ports: &GradingPorts, batch: Uuid) -> Result<Vec<RosterEntry>, Error> {
+    Ok(ports.roster.students_of(BatchId::from_uuid(batch)).await?)
+}
+
+async fn summary(
+    state: &PluginState,
+    ports: &GradingPorts,
+    id: AssignmentId,
+) -> Result<AssignmentSummary, Error> {
+    let assignment = store::assignment(state.db.pool(), id)
+        .await?
+        .ok_or(Error::NoSuchAssignment)?;
+    summarise(state, ports, vec![assignment])
+        .await?
+        .pop()
+        .ok_or(Error::NoSuchAssignment)
+}
+
+async fn summarise(
+    state: &PluginState,
+    ports: &GradingPorts,
+    assignments: Vec<Assignment>,
+) -> Result<Vec<AssignmentSummary>, Error> {
+    let counts: HashMap<AssignmentId, (u32, u32)> = store::submission_counts(state.db.pool())
+        .await?
+        .into_iter()
+        .map(|counts| (counts.assignment, (counts.students, counts.waiting)))
+        .collect();
+    let batches: HashSet<Uuid> = assignments
+        .iter()
+        .map(|assignment| assignment.batch)
+        .collect();
+    let mut enrolled: HashMap<Uuid, u32> = HashMap::new();
+    for batch in batches {
+        let students = class_list(ports, batch).await?.len();
+        enrolled.insert(batch, u32::try_from(students).unwrap_or(u32::MAX));
+    }
+    Ok(assignments
+        .into_iter()
+        .map(|assignment| {
+            let (students, waiting) = counts.get(&assignment.id).copied().unwrap_or_default();
+            AssignmentSummary {
+                enrolled: enrolled.get(&assignment.batch).copied().unwrap_or_default(),
+                assignment,
+                students,
+                waiting,
+            }
+        })
+        .collect())
+}
+
+async fn kept_checks(
+    ports: &GradingPorts,
+    id: AssignmentId,
+    setup: &Setup,
+) -> Result<BlobKey, Error> {
+    let key = BlobKey::new(format!(
+        "grading/assignments/{id}/checks/{}.py",
+        Uuid::now_v7().simple()
+    ))?;
+    ports
+        .blobs
+        .put(&key, setup.checks.as_bytes().to_vec())
+        .await?;
+    Ok(key)
+}
+
+async fn feedback_on(
+    state: &PluginState,
+    ports: &GradingPorts,
+    submission: &Submission,
+    checks: &[CheckResult],
+) -> Result<Feedback, Error> {
+    let first_failing_check = if checks.iter().any(|check| !check.passed) {
+        let assignment = store::assignment(state.db.pool(), submission.assignment)
+            .await?
+            .ok_or(Error::NoSuchAssignment)?;
+        let source = ports
+            .blobs
+            .get(&BlobKey::new(assignment.checks_key)?)
+            .await?;
+        feedback::first_failing_check(checks, &checks::declared(&String::from_utf8_lossy(&source)))
+    } else {
+        None
+    };
+    let crash = match &submission.executed_key {
+        Some(key) => feedback::crash(&ports.blobs.get(&BlobKey::new(key.clone())?).await?),
+        None => None,
+    };
+    Ok(Feedback {
+        first_failing_check,
+        crash,
+    })
 }

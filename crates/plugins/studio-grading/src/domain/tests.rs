@@ -3,7 +3,9 @@ use std::num::NonZeroU32;
 use serde_json::{Value, json};
 use studio_ports::grading::{CheckResult, GradingOutcome, TimeLimit};
 
-use super::{Reason, SubmissionState, adjusted_points, cleared_notebook, grade};
+use time::{Duration, OffsetDateTime};
+
+use super::{Reason, SubmissionState, adjusted_points, cleared_notebook, extended_due, grade};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -153,6 +155,20 @@ fn an_adjustment_cannot_exceed_what_the_assignment_is_worth() {
 
 #[test]
 fn an_adjustment_needs_a_reason() {
-    assert!(Reason::new("   ").is_err());
-    assert!(Reason::new("Re-run after the dataset path was fixed in the lab bundle.").is_ok());
+    assert!(Reason::for_score("   ").is_err());
+    assert!(
+        Reason::for_score("Re-run after the dataset path was fixed in the lab bundle.").is_ok()
+    );
+}
+
+#[test]
+fn an_extension_ends_after_the_batch_due_date() {
+    let due = OffsetDateTime::UNIX_EPOCH + Duration::days(7);
+
+    assert!(extended_due(due, due).is_err());
+    assert_eq!(
+        extended_due(due + Duration::hours(1), due),
+        Ok(due + Duration::hours(1))
+    );
+    assert!(Reason::for_extension(" ").is_err());
 }

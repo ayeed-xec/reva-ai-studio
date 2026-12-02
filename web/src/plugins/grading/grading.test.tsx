@@ -27,6 +27,8 @@ const facultyNav: ShellNav = {
 const head = {
   assignment_id: assignmentId,
   lab_id: labId,
+  batch_id: '0193a5d2-7c4e-7a10-9f00-00000000e001',
+  due_at: '2026-12-14T09:00:00Z',
   title: 'Lab 4 · Baseline classifier',
   time_limit_seconds: 120,
   points_possible: 3,
@@ -36,6 +38,7 @@ const head = {
 const graded: MySubmission = {
   id: submissionId,
   submitted_at: '2026-12-07T09:00:00Z',
+  late: false,
   state: 'graded',
   detail: null,
   score: { points: 2, points_possible: 3 },
@@ -47,6 +50,7 @@ const reviewed: GradedSubmission = {
   student_id: '0193a5d2-7c4e-7a10-9f00-00000000d001',
   student_name: 'Aarav Sharma',
   submitted_at: '2026-12-07T09:00:00Z',
+  late: false,
   state: 'graded',
   points_from_checks: 1,
   points: 1,
@@ -60,13 +64,23 @@ const reviewed: GradedSubmission = {
     { name: 'trains_model', points: 2, passed: false, message: 'AssertionError: model was never fitted' },
     { name: 'reports_accuracy', points: 1, passed: true, message: '' },
   ],
+  feedback: {
+    first_failing_check: {
+      position: 1,
+      name: 'trains model',
+      message: 'model was never fitted',
+      hint: null,
+      text: 'Check 1, trains model: model was never fitted.',
+    },
+    crash: null,
+  },
   adjustments: [],
 };
 
-const overview: GradingAssignment = { ...head, released_at: null, students: 1, waiting: 0 };
+const overview: GradingAssignment = { ...head, released_at: null, students: 1, enrolled: 42, waiting: 0 };
 
 function myAssignment(latest: MySubmission | null): MyAssignment {
-  return { ...head, latest };
+  return { ...head, extension: null, latest };
 }
 
 describe('student grades', () => {

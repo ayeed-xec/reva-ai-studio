@@ -304,7 +304,7 @@ async fn scoped_assignment_passes_route_guard_but_reaches_only_its_batch() -> Te
 #[tokio::test]
 async fn global_grant_reaches_every_scope() -> TestResult {
     let host = host(vec![Box::new(Grading)]).await?;
-    let cookie = host.sign_in(Persona::Faculty).await?;
+    let cookie = host.sign_in(Persona::Admin).await?;
 
     for batch in [Uuid::now_v7(), Uuid::now_v7()] {
         assert_eq!(reaches(&host, &cookie, batch).await?, json!(true));

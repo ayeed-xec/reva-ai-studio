@@ -1,11 +1,11 @@
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use studio_auth::persona::Persona::{Faculty, Student};
 use studio_db::store;
 
 use crate::submissions::release;
 use crate::support::{
-    ASSIGNMENT, Answer, Class, Person, TestResult, class, expect, grader, notebook, setup,
+    ASSIGNMENT, Answer, BATCH, CHECKS, Class, Person, TestResult, class, expect, grader, notebook,
+    setup,
 };
 
 const PARTIAL: &str = "accuracy = 0.42\nprint(accuracy)";
@@ -35,8 +35,8 @@ async fn adjust(
 #[tokio::test]
 async fn an_override_is_in_the_audit_log_with_the_reason() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Aarav Sharma").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Aarav Sharma").await?;
     class.set_up(&faculty, 60).await?;
     let submission = graded(&class, &student).await?;
     let reason = "The dataset path in the lab bundle was wrong; training code is correct.";
@@ -75,8 +75,8 @@ async fn an_override_is_in_the_audit_log_with_the_reason() -> TestResult {
 #[tokio::test]
 async fn a_student_sees_the_changed_score_and_its_reason_after_release() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Aarav Sharma").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Aarav Sharma").await?;
     class.set_up(&faculty, 60).await?;
     let submission = graded(&class, &student).await?;
     let reason = "Accepted the late fix to cell 3 agreed in class.";
@@ -110,8 +110,8 @@ async fn a_student_sees_the_changed_score_and_its_reason_after_release() -> Test
 #[tokio::test]
 async fn an_override_without_a_reason_or_above_the_total_changes_nothing() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Aarav Sharma").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Aarav Sharma").await?;
     class.set_up(&faculty, 60).await?;
     let submission = graded(&class, &student).await?;
 
@@ -150,9 +150,9 @@ async fn an_override_without_a_reason_or_above_the_total_changes_nothing() -> Te
 #[tokio::test]
 async fn the_export_has_one_row_per_student_with_the_latest_score() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let first = class.person(Student, "Aarav Sharma").await?;
-    let second = class.person(Student, "Meera Iyer").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let first = class.student("Aarav Sharma").await?;
+    let second = class.student("Meera Iyer").await?;
     class.set_up(&faculty, 60).await?;
     graded(&class, &first).await?;
     class.clock.advance(time::Duration::minutes(5));
@@ -194,8 +194,8 @@ async fn the_export_has_one_row_per_student_with_the_latest_score() -> TestResul
 #[tokio::test]
 async fn students_cannot_review_and_faculty_cannot_submit() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
-    let student = class.person(Student, "Aarav Sharma").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    let student = class.student("Aarav Sharma").await?;
     class.set_up(&faculty, 60).await?;
 
     let reviewing = class
@@ -223,7 +223,8 @@ async fn students_cannot_review_and_faculty_cannot_submit() -> TestResult {
 #[tokio::test]
 async fn a_setup_outside_the_time_limit_range_is_refused() -> TestResult {
     let class = class(grader).await?;
-    let faculty = class.person(Faculty, "Priya Nair").await?;
+    let faculty = class.teacher("Priya Nair").await?;
+    class.publish(ASSIGNMENT, BATCH, CHECKS).await?;
 
     let answer = class
         .send(

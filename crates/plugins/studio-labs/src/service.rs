@@ -1,4 +1,5 @@
 use sqlx::PgConnection;
+use studio_plugin::events::LabPublished as AddOnLabPublished;
 use studio_plugin::events::teaching::LabPublished;
 use studio_plugin::{Caller, PluginState, Reach};
 use studio_ports::blobs::BlobStore;
@@ -338,6 +339,10 @@ pub async fn publish(
         opens_at: publication.window.opens_at,
         due_at: publication.window.due_at,
         published_by: caller.user(),
+    });
+    state.publish(&AddOnLabPublished {
+        lab_id: lab.id.as_uuid(),
+        title: lab.title.to_string(),
     });
     Ok((id, capacity))
 }

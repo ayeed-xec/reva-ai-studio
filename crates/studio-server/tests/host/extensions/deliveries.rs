@@ -1,0 +1,156 @@
+use std::error::Error;
+use std::time::Duration;
+
+use studio_extension::webhook::{
+    SIGNATURE_HEADER, TIMESTAMP_HEADER, WebhookReceiver, WebhookRejection,
+};
+use studio_plugin::events::LabPublished;
+use uuid::Uuid;
+
+use super::{Installed, Seen, installed};
+use crate::support::TestResult;
+
+const PATH: &str = "/events/labs-published";
+
+async fn publish_lab(installed: &Installed) -> Result<(), Box<dyn Error>> {
+    installed.host.state.publish(&LabPublished {
+        lab_id: Uuid::nil(),
+        title: "Tokenisers".to_owned(),
+    });
+    for _ in 0..100 {
+        let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM extension_deliveries")
+            .fetch_one(installed.host.pool())
+            .await?;
+        if queued > 0 {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    Err("the published lab never reached the outbox".into())
+}
+
+fn header<'a>(seen: &'a Seen, name: &str) -> Option<&'a str> {
+    seen.headers.get(name).and_then(|value| value.to_str().ok())
+}
+
+#[tokio::test]
+async fn a_published_lab_arrives_signed_and_the_sdk_rejects_a_forged_or_old_copy() -> TestResult {
+    let installed = installed(&["shell.navigate"]).await?;
+    publish_lab(&installed).await?;
+
+    let delivered = installed.extensions.deliver_due().await?;
+    let seen = installed.running.fixture.take(PATH);
+    let webhook = seen.first().ok_or("the extension received no webhook")?;
+    let receiver = WebhookReceiver::new(&installed.webhook_secret);
+    let (timestamp, signature) = (
+        header(webhook, TIMESTAMP_HEADER),
+        header(webhook, SIGNATURE_HEADER),
+    );
+    let delivery = receiver.verify(timestamp, signature, &webhook.body, installed.now())?;
+    let mut forged = webhook.body.to_vec();
+    forged.extend_from_slice(b" ");
+    let old = installed.now() + 301;
+
+    assert_eq!(delivered, 1);
+    assert_eq!(delivery.event_type, "labs.published");
+    assert_eq!(delivery.installation_id, installed.installation_id);
+    assert_eq!(delivery.data["title"], "Tokenisers");
+    assert_eq!(
+        receiver
+            .verify(timestamp, signature, &forged, installed.now())
+            .err(),
+        Some(WebhookRejection::BadSignature)
+    );
+    assert_eq!(
+        receiver
+            .verify(timestamp, signature, &webhook.body, old)
+            .err(),
+        Some(WebhookRejection::TimestampOutsideTolerance)
+    );
+    assert_eq!(
+        WebhookReceiver::new("another installation's secret")
+            .verify(timestamp, signature, &webhook.body, installed.now())
+            .err(),
+        Some(WebhookRejection::BadSignature)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn retries_a_refused_delivery_with_backoff_and_the_same_event_id() -> TestResult {
+    let installed = installed(&["shell.navigate"]).await?;
+    installed.running.fixture.answer_webhooks_with(500);
+    publish_lab(&installed).await?;
+
+    let first = installed.extensions.deliver_due().await?;
+    let too_soon = installed.extensions.deliver_due().await?;
+    installed.running.fixture.answer_webhooks_with(200);
+    installed.host.clock.advance(time::Duration::seconds(30));
+    let retried = installed.extensions.deliver_due().await?;
+    let settled = installed.extensions.deliver_due().await?;
+    let attempts = installed.running.fixture.take(PATH);
+    let ids: Vec<serde_json::Value> = attempts
+        .iter()
+        .map(|seen| {
+            serde_json::from_slice::<serde_json::Value>(&seen.body).map(|body| body["id"].clone())
+        })
+        .collect::<Result<_, _>>()?;
+
+    assert_eq!((first, too_soon, retried, settled), (1, 0, 1, 0));
+    assert_eq!(ids.len(), 2);
+    assert_eq!(ids[0], ids[1]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn deliveries_wait_while_the_extension_is_unavailable() -> TestResult {
+    let installed = installed(&["shell.navigate"]).await?;
+    installed.running.fixture.set_healthy(false);
+    for _ in 0..3 {
+        installed.extensions.poll_health().await?;
+    }
+    publish_lab(&installed).await?;
+
+    let while_down = installed.extensions.deliver_due().await?;
+    installed.running.fixture.set_healthy(true);
+    installed.extensions.poll_health().await?;
+    let once_back = installed.extensions.deliver_due().await?;
+
+    assert_eq!((while_down, once_back), (0, 1));
+    Ok(())
+}
+
+#[tokio::test]
+async fn runs_a_schedule_once_per_due_time_and_once_after_missed_runs() -> TestResult {
+    let installed = installed(&["shell.navigate"]).await?;
+    let clock = &installed.host.clock;
+
+    clock.advance(time::Duration::minutes(5));
+    installed.extensions.run_schedules().await?;
+    installed.extensions.run_schedules().await?;
+    installed.extensions.deliver_due().await?;
+    let on_time = installed.running.fixture.take("/schedules/digest");
+    installed.running.fixture.set_healthy(false);
+    for _ in 0..3 {
+        installed.extensions.poll_health().await?;
+    }
+    clock.advance(time::Duration::minutes(30));
+    installed.extensions.run_schedules().await?;
+    installed.running.fixture.set_healthy(true);
+    installed.extensions.poll_health().await?;
+    installed.extensions.run_schedules().await?;
+    while installed.extensions.deliver_due().await? > 0 {}
+    let caught_up = installed.running.fixture.take("/schedules/digest");
+    let body: serde_json::Value = serde_json::from_slice(
+        &caught_up
+            .first()
+            .ok_or("no catch-up run was delivered")?
+            .body,
+    )?;
+
+    assert_eq!(on_time.len(), 1);
+    assert_eq!(caught_up.len(), 1);
+    assert_eq!(body["type"], "schedule.digest");
+    assert!(body["data"]["scheduled_for"].as_str().is_some());
+    Ok(())
+}
