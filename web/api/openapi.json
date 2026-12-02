@@ -383,10 +383,573 @@
           }
         }
       }
+    },
+    "/api/gateway/v1/models": {
+      "get": {
+        "operationId": "listGatewayModels",
+        "responses": {
+          "200": {
+            "description": "Chat models served on the student tier, in the OpenAI shape.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayModelList" } } }
+          },
+          "503": {
+            "description": "The inference service could not be reached.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayFailure" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/v1/chat/completions": {
+      "post": {
+        "operationId": "createChatCompletion",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatCompletionRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "With stream true, server-sent events whose data is a ChatCompletionChunk, then [DONE]; a GatewayFailure in place of a chunk means the answer broke. With stream false, one ChatCompletion. The x-studio-max-tokens header gives the answer length granted after clamping and x-studio-queue-wait-ms the time spent queued.",
+            "content": {
+              "text/event-stream": { "schema": { "type": "string" } },
+              "application/json": { "schema": { "$ref": "#/components/schemas/ChatCompletion" } }
+            }
+          },
+          "400": {
+            "description": "The request is not valid, or the conversation is over the prompt cap.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayFailure" } } }
+          },
+          "401": {
+            "description": "The lab token is expired, revoked or belongs to someone else.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayFailure" } } }
+          },
+          "404": {
+            "description": "The model is not served.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayFailure" } } }
+          },
+          "429": {
+            "description": "The person already has a request in flight, or the queue is longer than the budget; Retry-After says when to try again.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayFailure" } } }
+          },
+          "503": {
+            "description": "The inference service or the gateway database could not be reached.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayFailure" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/tokens": {
+      "get": {
+        "operationId": "listLabTokens",
+        "responses": {
+          "200": {
+            "description": "The caller's lab tokens that are neither expired nor revoked.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LabTokenList" } } }
+          }
+        }
+      },
+      "post": {
+        "operationId": "mintLabToken",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LabTokenRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "A token for the caller and the lab; the secret is shown only here.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MintedLabToken" } } }
+          },
+          "422": {
+            "description": "The lab id is not valid.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/tokens/{id}": {
+      "delete": {
+        "operationId": "revokeLabToken",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "204": { "description": "The token is revoked." },
+          "404": {
+            "description": "The caller has no active token with this id.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/settings": {
+      "get": {
+        "operationId": "getGatewaySettings",
+        "responses": {
+          "200": {
+            "description": "Limits, slots per class and default caps.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewaySettings" } } }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveGatewaySettings",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewaySettings" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings now in force.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewaySettings" } } }
+          },
+          "422": {
+            "description": "The settings are out of range.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/labs": {
+      "get": {
+        "operationId": "listLabCaps",
+        "responses": {
+          "200": {
+            "description": "Labs with caps and a class of their own.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LabCapsList" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/labs/{lab}": {
+      "put": {
+        "operationId": "saveLabCaps",
+        "parameters": [{ "name": "lab", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LabCapsRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The lab's caps and class.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LabCaps" } } }
+          },
+          "400": {
+            "description": "The playground class was chosen for a lab.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "422": {
+            "description": "The lab id or the caps are not valid.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteLabCaps",
+        "parameters": [{ "name": "lab", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "204": { "description": "The lab uses the defaults again." },
+          "404": {
+            "description": "The lab had no caps of its own.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/people": {
+      "get": {
+        "operationId": "listPersonalCaps",
+        "responses": {
+          "200": {
+            "description": "People with caps of their own.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonalCapsList" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/people/{user}": {
+      "put": {
+        "operationId": "savePersonalCaps",
+        "parameters": [{ "name": "user", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonalCapsRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The person's caps.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonalCaps" } } }
+          },
+          "400": {
+            "description": "No reason was given.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePersonalCaps",
+        "parameters": [{ "name": "user", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "204": { "description": "The person uses the lab's caps again." },
+          "404": {
+            "description": "The person had no caps of their own.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/models": {
+      "get": {
+        "operationId": "listServedModels",
+        "responses": {
+          "200": {
+            "description": "Chat models served on the student tier, for administrators.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayModelList" } } }
+          },
+          "503": {
+            "description": "The inference service could not be reached.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayFailure" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/queue": {
+      "get": {
+        "operationId": "getGatewayQueue",
+        "responses": {
+          "200": {
+            "description": "Requests in flight and waiting, by class, right now.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayQueue" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/usage": {
+      "get": {
+        "operationId": "getGatewayUsage",
+        "responses": {
+          "200": {
+            "description": "Requests, tokens and waits by class over the last 24 hours.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GatewayUsage" } } }
+          }
+        }
+      }
+    },
+    "/api/gateway/warm-up": {
+      "post": {
+        "operationId": "warmUpModels",
+        "responses": {
+          "202": { "description": "A warm-up request to each chat model is queued; at most one per minute." },
+          "503": {
+            "description": "The warm-up could not be queued.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "GatewayModelList": {
+        "type": "object",
+        "required": ["object", "data"],
+        "additionalProperties": false,
+        "properties": {
+          "object": { "type": "string", "enum": ["list"] },
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/GatewayModel" } }
+        }
+      },
+      "GatewayModel": {
+        "type": "object",
+        "required": ["id", "object", "created", "owned_by"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "object": { "type": "string", "enum": ["model"] },
+          "created": { "type": "integer" },
+          "owned_by": { "type": "string" }
+        }
+      },
+      "ChatCompletionRequest": {
+        "type": "object",
+        "required": ["model", "messages"],
+        "properties": {
+          "model": { "type": "string" },
+          "messages": { "type": "array", "items": { "$ref": "#/components/schemas/GatewayMessage" } },
+          "max_tokens": { "type": ["integer", "null"], "minimum": 1 },
+          "max_completion_tokens": { "type": ["integer", "null"], "minimum": 1 },
+          "stream": { "type": "boolean" }
+        }
+      },
+      "GatewayMessage": {
+        "type": "object",
+        "required": ["role", "content"],
+        "additionalProperties": false,
+        "properties": {
+          "role": { "type": "string", "enum": ["system", "user", "assistant"] },
+          "content": { "type": "string" }
+        }
+      },
+      "ChatCompletion": {
+        "type": "object",
+        "required": ["id", "object", "created", "model", "choices", "usage"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "object": { "type": "string", "enum": ["chat.completion"] },
+          "created": { "type": "integer" },
+          "model": { "type": "string" },
+          "choices": { "type": "array", "items": { "$ref": "#/components/schemas/CompletionChoice" } },
+          "usage": { "$ref": "#/components/schemas/TokenUsage" }
+        }
+      },
+      "CompletionChoice": {
+        "type": "object",
+        "required": ["index", "message", "finish_reason"],
+        "additionalProperties": false,
+        "properties": {
+          "index": { "type": "integer" },
+          "message": { "$ref": "#/components/schemas/GatewayMessage" },
+          "finish_reason": { "type": "string", "enum": ["stop", "length"] }
+        }
+      },
+      "ChatCompletionChunk": {
+        "type": "object",
+        "required": ["id", "object", "created", "model", "choices"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "object": { "type": "string", "enum": ["chat.completion.chunk"] },
+          "created": { "type": "integer" },
+          "model": { "type": "string" },
+          "choices": { "type": "array", "items": { "$ref": "#/components/schemas/ChunkChoice" } },
+          "usage": { "$ref": "#/components/schemas/TokenUsage" }
+        }
+      },
+      "ChunkChoice": {
+        "type": "object",
+        "required": ["index", "delta", "finish_reason"],
+        "additionalProperties": false,
+        "properties": {
+          "index": { "type": "integer" },
+          "delta": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "role": { "type": "string", "enum": ["assistant"] },
+              "content": { "type": "string" }
+            }
+          },
+          "finish_reason": { "type": ["string", "null"], "enum": ["stop", "length", null] }
+        }
+      },
+      "TokenUsage": {
+        "type": "object",
+        "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
+        "additionalProperties": false,
+        "properties": {
+          "prompt_tokens": { "type": "integer" },
+          "completion_tokens": { "type": "integer" },
+          "total_tokens": { "type": "integer" }
+        }
+      },
+      "GatewayFailure": {
+        "type": "object",
+        "required": ["error"],
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["message", "type", "code"],
+            "additionalProperties": false,
+            "properties": {
+              "message": { "type": "string" },
+              "type": { "type": "string" },
+              "code": { "type": "string" },
+              "position": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      },
+      "LabTokenList": {
+        "type": "object",
+        "required": ["tokens"],
+        "additionalProperties": false,
+        "properties": {
+          "tokens": { "type": "array", "items": { "$ref": "#/components/schemas/LabToken" } }
+        }
+      },
+      "LabToken": {
+        "type": "object",
+        "required": ["id", "lab_id", "expires_at"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "lab_id": { "type": "string" },
+          "expires_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "LabTokenRequest": {
+        "type": "object",
+        "required": ["lab_id"],
+        "additionalProperties": false,
+        "properties": {
+          "lab_id": { "type": "string" }
+        }
+      },
+      "MintedLabToken": {
+        "type": "object",
+        "required": ["id", "lab_id", "expires_at", "secret"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "lab_id": { "type": "string" },
+          "expires_at": { "type": "string", "format": "date-time" },
+          "secret": { "type": "string" }
+        }
+      },
+      "Priority": {
+        "type": "string",
+        "enum": ["live_class", "graded_work", "tutor", "playground"]
+      },
+      "Caps": {
+        "type": "object",
+        "required": ["prompt_tokens", "completion_tokens"],
+        "additionalProperties": false,
+        "properties": {
+          "prompt_tokens": { "type": "integer", "minimum": 1 },
+          "completion_tokens": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "ClassSlots": {
+        "type": "object",
+        "required": ["live_class", "graded_work", "tutor", "playground"],
+        "additionalProperties": false,
+        "properties": {
+          "live_class": { "type": "integer", "minimum": 1 },
+          "graded_work": { "type": "integer", "minimum": 1 },
+          "tutor": { "type": "integer", "minimum": 1 },
+          "playground": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "GatewaySettings": {
+        "type": "object",
+        "required": ["max_in_flight", "per_user_in_flight", "queue_budget_seconds", "slots", "lab_caps", "playground_caps"],
+        "additionalProperties": false,
+        "properties": {
+          "max_in_flight": { "type": "integer", "minimum": 1 },
+          "per_user_in_flight": { "type": "integer", "minimum": 1 },
+          "queue_budget_seconds": { "type": "integer", "minimum": 1 },
+          "slots": { "$ref": "#/components/schemas/ClassSlots" },
+          "lab_caps": { "$ref": "#/components/schemas/Caps" },
+          "playground_caps": { "$ref": "#/components/schemas/Caps" }
+        }
+      },
+      "LabCapsList": {
+        "type": "object",
+        "required": ["labs"],
+        "additionalProperties": false,
+        "properties": {
+          "labs": { "type": "array", "items": { "$ref": "#/components/schemas/LabCaps" } }
+        }
+      },
+      "LabCaps": {
+        "type": "object",
+        "required": ["lab_id", "priority", "caps"],
+        "additionalProperties": false,
+        "properties": {
+          "lab_id": { "type": "string" },
+          "priority": { "$ref": "#/components/schemas/Priority" },
+          "caps": { "$ref": "#/components/schemas/Caps" }
+        }
+      },
+      "LabCapsRequest": {
+        "type": "object",
+        "required": ["priority", "caps"],
+        "additionalProperties": false,
+        "properties": {
+          "priority": { "$ref": "#/components/schemas/Priority" },
+          "caps": { "$ref": "#/components/schemas/Caps" }
+        }
+      },
+      "PersonalCapsList": {
+        "type": "object",
+        "required": ["people"],
+        "additionalProperties": false,
+        "properties": {
+          "people": { "type": "array", "items": { "$ref": "#/components/schemas/PersonalCaps" } }
+        }
+      },
+      "PersonalCaps": {
+        "type": "object",
+        "required": ["user_id", "caps", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "user_id": { "type": "string", "format": "uuid" },
+          "caps": { "$ref": "#/components/schemas/Caps" },
+          "reason": { "type": "string" }
+        }
+      },
+      "PersonalCapsRequest": {
+        "type": "object",
+        "required": ["caps", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "caps": { "$ref": "#/components/schemas/Caps" },
+          "reason": { "type": "string" }
+        }
+      },
+      "ClassLoad": {
+        "type": "object",
+        "required": ["in_flight", "waiting", "slots"],
+        "additionalProperties": false,
+        "properties": {
+          "in_flight": { "type": "integer" },
+          "waiting": { "type": "integer" },
+          "slots": { "type": "integer" }
+        }
+      },
+      "GatewayQueue": {
+        "type": "object",
+        "required": ["capacity", "in_flight", "classes"],
+        "additionalProperties": false,
+        "properties": {
+          "capacity": { "type": "integer" },
+          "in_flight": { "type": "integer" },
+          "classes": {
+            "type": "object",
+            "required": ["live_class", "graded_work", "tutor", "playground"],
+            "additionalProperties": false,
+            "properties": {
+              "live_class": { "$ref": "#/components/schemas/ClassLoad" },
+              "graded_work": { "$ref": "#/components/schemas/ClassLoad" },
+              "tutor": { "$ref": "#/components/schemas/ClassLoad" },
+              "playground": { "$ref": "#/components/schemas/ClassLoad" }
+            }
+          }
+        }
+      },
+      "ClassUsage": {
+        "type": "object",
+        "required": ["priority", "requests", "refused", "cut_short", "clamped", "prompt_tokens", "completion_tokens", "p95_queue_wait_ms", "p95_first_token_ms"],
+        "additionalProperties": false,
+        "properties": {
+          "priority": { "$ref": "#/components/schemas/Priority" },
+          "requests": { "type": "integer" },
+          "refused": { "type": "integer" },
+          "cut_short": { "type": "integer" },
+          "clamped": { "type": "integer" },
+          "prompt_tokens": { "type": "integer" },
+          "completion_tokens": { "type": "integer" },
+          "p95_queue_wait_ms": { "type": "integer" },
+          "p95_first_token_ms": { "type": ["integer", "null"] }
+        }
+      },
+      "GatewayUsage": {
+        "type": "object",
+        "required": ["since", "classes"],
+        "additionalProperties": false,
+        "properties": {
+          "since": { "type": "string", "format": "date-time" },
+          "classes": { "type": "array", "items": { "$ref": "#/components/schemas/ClassUsage" } }
+        }
+      },
       "ShellNav": {
         "type": "object",
         "required": [

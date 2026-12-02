@@ -95,7 +95,7 @@ impl Plugin for Gateway {
             NavEntry {
                 section: "Administration",
                 label: "Model gateway",
-                path: "/gateway",
+                path: "/admin/gateway",
                 permission: CONFIGURE,
             },
         ]
