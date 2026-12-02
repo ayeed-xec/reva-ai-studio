@@ -1,4 +1,5 @@
 import type { StudioPlugin } from '../shell/plugin';
+import { accessPlugin } from './access';
 import { adminPlugin } from './admin';
 import { bookingPlugin } from './booking';
 import { chatPlugin } from './chat';
@@ -12,4 +13,4 @@ import { notificationsPlugin } from './notifications';
 import { peoplePlugin } from './people';
 import { releasesPlugin } from './releases';
 
-export const plugins: readonly StudioPlugin[] = [homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin];
+export const plugins: readonly StudioPlugin[] = [accessPlugin, homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin];

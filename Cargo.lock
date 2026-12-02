@@ -2255,6 +2255,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-access"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde",
+ "studio-auth",
+ "studio-plugin",
+ "thiserror",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "studio-admin"
 version = "0.1.0"
 dependencies = [
@@ -2627,6 +2640,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "studio-access",
  "studio-admin",
  "studio-auth",
  "studio-booking",
