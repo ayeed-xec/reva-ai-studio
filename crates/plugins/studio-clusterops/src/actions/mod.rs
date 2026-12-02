@@ -6,10 +6,11 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use calls::{Call, Object};
+pub(crate) use calls::{Call, Object, send};
 pub(crate) use plan::{Draft, Plan, execute, prepare};
 
 use crate::access::ProjectRole;
+use crate::serving::EngineModel;
 use crate::sessions::{SETTINGS_MAP, TEMPLATE_MAP};
 
 const LONGEST_REASON: usize = 500;
@@ -74,6 +75,46 @@ pub(crate) enum Action {
     DeleteVolume {
         namespace: String,
         volume: String,
+    },
+    ScanModelFolders {
+        server: String,
+    },
+    DownloadModel {
+        server: String,
+        repository: String,
+        folder: String,
+        dataset: bool,
+        token_secret: Option<String>,
+    },
+    RemoveModelFolder {
+        server: String,
+        folder: String,
+        dataset: bool,
+    },
+    ScaleEngine {
+        engine: String,
+        running: bool,
+    },
+    TuneEngine {
+        engine: String,
+        gpu_memory_percent: Option<u8>,
+        longest_request: Option<u32>,
+    },
+    SetToolCalling {
+        engine: String,
+        parser: Option<String>,
+        chat_template: Option<String>,
+    },
+    SwitchModel {
+        model: EngineModel,
+    },
+    AddEngine {
+        tier: String,
+        copy_from: String,
+        model: EngineModel,
+    },
+    RemoveEngine {
+        engine: String,
     },
 }
 
@@ -160,13 +201,22 @@ impl Action {
             | Self::RemoveRole { .. }
             | Self::RestartSession { .. }
             | Self::ExpandVolume { .. }
-            | Self::SnapshotVolume { .. } => Risk::Normal,
+            | Self::SnapshotVolume { .. }
+            | Self::ScanModelFolders { .. }
+            | Self::DownloadModel { .. } => Risk::Normal,
             Self::Drain { .. }
             | Self::SetGroup { .. }
             | Self::RestartService { .. }
             | Self::DeactivateUser { .. }
             | Self::EditSessionTemplate { .. }
-            | Self::DeleteVolume { .. } => Risk::High,
+            | Self::DeleteVolume { .. }
+            | Self::RemoveModelFolder { .. }
+            | Self::ScaleEngine { .. }
+            | Self::TuneEngine { .. }
+            | Self::SetToolCalling { .. }
+            | Self::SwitchModel { .. }
+            | Self::AddEngine { .. }
+            | Self::RemoveEngine { .. } => Risk::High,
             Self::StopSession { force, .. } => {
                 if *force {
                     Risk::High
@@ -202,6 +252,15 @@ impl Action {
             Self::ExpandVolume { .. } => "expand_volume",
             Self::SnapshotVolume { .. } => "snapshot_volume",
             Self::DeleteVolume { .. } => "delete_volume",
+            Self::ScanModelFolders { .. } => "scan_model_folders",
+            Self::DownloadModel { .. } => "download_model",
+            Self::RemoveModelFolder { .. } => "remove_model_folder",
+            Self::ScaleEngine { .. } => "scale_engine",
+            Self::TuneEngine { .. } => "tune_engine",
+            Self::SetToolCalling { .. } => "set_tool_calling",
+            Self::SwitchModel { .. } => "switch_model",
+            Self::AddEngine { .. } => "add_engine",
+            Self::RemoveEngine { .. } => "remove_engine",
         }
     }
 
@@ -210,7 +269,8 @@ impl Action {
             Self::Cordon { server }
             | Self::Uncordon { server }
             | Self::Drain { server }
-            | Self::SetGroup { server, .. } => server,
+            | Self::SetGroup { server, .. }
+            | Self::ScanModelFolders { server } => server,
             Self::RestartService { service, .. } => service,
             Self::AddUser { username, .. }
             | Self::AssignRole { username, .. }
@@ -222,6 +282,12 @@ impl Action {
             Self::ExpandVolume { volume, .. }
             | Self::SnapshotVolume { volume, .. }
             | Self::DeleteVolume { volume, .. } => volume,
+            Self::DownloadModel { folder, .. } | Self::RemoveModelFolder { folder, .. } => folder,
+            Self::ScaleEngine { engine, .. }
+            | Self::TuneEngine { engine, .. }
+            | Self::SetToolCalling { engine, .. }
+            | Self::RemoveEngine { engine } => engine,
+            Self::SwitchModel { model } | Self::AddEngine { model, .. } => &model.engine,
         }
     }
 }

@@ -24,6 +24,7 @@ pub(crate) struct Meta {
     pub(crate) annotations: BTreeMap<String, String>,
     #[serde(default)]
     pub(crate) owner_references: Vec<Owner>,
+    pub(crate) deletion_timestamp: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

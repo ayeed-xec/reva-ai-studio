@@ -6,6 +6,8 @@ use studio_cluster::kubernetes::{ClusterClient, ServiceRef};
 use studio_cluster::rancher::RancherClient;
 use url::Url;
 
+use crate::serving;
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClusteropsConfig {
@@ -24,6 +26,15 @@ pub struct ClusteropsConfig {
     pub session_host: String,
     #[serde(default = "ssh_port")]
     pub session_port: u16,
+    pub serving: ServingConfig,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServingConfig {
+    pub tiers: Vec<String>,
+    pub data_dir: String,
+    pub helper_image: String,
 }
 
 fn local_cluster() -> String {
@@ -44,6 +55,10 @@ pub enum ConsoleError {
     Empty(&'static str),
     #[error("clusterops.pool_label must not be empty")]
     NoPoolLabel,
+    #[error("clusterops.watched_namespaces must list {0}, where the models are served")]
+    ServingNotWatched(&'static str),
+    #[error("clusterops.serving.data_dir must be an absolute path on the GPU servers")]
+    DataDirNotAbsolute,
 }
 
 pub struct Console {
@@ -59,6 +74,7 @@ pub struct Console {
     pub(crate) rancher_cluster: String,
     pub(crate) session_host: String,
     pub(crate) session_port: u16,
+    pub(crate) serving: ServingConfig,
 }
 
 impl Console {
@@ -75,6 +91,19 @@ impl Console {
         }
         if config.session_host.trim().is_empty() {
             return Err(ConsoleError::Empty("session_host"));
+        }
+        if config.serving.tiers.is_empty() {
+            return Err(ConsoleError::Empty("serving.tiers"));
+        }
+        if !config
+            .watched_namespaces
+            .iter()
+            .any(|watched| watched == serving::NAMESPACE)
+        {
+            return Err(ConsoleError::ServingNotWatched(serving::NAMESPACE));
+        }
+        if !config.serving.data_dir.starts_with('/') {
+            return Err(ConsoleError::DataDirNotAbsolute);
         }
         let rancher = RancherClient::new(
             &config.rancher_url,
@@ -93,6 +122,7 @@ impl Console {
             alertmanager: config.alertmanager,
             prometheus: config.prometheus,
             grafana_url: config.grafana_url,
+            serving: config.serving,
         })
     }
 

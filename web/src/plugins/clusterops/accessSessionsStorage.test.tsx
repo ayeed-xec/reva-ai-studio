@@ -134,6 +134,7 @@ function plan(action: ClusterAction, summary: string): ClusterPlan {
     fingerprint: 'f',
     confirm_by_typing: null,
     dry_run_only: false,
+    steps: [],
   };
 }
 

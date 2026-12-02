@@ -1,7 +1,9 @@
 mod access;
 mod actions;
 mod cluster;
+mod models;
 mod reads;
+mod serving;
 mod sessions;
 mod storage;
 mod support;

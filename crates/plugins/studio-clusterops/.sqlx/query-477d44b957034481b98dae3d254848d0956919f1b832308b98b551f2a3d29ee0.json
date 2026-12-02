@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, kind AS \"kind: ChangeKind\", tier, engine, wanted, previous, reason, steps_done,\n                  step_count, stopped, rolled_back, started_by, updated_by, created_at, updated_at\n           FROM clusterops_serving_changes\n           ORDER BY created_at DESC, id DESC\n           LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: ChangeKind",
+        "type_info": {
+          "Custom": {
+            "name": "clusterops_serving_change",
+            "kind": {
+              "Enum": [
+                "switch_model",
+                "change_settings",
+                "add_engine",
+                "remove_engine"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "tier",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "engine",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "wanted",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "previous",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "steps_done",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 8,
+        "name": "step_count",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 9,
+        "name": "stopped",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "rolled_back",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "started_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 13,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "477d44b957034481b98dae3d254848d0956919f1b832308b98b551f2a3d29ee0"
+}
