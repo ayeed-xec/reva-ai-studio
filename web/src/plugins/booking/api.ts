@@ -14,6 +14,9 @@ export type BookingSlot = Schemas['BookingSlot'];
 export type BookingState = Schemas['BookingState'];
 export type Drift = Schemas['Drift'];
 export type HeldBooking = Schemas['HeldBooking'];
+export type LendingSwitches = Schemas['LendingSwitches'];
+export type Loan = Schemas['Loan'];
+export type LoanNote = Schemas['LoanNote'];
 export type SliceNow = Schemas['SliceNow'];
 
 interface HolderDeskApi {
@@ -66,4 +69,10 @@ export async function queueTimeRules(): Promise<string> {
 
 export async function queueReconcile(): Promise<string> {
   return (await answerOf(studioApi.POST('/api/booking/allocation/reconcile'))).message;
+}
+
+export function setLending(lender: BookingPool, enabled: boolean): Promise<LendingSwitches> {
+  return answerOf(
+    studioApi.PUT('/api/booking/allocation/lending/{lender}', { params: { path: { lender } }, body: { enabled } }),
+  );
 }

@@ -21,6 +21,7 @@ function day(date: string, statuses: readonly BookingSlot['status'][]): BookingD
       ends_at: `${date}T${utcHours[index + 1] ?? '16'}:30:00Z`,
       status,
       free: status === 'free' ? 2 : 0,
+      borrowable: false,
     })),
   };
 }
@@ -32,6 +33,7 @@ const studentBoard: BookingBoard = {
   pool: 'student',
   slot_minutes: 120,
   available_minutes: 600,
+  borrow_from: null,
   days: [
     day('2026-12-03', ['past', 'in_progress', 'free', 'full', 'free', 'free', 'free']),
     day('2026-12-04', allFree),
@@ -58,6 +60,7 @@ const confirmed: Booking = {
   ended_at: null,
   minutes_held: null,
   created_at: '2026-12-03T03:41:00Z',
+  loan: null,
 };
 
 const researcherNav: ShellNav = {
@@ -94,6 +97,68 @@ describe('book gpu', () => {
     ).toBeInTheDocument();
     expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at });
     expect(slot).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('lets_a_student_borrow_a_research_gpu_when_every_student_slice_is_booked', async () => {
+    const borrowing: BookingBoard = {
+      ...studentBoard,
+      borrow_from: 'researcher',
+      days: studentBoard.days.map((studentDay, index) =>
+        index === 1
+          ? {
+              ...studentDay,
+              slots: studentDay.slots.map((slot, slotIndex) =>
+                slotIndex === 1 ? { ...slot, status: 'full', free: 0, borrowable: true } : slot,
+              ),
+            }
+          : studentDay,
+      ),
+    };
+    const borrowed: Booking = {
+      ...confirmed,
+      slice_id: 'R1',
+      loan: { lender_pool: 'researcher', notice_at: null, stops_at: null },
+    };
+    let requested: unknown;
+    server.use(
+      serveApi(boardPath, borrowing),
+      http.post('*/api/booking/student/bookings', async ({ request }) => {
+        requested = await request.json();
+        return HttpResponse.json(borrowed, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+
+    await user.click(await screen.findByRole('button', { name: `${tomorrowAt(1)}: Borrow a GPU` }));
+
+    expect(
+      screen.getByText("Borrowed from the research pool, may be reclaimed with 5 minutes' notice"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Book slot' }));
+    expect(
+      await screen.findByText(/Check in within 15 minutes of the start\. Borrowed from the research pool/),
+    ).toBeInTheDocument();
+    expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at });
+  });
+
+  it('tells_a_borrower_in_plain_words_when_the_gpu_is_wanted_back', async () => {
+    const noticed: Booking = {
+      ...confirmed,
+      state: 'active',
+      slice_id: 'R1',
+      check_in_closes_at: null,
+      session_started_at: '2026-12-04T04:33:00Z',
+      loan: { lender_pool: 'researcher', notice_at: '2026-12-04T05:00:00Z', stops_at: '2026-12-04T05:05:00Z' },
+    };
+    server.use(serveApi(boardPath, { ...studentBoard, bookings: [noticed] }));
+    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+
+    expect(
+      await screen.findByText("Borrowed from the research pool, may be reclaimed with 5 minutes' notice"),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /The research pool needs this GPU back\. Your session stops at \d{2}:\d{2}\. Save your work before then\./,
+    );
   });
 
   it('offers_only_free_slots', async () => {
