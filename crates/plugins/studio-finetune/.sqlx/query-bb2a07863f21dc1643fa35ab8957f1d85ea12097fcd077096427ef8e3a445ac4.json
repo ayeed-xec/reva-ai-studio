@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind AS \"kind: ArtefactKind\", location FROM finetune_run_artefacts\n           WHERE run_id = $1 ORDER BY kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind: ArtefactKind",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_artefact_kind",
+            "kind": {
+              "Enum": [
+                "adapter",
+                "checkpoints"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "location",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bb2a07863f21dc1643fa35ab8957f1d85ea12097fcd077096427ef8e3a445ac4"
+}

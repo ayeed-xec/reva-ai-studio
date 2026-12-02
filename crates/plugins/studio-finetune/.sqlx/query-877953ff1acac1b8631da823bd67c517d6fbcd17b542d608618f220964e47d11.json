@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE finetune_runs SET state = $3, outcome = $4, finished_at = $5, updated_at = $6\n         WHERE id = $1 AND state = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "finetune_run_state",
+            "kind": {
+              "Enum": [
+                "starting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "finetune_run_state",
+            "kind": {
+              "Enum": [
+                "starting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "877953ff1acac1b8631da823bd67c517d6fbcd17b542d608618f220964e47d11"
+}

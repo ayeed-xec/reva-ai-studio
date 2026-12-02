@@ -1,0 +1,281 @@
+use std::error::Error;
+use std::num::NonZeroU32;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::http::{Method, StatusCode, header};
+use axum::middleware::{Next, from_fn};
+use axum::response::{IntoResponse, Response};
+use serde_json::Value;
+use sqlx::PgPool;
+use studio_compute::fakes::InMemoryCompute;
+use studio_compute::names::{Namespace, ResourceName};
+use studio_db::TestDb;
+use studio_finetune::booking::{BookedSlice, Booking, BookingId};
+use studio_finetune::config::{FinetuneConfig, Settings};
+use studio_finetune::{Finetune, RUN, RUN_RESEARCH};
+use studio_plugin::{
+    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
+};
+use studio_ports::fakes::RecordedMetrics;
+use studio_ports::gpu::{GpuDevice, NodeName};
+use time::{Duration, OffsetDateTime};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::bookings::InMemoryBookings;
+
+pub type TestResult = Result<(), Box<dyn Error>>;
+
+pub const NAMESPACE: &str = "reva-finetune";
+pub const SMALL_MODEL: &str = "Qwen/Qwen2.5-0.5B";
+pub const STUDENT_MODEL: &str = "meta-llama/Llama-3.2-1B";
+pub const LARGE_MODEL: &str = "meta-llama/Llama-3.1-8B";
+
+const MONDAY_NINE_AM: i64 = 1_796_115_600;
+pub const CONFIG: &str = r#"
+    namespace = "reva-finetune"
+    trainer_image = "registry.example.org/reva/trainer:2026.11"
+    trainer_command = ["python", "-m", "reva_train"]
+    artefact_root = "/artefacts/finetune/"
+    memory_mib = 16384
+    models = [
+        { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
+        { id = "meta-llama/Llama-3.2-1B", label = "Llama 3.2 1B", parameters_millions = 1236 },
+        { id = "meta-llama/Llama-3.1-8B", label = "Llama 3.1 8B", parameters_millions = 8030 },
+    ]
+"#;
+
+pub struct Lab {
+    pub compute: Arc<InMemoryCompute>,
+    pub bookings: Arc<InMemoryBookings>,
+    pub metrics: Arc<RecordedMetrics>,
+    pub clock: Arc<ManualClock>,
+    app: Router,
+    database: TestDb,
+}
+
+pub struct Person {
+    pub caller: Caller,
+}
+
+pub struct Answer {
+    pub status: StatusCode,
+    pub body: Value,
+}
+
+pub fn settings(text: &str) -> Result<Settings, Box<dyn Error>> {
+    let config: FinetuneConfig = toml::from_str(text)?;
+    Ok(Settings::try_from(config)?)
+}
+
+pub async fn lab() -> Result<Lab, Box<dyn Error>> {
+    let database = TestDb::new().await?;
+    let clock = Arc::new(ManualClock::starting_at(
+        OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
+    ));
+    let compute = Arc::new(InMemoryCompute::new([Namespace::new(NAMESPACE)?]));
+    let bookings = Arc::new(InMemoryBookings::new());
+    let metrics = Arc::new(RecordedMetrics::new());
+    let plugin = Finetune::new(
+        settings(CONFIG)?,
+        compute.clone(),
+        bookings.clone(),
+        metrics.clone(),
+    );
+    let shared_clock: Arc<dyn Clock> = clock.clone();
+    let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
+    let routes = plugin
+        .routes()
+        .into_iter()
+        .fold(Router::new(), |router, route| {
+            let permission = route.permission();
+            router.route(
+                route.path(),
+                route
+                    .into_handler()
+                    .route_layer(from_fn(move |request, next| {
+                        require(permission, request, next)
+                    })),
+            )
+        });
+    let app = Router::new().nest("/api/finetune", routes.with_state(state));
+    Ok(Lab {
+        compute,
+        bookings,
+        metrics,
+        clock,
+        app,
+        database,
+    })
+}
+
+async fn require(permission: Permission, request: Request, next: Next) -> Response {
+    let permitted = request
+        .extensions()
+        .get::<Caller>()
+        .is_some_and(|caller| caller.holds(permission));
+    if permitted {
+        next.run(request).await
+    } else {
+        StatusCode::FORBIDDEN.into_response()
+    }
+}
+
+impl Lab {
+    pub fn pool(&self) -> &PgPool {
+        self.database.db().pool()
+    }
+
+    pub fn now(&self) -> OffsetDateTime {
+        self.clock.now()
+    }
+
+    pub async fn student(&self) -> Result<Person, Box<dyn Error>> {
+        self.person("student", &[RUN]).await
+    }
+
+    pub async fn researcher(&self) -> Result<Person, Box<dyn Error>> {
+        self.person("researcher", &[RUN, RUN_RESEARCH]).await
+    }
+
+    async fn person(
+        &self,
+        persona: &str,
+        permissions: &[Permission],
+    ) -> Result<Person, Box<dyn Error>> {
+        let id = Uuid::now_v7();
+        sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, $2::persona, $3)")
+            .bind(id)
+            .bind(persona)
+            .bind(format!("Fixture {persona}"))
+            .execute(self.pool())
+            .await?;
+        Ok(Person {
+            caller: Caller::new(UserId::from_uuid(id), permissions.iter().copied()),
+        })
+    }
+
+    pub fn book(
+        &self,
+        holder: &Person,
+        slice: Slice,
+        from: Duration,
+        until: Duration,
+    ) -> Result<BookingId, Box<dyn Error>> {
+        let id = BookingId::from_uuid(Uuid::now_v7());
+        let now = self.now();
+        self.bookings.insert(Booking {
+            id,
+            holder: holder.caller.user(),
+            starts_at: now + from,
+            ends_at: now + until,
+            slice: slice.booked()?,
+        });
+        Ok(id)
+    }
+
+    pub fn book_now(&self, holder: &Person, slice: Slice) -> Result<BookingId, Box<dyn Error>> {
+        self.book(holder, slice, Duration::minutes(-30), Duration::minutes(90))
+    }
+
+    pub async fn send(
+        &self,
+        person: &Person,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Answer, Box<dyn Error>> {
+        let builder = Request::builder()
+            .method(method)
+            .uri(format!("/api/finetune{path}"))
+            .extension(person.caller.clone());
+        let request = match body {
+            Some(body) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(body)?))?,
+            None => builder.body(Body::empty())?,
+        };
+        let response = self.app.clone().oneshot(request).await?;
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await?;
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes)?
+        };
+        Ok(Answer { status, body })
+    }
+
+    pub async fn start(&self, person: &Person, run: &Value) -> Result<Answer, Box<dyn Error>> {
+        self.send(person, Method::POST, "/runs", Some(run)).await
+    }
+
+    pub async fn started(&self, person: &Person, run: &Value) -> Result<String, Box<dyn Error>> {
+        let answer = self.start(person, run).await?;
+        if answer.status != StatusCode::CREATED {
+            return Err(format!(
+                "starting the run answered {}: {}",
+                answer.status, answer.body
+            )
+            .into());
+        }
+        Ok(answer.body["id"]
+            .as_str()
+            .ok_or("the started run has no id")?
+            .to_owned())
+    }
+
+    pub async fn detail(&self, person: &Person, run: &str) -> Result<Answer, Box<dyn Error>> {
+        self.send(person, Method::GET, &format!("/runs/{run}"), None)
+            .await
+    }
+
+    pub async fn run_count(&self) -> Result<i64, Box<dyn Error>> {
+        Ok(sqlx::query_scalar("SELECT count(*) FROM finetune_runs")
+            .fetch_one(self.pool())
+            .await?)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Slice {
+    Student,
+    WholeGpu,
+}
+
+impl Slice {
+    pub fn device(self) -> Result<GpuDevice, Box<dyn Error>> {
+        Ok(match self {
+            Self::Student => GpuDevice::mig(NodeName::new("gpu-node-b")?, 1, 2),
+            Self::WholeGpu => GpuDevice::whole(NodeName::new("gpu-node-a")?, 0),
+        })
+    }
+
+    fn booked(self) -> Result<BookedSlice, Box<dyn Error>> {
+        let (label, resource, memory) = match self {
+            Self::Student => ("S3", "nvidia.com/mig-2g.24gb", 24),
+            Self::WholeGpu => ("G1", "nvidia.com/gpu", 80),
+        };
+        Ok(BookedSlice {
+            label: label.to_owned(),
+            device: self.device()?,
+            resource: ResourceName::new(resource)?,
+            memory_gib: NonZeroU32::try_from(memory)?,
+        })
+    }
+}
+
+pub fn run_request(booking: BookingId, template: &str, model: &str) -> Value {
+    serde_json::json!({
+        "name": "headlines-lora-2",
+        "booking_id": booking.as_uuid(),
+        "template": template,
+        "base_model": model,
+        "dataset": "y3/amazon_reviews_polarity",
+        "lora_rank": 16,
+        "epochs": 3,
+    })
+}

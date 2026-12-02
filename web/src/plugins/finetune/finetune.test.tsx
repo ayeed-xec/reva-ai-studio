@@ -1,0 +1,260 @@
+import { screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import type { ShellNav } from '../../api/client';
+import { failApi, holdApi, serveApi } from '../../mocks/handlers';
+import { r0StudentNav } from '../../mocks/navigation';
+import { server } from '../../mocks/server';
+import { renderStudio } from '../../test/renderStudio';
+import { plugins } from '..';
+import type { NewRun, RunDetail, RunOptions, RunSummary } from './api';
+
+const runId = '0193a1c4-5b6e-7c00-8d00-000000000214';
+const bookingId = '0193a1c4-5b6e-7c00-8d00-0000000000b3';
+
+const studentNav: ShellNav = {
+  person: { display_name: 'Aarav Sharma', persona: 'student' },
+  sections: [
+    { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
+    { title: 'Compute', entries: [{ plugin: 'finetune', path: '/finetune', label: 'Fine-tune' }] },
+  ],
+};
+
+const summary: RunSummary = {
+  id: runId,
+  name: 'headlines-lora-2',
+  template: 'lora',
+  base_model: 'meta-llama/Llama-3.2-1B',
+  state: 'running',
+  started_at: '2026-12-01T09:00:00Z',
+  finished_at: null,
+};
+
+const options: RunOptions = {
+  scope: 'student',
+  student_limits: { slice_memory_gib: 24, max_parameters_millions: 1500 },
+  templates: [
+    { id: 'lora', label: 'LoRA', summary: 'Trains low-rank adapters on a 16-bit copy of the base model.' },
+    { id: 'qlora', label: 'QLoRA', summary: 'Trains low-rank adapters on a 4-bit quantised copy of the base model.' },
+  ],
+  models: [
+    { id: 'meta-llama/Llama-3.2-1B', label: 'Llama 3.2 1B', parameters_millions: 1236, allowed: true },
+    { id: 'meta-llama/Llama-3.1-8B', label: 'Llama 3.1 8B', parameters_millions: 8030, allowed: false },
+  ],
+  bookings: [
+    {
+      id: bookingId,
+      slice: 'S3',
+      memory_gib: 24,
+      starts_at: '2026-12-01T08:30:00Z',
+      ends_at: '2026-12-01T10:30:00Z',
+      allowed: true,
+    },
+    {
+      id: '0193a1c4-5b6e-7c00-8d00-0000000000c1',
+      slice: 'G1',
+      memory_gib: 80,
+      starts_at: '2026-12-01T08:30:00Z',
+      ends_at: '2026-12-01T10:30:00Z',
+      allowed: false,
+    },
+  ],
+};
+
+const detail: RunDetail = {
+  ...summary,
+  booking_id: bookingId,
+  dataset: 'y3/amazon_reviews_polarity',
+  lora_rank: 16,
+  epochs: 3,
+  namespace: 'reva-finetune',
+  job_spec: { apiVersion: 'batch/v1', kind: 'Job' },
+  outcome: null,
+  metrics: [
+    { metric: 'gpu_memory_used_bytes', value: 21.5 * 1024 ** 3, recorded_at: '2026-12-01T09:20:00Z' },
+    { metric: 'gpu_utilisation_percent', value: 87, recorded_at: '2026-12-01T09:20:00Z' },
+  ],
+  artefacts: [],
+  cluster_reachable: true,
+};
+
+describe('fine-tune runs', () => {
+  it('lists_each_run_with_its_state_in_words', async () => {
+    server.use(serveApi('/api/finetune/runs', { runs: [summary], cluster_reachable: true }));
+    renderStudio({ plugins, nav: studentNav, path: '/finetune' });
+
+    const table = await screen.findByRole('table', { name: 'Fine-tune runs' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('headlines-lora-2');
+    expect(rows[0]).toHaveTextContent('LoRA');
+    expect(rows[0]).toHaveTextContent('Running');
+    expect(within(table).getByRole('link', { name: 'headlines-lora-2' })).toHaveAttribute(
+      'href',
+      `/finetune/runs/${runId}`,
+    );
+  });
+
+  it('shows_loading_while_the_runs_are_fetched', async () => {
+    server.use(holdApi('/api/finetune/runs'));
+    renderStudio({ plugins, nav: studentNav, path: '/finetune' });
+
+    expect(await screen.findByText('Loading your fine-tune runs')).toBeInTheDocument();
+  });
+
+  it('says_when_there_are_no_runs_yet', async () => {
+    server.use(serveApi('/api/finetune/runs', { runs: [], cluster_reachable: true }));
+    renderStudio({ plugins, nav: studentNav, path: '/finetune' });
+
+    expect(await screen.findByRole('heading', { name: 'No fine-tune runs yet' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New run' })).toHaveAttribute('href', '/finetune/new');
+  });
+
+  it('warns_when_the_cluster_did_not_answer', async () => {
+    server.use(serveApi('/api/finetune/runs', { runs: [summary], cluster_reachable: false }));
+    renderStudio({ plugins, nav: studentNav, path: '/finetune' });
+
+    expect(await screen.findByText(/the states shown are the last ones recorded/)).toBeInTheDocument();
+  });
+
+  it('offers_retry_when_the_runs_cannot_be_loaded', async () => {
+    server.use(failApi('/api/finetune/runs', 503, 'The fine-tune records could not be read from the database.'));
+    renderStudio({ plugins, nav: studentNav, path: '/finetune' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The fine-tune records could not be read');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('denies_a_person_without_fine_tune', async () => {
+    renderStudio({ plugins, nav: r0StudentNav, path: '/finetune' });
+
+    expect(await screen.findByRole('heading', { name: 'You do not have access to this page' })).toBeInTheDocument();
+  });
+});
+
+describe('new fine-tune run', () => {
+  it('offers_only_allowed_bookings_and_models_and_starts_the_run', async () => {
+    let sent: NewRun | undefined;
+    server.use(
+      serveApi('/api/finetune/run-options', options),
+      serveApi(`/api/finetune/runs/${runId}`, detail),
+      http.post('*/api/finetune/runs', async ({ request }) => {
+        sent = (await request.json()) as NewRun;
+        return HttpResponse.json({ id: runId }, { status: 201 });
+      }),
+    );
+    const { user, router } = renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
+
+    const form = await screen.findByRole('form', { name: 'New fine-tune run' });
+    expect(within(form).getByRole('combobox', { name: 'Booking' })).toHaveTextContent('S3 · 24 GB');
+    expect(within(form).queryByText(/G1/)).not.toBeInTheDocument();
+    expect(within(form).queryByText(/Llama 3.1 8B/)).not.toBeInTheDocument();
+    await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'headlines-lora-2');
+    await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'y3/amazon_reviews_polarity');
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Template' }), 'qlora');
+    await user.click(within(form).getByRole('button', { name: 'Start run' }));
+
+    expect(await screen.findByRole('heading', { name: 'headlines-lora-2' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/finetune/runs/${runId}`);
+    expect(sent).toEqual({
+      name: 'headlines-lora-2',
+      booking_id: bookingId,
+      template: 'qlora',
+      base_model: 'meta-llama/Llama-3.2-1B',
+      dataset: 'y3/amazon_reviews_polarity',
+      lora_rank: 16,
+      epochs: 3,
+    });
+  });
+
+  it('shows_why_the_server_refused_the_run', async () => {
+    server.use(
+      serveApi('/api/finetune/run-options', options),
+      failApi(
+        '/api/finetune/runs',
+        409,
+        'Your booking on S3 ended at 10:30 UTC on 2026-12-01. Book another slot to run a fine-tune.',
+        'post',
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
+
+    const form = await screen.findByRole('form', { name: 'New fine-tune run' });
+    await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'late-run');
+    await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'y3/headlines');
+    await user.click(within(form).getByRole('button', { name: 'Start run' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Your booking on S3 ended at 10:30 UTC');
+  });
+
+  it('explains_that_a_run_needs_a_booking', async () => {
+    server.use(serveApi('/api/finetune/run-options', { ...options, bookings: [] }));
+    renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
+
+    expect(await screen.findByRole('heading', { name: 'You have no booking to run in' })).toBeInTheDocument();
+    expect(screen.getByText(/Book a 24 GB slice/)).toBeInTheDocument();
+  });
+});
+
+describe('fine-tune run', () => {
+  it('shows_the_readings_the_job_specification_and_artefacts', async () => {
+    server.use(serveApi(`/api/finetune/runs/${runId}`, detail));
+    renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });
+
+    const readings = await screen.findByRole('table', { name: 'GPU readings' });
+    const [, reading] = within(readings).getAllByRole('row');
+    expect(reading).toHaveTextContent('21.5 GiB');
+    expect(reading).toHaveTextContent('87%');
+    expect(screen.getByRole('heading', { name: 'No artefacts yet' })).toBeInTheDocument();
+    expect(screen.getByText(/"kind": "Job"/)).toBeInTheDocument();
+    expect(screen.getByText('LoRA on meta-llama/Llama-3.2-1B · dataset y3/amazon_reviews_polarity')).toBeInTheDocument();
+  });
+
+  it('lists_the_artefacts_of_a_finished_run', async () => {
+    server.use(
+      serveApi(`/api/finetune/runs/${runId}`, {
+        ...detail,
+        state: 'succeeded',
+        finished_at: '2026-12-01T09:40:00Z',
+        artefacts: [{ kind: 'adapter', location: `/artefacts/finetune/${runId}/adapter` }],
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });
+
+    const artefacts = await screen.findByRole('table', { name: 'Artefacts' });
+    expect(artefacts).toHaveTextContent(`Adapter weights/artefacts/finetune/${runId}/adapter`);
+    expect(screen.queryByRole('button', { name: 'Stop and keep checkpoints' })).not.toBeInTheDocument();
+  });
+
+  it('stops_a_live_run_and_says_checkpoints_are_kept', async () => {
+    let stopped = false;
+    server.use(
+      http.get(`*/api/finetune/runs/${runId}`, () =>
+        HttpResponse.json({ ...detail, state: stopped ? 'stopped' : 'running' }),
+      ),
+      http.post(`*/api/finetune/runs/${runId}/stop`, () => {
+        stopped = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });
+
+    await user.click(await screen.findByRole('button', { name: 'Stop and keep checkpoints' }));
+
+    expect(await screen.findByText('Stopped headlines-lora-2. Checkpoints written so far are kept.')).toBeInTheDocument();
+    expect(stopped).toBe(true);
+  });
+
+  it('says_when_the_run_is_not_one_of_yours', async () => {
+    server.use(
+      failApi(
+        `/api/finetune/runs/${runId}`,
+        404,
+        'None of your fine-tune runs has that id. Open the run from your list of runs.',
+      ),
+    );
+    renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('None of your fine-tune runs has that id.');
+  });
+});

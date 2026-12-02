@@ -21,3 +21,8 @@ Questions raised while building. Each names the work package that raised it and 
 
 1. The routers' `GET /v1/models` does not say what a model serves, so the adapter treats a model as an embedding model only when it appears in that tier's `embedding_models` setting; every other listed model is offered for chat and completions. Can the routers report each model's task (vLLM's `--task` or the model card), or should the platform keep this list? Until one of these is decided, a newly deployed embedding model appears as a chat model until it is added to the configuration.
 2. The stream fixture in `crates/studio-cluster/tests/vllm/fixtures/` follows vLLM's documented chunk format; re-record it from each router once REVA AI Studio's router keys exist, to confirm the routers pass chunks through unchanged.
+
+## WP-44 Fine-tune
+
+1. **Which trainer image runs LoRA and QLoRA.** `[finetune] trainer_image` and `trainer_command` name it; the plugin passes `--template`, `--base-model`, `--dataset`, `--lora-rank`, `--epochs` and `--output`. The image must run as a non-root user with no added capabilities. The current aiDAPTIV image runs privileged (ARCHITECTURE section 9), so it cannot be used. This blocks every fine-tune run on the cluster.
+2. **Where adapters, checkpoints and datasets live.** `[finetune] artefact_root` is the path each run writes `<run id>/adapter` and `<run id>/checkpoints` under, and datasets are named by path. `ComputeProvider` mounts no volumes, so the image has to reach both by itself, or the workload specification needs a volume. This affects every artefact a run records.

@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO finetune_run_artefacts (id, run_id, kind, location) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (run_id, kind) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "finetune_artefact_kind",
+            "kind": {
+              "Enum": [
+                "adapter",
+                "checkpoints"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3ce20f2a854fdb4454bee9088723dde43908abdd2ef48309b093ad46f10f07f"
+}
