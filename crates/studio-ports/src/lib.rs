@@ -18,6 +18,7 @@
 
 pub mod blobs;
 pub mod gpu;
+pub mod grading;
 pub mod identity;
 pub mod inference;
 pub mod metrics;
