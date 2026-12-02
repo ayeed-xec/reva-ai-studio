@@ -169,6 +169,22 @@ pub async fn mint_token(
     Ok(MintedToken { token, secret })
 }
 
+pub async fn revoke_lab_tokens(
+    state: &PluginState,
+    user: UserId,
+    lab: &str,
+) -> Result<(), GatewayError> {
+    let at = state.clock.now();
+    let mut transaction = state.db.pool().begin().await?;
+    for token in store::active_tokens(&mut *transaction, user, at).await? {
+        if token.lab_id.as_str() == lab {
+            store::revoke_token(&mut *transaction, token.id, user, at).await?;
+        }
+    }
+    transaction.commit().await?;
+    Ok(())
+}
+
 pub async fn save_settings(
     gateway: &Gateway,
     state: &PluginState,

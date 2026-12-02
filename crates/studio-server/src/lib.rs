@@ -10,6 +10,7 @@ mod error;
 pub mod grants;
 mod health;
 pub mod identity;
+pub mod notebooks;
 pub mod registry;
 pub mod router;
 pub mod runner;

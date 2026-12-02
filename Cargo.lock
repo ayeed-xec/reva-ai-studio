@@ -2539,6 +2539,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-notebooks"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "studio-auth",
+ "studio-db",
+ "studio-observability",
+ "studio-plugin",
+ "studio-ports",
+ "studio-server",
+ "thiserror",
+ "time",
+ "tokio",
+ "tokio-tungstenite",
+ "tower",
+ "tower-http",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "studio-notifications"
 version = "0.1.0"
 dependencies = [
@@ -2658,6 +2686,7 @@ dependencies = [
  "studio-labs",
  "studio-messaging",
  "studio-monitoring",
+ "studio-notebooks",
  "studio-notifications",
  "studio-observability",
  "studio-people",

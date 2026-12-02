@@ -23,6 +23,7 @@ pub const GRADING_SUBMIT: Permission = Permission::new("grading.submit");
 pub const GRADING_REVIEW: Permission = Permission::new("grading.review");
 pub const GATEWAY_USE: Permission = Permission::new("gateway.use");
 pub const GATEWAY_CONFIGURE: Permission = Permission::new("gateway.configure");
+pub const NOTEBOOKS_OPEN: Permission = Permission::new("notebooks.open");
 pub const CHAT_USE: Permission = Permission::new("chat.use");
 pub const BOOKING_BOOK_STUDENT_SLICE: Permission = Permission::new("booking.book_student_slice");
 pub const BOOKING_BOOK_RESEARCHER_SLICE: Permission =
