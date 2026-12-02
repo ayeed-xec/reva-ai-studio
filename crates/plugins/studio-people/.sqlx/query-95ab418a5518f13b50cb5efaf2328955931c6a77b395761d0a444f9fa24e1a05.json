@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT people_cohorts.id AS \"id: CohortId\", people_cohorts.name,\n                  people_cohorts.programme, people_cohorts.year_of_study,\n                  (SELECT count(*) FROM people_enrolments\n                   WHERE people_enrolments.cohort_id = people_cohorts.id) AS \"enrolled!\"\n           FROM people_cohorts\n           WHERE people_cohorts.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: CohortId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "programme",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "year_of_study",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "enrolled!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "95ab418a5518f13b50cb5efaf2328955931c6a77b395761d0a444f9fa24e1a05"
+}
