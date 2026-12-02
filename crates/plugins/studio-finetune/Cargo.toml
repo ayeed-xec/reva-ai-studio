@@ -1,0 +1,31 @@
+[package]
+name = "studio-finetune"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+studio-compute = { path = "../../studio-compute" }
+studio-plugin = { path = "../../studio-plugin" }
+studio-ports = { path = "../../studio-ports" }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+studio-compute = { path = "../../studio-compute", features = ["fakes"] }
+studio-db = { path = "../../studio-db" }
+studio-ports = { path = "../../studio-ports", features = ["fakes"] }
+toml.workspace = true
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

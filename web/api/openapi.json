@@ -4510,6 +4510,344 @@
           }
         }
       }
+    },
+    "/api/finetune/run-options": {
+      "get": {
+        "operationId": "getFinetuneRunOptions",
+        "responses": {
+          "200": {
+            "description": "Templates, base models and the caller's active bookings, each marked as allowed or not for the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneRunOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The booking records did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finetune/runs": {
+      "get": {
+        "operationId": "listFinetuneRuns",
+        "responses": {
+          "200": {
+            "description": "The caller's fine-tune runs, newest first, with live states read from the cluster where it answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneRunList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The run records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "startFinetuneRun",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinetuneNewRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The training job was created on the booked slice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneRunStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, or the run is beyond the student limits (code student_limit).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is not inside an active booking the caller holds (code outside_booking), or another run is training in the booking (code booking_busy).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is outside what the template allows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused the training job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster, the booking records or the database could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The cluster or the booking records did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finetune/runs/{id}": {
+      "get": {
+        "operationId": "getFinetuneRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run, its job specification, GPU samples and artefacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneRunDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "None of the caller's runs has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The run records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finetune/runs/{id}/stop": {
+      "post": {
+        "operationId": "stopFinetuneRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The training job was told to stop, with two minutes to write a checkpoint."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "None of the caller's runs has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run has already finished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster or the database could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8129,6 +8467,417 @@
             "items": {
               "$ref": "#/components/schemas/NotificationDelivery"
             }
+          }
+        }
+      },
+      "FinetuneTemplate": {
+        "type": "string",
+        "enum": [
+          "lora",
+          "qlora"
+        ]
+      },
+      "FinetuneRunState": {
+        "type": "string",
+        "enum": [
+          "starting",
+          "running",
+          "succeeded",
+          "failed",
+          "stopped"
+        ]
+      },
+      "FinetuneRunOptions": {
+        "type": "object",
+        "required": [
+          "scope",
+          "student_limits",
+          "templates",
+          "models",
+          "bookings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "student",
+              "research"
+            ]
+          },
+          "student_limits": {
+            "$ref": "#/components/schemas/FinetuneStudentLimits"
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneTemplateOption"
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneModelOption"
+            }
+          },
+          "bookings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneBookingOption"
+            }
+          }
+        }
+      },
+      "FinetuneStudentLimits": {
+        "type": "object",
+        "required": [
+          "slice_memory_gib",
+          "max_parameters_millions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slice_memory_gib": {
+            "type": "integer"
+          },
+          "max_parameters_millions": {
+            "type": "integer"
+          }
+        }
+      },
+      "FinetuneTemplateOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "summary"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/FinetuneTemplate"
+          },
+          "label": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "FinetuneModelOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "parameters_millions",
+          "allowed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "parameters_millions": {
+            "type": "integer"
+          },
+          "allowed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FinetuneBookingOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "slice",
+          "memory_gib",
+          "starts_at",
+          "ends_at",
+          "allowed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slice": {
+            "type": "string"
+          },
+          "memory_gib": {
+            "type": "integer"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allowed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FinetuneNewRun": {
+        "type": "object",
+        "required": [
+          "name",
+          "booking_id",
+          "template",
+          "base_model",
+          "dataset",
+          "lora_rank",
+          "epochs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "template": {
+            "$ref": "#/components/schemas/FinetuneTemplate"
+          },
+          "base_model": {
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "lora_rank": {
+            "type": "integer",
+            "enum": [
+              4,
+              8,
+              16,
+              32,
+              64
+            ]
+          },
+          "epochs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        }
+      },
+      "FinetuneRunStarted": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FinetuneRunList": {
+        "type": "object",
+        "required": [
+          "runs",
+          "cluster_reachable"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneRunSummary"
+            }
+          },
+          "cluster_reachable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FinetuneRunSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "template",
+          "base_model",
+          "state",
+          "started_at",
+          "finished_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "template": {
+            "$ref": "#/components/schemas/FinetuneTemplate"
+          },
+          "base_model": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FinetuneRunState"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "FinetuneRunDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "booking_id",
+          "name",
+          "template",
+          "base_model",
+          "dataset",
+          "lora_rank",
+          "epochs",
+          "namespace",
+          "job_spec",
+          "state",
+          "outcome",
+          "started_at",
+          "finished_at",
+          "metrics",
+          "artefacts",
+          "cluster_reachable"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "template": {
+            "$ref": "#/components/schemas/FinetuneTemplate"
+          },
+          "base_model": {
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "lora_rank": {
+            "type": "integer"
+          },
+          "epochs": {
+            "type": "integer"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "job_spec": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "state": {
+            "$ref": "#/components/schemas/FinetuneRunState"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneMetricSample"
+            }
+          },
+          "artefacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneArtefact"
+            }
+          },
+          "cluster_reachable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FinetuneMetricSample": {
+        "type": "object",
+        "required": [
+          "metric",
+          "value",
+          "recorded_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "gpu_memory_used_bytes",
+              "gpu_utilisation_percent"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FinetuneArtefact": {
+        "type": "object",
+        "required": [
+          "kind",
+          "location"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "adapter",
+              "checkpoints"
+            ]
+          },
+          "location": {
+            "type": "string"
           }
         }
       }

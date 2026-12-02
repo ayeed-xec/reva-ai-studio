@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: RunId\", booking_id, namespace, state AS \"state: RunState\"\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RunId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "booking_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "namespace",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "state: RunState",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_run_state",
+            "kind": {
+              "Enum": [
+                "starting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a10b4cbf92439bb43264acab42e018c927141288e0fb82649726deaa3774f983"
+}
