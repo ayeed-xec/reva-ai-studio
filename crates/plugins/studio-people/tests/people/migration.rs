@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::support::TestResult;
 
-const BEFORE_BATCH_TEAMS: i64 = 13;
+const BEFORE_BATCH_TEAMS: i64 = 15;
 
 async fn batch_teachers(pool: &PgPool) -> Result<Vec<(Uuid, Uuid, String)>, sqlx::Error> {
     sqlx::query_as(

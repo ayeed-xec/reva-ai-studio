@@ -1,0 +1,104 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, actor, kind, target, reason, risk AS \"risk: Risk\", before, after,\n                  outcome AS \"outcome: Outcome\", detail, created_at\n           FROM clusterops_actions\n           ORDER BY created_at DESC, id DESC\n           LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "actor",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "target",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "risk: Risk",
+        "type_info": {
+          "Custom": {
+            "name": "clusterops_risk",
+            "kind": {
+              "Enum": [
+                "normal",
+                "high"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "before",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "after",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 8,
+        "name": "outcome: Outcome",
+        "type_info": {
+          "Custom": {
+            "name": "clusterops_outcome",
+            "kind": {
+              "Enum": [
+                "done",
+                "partly_done",
+                "failed",
+                "dry_run"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "detail",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6512201986164d9eaaaadf44343e9accd490a7c8cd3a34116e20e9bb23f69446"
+}
