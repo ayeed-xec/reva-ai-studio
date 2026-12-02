@@ -228,7 +228,11 @@ pub async fn r0_host() -> Result<R0, Box<dyn Error>> {
     ];
     let plugins: Vec<Box<dyn Plugin>> = vec![
         Box::new(Chat::new(inference.clone())),
-        Box::new(Monitoring::new(metrics.clone(), gpus.clone())),
+        Box::new(Monitoring::new(
+            metrics.clone(),
+            inference.clone(),
+            gpus.clone(),
+        )),
         Box::new(People),
         Box::new(Releases::bundled()?),
     ];

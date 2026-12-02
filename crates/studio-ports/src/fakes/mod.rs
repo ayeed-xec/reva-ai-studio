@@ -3,6 +3,7 @@
 //! [`Faults`].
 
 mod blobs;
+mod grading;
 mod identity;
 mod inference;
 mod metrics;
@@ -14,6 +15,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use self::blobs::InMemoryBlobStore;
+pub use self::grading::{ScriptedGradingRunner, ScriptedRun};
 pub use self::identity::ScriptedIdentityProvider;
 pub use self::inference::ScriptedInference;
 pub use self::metrics::RecordedMetrics;

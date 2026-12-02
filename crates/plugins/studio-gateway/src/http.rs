@@ -1,0 +1,240 @@
+use std::sync::Arc;
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::{Extension, Json};
+use serde::{Deserialize, Serialize};
+use studio_plugin::{Caller, IdempotencyKey, PluginState, Problem, UserId};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::domain::{Caps, ClassUsage, LabCaps, LabId, LabToken, PersonalCaps, Priority, Settings};
+use crate::error::GatewayError;
+use crate::gateway::Gateway;
+use crate::jobs::WarmUp;
+use crate::scheduler::QueueSnapshot;
+use crate::service;
+use crate::store;
+
+const USAGE_WINDOW: time::Duration = time::Duration::hours(24);
+
+#[derive(Serialize)]
+pub struct TokenList {
+    tokens: Vec<LabToken>,
+}
+
+#[derive(Deserialize)]
+pub struct TokenRequest {
+    lab_id: String,
+}
+
+#[derive(Serialize)]
+pub struct MintedToken {
+    #[serde(flatten)]
+    token: LabToken,
+    secret: String,
+}
+
+#[derive(Serialize)]
+pub struct LabList {
+    labs: Vec<LabCaps>,
+}
+
+#[derive(Deserialize)]
+pub struct LabRequest {
+    priority: Priority,
+    caps: Caps,
+}
+
+#[derive(Serialize)]
+pub struct PersonalCapsList {
+    people: Vec<PersonalCaps>,
+}
+
+#[derive(Deserialize)]
+pub struct PersonalCapsRequest {
+    caps: Caps,
+    reason: String,
+}
+
+#[derive(Serialize)]
+pub struct UsageReport {
+    #[serde(with = "time::serde::rfc3339")]
+    since: OffsetDateTime,
+    classes: Vec<ClassUsage>,
+}
+
+pub async fn tokens(
+    State(state): State<PluginState>,
+    caller: Caller,
+) -> Result<Json<TokenList>, Problem> {
+    let tokens = store::active_tokens(state.db.pool(), caller.user(), state.clock.now()).await?;
+    Ok(Json(TokenList { tokens }))
+}
+
+pub async fn mint_token(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Json(request): Json<TokenRequest>,
+) -> Result<(StatusCode, Json<MintedToken>), Problem> {
+    let lab = LabId::new(request.lab_id).map_err(GatewayError::from)?;
+    let minted = service::mint_token(&state, caller.user(), lab).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(MintedToken {
+            token: minted.token,
+            secret: minted.secret,
+        }),
+    ))
+}
+
+pub async fn revoke_token(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, Problem> {
+    let revoked =
+        store::revoke_token(state.db.pool(), id, caller.user(), state.clock.now()).await?;
+    found(
+        revoked,
+        "You have no active lab token with this id; it may already be revoked.",
+    )
+}
+
+pub async fn settings(
+    Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
+) -> Result<Json<Settings>, Problem> {
+    Ok(Json(gateway.settings(state.db.pool()).await?))
+}
+
+pub async fn save_settings(
+    Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
+    Json(settings): Json<Settings>,
+) -> Result<Json<Settings>, Problem> {
+    Ok(Json(
+        service::save_settings(&gateway, &state, settings).await?,
+    ))
+}
+
+pub async fn labs(State(state): State<PluginState>) -> Result<Json<LabList>, Problem> {
+    Ok(Json(LabList {
+        labs: store::labs(state.db.pool()).await?,
+    }))
+}
+
+pub async fn save_lab(
+    State(state): State<PluginState>,
+    Path(lab): Path<String>,
+    Json(request): Json<LabRequest>,
+) -> Result<Json<LabCaps>, Problem> {
+    if request.priority == Priority::Playground {
+        return Err(GatewayError::InvalidRequest(
+            "A lab runs as live class, graded work or tutor; the playground class is only for the playground page.".to_owned(),
+        )
+        .into());
+    }
+    let lab = LabCaps {
+        lab_id: LabId::new(lab).map_err(GatewayError::from)?,
+        priority: request.priority,
+        caps: request.caps.check("Lab caps").map_err(GatewayError::from)?,
+    };
+    store::save_lab(state.db.pool(), &lab, state.clock.now()).await?;
+    Ok(Json(lab))
+}
+
+pub async fn delete_lab(
+    State(state): State<PluginState>,
+    Path(lab): Path<String>,
+) -> Result<StatusCode, Problem> {
+    let lab = LabId::new(lab).map_err(GatewayError::from)?;
+    let deleted = store::delete_lab(state.db.pool(), &lab).await?;
+    found(
+        deleted,
+        format!("Lab {lab} has no caps of its own; it already uses the defaults."),
+    )
+}
+
+pub async fn people(State(state): State<PluginState>) -> Result<Json<PersonalCapsList>, Problem> {
+    Ok(Json(PersonalCapsList {
+        people: store::personal_caps_list(state.db.pool()).await?,
+    }))
+}
+
+pub async fn save_person(
+    State(state): State<PluginState>,
+    Path(user): Path<Uuid>,
+    Json(request): Json<PersonalCapsRequest>,
+) -> Result<Json<PersonalCaps>, Problem> {
+    let reason = request.reason.trim();
+    if reason.is_empty() {
+        return Err(GatewayError::InvalidRequest(
+            "Say why this person needs their own caps, for example an exam adjustment.".to_owned(),
+        )
+        .into());
+    }
+    let personal = PersonalCaps {
+        user_id: UserId::from_uuid(user),
+        caps: request
+            .caps
+            .check("Personal caps")
+            .map_err(GatewayError::from)?,
+        reason: reason.to_owned(),
+    };
+    store::save_personal_caps(state.db.pool(), &personal, state.clock.now()).await?;
+    Ok(Json(personal))
+}
+
+pub async fn delete_person(
+    State(state): State<PluginState>,
+    Path(user): Path<Uuid>,
+) -> Result<StatusCode, Problem> {
+    let deleted = store::delete_personal_caps(state.db.pool(), UserId::from_uuid(user)).await?;
+    found(
+        deleted,
+        "This person has no caps of their own; they already use the lab's caps.",
+    )
+}
+
+pub async fn queue(
+    Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
+) -> Result<Json<QueueSnapshot>, Problem> {
+    gateway.settings(state.db.pool()).await?;
+    Ok(Json(gateway.scheduler.snapshot()))
+}
+
+pub async fn usage(State(state): State<PluginState>) -> Result<Json<UsageReport>, Problem> {
+    let since = state.clock.now().saturating_sub(USAGE_WINDOW);
+    let classes = store::usage_since(state.db.pool(), since).await?;
+    Ok(Json(UsageReport { since, classes }))
+}
+
+pub async fn warm_up(State(state): State<PluginState>) -> Result<StatusCode, Problem> {
+    let unavailable = |error: &dyn std::fmt::Display| {
+        tracing::error!(%error, "the warm-up job could not be queued");
+        Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "warm_up_unavailable",
+            "The warm-up could not be queued. Try again in a minute; if it keeps failing, check the server log.",
+        )
+    };
+    let minute = state.clock.now().unix_timestamp().div_euclid(60);
+    let key =
+        IdempotencyKey::new(format!("warm-up-{minute}")).map_err(|error| unavailable(&error))?;
+    state
+        .jobs
+        .enqueue(&WarmUp, &key)
+        .await
+        .map_err(|error| unavailable(&error))?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+fn found(changed: bool, missing: impl Into<String>) -> Result<StatusCode, Problem> {
+    if changed {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(GatewayError::NotFound(missing.into()).into())
+    }
+}

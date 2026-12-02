@@ -1,0 +1,117 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: DeliveryId\", recipient_name, topic, facts, channel AS \"channel: ChannelKind\",\n                  address, state AS \"state: DeliveryState\", attempts, last_error, subject,\n                  deliver_after, delivered_at, created_at\n           FROM notifications_deliveries WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: DeliveryId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "topic",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "facts",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "channel: ChannelKind",
+        "type_info": {
+          "Custom": {
+            "name": "notifications_channel",
+            "kind": {
+              "Enum": [
+                "email",
+                "teams",
+                "muted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "address",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "state: DeliveryState",
+        "type_info": {
+          "Custom": {
+            "name": "notifications_delivery_state",
+            "kind": {
+              "Enum": [
+                "queued",
+                "retrying",
+                "delivered",
+                "failed"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_error",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "subject",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "deliver_after",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "delivered_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "dba6b2b02d6eed3efc02eaa0edc8cb3e71bb9cd30ce6c2d6fe3cdbd1af5ff1fd"
+}

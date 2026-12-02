@@ -1,0 +1,125 @@
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import { answerOf, refusal, studioApi } from '../../api/client';
+import type { components } from '../../api/schema';
+
+type Schemas = components['schemas'];
+export type AdminSettings = Schemas['AdminSettings'];
+export type PlatformSettings = Schemas['PlatformSettings'];
+export type SettingRanges = Schemas['SettingRanges'];
+export type AdminPerson = Schemas['AdminPerson'];
+export type RouterTier = Schemas['RouterTier'];
+export type TierModels = Schemas['TierModels'];
+export type ModelSwitch = Schemas['ModelSwitch'];
+export type ModelSwitchRequest = Schemas['ModelSwitchRequest'];
+export type SwitchOutcome = Schemas['SwitchResolutionRequest']['outcome'];
+export type AuditEntry = Schemas['AuditEntry'];
+
+export interface AuditFilters {
+  actor: string;
+  action: string;
+  from: string;
+  to: string;
+}
+
+export const noAuditFilters: AuditFilters = { actor: '', action: '', from: '', to: '' };
+
+export const routerTiers: readonly RouterTier[] = ['student', 'researcher'];
+
+export const tierLabels: Record<RouterTier, string> = {
+  student: 'Student',
+  researcher: 'Researcher',
+};
+
+export const settingsQuery = queryOptions({
+  queryKey: ['admin', 'settings'],
+  queryFn: () => answerOf(studioApi.GET('/api/admin/settings')),
+});
+
+export function saveSettings(settings: PlatformSettings): Promise<AdminSettings> {
+  return answerOf(studioApi.PUT('/api/admin/settings', { body: settings }));
+}
+
+export const catalogueQuery = queryOptions({
+  queryKey: ['admin', 'models'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/admin/models'))).tiers,
+});
+
+export const switchesQuery = queryOptions({
+  queryKey: ['admin', 'model-switches'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/admin/model-switches'))).switches,
+});
+
+export function requestSwitch(request: ModelSwitchRequest): Promise<ModelSwitch> {
+  return answerOf(studioApi.POST('/api/admin/model-switches', { body: request }));
+}
+
+export function resolveSwitch(id: string, outcome: SwitchOutcome, note: string): Promise<ModelSwitch> {
+  return answerOf(
+    studioApi.POST('/api/admin/model-switches/{id}/resolution', {
+      params: { path: { id } },
+      body: { outcome, note },
+    }),
+  );
+}
+
+export const actorsQuery = queryOptions({
+  queryKey: ['admin', 'audit', 'actors'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/admin/audit/actors'))).actors,
+  staleTime: 5 * 60 * 1000,
+});
+
+function localMidnight(date: string, daysLater: number): string {
+  const midnight = new Date(`${date}T00:00:00`);
+  midnight.setDate(midnight.getDate() + daysLater);
+  return midnight.toISOString();
+}
+
+interface AuditQuery {
+  actor?: string;
+  action?: string;
+  from?: string;
+  to?: string;
+}
+
+function auditQuery(filters: AuditFilters): AuditQuery {
+  const query: AuditQuery = {};
+  const action = filters.action.trim();
+  if (filters.actor !== '') {
+    query.actor = filters.actor;
+  }
+  if (action !== '') {
+    query.action = action;
+  }
+  if (filters.from !== '') {
+    query.from = localMidnight(filters.from, 0);
+  }
+  if (filters.to !== '') {
+    query.to = localMidnight(filters.to, 1);
+  }
+  return query;
+}
+
+export function auditLogQuery(filters: AuditFilters) {
+  return infiniteQueryOptions({
+    queryKey: ['admin', 'audit', 'entries', filters],
+    queryFn: ({ pageParam }) =>
+      answerOf(
+        studioApi.GET('/api/admin/audit', {
+          params: { query: pageParam === '' ? auditQuery(filters) : { ...auditQuery(filters), cursor: pageParam } },
+        }),
+      ),
+    initialPageParam: '',
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  });
+}
+
+export async function exportAuditLog(filters: AuditFilters): Promise<string> {
+  const { data, error, response } = await studioApi.GET('/api/admin/audit/export', {
+    params: { query: auditQuery(filters) },
+    parseAs: 'text',
+  });
+  if (!response.ok || data === undefined) {
+    throw refusal(response, error);
+  }
+  return data;
+}

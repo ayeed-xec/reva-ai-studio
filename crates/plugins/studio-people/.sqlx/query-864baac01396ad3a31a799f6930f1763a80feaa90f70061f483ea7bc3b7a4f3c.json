@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT roll_number, display_name, email FROM people_enrolments\n         WHERE cohort_id = $1\n         ORDER BY roll_number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "roll_number",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "864baac01396ad3a31a799f6930f1763a80feaa90f70061f483ea7bc3b7a4f3c"
+}

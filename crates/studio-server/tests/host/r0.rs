@@ -298,8 +298,14 @@ async fn monitoring_says_when_prometheus_cannot_be_reached() -> TestResult {
         .send_as(&cookie, Method::GET, "/api/monitoring/gpus", None)
         .await?;
 
-    assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(answer.json()?["code"], "metrics_unavailable");
+    assert_eq!(answer.status, StatusCode::OK);
+    let board = answer.json()?;
+    assert_eq!(board["gpus"][0]["temperature_celsius"], Value::Null);
+    assert!(
+        board["problem"]
+            .as_str()
+            .is_some_and(|problem| problem.contains("timed out"))
+    );
     Ok(())
 }
 

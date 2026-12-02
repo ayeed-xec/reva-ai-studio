@@ -48,16 +48,26 @@ async fn a_student_sees_chat_models_and_releases_but_no_administration() -> Test
 }
 
 #[tokio::test]
-async fn a_faculty_member_sees_the_same_areas_as_a_student_in_r0() -> TestResult {
+async fn a_faculty_member_also_sees_their_batches_under_teaching() -> TestResult {
     let nav = navigation_of(Persona::Faculty).await?;
 
     assert_eq!(nav["person"]["persona"], "faculty");
-    assert_eq!(nav["sections"], json!([home(), ai(), about()]));
+    assert_eq!(
+        nav["sections"],
+        json!([
+            home(),
+            ai(),
+            { "title": "Teaching", "entries": [
+                { "plugin": "people", "label": "My batches", "path": "/batches" },
+            ] },
+            about(),
+        ])
+    );
     Ok(())
 }
 
 #[tokio::test]
-async fn an_admin_also_sees_monitoring_and_users_under_administration() -> TestResult {
+async fn an_admin_also_sees_monitoring_users_and_batches_under_administration() -> TestResult {
     let nav = navigation_of(Persona::Admin).await?;
 
     assert_eq!(
@@ -68,6 +78,7 @@ async fn an_admin_also_sees_monitoring_and_users_under_administration() -> TestR
             { "title": "Administration", "entries": [
                 { "plugin": "monitoring", "label": "GPU monitoring", "path": "/admin/monitoring" },
                 { "plugin": "people", "label": "Users", "path": "/admin/users" },
+                { "plugin": "people", "label": "Batches", "path": "/admin/batches" },
             ] },
             about(),
         ])
