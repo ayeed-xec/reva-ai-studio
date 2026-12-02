@@ -1,0 +1,5 @@
+{
+  "type": "error",
+  "status": "401",
+  "message": "Unauthorized 401: must authenticate"
+}

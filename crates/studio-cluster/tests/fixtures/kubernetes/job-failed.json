@@ -1,0 +1,75 @@
+{
+  "kind": "Job",
+  "apiVersion": "batch/v1",
+  "metadata": {
+    "name": "finetune-b-2275",
+    "namespace": "reva-finetune",
+    "uid": "7a8b9c0d-1e2f-4a3b-9c4d-5e6f7a8b9c12",
+    "resourceVersion": "48190021",
+    "creationTimestamp": "2026-12-01T20:00:00Z",
+    "labels": {
+      "app.kubernetes.io/managed-by": "reva-ai-studio",
+      "studio.reva.edu.in/booking": "b-2275",
+      "studio.reva.edu.in/user": "u-0233"
+    }
+  },
+  "spec": {
+    "parallelism": 1,
+    "completions": 1,
+    "backoffLimit": 0,
+    "completionMode": "NonIndexed",
+    "suspend": false,
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/managed-by": "reva-ai-studio",
+          "batch.kubernetes.io/controller-uid": "7a8b9c0d-1e2f-4a3b-9c4d-5e6f7a8b9c12",
+          "batch.kubernetes.io/job-name": "finetune-b-2275",
+          "studio.reva.edu.in/booking": "b-2275",
+          "studio.reva.edu.in/user": "u-0233"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "restartPolicy": "Never",
+        "containers": [
+          {
+            "name": "workload",
+            "image": "registry.example.org/reva/finetune:1.4",
+            "command": ["python", "-m", "finetune", "--config", "/data/run.yaml"],
+            "resources": {
+              "limits": {
+                "memory": "96Gi",
+                "nvidia.com/mig-2g.48gb": "2"
+              },
+              "requests": {
+                "memory": "96Gi"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "type": "FailureTarget",
+        "status": "True",
+        "reason": "BackoffLimitExceeded",
+        "message": "Job has reached the specified backoff limit",
+        "lastTransitionTime": "2026-12-01T21:14:52Z"
+      },
+      {
+        "type": "Failed",
+        "status": "True",
+        "reason": "BackoffLimitExceeded",
+        "message": "Job has reached the specified backoff limit",
+        "lastTransitionTime": "2026-12-01T21:14:52Z"
+      }
+    ],
+    "startTime": "2026-12-01T20:00:00Z",
+    "failed": 1,
+    "ready": 0
+  }
+}

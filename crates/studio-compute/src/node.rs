@@ -14,4 +14,5 @@ pub struct GpuResource {
     pub resource: ResourceName,
     pub capacity: u32,
     pub allocatable: u32,
+    pub in_use: u32,
 }

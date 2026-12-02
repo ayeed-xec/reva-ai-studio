@@ -1,0 +1,30 @@
+{
+  "kind": "Pod",
+  "apiVersion": "v1",
+  "metadata": {
+    "name": "vllm-researcher-0",
+    "namespace": "reva-finetune",
+    "uid": "8b9c0d1e-2f3a-4b4c-8d5e-6f7a8b9c0d13",
+    "labels": {
+      "app": "vllm-researcher",
+      "studio.reva.edu.in/booking": "b-2288"
+    }
+  },
+  "spec": {
+    "nodeName": "gpu-researcher-01",
+    "containers": [
+      {
+        "name": "vllm",
+        "image": "registry.example.org/vllm/vllm-openai:v0.11.0",
+        "resources": {
+          "limits": {
+            "nvidia.com/mig-2g.48gb": "1"
+          }
+        }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running"
+  }
+}

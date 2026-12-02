@@ -2078,10 +2078,12 @@ dependencies = [
  "serde",
  "serde_json",
  "studio-auth",
+ "studio-compute",
  "studio-ports",
  "thiserror",
  "time",
  "tokio",
+ "toml",
  "url",
 ]
 

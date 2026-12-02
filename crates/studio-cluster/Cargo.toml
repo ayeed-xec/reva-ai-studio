@@ -14,6 +14,7 @@ reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 studio-auth = { path = "../studio-auth" }
+studio-compute = { path = "../studio-compute" }
 studio-ports = { path = "../studio-ports" }
 thiserror.workspace = true
 time.workspace = true
@@ -21,8 +22,10 @@ url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+studio-compute = { path = "../studio-compute", features = ["contract"] }
 studio-ports = { path = "../studio-ports", features = ["contract"] }
 tokio.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

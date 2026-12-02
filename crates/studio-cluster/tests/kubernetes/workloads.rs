@@ -1,0 +1,221 @@
+use std::time::Duration;
+
+use serde_json::json;
+use studio_compute::names::{Namespace, WorkloadName};
+use studio_compute::provider::{ComputeError, ComputeProvider};
+use studio_compute::workload::{WorkloadKind, WorkloadPhase};
+use studio_ports::gpu::NodeName;
+
+use crate::support::fake_api::{FakeKubernetes, Kind};
+use crate::support::{
+    BOOKING, MIG, NAMESPACE, TestResult, USER, booked, by_booking, fixture, provider,
+};
+
+#[tokio::test]
+async fn session_becomes_a_labelled_pod_pinned_to_its_node() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let spec = booked("session-b-2301", WorkloadKind::Session, "b-2301")?;
+
+    let created = provider(&fake)?.create_workload(&spec).await?;
+
+    assert_eq!(created.spec, spec);
+    assert_eq!(created.phase, WorkloadPhase::Pending);
+    let pod = fake
+        .object(Kind::Pod, NAMESPACE, "session-b-2301")
+        .ok_or("the pod was not created")?;
+    assert_eq!(pod["metadata"]["labels"][BOOKING], "b-2301");
+    assert_eq!(pod["metadata"]["labels"][USER], "u-0418");
+    assert_eq!(pod["spec"]["automountServiceAccountToken"], false);
+    assert_eq!(
+        pod["spec"]["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
+            [0]["matchFields"][0],
+        json!({ "key": "metadata.name", "operator": "In", "values": ["gpu-researcher-01"] })
+    );
+    assert_eq!(
+        pod["spec"]["containers"][0]["resources"]["limits"],
+        json!({ "memory": "16384Mi", MIG: "1" })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn running_session_reads_back_its_spec_phase_and_node() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    fake.insert(Kind::Pod, fixture("session-running.json")?);
+    let name = WorkloadName::new("session-b-2288")?;
+
+    let read = provider(&fake)?
+        .workload(&Namespace::new(NAMESPACE)?, &name)
+        .await?
+        .ok_or("the session was not found")?;
+
+    let expected = booked("session-b-2288", WorkloadKind::Session, "b-2288")?;
+    assert_eq!(read.spec.labels, expected.labels);
+    assert_eq!(read.spec.gpu, expected.gpu);
+    assert_eq!(read.spec.pinned_node, expected.pinned_node);
+    assert_eq!(read.spec.memory_mib, expected.memory_mib);
+    assert_eq!(read.spec.command, ["start-notebook.sh", "--no-browser"]);
+    assert_eq!(read.phase, WorkloadPhase::Running);
+    assert_eq!(read.scheduled_on, Some(NodeName::new("gpu-researcher-01")?));
+    Ok(())
+}
+
+#[tokio::test]
+async fn failed_job_reports_why_it_failed() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    fake.insert(Kind::Job, fixture("job-failed.json")?);
+
+    let read = provider(&fake)?
+        .workload(
+            &Namespace::new(NAMESPACE)?,
+            &WorkloadName::new("finetune-b-2275")?,
+        )
+        .await?
+        .ok_or("the job was not found")?;
+
+    assert_eq!(read.spec.kind, WorkloadKind::BatchJob);
+    assert_eq!(read.spec.memory_mib.get(), 98_304);
+    assert_eq!(
+        read.phase,
+        WorkloadPhase::Failed("Job has reached the specified backoff limit".to_owned())
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn started_job_is_running_on_the_node_of_its_pod() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let provider = provider(&fake)?;
+    let spec = booked("finetune-b-2310", WorkloadKind::BatchJob, "b-2310")?;
+    provider.create_workload(&spec).await?;
+    fake.start_job(NAMESPACE, "finetune-b-2310", "gpu-researcher-01");
+
+    let read = provider
+        .workload(&spec.namespace, &spec.name)
+        .await?
+        .ok_or("the job was not found")?;
+
+    assert_eq!(read.phase, WorkloadPhase::Running);
+    assert_eq!(read.scheduled_on, Some(NodeName::new("gpu-researcher-01")?));
+    Ok(())
+}
+
+#[tokio::test]
+async fn listing_by_booking_returns_the_job_but_not_its_pod() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let provider = provider(&fake)?;
+    let job = booked("finetune-b-2311", WorkloadKind::BatchJob, "b-2311")?;
+    let other = booked("session-b-2312", WorkloadKind::Session, "b-2312")?;
+    provider.create_workload(&job).await?;
+    provider.create_workload(&other).await?;
+
+    let listed = provider
+        .list_workloads(&job.namespace, &by_booking("b-2311")?)
+        .await?;
+
+    let names: Vec<&str> = listed
+        .iter()
+        .map(|workload| workload.spec.name.as_str())
+        .collect();
+    assert_eq!(names, ["finetune-b-2311"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn pods_the_studio_did_not_create_are_not_read_listed_or_deleted() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let provider = provider(&fake)?;
+    let namespace = Namespace::new(NAMESPACE)?;
+    let foreign = WorkloadName::new("vllm-researcher-0")?;
+    fake.insert(Kind::Pod, fixture("pod-unmanaged.json")?);
+    fake.insert(Kind::Pod, fixture("session-running.json")?);
+
+    let read = provider.workload(&namespace, &foreign).await?;
+    let listed = provider
+        .list_workloads(&namespace, &by_booking("b-2288")?)
+        .await?;
+    provider
+        .delete_workload(&namespace, &foreign, Duration::ZERO)
+        .await?;
+
+    assert_eq!(read, None);
+    let names: Vec<&str> = listed
+        .iter()
+        .map(|workload| workload.spec.name.as_str())
+        .collect();
+    assert_eq!(names, ["session-b-2288"]);
+    let kept = fake
+        .object(Kind::Pod, NAMESPACE, "vllm-researcher-0")
+        .ok_or("the foreign pod was deleted")?;
+    assert!(kept["metadata"]["deletionTimestamp"].is_null());
+    Ok(())
+}
+
+#[tokio::test]
+async fn deleted_session_terminates_within_the_grace_period_given() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let provider = provider(&fake)?;
+    let spec = booked("session-b-2320", WorkloadKind::Session, "b-2320")?;
+    provider.create_workload(&spec).await?;
+
+    provider
+        .delete_workload(&spec.namespace, &spec.name, Duration::from_secs(300))
+        .await?;
+
+    let pod = fake
+        .object(Kind::Pod, NAMESPACE, "session-b-2320")
+        .ok_or("the pod vanished before its grace period")?;
+    assert_eq!(pod["metadata"]["deletionGracePeriodSeconds"], 300);
+    let read = provider.workload(&spec.namespace, &spec.name).await?;
+    assert_eq!(
+        read.map(|workload| workload.phase),
+        Some(WorkloadPhase::Terminating)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn deleted_job_is_gone_and_its_pod_stops_within_the_grace_period() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let provider = provider(&fake)?;
+    let spec = booked("finetune-b-2321", WorkloadKind::BatchJob, "b-2321")?;
+    provider.create_workload(&spec).await?;
+
+    provider
+        .delete_workload(&spec.namespace, &spec.name, Duration::from_secs(120))
+        .await?;
+
+    assert!(
+        fake.object(Kind::Job, NAMESPACE, "finetune-b-2321")
+            .is_none()
+    );
+    let pods = fake.pods_of_job(NAMESPACE, "finetune-b-2321");
+    assert_eq!(pods.len(), 1);
+    assert!(
+        pods.iter()
+            .all(|pod| pod["metadata"]["deletionGracePeriodSeconds"] == 120)
+    );
+    assert_eq!(provider.workload(&spec.namespace, &spec.name).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_session_and_a_job_cannot_share_a_name() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let provider = provider(&fake)?;
+    let session = booked("b-2330", WorkloadKind::Session, "b-2330")?;
+    let job = booked("b-2330", WorkloadKind::BatchJob, "b-2330")?;
+    provider.create_workload(&session).await?;
+
+    let refused = provider.create_workload(&job).await;
+
+    assert_eq!(
+        refused,
+        Err(ComputeError::AlreadyExists {
+            namespace: job.namespace,
+            name: job.name
+        })
+    );
+    assert!(fake.object(Kind::Job, NAMESPACE, "b-2330").is_none());
+    Ok(())
+}
