@@ -221,7 +221,7 @@ impl ApiClient {
             Reply::Body(body) => Ok(body),
             Reply::Missing | Reply::Conflict => {
                 Err(action.unavailable(
-                    "the API answered 404; check base_url and kubernetes_path under [cluster] in studio.toml",
+                    "the API answered 404; check base_url and kubernetes_path under [compute] in studio.toml",
                 ))
             }
         }
