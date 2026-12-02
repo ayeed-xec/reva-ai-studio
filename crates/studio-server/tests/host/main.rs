@@ -11,3 +11,4 @@ mod routes;
 mod sample;
 mod startup;
 mod support;
+mod vllm_router;
