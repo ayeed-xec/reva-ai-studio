@@ -73,6 +73,13 @@ function ConfirmChange({ plan, onClose }: { plan: ClusterPlan; onClose: () => vo
             <li key={line}>{line}</li>
           ))}
         </ul>
+        {plan.steps.length === 0 ? null : (
+          <ol aria-label="Steps this change runs" className="mt-2 list-decimal pl-5 text-sm text-text">
+            {plan.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        )}
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted">Show the exact change (advanced)</summary>

@@ -1887,6 +1887,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clusterops/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterModelFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clusterops/serving": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterServing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clusterops/serving/changes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stepClusterServingChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/booking/allocation/lending/{lender}": {
         parameters: {
             query?: never;
@@ -3414,6 +3462,46 @@ export interface components {
             kind: "delete_volume";
             namespace: string;
             volume: string;
+        } | {
+            kind: "scan_model_folders";
+            server: string;
+        } | {
+            kind: "download_model";
+            server: string;
+            repository: string;
+            folder: string;
+            dataset: boolean;
+            token_secret: string | null;
+        } | {
+            kind: "remove_model_folder";
+            server: string;
+            folder: string;
+            dataset: boolean;
+        } | {
+            kind: "scale_engine";
+            engine: string;
+            running: boolean;
+        } | {
+            kind: "tune_engine";
+            engine: string;
+            gpu_memory_percent: number | null;
+            longest_request: number | null;
+        } | {
+            kind: "set_tool_calling";
+            engine: string;
+            parser: string | null;
+            chat_template: string | null;
+        } | {
+            kind: "switch_model";
+            model: components["schemas"]["ClusterEngineModel"];
+        } | {
+            kind: "add_engine";
+            tier: string;
+            copy_from: string;
+            model: components["schemas"]["ClusterEngineModel"];
+        } | {
+            kind: "remove_engine";
+            engine: string;
         };
         ClusterPreviewRequest: {
             action: components["schemas"]["ClusterAction"];
@@ -3432,6 +3520,7 @@ export interface components {
             fingerprint: string;
             confirm_by_typing: string | null;
             dry_run_only: boolean;
+            steps: string[];
         };
         ClusterApplyRequest: {
             action: components["schemas"]["ClusterAction"];
@@ -3597,6 +3686,92 @@ export interface components {
             free_space: components["schemas"]["ClusterFreeSpace"][];
             longhorn_readable: boolean;
             usage_readable: boolean;
+        };
+        ClusterEngineModel: {
+            engine: string;
+            model_url: string;
+            served_name: string;
+            gpu_memory_percent: number | null;
+            longest_request: number | null;
+            tool_parser: string | null;
+            chat_template: string | null;
+        };
+        ClusterFolder: {
+            kind: "model" | "dataset";
+            name: string;
+            size_kb: number;
+            tool_template: boolean;
+            used_by: string[];
+        };
+        ClusterFolderScan: {
+            at: string;
+            state: "running" | "done" | "failed";
+            folders: components["schemas"]["ClusterFolder"][];
+        };
+        ClusterServerFiles: {
+            server: string;
+            tier: string;
+            scan: components["schemas"]["ClusterFolderScan"] | null;
+        };
+        ClusterModelFiles: {
+            data_dir: string;
+            servers: components["schemas"]["ClusterServerFiles"][];
+        };
+        ClusterServingCheck: {
+            label: string;
+            ok: boolean;
+            detail: string;
+        };
+        ClusterTierPart: {
+            role: string;
+            name: string;
+            ready: number;
+            wanted: number | null;
+        };
+        ClusterEngine: {
+            name: string;
+            model_url: string | null;
+            served_name: string | null;
+            running: boolean;
+            ready: number;
+            tool_parser: string | null;
+            gpu_memory_percent: number | null;
+            longest_request: number | null;
+        };
+        ClusterTier: {
+            name: string;
+            people: string;
+            parts: components["schemas"]["ClusterTierPart"][];
+            engines: components["schemas"]["ClusterEngine"][];
+        };
+        ClusterServingStep: {
+            title: string;
+            state: "done" | "current" | "stopped" | "to_do";
+        };
+        ClusterServingChange: {
+            id: string;
+            kind: "switch_model" | "change_settings" | "add_engine" | "remove_engine";
+            tier: string;
+            engine: string;
+            reason: string;
+            rolled_back: boolean;
+            state: "running" | "stopped" | "finished" | "closed";
+            steps: components["schemas"]["ClusterServingStep"][];
+            note: string;
+            waiting: boolean;
+            started_by: components["schemas"]["ClusterPerson"];
+            started_at: string;
+            last_by: components["schemas"]["ClusterPerson"];
+            last_at: string;
+        };
+        ClusterServing: {
+            namespace: string;
+            checks: components["schemas"]["ClusterServingCheck"][];
+            tiers: components["schemas"]["ClusterTier"][];
+            changes: components["schemas"]["ClusterServingChange"][];
+        };
+        ClusterServingStepRequest: {
+            step: "continue" | "roll_back" | "close";
         };
         LoanNote: {
             lender_pool: components["schemas"]["BookingPool"];
@@ -10170,6 +10345,181 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterModelFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterModelFiles"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterServing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterServing"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stepClusterServingChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterServingStepRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterServingChange"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

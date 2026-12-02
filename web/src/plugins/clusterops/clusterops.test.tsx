@@ -52,6 +52,7 @@ const drainPlan: ClusterPlan = {
   fingerprint: 'f1',
   confirm_by_typing: 'worker-2',
   dry_run_only: false,
+  steps: [],
 };
 
 function record(outcome: ClusterActionRecord['outcome'], detail: string): ClusterActionRecord {

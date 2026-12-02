@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO clusterops_serving_changes\n             (id, kind, tier, engine, wanted, previous, reason, steps_done, step_count, stopped,\n              rolled_back, started_by, updated_by, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "clusterops_serving_change",
+            "kind": {
+              "Enum": [
+                "switch_model",
+                "change_settings",
+                "add_engine",
+                "remove_engine"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Int2",
+        "Int2",
+        "Text",
+        "Bool",
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "246f2a0c9befd51f33a7a2a06c47a77135caf71b184fcddd24ae91f8cdf36b74"
+}

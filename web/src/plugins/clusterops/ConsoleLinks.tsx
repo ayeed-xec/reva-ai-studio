@@ -7,6 +7,8 @@ const pages = [
   { path: '/clusterops/access', label: 'People and access' },
   { path: '/clusterops/sessions', label: 'Fine-tuning sessions' },
   { path: '/clusterops/storage', label: 'Storage' },
+  { path: '/clusterops/serving', label: 'Model serving' },
+  { path: '/clusterops/models', label: 'Model files' },
   { path: '/clusterops/alerts', label: 'Alerts' },
   { path: '/clusterops/problems', label: 'Fix a problem' },
   { path: '/clusterops/runbooks', label: 'Runbooks' },
