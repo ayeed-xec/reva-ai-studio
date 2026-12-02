@@ -18,6 +18,14 @@ usage() {
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 
+if [ "$1" != --rollback ] && command -v loginctl >/dev/null 2>&1 \
+  && ! loginctl show-user "$(id -un)" -p Linger 2>/dev/null | grep -qx 'Linger=yes'; then
+  echo "Lingering is not enabled for $(id -un), so the services would stop when you log out." >&2
+  echo "Ask the host administrator to run: sudo loginctl enable-linger $(id -un)" >&2
+  echo "Then run this script again." >&2
+  exit 1
+fi
+
 case "$1" in
   --rollback)
     [ $# -eq 1 ] || usage
@@ -41,12 +49,7 @@ if ! [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   exit 1
 fi
 
-if [ ! -f "$config_dir/database_url" ]; then
-  echo "$config_dir/database_url is missing; run postgres-setup.sh first (see deploy/rivo/README.md)." >&2
-  exit 1
-fi
-
-install -d -m 0700 "$config_dir" "$base/data"
+install -d -m 0700 "$config_dir" "$base/data" "$base/secrets"
 install -d -m 0755 "$base/releases" "$unit_dir"
 find "$config_dir" -type f -exec chmod 0600 {} +
 
@@ -62,25 +65,53 @@ if [ ! -x "$release/bin/studio-server" ]; then
   exit 1
 fi
 
+if [ ! -f "$config_dir/database_url" ]; then
+  if [ ! -f "$config_dir/db_password" ]; then
+    command -v openssl >/dev/null 2>&1 || { echo "openssl is needed to create the database password." >&2; exit 1; }
+    (umask 0177; openssl rand -hex 24 > "$config_dir/db_password")
+  fi
+  "$release/deploy/postgres-setup.sh"
+fi
+
 if [ ! -f "$config_dir/studio.toml" ]; then
   sed "s#__HOME__#$HOME#g" "$release/deploy/studio.toml.example" > "$config_dir/studio.toml"
   chmod 0600 "$config_dir/studio.toml"
 fi
 
-install -m 0644 "$release/deploy/studio-pg.service" "$release/deploy/studio-server.service" "$unit_dir/"
-systemctl --user daemon-reload
-systemctl --user enable studio-pg.service studio-server.service
-systemctl --user restart studio-pg.service
+if [ -n "${tarball:-}" ] && ! "$release/bin/studio-server" --check-config "$config_dir/studio.toml"; then
+  echo "Release $version rejects $config_dir/studio.toml; nothing was changed and the running release is untouched. Fix the config and run install.sh again." >&2
+  exit 1
+fi
+
+units_changed=false
+for unit in studio-pg.service studio-server.service; do
+  if ! cmp -s "$release/deploy/$unit" "$unit_dir/$unit"; then
+    install -m 0644 "$release/deploy/$unit" "$unit_dir/$unit"
+    units_changed=true
+  fi
+done
+if [ "$units_changed" = true ]; then
+  systemctl --user daemon-reload
+fi
+systemctl --user enable studio-pg.service studio-server.service 2>/dev/null
+if [ "$units_changed" = true ]; then
+  systemctl --user restart studio-pg.service
+else
+  systemctl --user start studio-pg.service
+fi
 
 current_target="$(readlink -e "$base/current" || true)"
 previous_target="$(readlink -e "$base/previous" || true)"
-if [ -n "$current_target" ] && [ "$current_target" != "$release" ]; then
-  ln -sfn "$current_target" "$base/previous.new"
-  mv -T "$base/previous.new" "$base/previous"
+if [ "$current_target" != "$release" ] || [ "$units_changed" = true ] \
+  || ! systemctl --user is-active --quiet studio-server.service; then
+  if [ -n "$current_target" ] && [ "$current_target" != "$release" ]; then
+    ln -sfn "$current_target" "$base/previous.new"
+    mv -T "$base/previous.new" "$base/previous"
+  fi
+  ln -sfn "$release" "$base/current.new"
+  mv -T "$base/current.new" "$base/current"
+  systemctl --user restart studio-server.service
 fi
-ln -sfn "$release" "$base/current.new"
-mv -T "$base/current.new" "$base/current"
-systemctl --user restart studio-server.service
 
 ready=false
 for _ in $(seq 1 60); do

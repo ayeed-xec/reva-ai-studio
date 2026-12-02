@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToasts } from '../../ui/toasts';
-import { allocationQuery, queueReconcile, queueTimeRules, releaseForAdmin } from './api';
-import { duration } from './format';
+import { allocationQuery, queueReconcile, queueTimeRules, releaseForAdmin, setLending, type BookingPool } from './api';
+import { duration, poolNames } from './format';
 import { refusalMessage } from './useHolderDesk';
 
 export function useAllocation() {
@@ -30,8 +30,21 @@ export function useAllocation() {
     onError: refuse,
     onSettled: refresh,
   });
+  const lend = useMutation({
+    mutationFn: ({ lender, enabled }: { lender: BookingPool; enabled: boolean }) => setLending(lender, enabled),
+    onSuccess: (_, { lender, enabled }) => {
+      show(
+        enabled
+          ? `Lending from the ${poolNames[lender]} is on. Idle GPUs can be borrowed, and each loan is listed on this page.`
+          : `Lending from the ${poolNames[lender]} is off. Loans already running finish their slot.`,
+        'ok',
+      );
+    },
+    onError: refuse,
+    onSettled: refresh,
+  });
   const timeRules = useMutation({ mutationFn: queueTimeRules, onSuccess: queued, onError: refuse });
   const reconcile = useMutation({ mutationFn: queueReconcile, onSuccess: queued, onError: refuse });
 
-  return { allocation, release, timeRules, reconcile };
+  return { allocation, release, lend, timeRules, reconcile };
 }

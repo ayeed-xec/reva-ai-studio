@@ -67,7 +67,7 @@ async fn an_empty_namespace_list_says_what_to_set() -> TestResult {
         refused
             .map(|error| error.to_string())
             .unwrap_or_default()
-            .starts_with("[cluster] namespaces is empty")
+            .starts_with("[compute] namespaces is empty")
     );
     Ok(())
 }

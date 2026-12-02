@@ -9,6 +9,7 @@ pub mod error;
 pub mod grants;
 mod http;
 pub mod jobs;
+pub mod lending;
 pub mod reconcile;
 pub mod service;
 pub mod sessions;

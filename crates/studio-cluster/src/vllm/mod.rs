@@ -27,6 +27,7 @@ pub struct VllmRouter {
     student: Route,
     researcher: Route,
     timeouts: RouterTimeouts,
+    default_model: Option<ModelId>,
 }
 
 impl VllmRouter {
@@ -36,7 +37,14 @@ impl VllmRouter {
             student: Route::new(Tier::Student, config.student)?,
             researcher: Route::new(Tier::Researcher, config.researcher)?,
             timeouts: config.timeouts,
+            default_model: None,
         })
+    }
+
+    #[must_use]
+    pub fn with_default_model(mut self, model: ModelId) -> Self {
+        self.default_model = Some(model);
+        self
     }
 
     fn route(&self, tier: Tier) -> &Route {
@@ -56,7 +64,11 @@ impl VllmRouter {
             return Err(route.refusal(Operation::Models, status, detail));
         }
         let list: ModelList = self.read(route, Operation::Models, response).await?;
-        Ok(route.describe(list))
+        let mut models = route.describe(list);
+        if let Some(default) = &self.default_model {
+            models.sort_by_key(|info| info.id != *default);
+        }
+        Ok(models)
     }
 
     async fn post(

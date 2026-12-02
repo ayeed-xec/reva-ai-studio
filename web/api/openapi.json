@@ -3661,6 +3661,73 @@
         }
       }
     },
+    "/api/notebooks/labs/{lab}": {
+      "get": {
+        "operationId": "getNotebook",
+        "parameters": [
+          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the lab's notebook runs for the caller, and its state.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotebookPage" } } }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/start": {
+      "post": {
+        "operationId": "startNotebook",
+        "parameters": [
+          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notebook is ready to open; a server lab's server is starting or running.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotebookPage" } } }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "502": {
+            "description": "The notebook server did not start.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          },
+          "503": {
+            "description": "The notebook service could not be reached.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/stop": {
+      "post": {
+        "operationId": "stopNotebook",
+        "parameters": [
+          { "name": "lab", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "204": { "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked." },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+          }
+        }
+      }
+    },
     "/api/grading/my/assignments/{assignment}": {
       "get": {
         "operationId": "getMyGradingAssignment",
@@ -5390,6 +5457,63 @@
         }
       }
     },
+    "/api/booking/allocation/lending/{lender}": {
+      "put": {
+        "operationId": "setBookingLending",
+        "parameters": [
+          {
+            "name": "lender",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BookingPool"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LendingChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Which pools lend idle GPU capacity after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LendingSwitches"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/booking/allocation/bookings/{id}/release": {
       "post": {
         "operationId": "releaseBookingForAdmin",
@@ -5535,6 +5659,32 @@
   },
   "components": {
     "schemas": {
+      "NotebookPage": {
+        "type": "object",
+        "required": ["title", "runs_in", "server", "browser_ready", "address", "grading_assignment"],
+        "properties": {
+          "title": { "type": "string" },
+          "runs_in": { "type": "string", "enum": ["browser", "server"] },
+          "server": {
+            "description": "Where the caller's notebook server is in its life; null when the notebook runs in the browser.",
+            "type": ["string", "null"],
+            "enum": ["stopped", "starting", "running", null]
+          },
+          "browser_ready": {
+            "description": "Whether the files for notebooks that run in the browser are installed on this server.",
+            "type": "boolean"
+          },
+          "address": {
+            "description": "Where the notebook opens, on this origin.",
+            "type": "string"
+          },
+          "grading_assignment": {
+            "description": "The grading assignment of the lab's open assignment, when grading is set up.",
+            "type": ["string", "null"],
+            "format": "uuid"
+          }
+        }
+      },
       "ShellNav": {
         "type": "object",
         "required": [
@@ -9618,7 +9768,8 @@
           "session_started_at",
           "ended_at",
           "minutes_held",
-          "created_at"
+          "created_at",
+          "loan"
         ],
         "properties": {
           "id": {
@@ -9688,6 +9839,16 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "loan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LoanNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9716,6 +9877,7 @@
           "pool",
           "slot_minutes",
           "available_minutes",
+          "borrow_from",
           "days",
           "slices",
           "bookings"
@@ -9734,6 +9896,16 @@
           },
           "available_minutes": {
             "type": "integer"
+          },
+          "borrow_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BookingPool"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "days": {
             "type": "array",
@@ -9781,7 +9953,8 @@
           "starts_at",
           "ends_at",
           "status",
-          "free"
+          "free",
+          "borrowable"
         ],
         "additionalProperties": false,
         "properties": {
@@ -9805,6 +9978,9 @@
           },
           "free": {
             "type": "integer"
+          },
+          "borrowable": {
+            "type": "boolean"
           }
         }
       },
@@ -9846,7 +10022,9 @@
           "slices",
           "bookings",
           "standby",
-          "drift"
+          "drift",
+          "lending",
+          "loans"
         ],
         "additionalProperties": false,
         "properties": {
@@ -9883,6 +10061,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Drift"
+            }
+          },
+          "lending": {
+            "$ref": "#/components/schemas/LendingSwitches"
+          },
+          "loans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Loan"
             }
           }
         }
@@ -9991,6 +10178,120 @@
         "properties": {
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "LoanNote": {
+        "type": "object",
+        "required": [
+          "lender_pool",
+          "notice_at",
+          "stops_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lender_pool": {
+            "$ref": "#/components/schemas/BookingPool"
+          },
+          "notice_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stops_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "LendingSwitches": {
+        "type": "object",
+        "required": [
+          "student_lends",
+          "researcher_lends"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "student_lends": {
+            "type": "boolean"
+          },
+          "researcher_lends": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LendingChoice": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Loan": {
+        "type": "object",
+        "required": [
+          "booking_id",
+          "borrower_name",
+          "borrower_pool",
+          "lender_pool",
+          "slice_id",
+          "starts_at",
+          "notice_at",
+          "stops_at",
+          "ended_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "booking_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrower_name": {
+            "type": "string"
+          },
+          "borrower_pool": {
+            "$ref": "#/components/schemas/BookingPool"
+          },
+          "lender_pool": {
+            "$ref": "#/components/schemas/BookingPool"
+          },
+          "slice_id": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notice_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stops_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       }

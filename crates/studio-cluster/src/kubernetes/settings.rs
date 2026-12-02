@@ -22,18 +22,18 @@ pub struct KubernetesSettings {
 
 #[derive(Debug, Error)]
 pub enum SettingsError {
-    #[error("[cluster] in studio.toml has an invalid entry: {0}")]
+    #[error("[compute] in studio.toml has an invalid entry: {0}")]
     Invalid(#[from] InvalidValue),
     #[error(
-        "[cluster] namespaces is empty; list the namespaces REVA AI Studio may run workloads in"
+        "[compute] namespaces is empty; list the namespaces REVA AI Studio may run workloads in"
     )]
     NoNamespaces,
     #[error(
-        "[cluster] gpu_resources is empty; list the GPU and MIG resource names the cluster advertises"
+        "[compute] gpu_resources is empty; list the GPU and MIG resource names the cluster advertises"
     )]
     NoGpuResources,
     #[error(
-        "[cluster] kubernetes_path `{path}` cannot be joined to base_url `{base_url}`: {source}"
+        "[compute] kubernetes_path `{path}` cannot be joined to base_url `{base_url}`: {source}"
     )]
     Path {
         base_url: Url,

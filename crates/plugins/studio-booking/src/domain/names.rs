@@ -80,6 +80,21 @@ impl Pool {
             Self::Researcher => "researcher",
         }
     }
+
+    pub fn pool_name(self) -> &'static str {
+        match self {
+            Self::Student => "student pool",
+            Self::Researcher => "research pool",
+        }
+    }
+
+    #[must_use]
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Student => Self::Researcher,
+            Self::Researcher => Self::Student,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]

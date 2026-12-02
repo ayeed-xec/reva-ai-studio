@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_lending_switches\n         SET enabled = $2, changed_by = $3, changed_at = $4, updated_at = $4\n         WHERE lender = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        },
+        "Bool",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "910050c2d08eecded13526c0b9b7dfe29018cae6db3d01b307c9463cd9c89840"
+}

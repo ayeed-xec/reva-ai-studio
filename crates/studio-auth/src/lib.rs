@@ -13,5 +13,6 @@ pub mod secret;
 pub mod service;
 pub mod session;
 mod store;
+mod throttle;
 mod token;
 pub mod user;

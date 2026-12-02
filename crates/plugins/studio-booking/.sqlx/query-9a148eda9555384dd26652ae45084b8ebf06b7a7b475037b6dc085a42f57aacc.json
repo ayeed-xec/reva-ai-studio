@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT booking_id, borrower_id, borrower_pool AS \"borrower_pool: Pool\",\n                  lender_pool AS \"lender_pool: Pool\", slice_id, starts_at, ends_at, notice_at,\n                  stops_at, ended_at\n           FROM booking_loans\n           WHERE booking_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "booking_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "borrower_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "borrower_pool: Pool",
+        "type_info": {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "lender_pool: Pool",
+        "type_info": {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "slice_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "starts_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "ends_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "notice_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "stops_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "9a148eda9555384dd26652ae45084b8ebf06b7a7b475037b6dc085a42f57aacc"
+}
