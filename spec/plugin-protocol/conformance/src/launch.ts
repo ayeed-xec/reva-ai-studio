@@ -28,7 +28,13 @@ async function answers(url: string): Promise<boolean> {
 }
 
 export async function launch(command: string, environment: Readonly<Record<string, string>>, healthUrl: string): Promise<Launched> {
-  const child = spawn(command, { shell: true, detached: true, env: { ...process.env, ...environment }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(command, {
+    shell: true,
+    detached: true,
+    cwd: process.env.INIT_CWD ?? process.cwd(),
+    env: { ...process.env, ...environment },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   child.stdout.pipe(process.stderr);
   child.stderr.pipe(process.stderr);
   const exited = once(child, 'exit');

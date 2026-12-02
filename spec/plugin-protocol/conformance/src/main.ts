@@ -81,8 +81,9 @@ async function check(given: Setup): Promise<boolean> {
   const hostKey = generateSigningKey(`conformance-${randomBytes(4).toString('hex')}`);
   const host = new FakeHost(given.installationToken, [hostKey.jwk]);
   const running = await host.listen(given.hostPort);
-  const launched = await given.start(running.url);
+  let launched: Launched | undefined;
   try {
+    launched = await given.start(running.url);
     const target: Target = { extensionUrl: given.extensionUrl, issuer: running.url, hostKey, secret: given.secret };
     const loaded = await loadManifest(target);
     const problems = loaded.problems.length === 0 ? undefined : loaded.problems.join('\n      ');
@@ -113,7 +114,10 @@ if (given === undefined) {
   process.stdout.write(USAGE);
   process.exitCode = 2;
 } else {
-  const passed = await check(given);
+  const passed = await check(given).catch((error: unknown) => {
+    process.stdout.write(`FAIL  the extension could not be checked\n      ${error instanceof Error ? error.message : String(error)}\n`);
+    return false;
+  });
   process.stdout.write(
     passed ? '\nThe extension follows protocol v1.\n' : '\nThe extension does not follow protocol v1; fix the checks marked FAIL.\n',
   );
