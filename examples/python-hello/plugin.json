@@ -1,0 +1,17 @@
+{
+  "protocol": "v1",
+  "id": "hellopy",
+  "name": "Hello from Python",
+  "version": "1.0.0",
+  "base_url": "http://127.0.0.1:8801",
+  "permissions": ["shell.navigate", "people.list_users"],
+  "pages": [
+    { "path": "/hello", "label": "Hello", "section": "Extensions", "permission": "shell.navigate" }
+  ],
+  "routes": [
+    { "method": "GET", "path": "/greeting", "permission": "shell.navigate" }
+  ],
+  "events": [
+    { "event": "labs.published", "path": "/events/labs-published" }
+  ]
+}

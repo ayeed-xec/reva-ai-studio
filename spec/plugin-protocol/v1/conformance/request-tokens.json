@@ -1,0 +1,181 @@
+{
+  "protocol": "v1",
+  "description": "Request-token vectors. Verify each token with verifier, jwks and the case's now; expect.result is valid or a rejection code from README.md section 3.4. The key is RFC 8032 section 7.1 test key 1 and must never be used by a host.",
+  "signing_key_seed_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "jwks": {
+    "keys": [
+      {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+        "kid": "conformance",
+        "alg": "EdDSA",
+        "use": "sig"
+      }
+    ]
+  },
+  "verifier": {
+    "issuer": "https://studio.test",
+    "audience": "hello",
+    "approved_permissions": [
+      "shell.navigate",
+      "people.list_users"
+    ]
+  },
+  "cases": [
+    {
+      "name": "valid",
+      "description": "A current token for this extension",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.gSzLepAIF4Uml9z5hwdOOdr09XOdSSfzvvJyXfohQ_-K0LkpEHpcM1oIe2EffYhouTIjsxvTyeTwAkfmkJ8FAw",
+      "expect": {
+        "result": "valid",
+        "context": {
+          "user_id": "0193f7a2-0000-7000-8000-00000000000a",
+          "installation_id": "0193f7a2-0000-7000-8000-000000000001",
+          "persona": "student",
+          "permissions": [
+            "shell.navigate"
+          ],
+          "request_id": "0193f7a2-0000-7000-8000-0000000000f1",
+          "expires_at": 1798761650
+        }
+      }
+    },
+    {
+      "name": "valid_within_leeway",
+      "description": "Expired 3 seconds ago, inside the 5-second leeway",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTUzNywiZXhwIjoxNzk4NzYxNTk3fQ.f1LCABESTZD9gFTo4FbAeNlcaIvPXiQ0OFuC9oZaYEUdFxNh631hXXjU_cRqMc6zU5XTkbYamgGNznXtqnuEBw",
+      "expect": {
+        "result": "valid"
+      }
+    },
+    {
+      "name": "expired",
+      "description": "Expired 10 seconds ago",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTUzMCwiZXhwIjoxNzk4NzYxNTkwfQ.YpSbWuFgR2DsEwSItcfKvW8IW6Pxii0ebOZK-jKWSKhsFYQLZv_MICtXn6CUahgkSnaY4HWptC_Q5kTjxoJ9Dw",
+      "expect": {
+        "result": "expired"
+      }
+    },
+    {
+      "name": "not_yet_valid",
+      "description": "Issued 20 seconds in the future",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTYyMCwiZXhwIjoxNzk4NzYxNjgwfQ.q5OTt_-dTzwjrLDfSqBed_KPa_YqVoabC364CkYCkf9CAKkYbWmXIb4KTPY0ZUc-D-XxkmQt-Bty3bFe59LoAA",
+      "expect": {
+        "result": "not_yet_valid"
+      }
+    },
+    {
+      "name": "lifetime_too_long",
+      "description": "Valid for an hour",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzY1MTkwfQ.YhUpG2BcC0Jg03HsNN7BF2O8CiAvJKgSnCgFRbSKbX0-845PB-hYiZ4a7DwrD_eALaQP6Bu0keuluB-ysUIrBw",
+      "expect": {
+        "result": "lifetime_too_long"
+      }
+    },
+    {
+      "name": "wrong_audience",
+      "description": "Issued for another extension",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoib3RoZXIiLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.Z9MwlG7t_BcpW1VotYw7SIwnTXQurxRzYRx54KuR95EIYNqcbvfAuHYwZsRV0nMGxW1MOKarz1ZnkRhfPZmtDQ",
+      "expect": {
+        "result": "wrong_audience"
+      }
+    },
+    {
+      "name": "wrong_issuer",
+      "description": "Issued by another host",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL2Vsc2V3aGVyZS50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.emgf0HcXZpbgZye4Qvtit92RWe2FD_Le35CJ6giDX50T3ccupP8puqVTwrz_d7CL7nwLUGr3WPqQiWObt2EtAg",
+      "expect": {
+        "result": "wrong_issuer"
+      }
+    },
+    {
+      "name": "bad_signature",
+      "description": "One signature byte changed",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.gSzLepAIF4Uml935hwdOOdr09XOdSSfzvvJyXfohQ_-K0LkpEHpcM1oIe2EffYhouTIjsxvTyeTwAkfmkJ8FAw",
+      "expect": {
+        "result": "bad_signature"
+      }
+    },
+    {
+      "name": "tampered_claims",
+      "description": "Persona changed after signing",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoiYWRtaW4iLCJwZXJtaXNzaW9ucyI6WyJzaGVsbC5uYXZpZ2F0ZSJdLCJqdGkiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwZjEiLCJpYXQiOjE3OTg3NjE1OTAsImV4cCI6MTc5ODc2MTY1MH0.gSzLepAIF4Uml9z5hwdOOdr09XOdSSfzvvJyXfohQ_-K0LkpEHpcM1oIe2EffYhouTIjsxvTyeTwAkfmkJ8FAw",
+      "expect": {
+        "result": "bad_signature"
+      }
+    },
+    {
+      "name": "signed_by_another_key",
+      "description": "Right kid, wrong private key",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.TXZusN5vnfQHwUfN0_7dRJHZPR-qu2Mi4LuxwQmCafCWGFr5LCanHzBb3z0UeM5emt5bZ2r0YNlK0UriGlPlDQ",
+      "expect": {
+        "result": "bad_signature"
+      }
+    },
+    {
+      "name": "unknown_key",
+      "description": "Signed with a key id the key set does not hold",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6InJldGlyZWQifQ.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.6A-cPBPyTEqzB1rduZMWwH69wAQoHaVG4k96gvwO95ABueT7RmDT20xdSALWuk2lUw9mSiL2TZkOQHo3lg1FBg",
+      "expect": {
+        "result": "unknown_key"
+      }
+    },
+    {
+      "name": "hmac_algorithm",
+      "description": "HS256 keyed with the public key, the algorithm-confusion attack",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.9z8rgkIuzbF15kyy43ShKfDiIP8BLrNoHQjErQU6190",
+      "expect": {
+        "result": "unsupported_algorithm"
+      }
+    },
+    {
+      "name": "permission_outside_approved_set",
+      "description": "Claims booking.manage, which the installation was not approved for",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIiwiYm9va2luZy5tYW5hZ2UiXSwianRpIjoiMDE5M2Y3YTItMDAwMC03MDAwLTgwMDAtMDAwMDAwMDAwMGYxIiwiaWF0IjoxNzk4NzYxNTkwLCJleHAiOjE3OTg3NjE2NTB9.WsjyBEe-zbs1Ctnex4HTI0DELImE0WjalUI8gZp5eIYwmg7ubzYx80bWUnjvMD2qI38oT0r6jl-J80KbDuXfCw",
+      "expect": {
+        "result": "permission_not_approved"
+      }
+    },
+    {
+      "name": "missing_installation_id",
+      "description": "A required claim is absent",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJwZXJzb25hIjoic3R1ZGVudCIsInBlcm1pc3Npb25zIjpbInNoZWxsLm5hdmlnYXRlIl0sImp0aSI6IjAxOTNmN2EyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDBmMSIsImlhdCI6MTc5ODc2MTU5MCwiZXhwIjoxNzk4NzYxNjUwfQ.GaHpLP_ZFrb2qoxbIwIUiGnoPzl1wXNdHAlmHJhuPSniSK_et4ybAVvv2ocfjmsj-AaC8spZ1OBQthbgiALLBw",
+      "expect": {
+        "result": "malformed"
+      }
+    },
+    {
+      "name": "unknown_persona",
+      "description": "Persona outside the four values",
+      "now": 1798761600,
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6ImNvbmZvcm1hbmNlIn0.eyJpc3MiOiJodHRwczovL3N0dWRpby50ZXN0IiwiYXVkIjoiaGVsbG8iLCJzdWIiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMGEiLCJpbnN0YWxsYXRpb25faWQiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJwZXJzb25hIjoiZ3Vlc3QiLCJwZXJtaXNzaW9ucyI6WyJzaGVsbC5uYXZpZ2F0ZSJdLCJqdGkiOiIwMTkzZjdhMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwZjEiLCJpYXQiOjE3OTg3NjE1OTAsImV4cCI6MTc5ODc2MTY1MH0.98X0P4aUdTee563zjwJFRmfEUyIkiO1h0So2ya1wjFf2Se1xpb15cHIGvBCZTYX5lSUfA0lot0EudGeiUWITAw",
+      "expect": {
+        "result": "malformed"
+      }
+    },
+    {
+      "name": "not_a_token",
+      "description": "Not three segments",
+      "now": 1798761600,
+      "token": "not-a-token",
+      "expect": {
+        "result": "malformed"
+      }
+    }
+  ]
+}

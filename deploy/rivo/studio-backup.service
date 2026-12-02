@@ -1,0 +1,14 @@
+[Unit]
+Description=REVA AI Studio nightly backup
+After=studio-pg.service
+Wants=studio-pg.service
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/reva-studio/pg-bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/reva-studio/current/bin/studio-backup backup --config %h/reva-studio/config/studio.toml --out %h/reva-studio/backups --keep 14
+UMask=0077
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native

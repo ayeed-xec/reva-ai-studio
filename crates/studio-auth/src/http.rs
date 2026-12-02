@@ -23,6 +23,7 @@ use crate::session::{
     NewSession, Principal, SESSION_COOKIE, SESSION_LIFETIME, SIGN_IN_COOKIE, SIGN_IN_LIFETIME,
     SessionToken,
 };
+use crate::throttle::SignInThrottle;
 use crate::user::UserId;
 
 pub const OIDC_START_PATH: &str = "/api/auth/oidc/start";
@@ -35,6 +36,7 @@ pub const SIGN_IN_METHOD_PATH: &str = "/api/auth/sign-in-method";
 pub struct AuthState {
     pool: PgPool,
     method: SignInMethod,
+    throttle: SignInThrottle,
 }
 
 #[derive(Clone)]
@@ -52,7 +54,11 @@ struct OidcState {
 impl AuthState {
     #[must_use]
     pub fn new(pool: PgPool, method: SignInMethod) -> Self {
-        Self { pool, method }
+        Self {
+            pool,
+            method,
+            throttle: SignInThrottle::default(),
+        }
     }
 }
 
@@ -73,7 +79,7 @@ pub fn routes(state: AuthState) -> Vec<(&'static str, MethodRouter)> {
         }
         SignInMethod::Local => vec![(
             LOCAL_SIGN_IN_PATH,
-            post(sign_in_local).with_state(state.pool.clone()),
+            post(sign_in_local).with_state(state.clone()),
         )],
     };
     let method = match state.method {
@@ -166,17 +172,23 @@ async fn finish_oidc_sign_in(
 }
 
 async fn sign_in_local(
-    State(pool): State<PgPool>,
+    State(state): State<AuthState>,
     jar: CookieJar,
     Json(request): Json<LocalSignIn>,
 ) -> Result<(CookieJar, StatusCode), AuthError> {
-    let session = service::sign_in_local(
-        &pool,
-        &request.username,
-        request.password,
-        OffsetDateTime::now_utc(),
-    )
-    .await?;
+    let now = OffsetDateTime::now_utc();
+    if state.throttle.is_locked(&request.username, now) {
+        return Err(AuthError::TooManyAttempts);
+    }
+    let session =
+        match service::sign_in_local(&state.pool, &request.username, request.password, now).await {
+            Err(AuthError::WrongCredentials) => {
+                state.throttle.record_failure(&request.username, now);
+                return Err(AuthError::WrongCredentials);
+            }
+            signed_in => signed_in?,
+        };
+    state.throttle.record_success(&request.username);
     Ok((jar.add(session_cookie(&session)), StatusCode::NO_CONTENT))
 }
 
@@ -263,6 +275,7 @@ impl IntoResponse for AuthError {
             }
             Self::PasswordTooShort(_) | Self::BlankField(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::UsernameTaken(_) => StatusCode::CONFLICT,
+            Self::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             Self::Provider(_)
             | Self::Database(_)
             | Self::Randomness(_)

@@ -10,8 +10,10 @@
 //! assert_eq!(SampleSignalled::NAME, "sample.signalled");
 //! ```
 
+mod notebook;
 mod notification;
 
+pub use self::notebook::NotebookStopped;
 pub use self::notification::NotificationRequested;
 
 use crate::{Event, UserId};
