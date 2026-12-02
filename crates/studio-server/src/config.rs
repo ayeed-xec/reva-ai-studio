@@ -36,6 +36,23 @@ pub struct Config {
     pub booking: Option<BookingConfig>,
     #[serde(default)]
     pub finetune: Option<FinetuneConfig>,
+    #[serde(default)]
+    pub notebooks: Option<NotebooksConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotebooksConfig {
+    pub browser_assets: PathBuf,
+    pub server_origin: Option<Url>,
+    pub hub: Option<NotebookHubConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotebookHubConfig {
+    pub url: Url,
+    pub token_file: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -245,6 +262,31 @@ mod tests {
         assert!(config.grants.is_none());
         assert!(config.booking.is_none());
         assert!(config.finetune.is_none());
+        assert!(config.notebooks.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn reads_browser_notebooks_with_an_optional_hub() -> Result<(), ConfigError> {
+        let text = format!(
+            r#"{MINIMAL}
+            [notebooks]
+            browser_assets = "/opt/reva-studio/jupyterlite"
+            server_origin = "https://notebooks.example.org"
+
+            [notebooks.hub]
+            url = "http://127.0.0.1:8000/jupyter/"
+            token_file = "/etc/reva-studio/jupyterhub_token"
+            "#
+        );
+
+        let config = Config::parse(&text, Path::new("studio.toml"))?;
+
+        assert!(
+            config
+                .notebooks
+                .is_some_and(|section| section.hub.is_some() && section.server_origin.is_some())
+        );
         Ok(())
     }
 

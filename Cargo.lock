@@ -1360,9 +1360,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs1"
@@ -2519,6 +2519,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-notebooks"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "studio-auth",
+ "studio-db",
+ "studio-observability",
+ "studio-plugin",
+ "studio-ports",
+ "studio-server",
+ "thiserror",
+ "time",
+ "tokio",
+ "tokio-tungstenite",
+ "tower",
+ "tower-http",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "studio-notifications"
 version = "0.1.0"
 dependencies = [
@@ -2638,6 +2666,7 @@ dependencies = [
  "studio-labs",
  "studio-messaging",
  "studio-monitoring",
+ "studio-notebooks",
  "studio-notifications",
  "studio-observability",
  "studio-people",
