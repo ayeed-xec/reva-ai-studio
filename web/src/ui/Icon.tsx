@@ -10,6 +10,7 @@ const iconPaths = {
   releases: 'M5 21V4h9l1 3h4v9h-6l-1-3H5',
   settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4',
   audit: 'M8 4h8v3H8zM6 5H5v16h14V5h-1M9 12h6M9 16h4',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
 } as const;
 
 export type IconName = keyof typeof iconPaths;
