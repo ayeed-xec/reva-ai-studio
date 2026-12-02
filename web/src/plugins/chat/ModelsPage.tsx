@@ -4,27 +4,28 @@ import { PageHead } from '../../ui/PageHead';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { chatModelsQuery } from './api';
+import { modelName } from './modelName';
 
 export default function ModelsPage() {
   const models = useQuery(chatModelsQuery);
   return (
     <>
-      <PageHead title="Models" subtitle="Chat models served on the student tier of the REVA GPU cluster." />
+      <PageHead title="Models" subtitle="The models your classes can chat with." />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {(list) =>
           list.length === 0 ? (
             <EmptyState
-              title="No chat model is being served"
-              detail="The student tier has no chat model running right now. Ask the AI Lab administrators to start one."
+              title="The class model is not available right now"
+              detail="Try again later, or tell the AI Lab administrators."
             />
           ) : (
             <Table
-              caption="Chat models on the student tier"
+              caption="Models for classes"
               rows={list}
               rowKey={(model) => model.id}
               columns={[
-                { header: 'Model', cell: (model) => <span className="font-mono">{model.id}</span> },
-                { header: 'Tier', cell: () => 'Student' },
+                { header: 'Name', cell: (model) => modelName(model.id) },
+                { header: 'Model id', cell: (model) => <span className="font-mono">{model.id}</span> },
                 { header: 'Used for', cell: () => 'Chat' },
               ]}
             />

@@ -1,4 +1,4 @@
-import type { Booking, BookingPool, BookingState, LoanNote } from './api';
+import type { Booking, BookingBoard, BookingPool, BookingState, LoanNote } from './api';
 
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
@@ -34,22 +34,32 @@ export function duration(minutes: number): string {
   return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
 }
 
-export function slotSummary(booking: Booking): string {
+export type ShareSizes = ReadonlyMap<string, number>;
+
+export function sizesOf(board: BookingBoard): ShareSizes {
+  return new Map(board.slices.map((slice) => [slice.id, slice.size_gb]));
+}
+
+export function shareName(sliceId: string | null, sizes?: ShareSizes): string {
+  const size = sliceId === null ? undefined : sizes?.get(sliceId);
+  return size === undefined ? 'GPU share' : `GPU share (${String(size)} GB)`;
+}
+
+export function slotSummary(booking: Booking, sizes?: ShareSizes): string {
   if (booking.starts_at === null || booking.ends_at === null) {
-    return 'Standby for the next released slot';
+    return 'Waiting list for the next time that opens up';
   }
-  const where = booking.slice_id ?? 'a slice';
-  return `${where}, ${weekday(booking.starts_at)} ${span(booking.starts_at, booking.ends_at)}`;
+  return `${shareName(booking.slice_id, sizes)}, ${weekday(booking.starts_at)} ${span(booking.starts_at, booking.ends_at)}`;
 }
 
 export const stateLabels: Record<BookingState, string> = {
-  standby: 'On standby',
+  standby: 'On the waiting list',
   confirmed: 'Booked',
   active: 'Running',
   completed: 'Completed',
-  released: 'Released, no check-in',
+  released: 'Given up: not started in time',
   cancelled: 'Cancelled',
-  reclaimed: 'Reclaimed, GPU idle',
+  reclaimed: 'Ended: GPU sat idle',
 };
 
 export const poolNames: Record<BookingPool, string> = { student: 'student pool', researcher: 'research pool' };

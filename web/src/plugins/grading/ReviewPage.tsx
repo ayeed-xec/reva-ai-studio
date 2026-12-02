@@ -2,28 +2,28 @@ import { useQuery } from '@tanstack/react-query';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
-import { gradingAssignmentsQuery } from './api';
-import { limitText } from './display';
-import { SetupForm } from './SetupForm';
+import { classNamesQuery, gradingAssignmentsQuery } from './api';
+import { submittedText, when } from './display';
 
 export default function ReviewPage() {
   const assignments = useQuery(gradingAssignmentsQuery);
+  const classes = useQuery(classNamesQuery);
   return (
     <div className="flex flex-col gap-4">
       <PageHead
-        title="Notebook grading"
-        subtitle="Each submission is run again in a clean container and scored by the lab's checks. Review, adjust with a reason, then release."
+        title="Grading"
+        subtitle="Each submission is run again from the top by the grader and scored by the lab's checks. Open one to review it, change a score with a reason, then release the grades."
       />
       <QueryStatus query={assignments} loading="Loading the assignments" failure="The assignments could not be loaded">
         {(list) =>
           list.length === 0 ? (
             <EmptyState
-              title="No assignment has grading yet"
-              detail="Set up grading below with the lab's checks.py; students can submit as soon as it is saved."
+              title="Nothing to grade yet"
+              detail="Publish a lab to a class first. Grading starts automatically once students submit."
+              action={<ButtonLink to="/teaching/labs" variant="primary">Go to Lab builder</ButtonLink>}
             />
           ) : (
             <Table
@@ -31,15 +31,25 @@ export default function ReviewPage() {
               rows={list}
               rowKey={(assignment) => assignment.assignment_id}
               columns={[
-                { header: 'Assignment', cell: (assignment) => assignment.title },
-                { header: 'Time limit', cell: (assignment) => limitText(assignment.time_limit_seconds) },
-                { header: 'Students submitted', numeric: true, cell: (assignment) => assignment.students },
+                {
+                  header: 'Assignment',
+                  cell: (assignment) => {
+                    const name = classes.data?.get(assignment.batch_id);
+                    return name === undefined ? assignment.title : `${assignment.title}, ${name}`;
+                  },
+                },
+                { header: 'Due', cell: (assignment) => when(assignment.due_at) },
+                {
+                  header: 'Submitted',
+                  numeric: true,
+                  cell: (assignment) => submittedText(assignment.students, assignment.enrolled),
+                },
                 { header: 'Waiting to be graded', numeric: true, cell: (assignment) => assignment.waiting },
                 {
                   header: 'Grades',
                   cell: (assignment) =>
                     assignment.released_at === null ? (
-                      <Pill tone="warn">Not released</Pill>
+                      <Pill tone="warn">Grades hidden from students</Pill>
                     ) : (
                       <Pill tone="ok">Released</Pill>
                     ),
@@ -57,9 +67,6 @@ export default function ReviewPage() {
           )
         }
       </QueryStatus>
-      <Panel title="Set up grading for an assignment">
-        <SetupForm />
-      </Panel>
     </div>
   );
 }

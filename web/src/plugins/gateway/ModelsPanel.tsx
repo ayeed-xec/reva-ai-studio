@@ -38,7 +38,7 @@ export function ModelsPanel() {
           list.length === 0 ? (
             <EmptyState
               title="No chat model is being served"
-              detail="The student tier of the inference router lists no chat model. Ask the cluster administrators to start one."
+              detail="The class model is not running. Ask the cluster administrators to start one."
             />
           ) : (
             <Table

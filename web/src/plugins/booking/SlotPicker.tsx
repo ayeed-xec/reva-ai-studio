@@ -77,7 +77,7 @@ export function SlotPicker({ days, sliceLabel, borrowFrom, selected, onSelect }:
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-sm">
-        <caption className="sr-only">Slots you can book</caption>
+        <caption className="sr-only">Times you can book</caption>
         <thead>
           <tr>
             <th scope="col" className="px-2 py-2 text-left text-xs font-semibold text-muted">

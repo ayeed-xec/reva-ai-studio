@@ -6,10 +6,10 @@ import { Field, TextArea, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
 import { executedNotebookUrl, submissionQuery, useOverrideScore, type GradedSubmission } from './api';
-import { ChecksTable, StatePill, pointsText, when } from './display';
+import { ChecksTable, Feedback, LateBadge, StatePill, pointsText, when } from './display';
 
 function OverrideForm({ submission }: { submission: GradedSubmission }) {
-  const [points, setPoints] = useState('');
+  const [points, setPoints] = useState(submission.points === null ? '' : String(submission.points));
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const override = useOverrideScore(submission.id);
@@ -18,7 +18,7 @@ function OverrideForm({ submission }: { submission: GradedSubmission }) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (points.trim() === '' || reason.trim() === '') {
-      setProblem('Give the new points and the reason; the reason is kept with the audit record and shown to the student.');
+      setProblem('Give the new points and a short reason.');
       return;
     }
     setProblem(undefined);
@@ -27,7 +27,6 @@ function OverrideForm({ submission }: { submission: GradedSubmission }) {
       {
         onSuccess: (changed) => {
           show(`${changed.student_name} now has ${pointsText(changed.points, changed.points_possible)}.`, 'ok');
-          setPoints('');
           setReason('');
         },
       },
@@ -50,7 +49,7 @@ function OverrideForm({ submission }: { submission: GradedSubmission }) {
           />
         )}
       </Field>
-      <Field label="Reason" error={problem ?? override.error?.message}>
+      <Field label="Reason (the student will see this)" error={problem ?? override.error?.message}>
         {(control) => (
           <TextArea
             {...control}
@@ -70,17 +69,19 @@ function OverrideForm({ submission }: { submission: GradedSubmission }) {
   );
 }
 
-function Detail({ submission }: { submission: GradedSubmission }) {
+function Detail({ submission, onNext }: { submission: GradedSubmission; onNext: (() => void) | undefined }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="flex flex-wrap items-center gap-2 text-sm">
         <StatePill state={submission.state} />
+        <LateBadge late={submission.late} />
         <span className="text-muted">Submitted {when(submission.submitted_at)}</span>
         <span className="font-semibold text-ink">
           Score {pointsText(submission.points, submission.points_possible)}
         </span>
       </p>
       {submission.detail === null ? null : <p className="text-sm text-text">{submission.detail}</p>}
+      <Feedback feedback={submission.feedback} />
       {submission.checks.length === 0 ? null : <ChecksTable checks={submission.checks} />}
       {submission.adjustments.map((adjustment) => (
         <p key={adjustment.at} className="text-sm text-text">
@@ -90,7 +91,7 @@ function Detail({ submission }: { submission: GradedSubmission }) {
       {submission.has_executed_notebook ? (
         <div>
           <ButtonLink to={executedNotebookUrl(submission.id, 'reviewer')} reloadDocument download>
-            Download the executed notebook
+            Download the notebook as the grader ran it
           </ButtonLink>
         </div>
       ) : null}
@@ -99,17 +100,22 @@ function Detail({ submission }: { submission: GradedSubmission }) {
       ) : (
         <OverrideForm submission={submission} />
       )}
+      {onNext === undefined ? null : (
+        <div>
+          <Button onClick={onNext}>Next student</Button>
+        </div>
+      )}
     </div>
   );
 }
 
-export function SubmissionReview({ submission }: { submission: string }) {
+export function SubmissionReview({ submission, onNext }: { submission: string; onNext?: (() => void) | undefined }) {
   const detail = useQuery(submissionQuery(submission));
   return (
     <QueryStatus query={detail} loading="Loading the submission" failure="The submission could not be loaded">
       {(loaded) => (
         <Panel title={`${loaded.student_name}'s submission`}>
-          <Detail submission={loaded} />
+          <Detail submission={loaded} onNext={onNext} />
         </Panel>
       )}
     </QueryStatus>

@@ -16,15 +16,16 @@ async function readNotebook(file: File) {
   }
 }
 
-export function SubmitForm({ assignment, title }: { assignment: string; title: string }) {
+export function SubmitForm({ assignment, title, again }: { assignment: string; title: string; again: boolean }) {
   const [file, setFile] = useState<File | undefined>(undefined);
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const submit = useSubmitNotebook(assignment);
   const show = useToasts((state) => state.show);
+  const label = again ? 'Submit again' : 'Submit my work';
 
   async function handleSubmit(form: HTMLFormElement) {
     if (file === undefined) {
-      setProblem('Choose your notebook file first.');
+      setProblem(`Choose your notebook file first, then press ${label}.`);
       return;
     }
     const notebook = await readNotebook(file);
@@ -35,7 +36,7 @@ export function SubmitForm({ assignment, title }: { assignment: string; title: s
     setProblem(undefined);
     submit.mutate(notebook, {
       onSuccess: () => {
-        show(`Submitted ${file.name} for ${title}. Grading starts in a moment.`, 'ok');
+        show(`Submitted ${file.name} for ${title}. It is being graded now; this page updates by itself.`, 'ok');
         form.reset();
         setFile(undefined);
       },
@@ -51,8 +52,8 @@ export function SubmitForm({ assignment, title }: { assignment: string; title: s
       }}
     >
       <Field
-        label="Notebook file"
-        hint="Your notebook is run again from the top in a clean environment; the outputs saved in the file are not used for the score."
+        label="Your notebook (.ipynb file)"
+        hint={`1 In your notebook, choose File > Download .ipynb. 2 Choose that file here. 3 Press ${label}. We run it again from the top, so make sure every cell runs in order.`}
         error={problem ?? submit.error?.message}
       >
         {(control) => (
@@ -69,7 +70,7 @@ export function SubmitForm({ assignment, title }: { assignment: string; title: s
       </Field>
       <div>
         <Button type="submit" variant="primary" disabled={submit.isPending}>
-          {submit.isPending ? 'Submitting' : 'Submit notebook'}
+          {submit.isPending ? 'Submitting' : label}
         </Button>
       </div>
     </form>
