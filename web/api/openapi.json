@@ -1,0 +1,91 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "REVA AI Studio",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/shell/nav": {
+      "get": {
+        "operationId": "getShellNav",
+        "responses": {
+          "200": {
+            "description": "Navigation the signed-in person is permitted to see.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ShellNav" }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ShellNav": {
+        "type": "object",
+        "required": ["person", "sections"],
+        "additionalProperties": false,
+        "properties": {
+          "person": { "$ref": "#/components/schemas/Person" },
+          "sections": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/NavSection" }
+          }
+        }
+      },
+      "Person": {
+        "type": "object",
+        "required": ["display_name", "persona"],
+        "additionalProperties": false,
+        "properties": {
+          "display_name": { "type": "string" },
+          "persona": { "$ref": "#/components/schemas/Persona" }
+        }
+      },
+      "Persona": {
+        "type": "string",
+        "enum": ["student", "faculty", "researcher", "admin"]
+      },
+      "NavSection": {
+        "type": "object",
+        "required": ["title", "entries"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": ["string", "null"] },
+          "entries": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/NavEntry" }
+          }
+        }
+      },
+      "NavEntry": {
+        "type": "object",
+        "required": ["plugin", "path", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "plugin": { "type": "string" },
+          "path": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": ["message"],
+        "additionalProperties": false,
+        "properties": {
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}
