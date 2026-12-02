@@ -1,21 +1,41 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sqlx::PgPool;
 use studio_auth::secret::{SecretFileError, SecretString};
+use studio_booking::Booking;
+use studio_booking::desk::Desk;
+use studio_booking::domain::names::Minutes;
+use studio_booking::grants::GrantBalance;
+use studio_booking::settings::Settings as BookingSettings;
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
 use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute, VllmRouter};
+use studio_compute::fakes::InMemoryCompute;
+use studio_compute::names::Namespace;
+use studio_compute::provider::ComputeProvider;
+use studio_finetune::Finetune;
+use studio_finetune::config::Settings as FinetuneSettings;
+use studio_grading::{DockerRunner, Grading};
 use studio_labs::DirectoryBlobStore;
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
+use studio_plugin::Plugin;
 use studio_ports::blobs::BlobStore;
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
+use studio_ports::fakes::{ScriptedGradingRunner, ScriptedRun};
 use studio_ports::gpu::{GpuDevice, NodeName};
+use studio_ports::grading::{GradingOutcome, GradingRunner};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::value::{InvalidValue, SecretText};
 
-use crate::config::{BlobsConfig, GpuConfig, InferenceConfig, MetricsConfig};
+use crate::bookings::PgBookings;
+use crate::config::{
+    BlobsConfig, ComputeConfig, Config, GpuConfig, GradingConfig, GrantsConfig, InferenceConfig,
+    MetricsConfig,
+};
+use crate::grants::AllowanceGrants;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const FAKE_CHAT_MODEL: &str = "fake-student-chat";
@@ -46,6 +66,117 @@ pub enum AdapterError {
     FakeModel(InvalidValue),
     #[error(transparent)]
     Notifications(#[from] MessagingConfigError),
+    #[error("studio.toml enables plugin {plugin}, which needs a [{section}] section")]
+    NotConfigured {
+        plugin: &'static str,
+        section: &'static str,
+    },
+    #[error("compute: {0}")]
+    Compute(#[from] studio_cluster::kubernetes::SettingsError),
+    #[error("compute.namespaces: {0}")]
+    ComputeNamespace(InvalidValue),
+    #[error("grading.image: {0}")]
+    GradingImage(InvalidValue),
+    #[error(transparent)]
+    Booking(#[from] studio_booking::settings::SettingsError),
+    #[error(transparent)]
+    Finetune(#[from] studio_finetune::config::SettingsError),
+}
+
+pub fn optional_plugins(
+    config: &mut Config,
+    ports: &Ports,
+    pool: &PgPool,
+) -> Result<Vec<Box<dyn Plugin>>, AdapterError> {
+    let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
+    let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
+    let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
+    if grading {
+        let section = config.grading.take().ok_or(AdapterError::NotConfigured {
+            plugin: "grading",
+            section: "grading",
+        })?;
+        plugins.push(Box::new(Grading::new(
+            Arc::clone(&ports.blobs),
+            grading_runner(&section)?,
+        )));
+    }
+    if booking || finetune {
+        let compute =
+            compute_provider(config.compute.as_ref().ok_or(AdapterError::NotConfigured {
+                plugin: if booking { "booking" } else { "finetune" },
+                section: "compute",
+            })?)?;
+        if booking {
+            let settings = config.booking.take().ok_or(AdapterError::NotConfigured {
+                plugin: "booking",
+                section: "booking",
+            })?;
+            let grants = config.grants.take().ok_or(AdapterError::NotConfigured {
+                plugin: "booking",
+                section: "grants",
+            })?;
+            plugins.push(Box::new(Booking::new(Desk {
+                settings: BookingSettings::try_from(settings)?,
+                compute: Arc::clone(&compute),
+                metrics: Arc::clone(&ports.metrics),
+                grants: grant_balance(&grants),
+            })));
+        }
+        if finetune {
+            let settings = config.finetune.take().ok_or(AdapterError::NotConfigured {
+                plugin: "finetune",
+                section: "finetune",
+            })?;
+            plugins.push(Box::new(Finetune::new(
+                FinetuneSettings::try_from(settings)?,
+                compute,
+                Arc::new(PgBookings::new(pool.clone())),
+                Arc::clone(&ports.metrics),
+            )));
+        }
+    }
+    Ok(plugins)
+}
+
+fn compute_provider(config: &ComputeConfig) -> Result<Arc<dyn ComputeProvider>, AdapterError> {
+    match config {
+        ComputeConfig::Kubernetes(settings) => Ok(Arc::new(settings.connect()?)),
+        ComputeConfig::Fake { namespaces } => Ok(Arc::new(InMemoryCompute::new(
+            namespaces
+                .iter()
+                .map(Namespace::new)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(AdapterError::ComputeNamespace)?,
+        ))),
+    }
+}
+
+fn grading_runner(config: &GradingConfig) -> Result<Arc<dyn GradingRunner>, AdapterError> {
+    match config {
+        GradingConfig::Docker { image } => Ok(Arc::new(
+            DockerRunner::new(image).map_err(AdapterError::GradingImage)?,
+        )),
+        GradingConfig::Fake => Ok(Arc::new(ScriptedGradingRunner::new(|run| ScriptedRun {
+            takes: Duration::ZERO,
+            outcome: GradingOutcome::Checked {
+                executed: run.notebook.clone(),
+                checks: Vec::new(),
+            },
+        }))),
+    }
+}
+
+fn grant_balance(config: &GrantsConfig) -> Arc<dyn GrantBalance> {
+    match config {
+        GrantsConfig::Fake {
+            student_minutes,
+            researcher_minutes,
+        } => Arc::new(AllowanceGrants::new(
+            Minutes::new(*student_minutes),
+            Minutes::new(*researcher_minutes),
+        )),
+    }
 }
 
 impl Ports {

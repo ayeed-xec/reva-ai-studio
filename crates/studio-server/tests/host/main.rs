@@ -12,3 +12,4 @@ mod sample;
 mod startup;
 mod support;
 mod vllm_router;
+mod wiring;

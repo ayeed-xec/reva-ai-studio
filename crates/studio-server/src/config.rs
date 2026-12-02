@@ -4,6 +4,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use studio_auth::config::IdentityConfig;
+use studio_booking::settings::BookingConfig;
+use studio_cluster::kubernetes::KubernetesSettings;
+use studio_finetune::config::FinetuneConfig;
 use studio_messaging::config::MessagingConfig;
 use url::Url;
 
@@ -23,6 +26,39 @@ pub struct Config {
     pub plugins: PluginsConfig,
     #[serde(default)]
     pub notifications: MessagingConfig,
+    #[serde(default)]
+    pub compute: Option<ComputeConfig>,
+    #[serde(default)]
+    pub grading: Option<GradingConfig>,
+    #[serde(default)]
+    pub grants: Option<GrantsConfig>,
+    #[serde(default)]
+    pub booking: Option<BookingConfig>,
+    #[serde(default)]
+    pub finetune: Option<FinetuneConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case")]
+pub enum ComputeConfig {
+    Kubernetes(KubernetesSettings),
+    Fake { namespaces: Vec<String> },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
+pub enum GradingConfig {
+    Docker { image: String },
+    Fake,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
+pub enum GrantsConfig {
+    Fake {
+        student_minutes: u32,
+        researcher_minutes: u32,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -143,7 +179,7 @@ mod tests {
 
     use super::{Config, ConfigError};
 
-    use super::{InferenceConfig, MetricsConfig};
+    use super::{ComputeConfig, GradingConfig, InferenceConfig, MetricsConfig};
 
     const MINIMAL: &str = r#"
         [server]
@@ -219,6 +255,43 @@ mod tests {
                 if endpoint.path() == "/student/v1"
                     && token_file == Path::new("/etc/reva-studio/router_token")
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn leaves_the_optional_plugin_sections_empty_when_they_are_absent() -> Result<(), ConfigError> {
+        let config = Config::parse(MINIMAL, Path::new("studio.toml"))?;
+
+        assert!(config.compute.is_none());
+        assert!(config.grading.is_none());
+        assert!(config.grants.is_none());
+        assert!(config.booking.is_none());
+        assert!(config.finetune.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn reads_the_kubernetes_compute_adapter_and_the_docker_grader() -> Result<(), ConfigError> {
+        let text = format!(
+            r#"{MINIMAL}
+            [compute]
+            adapter = "kubernetes"
+            base_url = "https://cluster.example.org"
+            kubernetes_path = "/k8s/clusters/local/"
+            token_file = "/etc/reva-studio/cluster_token"
+            namespaces = ["reva-finetune"]
+            gpu_resources = ["nvidia.com/gpu"]
+
+            [grading]
+            adapter = "docker"
+            image = "registry.example.org/reva/grader:1"
+            "#
+        );
+
+        let config = Config::parse(&text, Path::new("studio.toml"))?;
+
+        assert!(matches!(config.compute, Some(ComputeConfig::Kubernetes(_))));
+        assert!(matches!(config.grading, Some(GradingConfig::Docker { .. })));
         Ok(())
     }
 
