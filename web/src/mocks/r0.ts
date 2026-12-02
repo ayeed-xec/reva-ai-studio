@@ -65,6 +65,53 @@ export const gpuBoard: Schemas["GpuBoard"] = {
   ],
 };
 
+type HistorySample = Schemas["HistorySample"];
+
+const historyWindows: Record<Schemas["HistoryRange"], { seconds: number; step: number }> = {
+  "1h": { seconds: 3_600, step: 15 },
+  "6h": { seconds: 21_600, step: 90 },
+  "24h": { seconds: 86_400, step: 300 },
+  "7d": { seconds: 604_800, step: 2_400 },
+};
+
+const historyEnd = Date.parse("2026-12-01T09:00:00Z") / 1000;
+
+function isHistoryRange(range: string | null): range is Schemas["HistoryRange"] {
+  return range !== null && range in historyWindows;
+}
+
+export function historyBoard(range: string | null): Schemas["HistoryBoard"] {
+  const chosen = isHistoryRange(range) ? range : "1h";
+  const { seconds, step } = historyWindows[chosen];
+  const count = seconds / step;
+  const wave = (latest: number | null, spread: number, unit: number, gap: boolean) =>
+    latest === null
+      ? []
+      : Array.from({ length: count + 1 }, (_, position) => position).flatMap((position): HistorySample[] => {
+          const at = historyEnd - seconds + position * step;
+          if (gap && position > count * 0.4 && position < count * 0.5) {
+            return position === Math.floor(count * 0.4) + 1 ? [[at, null]] : [];
+          }
+          return [[at, Math.max(0, latest + spread * Math.sin((position + unit * 7) / 9))]];
+        });
+  return {
+    range: chosen,
+    step_seconds: step,
+    start: new Date((historyEnd - seconds) * 1000).toISOString(),
+    end: new Date(historyEnd * 1000).toISOString(),
+    problem: null,
+    units: gpuBoard.gpus.map((gpu, unit) => ({
+      node: gpu.node,
+      index: gpu.index,
+      mig_instance: gpu.mig_instance,
+      utilisation_percent: wave(gpu.utilisation_percent, 8, unit, unit === 0),
+      memory_used_bytes: wave(gpu.memory_used_bytes, 1_073_741_824, unit, false),
+      temperature_celsius: wave(gpu.temperature_celsius, 3, unit, false),
+      power_watts: wave(gpu.power_watts, 20, unit, false),
+    })),
+  };
+}
+
 export const users: Schemas["UserSummary"][] = [
   {
     id: "0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a01",

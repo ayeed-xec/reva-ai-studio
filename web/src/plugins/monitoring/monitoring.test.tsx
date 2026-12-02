@@ -3,11 +3,18 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { failApi, holdApi, serveApi } from "../../mocks/handlers";
 import { r0AdminNav, r0FacultyNav, r0StudentNav } from "../../mocks/navigation";
-import { gpuBoard } from "../../mocks/r0";
+import { gpuBoard, historyBoard } from "../../mocks/r0";
 import { server } from "../../mocks/server";
 import { renderStudio } from "../../test/renderStudio";
 import { plugins } from "..";
-import type { AlertBoard, AlertCard, GpuBoard, ServingBoard, WorkloadBoard } from "./api";
+import {
+  historyQuery,
+  type AlertBoard,
+  type AlertCard,
+  type GpuBoard,
+  type ServingBoard,
+  type WorkloadBoard,
+} from "./api";
 
 const path = "/admin/monitoring";
 const unplugged =
@@ -72,6 +79,104 @@ const booked: WorkloadBoard = {
 function panel(name: string) {
   return screen.findByRole("region", { name });
 }
+
+describe("gpu history", () => {
+  it("draws_utilisation_over_memory_with_temperature_and_power_sparklines_per_unit", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const history = await panel("GPU history");
+    const cards = await within(history).findAllByRole("article");
+    expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+      "worker-2 · GPU 0 history",
+      "worker-2 · GPU 1 history",
+      "worker-1 · GPU 0 · MIG 1 history",
+      "worker-1 · GPU 0 · MIG 2 history",
+      "worker-1 · GPU 1 · MIG 1 history",
+      "worker-1 · GPU 1 · MIG 2 history",
+    ]);
+    const first = screen.getByRole("article", { name: "worker-2 · GPU 0 history" });
+    const charts = within(first).getAllByRole("img");
+    expect(charts.map((chart) => chart.getAttribute("aria-label")?.split(". ")[0])).toEqual([
+      "Utilisation over memory used on worker-2 · GPU 0",
+      "Temperature of worker-2 · GPU 0",
+      "Power of worker-2 · GPU 0",
+    ]);
+    expect(charts[0]).toHaveAccessibleName(/Utilisation: minimum \d+%, maximum \d+%, latest \d+%/);
+    expect(charts[0]).toHaveAccessibleName(/Memory used: minimum [\d.]+ GiB, maximum/);
+  });
+
+  it("labels_a_gap_as_no_data_and_a_unit_without_series_as_no_data", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const first = await screen.findByRole("article", { name: "worker-2 · GPU 0 history" });
+    expect(within(first).getAllByText("no data")).toHaveLength(1);
+    const missing = screen.getByRole("article", { name: "worker-1 · GPU 1 · MIG 2 history" });
+    expect(within(missing).getAllByRole("img")[0]).toHaveAccessibleName(
+      /Memory used: no data. Utilisation: no data/,
+    );
+    expect(within(missing).getAllByText("No data")).toHaveLength(2);
+  });
+
+  it("summarises_the_fleet_in_four_figures", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const history = await panel("GPU history");
+    await within(history).findAllByRole("article");
+    for (const label of [
+      "Fleet utilisation",
+      "Peak temperature",
+      "Total power",
+      "Memory in use",
+    ]) {
+      const figure = within(history).getByText(label).parentElement;
+      expect(figure).not.toHaveTextContent("No data");
+    }
+    expect(within(history).getByText("Average over the last hour")).toBeInTheDocument();
+  });
+
+  it("switches_the_range_with_a_click_and_with_the_arrow_keys", async () => {
+    const asked: (string | null)[] = [];
+    server.events.on("request:start", ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/api/monitoring/history")) {
+        asked.push(url.searchParams.get("range"));
+      }
+    });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const history = await panel("GPU history");
+    const ranges = within(history).getByRole("group", { name: "Time range" });
+    expect(within(ranges).getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(
+      ["1h", "6h", "24h", "7d"],
+    );
+    expect(within(ranges).getByRole("radio", { name: "1h" })).toBeChecked();
+
+    await user.click(within(ranges).getByRole("radio", { name: "6h" }));
+    expect(await within(history).findByText("Average over the last 6 hours")).toBeInTheDocument();
+    expect(within(ranges).getByRole("radio", { name: "6h" })).toBeChecked();
+
+    await user.keyboard("{ArrowRight}");
+    expect(await within(history).findByText("Average over the last 24 hours")).toBeInTheDocument();
+    expect(within(ranges).getByRole("radio", { name: "24h" })).toHaveFocus();
+
+    expect(asked).toEqual(["1h", "6h", "24h"]);
+    server.events.removeAllListeners();
+  });
+
+  it("explains_when_the_history_cannot_be_read", async () => {
+    server.use(
+      serveApi("/api/monitoring/history", { ...historyBoard("1h"), problem: unplugged, units: [] }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const history = await panel("GPU history");
+    expect(await within(history).findByText(/no history/)).toBeInTheDocument();
+  });
+
+  it("asks_for_fresh_history_every_30_seconds", () => {
+    expect(historyQuery("1h").refetchInterval).toBe(30_000);
+  });
+});
 
 describe("gpu monitoring", () => {
   it("shows_a_card_per_gpu_with_its_four_readings", async () => {
