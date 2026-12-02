@@ -1,6 +1,7 @@
 mod events;
 mod health;
 mod jobs;
+mod monitoring;
 mod nav;
 mod r0;
 mod registry;

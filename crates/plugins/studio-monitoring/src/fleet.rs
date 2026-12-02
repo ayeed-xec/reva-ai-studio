@@ -1,0 +1,272 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use futures::future::join_all;
+use studio_compute::labels::Labels;
+use studio_compute::names::Namespace;
+use studio_compute::provider::ComputeProvider;
+use studio_compute::workload::Workload;
+use studio_ports::gpu::GpuDevice;
+use studio_ports::inference::{InferenceBackend, ModelId, ModelKind, Tier};
+use studio_ports::metrics::{
+    GpuMetric, GpuReading, MetricsError, MetricsSource, Reading, ServingMetric,
+};
+
+use crate::domain::{self, Observation, Rule};
+
+const BOOKING_LABEL: &str = "studio.reva.edu.in/booking";
+const USER_LABEL: &str = "studio.reva.edu.in/user";
+const TIERS: [Tier; 2] = [Tier::Student, Tier::Researcher];
+const NO_CLUSTER: &str = "Workload placement needs the cluster connection, which is not configured on this server yet. GPU readings still come from Prometheus.";
+
+#[derive(Clone)]
+pub(crate) struct Fleet {
+    metrics: Arc<dyn MetricsSource>,
+    inference: Arc<dyn InferenceBackend>,
+    devices: Arc<[GpuDevice]>,
+    cluster: Option<Arc<Cluster>>,
+}
+
+struct Cluster {
+    compute: Arc<dyn ComputeProvider>,
+    namespaces: Vec<Namespace>,
+}
+
+pub(crate) struct Partial<T> {
+    pub(crate) found: Vec<T>,
+    pub(crate) problem: Option<String>,
+}
+
+pub(crate) struct ServedModel {
+    pub(crate) tier: Tier,
+    pub(crate) model: ModelId,
+}
+
+pub(crate) struct ServingReadings {
+    pub(crate) served: ServedModel,
+    pub(crate) first_token_p95: Reading,
+    pub(crate) running: Reading,
+    pub(crate) waiting: Reading,
+}
+
+pub(crate) struct PlacedWorkload {
+    pub(crate) booking: String,
+    pub(crate) user: Option<String>,
+    pub(crate) workload: Workload,
+}
+
+pub(crate) struct Checked {
+    pub(crate) rules: Vec<Rule>,
+    pub(crate) observations: Vec<Observation>,
+}
+
+impl Fleet {
+    pub(crate) fn new(
+        metrics: Arc<dyn MetricsSource>,
+        inference: Arc<dyn InferenceBackend>,
+        devices: Vec<GpuDevice>,
+    ) -> Self {
+        Self {
+            metrics,
+            inference,
+            devices: devices.into(),
+            cluster: None,
+        }
+    }
+
+    pub(crate) fn with_cluster(
+        self,
+        compute: Arc<dyn ComputeProvider>,
+        namespaces: Vec<Namespace>,
+    ) -> Self {
+        Self {
+            cluster: Some(Arc::new(Cluster {
+                compute,
+                namespaces,
+            })),
+            ..self
+        }
+    }
+
+    pub(crate) fn devices(&self) -> &[GpuDevice] {
+        &self.devices
+    }
+
+    pub(crate) async fn gpu_now(&self, metric: GpuMetric) -> Result<Vec<GpuReading>, MetricsError> {
+        self.metrics.gpu_now(metric, &self.devices).await
+    }
+
+    pub(crate) async fn serving(&self) -> Partial<ServingReadings> {
+        let served = self.served_models().await;
+        let readings = join_all(
+            served
+                .found
+                .into_iter()
+                .map(|served| self.serving_of(served)),
+        )
+        .await;
+        let mut board = Partial {
+            found: Vec::with_capacity(readings.len()),
+            problem: served.problem,
+        };
+        for (readings, problem) in readings {
+            board.found.push(readings);
+            if let Some(problem) = problem {
+                board.note(problem);
+            }
+        }
+        board
+    }
+
+    pub(crate) async fn workloads(&self) -> Partial<PlacedWorkload> {
+        let Some(cluster) = &self.cluster else {
+            return Partial {
+                found: Vec::new(),
+                problem: Some(NO_CLUSTER.to_owned()),
+            };
+        };
+        let everything = Labels::new();
+        let answers = join_all(
+            cluster
+                .namespaces
+                .iter()
+                .map(|namespace| cluster.compute.list_workloads(namespace, &everything)),
+        )
+        .await;
+        let mut placed = Partial::empty();
+        for answer in answers {
+            match answer {
+                Ok(workloads) => placed
+                    .found
+                    .extend(workloads.into_iter().filter_map(placed_workload)),
+                Err(error) => placed.note(error.to_string()),
+            }
+        }
+        placed
+    }
+
+    pub(crate) async fn observations(&self) -> Checked {
+        let (temperatures, latencies) = futures::join!(
+            self.gpu_now(GpuMetric::Temperature),
+            self.first_token_latencies()
+        );
+        let mut checked = Checked {
+            rules: Vec::new(),
+            observations: Vec::new(),
+        };
+        if let Ok(readings) = temperatures {
+            checked.rules.push(Rule::GpuTemperature);
+            checked.observations.extend(
+                domain::hottest_gpus(&readings)
+                    .into_iter()
+                    .map(|(subject, reading)| {
+                        Observation::of(Rule::GpuTemperature, subject, reading)
+                    }),
+            );
+        }
+        if latencies.problem.is_none() {
+            checked.rules.push(Rule::FirstTokenLatency);
+        }
+        checked.observations.extend(latencies.found);
+        checked
+    }
+
+    async fn served_models(&self) -> Partial<ServedModel> {
+        let answers = join_all(TIERS.map(|tier| self.inference.models(tier))).await;
+        let mut served = Partial::empty();
+        for (tier, answer) in TIERS.into_iter().zip(answers) {
+            match answer {
+                Ok(models) => served.found.extend(
+                    models
+                        .into_iter()
+                        .filter(|model| model.kind == ModelKind::Chat)
+                        .map(|model| ServedModel {
+                            tier,
+                            model: model.id,
+                        }),
+                ),
+                Err(error) => served.note(error.to_string()),
+            }
+        }
+        served
+    }
+
+    async fn first_token_latencies(&self) -> Partial<Observation> {
+        let served = self.served_models().await;
+        let models: BTreeSet<ModelId> = served
+            .found
+            .into_iter()
+            .map(|served| served.model)
+            .collect();
+        let answers = join_all(models.iter().map(|model| {
+            self.metrics
+                .serving_now(ServingMetric::TimeToFirstTokenP95, model)
+        }))
+        .await;
+        let mut latencies = Partial {
+            found: Vec::new(),
+            problem: served.problem,
+        };
+        for (model, answer) in models.into_iter().zip(answers) {
+            match answer {
+                Ok(reading) => latencies.found.push(Observation::of(
+                    Rule::FirstTokenLatency,
+                    model.to_string(),
+                    reading,
+                )),
+                Err(error) => latencies.note(error.to_string()),
+            }
+        }
+        latencies
+    }
+
+    async fn serving_of(&self, served: ServedModel) -> (ServingReadings, Option<String>) {
+        let read = |metric| self.metrics.serving_now(metric, &served.model);
+        let (first_token_p95, running, waiting) = futures::join!(
+            read(ServingMetric::TimeToFirstTokenP95),
+            read(ServingMetric::RequestsRunning),
+            read(ServingMetric::RequestsWaiting),
+        );
+        let problem = [&first_token_p95, &running, &waiting]
+            .into_iter()
+            .find_map(|answer| answer.as_ref().err().map(ToString::to_string));
+        let readings = ServingReadings {
+            first_token_p95: first_token_p95.unwrap_or(Reading::NoData),
+            running: running.unwrap_or(Reading::NoData),
+            waiting: waiting.unwrap_or(Reading::NoData),
+            served,
+        };
+        (readings, problem)
+    }
+}
+
+impl<T> Partial<T> {
+    fn empty() -> Self {
+        Self {
+            found: Vec::new(),
+            problem: None,
+        }
+    }
+
+    fn note(&mut self, problem: String) {
+        self.problem.get_or_insert(problem);
+    }
+}
+
+fn placed_workload(workload: Workload) -> Option<PlacedWorkload> {
+    let label = |wanted: &str| {
+        workload
+            .spec
+            .labels
+            .iter()
+            .find(|(key, _)| key.as_str() == wanted)
+            .map(|(_, value)| value.to_string())
+    };
+    let booking = label(BOOKING_LABEL)?;
+    let user = label(USER_LABEL);
+    Some(PlacedWorkload {
+        booking,
+        user,
+        workload,
+    })
+}

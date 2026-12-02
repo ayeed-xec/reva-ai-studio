@@ -1,0 +1,84 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: AlertId\", rule AS \"rule: Rule\", subject, threshold, latest_value,\n                  peak_value, fired_at, last_seen_at, resolved_at, acknowledged_at\n           FROM monitoring_alerts\n           WHERE resolved_at IS NULL\n           ORDER BY fired_at, subject",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: AlertId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "rule: Rule",
+        "type_info": {
+          "Custom": {
+            "name": "monitoring_rule",
+            "kind": {
+              "Enum": [
+                "gpu_temperature",
+                "first_token_latency"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "subject",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "threshold",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 4,
+        "name": "latest_value",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 5,
+        "name": "peak_value",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 6,
+        "name": "fired_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "resolved_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "acknowledged_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "9681d4e53553a2fe572cd72f59b0acf0644ef00a4cc11b097e7d418f1b75db2b"
+}
