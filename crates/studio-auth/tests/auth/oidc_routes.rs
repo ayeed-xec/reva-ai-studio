@@ -116,7 +116,7 @@ async fn refuses_a_callback_for_a_sign_in_another_browser_started(pool: PgPool) 
     let response = send(&app, callback(&ours.cookie, &theirs.state)?).await?;
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert!(provider.token_requests().await.is_empty());
+    assert_eq!(provider.token_requests().await.len(), 0);
     Ok(())
 }
 
