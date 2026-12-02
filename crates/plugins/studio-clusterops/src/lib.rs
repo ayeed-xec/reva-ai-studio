@@ -2,15 +2,18 @@
 
 mod actions;
 mod areas;
+mod backup;
 pub mod config;
 mod error;
 mod http;
+mod models;
 mod monitoring;
 mod namespaces;
 mod nodes;
 mod objects;
 mod runbooks;
 mod service;
+mod serving;
 mod store;
 mod troubleshoot;
 
@@ -92,6 +95,18 @@ impl Plugin for Clusterops {
                 READ,
                 get(troubleshoot::log).layer(console.clone()),
             )
+            .route("/models", READ, get(models::files).layer(console.clone()))
+            .route(
+                "/serving",
+                READ,
+                get(serving::overview).layer(console.clone()),
+            )
+            .route(
+                "/serving/changes/{id}",
+                WRITE,
+                post(serving::step).layer(console.clone()),
+            )
+            .route("/backup", READ, get(backup::volumes).layer(console.clone()))
             .route(
                 "/actions/preview",
                 WRITE,

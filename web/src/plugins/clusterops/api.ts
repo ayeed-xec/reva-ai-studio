@@ -22,6 +22,14 @@ export type ClusterRun = Schemas['ClusterRun'];
 export type ClusterRunRequest = Schemas['ClusterRunRequest'];
 export type ProgramHealth = Schemas['ProgramHealth'];
 export type ClusterOutcome = Schemas['ClusterOutcome'];
+export type ClusterServerFiles = Schemas['ClusterServerFiles'];
+export type ClusterFolder = Schemas['ClusterFolder'];
+export type ClusterTier = Schemas['ClusterTier'];
+export type ClusterEngine = Schemas['ClusterEngine'];
+export type ClusterEngineModel = Schemas['ClusterEngineModel'];
+export type ClusterServingChange = Schemas['ClusterServingChange'];
+export type ClusterServingMove = Schemas['ClusterServingStepRequest']['step'];
+export type ClusterVolume = Schemas['ClusterVolume'];
 
 const refreshEvery = 30 * 1000;
 
@@ -108,6 +116,35 @@ export const runbooksQuery = queryOptions({
   queryFn: () => answerOf(studioApi.GET('/api/clusterops/runbooks')),
 });
 
+export const modelFilesQuery = queryOptions({
+  queryKey: [...consoleKey, 'models'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/models')),
+  refetchInterval: refreshEvery,
+});
+
+export const servingQuery = queryOptions({
+  queryKey: [...consoleKey, 'serving'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/serving')),
+  refetchInterval: refreshEvery,
+});
+
+export const volumesQuery = queryOptions({
+  queryKey: [...consoleKey, 'backup'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/backup'))).volumes,
+  refetchInterval: refreshEvery,
+});
+
+export const modelListKeys = [
+  ['chat', 'models'],
+  ['admin', 'models'],
+  ['gateway', 'models'],
+  ['gateway', 'playground-models'],
+] as const;
+
+export function stepChange(id: string, step: ClusterServingMove): Promise<ClusterServingChange> {
+  return answerOf(studioApi.POST('/api/clusterops/serving/changes/{id}', { params: { path: { id } }, body: { step } }));
+}
+
 export const previewQuery = (action: ClusterAction) =>
   queryOptions({
     queryKey: [...consoleKey, 'preview', action],
@@ -165,10 +202,23 @@ export const changeWords: Record<string, string> = {
   drain: 'Move all work off',
   set_group: 'Change the group of',
   restart_service: 'Restart',
+  scan_model_folders: 'Check folder sizes on',
+  download_model: 'Download a model to',
+  remove_model_folder: 'Delete the folder',
+  scale_engine: 'Start or stop',
+  tune_engine: 'Change the memory settings of',
+  set_tool_calling: 'Change tool calling of',
+  switch_model: 'Switch the model of',
+  add_engine: 'Add the engine',
+  remove_engine: 'Remove the engine',
+  snapshot_volume: 'Take a snapshot of',
 };
 
 export const areaPages: Partial<Record<ClusterArea['id'], string>> = {
   nodes: '/clusterops/servers',
+  models: '/clusterops/models',
+  serving: '/clusterops/serving',
+  backup: '/clusterops/backups',
   namespaces: '/clusterops/spaces',
   monitoring: '/clusterops/alerts',
   troubleshoot: '/clusterops/problems',

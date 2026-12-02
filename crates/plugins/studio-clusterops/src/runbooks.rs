@@ -18,7 +18,7 @@ pub(crate) struct Runbook {
     steps: &'static [&'static str],
 }
 
-pub(crate) const RUNBOOKS: [Runbook; 2] = [
+pub(crate) const RUNBOOKS: [Runbook; 7] = [
     Runbook {
         id: "gpu_shares",
         title: "Change how a server's GPUs are split into shares",
@@ -43,6 +43,67 @@ pub(crate) const RUNBOOKS: [Runbook; 2] = [
             "The server administrator signs in to that server with their own account.",
             "They run: sudo usermod -aG reva-data followed by the person's account name.",
             "The person signs out of the server and back in, runs id, and checks that reva-data is listed.",
+        ],
+    },
+    Runbook {
+        id: "serving_tier",
+        title: "Set up a model serving tier",
+        purpose: "Builds a tier (Student or Researcher) from nothing: the one-time cluster setup, its volumes, cache server, first engine, embedder and router. Later changes to the tier are made on the Model serving page.",
+        subject: "Tier",
+        steps: &[
+            "On the Model serving page, check that the serving add-on is installed, and on the Spaces page that the serving space exists. Check that the engine, cache and router images are on the tier's server.",
+            "Once per cluster, the cluster administrator applies the GPU and plain program types (the nvidia and runc RuntimeClasses) on the control-plane server.",
+            "Apply the tier's volume files: the model volume, the cache volume and the embedder's model volume. Each must show Bound. The model volume has the same name as the engine.",
+            "Set the cache server's mode in its file: lmcache_driven for whole GPUs, engine_driven for GPU shares, and maxGpuWorkers equal to the number of engines. Apply it and wait until it is running.",
+            "For lmcache_driven mode, open the cache server on the Fix a problem page and check its log says accelerator available: True.",
+            "Write the first engine's file with the tier's own server label (never copy it from the other tier), the model folder, the served name and the GPU memory share. Apply it.",
+            "Apply the embedder and router files. On the Model serving page wait until the router, cache server, embedder and engine are all ready (the engine takes 2-10 minutes).",
+            "Apply the tier's sign-in setup (kubectl apply -k rancher/auth/) once the tier is ready, then test a chat on the tier.",
+        ],
+    },
+    Runbook {
+        id: "model_token",
+        title: "Let the cluster download gated models",
+        purpose: "Some Hugging Face models need an account token. The token is kept in a cluster secret that only the download helper reads; it is never typed into the studio.",
+        subject: "Secret name",
+        steps: &[
+            "Create a read-only access token on huggingface.co for the AI Lab account, and accept the licence of each gated model there.",
+            "On the control-plane server, create the secret in the serving space with the token under the key HF_TOKEN: kubectl -n <serving space> create secret generic <secret name> --from-literal=HF_TOKEN=<token>. Do not paste the token anywhere else.",
+            "On the Model files page, download the gated model and give the secret's name. Check folder sizes when it is done.",
+        ],
+    },
+    Runbook {
+        id: "copy_model",
+        title: "Copy a model or dataset from your computer",
+        purpose: "For files that are not on Hugging Face. A model must be on every server whose tier serves it; datasets go only on the researcher server.",
+        subject: "Folder and server",
+        steps: &[
+            "Pick a folder name with letters, digits, dots, dashes and underscores only.",
+            "Copy the folder into the models or datasets folder on the server with scp or rsync, signed in with your own account in the reva-data group.",
+            "On the Model files page, press Check folder sizes for that server and check the folder and its size.",
+        ],
+    },
+    Runbook {
+        id: "engine_cleanup",
+        title: "Clean up after removing an engine",
+        purpose: "Removing an engine keeps its model volume, its files and its file in the repository. This decides what to keep so nothing brings the engine back by mistake.",
+        subject: "Engine",
+        steps: &[
+            "Move the engine's file in the repository working copy from tiers to tiers-removed, and commit it, so the next apply does not create the engine again.",
+            "Decide whether to keep the model volume with the engine's name. Its files stay on the server either way, because the volume keeps them when it is deleted.",
+            "If the model folder is no longer needed by any engine, delete it on the Model files page.",
+        ],
+    },
+    Runbook {
+        id: "volume_backup",
+        title: "Back up a volume off the cluster and restore it",
+        purpose: "A snapshot stays with its volume. A backup is a copy kept outside the cluster, for when the volume itself is lost.",
+        subject: "Volume",
+        steps: &[
+            "On the Backups page, take a snapshot of the volume.",
+            "In Longhorn, check that a backup target is set (Settings, Backup Target). If none is set, ask the cluster administrator to add one.",
+            "In Longhorn, open the volume, pick the snapshot and choose Create Backup. Wait until the backup shows as completed.",
+            "To restore: in Longhorn's Backup page pick the backup, choose Restore, give a new volume name, then point the program's volume claim at it.",
         ],
     },
 ];

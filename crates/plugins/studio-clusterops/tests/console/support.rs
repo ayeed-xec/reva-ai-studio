@@ -8,7 +8,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use studio_clusterops::config::{ClusteropsConfig, Console};
+use studio_clusterops::config::{ClusteropsConfig, Console, ServingConfig};
 use studio_clusterops::{Clusterops, HIGH_RISK, READ, WRITE};
 use studio_db::TestDb;
 use studio_plugin::{
@@ -55,6 +55,12 @@ impl Studio {
             alertmanager: "cattle-monitoring-system/alertmanager:9093".parse()?,
             prometheus: "cattle-monitoring-system/prometheus:9090".parse()?,
             grafana_url: "https://grafana.example.org/".parse()?,
+            serving: ServingConfig {
+                namespace: "reva-inference".to_owned(),
+                tiers: vec!["student".to_owned(), "researcher".to_owned()],
+                data_dir: "/mnt/reva-data".to_owned(),
+                helper_image: "registry.example.org/reva/model-files:1".to_owned(),
+            },
         })?)
     }
 

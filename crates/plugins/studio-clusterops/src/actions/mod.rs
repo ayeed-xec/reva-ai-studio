@@ -3,7 +3,7 @@ mod plan;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use plan::{Plan, execute, prepare};
+pub(crate) use plan::{Draft, Plan, Target, Work, execute, prepare};
 
 const LONGEST_REASON: usize = 500;
 
@@ -27,6 +27,61 @@ pub(crate) enum Action {
         namespace: String,
         service: String,
     },
+    ScanModelFolders {
+        server: String,
+    },
+    DownloadModel {
+        server: String,
+        repository: String,
+        folder: String,
+        dataset: bool,
+        token_secret: Option<String>,
+    },
+    RemoveModelFolder {
+        server: String,
+        folder: String,
+        dataset: bool,
+    },
+    ScaleEngine {
+        engine: String,
+        running: bool,
+    },
+    TuneEngine {
+        engine: String,
+        gpu_memory_percent: Option<u8>,
+        longest_request: Option<u32>,
+    },
+    SetToolCalling {
+        engine: String,
+        parser: Option<String>,
+        chat_template: Option<String>,
+    },
+    SwitchModel {
+        model: EngineModel,
+    },
+    AddEngine {
+        tier: String,
+        copy_from: String,
+        model: EngineModel,
+    },
+    RemoveEngine {
+        engine: String,
+    },
+    SnapshotVolume {
+        namespace: String,
+        volume: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct EngineModel {
+    pub(crate) engine: String,
+    pub(crate) model_url: String,
+    pub(crate) served_name: String,
+    pub(crate) gpu_memory_percent: Option<u8>,
+    pub(crate) longest_request: Option<u32>,
+    pub(crate) tool_parser: Option<String>,
+    pub(crate) chat_template: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
@@ -73,6 +128,10 @@ pub(crate) enum Refusal {
         "Another change to the cluster is running. Wait for it to finish, then review your change again."
     )]
     Busy,
+    #[error("{0}")]
+    InUse(String),
+    #[error("{0}")]
+    NotAllowed(String),
 }
 
 impl Refusal {
@@ -85,6 +144,8 @@ impl Refusal {
             Self::NotConfirmed(_) => (StatusCode::UNPROCESSABLE_ENTITY, "not_confirmed"),
             Self::ChangedSinceReview => (StatusCode::CONFLICT, "changed_since_review"),
             Self::Busy => (StatusCode::CONFLICT, "cluster_busy"),
+            Self::InUse(_) => (StatusCode::CONFLICT, "in_use"),
+            Self::NotAllowed(_) => (StatusCode::UNPROCESSABLE_ENTITY, "not_allowed"),
         }
     }
 }
@@ -99,8 +160,21 @@ pub(crate) struct Approval<'a> {
 impl Action {
     pub(crate) fn risk(&self) -> Risk {
         match self {
-            Self::Cordon { .. } | Self::Uncordon { .. } => Risk::Normal,
-            Self::Drain { .. } | Self::SetGroup { .. } | Self::RestartService { .. } => Risk::High,
+            Self::Cordon { .. }
+            | Self::Uncordon { .. }
+            | Self::ScanModelFolders { .. }
+            | Self::DownloadModel { .. }
+            | Self::SnapshotVolume { .. } => Risk::Normal,
+            Self::Drain { .. }
+            | Self::SetGroup { .. }
+            | Self::RestartService { .. }
+            | Self::RemoveModelFolder { .. }
+            | Self::ScaleEngine { .. }
+            | Self::TuneEngine { .. }
+            | Self::SetToolCalling { .. }
+            | Self::SwitchModel { .. }
+            | Self::AddEngine { .. }
+            | Self::RemoveEngine { .. } => Risk::High,
         }
     }
 
@@ -111,6 +185,16 @@ impl Action {
             Self::Drain { .. } => "drain",
             Self::SetGroup { .. } => "set_group",
             Self::RestartService { .. } => "restart_service",
+            Self::ScanModelFolders { .. } => "scan_model_folders",
+            Self::DownloadModel { .. } => "download_model",
+            Self::RemoveModelFolder { .. } => "remove_model_folder",
+            Self::ScaleEngine { .. } => "scale_engine",
+            Self::TuneEngine { .. } => "tune_engine",
+            Self::SetToolCalling { .. } => "set_tool_calling",
+            Self::SwitchModel { .. } => "switch_model",
+            Self::AddEngine { .. } => "add_engine",
+            Self::RemoveEngine { .. } => "remove_engine",
+            Self::SnapshotVolume { .. } => "snapshot_volume",
         }
     }
 
@@ -119,8 +203,16 @@ impl Action {
             Self::Cordon { server }
             | Self::Uncordon { server }
             | Self::Drain { server }
-            | Self::SetGroup { server, .. } => server,
+            | Self::SetGroup { server, .. }
+            | Self::ScanModelFolders { server } => server,
             Self::RestartService { service, .. } => service,
+            Self::DownloadModel { folder, .. } | Self::RemoveModelFolder { folder, .. } => folder,
+            Self::ScaleEngine { engine, .. }
+            | Self::TuneEngine { engine, .. }
+            | Self::SetToolCalling { engine, .. }
+            | Self::RemoveEngine { engine } => engine,
+            Self::SwitchModel { model } | Self::AddEngine { model, .. } => &model.engine,
+            Self::SnapshotVolume { volume, .. } => volume,
         }
     }
 }

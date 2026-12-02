@@ -17,6 +17,16 @@ pub struct ClusteropsConfig {
     pub alertmanager: ServiceRef,
     pub prometheus: ServiceRef,
     pub grafana_url: Url,
+    pub serving: ServingConfig,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServingConfig {
+    pub namespace: String,
+    pub tiers: Vec<String>,
+    pub data_dir: String,
+    pub helper_image: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -29,6 +39,10 @@ pub enum ConsoleError {
     Empty(&'static str),
     #[error("clusterops.pool_label must not be empty")]
     NoPoolLabel,
+    #[error("clusterops.serving.namespace must also be listed in clusterops.watched_namespaces")]
+    ServingNotWatched,
+    #[error("clusterops.serving.data_dir must be an absolute path on the GPU servers")]
+    DataDirNotAbsolute,
 }
 
 pub struct Console {
@@ -40,6 +54,7 @@ pub struct Console {
     pub(crate) alertmanager: ServiceRef,
     pub(crate) prometheus: ServiceRef,
     pub(crate) grafana_url: Url,
+    pub(crate) serving: ServingConfig,
 }
 
 impl Console {
@@ -54,6 +69,18 @@ impl Console {
         if config.watched_namespaces.is_empty() {
             return Err(ConsoleError::Empty("watched_namespaces"));
         }
+        if config.serving.tiers.is_empty() {
+            return Err(ConsoleError::Empty("serving.tiers"));
+        }
+        if !config
+            .watched_namespaces
+            .contains(&config.serving.namespace)
+        {
+            return Err(ConsoleError::ServingNotWatched);
+        }
+        if !config.serving.data_dir.starts_with('/') {
+            return Err(ConsoleError::DataDirNotAbsolute);
+        }
         Ok(Self {
             cluster: ClusterClient::new(&config.api_url, token)?,
             dry_run_only: config.dry_run_only,
@@ -63,6 +90,7 @@ impl Console {
             alertmanager: config.alertmanager,
             prometheus: config.prometheus,
             grafana_url: config.grafana_url,
+            serving: config.serving,
         })
     }
 

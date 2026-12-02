@@ -8,10 +8,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HIGH_RISK;
-use crate::actions::{self, Action, Approval, Outcome, Refusal, Risk};
+use crate::actions::{self, Action, Approval, Outcome, Refusal, Risk, Work};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::runbooks::{self, NewRun, RunView, RunbookRefusal};
+use crate::serving;
 use crate::store::{self, ActionRow, RunRow};
 
 #[derive(Clone, Debug, Serialize)]
@@ -23,7 +24,7 @@ pub(crate) struct Person {
 pub(crate) struct Names(HashMap<Uuid, String>);
 
 impl Names {
-    async fn load(state: &PluginState) -> Result<Self, ConsoleFailure> {
+    pub(crate) async fn load(state: &PluginState) -> Result<Self, ConsoleFailure> {
         Ok(Self(
             people::users(state.db.pool())
                 .await?
@@ -92,6 +93,16 @@ pub(crate) async fn apply(
                 plan.summary
             ),
         )
+    } else if let Work::Begin(seed) = &plan.work {
+        serving::begin(
+            &mut transaction,
+            seed,
+            &plan.summary,
+            caller.user().as_uuid(),
+            &confirmation.reason,
+            state.clock.now(),
+        )
+        .await?
     } else {
         actions::execute(console, &plan).await
     };

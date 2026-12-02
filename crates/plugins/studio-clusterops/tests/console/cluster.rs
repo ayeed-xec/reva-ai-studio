@@ -83,6 +83,7 @@ async fn serve(State(book): State<Shared>, method: Method, uri: Uri, body: Bytes
     });
     book.script
         .iter()
+        .rev()
         .find(|scripted| scripted.method == method && scripted.path == uri.path())
         .map_or_else(
             || {
@@ -92,6 +93,12 @@ async fn serve(State(book): State<Shared>, method: Method, uri: Uri, body: Bytes
                 )
                     .into_response()
             },
-            |scripted| (scripted.status, scripted.body.to_string()).into_response(),
+            |scripted| {
+                let text = match &scripted.body {
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                (scripted.status, text).into_response()
+            },
         )
 }

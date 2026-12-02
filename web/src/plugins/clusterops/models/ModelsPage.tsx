@@ -1,0 +1,248 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { QueryStatus } from '../../../shell/QueryStatus';
+import { Button } from '../../../ui/Button';
+import { Field, Select, TextInput } from '../../../ui/Field';
+import { PageHead } from '../../../ui/PageHead';
+import { Panel } from '../../../ui/Panel';
+import { Pill } from '../../../ui/Pill';
+import { Table } from '../../../ui/Table';
+import { EmptyState } from '../../../ui/states';
+import { ChangePanel } from '../actions/ChangePanel';
+import { modelFilesQuery, type ClusterAction, type ClusterFolder, type ClusterServerFiles } from '../api';
+import { ConsoleLinks } from '../ConsoleLinks';
+
+const scanWords = {
+  running: 'Checking the folders now',
+  done: 'Last checked',
+  failed: 'The last folder check failed',
+};
+
+function size(kilobytes: number) {
+  const gigabytes = kilobytes / 1_048_576;
+  return gigabytes >= 1 ? `${gigabytes.toFixed(1)} GB` : `${String(Math.ceil(kilobytes / 1024))} MB`;
+}
+
+export default function ModelsPage() {
+  const files = useQuery(modelFilesQuery);
+  const [change, setChange] = useState<ClusterAction | null>(null);
+  return (
+    <>
+      <PageHead
+        title="Model files"
+        subtitle="The model and dataset folders kept on each serving server, how big they are and which engine uses each."
+      />
+      <ConsoleLinks />
+      {change === null ? null : (
+        <ChangePanel
+          action={change}
+          onClose={() => {
+            setChange(null);
+          }}
+        />
+      )}
+      <QueryStatus query={files} loading="Loading the model folders" failure="The model folders could not be loaded">
+        {(found) =>
+          found.servers.length === 0 ? (
+            <EmptyState
+              title="No server belongs to a serving tier"
+              detail="Give a server the student or researcher group on the Servers page; its model folders then show here."
+            />
+          ) : (
+            <>
+              {found.servers.map((server) => (
+                <ServerFolders key={server.server} server={server} onChange={setChange} />
+              ))}
+              <DownloadForm servers={found.servers} onChange={setChange} />
+            </>
+          )
+        }
+      </QueryStatus>
+    </>
+  );
+}
+
+function ServerFolders({
+  server,
+  onChange,
+}: {
+  server: ClusterServerFiles;
+  onChange: (action: ClusterAction) => void;
+}) {
+  const scan = server.scan;
+  const columns = [
+    { header: 'Folder', cell: (folder: ClusterFolder) => folder.name },
+    {
+      header: 'Kind',
+      cell: (folder: ClusterFolder) => (folder.kind === 'model' ? 'Model' : 'Dataset'),
+    },
+    {
+      header: 'Size',
+      cell: (folder: ClusterFolder) => size(folder.size_kb),
+      numeric: true,
+    },
+    {
+      header: 'Used by',
+      cell: (folder: ClusterFolder) =>
+        folder.used_by.length === 0 ? 'Nothing' : <Pill tone="info">{folder.used_by.join(', ')}</Pill>,
+    },
+    {
+      header: 'Delete',
+      cell: (folder: ClusterFolder) =>
+        folder.used_by.length > 0 ? (
+          'In use'
+        ) : (
+          <Button
+            onClick={() => {
+              onChange({
+                kind: 'remove_model_folder',
+                server: server.server,
+                folder: folder.name,
+                dataset: folder.kind === 'dataset',
+              });
+            }}
+          >
+            {`Delete ${folder.name}`}
+          </Button>
+        ),
+    },
+  ];
+  return (
+    <Panel
+      title={`${server.server} (${server.tier} tier)`}
+      actions={
+        <Button
+          onClick={() => {
+            onChange({ kind: 'scan_model_folders', server: server.server });
+          }}
+        >
+          Check folder sizes
+        </Button>
+      }
+      flush={scan !== null && scan.folders.length > 0}
+    >
+      {scan === null ? (
+        <EmptyState
+          title="The folders have not been checked yet"
+          detail="Press Check folder sizes. A small helper reads the folders and the list shows here within a minute."
+        />
+      ) : scan.folders.length === 0 ? (
+        <EmptyState title={`${scanWords[scan.state]}: ${scan.at}`} detail="No model or dataset folders were found." />
+      ) : (
+        <Table
+          caption={`${scanWords[scan.state]}: ${scan.at}`}
+          columns={columns}
+          rows={scan.folders}
+          rowKey={(folder) => `${folder.kind}/${folder.name}`}
+        />
+      )}
+    </Panel>
+  );
+}
+
+function DownloadForm({
+  servers,
+  onChange,
+}: {
+  servers: ClusterServerFiles[];
+  onChange: (action: ClusterAction) => void;
+}) {
+  const [server, setServer] = useState(servers[0]?.server ?? '');
+  const [repository, setRepository] = useState('');
+  const [folder, setFolder] = useState('');
+  const [kind, setKind] = useState('model');
+  const [secret, setSecret] = useState('');
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onChange({
+      kind: 'download_model',
+      server,
+      repository: repository.trim(),
+      folder: folder.trim(),
+      dataset: kind === 'dataset',
+      token_secret: secret.trim() === '' ? null : secret.trim(),
+    });
+  }
+
+  return (
+    <Panel title="Download from Hugging Face">
+      <form aria-label="Download from Hugging Face" onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+        <Field label="Server" hint="A model must be on every server whose tier serves it.">
+          {(control) => (
+            <Select
+              {...control}
+              value={server}
+              options={servers.map((each) => ({
+                value: each.server,
+                label: `${each.server} (${each.tier})`,
+              }))}
+              onChange={(event) => {
+                setServer(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Kind">
+          {(control) => (
+            <Select
+              {...control}
+              value={kind}
+              options={[
+                { value: 'model', label: 'Model' },
+                { value: 'dataset', label: 'Dataset' },
+              ]}
+              onChange={(event) => {
+                setKind(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Hugging Face name" hint="Copy it from the model's page, such as Qwen/Qwen2.5-7B-Instruct.">
+          {(control) => (
+            <TextInput
+              {...control}
+              required
+              value={repository}
+              onChange={(event) => {
+                setRepository(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Folder name" hint="Letters, digits, dots, dashes and underscores, such as qwen2.5-7b.">
+          {(control) => (
+            <TextInput
+              {...control}
+              required
+              value={folder}
+              onChange={(event) => {
+                setFolder(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field
+          label="Token secret (only for gated models)"
+          hint="The name of the cluster secret that holds the token, such as hf-token. Never paste the token itself; the runbook Let the cluster download gated models shows how."
+        >
+          {(control) => (
+            <TextInput
+              {...control}
+              autoComplete="off"
+              value={secret}
+              onChange={(event) => {
+                setSecret(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <div className="flex items-end">
+          <Button type="submit" variant="primary">
+            Review download
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}

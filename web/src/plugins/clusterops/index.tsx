@@ -10,6 +10,9 @@ const ProblemsPage = lazy(() => import('./troubleshoot/ProblemsPage'));
 const ProgramPage = lazy(() => import('./troubleshoot/ProgramPage'));
 const HistoryPage = lazy(() => import('./actions/HistoryPage'));
 const RunbooksPage = lazy(() => import('./runbooks/RunbooksPage'));
+const ModelsPage = lazy(() => import('./models/ModelsPage'));
+const ServingPage = lazy(() => import('./serving/ServingPage'));
+const BackupPage = lazy(() => import('./backup/BackupPage'));
 
 export const clusteropsPlugin: StudioPlugin = {
   id: 'clusterops',
@@ -23,6 +26,9 @@ export const clusteropsPlugin: StudioPlugin = {
     { path: 'clusterops/problems/:namespace/:name', element: <ProgramPage /> },
     { path: 'clusterops/history', element: <HistoryPage /> },
     { path: 'clusterops/runbooks', element: <RunbooksPage /> },
+    { path: 'clusterops/models', element: <ModelsPage /> },
+    { path: 'clusterops/serving', element: <ServingPage /> },
+    { path: 'clusterops/backups', element: <BackupPage /> },
   ],
   nav: [{ path: '/clusterops', icon: 'gpu' }],
 };
