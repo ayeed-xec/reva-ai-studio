@@ -1,10 +1,23 @@
+use std::collections::HashMap;
+
 use serde::Serialize;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::domain::booking::Booking;
+use crate::domain::lending::Loan;
 use crate::domain::lifecycle::{BookingState, Ending, Stage, check_in_closes};
 use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slot::TimeSlot;
+
+#[derive(Serialize)]
+pub struct LoanNote {
+    lender_pool: Pool,
+    #[serde(with = "time::serde::rfc3339::option")]
+    notice_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    stops_at: Option<OffsetDateTime>,
+}
 
 #[derive(Serialize)]
 pub struct BookingView {
@@ -27,6 +40,21 @@ pub struct BookingView {
     minutes_held: Option<Minutes>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
+    loan: Option<LoanNote>,
+}
+
+impl BookingView {
+    #[must_use]
+    pub fn lent_by(self, loan: Option<&Loan>) -> Self {
+        Self {
+            loan: loan.map(|loan| LoanNote {
+                lender_pool: loan.lender_pool,
+                notice_at: loan.stage.noticed_at(),
+                stops_at: loan.stage.stops_at(),
+            }),
+            ..self
+        }
+    }
 }
 
 impl From<&Booking> for BookingView {
@@ -49,6 +77,44 @@ impl From<&Booking> for BookingView {
             ended_at: milestones.ended_at,
             minutes_held: booking.stage.ending().map(Ending::held),
             created_at: booking.created_at,
+            loan: None,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct LoanView {
+    booking_id: BookingId,
+    borrower_name: String,
+    borrower_pool: Pool,
+    lender_pool: Pool,
+    slice_id: SliceId,
+    #[serde(with = "time::serde::rfc3339")]
+    starts_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    notice_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    stops_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    ended_at: Option<OffsetDateTime>,
+}
+
+impl LoanView {
+    pub fn new(loan: &Loan, names: &HashMap<Uuid, String>) -> Self {
+        let borrower = loan.borrower.as_uuid();
+        Self {
+            booking_id: loan.booking,
+            borrower_name: names
+                .get(&borrower)
+                .cloned()
+                .unwrap_or_else(|| borrower.to_string()),
+            borrower_pool: loan.borrower_pool,
+            lender_pool: loan.lender_pool,
+            slice_id: loan.slice.clone(),
+            starts_at: loan.starts_at,
+            notice_at: loan.stage.noticed_at(),
+            stops_at: loan.stage.stops_at(),
+            ended_at: loan.stage.ended_at(),
         }
     }
 }

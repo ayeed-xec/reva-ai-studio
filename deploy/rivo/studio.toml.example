@@ -7,6 +7,11 @@ web_dir = "__HOME__/reva-studio/current/web"
 url_file = "__HOME__/reva-studio/config/database_url"
 max_connections = 10
 
+[inference]
+adapter = "vllm_router"
+endpoint = "https://cluster.example.org/student/v1"
+token_file = "__HOME__/reva-studio/config/router_token"
+
 [plugins]
 enabled = []
 

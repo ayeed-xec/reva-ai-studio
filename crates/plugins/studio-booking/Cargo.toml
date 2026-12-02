@@ -12,6 +12,7 @@ serde.workspace = true
 sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-compute = { path = "../../studio-compute" }
+studio-db = { path = "../../studio-db" }
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
 thiserror.workspace = true
@@ -24,7 +25,6 @@ uuid.workspace = true
 proptest.workspace = true
 serde_json.workspace = true
 studio-compute = { path = "../../studio-compute", features = ["fakes"] }
-studio-db = { path = "../../studio-db" }
 studio-ports = { path = "../../studio-ports", features = ["fakes"] }
 tower = { workspace = true, features = ["util"] }
 

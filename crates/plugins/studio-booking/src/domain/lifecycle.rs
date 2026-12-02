@@ -3,6 +3,7 @@ use std::fmt;
 use serde::Serialize;
 use time::{Duration, OffsetDateTime};
 
+use super::lending::RECLAIM_NOTICE;
 use super::names::Minutes;
 use super::slot::TimeSlot;
 
@@ -166,6 +167,7 @@ pub enum Event {
     CheckInMissed,
     Cancel,
     Reclaim { idle_for: Duration },
+    Recall,
 }
 
 impl Event {
@@ -179,6 +181,7 @@ impl Event {
             Self::CheckInMissed => "released for a missed check-in",
             Self::Cancel => "cancelled",
             Self::Reclaim { .. } => "reclaimed",
+            Self::Recall => "recalled by the pool that owns the GPU",
         }
     }
 }
@@ -238,6 +241,10 @@ pub fn next(stage: Stage, event: Event, now: OffsetDateTime) -> Result<Stage, Re
                 })
             }
         }
+        (Stage::Confirmed(slot), Event::Recall) => Ok(recall_confirmed(slot, now)),
+        (Stage::Active(slot, session), Event::Recall) => {
+            Ok(Stage::Active(shorten_to_notice(slot, now), session))
+        }
         (stage, event) => Err(Rejected::NotAllowed {
             state: stage.state(),
             action: event.action(),
@@ -266,6 +273,27 @@ fn check_in(slot: TimeSlot, now: OffsetDateTime) -> Result<Stage, Rejected> {
             started_at: None,
         },
     ))
+}
+
+pub fn recall_stop(now: OffsetDateTime) -> OffsetDateTime {
+    now.saturating_add(RECLAIM_NOTICE)
+}
+
+fn shorten_to_notice(slot: TimeSlot, now: OffsetDateTime) -> TimeSlot {
+    let stop = recall_stop(now);
+    if slot.end() > stop {
+        TimeSlot::new(slot.start(), stop).unwrap_or(slot)
+    } else {
+        slot
+    }
+}
+
+fn recall_confirmed(slot: TimeSlot, now: OffsetDateTime) -> Stage {
+    if slot.start() >= recall_stop(now) {
+        Stage::Cancelled(Some(slot))
+    } else {
+        Stage::Confirmed(shorten_to_notice(slot, now))
+    }
 }
 
 fn miss_check_in(slot: TimeSlot, now: OffsetDateTime) -> Result<Stage, Rejected> {
