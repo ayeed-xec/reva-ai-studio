@@ -79,7 +79,7 @@ async fn main() -> anyhow::Result<()> {
         "studio-server started",
     );
 
-    let app = router::build(&registry, host, auth, config.server.web_root.as_deref());
+    let app = router::build(&registry, host, auth, config.server.web_dir.as_deref());
     let api = axum::serve(api_listener, app).with_graceful_shutdown(stopped(stopping.clone()));
     let scrape = axum::serve(metrics_listener, router::metrics(metrics))
         .with_graceful_shutdown(stopped(stopping));

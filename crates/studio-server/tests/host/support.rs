@@ -56,7 +56,7 @@ pub async fn host(plugins: Vec<Box<dyn Plugin>>) -> Result<Host, Box<dyn Error>>
 
 pub async fn host_serving(
     plugins: Vec<Box<dyn Plugin>>,
-    web_root: Option<&Path>,
+    web_dir: Option<&Path>,
 ) -> Result<Host, Box<dyn Error>> {
     let database = TestDb::new().await?;
     let registry = Registry::new(plugins)?;
@@ -74,7 +74,7 @@ pub async fn host_serving(
         &registry,
         HostState::new(state.clone(), Arc::clone(&metrics), &registry),
         AuthState::new(database.db().pool().clone(), SignInMethod::Local),
-        web_root,
+        web_dir,
     );
     Ok(Host {
         app,

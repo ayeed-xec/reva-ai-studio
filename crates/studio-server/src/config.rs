@@ -26,7 +26,7 @@ pub struct ServerConfig {
     pub listen: SocketAddr,
     pub metrics_listen: SocketAddr,
     pub public_url: Url,
-    pub web_root: Option<PathBuf>,
+    pub web_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -159,7 +159,7 @@ mod tests {
         assert_eq!(config.server.listen.port(), 8080);
         assert_eq!(config.database.max_connections.get(), 10);
         assert_eq!(config.plugins.enabled, Vec::<String>::new());
-        assert_eq!(config.server.web_root, None);
+        assert_eq!(config.server.web_dir, None);
         assert!(matches!(config.inference, InferenceConfig::Fake));
         assert!(config.monitoring.gpus.is_empty());
         Ok(())

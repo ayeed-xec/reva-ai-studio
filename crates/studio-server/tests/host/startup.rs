@@ -96,19 +96,24 @@ async fn refuses_to_start_with_a_password_file_every_user_can_read() -> TestResu
 #[tokio::test]
 async fn serves_the_web_app_for_page_addresses_and_json_errors_for_unknown_api_paths() -> TestResult
 {
-    let web_root = std::env::temp_dir().join(format!("studio-web-{}", Uuid::new_v4()));
-    fs::create_dir_all(&web_root)?;
-    fs::write(web_root.join("index.html"), "<div id=\"root\"></div>")?;
-    let host = host_serving(vec![Box::new(Sample)], Some(&web_root)).await?;
+    let web_dir = std::env::temp_dir().join(format!("studio-web-{}", Uuid::new_v4()));
+    fs::create_dir_all(&web_dir)?;
+    fs::write(web_dir.join("index.html"), "<div id=\"root\"></div>")?;
+    let host = host_serving(vec![Box::new(Sample)], Some(&web_dir)).await?;
 
     let page = host
         .send(Method::GET, "/admin/monitoring", None, None)
         .await?;
     let unknown_api = host.send(Method::GET, "/api/timetable", None, None).await?;
+    let well_known = host
+        .send(Method::GET, "/.well-known/jwks.json", None, None)
+        .await?;
 
     assert_eq!(page.status, StatusCode::OK);
     assert_eq!(page.text, "<div id=\"root\"></div>");
     assert_eq!(unknown_api.status, StatusCode::NOT_FOUND);
     assert_eq!(unknown_api.json()?["code"], "not_found");
+    assert_eq!(well_known.status, StatusCode::NOT_FOUND);
+    assert_eq!(well_known.json()?["code"], "not_found");
     Ok(())
 }

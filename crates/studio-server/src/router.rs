@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
-use axum::routing::get;
+use axum::routing::{any, get};
 use studio_auth::http::AuthState;
 use studio_observability::Metrics;
 use studio_plugin::Routes;
@@ -24,7 +24,7 @@ pub fn build(
     registry: &Registry,
     host: HostState,
     auth: AuthState,
-    web_root: Option<&Path>,
+    web_dir: Option<&Path>,
 ) -> Router {
     let shell = mount(shell::routes()).with_state(Navigation::new(registry.navigation()));
     let api = registry
@@ -47,10 +47,11 @@ pub fn build(
     let app = Router::new()
         .route("/healthz", get(health::live))
         .route("/readyz", get(health::ready))
+        .route("/.well-known/{*path}", any(not_found))
         .nest("/api", api)
         .with_state(host.clone())
         .merge(sign_in);
-    let app = match web_root {
+    let app = match web_dir {
         Some(root) => app.fallback_service(
             ServeDir::new(root).fallback(ServeFile::new(root.join("index.html"))),
         ),
