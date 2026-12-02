@@ -3,3 +3,4 @@
 pub mod jupyterhub;
 pub mod kubernetes;
 pub mod prometheus;
+pub mod vllm;

@@ -2074,6 +2074,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "futures",
  "reqwest",
  "serde",
  "serde_json",
@@ -2084,6 +2085,7 @@ dependencies = [
  "time",
  "tokio",
  "toml",
+ "tracing",
  "url",
 ]
 

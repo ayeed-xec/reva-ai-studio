@@ -16,3 +16,8 @@ Questions raised while building. Each names the work package that raised it and 
 
 1. **Package mirror for student containers.** Containers have no route to the internet; `pip install` goes to the edge at `/pypi/`, which forwards to the mirror given to `install.sh`. Which mirror serves rivo (a local bandersnatch or devpi, or one the university runs), and does it publish a PEP 503 index at `<root>/simple/` with file links under the same root? Blocks: installing extra packages in server notebooks. Labs that use only the image's libraries are not blocked.
 2. **Who owns the file store.** The hub reads lab bundles from `STUDIO_BLOB_ROOT` and `install.sh` adds `reva-hub` to the `reva-studio` group when that group exists. The store must be group-readable for server labs to open with their bundle. Blocks: server labs with a bundle, once the store's owner is fixed by the host install (WP-52).
+
+## WP-11 vLLM router
+
+1. The routers' `GET /v1/models` does not say what a model serves, so the adapter treats a model as an embedding model only when it appears in that tier's `embedding_models` setting; every other listed model is offered for chat and completions. Can the routers report each model's task (vLLM's `--task` or the model card), or should the platform keep this list? Until one of these is decided, a newly deployed embedding model appears as a chat model until it is added to the configuration.
+2. The stream fixture in `crates/studio-cluster/tests/vllm/fixtures/` follows vLLM's documented chunk format; re-record it from each router once REVA AI Studio's router keys exist, to confirm the routers pass chunks through unchanged.
