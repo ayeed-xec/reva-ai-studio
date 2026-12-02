@@ -1,8 +1,11 @@
+use std::num::NonZeroU32;
+
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::DbError;
-use crate::audit::{AuditEvent, AuditId, NewAuditEvent};
+use crate::audit::{AuditEvent, AuditFilter, AuditId, AuditPosition, NewAuditEvent};
 use crate::jobs::{ClaimedJob, JobId, JobRecord, JobState, NewJob};
 
 pub async fn ping(executor: impl PgExecutor<'_>) -> Result<(), DbError> {
@@ -80,6 +83,68 @@ pub async fn audit_by_request(
             })
         })
         .collect()
+}
+
+struct AuditRow {
+    id: AuditId,
+    request_id: String,
+    actor_id: Option<Uuid>,
+    method: String,
+    path: String,
+    plugin: Option<String>,
+    status: Option<i16>,
+    created_at: OffsetDateTime,
+}
+
+impl TryFrom<AuditRow> for AuditEvent {
+    type Error = DbError;
+
+    fn try_from(row: AuditRow) -> Result<Self, DbError> {
+        Ok(Self {
+            id: row.id,
+            request_id: row.request_id,
+            actor: row.actor_id,
+            method: row.method,
+            path: row.path,
+            plugin: row.plugin,
+            status: row
+                .status
+                .map(u16::try_from)
+                .transpose()
+                .map_err(|_| DbError::OutOfRange { column: "status" })?,
+            created_at: row.created_at,
+        })
+    }
+}
+
+pub async fn audit_events(
+    executor: impl PgExecutor<'_>,
+    filter: &AuditFilter<'_>,
+    after: Option<AuditPosition>,
+    limit: NonZeroU32,
+) -> Result<Vec<AuditEvent>, DbError> {
+    let rows = sqlx::query_as!(
+        AuditRow,
+        r#"SELECT id AS "id: AuditId", request_id, actor_id, method, path, plugin, status, created_at
+           FROM audit_events
+           WHERE ($1::uuid IS NULL OR actor_id = $1)
+             AND ($2::text IS NULL OR (method || ' ' || path) ILIKE $2)
+             AND ($3::timestamptz IS NULL OR created_at >= $3)
+             AND ($4::timestamptz IS NULL OR created_at < $4)
+             AND ($5::timestamptz IS NULL OR (created_at, id) < ($5, $6::uuid))
+           ORDER BY created_at DESC, id DESC
+           LIMIT $7"#,
+        filter.actor,
+        filter.action_pattern(),
+        filter.from,
+        filter.to,
+        after.map(|position| position.at),
+        after.map(|position| position.id.as_uuid()),
+        i64::from(limit.get()),
+    )
+    .fetch_all(executor)
+    .await?;
+    rows.into_iter().map(AuditEvent::try_from).collect()
 }
 
 pub async fn enqueue_job(
