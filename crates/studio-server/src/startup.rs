@@ -5,6 +5,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use studio_auth::config::IdentityConfig;
 use studio_auth::secret::SecretString;
+use studio_extensions::{InstallationSecrets, SigningKeys};
 
 use crate::adapters::{self, Ports};
 use crate::config::Config;
@@ -16,6 +17,7 @@ pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> 
         &config.metrics,
         &config.blobs,
         &config.notifications,
+        pool,
     )?;
     let optional = adapters::optional_plugins(config, &ports, pool)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
@@ -28,6 +30,10 @@ pub fn check_config(path: &Path) -> anyhow::Result<()> {
     let mut config = Config::load(path)?;
     let url = config.database.read_url()?;
     identity_secrets(&config.identity)?;
+    if let Some(extensions) = &config.extensions {
+        SigningKeys::load(&extensions.signing_keys).context("extensions.signing_keys")?;
+        InstallationSecrets::load(&extensions.secret_file).context("extensions.secret_file")?;
+    }
     let pool = PgPoolOptions::new().connect_lazy(&url)?;
     registry(&mut config, &pool)?;
     Ok(())

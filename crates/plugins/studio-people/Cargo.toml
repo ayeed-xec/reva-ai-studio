@@ -6,12 +6,14 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+async-trait.workspace = true
 axum.workspace = true
 csv.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-plugin = { path = "../../studio-plugin" }
+studio-ports = { path = "../../studio-ports" }
 thiserror.workspace = true
 time.workspace = true
 tracing.workspace = true

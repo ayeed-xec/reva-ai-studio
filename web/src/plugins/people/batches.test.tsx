@@ -9,7 +9,7 @@ import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type { CohortRoster, CohortSummary, RosterReport } from './api';
 
-const priya = { id: '0190d1a0-0000-7000-8000-0000000000f1', display_name: 'Priya Nair' };
+const priya = { id: '0190d1a0-0000-7000-8000-0000000000f1', display_name: 'Priya Nair', role: 'teacher' as const, until: null };
 const ravi = { id: '0190d1a0-0000-7000-8000-0000000000f2', display_name: 'Ravi Kumar' };
 
 const batch: CohortSummary = {
@@ -39,7 +39,7 @@ const roster: CohortRoster = {
 };
 
 const adminNav: ShellNav = {
-  person: { display_name: 'Lakshmi Anand', persona: 'admin' },
+  person: { display_name: 'Lakshmi Anand', roles: ['Admin'] },
   sections: [
     {
       title: 'Administration',

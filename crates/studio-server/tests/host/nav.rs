@@ -40,7 +40,7 @@ async fn a_student_sees_chat_models_and_releases_but_no_administration() -> Test
     assert_eq!(
         nav,
         json!({
-            "person": { "display_name": "Fixture Student", "persona": "student" },
+            "person": { "display_name": "Fixture Student", "roles": ["Student"] },
             "sections": [home(), ai(), about()],
         })
     );
@@ -51,7 +51,7 @@ async fn a_student_sees_chat_models_and_releases_but_no_administration() -> Test
 async fn a_faculty_member_also_sees_their_batches_under_teaching() -> TestResult {
     let nav = navigation_of(Persona::Faculty).await?;
 
-    assert_eq!(nav["person"]["persona"], "faculty");
+    assert_eq!(nav["person"]["roles"], json!(["Faculty"]));
     assert_eq!(
         nav["sections"],
         json!([

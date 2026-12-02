@@ -5,7 +5,6 @@ type Schemas = components['schemas'];
 
 export type ShellNav = Schemas['ShellNav'];
 export type Person = Schemas['Person'];
-export type Persona = Schemas['Persona'];
 export type SignInMethod = Schemas['SignInMethod']['method'];
 
 export class StudioApiError extends Error {

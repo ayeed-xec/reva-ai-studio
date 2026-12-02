@@ -2265,6 +2265,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-access"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde",
+ "studio-auth",
+ "studio-plugin",
+ "thiserror",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "studio-admin"
 version = "0.1.0"
 dependencies = [
@@ -2296,6 +2309,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "studio-db",
+ "studio-plugin",
  "thiserror",
  "time",
  "tokio",
@@ -2447,6 +2462,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-extensions"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "hex",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "studio-auth",
+ "studio-db",
+ "studio-extension",
+ "studio-plugin",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "studio-finetune"
 version = "0.1.0"
 dependencies = [
@@ -2526,9 +2565,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "studio-auth",
  "studio-db",
+ "studio-observability",
  "studio-plugin",
  "studio-ports",
+ "studio-server",
  "thiserror",
  "time",
  "tokio",
@@ -2648,6 +2690,7 @@ dependencies = [
 name = "studio-people"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "csv",
  "serde",
@@ -2657,6 +2700,7 @@ dependencies = [
  "studio-db",
  "studio-observability",
  "studio-plugin",
+ "studio-ports",
  "studio-server",
  "thiserror",
  "time",
@@ -2747,6 +2791,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "studio-access",
  "studio-admin",
  "studio-auth",
  "studio-booking",
@@ -2755,6 +2800,8 @@ dependencies = [
  "studio-clusterops",
  "studio-compute",
  "studio-db",
+ "studio-extension",
+ "studio-extensions",
  "studio-finetune",
  "studio-gateway",
  "studio-grading",

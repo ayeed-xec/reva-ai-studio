@@ -6,9 +6,11 @@ mod blobs;
 mod grading;
 mod identity;
 mod inference;
+mod labs;
 mod metrics;
 mod notebooks;
 mod notifier;
+mod roster;
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -18,9 +20,11 @@ pub use self::blobs::InMemoryBlobStore;
 pub use self::grading::{ScriptedGradingRunner, ScriptedRun};
 pub use self::identity::ScriptedIdentityProvider;
 pub use self::inference::ScriptedInference;
+pub use self::labs::InMemoryLabAccess;
 pub use self::metrics::RecordedMetrics;
 pub use self::notebooks::InMemoryNotebooks;
 pub use self::notifier::CollectingNotifier;
+pub use self::roster::InMemoryRoster;
 
 /// Latency and failures a fake applies before answering a call.
 ///

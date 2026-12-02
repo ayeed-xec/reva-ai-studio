@@ -1,5 +1,6 @@
 use crate::groups::AccessRefused;
 use crate::oidc::OidcError;
+use crate::roles::RoleError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {
@@ -31,6 +32,8 @@ pub enum AuthError {
     UsernameTaken(String),
     #[error("the database could not complete the request: {0}")]
     Database(#[from] sqlx::Error),
+    #[error("the account's role could not be given: {0}")]
+    Roles(#[from] RoleError),
     #[error("the operating system's random number source failed: {0}")]
     Randomness(#[from] getrandom::Error),
     #[error("password hashing failed: {0}")]

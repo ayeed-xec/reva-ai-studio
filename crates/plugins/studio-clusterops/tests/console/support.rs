@@ -64,7 +64,7 @@ impl Studio {
 
     pub async fn person(&self, name: &str) -> Result<UserId, Box<dyn Error>> {
         let id = Uuid::now_v7();
-        sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, 'admin', $2)")
+        sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, $2)")
             .bind(id)
             .bind(name)
             .execute(self.db.db().pool())

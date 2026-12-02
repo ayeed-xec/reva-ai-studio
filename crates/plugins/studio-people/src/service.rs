@@ -1,10 +1,10 @@
-use std::collections::HashMap;
-
 use sqlx::PgPool;
 use sqlx::error::DatabaseError;
 use studio_auth::persona::Persona;
+use studio_auth::roles::{self, Actor, Holders, NewAssignment, RoleError};
 use studio_auth::service as accounts;
-use studio_plugin::UserId;
+use studio_auth::user::UserId;
+use studio_plugin::{Caller, Catalogue, Permission, Reach, Scope};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -12,15 +12,30 @@ use crate::cohort::{
     CohortDraft, CohortId, CohortList, CohortRoster, CohortSummary, FacultyMember, NewCohort,
 };
 use crate::error::PeopleError;
-use crate::person::{self, ListedUser};
+use crate::person::{self, ListedUser, Teaches};
 use crate::plan::{RosterReport, plan};
 use crate::roster;
-use crate::store::{self, Assignment, CohortRow};
+use crate::store::{self, CohortRow};
+use crate::teachers::{TeacherDraft, Teachers, TeachingRole};
+use crate::{IMPORT_ROSTER, VIEW_ROSTER};
 
-pub(crate) async fn people(pool: &PgPool) -> Result<Vec<ListedUser>, PeopleError> {
+pub(crate) async fn people(
+    pool: &PgPool,
+    now: OffsetDateTime,
+) -> Result<Vec<ListedUser>, PeopleError> {
     let users = accounts::users(pool).await?;
     let enrolled = store::enrolled_cohort_names(pool).await?;
-    let taught = store::taught_cohort_names(pool).await?;
+    let teachers = Teachers::load(pool, now).await?;
+    let taught = store::cohorts(pool)
+        .await?
+        .into_iter()
+        .flat_map(|row| {
+            teachers.of(row.id).into_iter().map(move |teacher| Teaches {
+                faculty_id: teacher.id,
+                cohort: row.name.clone(),
+            })
+        })
+        .collect();
     Ok(person::people(users, enrolled, taught))
 }
 
@@ -28,7 +43,7 @@ pub(crate) async fn faculty(pool: &PgPool) -> Result<Vec<FacultyMember>, PeopleE
     Ok(accounts::users(pool)
         .await?
         .into_iter()
-        .filter(|user| user.persona == Persona::Faculty)
+        .filter(|user| user.holds(Persona::Faculty))
         .map(|user| FacultyMember {
             id: user.id.as_uuid(),
             display_name: user.display_name,
@@ -46,7 +61,10 @@ pub(crate) async fn create_cohort(
     store::insert_cohort(pool, id, &cohort, now)
         .await
         .map_err(|error| {
-            if violates(&error, DatabaseError::is_unique_violation) {
+            if error
+                .as_database_error()
+                .is_some_and(DatabaseError::is_unique_violation)
+            {
                 PeopleError::CohortNameTaken(cohort.name.clone())
             } else {
                 PeopleError::Database(error)
@@ -62,55 +80,43 @@ pub(crate) async fn create_cohort(
     })
 }
 
-pub(crate) async fn cohorts(pool: &PgPool) -> Result<CohortList, PeopleError> {
-    let rows = store::cohorts(pool).await?;
-    let teachers = Teachers::load(pool).await?;
-    Ok(teachers.list(rows))
-}
-
-pub(crate) async fn cohorts_taught_by(
+pub(crate) async fn cohorts_within(
     pool: &PgPool,
-    faculty: UserId,
+    reach: Option<&Reach>,
+    now: OffsetDateTime,
 ) -> Result<CohortList, PeopleError> {
-    let rows = store::cohorts_taught_by(pool, faculty.as_uuid()).await?;
-    let teachers = Teachers::load(pool).await?;
-    Ok(teachers.list(rows))
+    let teachers = Teachers::load(pool, now).await?;
+    let cohorts = store::cohorts(pool)
+        .await?
+        .into_iter()
+        .filter(|row| reach.is_some_and(|reach| reach.covers(Scope::Batch(row.id.as_uuid()))))
+        .map(|row| summary(row, &teachers))
+        .collect();
+    Ok(CohortList { cohorts })
 }
 
 pub(crate) async fn cohort_roster(
     pool: &PgPool,
     id: CohortId,
+    caller: &Caller,
+    now: OffsetDateTime,
 ) -> Result<CohortRoster, PeopleError> {
-    let row = store::cohort(pool, id)
-        .await?
-        .ok_or(PeopleError::CohortNotFound(id))?;
+    let row = reachable(pool, id, caller, VIEW_ROSTER).await?;
     let enrolments = store::enrolments(pool, id).await?;
-    let teachers = Teachers::load(pool).await?;
+    let teachers = Teachers::load(pool, now).await?;
     Ok(CohortRoster {
-        cohort: teachers.summary(row),
+        cohort: summary(row, &teachers),
         enrolments,
     })
-}
-
-pub(crate) async fn taught_cohort_roster(
-    pool: &PgPool,
-    id: CohortId,
-    faculty: UserId,
-) -> Result<CohortRoster, PeopleError> {
-    if !store::teaches(pool, id, faculty.as_uuid()).await? {
-        return Err(PeopleError::NotAssigned(id));
-    }
-    cohort_roster(pool, id).await
 }
 
 pub(crate) async fn preview_roster(
     pool: &PgPool,
     id: CohortId,
+    caller: &Caller,
     csv: &str,
 ) -> Result<RosterReport, PeopleError> {
-    if store::cohort(pool, id).await?.is_none() {
-        return Err(PeopleError::CohortNotFound(id));
-    }
+    reachable(pool, id, caller, IMPORT_ROSTER).await?;
     let roster = roster::parse(csv)?;
     let enrolled = store::enrolments(pool, id).await?;
     Ok(plan(&roster, &enrolled).report())
@@ -119,9 +125,11 @@ pub(crate) async fn preview_roster(
 pub(crate) async fn import_roster(
     pool: &PgPool,
     id: CohortId,
+    caller: &Caller,
     csv: &str,
     now: OffsetDateTime,
 ) -> Result<RosterReport, PeopleError> {
+    reachable(pool, id, caller, IMPORT_ROSTER).await?;
     let mut transaction = pool.begin().await?;
     if !store::lock_cohort(&mut *transaction, id).await? {
         return Err(PeopleError::CohortNotFound(id));
@@ -142,86 +150,81 @@ pub(crate) async fn import_roster(
     Ok(planned.report())
 }
 
-pub(crate) async fn assign_faculty(
+pub(crate) async fn assign_teacher(
     pool: &PgPool,
+    actor: &Actor<'_>,
+    catalogue: &Catalogue,
     id: CohortId,
-    faculty_id: Uuid,
+    person: Uuid,
+    draft: TeacherDraft,
     now: OffsetDateTime,
 ) -> Result<(), PeopleError> {
-    let person = accounts::users(pool)
+    if store::cohort(pool, id).await?.is_none() {
+        return Err(PeopleError::CohortNotFound(id));
+    }
+    let user = accounts::users(pool)
         .await?
         .into_iter()
-        .find(|user| user.id.as_uuid() == faculty_id)
-        .ok_or(PeopleError::PersonNotFound(faculty_id))?;
-    if person.persona != Persona::Faculty {
-        return Err(PeopleError::NotFaculty(person.display_name));
+        .find(|user| user.id.as_uuid() == person)
+        .ok_or(PeopleError::PersonNotFound(person))?;
+    if draft.role == TeachingRole::Teacher && !user.holds(Persona::Faculty) {
+        return Err(PeopleError::NotFaculty(user.display_name));
     }
-    store::assign_faculty(pool, id, faculty_id, now)
-        .await
-        .map_err(|error| {
-            if violates(&error, DatabaseError::is_foreign_key_violation) {
-                PeopleError::CohortNotFound(id)
-            } else {
-                PeopleError::Database(error)
-            }
-        })
+    let assignment = NewAssignment {
+        user: user.id,
+        role: draft.role.id(pool).await?,
+        scope: Some(Scope::Batch(id.as_uuid())),
+        expires_at: draft.until,
+    };
+    match roles::assign(pool, actor, catalogue, assignment, now).await {
+        Ok(_) | Err(RoleError::AlreadyHolds(_)) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
 }
 
-pub(crate) async fn unassign_faculty(
+pub(crate) async fn unassign_teacher(
+    pool: &PgPool,
+    actor: &Actor<'_>,
+    catalogue: &Catalogue,
+    id: CohortId,
+    person: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), PeopleError> {
+    let batch = Some(Scope::Batch(id.as_uuid()));
+    for held in roles::holders(pool, Holders::OfPerson(UserId::from_uuid(person))).await? {
+        if held.scope == batch && TeachingRole::of(held.role.key.as_str()).is_some() {
+            roles::unassign(pool, actor, catalogue, held.id, now).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn reachable(
     pool: &PgPool,
     id: CohortId,
-    faculty_id: Uuid,
-) -> Result<(), PeopleError> {
-    Ok(store::unassign_faculty(pool, id, faculty_id).await?)
-}
-
-fn violates(error: &sqlx::Error, kind: fn(&dyn DatabaseError) -> bool) -> bool {
-    error.as_database_error().is_some_and(kind)
-}
-
-struct Teachers {
-    names: HashMap<Uuid, String>,
-    assignments: Vec<Assignment>,
-}
-
-impl Teachers {
-    async fn load(pool: &PgPool) -> Result<Self, PeopleError> {
-        let names = accounts::users(pool)
-            .await?
-            .into_iter()
-            .map(|user| (user.id.as_uuid(), user.display_name))
-            .collect();
-        let assignments = store::assignments(pool).await?;
-        Ok(Self { names, assignments })
+    caller: &Caller,
+    permission: Permission,
+) -> Result<CohortRow, PeopleError> {
+    let row = store::cohort(pool, id)
+        .await?
+        .ok_or(PeopleError::CohortNotFound(id))?;
+    let batch = Scope::Batch(id.as_uuid());
+    if caller.holds_on(permission, batch) {
+        Ok(row)
+    } else if caller.holds_on(VIEW_ROSTER, batch) {
+        Err(PeopleError::ReadOnlyRoster(row.name))
+    } else {
+        Err(PeopleError::NotTeaching(row.name))
     }
+}
 
-    fn list(&self, rows: Vec<CohortRow>) -> CohortList {
-        CohortList {
-            cohorts: rows.into_iter().map(|row| self.summary(row)).collect(),
-        }
-    }
-
-    fn summary(&self, row: CohortRow) -> CohortSummary {
-        let faculty = self
-            .assignments
-            .iter()
-            .filter(|assignment| assignment.cohort_id == row.id)
-            .filter_map(|assignment| {
-                self.names
-                    .get(&assignment.faculty_id)
-                    .map(|display_name| FacultyMember {
-                        id: assignment.faculty_id,
-                        display_name: display_name.clone(),
-                    })
-            })
-            .collect();
-        CohortSummary {
-            id: row.id,
-            name: row.name,
-            programme: row.programme,
-            year_of_study: row.year_of_study,
-            enrolled: row.enrolled,
-            faculty,
-        }
+fn summary(row: CohortRow, teachers: &Teachers) -> CohortSummary {
+    CohortSummary {
+        faculty: teachers.of(row.id),
+        id: row.id,
+        name: row.name,
+        programme: row.programme,
+        year_of_study: row.year_of_study,
+        enrolled: row.enrolled,
     }
 }

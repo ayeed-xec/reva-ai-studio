@@ -1,6 +1,7 @@
 use sqlx::{PgConnection, PgExecutor};
 use studio_plugin::UserId;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::capacity::{Capacity, ClassSlot, Reservation, TimeSlot};
 use crate::domain::{
@@ -197,15 +198,15 @@ impl TryFrom<ReservationRow> for Reservation {
 pub(crate) async fn insert_lab(
     executor: impl PgExecutor<'_>,
     lab: &Lab,
-    owner: UserId,
+    created_by: UserId,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO labs_labs (id, slug, title, summary, owner_id) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO labs_labs (id, slug, title, summary, created_by) VALUES ($1, $2, $3, $4, $5)",
         lab.id.as_uuid(),
         lab.slug.as_str(),
         lab.title.as_str(),
         lab.summary.as_str(),
-        owner.as_uuid(),
+        created_by.as_uuid(),
     )
     .execute(executor)
     .await
@@ -283,9 +284,9 @@ pub(crate) async fn mark_published(
     Ok(())
 }
 
-pub(crate) async fn labs_owned_by(
+pub(crate) async fn labs_among(
     executor: impl PgExecutor<'_>,
-    owner: UserId,
+    only: Option<&[Uuid]>,
 ) -> Result<Vec<LabListing>, sqlx::Error> {
     sqlx::query_as!(
         LabListing,
@@ -295,9 +296,9 @@ pub(crate) async fn labs_owned_by(
            FROM labs_labs l
            JOIN labs_versions v ON v.lab_id = l.id
                AND v.number = (SELECT max(number) FROM labs_versions latest WHERE latest.lab_id = l.id)
-           WHERE l.owner_id = $1
+           WHERE $1::uuid[] IS NULL OR l.id = ANY($1)
            ORDER BY l.created_at DESC"#,
-        owner.as_uuid(),
+        only,
     )
     .fetch_all(executor)
     .await
@@ -306,19 +307,67 @@ pub(crate) async fn labs_owned_by(
 pub(crate) async fn find_lab(
     executor: impl PgExecutor<'_>,
     lab: LabId,
-    owner: UserId,
 ) -> Result<Option<Lab>, LabError> {
     sqlx::query_as!(
         LabRow,
-        r#"SELECT id AS "id: LabId", slug, title, summary FROM labs_labs
-           WHERE id = $1 AND owner_id = $2"#,
+        r#"SELECT id AS "id: LabId", slug, title, summary FROM labs_labs WHERE id = $1"#,
         lab.as_uuid(),
-        owner.as_uuid(),
     )
     .fetch_optional(executor)
     .await?
     .map(Lab::try_from)
     .transpose()
+}
+
+pub(crate) async fn lock_lab(
+    connection: &mut PgConnection,
+    lab: LabId,
+) -> Result<Option<Lab>, LabError> {
+    sqlx::query_as!(
+        LabRow,
+        r#"SELECT id AS "id: LabId", slug, title, summary FROM labs_labs WHERE id = $1 FOR UPDATE"#,
+        lab.as_uuid(),
+    )
+    .fetch_optional(connection)
+    .await?
+    .map(Lab::try_from)
+    .transpose()
+}
+
+pub(crate) async fn is_published(
+    executor: impl PgExecutor<'_>,
+    lab: LabId,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM labs_assignments WHERE lab_id = $1) AS "published!""#,
+        lab.as_uuid(),
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn labs_coded(
+    executor: impl PgExecutor<'_>,
+    code: &str,
+    batches: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<Vec<(Uuid, bool)>, sqlx::Error> {
+    Ok(sqlx::query!(
+        r#"SELECT l.id,
+                  EXISTS (SELECT 1 FROM labs_assignments a
+                          WHERE a.lab_id = l.id AND a.opens_at <= $3 AND a.cohort_id = ANY($2)) AS "open!"
+           FROM labs_labs l
+           WHERE lower(l.slug) = lower($1)
+           ORDER BY l.created_at"#,
+        code,
+        batches,
+        now,
+    )
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .map(|row| (row.id, row.open))
+    .collect())
 }
 
 pub(crate) async fn versions(
@@ -504,6 +553,7 @@ pub(crate) async fn assignments_of_lab(
 pub(crate) async fn open_assignments(
     executor: impl PgExecutor<'_>,
     now: OffsetDateTime,
+    batches: &[Uuid],
     only: Option<AssignmentId>,
 ) -> Result<Vec<OpenLabRow>, sqlx::Error> {
     sqlx::query_as!(
@@ -517,10 +567,11 @@ pub(crate) async fn open_assignments(
            JOIN labs_labs l ON l.id = a.lab_id
            JOIN labs_versions v ON v.lab_id = a.lab_id AND v.number = a.version
            LEFT JOIN labs_class_slots s ON s.id = a.class_slot_id
-           WHERE a.opens_at <= $1 AND ($2::uuid IS NULL OR a.id = $2)
+           WHERE a.opens_at <= $1 AND ($2::uuid IS NULL OR a.id = $2) AND a.cohort_id = ANY($3)
            ORDER BY a.due_at, l.title"#,
         now,
         only.map(AssignmentId::as_uuid),
+        batches,
     )
     .fetch_all(executor)
     .await

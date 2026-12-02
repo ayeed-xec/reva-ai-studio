@@ -33,7 +33,7 @@ async fn a_new_batch_is_listed_with_its_size_and_assigned_faculty() -> TestResul
             "programme": "CSE AIML",
             "year_of_study": 3,
             "enrolled": 0,
-            "faculty": [{ "id": faculty.user_id, "display_name": "Priya Nair" }],
+            "faculty": [{ "id": faculty.user_id, "display_name": "Priya Nair", "role": "teacher", "until": null }],
         }] })
     );
     Ok(())
@@ -232,33 +232,5 @@ async fn the_users_list_names_the_batches_a_teacher_is_assigned_to() -> TestResu
             ("Priya Nair", &json!(["Year 3 Batch 1"])),
         ]
     );
-    Ok(())
-}
-
-#[tokio::test]
-async fn the_roles_list_shows_what_each_persona_may_do_in_people() -> TestResult {
-    let host = Host::start().await?;
-    let admin = host.sign_in(Admin, "Fixture Admin").await?;
-
-    let roles = host
-        .send(Some(&admin), Method::GET, "/api/people/roles", None)
-        .await?
-        .json()?;
-
-    let holders = |permission: &str| -> Vec<String> {
-        roles["roles"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|role| {
-                role["permissions"]
-                    .as_array()
-                    .is_some_and(|granted| granted.contains(&json!(permission)))
-            })
-            .map(|role| role["persona"].as_str().unwrap_or_default().to_owned())
-            .collect()
-    };
-    assert_eq!(holders("people.manage_cohorts"), ["admin"]);
-    assert_eq!(holders("people.view_own_cohorts"), ["faculty"]);
     Ok(())
 }

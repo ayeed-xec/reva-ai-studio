@@ -21,9 +21,11 @@ pub mod gpu;
 pub mod grading;
 pub mod identity;
 pub mod inference;
+pub mod labs;
 pub mod metrics;
 pub mod notebooks;
 pub mod notifier;
+pub mod roster;
 pub mod value;
 
 #[cfg(feature = "contract")]

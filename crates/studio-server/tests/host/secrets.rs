@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::{Method, StatusCode};
 use serde_json::json;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use studio_auth::config::IdentityConfig;
 use studio_auth::http::{LOCAL_SIGN_IN_PATH, SIGN_OUT_PATH};
 use studio_messaging::config::MessagingConfig;
@@ -86,6 +87,7 @@ webhook_file = "{}"
         &metrics,
         &BlobsConfig::Fake,
         &notifications,
+        &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),
     )?)
 }
 
@@ -123,6 +125,7 @@ async fn no_configured_secret_reaches_the_log_at_debug_level() -> TestResult {
         first_admin()?,
         &Url::parse("https://studio.example.org")?,
         host.pool().clone(),
+        &host.registry.catalogue(),
     )
     .await?;
 

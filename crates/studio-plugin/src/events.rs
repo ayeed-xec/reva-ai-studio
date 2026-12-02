@@ -10,9 +10,12 @@
 //! assert_eq!(SampleSignalled::NAME, "sample.signalled");
 //! ```
 
+mod labs;
 mod notebook;
 mod notification;
+pub mod teaching;
 
+pub use self::labs::LabPublished;
 pub use self::notebook::NotebookStopped;
 pub use self::notification::NotificationRequested;
 

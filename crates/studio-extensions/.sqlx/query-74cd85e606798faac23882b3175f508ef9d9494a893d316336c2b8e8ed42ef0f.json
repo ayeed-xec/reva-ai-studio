@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE extension_installations\n         SET state = 'on', approved_permissions = $2, token_hash = $3, approved_by = $4,\n             approved_at = $5, updated_at = $5\n         WHERE id = $1 AND state = 'waiting_for_approval'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Bytea",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "74cd85e606798faac23882b3175f508ef9d9494a893d316336c2b8e8ed42ef0f"
+}

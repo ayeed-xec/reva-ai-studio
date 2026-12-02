@@ -13,12 +13,12 @@ const submissionId = '0193a5d2-7c4e-7a10-9f00-00000000c001';
 const labId = '0193a5d2-7c4e-7a10-9f00-00000000b001';
 
 const studentNav: ShellNav = {
-  person: { display_name: 'Aarav Sharma', persona: 'student' },
+  person: { display_name: 'Aarav Sharma', roles: ['Student'] },
   sections: [{ title: 'Learn', entries: [{ plugin: 'grading', path: '/grading', label: 'Grades' }] }],
 };
 
 const facultyNav: ShellNav = {
-  person: { display_name: 'Priya Nair', persona: 'faculty' },
+  person: { display_name: 'Priya Nair', roles: ['Faculty'] },
   sections: [
     { title: 'Evaluation', entries: [{ plugin: 'grading', path: '/grading/review', label: 'Notebook grading' }] },
   ],

@@ -1,9 +1,10 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{FromRef, FromRequestParts, Query, State};
-use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, get, post};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -15,8 +16,6 @@ use tracing::error;
 
 use crate::error::AuthError;
 use crate::oidc::{CALLBACK_PATH, OidcError};
-use crate::permission::Permission;
-use crate::persona::Persona;
 use crate::secret::SecretString;
 use crate::service::{self, OidcSignIn, ProviderCallback};
 use crate::session::{
@@ -31,6 +30,7 @@ pub const LOCAL_SIGN_IN_PATH: &str = "/api/auth/local/sign-in";
 pub const SIGN_OUT_PATH: &str = "/api/auth/sign-out";
 pub const CURRENT_USER_PATH: &str = "/api/auth/me";
 pub const SIGN_IN_METHOD_PATH: &str = "/api/auth/sign-in-method";
+const REQUEST_ID_HEADER: &str = "x-request-id";
 
 #[derive(Clone)]
 pub struct AuthState {
@@ -124,8 +124,8 @@ struct LocalSignIn {
 struct CurrentUser {
     id: UserId,
     display_name: String,
-    persona: Persona,
-    permissions: &'static [Permission],
+    roles: Vec<String>,
+    permissions: BTreeSet<String>,
 }
 
 async fn start_oidc_sign_in(
@@ -145,6 +145,7 @@ async fn start_oidc_sign_in(
 async fn finish_oidc_sign_in(
     State(state): State<OidcState>,
     jar: CookieJar,
+    headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Result<(CookieJar, Redirect), AuthError> {
     if let Some(error) = query.error {
@@ -157,6 +158,10 @@ async fn finish_oidc_sign_in(
         browser_state: jar.get(SIGN_IN_COOKIE).map(Cookie::value),
         returned_state: &returned_state,
         code: &code,
+        request_id: headers
+            .get(REQUEST_ID_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default(),
     };
     let session = service::finish_oidc_sign_in(
         &state.pool,
@@ -208,9 +213,13 @@ async fn sign_out(
 async fn current_user(principal: Principal) -> Json<CurrentUser> {
     Json(CurrentUser {
         id: principal.user_id,
-        permissions: principal.persona.permissions(),
+        permissions: principal
+            .grants
+            .into_iter()
+            .map(|grant| grant.permission)
+            .collect(),
         display_name: principal.display_name,
-        persona: principal.persona,
+        roles: principal.roles,
     })
 }
 
@@ -278,6 +287,7 @@ impl IntoResponse for AuthError {
             Self::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             Self::Provider(_)
             | Self::Database(_)
+            | Self::Roles(_)
             | Self::Randomness(_)
             | Self::PasswordHash(_)
             | Self::HashingTask(_) => StatusCode::INTERNAL_SERVER_ERROR,

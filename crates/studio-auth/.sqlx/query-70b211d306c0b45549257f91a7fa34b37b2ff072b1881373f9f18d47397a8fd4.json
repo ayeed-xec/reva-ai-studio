@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.id AS \"id: UserId\", users.display_name,\n                  coalesce((SELECT jsonb_agg(jsonb_build_object('id', roles.id, 'key', roles.key,\n                                                                'name', roles.name)\n                                             ORDER BY roles.name)\n                            FROM role_assignments JOIN roles ON roles.id = role_assignments.role_id\n                            WHERE role_assignments.user_id = users.id\n                              AND role_assignments.scope = 'global'\n                              AND (role_assignments.expires_at IS NULL\n                                   OR role_assignments.expires_at > now())),\n                           '[]') AS \"roles!: Json<Vec<HeldRole>>\",\n                  users.email, local_accounts.username AS \"username?\", users.created_at\n           FROM users LEFT JOIN local_accounts ON local_accounts.user_id = users.id\n           ORDER BY users.display_name, users.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: UserId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "roles!: Json<Vec<HeldRole>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "username?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "70b211d306c0b45549257f91a7fa34b37b2ff072b1881373f9f18d47397a8fd4"
+}

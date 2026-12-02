@@ -4,7 +4,7 @@ import type { Person } from '../api/client';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Pill } from '../ui/Pill';
-import { initials, personaLabels } from './persona';
+import { initials } from './persona';
 import revaLogo from './reva-university-logo.png';
 
 interface TopBarProps {
@@ -40,7 +40,9 @@ export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSign
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden items-center gap-2 sm:flex">
             <span className="text-sm font-medium text-ink">{person.display_name}</span>
-            <Pill>{personaLabels[person.persona]}</Pill>
+            {person.roles.map((role) => (
+              <Pill key={role}>{role}</Pill>
+            ))}
           </span>
           <span
             aria-hidden="true"

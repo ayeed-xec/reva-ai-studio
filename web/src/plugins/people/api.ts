@@ -10,18 +10,11 @@ export type CohortDraft = Schemas['CohortDraft'];
 export type Enrolment = Schemas['Enrolment'];
 export type FacultyMember = Schemas['FacultyMember'];
 export type RosterReport = Schemas['RosterReport'];
-export type Role = Schemas['Role'];
 export type UserSummary = Schemas['UserSummary'];
 
 export const usersQuery = queryOptions({
   queryKey: ['people', 'users'],
   queryFn: async () => (await answerOf(studioApi.GET('/api/people/users'))).users,
-});
-
-export const rolesQuery = queryOptions({
-  queryKey: ['people', 'roles'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/people/roles'))).roles,
-  staleTime: Infinity,
 });
 
 export const facultyQuery = queryOptions({

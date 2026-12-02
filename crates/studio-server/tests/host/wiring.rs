@@ -4,6 +4,7 @@ use axum::http::{Method, StatusCode};
 use studio_db::TestDb;
 use studio_finetune::booking::{BookingId, Bookings};
 use studio_plugin::UserId;
+use studio_ports::roster::BatchId;
 use studio_server::adapters::{Ports, optional_plugins};
 use studio_server::bookings::PgBookings;
 use studio_server::config::Config;
@@ -94,13 +95,14 @@ fn parse(text: &str) -> Result<Config, Box<dyn std::error::Error>> {
 #[tokio::test]
 async fn enables_grading_booking_and_finetune_against_fakes() -> TestResult {
     let mut config = parse(&format!("{BASE}{SECTIONS}"))?;
+    let database = TestDb::new().await?;
     let ports = Ports::from_config(
         &config.inference,
         &config.metrics,
         &config.blobs,
         &config.notifications,
+        database.db().pool(),
     )?;
-    let database = TestDb::new().await?;
     let mut available = registry::compiled_in(&ports, Vec::new())?;
     available.extend(optional_plugins(&mut config, &ports, database.db().pool())?);
     let registry = Registry::enabled(available, &config.plugins.enabled)?;
@@ -147,13 +149,14 @@ async fn enables_grading_booking_and_finetune_against_fakes() -> TestResult {
 async fn an_existing_configuration_without_the_new_sections_still_parses_and_loads_nothing()
 -> TestResult {
     let mut config = parse(BASE)?;
+    let database = TestDb::new().await?;
     let ports = Ports::from_config(
         &config.inference,
         &config.metrics,
         &config.blobs,
         &config.notifications,
+        database.db().pool(),
     )?;
-    let database = TestDb::new().await?;
 
     let plugins = optional_plugins(&mut config, &ports, database.db().pool())?;
 
@@ -175,6 +178,7 @@ async fn names_the_missing_section_when_a_plugin_is_enabled_without_it() -> Test
             &config.metrics,
             &config.blobs,
             &config.notifications,
+            database.db().pool(),
         )?;
 
         let refused = optional_plugins(&mut config, &ports, database.db().pool())
@@ -197,7 +201,7 @@ async fn reads_only_confirmed_or_active_bookings_inside_their_slot() -> TestResu
     let pool = database.db().pool();
     let holder = Uuid::now_v7();
     let now = OffsetDateTime::now_utc();
-    sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, 'researcher'::persona, 'Fixture')")
+    sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, 'Fixture')")
         .bind(holder)
         .execute(pool)
         .await?;
@@ -239,5 +243,26 @@ async fn reads_only_confirmed_or_active_bookings_inside_their_slot() -> TestResu
     assert_eq!(found.slice.memory_gib.get(), 24);
     assert_eq!(hidden, None);
     assert_eq!(active, [found]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_host_reads_class_lists_from_the_people_records() -> TestResult {
+    let config = parse(BASE)?;
+    let database = TestDb::new().await?;
+    let ports = Ports::from_config(
+        &config.inference,
+        &config.metrics,
+        &config.blobs,
+        &config.notifications,
+        database.db().pool(),
+    )?;
+
+    let students = ports
+        .roster
+        .students_of(BatchId::from_uuid(Uuid::now_v7()))
+        .await?;
+
+    assert_eq!(students, []);
     Ok(())
 }

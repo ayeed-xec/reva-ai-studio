@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT wanted.key AS \"key!\" FROM unnest($1::text[]) AS wanted (key)\n           WHERE NOT EXISTS (SELECT 1 FROM roles\n                             WHERE roles.key = wanted.key AND roles.scope = 'global')\n           ORDER BY wanted.key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d7cd9d2b44c3a4eedbedd3954284657f9a9d3b6e144435f4f1480256fcd6f2d6"
+}

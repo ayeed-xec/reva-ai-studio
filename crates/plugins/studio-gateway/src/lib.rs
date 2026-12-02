@@ -18,6 +18,7 @@ use axum::routing::{delete, get, post, put};
 use studio_plugin::events::NotebookStopped;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::inference::InferenceBackend;
+use studio_ports::labs::LabAccess;
 
 use crate::gateway::Gateway as Shared;
 
@@ -29,9 +30,9 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    pub fn new(inference: Arc<dyn InferenceBackend>) -> Self {
+    pub fn new(inference: Arc<dyn InferenceBackend>, labs: Arc<dyn LabAccess>) -> Self {
         Self {
-            shared: Arc::new(Shared::new(inference)),
+            shared: Arc::new(Shared::new(inference, labs)),
         }
     }
 }
@@ -54,7 +55,13 @@ impl Plugin for Gateway {
                 USE,
                 post(openai::chat_completions).layer(shared.clone()),
             )
-            .route("/tokens", USE, get(http::tokens).post(http::mint_token))
+            .route(
+                "/tokens",
+                USE,
+                get(http::tokens)
+                    .post(http::mint_token)
+                    .layer(shared.clone()),
+            )
             .route("/tokens/{id}", USE, delete(http::revoke_token))
             .route(
                 "/settings",

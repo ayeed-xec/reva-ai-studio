@@ -1,0 +1,75 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT roles.id AS \"id: RoleId\", roles.key AS \"key: RoleKey\", roles.name,\n                  roles.description, roles.scope AS \"scope: RoleScope\", roles.builtin,\n                  array(SELECT permission FROM role_permissions\n                        WHERE role_id = roles.id ORDER BY permission) AS \"permissions!\",\n                  (SELECT count(*) FROM role_assignments\n                   WHERE role_id = roles.id) AS \"holders!\"\n           FROM roles WHERE roles.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RoleId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "key: RoleKey",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "scope: RoleScope",
+        "type_info": {
+          "Custom": {
+            "name": "role_scope",
+            "kind": {
+              "Enum": [
+                "global",
+                "batch",
+                "lab"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "builtin",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "permissions!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 7,
+        "name": "holders!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "ad79403d8884b3dd4b1c7aa0929bf204b27eefe31b05e6313146d8d89c126cb6"
+}

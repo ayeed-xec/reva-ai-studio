@@ -1,10 +1,10 @@
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
-use studio_plugin::{Caller, PluginState, Problem};
+use studio_plugin::{Caller, Catalogue, PluginState, Problem};
 use time::OffsetDateTime;
 
 use crate::capacity::Capacity;
@@ -15,6 +15,7 @@ use crate::http::{
 };
 use crate::service::{self, VersionFiles};
 use crate::store::AssignmentRow;
+use crate::team::{Acting, TeamMember, Teams};
 
 #[derive(Serialize)]
 pub(crate) struct LabList {
@@ -29,6 +30,7 @@ struct LabSummary {
     latest_version: u32,
     latest_published: bool,
     assignments: i64,
+    team: Vec<TeamMember>,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +53,7 @@ pub(crate) struct LabDetail {
     slug: String,
     title: String,
     summary: String,
+    team: Vec<TeamMember>,
     versions: Vec<VersionBody>,
     assignments: Vec<AssignmentBody>,
 }
@@ -86,11 +89,13 @@ pub(crate) async fn list(
     State(state): State<PluginState>,
     caller: Caller,
 ) -> Result<Json<LabList>, Problem> {
-    let labs = service::labs_of(&state, caller.user())
+    let teams = Teams::load(state.db.pool(), state.clock.now()).await?;
+    let labs = service::labs_of(&state, &caller)
         .await?
         .into_iter()
         .map(|lab| {
             Ok(LabSummary {
+                team: teams.of(lab.id),
                 id: lab.id,
                 slug: lab.slug,
                 title: lab.title,
@@ -106,6 +111,8 @@ pub(crate) async fn list(
 pub(crate) async fn create(
     State(state): State<PluginState>,
     caller: Caller,
+    catalogue: Catalogue,
+    headers: HeaderMap,
     Json(body): Json<NewLab>,
 ) -> Result<(StatusCode, Json<LabCreated>), Problem> {
     let lab = Lab {
@@ -115,7 +122,8 @@ pub(crate) async fn create(
         summary: Summary::parse(&body.summary).map_err(LabError::from)?,
     };
     let manifest = body.manifest.manifest()?;
-    service::create_lab(&state, caller.user(), &lab, &manifest).await?;
+    let acting = Acting::of(&caller, &catalogue, &headers);
+    service::create_lab(&state, &acting, &lab, &manifest).await?;
     Ok((StatusCode::CREATED, Json(LabCreated { id: lab.id })))
 }
 
@@ -151,8 +159,10 @@ pub(crate) async fn detail(
     caller: Caller,
     Path(lab): Path<LabId>,
 ) -> Result<Json<LabDetail>, Problem> {
-    let detail = service::lab_detail(&state, files.as_ref(), caller.user(), lab).await?;
+    let detail = service::lab_detail(&state, files.as_ref(), &caller, lab).await?;
+    let teams = Teams::load(state.db.pool(), state.clock.now()).await?;
     Ok(Json(LabDetail {
+        team: teams.of(detail.lab.id),
         id: detail.lab.id,
         slug: detail.lab.slug.to_string(),
         title: detail.lab.title.to_string(),
@@ -172,7 +182,7 @@ pub(crate) async fn start_version(
     caller: Caller,
     Path(lab): Path<LabId>,
 ) -> Result<(StatusCode, Json<VersionStarted>), Problem> {
-    let number = service::start_version(&state, files.as_ref(), caller.user(), lab).await?;
+    let number = service::start_version(&state, files.as_ref(), &caller, lab).await?;
     Ok((
         StatusCode::CREATED,
         Json(VersionStarted {
@@ -189,7 +199,7 @@ pub(crate) async fn edit_manifest(
 ) -> Result<StatusCode, Problem> {
     let (lab, number) = version_path(path)?;
     let manifest = body.manifest()?;
-    service::edit_manifest(&state, caller.user(), lab, number, &manifest).await?;
+    service::edit_manifest(&state, &caller, lab, number, &manifest).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -205,7 +215,7 @@ pub(crate) async fn upload(
     service::store_file(
         &state,
         files.as_ref(),
-        caller.user(),
+        &caller,
         version,
         &name,
         body.to_vec(),
@@ -222,7 +232,7 @@ pub(crate) async fn remove(
 ) -> Result<StatusCode, Problem> {
     let version = version_path((lab, version))?;
     let name = file_name(&name)?;
-    service::remove_file(&state, files.as_ref(), caller.user(), version, &name).await?;
+    service::remove_file(&state, files.as_ref(), &caller, version, &name).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -234,7 +244,6 @@ pub(crate) async fn fetch(
 ) -> Result<Response, Problem> {
     let version = version_path((lab, version))?;
     let name = file_name(&name)?;
-    let bytes =
-        service::read_own_file(&state, files.as_ref(), caller.user(), version, &name).await?;
+    let bytes = service::read_lab_file(&state, files.as_ref(), &caller, version, &name).await?;
     Ok(download(&name, bytes))
 }
