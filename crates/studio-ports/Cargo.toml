@@ -1,0 +1,25 @@
+[package]
+name = "studio-ports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+fakes = ["dep:tokio", "dep:uuid"]
+contract = []
+
+[dependencies]
+async-trait.workspace = true
+futures.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+
+[dev-dependencies]
+studio-ports = { path = ".", features = ["fakes", "contract"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
