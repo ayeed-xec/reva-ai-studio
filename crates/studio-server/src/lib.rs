@@ -12,6 +12,7 @@ pub mod router;
 pub mod runner;
 mod session;
 mod shell;
+pub mod startup;
 mod state;
 mod telemetry;
 

@@ -12,8 +12,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  secrets:
+    name: Check deploy secrets
+    runs-on: ubuntu-24.04
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    env:
+      RIVO_SSH_HOST: ${{ secrets.RIVO_SSH_HOST }}
+      RIVO_SSH_USER: ${{ secrets.RIVO_SSH_USER }}
+      RIVO_SSH_KEY: ${{ secrets.RIVO_SSH_KEY }}
+      RIVO_SSH_KNOWN_HOSTS: ${{ secrets.RIVO_SSH_KNOWN_HOSTS }}
+    steps:
+      - id: check
+        run: |
+          configured=true
+          for name in RIVO_SSH_HOST RIVO_SSH_USER RIVO_SSH_KEY RIVO_SSH_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::notice::Repository secret $name is not set; skipping the deploy."
+              configured=false
+            fi
+          done
+          echo "configured=$configured" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: Build and install
+    needs: secrets
+    if: needs.secrets.outputs.configured == 'true'
     runs-on: ubuntu-24.04
     env:
       RIVO_SSH_HOST: ${{ secrets.RIVO_SSH_HOST }}
@@ -22,15 +46,6 @@ jobs:
       RIVO_SSH_KNOWN_HOSTS: ${{ secrets.RIVO_SSH_KNOWN_HOSTS }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check the deploy secrets are present
-        run: |
-          for name in RIVO_SSH_HOST RIVO_SSH_USER RIVO_SSH_KEY RIVO_SSH_KNOWN_HOSTS; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Repository secret $name is not set."
-              exit 1
-            fi
-          done
 
       - uses: dtolnay/rust-toolchain@stable
 

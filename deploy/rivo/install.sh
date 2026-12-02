@@ -67,6 +67,11 @@ if [ ! -f "$config_dir/studio.toml" ]; then
   chmod 0600 "$config_dir/studio.toml"
 fi
 
+if [ -n "${tarball:-}" ] && ! "$release/bin/studio-server" --check-config "$config_dir/studio.toml"; then
+  echo "Release $version rejects $config_dir/studio.toml; nothing was changed and the running release is untouched. Fix the config and run install.sh again." >&2
+  exit 1
+fi
+
 install -m 0644 "$release/deploy/studio-pg.service" "$release/deploy/studio-server.service" "$unit_dir/"
 systemctl --user daemon-reload
 systemctl --user enable studio-pg.service studio-server.service

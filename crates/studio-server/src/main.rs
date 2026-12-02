@@ -7,21 +7,31 @@ use anyhow::Context;
 use studio_db::Db;
 use studio_observability::Metrics;
 use studio_plugin::{Clock, EventBus, PluginState, SystemClock};
-use studio_server::adapters::{self, Ports};
 use studio_server::config::Config;
 use studio_server::identity;
-use studio_server::registry::{self, Registry};
 use studio_server::runner::JobRunner;
-use studio_server::{HostState, router};
+use studio_server::{HostState, router, startup};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tracing_subscriber::EnvFilter;
 
 const DEFAULT_CONFIG: &str = "/etc/reva-studio/studio.toml";
+const CHECK_CONFIG_FLAG: &str = "--check-config";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    let first = args.next();
+    let checking = first.as_deref() == Some(CHECK_CONFIG_FLAG.as_ref());
+    let config_path = if checking { args.next() } else { first }
+        .map_or_else(|| PathBuf::from(DEFAULT_CONFIG), PathBuf::from);
+    if checking {
+        startup::check_config(&config_path)?;
+        println!("config OK");
+        return Ok(());
+    }
+
     tracing_subscriber::fmt()
         .json()
         .with_current_span(true)
@@ -30,9 +40,6 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
-    let config_path = std::env::args_os()
-        .nth(1)
-        .map_or_else(|| PathBuf::from(DEFAULT_CONFIG), PathBuf::from);
     let config = Config::load(&config_path)?;
 
     let db = Db::connect(
@@ -43,23 +50,13 @@ async fn main() -> anyhow::Result<()> {
     .context("could not connect to the database named in database.url_file")?;
     db.migrate().await?;
 
+    let registry = startup::registry(&config)?;
     let auth = identity::sign_in(
         config.identity,
         &config.server.public_url,
         db.pool().clone(),
     )
     .await?;
-    let ports = Ports::from_config(
-        &config.inference,
-        &config.metrics,
-        &config.blobs,
-        &config.notifications,
-    )?;
-    let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let registry = Registry::enabled(
-        registry::compiled_in(&ports, gpus)?,
-        &config.plugins.enabled,
-    )?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let state = PluginState::new(db, EventBus::new(registry.subscriptions()), clock);
     let metrics = Arc::new(Metrics::new()?);
