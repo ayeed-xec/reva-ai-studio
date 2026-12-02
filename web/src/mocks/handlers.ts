@@ -74,6 +74,9 @@ export const handlers = [
   serveApi("/api/chat/models", { models: [{ id: studentModel }] }),
   streamChat(tokenEvents(["Gradient", " descent", " steps", " downhill."])),
   serveApi("/api/monitoring/gpus", gpuBoard),
+  serveApi("/api/monitoring/workloads", { problem: null, workloads: [] }),
+  serveApi("/api/monitoring/serving", { problem: null, models: [] }),
+  serveApi("/api/monitoring/alerts", { checked_at: null, alerts: [] }),
   serveApi("/api/people/users", { users }),
   serveApi("/api/releases/status", releasePlan),
 ];

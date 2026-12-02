@@ -248,7 +248,7 @@
         "operationId": "getGpuBoard",
         "responses": {
           "200": {
-            "description": "The latest reading of each watched GPU.",
+            "description": "The latest reading of each watched GPU unit. A reading Prometheus could not give is null, and problem says why.",
             "content": {
               "application/json": {
                 "schema": {
@@ -276,9 +276,110 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/monitoring/workloads": {
+      "get": {
+        "operationId": "getWorkloadBoard",
+        "responses": {
+          "200": {
+            "description": "The workloads REVA AI Studio started on the GPU nodes, with their booking and person. When the cluster cannot be read, problem says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadBoard"
+                }
+              }
+            }
           },
-          "502": {
-            "description": "Prometheus refused the query.",
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/serving": {
+      "get": {
+        "operationId": "getServingBoard",
+        "responses": {
+          "200": {
+            "description": "Latency and queue depth for each chat model the routers serve. A reading Prometheus could not give is null, and problem says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServingBoard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/alerts": {
+      "get": {
+        "operationId": "getAlertBoard",
+        "responses": {
+          "200": {
+            "description": "The alerts still firing and when the rules were last checked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertBoard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
             "content": {
               "application/json": {
                 "schema": {
@@ -288,7 +389,85 @@
             }
           },
           "503": {
-            "description": "Prometheus could not be reached.",
+            "description": "The alert list could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/alerts/{id}/acknowledge": {
+      "post": {
+        "operationId": "acknowledgeAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The alert, acknowledged. Acknowledging it again keeps the first acknowledgement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertCard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No alert has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The alert has already cleared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The acknowledgement could not be saved.",
             "content": {
               "application/json": {
                 "schema": {
@@ -651,6 +830,7 @@
         "type": "object",
         "required": [
           "read_at",
+          "problem",
           "gpus"
         ],
         "additionalProperties": false,
@@ -658,6 +838,12 @@
           "read_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "gpus": {
             "type": "array",
@@ -715,6 +901,235 @@
               "number",
               "null"
             ]
+          }
+        }
+      },
+      "WorkloadBoard": {
+        "type": "object",
+        "required": [
+          "problem",
+          "workloads"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkloadCard"
+            }
+          }
+        }
+      },
+      "WorkloadCard": {
+        "type": "object",
+        "required": [
+          "node",
+          "namespace",
+          "name",
+          "booking",
+          "user",
+          "phase",
+          "failure",
+          "gpu_resource",
+          "gpu_count"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "booking": {
+            "type": "string"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed",
+              "terminating"
+            ]
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu_resource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "ServingBoard": {
+        "type": "object",
+        "required": [
+          "problem",
+          "models"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServingCard"
+            }
+          }
+        }
+      },
+      "ServingCard": {
+        "type": "object",
+        "required": [
+          "model",
+          "tier",
+          "first_token_p95_seconds",
+          "requests_running",
+          "requests_waiting"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "student",
+              "researcher"
+            ]
+          },
+          "first_token_p95_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "requests_running": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "requests_waiting": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "AlertBoard": {
+        "type": "object",
+        "required": [
+          "checked_at",
+          "alerts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertCard"
+            }
+          }
+        }
+      },
+      "AlertCard": {
+        "type": "object",
+        "required": [
+          "id",
+          "rule",
+          "subject",
+          "threshold",
+          "latest_value",
+          "peak_value",
+          "fired_at",
+          "last_seen_at",
+          "acknowledged_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "gpu_temperature",
+              "first_token_latency"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number"
+          },
+          "latest_value": {
+            "type": "number"
+          },
+          "peak_value": {
+            "type": "number"
+          },
+          "fired_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acknowledged_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },

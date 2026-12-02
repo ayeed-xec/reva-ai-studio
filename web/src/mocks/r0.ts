@@ -6,6 +6,7 @@ export const studentModel = "reva-student-chat";
 
 export const gpuBoard: Schemas["GpuBoard"] = {
   read_at: "2026-12-01T09:00:00Z",
+  problem: null,
   gpus: [
     {
       node: "worker-2",
