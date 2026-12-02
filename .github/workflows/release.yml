@@ -16,9 +16,29 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: dtolnay/rust-toolchain@stable
-... (24 lines hidden)
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build
+        id: build
+        env:
+          SQLX_OFFLINE: "true"
+        run: echo "tarball=$(deploy/rivo/build-release.sh "$GITHUB_REF_NAME" | tail -n 1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reva-studio-${{ github.ref_name }}
+          path: ${{ steps.build.outputs.tarball }}
           if-no-files-found: error
 
       - name: Attach to the GitHub release
@@ -27,5 +47,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARBALL: ${{ steps.build.outputs.tarball }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || chop gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --prerelease
           gh release upload "$GITHUB_REF_NAME" "$TARBALL" --clobber
