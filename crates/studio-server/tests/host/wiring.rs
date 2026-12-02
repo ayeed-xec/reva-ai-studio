@@ -197,7 +197,7 @@ async fn reads_only_confirmed_or_active_bookings_inside_their_slot() -> TestResu
     let pool = database.db().pool();
     let holder = Uuid::now_v7();
     let now = OffsetDateTime::now_utc();
-    sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, 'researcher'::persona, 'Fixture')")
+    sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, 'Fixture')")
         .bind(holder)
         .execute(pool)
         .await?;

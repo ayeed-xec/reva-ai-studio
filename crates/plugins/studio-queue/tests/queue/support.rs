@@ -148,9 +148,8 @@ impl Lab {
         permissions: &[Permission],
     ) -> Result<Person, Box<dyn Error>> {
         let id = Uuid::now_v7();
-        sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, $2::persona, $3)")
+        sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, $2)")
             .bind(id)
-            .bind(persona)
             .bind(format!("Fixture {persona}"))
             .execute(self.pool())
             .await?;

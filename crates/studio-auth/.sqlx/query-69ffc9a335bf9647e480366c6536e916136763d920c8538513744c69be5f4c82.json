@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT known.name AS \"permission!\" FROM unnest($1::text[]) AS known (name)\n           WHERE NOT EXISTS (SELECT 1 FROM role_permissions\n                             WHERE role_permissions.permission = known.name)\n           ORDER BY known.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "permission!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "69ffc9a335bf9647e480366c6536e916136763d920c8538513744c69be5f4c82"
+}

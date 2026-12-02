@@ -48,12 +48,14 @@ async fn creates_the_first_admin_from_the_operators_password_file_once() -> Test
         local_accounts(&password_file)?,
         &public_url,
         host.pool().clone(),
+        &host.registry.catalogue(),
     )
     .await?;
     identity::sign_in(
         local_accounts(&password_file)?,
         &public_url,
         host.pool().clone(),
+        &host.registry.catalogue(),
     )
     .await?;
 
@@ -73,6 +75,72 @@ async fn creates_the_first_admin_from_the_operators_password_file_once() -> Test
 }
 
 #[tokio::test]
+async fn local_account_from_config_holds_its_role() -> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let password_file = private_file(ADMIN_PASSWORD)?;
+    let public_url = Url::parse("https://studio.example.org")?;
+    identity::sign_in(
+        local_accounts(&password_file)?,
+        &public_url,
+        host.pool().clone(),
+        &host.registry.catalogue(),
+    )
+    .await?;
+    sqlx::query("DELETE FROM role_assignments")
+        .execute(host.pool())
+        .await?;
+
+    identity::sign_in(
+        local_accounts(&password_file)?,
+        &public_url,
+        host.pool().clone(),
+        &host.registry.catalogue(),
+    )
+    .await?;
+
+    let users = service::users(host.pool()).await?;
+    let roles: Vec<&str> = users[0]
+        .roles
+        .iter()
+        .map(|role| role.name.as_str())
+        .collect();
+    assert_eq!(roles, ["Admin"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn group_mapped_to_missing_role_fails_startup_with_its_name() -> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let config: IdentityConfig = toml::from_str(
+        r#"
+adapter = "oidc"
+issuer = "https://login.example.org/fixture-tenant/v2.0"
+client_id = "fixture-client-id"
+client_secret_file = "/run/secrets/oidc"
+access_contact = "the RACE lab office"
+groups = { "fixture-group-students" = "student", "fixture-group-staff" = "staff" }
+"#,
+    )?;
+
+    let refused = identity::sign_in(
+        config,
+        &Url::parse("https://studio.example.org")?,
+        host.pool().clone(),
+        &host.registry.catalogue(),
+    )
+    .await
+    .err()
+    .map(|error| error.to_string())
+    .unwrap_or_default();
+
+    assert!(
+        refused.contains("\"fixture-group-staff\"") && refused.contains("\"staff\""),
+        "{refused}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn refuses_to_start_with_a_password_file_every_user_can_read() -> TestResult {
     let host = host(vec![Box::new(Sample)]).await?;
     let password_file = private_file(ADMIN_PASSWORD)?;
@@ -82,6 +150,7 @@ async fn refuses_to_start_with_a_password_file_every_user_can_read() -> TestResu
         local_accounts(&password_file)?,
         &Url::parse("https://studio.example.org")?,
         host.pool().clone(),
+        &host.registry.catalogue(),
     )
     .await
     .err()

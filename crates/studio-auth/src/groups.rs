@@ -3,11 +3,11 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use crate::persona::Persona;
+use crate::roles::RoleKey;
 
 #[derive(Debug, Deserialize)]
-#[serde(try_from = "BTreeMap<String, Persona>")]
-pub struct GroupMap(BTreeMap<String, Persona>);
+#[serde(try_from = "BTreeMap<String, RoleKey>")]
+pub struct GroupMap(BTreeMap<String, RoleKey>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GroupClaim {
@@ -18,7 +18,6 @@ pub enum GroupClaim {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UnmappedAccount {
     NoMappedGroup,
-    SeveralPersonas(Vec<Persona>),
     TooManyGroups,
 }
 
@@ -40,40 +39,45 @@ impl Admission {
         Self { groups, contact }
     }
 
-    pub fn persona_for(&self, claim: &GroupClaim) -> Result<Persona, AccessRefused> {
+    pub fn roles_for(&self, claim: &GroupClaim) -> Result<BTreeSet<RoleKey>, AccessRefused> {
         self.groups
-            .persona_for(claim)
+            .roles_for(claim)
             .map_err(|reason| AccessRefused {
                 reason,
                 contact: self.contact.clone(),
             })
     }
-}
 
-impl GroupMap {
-    pub fn persona_for(&self, claim: &GroupClaim) -> Result<Persona, UnmappedAccount> {
-        let GroupClaim::Listed(groups) = claim else {
-            return Err(UnmappedAccount::TooManyGroups);
-        };
-        let personas: BTreeSet<Persona> = groups
-            .iter()
-            .filter_map(|group| self.0.get(group).copied())
-            .collect();
-        let mut found = personas.into_iter();
-        match (found.next(), found.next()) {
-            (None, _) => Err(UnmappedAccount::NoMappedGroup),
-            (Some(persona), None) => Ok(persona),
-            (Some(first), Some(second)) => Err(UnmappedAccount::SeveralPersonas(
-                [first, second].into_iter().chain(found).collect(),
-            )),
-        }
+    pub fn groups(&self) -> &GroupMap {
+        &self.groups
     }
 }
 
-impl TryFrom<BTreeMap<String, Persona>> for GroupMap {
+impl GroupMap {
+    pub fn roles_for(&self, claim: &GroupClaim) -> Result<BTreeSet<RoleKey>, UnmappedAccount> {
+        let GroupClaim::Listed(groups) = claim else {
+            return Err(UnmappedAccount::TooManyGroups);
+        };
+        let roles: BTreeSet<RoleKey> = groups
+            .iter()
+            .filter_map(|group| self.0.get(group).cloned())
+            .collect();
+        if roles.is_empty() {
+            Err(UnmappedAccount::NoMappedGroup)
+        } else {
+            Ok(roles)
+        }
+    }
+
+    pub fn mappings(&self) -> impl Iterator<Item = (&str, &RoleKey)> {
+        self.0.iter().map(|(group, role)| (group.as_str(), role))
+    }
+}
+
+impl TryFrom<BTreeMap<String, RoleKey>> for GroupMap {
     type Error = EmptyGroupMap;
 
-    fn try_from(groups: BTreeMap<String, Persona>) -> Result<Self, Self::Error> {
+    fn try_from(groups: BTreeMap<String, RoleKey>) -> Result<Self, Self::Error> {
         if groups.is_empty() {
             Err(EmptyGroupMap)
         } else {
@@ -84,7 +88,7 @@ impl TryFrom<BTreeMap<String, Persona>> for GroupMap {
 
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "[identity.groups] maps no group to a persona, so nobody could sign in; add one entry per directory group"
+    "[identity.groups] maps no group to a role, so nobody could sign in; add one entry per directory group"
 )]
 pub struct EmptyGroupMap;
 
@@ -93,14 +97,6 @@ impl fmt::Display for UnmappedAccount {
         match self {
             Self::NoMappedGroup => formatter
                 .write_str("your account is not in any group that REVA AI Studio gives access to"),
-            Self::SeveralPersonas(personas) => {
-                let names: Vec<&str> = personas.iter().map(|persona| persona.label()).collect();
-                write!(
-                    formatter,
-                    "your account is in groups for more than one role ({})",
-                    names.join(", ")
-                )
-            }
             Self::TooManyGroups => formatter.write_str(
                 "your account is in more groups than the sign-in token can list; \
                  the application registration should send only the groups assigned to it",

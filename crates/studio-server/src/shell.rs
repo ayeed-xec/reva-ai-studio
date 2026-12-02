@@ -4,11 +4,21 @@ use axum::extract::State;
 use axum::routing::get;
 use axum::{Extension, Json};
 use serde::Serialize;
-use studio_auth::persona::Persona;
 use studio_auth::session::Principal;
 use studio_plugin::{Caller, NavEntry, Permission, Routes};
 
 pub(crate) const ID: &str = "shell";
+
+const SECTION_ORDER: [&str; 8] = [
+    "Learn",
+    "AI",
+    "Teaching",
+    "Evaluation",
+    "Compute",
+    "Account",
+    "Administration",
+    "About",
+];
 
 const HOME: NavItem = NavItem {
     plugin: "home",
@@ -30,7 +40,7 @@ pub(crate) struct ShellNav {
 #[derive(Serialize)]
 struct Person {
     display_name: String,
-    persona: Persona,
+    roles: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -88,10 +98,18 @@ async fn nav(
             }),
         }
     }
+    sections.sort_by_key(|section| {
+        section.title.map(|title| {
+            SECTION_ORDER
+                .iter()
+                .position(|known| *known == title)
+                .unwrap_or(SECTION_ORDER.len())
+        })
+    });
     Json(ShellNav {
         person: Person {
             display_name: principal.display_name,
-            persona: principal.persona,
+            roles: principal.roles,
         },
         sections,
     })

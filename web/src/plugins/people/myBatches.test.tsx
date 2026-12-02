@@ -21,7 +21,7 @@ const batch: CohortSummary = {
 };
 
 const facultyNav: ShellNav = {
-  person: { display_name: 'Priya Nair', persona: 'faculty' },
+  person: { display_name: 'Priya Nair', roles: ['Faculty'] },
   sections: [{ title: 'Teaching', entries: [{ plugin: 'people', path: '/batches', label: 'My batches' }] }],
 };
 

@@ -116,7 +116,7 @@ export const users: Schemas["UserSummary"][] = [
   {
     id: "0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a01",
     display_name: "Aarav Sharma",
-    persona: "student",
+    roles: [{ id: "0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b01", key: "student", name: "Student" }],
     email: "aarav.sharma@example.edu",
     username: null,
     created_at: "2026-11-20T08:15:00Z",
@@ -125,7 +125,7 @@ export const users: Schemas["UserSummary"][] = [
   {
     id: "0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a02",
     display_name: "Lakshmi Anand",
-    persona: "admin",
+    roles: [{ id: "0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b04", key: "admin", name: "Admin" }],
     email: null,
     username: "lab.admin",
     created_at: "2026-11-18T10:00:00Z",

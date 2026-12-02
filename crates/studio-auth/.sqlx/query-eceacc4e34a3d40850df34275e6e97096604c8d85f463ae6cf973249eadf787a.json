@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT role_changes.id, role_changes.at,\n                  (SELECT jsonb_build_object('id', actor.id, 'display_name', actor.display_name)\n                   FROM users AS actor WHERE actor.id = role_changes.actor_id) AS \"actor: Json<PersonRef>\",\n                  role_changes.request_id, role_changes.action AS \"action: ChangeAction\",\n                  role_changes.role_id AS \"role_id: RoleId\", role_changes.role_name,\n                  (SELECT jsonb_build_object('id', person.id, 'display_name', person.display_name)\n                   FROM users AS person WHERE person.id = role_changes.user_id) AS \"person: Json<PersonRef>\",\n                  role_changes.scope AS \"scope: RoleScope\", role_changes.scope_id,\n                  role_changes.detail\n           FROM role_changes\n           WHERE $1::timestamptz IS NULL OR role_changes.at < $1\n           ORDER BY role_changes.at DESC, role_changes.id DESC\n           LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "actor: Json<PersonRef>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "request_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "action: ChangeAction",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "role_id: RoleId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "role_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "person: Json<PersonRef>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 8,
+        "name": "scope: RoleScope",
+        "type_info": {
+          "Custom": {
+            "name": "role_scope",
+            "kind": {
+              "Enum": [
+                "global",
+                "batch",
+                "lab"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "scope_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 10,
+        "name": "detail",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      false,
+      null,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "eceacc4e34a3d40850df34275e6e97096604c8d85f463ae6cf973249eadf787a"
+}

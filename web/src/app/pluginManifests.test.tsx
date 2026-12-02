@@ -6,7 +6,7 @@ import { fixturePlugin } from '../test/fixturePlugins';
 import { renderStudio } from '../test/renderStudio';
 
 const navWithReports: ShellNav = {
-  person: { display_name: 'Priya Nair', persona: 'faculty' },
+  person: { display_name: 'Priya Nair', roles: ['Faculty'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     { title: 'Teaching', entries: [{ plugin: 'reports', path: '/reports', label: 'Class reports' }] },

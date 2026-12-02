@@ -64,7 +64,7 @@ const confirmed: Booking = {
 };
 
 const researcherNav: ShellNav = {
-  person: { display_name: 'Vikram Rao', persona: 'researcher' },
+  person: { display_name: 'Vikram Rao', roles: ['Researcher'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     { title: 'Compute', entries: [{ plugin: 'booking', path: '/research', label: 'Research home' }] },

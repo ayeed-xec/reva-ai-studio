@@ -1,7 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use studio_plugin::Scope;
 use time::{Duration, OffsetDateTime};
 
-use crate::persona::Persona;
 use crate::token::{random_url_safe, sha256};
 use crate::user::UserId;
 
@@ -39,5 +39,12 @@ pub struct NewSession {
 pub struct Principal {
     pub user_id: UserId,
     pub display_name: String,
-    pub persona: Persona,
+    pub roles: Vec<String>,
+    pub grants: Vec<Grant>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Grant {
+    pub permission: String,
+    pub scope: Option<Scope>,
 }

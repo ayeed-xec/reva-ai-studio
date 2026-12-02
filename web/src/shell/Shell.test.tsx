@@ -16,7 +16,7 @@ describe('shell', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' })).toBeInTheDocument();
   });
 
-  it('shows_the_signed_in_person_and_persona', async () => {
+  it('shows_the_signed_in_person_and_their_role_names', async () => {
     renderStudio({ plugins: [homePlugin], nav: adminNav });
 
     const banner = await screen.findByRole('banner');

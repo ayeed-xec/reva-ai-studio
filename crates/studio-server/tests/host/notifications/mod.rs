@@ -88,14 +88,12 @@ pub async fn studio() -> Result<Studio, Box<dyn Error>> {
 impl Studio {
     pub async fn person(&self, name: &str, email: Option<&str>) -> Result<UserId, Box<dyn Error>> {
         let id = Uuid::now_v7();
-        sqlx::query(
-            "INSERT INTO users (id, persona, display_name, email) VALUES ($1, 'student', $2, $3)",
-        )
-        .bind(id)
-        .bind(name)
-        .bind(email)
-        .execute(self.host.pool())
-        .await?;
+        sqlx::query("INSERT INTO users (id, display_name, email) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(name)
+            .bind(email)
+            .execute(self.host.pool())
+            .await?;
         Ok(UserId::from_uuid(id))
     }
 

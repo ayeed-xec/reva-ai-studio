@@ -8,7 +8,7 @@ function areaTitles() {
   return within(screen.getByRole('main')).getAllByRole('region').map((region) => within(region).getByRole('heading').textContent);
 }
 
-describe('persona homes', () => {
+describe('role homes', () => {
   it('a_student_home_offers_chat_and_releases', async () => {
     renderStudio({ plugins, nav: r0StudentNav });
 

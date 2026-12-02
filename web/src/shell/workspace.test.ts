@@ -8,7 +8,7 @@ function manifest(id: string, ...paths: string[]): StudioPlugin {
 }
 
 const nav: ShellNav = {
-  person: { display_name: 'Diya Patel', persona: 'researcher' },
+  person: { display_name: 'Diya Patel', roles: ['Researcher'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     {

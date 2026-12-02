@@ -39,7 +39,7 @@ const roster: CohortRoster = {
 };
 
 const adminNav: ShellNav = {
-  person: { display_name: 'Lakshmi Anand', persona: 'admin' },
+  person: { display_name: 'Lakshmi Anand', roles: ['Admin'] },
   sections: [
     {
       title: 'Administration',
