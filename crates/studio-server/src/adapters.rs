@@ -33,6 +33,8 @@ use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::value::{InvalidValue, SecretText};
+use studio_queue::Queue;
+use studio_queue::config::Settings as QueueSettings;
 
 use crate::bookings::PgBookings;
 use crate::config::{
@@ -89,6 +91,8 @@ pub enum AdapterError {
     #[error(transparent)]
     Finetune(#[from] studio_finetune::config::SettingsError),
     #[error(transparent)]
+    Queue(#[from] studio_queue::config::SettingsError),
+    #[error(transparent)]
     Clusterops(#[from] ConsoleError),
     #[error("notebooks.hub.token_file: {0}")]
     NotebookHubToken(SecretFileError),
@@ -103,6 +107,7 @@ pub fn optional_plugins(
 ) -> Result<Vec<Box<dyn Plugin>>, AdapterError> {
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
+    let queue = wants("queue");
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
     if wants("clusterops") {
         let section = config
@@ -131,10 +136,16 @@ pub fn optional_plugins(
             grading_runner(&section)?,
         )));
     }
-    if booking || finetune {
+    if booking || finetune || queue {
         let compute =
             compute_provider(config.compute.as_ref().ok_or(AdapterError::NotConfigured {
-                plugin: if booking { "booking" } else { "finetune" },
+                plugin: if booking {
+                    "booking"
+                } else if finetune {
+                    "finetune"
+                } else {
+                    "queue"
+                },
                 section: "compute",
             })?)?;
         if booking {
@@ -160,9 +171,19 @@ pub fn optional_plugins(
             })?;
             plugins.push(Box::new(Finetune::new(
                 FinetuneSettings::try_from(settings)?,
-                compute,
+                Arc::clone(&compute),
                 Arc::new(PgBookings::new(pool.clone())),
                 Arc::clone(&ports.metrics),
+            )));
+        }
+        if queue {
+            let settings = config.queue.take().ok_or(AdapterError::NotConfigured {
+                plugin: "queue",
+                section: "queue",
+            })?;
+            plugins.push(Box::new(Queue::new(
+                QueueSettings::try_from(settings)?,
+                compute,
             )));
         }
     }

@@ -1,0 +1,25 @@
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: researcher-pool
+  labels:
+    app.kubernetes.io/managed-by: reva-ai-studio
+spec:
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: reva-finetune
+  queueingStrategy: BestEffortFIFO
+  preemption:
+    withinClusterQueue: Never
+    reclaimWithinCohort: Never
+  resourceGroups:
+    - coveredResources:
+        - nvidia.com/mig-2g.48gb
+        - memory
+      flavors:
+        - name: gpu-share-48gb
+          resources:
+            - name: nvidia.com/mig-2g.48gb
+              nominalQuota: 4
+            - name: memory
+              nominalQuota: 256Gi
