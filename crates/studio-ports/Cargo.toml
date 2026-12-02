@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [features]
-fakes = ["dep:tokio", "dep:uuid"]
+fakes = ["dep:tokio"]
 contract = []
 
 [dependencies]
@@ -15,7 +15,7 @@ futures.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tokio = { workspace = true, optional = true }
-uuid = { workspace = true, optional = true }
+uuid.workspace = true
 
 [dev-dependencies]
 studio-ports = { path = ".", features = ["fakes", "contract"] }

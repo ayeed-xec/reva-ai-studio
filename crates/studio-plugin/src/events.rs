@@ -12,6 +12,7 @@
 
 mod notebook;
 mod notification;
+pub mod teaching;
 
 pub use self::notebook::NotebookStopped;
 pub use self::notification::NotificationRequested;

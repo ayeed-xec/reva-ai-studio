@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod class_lists;
 mod cohort;
 mod error;
 mod http;
@@ -8,15 +9,20 @@ mod plan;
 mod roster;
 mod service;
 mod store;
+mod teachers;
 
 use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
 use crate::http::{cohorts, teaching};
 
+pub use crate::class_lists::ClassLists;
+
 pub const LIST_USERS: Permission = Permission::new("people.list_users");
 pub const MANAGE_COHORTS: Permission = Permission::new("people.manage_cohorts");
 pub const VIEW_OWN_COHORTS: Permission = Permission::new("people.view_own_cohorts");
+pub const VIEW_ROSTER: Permission = Permission::new("people.view_roster");
+pub const IMPORT_ROSTER: Permission = Permission::new("people.import_roster");
 
 pub struct People;
 
@@ -26,7 +32,17 @@ impl Plugin for People {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[LIST_USERS, MANAGE_COHORTS, VIEW_OWN_COHORTS]
+        &[
+            LIST_USERS,
+            MANAGE_COHORTS,
+            VIEW_OWN_COHORTS,
+            VIEW_ROSTER,
+            IMPORT_ROSTER,
+        ]
+    }
+
+    fn scoped_permissions(&self) -> &'static [Permission] {
+        &[VIEW_OWN_COHORTS, VIEW_ROSTER, IMPORT_ROSTER]
     }
 
     fn routes(&self) -> Routes {
@@ -62,7 +78,17 @@ impl Plugin for People {
             .route(
                 "/teaching/cohorts/{cohort}",
                 VIEW_OWN_COHORTS,
-                get(teaching::cohort),
+                get(cohorts::roster),
+            )
+            .route(
+                "/teaching/cohorts/{cohort}/roster/preview",
+                VIEW_OWN_COHORTS,
+                post(cohorts::preview),
+            )
+            .route(
+                "/teaching/cohorts/{cohort}/roster",
+                VIEW_OWN_COHORTS,
+                post(cohorts::import),
             )
     }
 

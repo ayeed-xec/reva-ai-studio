@@ -4,6 +4,7 @@ use std::error::Error;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::json;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use studio_auth::http::SIGN_OUT_PATH;
 use studio_auth::persona::Persona;
 use studio_messaging::config::MessagingConfig;
@@ -37,6 +38,7 @@ fn production_plugins() -> Result<Vec<Box<dyn Plugin>>, Box<dyn Error>> {
         &MetricsConfig::Fake,
         &BlobsConfig::Fake,
         &MessagingConfig::default(),
+        &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),
     )?;
     Ok(registry::compiled_in(&ports, Vec::new())?)
 }

@@ -202,6 +202,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "grading.review",
                 "labs.publish",
                 "people.import_roster",
+                "people.view_own_cohorts",
                 "people.view_roster",
             ],
         ),
@@ -267,7 +268,11 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
         (
             "teaching_assistant",
             RoleScope::Batch,
-            &["grading.review", "people.view_roster"],
+            &[
+                "grading.review",
+                "people.view_own_cohorts",
+                "people.view_roster",
+            ],
         ),
     ]
     .into_iter()

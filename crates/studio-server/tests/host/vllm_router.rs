@@ -10,6 +10,7 @@ use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use serde_json::{Value, json};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use studio_auth::persona::Persona::Student;
 use studio_chat::Chat;
 use studio_messaging::config::MessagingConfig;
@@ -104,6 +105,7 @@ fn ports(
         &MetricsConfig::Fake,
         &BlobsConfig::Fake,
         &MessagingConfig::default(),
+        &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),
     )?)
 }
 

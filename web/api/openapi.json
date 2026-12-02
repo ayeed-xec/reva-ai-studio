@@ -1022,7 +1022,7 @@
         ],
         "responses": {
           "204": {
-            "description": "The faculty member teaches the batch."
+            "description": "The person teaches or assists in the batch."
           },
           "401": {
             "description": "No signed-in session.",
@@ -1055,7 +1055,7 @@
             }
           },
           "422": {
-            "description": "The person is not a faculty member.",
+            "description": "A teacher must be a faculty member, or the end date has passed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1071,6 +1071,16 @@
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherDraft"
               }
             }
           }
@@ -1100,7 +1110,7 @@
         ],
         "responses": {
           "204": {
-            "description": "The faculty member no longer teaches the batch."
+            "description": "The person no longer teaches or assists in the batch."
           },
           "401": {
             "description": "No signed-in session.",
@@ -1218,7 +1228,183 @@
             }
           },
           "403": {
-            "description": "The person lacks the permission, or is not assigned to this batch.",
+            "description": "The signed-in person does not teach this batch, or may only read its class list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The people records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/teaching/cohorts/{cohort}/roster/preview": {
+      "post": {
+        "operationId": "previewTaughtRoster",
+        "parameters": [
+          {
+            "name": "cohort",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What importing the class list would change, with every row error. Nothing is saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person does not teach this batch, or may only read its class list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No batch has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file cannot be read as a class list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The people records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/teaching/cohorts/{cohort}/roster": {
+      "post": {
+        "operationId": "importTaughtRoster",
+        "parameters": [
+          {
+            "name": "cohort",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The class list was imported; the report says what changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person does not teach this batch, or may only read its class list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No batch has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file cannot be read, or some rows have errors; nothing was imported.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9071,7 +9257,6 @@
         "type": "object",
         "required": [
           "name",
-          "programme",
           "year_of_study"
         ],
         "additionalProperties": false,
@@ -9080,7 +9265,10 @@
             "type": "string"
           },
           "programme": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "year_of_study": {
             "type": "integer"
@@ -9122,7 +9310,10 @@
             "type": "string"
           },
           "programme": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "year_of_study": {
             "type": "integer",
@@ -9136,8 +9327,61 @@
           "faculty": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FacultyMember"
+              "$ref": "#/components/schemas/BatchTeacher"
             }
+          }
+        }
+      },
+      "BatchTeacher": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "until"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "teacher",
+              "teaching_assistant"
+            ]
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "TeacherDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "teacher",
+              "teaching_assistant"
+            ]
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },

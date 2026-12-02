@@ -9,6 +9,6 @@ use crate::person::UserList;
 use crate::service;
 
 pub(crate) async fn users(State(state): State<PluginState>) -> Result<Json<UserList>, Problem> {
-    let users = service::people(state.db.pool()).await?;
+    let users = service::people(state.db.pool(), state.clock.now()).await?;
     Ok(Json(UserList { users }))
 }

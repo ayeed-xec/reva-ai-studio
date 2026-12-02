@@ -49,7 +49,7 @@ fn people_routes(batch: &str, faculty: &Session) -> Vec<PeopleRoute> {
         route(
             Method::POST,
             format!("/api/people/cohorts/{batch}/roster"),
-            Some(upload),
+            Some(upload.clone()),
             &[Admin],
         ),
         route(Method::PUT, assignment.clone(), None, &[Admin]),
@@ -64,6 +64,18 @@ fn people_routes(batch: &str, faculty: &Session) -> Vec<PeopleRoute> {
             Method::GET,
             format!("/api/people/teaching/cohorts/{batch}"),
             None,
+            &[Faculty],
+        ),
+        route(
+            Method::POST,
+            format!("/api/people/teaching/cohorts/{batch}/roster/preview"),
+            Some(upload.clone()),
+            &[Faculty],
+        ),
+        route(
+            Method::POST,
+            format!("/api/people/teaching/cohorts/{batch}/roster"),
+            Some(upload),
             &[Faculty],
         ),
     ]

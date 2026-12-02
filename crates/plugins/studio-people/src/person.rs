@@ -4,7 +4,12 @@ use serde::Serialize;
 use studio_auth::user::UserSummary;
 use uuid::Uuid;
 
-use crate::store::{EnrolledIn, Teaches};
+use crate::store::EnrolledIn;
+
+pub(crate) struct Teaches {
+    pub faculty_id: Uuid,
+    pub cohort: String,
+}
 
 #[derive(Debug, Serialize)]
 pub(crate) struct ListedUser {
