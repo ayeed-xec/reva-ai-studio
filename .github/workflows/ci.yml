@@ -71,6 +71,96 @@ jobs:
       - name: Dependency policy
         run: cargo deny check
 
+  notebooks:
+    name: Notebook pilot
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HUB_TOKEN: /etc/reva-studio/jupyterhub/service_token
+      LAB_BUNDLE: labs/contract/v1/bundle.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Host packages rivo has
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q nginx python3-venv gettext-base
+
+      - name: Stand-in gateway and package mirror
+        run: |
+          mkdir -p "$RUNNER_TEMP/upstream/api/llm/v1" "$RUNNER_TEMP/upstream/mirror/simple"
+          echo '{"object": "list", "data": []}' > "$RUNNER_TEMP/upstream/api/llm/v1/models"
+          echo '<html><body></body></html>' > "$RUNNER_TEMP/upstream/mirror/simple/index.html"
+          nohup python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/upstream" > "$RUNNER_TEMP/upstream.log" 2>&1 &
+
+      - name: Lab bundle in the file store
+        run: |
+          printf '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}' > "$RUNNER_TEMP/intro.ipynb"
+          (cd "$RUNNER_TEMP" && python3 -m zipfile -c bundle.zip intro.ipynb)
+          sudo install -D -m 0644 "$RUNNER_TEMP/bundle.zip" "/var/lib/reva-studio/blobs/$LAB_BUNDLE"
+
+      - name: Idle timeout short enough to watch
+        run: |
+          sudo install -d -m 0755 /etc/reva-studio
+          sed 's/^STUDIO_HUB_IDLE_TIMEOUT_SECONDS=.*/STUDIO_HUB_IDLE_TIMEOUT_SECONDS=90/' deploy/rivo/jupyterhub/jupyterhub.env | sudo tee /etc/reva-studio/jupyterhub.env
+
+      - name: Install the hub as on rivo
+        run: sudo sh deploy/rivo/jupyterhub/install.sh http://127.0.0.1:8080/mirror/
+
+      - name: Hub answers
+        run: |
+          for attempt in $(seq 1 60); do
+            curl --silent --fail http://127.0.0.1:8081/jupyter/hub/api/ && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Site snippet loads in nginx
+        run: |
+          printf 'server {\n    listen 127.0.0.1:8443;\n    include /etc/nginx/snippets/reva-jupyter.conf;\n}\n' | sudo tee /etc/nginx/conf.d/zz-snippet-check.conf
+          sudo nginx -t
+
+      - name: Clippy with the live tests
+        run: cargo clippy -p studio-cluster --all-targets --features live -- -D warnings
+
+      - name: Client contract against the hub
+        run: |
+          (umask 077 && sudo cat "$HUB_TOKEN" > "$RUNNER_TEMP/hub-token")
+          cargo test -p studio-cluster --features live --test jupyterhub_live
+        env:
+          STUDIO_HUB_URL: http://127.0.0.1:8000/jupyter/
+          STUDIO_HUB_TOKEN_FILE: ${{ runner.temp }}/hub-token
+          STUDIO_HUB_BUNDLE: ${{ env.LAB_BUNDLE }}
+
+      - name: Student containers are isolated
+        run: sudo python3 deploy/rivo/jupyterhub/checks/isolation.py --token-file "$HUB_TOKEN" --bundle "$LAB_BUNDLE"
+
+      - name: Idle servers are stopped
+        run: sudo python3 deploy/rivo/jupyterhub/checks/idle_stop.py --token-file "$HUB_TOKEN" --within 300
+
+      - name: Hub log
+        if: failure()
+        run: sudo journalctl --unit reva-jupyterhub --no-pager | tail -n 300
+
   web:
     name: Web gate
     runs-on: ubuntu-24.04

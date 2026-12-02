@@ -1,0 +1,13 @@
+[Unit]
+Description=Firewall rules for REVA AI Studio notebook containers
+Requires=docker.service
+After=docker.service
+Before=reva-jupyterhub.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/local/lib/reva-jupyterhub/notebook-firewall.sh
+
+[Install]
+WantedBy=multi-user.target

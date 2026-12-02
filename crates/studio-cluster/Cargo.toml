@@ -18,6 +18,7 @@ studio-compute = { path = "../studio-compute" }
 studio-ports = { path = "../studio-ports" }
 thiserror.workspace = true
 time.workspace = true
+tokio.workspace = true
 url.workspace = true
 
 [dev-dependencies]
