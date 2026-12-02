@@ -32,6 +32,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$name/bin" "$stage/$name/deploy"
 install -m 0755 target/release/studio-server "$stage/$name/bin/studio-server"
 cp -R web/dist "$stage/$name/web"
+python3 -m venv "$stage/lite" && "$stage/lite/bin/pip" install --quiet 'jupyterlite-core~=0.6.0' 'jupyterlite-pyodide-kernel~=0.6.0' && "$stage/lite/bin/jupyter" lite build --pyodide "https://github.com/pyodide/pyodide/releases/download/0.27.7/pyodide-0.27.7.tar.bz2" --output-dir "$stage/$name/jupyterlite" && rm -rf "$stage/lite"
 install -m 0755 deploy/rivo/install.sh deploy/rivo/postgres-setup.sh "$stage/$name/deploy/"
 install -m 0644 deploy/rivo/studio-server.service deploy/rivo/studio-pg.service \
   deploy/rivo/studio.toml.example "$stage/$name/deploy/"

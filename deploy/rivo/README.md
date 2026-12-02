@@ -13,6 +13,50 @@ This folder installs REVA AI Studio on a shared host as the deploy user, with no
 
 Secrets never go in the repository, in `studio.toml` itself, or in a command line. `studio-server` refuses a secret file that every user on the host can read.
 
+## Fresh host
+
+Follow these steps in order on a host where REVA AI Studio has never been installed. You need an account on the host (the deploy user, not root) and about 30 minutes. Replace `v0.1.0` with the release you were given.
+
+1. Ask the host administrator, once, to turn on lingering so the services keep running after you log out. The installer checks this and stops with the exact command if it is off:
+
+   ```bash
+   sudo loginctl enable-linger <deploy-user>
+   ```
+
+2. Check the host has `curl`, `tar` and `openssl`, and find the directory that holds `postgres`, `initdb`, `psql` and `pg_isready`. Call that directory `PG_BIN`. For example, a conda environment with the `postgresql` package has them in its `bin` directory.
+
+3. Copy `reva-studio-v0.1.0.tar.gz` and `smoke-test.sh` (from `deploy/rivo/` in the repository) to the host, then unpack the release somewhere temporary so its scripts can run:
+
+   ```bash
+   mkdir -p ~/reva-studio-upload && tar -xzf reva-studio-v0.1.0.tar.gz -C ~/reva-studio-upload
+   ```
+
+4. Run the installer. On a fresh host it creates `~/reva-studio` and its folders, creates the database password, sets up PostgreSQL, installs and starts the user services, writes `~/reva-studio/config/studio.toml` from the example, and checks that file:
+
+   ```bash
+   PG_BIN=/path/to/env/bin ~/reva-studio-upload/reva-studio-v0.1.0/deploy/install.sh reva-studio-v0.1.0.tar.gz
+   ```
+
+5. The first run normally stops at the config check, because the example names a cluster token and an image registry that are yours to supply. Put each secret in its own file with mode 600 (the check tells you which one is missing), edit `~/reva-studio/config/studio.toml` to your values, then run the same command again. Every step before the check is skipped when already done, so running it again is always safe.
+
+6. When the installer prints `REVA AI Studio v0.1.0 is running`, the server has passed `/readyz`. Run the smoke test:
+
+   ```bash
+   bash smoke-test.sh
+   ```
+
+   It checks `/readyz`, the web app, the security headers and that the account and chat routes under `/api/` refuse a request without a sign-in (the chat plugin must be enabled in `studio.toml`). To also check that chat streams, put a test account in a file you keep outside any repository (the user name on the first line, the password on the second, mode 600) and pass it in:
+
+   ```bash
+   SMOKE_ACCOUNT_FILE=$HOME/smoke-account bash smoke-test.sh
+   ```
+
+   The test account must use local sign-in. To test through the public address, pass it as the first argument, for example `bash smoke-test.sh https://studio.example.org`; the header check then also covers what nginx adds.
+
+7. Put the nginx site in front (section 9) when you want people to reach it by name.
+
+Run the installer again at any time with the same tarball: when nothing has changed it changes nothing. If a step fails, the message says what to fix; fix it and run the same command again.
+
 ## 1. Prerequisites
 
 - SSH access as the deploy user, with systemd lingering enabled so user units keep running after logout.
@@ -38,7 +82,7 @@ Copy the tarball to the host and unpack it somewhere temporary so the scripts ca
 mkdir -p ~/reva-studio-upload && tar -xzf reva-studio-v0.1.0.tar.gz -C ~/reva-studio-upload
 ```
 
-Create the database password (at least 16 characters from `A-Z a-z 0-9 . _ ~ -`), then initialise PostgreSQL and the `reva_studio` role and database. The setup script is safe to run again:
+`install.sh` runs the database setup below itself on a host that has no `config/database_url`, so on a fresh host you can skip to the install command (see "Fresh host"). To set the database up by hand, or to choose your own password (at least 16 characters from `A-Z a-z 0-9 . _ ~ -`), initialise PostgreSQL and the `reva_studio` role and database. The setup script is safe to run again:
 
 ```bash
 install -d -m 0700 ~/reva-studio/config && (umask 0177; openssl rand -hex 24 > ~/reva-studio/config/db_password)
@@ -105,8 +149,17 @@ Migrations are applied forward when a release starts, and they are never reverse
 
 `.github/workflows/deploy-rivo.yml` can build a tag and install it over SSH, but it only runs when the four repository secrets `RIVO_SSH_HOST`, `RIVO_SSH_USER`, `RIVO_SSH_KEY` and `RIVO_SSH_KNOWN_HOSTS` are set. Without them the job is skipped and the workflow stays green. Deploys to the live host are manual for now: download the tarball and run `install.sh` as above.
 
-The pull request check `Deploy files` runs `shellcheck` on the scripts and `nginx -t` on the reference site.
+The pull request check `Deploy files` runs `shellcheck` on the scripts (including `smoke-test.sh`) and `nginx -t` on the reference site.
 
 ## 9. Reference nginx site
 
 `nginx/reva-studio.conf` is a reference for a host where root is available: HTTP redirects to HTTPS and `/` is proxied to `127.0.0.1:8787`. The certificate lines are `__SSL_` placeholders. Nothing in this folder enables or disables an nginx site.
+
+The site also:
+
+- sends `Strict-Transport-Security` for a year;
+- limits sign-in to 10 requests a minute per address (burst of 5) on `/api/auth/local/sign-in` and the two OIDC sign-in paths, and answers a plain "Too many sign-in attempts" text with status 429 beyond that;
+- sends `/api/chat/completions` unbuffered with a 5 minute read timeout so answers appear as they are written, and every other route with a 60 second timeout;
+- serves `/jupyter/` and removes the Studio session cookie from the request before it reaches JupyterHub, so a student's notebook server never receives it. This is an interim measure (finding H1 in `docs/SECURITY_REVIEW.md`) until notebooks have their own host name. Do not also include the `/etc/nginx/snippets/reva-jupyter.conf` snippet that `jupyterhub/install.sh` writes, because it would define `/jupyter/` a second time without the cookie removal.
+
+`smoke-test.sh` run against the HTTPS address confirms the headers nginx adds.

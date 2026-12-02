@@ -15,6 +15,9 @@ token_file = "__HOME__/reva-studio/config/router_token"
 [plugins]
 enabled = []
 
+[notebooks]
+browser_assets = "__HOME__/reva-studio/current/jupyterlite"
+
 [compute]
 adapter = "kubernetes"
 base_url = "https://cluster.example.org"

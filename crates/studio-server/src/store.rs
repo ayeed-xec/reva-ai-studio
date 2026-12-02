@@ -5,7 +5,9 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use studio_compute::names::ResourceName;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId, BookingsError};
+use studio_notebooks::{LabCode, LabNotebook, RunsOn, ShelfError};
 use studio_plugin::UserId;
+use studio_ports::blobs::BlobKey;
 use studio_ports::gpu::{GpuDevice, NodeName};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -42,6 +44,52 @@ pub async fn active_for(
         .map(decode)
         .collect::<Result<_, _>>()
         .map_err(unavailable)
+}
+
+pub async fn open_notebook(
+    pool: &PgPool,
+    lab: Uuid,
+    now: OffsetDateTime,
+) -> Result<Option<LabNotebook>, ShelfError> {
+    let row = sqlx::query(
+        "SELECT l.slug, l.title, v.number, v.runtime::text AS runtime, v.memory_mb, \
+         g.assignment_id AS grading_assignment \
+         FROM labs_assignments a \
+         JOIN labs_labs l ON l.id = a.lab_id \
+         JOIN labs_versions v ON v.lab_id = a.lab_id AND v.number = a.version \
+         LEFT JOIN grading_assignments g ON g.assignment_id = a.id \
+         WHERE a.lab_id = $1 AND a.opens_at <= $2 \
+         ORDER BY a.opens_at DESC LIMIT 1",
+    )
+    .bind(lab)
+    .bind(now)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ShelfError(error.to_string()))?;
+    row.as_ref()
+        .map(|row| decode_notebook(lab, row))
+        .transpose()
+        .map_err(|error| ShelfError(error.to_string()))
+}
+
+fn decode_notebook(lab: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>> {
+    let version: i32 = row.try_get("number")?;
+    let runs_on = match (
+        row.try_get::<String, _>("runtime")?.as_str(),
+        row.try_get::<Option<i32>, _>("memory_mb")?,
+    ) {
+        ("server", Some(memory)) => RunsOn::Server {
+            memory_mib: NonZeroU32::try_from(u32::try_from(memory)?)?,
+        },
+        _ => RunsOn::Browser,
+    };
+    Ok(LabNotebook {
+        code: LabCode::new(row.try_get::<String, _>("slug")?.to_ascii_lowercase())?,
+        title: row.try_get("title")?,
+        runs_on,
+        files: BlobKey::new(format!("labs/{lab}/v{version}"))?,
+        grading_assignment: row.try_get("grading_assignment")?,
+    })
 }
 
 fn unavailable(error: impl std::fmt::Display) -> BookingsError {
