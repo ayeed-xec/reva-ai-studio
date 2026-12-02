@@ -16,7 +16,7 @@ if ! [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   exit 1
 fi
 
-cargo build --release --locked -p studio-server
+cargo build --release --locked -p studio-server -p studio-backup
 npm --prefix web ci
 npm --prefix web run build
 
@@ -30,11 +30,11 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
 mkdir -p "$stage/$name/bin" "$stage/$name/deploy"
-install -m 0755 target/release/studio-server "$stage/$name/bin/studio-server"
+install -m 0755 target/release/studio-server target/release/studio-backup "$stage/$name/bin/"
 cp -R web/dist "$stage/$name/web"
-install -m 0755 deploy/rivo/install.sh deploy/rivo/postgres-setup.sh "$stage/$name/deploy/"
+install -m 0755 deploy/rivo/install.sh deploy/rivo/postgres-setup.sh deploy/rivo/restore-rehearsal.sh "$stage/$name/deploy/"
 install -m 0644 deploy/rivo/studio-server.service deploy/rivo/studio-pg.service \
-  deploy/rivo/studio.toml.example "$stage/$name/deploy/"
+  deploy/rivo/studio-backup.service deploy/rivo/studio-backup.timer deploy/rivo/studio.toml.example "$stage/$name/deploy/"
 printf '%s\n' "$version" > "$stage/$name/VERSION"
 
 mkdir -p "$out"
