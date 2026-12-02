@@ -1,6 +1,8 @@
 use std::path::Path;
 
 use anyhow::Context;
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use studio_auth::config::IdentityConfig;
 use studio_auth::secret::SecretString;
 
@@ -8,25 +10,26 @@ use crate::adapters::{self, Ports};
 use crate::config::Config;
 use crate::registry::{self, Registry};
 
-pub fn registry(config: &Config) -> anyhow::Result<Registry> {
+pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> {
     let ports = Ports::from_config(
         &config.inference,
         &config.metrics,
         &config.blobs,
         &config.notifications,
     )?;
+    let optional = adapters::optional_plugins(config, &ports, pool)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    Ok(Registry::enabled(
-        registry::compiled_in(&ports, gpus)?,
-        &config.plugins.enabled,
-    )?)
+    let mut available = registry::compiled_in(&ports, gpus)?;
+    available.extend(optional);
+    Ok(Registry::enabled(available, &config.plugins.enabled)?)
 }
 
 pub fn check_config(path: &Path) -> anyhow::Result<()> {
-    let config = Config::load(path)?;
-    config.database.read_url()?;
+    let mut config = Config::load(path)?;
+    let url = config.database.read_url()?;
     identity_secrets(&config.identity)?;
-    registry(&config)?;
+    let pool = PgPoolOptions::new().connect_lazy(&url)?;
+    registry(&mut config, &pool)?;
     Ok(())
 }
 

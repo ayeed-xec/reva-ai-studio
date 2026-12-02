@@ -9,3 +9,55 @@ max_connections = 10
 
 [plugins]
 enabled = []
+
+[compute]
+adapter = "kubernetes"
+base_url = "https://cluster.example.org"
+kubernetes_path = "/k8s/clusters/local/"
+token_file = "__HOME__/reva-studio/config/cluster_token"
+namespaces = ["reva-finetune", "reva-sessions"]
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.24gb"]
+
+[grading]
+adapter = "docker"
+image = "registry.example.org/reva/notebook-grader:2026.11"
+
+[grants]
+adapter = "fake"
+student_minutes = 600
+researcher_minutes = 1200
+
+[booking]
+utc_offset = "+05:30"
+days_ahead = 3
+reconcile_namespaces = ["reva-sessions"]
+slices = [
+    { id = "S1", node = "gpu-node-b", gpu = 1, mig_instance = 1, size_gb = 24, pool = "student", resource = "nvidia.com/mig-2g.24gb", purpose = "Student bookings", bookable = true },
+]
+
+[booking.student]
+opens_hour = 8
+closes_hour = 22
+slot_hours = 2
+
+[booking.researcher]
+opens_hour = 8
+closes_hour = 20
+slot_hours = 4
+
+[booking.sessions]
+namespace = "reva-sessions"
+image = "registry.example.org/reva/gpu-session:2026.11"
+command = ["start-session"]
+memory_mib = 16384
+stop_grace_seconds = 120
+
+[finetune]
+namespace = "reva-finetune"
+trainer_image = "registry.example.org/reva/trainer:2026.11"
+trainer_command = ["python", "-m", "reva_train"]
+artefact_root = "/artefacts/finetune"
+memory_mib = 16384
+models = [
+    { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
+]

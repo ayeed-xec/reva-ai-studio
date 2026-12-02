@@ -1,0 +1,243 @@
+use std::path::Path;
+
+use axum::http::{Method, StatusCode};
+use studio_db::TestDb;
+use studio_finetune::booking::{BookingId, Bookings};
+use studio_plugin::UserId;
+use studio_server::adapters::{Ports, optional_plugins};
+use studio_server::bookings::PgBookings;
+use studio_server::config::Config;
+use studio_server::registry::{self, Registry};
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::support::{TestResult, caller, host};
+
+const BASE: &str = r#"
+    [server]
+    listen = "127.0.0.1:8080"
+    metrics_listen = "127.0.0.1:9464"
+    public_url = "https://studio.example.org"
+
+    [database]
+    url_file = "/etc/reva-studio/database_url"
+
+    [identity]
+    adapter = "local"
+
+    [inference]
+    adapter = "fake"
+
+    [metrics]
+    adapter = "fake"
+
+    [blobs]
+    adapter = "fake"
+"#;
+
+const SECTIONS: &str = r#"
+    [plugins]
+    enabled = ["grading", "booking", "finetune"]
+
+    [compute]
+    adapter = "fake"
+    namespaces = ["reva-finetune", "reva-sessions"]
+
+    [grading]
+    adapter = "fake"
+
+    [grants]
+    adapter = "fake"
+    student_minutes = 600
+    researcher_minutes = 1200
+
+    [booking]
+    utc_offset = "+05:30"
+    days_ahead = 3
+    reconcile_namespaces = ["reva-sessions"]
+    slices = [
+        { id = "S1", node = "gpu-node-b", gpu = 1, mig_instance = 1, size_gb = 24, pool = "student", resource = "nvidia.com/mig-2g.24gb", purpose = "Student bookings", bookable = true },
+    ]
+
+    [booking.student]
+    opens_hour = 8
+    closes_hour = 22
+    slot_hours = 2
+
+    [booking.researcher]
+    opens_hour = 8
+    closes_hour = 20
+    slot_hours = 4
+
+    [booking.sessions]
+    namespace = "reva-sessions"
+    image = "registry.example.org/reva/gpu-session:1"
+    command = ["start-session"]
+    memory_mib = 16384
+    stop_grace_seconds = 120
+
+    [finetune]
+    namespace = "reva-finetune"
+    trainer_image = "registry.example.org/reva/trainer:2026.11"
+    trainer_command = ["python", "-m", "reva_train"]
+    artefact_root = "/artefacts/finetune"
+    memory_mib = 16384
+    models = [
+        { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
+    ]
+"#;
+
+fn parse(text: &str) -> Result<Config, Box<dyn std::error::Error>> {
+    Ok(Config::parse(text, Path::new("studio.toml"))?)
+}
+
+#[tokio::test]
+async fn enables_grading_booking_and_finetune_against_fakes() -> TestResult {
+    let mut config = parse(&format!("{BASE}{SECTIONS}"))?;
+    let ports = Ports::from_config(
+        &config.inference,
+        &config.metrics,
+        &config.blobs,
+        &config.notifications,
+    )?;
+    let database = TestDb::new().await?;
+    let mut available = registry::compiled_in(&ports, Vec::new())?;
+    available.extend(optional_plugins(&mut config, &ports, database.db().pool())?);
+    let registry = Registry::enabled(available, &config.plugins.enabled)?;
+    assert_eq!(
+        registry.ids().collect::<Vec<_>>(),
+        ["grading", "booking", "finetune"]
+    );
+
+    let mut config = parse(&format!("{BASE}{SECTIONS}"))?;
+    let host = host(optional_plugins(&mut config, &ports, database.db().pool())?).await?;
+
+    let grading = host
+        .send(
+            Method::GET,
+            "/api/grading/my/assignments",
+            Some(caller(&[studio_grading::SUBMIT])),
+            None,
+        )
+        .await?;
+    let booking = host
+        .send(
+            Method::GET,
+            "/api/booking/student/board",
+            Some(caller(&[studio_booking::BOOK_STUDENT_SLICE])),
+            None,
+        )
+        .await?;
+    let finetune = host
+        .send(
+            Method::GET,
+            "/api/finetune/runs",
+            Some(caller(&[studio_finetune::RUN])),
+            None,
+        )
+        .await?;
+
+    assert_eq!(grading.status, StatusCode::OK, "{}", grading.text);
+    assert_eq!(booking.status, StatusCode::OK, "{}", booking.text);
+    assert_eq!(finetune.status, StatusCode::OK, "{}", finetune.text);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_existing_configuration_without_the_new_sections_still_parses_and_loads_nothing()
+-> TestResult {
+    let mut config = parse(BASE)?;
+    let ports = Ports::from_config(
+        &config.inference,
+        &config.metrics,
+        &config.blobs,
+        &config.notifications,
+    )?;
+    let database = TestDb::new().await?;
+
+    let plugins = optional_plugins(&mut config, &ports, database.db().pool())?;
+
+    assert_eq!(plugins.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn names_the_missing_section_when_a_plugin_is_enabled_without_it() -> TestResult {
+    let database = TestDb::new().await?;
+    for (plugin, section) in [
+        ("grading", "grading"),
+        ("booking", "compute"),
+        ("finetune", "compute"),
+    ] {
+        let mut config = parse(&format!("{BASE}\n[plugins]\nenabled = [\"{plugin}\"]\n"))?;
+        let ports = Ports::from_config(
+            &config.inference,
+            &config.metrics,
+            &config.blobs,
+            &config.notifications,
+        )?;
+
+        let refused = optional_plugins(&mut config, &ports, database.db().pool())
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+
+        assert!(
+            refused.contains(&format!("enables plugin {plugin}"))
+                && refused.contains(&format!("[{section}]")),
+            "{refused}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn reads_only_confirmed_or_active_bookings_inside_their_slot() -> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let holder = Uuid::now_v7();
+    let now = OffsetDateTime::now_utc();
+    sqlx::query("INSERT INTO users (id, persona, display_name) VALUES ($1, 'researcher'::persona, 'Fixture')")
+        .bind(holder)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "INSERT INTO booking_slices (id, node, gpu_index, mig_instance, size_gb, pool, resource, purpose, bookable, in_service, created_at, updated_at) \
+         VALUES ('S1', 'gpu-node-b', 1, 2, 24, 'student'::booking_pool, 'nvidia.com/mig-2g.24gb', 'Student bookings', true, true, $1, $1)",
+    )
+    .bind(now)
+    .execute(pool)
+    .await?;
+    let live = Uuid::now_v7();
+    let cancelled = Uuid::now_v7();
+    for (id, state, from, until) in [
+        (live, "confirmed", -30, 90),
+        (cancelled, "cancelled", 120, 240),
+    ] {
+        sqlx::query(
+            "INSERT INTO booking_bookings (id, user_id, pool, state, slice_id, starts_at, ends_at, created_at, updated_at) \
+             VALUES ($1, $2, 'student'::booking_pool, $3::booking_state, 'S1', $4, $5, $6, $6)",
+        )
+        .bind(id)
+        .bind(holder)
+        .bind(state)
+        .bind(now + Duration::minutes(from))
+        .bind(now + Duration::minutes(until))
+        .bind(now)
+        .execute(pool)
+        .await?;
+    }
+    let bookings = PgBookings::new(pool.clone());
+
+    let found = bookings.booking(BookingId::from_uuid(live)).await?;
+    let hidden = bookings.booking(BookingId::from_uuid(cancelled)).await?;
+    let active = bookings.active_for(UserId::from_uuid(holder), now).await?;
+
+    let found = found.ok_or("the confirmed booking was not found")?;
+    assert_eq!(found.slice.label, "S1");
+    assert_eq!(found.slice.device.mig_instance, Some(2));
+    assert_eq!(found.slice.memory_gib.get(), 24);
+    assert_eq!(hidden, None);
+    assert_eq!(active, [found]);
+    Ok(())
+}

@@ -40,7 +40,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
-    let config = Config::load(&config_path)?;
+    let mut config = Config::load(&config_path)?;
 
     let db = Db::connect(
         &config.database.read_url()?,
@@ -50,7 +50,7 @@ async fn main() -> anyhow::Result<()> {
     .context("could not connect to the database named in database.url_file")?;
     db.migrate().await?;
 
-    let registry = startup::registry(&config)?;
+    let registry = startup::registry(&mut config, db.pool())?;
     let auth = identity::sign_in(
         config.identity,
         &config.server.public_url,

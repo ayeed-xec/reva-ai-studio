@@ -118,6 +118,18 @@ fn rejects_an_unknown_enabled_plugin() -> TestResult {
 }
 
 #[test]
+fn rejects_booking_without_a_compute_section_like_startup() -> TestResult {
+    let output = check(&healthy_dir()?, "[plugins]\nenabled = [\"booking\"]\n")?;
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(
+        stderr.contains("enables plugin booking, which needs a [compute] section"),
+        "{stderr}"
+    );
+    Ok(())
+}
+
+#[test]
 fn rejects_a_config_that_is_not_toml() -> TestResult {
     let dir = workdir()?;
     let path = dir.join("studio.toml");
