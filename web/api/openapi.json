@@ -3613,6 +3613,620 @@
           }
         }
       }
+    },
+    "/api/grading/my/assignments": {
+      "get": {
+        "operationId": "getMyGradingAssignments",
+        "responses": {
+          "200": {
+            "description": "Every assignment with grading, and the caller's latest submission to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAssignmentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Grading could not reach its database.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/my/assignments/{assignment}": {
+      "get": {
+        "operationId": "getMyGradingAssignment",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's submissions to the assignment, newest first, and the released result of the latest.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAssignmentPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The assignment has no grading set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/my/assignments/{assignment}/submissions": {
+      "post": {
+        "operationId": "submitNotebook",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notebook"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The notebook is stored and waiting to be graded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Submitted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The assignment has no grading set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is not a Jupyter notebook in format 4.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/my/submissions/{submission}/executed": {
+      "get": {
+        "operationId": "getMyExecutedNotebook",
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notebook as the grading run executed it.",
+            "content": {
+              "application/x-ipynb+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notebook"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such submission of the caller's, or it has no executed notebook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/assignments": {
+      "get": {
+        "operationId": "getGradingAssignments",
+        "responses": {
+          "200": {
+            "description": "Every assignment with grading set up, with how many students have submitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradingAssignmentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/assignments/{assignment}": {
+      "put": {
+        "operationId": "setUpGrading",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GradingSetup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The assignment's checks, time limit and points, as now stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradingAssignment"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The title, checks, time limit or points are not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/assignments/{assignment}/submissions": {
+      "get": {
+        "operationId": "getGradingReview",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each student's latest submission, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradingReview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The assignment has no grading set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/assignments/{assignment}/release": {
+      "post": {
+        "operationId": "releaseGrades",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Students can now see their scores; releasing again keeps the first release time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradingAssignment"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The assignment has no grading set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/assignments/{assignment}/grades.csv": {
+      "get": {
+        "operationId": "exportGrades",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per student: student, student_id, submission_id, submitted_at, state, points_from_checks, points, points_possible, adjusted.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The assignment has no grading set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/submissions/{submission}": {
+      "get": {
+        "operationId": "getGradedSubmission",
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The submission with its checks and every change to its score.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradedSubmission"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such submission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/submissions/{submission}/override": {
+      "post": {
+        "operationId": "overrideScore",
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GradingOverride"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The submission with the new score; the reason is kept with the audit record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradedSubmission"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such submission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The submission is still waiting to be graded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The reason is blank or the points exceed what the assignment is worth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/submissions/{submission}/executed": {
+      "get": {
+        "operationId": "getExecutedNotebook",
+        "parameters": [
+          {
+            "name": "submission",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notebook as the grading run executed it.",
+            "content": {
+              "application/x-ipynb+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notebook"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such submission, or it has no executed notebook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6376,6 +6990,607 @@
             "items": {
               "$ref": "#/components/schemas/ClassUsage"
             }
+          }
+        }
+      },
+      "Notebook": {
+        "type": "object",
+        "description": "A Jupyter notebook in nbformat 4, as saved by JupyterLab.",
+        "additionalProperties": true
+      },
+      "SubmissionState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "graded",
+          "timed_out",
+          "stopped"
+        ]
+      },
+      "GradingScore": {
+        "type": "object",
+        "required": [
+          "points",
+          "points_possible"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "type": "integer"
+          },
+          "points_possible": {
+            "type": "integer"
+          }
+        }
+      },
+      "GradingCheck": {
+        "type": "object",
+        "required": [
+          "name",
+          "points",
+          "passed",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "GradingAssignmentHead": {
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "lab_id",
+          "title",
+          "time_limit_seconds",
+          "points_possible",
+          "released_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "time_limit_seconds": {
+            "type": "integer"
+          },
+          "points_possible": {
+            "type": "integer"
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "GradingAssignment": {
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "lab_id",
+          "title",
+          "time_limit_seconds",
+          "points_possible",
+          "released_at",
+          "students",
+          "waiting"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "time_limit_seconds": {
+            "type": "integer"
+          },
+          "points_possible": {
+            "type": "integer"
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "students": {
+            "type": "integer"
+          },
+          "waiting": {
+            "type": "integer"
+          }
+        }
+      },
+      "GradingAssignmentList": {
+        "type": "object",
+        "required": [
+          "assignments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GradingAssignment"
+            }
+          }
+        }
+      },
+      "GradingSetup": {
+        "type": "object",
+        "required": [
+          "lab_id",
+          "title",
+          "checks",
+          "time_limit_seconds",
+          "points_possible"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "checks": {
+            "type": "string",
+            "description": "The source of checks.py: each top-level check_<name> function is one check, worth the default of its points parameter, or 1."
+          },
+          "time_limit_seconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 180
+          },
+          "points_possible": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "MySubmission": {
+        "type": "object",
+        "required": [
+          "id",
+          "submitted_at",
+          "state",
+          "detail",
+          "score",
+          "has_executed_notebook"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SubmissionState"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "description": "Present once grades are released and the submission has been graded.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GradingScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_executed_notebook": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MyAssignment": {
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "lab_id",
+          "title",
+          "time_limit_seconds",
+          "points_possible",
+          "released_at",
+          "latest"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "time_limit_seconds": {
+            "type": "integer"
+          },
+          "points_possible": {
+            "type": "integer"
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MySubmission"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MyAssignmentList": {
+        "type": "object",
+        "required": [
+          "assignments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignment"
+            }
+          }
+        }
+      },
+      "AdjustmentNote": {
+        "type": "object",
+        "required": [
+          "points",
+          "reason",
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MyResult": {
+        "type": "object",
+        "required": [
+          "submission_id",
+          "checks",
+          "adjustments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "submission_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GradingCheck"
+            }
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentNote"
+            }
+          }
+        }
+      },
+      "MyAssignmentPage": {
+        "type": "object",
+        "required": [
+          "assignment",
+          "submissions",
+          "result"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/GradingAssignmentHead"
+          },
+          "submissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MySubmission"
+            }
+          },
+          "result": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MyResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Submitted": {
+        "type": "object",
+        "required": [
+          "id",
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SubmissionState"
+          }
+        }
+      },
+      "ReviewRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "student_name",
+          "submitted_at",
+          "state",
+          "points_from_checks",
+          "points",
+          "points_possible",
+          "adjusted"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "student_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "student_name": {
+            "type": "string"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SubmissionState"
+          },
+          "points_from_checks": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "points": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "points_possible": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "adjusted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GradingReview": {
+        "type": "object",
+        "required": [
+          "assignment",
+          "submissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/GradingAssignment"
+          },
+          "submissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewRow"
+            }
+          }
+        }
+      },
+      "GradingAdjustment": {
+        "type": "object",
+        "required": [
+          "points",
+          "reason",
+          "reviewer_name",
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reviewer_name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GradedSubmission": {
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "student_name",
+          "submitted_at",
+          "state",
+          "points_from_checks",
+          "points",
+          "points_possible",
+          "adjusted",
+          "assignment_id",
+          "graded_at",
+          "detail",
+          "has_executed_notebook",
+          "checks",
+          "adjustments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "student_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "student_name": {
+            "type": "string"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SubmissionState"
+          },
+          "points_from_checks": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "points": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "points_possible": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "adjusted": {
+            "type": "boolean"
+          },
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "graded_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_executed_notebook": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GradingCheck"
+            }
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GradingAdjustment"
+            }
+          }
+        }
+      },
+      "GradingOverride": {
+        "type": "object",
+        "required": [
+          "points",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
           }
         }
       }
