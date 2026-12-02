@@ -1,0 +1,37 @@
+server {
+    listen ${EDGE_ADDRESS}:8100;
+    server_name studio-edge;
+
+    access_log /var/log/nginx/reva-notebook-edge.access.log;
+
+    location ~ ^/jupyter/hub/api/?$ {
+        proxy_pass http://127.0.0.1:8081;
+    }
+
+    location = /jupyter/hub/api/user {
+        proxy_pass http://127.0.0.1:8081;
+    }
+
+    location = /jupyter/hub/api/oauth2/token {
+        proxy_pass http://127.0.0.1:8081;
+    }
+
+    location ~ ^/jupyter/hub/api/users/[a-z0-9._-]+/activity$ {
+        proxy_pass http://127.0.0.1:8081;
+    }
+
+    location /api/llm/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+
+    location /pypi/ {
+        proxy_pass ${PACKAGE_MIRROR_URL};
+    }
+
+    location / {
+        return 403;
+    }
+}

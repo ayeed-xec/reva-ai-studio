@@ -1,0 +1,29 @@
+[Unit]
+Description=REVA AI Studio notebook hub
+Requires=docker.service reva-notebook-firewall.service
+After=network-online.target docker.service reva-notebook-firewall.service
+Wants=network-online.target
+
+[Service]
+User=reva-hub
+Group=reva-hub
+SupplementaryGroups=docker
+EnvironmentFile=/etc/reva-studio/jupyterhub.env
+Environment=PATH=/opt/reva-jupyterhub/bin:/opt/reva-jupyterhub/proxy/node_modules/.bin:/usr/local/bin:/usr/bin:/bin
+StateDirectory=reva-jupyterhub
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/reva-jupyterhub
+ExecStart=/opt/reva-jupyterhub/bin/jupyterhub --config /opt/reva-jupyterhub/jupyterhub_config.py
+Restart=on-failure
+RestartSec=5
+UMask=0022
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

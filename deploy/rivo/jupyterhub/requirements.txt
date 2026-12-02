@@ -1,0 +1,3 @@
+jupyterhub==6.2.0
+dockerspawner==14.0.0
+jupyterhub-idle-culler==2.0.0

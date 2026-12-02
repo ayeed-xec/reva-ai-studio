@@ -2058,6 +2058,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-cluster"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "studio-ports",
+ "thiserror",
+ "time",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "studio-compute"
 version = "0.1.0"
 dependencies = [
