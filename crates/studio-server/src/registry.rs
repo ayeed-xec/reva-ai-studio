@@ -35,6 +35,7 @@ pub fn compiled_in(
         Box::new(Notifications::new(
             Arc::clone(&ports.notifier),
             ports.teams_channels.clone(),
+            Arc::clone(&ports.roster),
         )),
         Box::new(People),
         Box::new(Releases::bundled()?),
