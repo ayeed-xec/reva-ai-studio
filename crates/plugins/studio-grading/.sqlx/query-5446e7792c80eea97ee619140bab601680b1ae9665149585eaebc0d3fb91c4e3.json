@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE grading_submissions SET late = created_at > $3, updated_at = $4\n         WHERE assignment_id = $1 AND student_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5446e7792c80eea97ee619140bab601680b1ae9665149585eaebc0d3fb91c4e3"
+}

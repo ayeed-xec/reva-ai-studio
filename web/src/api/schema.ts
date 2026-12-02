@@ -1055,6 +1055,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/grading/assignments/{assignment}/extensions/{student}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["extendDueDate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/grading/assignments/{assignment}/grades.csv": {
         parameters: {
             query?: never;
@@ -2064,6 +2080,8 @@ export interface components {
         GradingAssignmentHead: {
             assignment_id: string;
             lab_id: string;
+            batch_id: string;
+            due_at: string;
             title: string;
             time_limit_seconds: number;
             points_possible: number;
@@ -2072,11 +2090,14 @@ export interface components {
         GradingAssignment: {
             assignment_id: string;
             lab_id: string;
+            batch_id: string;
+            due_at: string;
             title: string;
             time_limit_seconds: number;
             points_possible: number;
             released_at: string | null;
             students: number;
+            enrolled: number;
             waiting: number;
         };
         GradingAssignmentList: {
@@ -2092,6 +2113,7 @@ export interface components {
         MySubmission: {
             id: string;
             submitted_at: string;
+            late: boolean;
             state: components["schemas"]["SubmissionState"];
             detail: string | null;
             score: components["schemas"]["GradingScore"] | null;
@@ -2100,10 +2122,13 @@ export interface components {
         MyAssignment: {
             assignment_id: string;
             lab_id: string;
+            batch_id: string;
+            due_at: string;
             title: string;
             time_limit_seconds: number;
             points_possible: number;
             released_at: string | null;
+            extension: components["schemas"]["GradingExtensionNote"] | null;
             latest: components["schemas"]["MySubmission"] | null;
         };
         MyAssignmentList: {
@@ -2117,10 +2142,12 @@ export interface components {
         MyResult: {
             submission_id: string;
             checks: components["schemas"]["GradingCheck"][];
+            feedback: components["schemas"]["GradingFeedback"];
             adjustments: components["schemas"]["AdjustmentNote"][];
         };
         MyAssignmentPage: {
             assignment: components["schemas"]["GradingAssignmentHead"];
+            extension: components["schemas"]["GradingExtensionNote"] | null;
             submissions: components["schemas"]["MySubmission"][];
             result: components["schemas"]["MyResult"] | null;
         };
@@ -2133,6 +2160,7 @@ export interface components {
             student_id: string;
             student_name: string;
             submitted_at: string;
+            late: boolean;
             state: components["schemas"]["SubmissionState"];
             points_from_checks: number | null;
             points: number | null;
@@ -2142,6 +2170,8 @@ export interface components {
         GradingReview: {
             assignment: components["schemas"]["GradingAssignment"];
             submissions: components["schemas"]["ReviewRow"][];
+            not_submitted: components["schemas"]["GradingWaitingStudent"][];
+            extensions: components["schemas"]["GradingExtension"][];
         };
         GradingAdjustment: {
             points: number;
@@ -2154,6 +2184,7 @@ export interface components {
             student_id: string;
             student_name: string;
             submitted_at: string;
+            late: boolean;
             state: components["schemas"]["SubmissionState"];
             points_from_checks: number | null;
             points: number | null;
@@ -2164,11 +2195,49 @@ export interface components {
             detail: string | null;
             has_executed_notebook: boolean;
             checks: components["schemas"]["GradingCheck"][];
+            feedback: components["schemas"]["GradingFeedback"];
             adjustments: components["schemas"]["GradingAdjustment"][];
         };
         GradingOverride: {
             points: number;
             reason: string;
+        };
+        GradingFeedback: {
+            first_failing_check: components["schemas"]["GradingFailedCheck"] | null;
+            crash: components["schemas"]["GradingCrash"] | null;
+        };
+        GradingFailedCheck: {
+            position: number;
+            name: string;
+            message: string;
+            hint: string | null;
+            text: string;
+        };
+        GradingCrash: {
+            cell: number;
+            error: string;
+            message: string;
+            text: string;
+        };
+        GradingExtensionNote: {
+            due_at: string;
+            reason: string;
+        };
+        GradingExtension: {
+            student_id: string;
+            student_name: string;
+            due_at: string;
+            reason: string;
+            granted_by_name: string;
+        };
+        GradingExtensionRequest: {
+            due_at: string;
+            reason: string;
+        };
+        GradingWaitingStudent: {
+            roll_number: string;
+            display_name: string;
+            email: string;
         };
         NotificationChannel: "email" | "teams" | "muted";
         QuietHours: {
@@ -5815,6 +5884,14 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5890,6 +5967,56 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extendDueDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment: string;
+                student: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradingExtensionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingExtension"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

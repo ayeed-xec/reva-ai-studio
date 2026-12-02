@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT ON (s.student_id)\n                  s.id AS \"id: SubmissionId\", s.assignment_id AS \"assignment: AssignmentId\", s.student_id,\n                  s.notebook_key, s.state AS \"state: SubmissionState\", s.points_earned, s.points_possible,\n                  (SELECT o.points FROM grading_overrides o WHERE o.submission_id = s.id\n                   ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS adjusted_points,\n                  s.executed_key, s.detail, s.created_at AS submitted_at, s.graded_at\n           FROM grading_submissions s WHERE s.assignment_id = $1\n           ORDER BY s.student_id, s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id AS \"id: SubmissionId\", s.assignment_id AS \"assignment: AssignmentId\", s.student_id,\n                  s.notebook_key, s.state AS \"state: SubmissionState\", s.points_earned, s.points_possible,\n                  (SELECT o.points FROM grading_overrides o WHERE o.submission_id = s.id\n                   ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS adjusted_points,\n                  s.executed_key, s.detail, s.late, s.created_at AS submitted_at, s.graded_at\n           FROM grading_submissions s WHERE s.id = $1",
   "describe": {
     "columns": [
       {
@@ -67,11 +67,16 @@
       },
       {
         "ordinal": 10,
+        "name": "late",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
         "name": "submitted_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "graded_at",
         "type_info": "Timestamptz"
       }
@@ -93,8 +98,9 @@
       true,
       true,
       false,
+      false,
       true
     ]
   },
-  "hash": "64b03d7811b11249eceaf9350d38277c68346914e47e194c27a1bcc03db69041"
+  "hash": "fdddcf296408879631d2bde84e61484da49b7eda0fb4cd3ff1f625b4709fd2a1"
 }

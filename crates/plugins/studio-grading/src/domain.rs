@@ -3,9 +3,12 @@ use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use studio_plugin::Permission;
 use studio_ports::grading::{CheckResult, GradingOutcome, TimeLimit};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub const DEFAULT_TIME_LIMIT_SECONDS: u32 = 120;
 const LONGEST_TITLE: usize = 200;
 const LONGEST_REASON: usize = 2_000;
 const SUPPORTED_FORMAT: u64 = 4;
@@ -24,6 +27,26 @@ pub struct LabId(Uuid);
 #[serde(transparent)]
 #[sqlx(transparent)]
 pub struct SubmissionId(Uuid);
+
+impl AssignmentId {
+    pub const fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
+
+impl LabId {
+    pub const fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
 
 impl SubmissionId {
     pub fn generate() -> Self {
@@ -64,6 +87,23 @@ impl SubmissionState {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Duty {
+    Review,
+    Release,
+    Extend,
+}
+
+impl Duty {
+    pub fn permission(self) -> Permission {
+        match self {
+            Self::Review => crate::REVIEW,
+            Self::Release => crate::RELEASE,
+            Self::Extend => crate::EXTEND,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct Invalid(String);
@@ -100,12 +140,24 @@ impl Title {
 pub struct Reason(String);
 
 impl Reason {
-    pub fn new(text: &str) -> Result<Self, Invalid> {
+    pub fn for_score(text: &str) -> Result<Self, Invalid> {
+        Self::new(
+            text,
+            "Say why the score is being changed; the reason is kept with the audit record and shown to the student.",
+        )
+    }
+
+    pub fn for_extension(text: &str) -> Result<Self, Invalid> {
+        Self::new(
+            text,
+            "Say why this student gets more time; the reason is kept with the extension and shown to the student.",
+        )
+    }
+
+    fn new(text: &str, missing: &str) -> Result<Self, Invalid> {
         let text = text.trim();
         if text.is_empty() {
-            return Err(Invalid::new(
-                "Say why the score is being changed; the reason is kept with the audit record and shown to the student.",
-            ));
+            return Err(Invalid::new(missing));
         }
         if text.chars().count() > LONGEST_REASON {
             return Err(Invalid::new(format!(
@@ -283,6 +335,18 @@ pub fn grade(outcome: &GradingOutcome, possible: NonZeroU32, limit: TimeLimit) -
             unscored(SubmissionState::Stopped, reason.clone(), Vec::new())
         }
     }
+}
+
+pub fn extended_due(
+    asked: OffsetDateTime,
+    batch_due: OffsetDateTime,
+) -> Result<OffsetDateTime, Invalid> {
+    if asked <= batch_due {
+        return Err(Invalid::new(
+            "An extension must end after the batch's due date. Pick a later date and time.",
+        ));
+    }
+    Ok(asked)
 }
 
 pub fn adjusted_points(points: u32, possible: NonZeroU32) -> Result<u32, Invalid> {

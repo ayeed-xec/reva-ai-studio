@@ -8,9 +8,11 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use studio_ports::grading::CheckResult;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::GradingPorts;
 use crate::domain::{AssignmentId, LabId, SubmissionId};
+use crate::feedback::Feedback;
 use crate::service::AssignmentSummary;
 use crate::store::{Assignment, Submission};
 
@@ -36,7 +38,10 @@ pub struct CheckView {
 pub struct AssignmentHead {
     assignment_id: AssignmentId,
     lab_id: LabId,
+    batch_id: Uuid,
     title: String,
+    #[serde(with = "time::serde::rfc3339")]
+    due_at: OffsetDateTime,
     time_limit_seconds: u32,
     points_possible: u32,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -48,7 +53,53 @@ pub struct AssignmentView {
     #[serde(flatten)]
     head: AssignmentHead,
     students: u32,
+    enrolled: u32,
     waiting: u32,
+}
+
+#[derive(Serialize)]
+pub struct FeedbackView {
+    first_failing_check: Option<FailedCheckView>,
+    crash: Option<CrashView>,
+}
+
+#[derive(Serialize)]
+pub struct FailedCheckView {
+    position: usize,
+    name: String,
+    message: String,
+    hint: Option<String>,
+    text: String,
+}
+
+#[derive(Serialize)]
+pub struct CrashView {
+    cell: usize,
+    error: String,
+    message: String,
+    text: String,
+}
+
+impl From<&Feedback> for FeedbackView {
+    fn from(feedback: &Feedback) -> Self {
+        Self {
+            first_failing_check: feedback.first_failing_check.as_ref().map(|check| {
+                FailedCheckView {
+                    position: check.position,
+                    name: check.name.clone(),
+                    message: check.message.clone(),
+                    hint: check.hint.clone(),
+                    text: check.text(),
+                }
+            }),
+            crash: feedback.crash.as_ref().map(|crash| CrashView {
+                cell: crash.cell,
+                error: crash.error.clone(),
+                message: crash.message.clone(),
+                text: crash.text(),
+            }),
+        }
+    }
 }
 
 impl From<&Assignment> for AssignmentHead {
@@ -56,7 +107,9 @@ impl From<&Assignment> for AssignmentHead {
         Self {
             assignment_id: assignment.id,
             lab_id: assignment.lab,
+            batch_id: assignment.batch,
             title: assignment.title.clone(),
+            due_at: assignment.due_at,
             time_limit_seconds: assignment.time_limit.seconds(),
             points_possible: assignment.points_possible.get(),
             released_at: assignment.released_at,
@@ -69,6 +122,7 @@ impl From<&AssignmentSummary> for AssignmentView {
         Self {
             head: AssignmentHead::from(&summary.assignment),
             students: summary.students,
+            enrolled: summary.enrolled,
             waiting: summary.waiting,
         }
     }

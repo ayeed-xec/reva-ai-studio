@@ -201,7 +201,6 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
         serde_json::json!([
             "booking.book_student_slice",
             "chat.use",
-            "grading.review",
             "labs.author",
             "labs.create",
             "labs.publish",

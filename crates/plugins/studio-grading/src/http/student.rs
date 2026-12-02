@@ -7,8 +7,10 @@ use serde::Serialize;
 use studio_plugin::{Caller, PluginState, Problem};
 use time::OffsetDateTime;
 
-use super::{AssignmentHead, CheckView, Ports, ScoreView, notebook_download, score};
+use super::{AssignmentHead, CheckView, FeedbackView, Ports, ScoreView, notebook_download, score};
 use crate::domain::{AssignmentId, SubmissionId, SubmissionState};
+use crate::extensions::store::Extension as GrantedExtension;
+use crate::learning;
 use crate::service::{self, SubmissionDetail};
 use crate::store::{Assignment, Submission};
 
@@ -21,7 +23,15 @@ pub struct MyAssignments {
 pub struct MyAssignment {
     #[serde(flatten)]
     head: AssignmentHead,
+    extension: Option<MyExtension>,
     latest: Option<MySubmission>,
+}
+
+#[derive(Serialize)]
+pub struct MyExtension {
+    #[serde(with = "time::serde::rfc3339")]
+    due_at: OffsetDateTime,
+    reason: String,
 }
 
 #[derive(Serialize)]
@@ -29,6 +39,7 @@ pub struct MySubmission {
     id: SubmissionId,
     #[serde(with = "time::serde::rfc3339")]
     submitted_at: OffsetDateTime,
+    late: bool,
     state: SubmissionState,
     detail: Option<String>,
     score: Option<ScoreView>,
@@ -38,6 +49,7 @@ pub struct MySubmission {
 #[derive(Serialize)]
 pub struct MyAssignmentPage {
     assignment: AssignmentHead,
+    extension: Option<MyExtension>,
     submissions: Vec<MySubmission>,
     result: Option<MyResult>,
 }
@@ -46,6 +58,7 @@ pub struct MyAssignmentPage {
 pub struct MyResult {
     submission_id: SubmissionId,
     checks: Vec<CheckView>,
+    feedback: FeedbackView,
     adjustments: Vec<AdjustmentNote>,
 }
 
@@ -65,16 +78,18 @@ pub struct Submitted {
 
 pub async fn assignments(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
     caller: Caller,
 ) -> Result<Json<MyAssignments>, Problem> {
-    let assignments = service::student_assignments(&state, caller.user())
+    let assignments = learning::student_assignments(&state, &ports, caller.user())
         .await?
-        .iter()
-        .map(|(assignment, latest)| MyAssignment {
-            head: AssignmentHead::from(assignment),
+        .into_iter()
+        .map(|(assignment, latest, extension)| MyAssignment {
+            head: AssignmentHead::from(&assignment),
+            extension: extension.map(my_extension),
             latest: latest
                 .as_ref()
-                .map(|submission| my_submission(assignment, submission)),
+                .map(|submission| my_submission(&assignment, submission)),
         })
         .collect();
     Ok(Json(MyAssignments { assignments }))
@@ -82,12 +97,14 @@ pub async fn assignments(
 
 pub async fn assignment(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
     caller: Caller,
     Path(id): Path<AssignmentId>,
 ) -> Result<Json<MyAssignmentPage>, Problem> {
-    let page = service::student_assignment(&state, caller.user(), id).await?;
+    let page = learning::student_assignment(&state, &ports, caller.user(), id).await?;
     Ok(Json(MyAssignmentPage {
         assignment: AssignmentHead::from(&page.assignment),
+        extension: page.extension.map(my_extension),
         submissions: page
             .submissions
             .iter()
@@ -104,7 +121,7 @@ pub async fn submit(
     Path(id): Path<AssignmentId>,
     notebook: Bytes,
 ) -> Result<(StatusCode, Json<Submitted>), Problem> {
-    let submission = service::submit(&state, &ports, id, caller.user(), notebook.to_vec()).await?;
+    let submission = learning::submit(&state, &ports, id, caller.user(), notebook.to_vec()).await?;
     Ok((
         StatusCode::ACCEPTED,
         Json(Submitted {
@@ -120,14 +137,23 @@ pub async fn executed(
     caller: Caller,
     Path(id): Path<SubmissionId>,
 ) -> Result<Response, Problem> {
-    let notebook = service::executed_notebook(&state, &ports, id, Some(caller.user())).await?;
+    let submission = learning::own_submission(&state, caller.user(), id).await?;
+    let notebook = service::executed_notebook(&ports, submission).await?;
     Ok(notebook_download(id, notebook))
+}
+
+fn my_extension(extension: GrantedExtension) -> MyExtension {
+    MyExtension {
+        due_at: extension.due_at,
+        reason: extension.reason,
+    }
 }
 
 fn my_submission(assignment: &Assignment, submission: &Submission) -> MySubmission {
     MySubmission {
         id: submission.id,
         submitted_at: submission.submitted_at,
+        late: submission.late,
         state: submission.state,
         detail: submission.detail.clone(),
         score: assignment.released_at.and_then(|_| score(submission)),
@@ -139,6 +165,7 @@ fn my_result(detail: SubmissionDetail) -> MyResult {
     MyResult {
         submission_id: detail.submission.id,
         checks: detail.checks.iter().map(CheckView::from).collect(),
+        feedback: FeedbackView::from(&detail.feedback),
         adjustments: detail
             .adjustments
             .into_iter()

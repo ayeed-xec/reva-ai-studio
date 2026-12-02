@@ -3768,7 +3768,7 @@
         "operationId": "getMyGradingAssignments",
         "responses": {
           "200": {
-            "description": "Every assignment with grading, and the caller's latest submission to it.",
+            "description": "The assignments of the caller's batches and any they have submitted to, with their latest submission.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4056,7 +4056,7 @@
         "operationId": "getGradingAssignments",
         "responses": {
           "200": {
-            "description": "Every assignment with grading set up, with how many students have submitted.",
+            "description": "Every assignment of the batches and labs the caller teaches, with how many of the class list have submitted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4076,7 +4076,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person does not teach the batch or lead the lab this assignment belongs to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4114,7 +4114,7 @@
         },
         "responses": {
           "200": {
-            "description": "The assignment's checks, time limit and points, as now stored.",
+            "description": "Grading is set up when a lab is published to a batch, with a 2 minute limit and the points of checks.py; this changes its checks, time limit or points.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4124,7 +4124,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person does not teach the batch or lead the lab this assignment belongs to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4135,6 +4135,16 @@
           },
           "422": {
             "description": "The title, checks, time limit or points are not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has not been published to a batch, or lab_id names another lab.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4172,7 +4182,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person does not teach the batch or lead the lab this assignment belongs to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4210,7 +4220,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Students can now see their scores; releasing again keeps the first release time.",
+            "description": "Students can now see their scores; releasing again keeps the first release time. Teaching assistants cannot release.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4220,7 +4230,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person does not teach the batch or lead the lab this assignment belongs to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4231,6 +4241,83 @@
           },
           "404": {
             "description": "The assignment has no grading set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/assignments/{assignment}/extensions/{student}": {
+      "put": {
+        "operationId": "extendDueDate",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GradingExtensionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The student's new due date. Their earlier submissions are marked late again against it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradingExtension"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a teacher of the batch, the lab's lead or an administrator can give extensions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The assignment has no grading, or the student is not on the batch's class list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The date is not after the batch's due date, or the reason is empty.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4306,7 +4393,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person does not teach the batch or lead the lab this assignment belongs to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4364,7 +4451,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person does not teach the batch or lead the lab this assignment belongs to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8699,6 +8786,8 @@
         "required": [
           "assignment_id",
           "lab_id",
+          "batch_id",
+          "due_at",
           "title",
           "time_limit_seconds",
           "points_possible",
@@ -8713,6 +8802,16 @@
           "lab_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The batch the lab was published to."
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The batch's due date. Work submitted after it is accepted and marked late."
           },
           "title": {
             "type": "string"
@@ -8737,11 +8836,14 @@
         "required": [
           "assignment_id",
           "lab_id",
+          "batch_id",
+          "due_at",
           "title",
           "time_limit_seconds",
           "points_possible",
           "released_at",
           "students",
+          "enrolled",
           "waiting"
         ],
         "additionalProperties": false,
@@ -8753,6 +8855,16 @@
           "lab_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The batch the lab was published to."
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The batch's due date. Work submitted after it is accepted and marked late."
           },
           "title": {
             "type": "string"
@@ -8771,7 +8883,12 @@
             "format": "date-time"
           },
           "students": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Students who submitted at least once."
+          },
+          "enrolled": {
+            "type": "integer",
+            "description": "Students on the batch's class list, so the page can say 12 of 42 submitted."
           },
           "waiting": {
             "type": "integer"
@@ -8831,6 +8948,7 @@
         "required": [
           "id",
           "submitted_at",
+          "late",
           "state",
           "detail",
           "score",
@@ -8845,6 +8963,10 @@
           "submitted_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Submitted after the due date that applied to this student."
           },
           "state": {
             "$ref": "#/components/schemas/SubmissionState"
@@ -8876,10 +8998,13 @@
         "required": [
           "assignment_id",
           "lab_id",
+          "batch_id",
+          "due_at",
           "title",
           "time_limit_seconds",
           "points_possible",
           "released_at",
+          "extension",
           "latest"
         ],
         "additionalProperties": false,
@@ -8891,6 +9016,16 @@
           "lab_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The batch the lab was published to."
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The batch's due date. Work submitted after it is accepted and marked late."
           },
           "title": {
             "type": "string"
@@ -8907,6 +9042,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "extension": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GradingExtensionNote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This student's own later due date, when a teacher gave one."
           },
           "latest": {
             "oneOf": [
@@ -8961,6 +9107,7 @@
         "required": [
           "submission_id",
           "checks",
+          "feedback",
           "adjustments"
         ],
         "additionalProperties": false,
@@ -8975,6 +9122,9 @@
               "$ref": "#/components/schemas/GradingCheck"
             }
           },
+          "feedback": {
+            "$ref": "#/components/schemas/GradingFeedback"
+          },
           "adjustments": {
             "type": "array",
             "items": {
@@ -8987,6 +9137,7 @@
         "type": "object",
         "required": [
           "assignment",
+          "extension",
           "submissions",
           "result"
         ],
@@ -8994,6 +9145,17 @@
         "properties": {
           "assignment": {
             "$ref": "#/components/schemas/GradingAssignmentHead"
+          },
+          "extension": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GradingExtensionNote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This student's own later due date, when a teacher gave one."
           },
           "submissions": {
             "type": "array",
@@ -9037,6 +9199,7 @@
           "student_id",
           "student_name",
           "submitted_at",
+          "late",
           "state",
           "points_from_checks",
           "points",
@@ -9059,6 +9222,10 @@
           "submitted_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Submitted after the due date that applied to this student."
           },
           "state": {
             "$ref": "#/components/schemas/SubmissionState"
@@ -9090,7 +9257,9 @@
         "type": "object",
         "required": [
           "assignment",
-          "submissions"
+          "submissions",
+          "not_submitted",
+          "extensions"
         ],
         "additionalProperties": false,
         "properties": {
@@ -9101,6 +9270,19 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewRow"
+            }
+          },
+          "not_submitted": {
+            "type": "array",
+            "description": "Students on the class list with no submission yet, by roll number.",
+            "items": {
+              "$ref": "#/components/schemas/GradingWaitingStudent"
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GradingExtension"
             }
           }
         }
@@ -9137,6 +9319,7 @@
           "student_id",
           "student_name",
           "submitted_at",
+          "late",
           "state",
           "points_from_checks",
           "points",
@@ -9147,6 +9330,7 @@
           "detail",
           "has_executed_notebook",
           "checks",
+          "feedback",
           "adjustments"
         ],
         "additionalProperties": false,
@@ -9165,6 +9349,10 @@
           "submitted_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Submitted after the due date that applied to this student."
           },
           "state": {
             "$ref": "#/components/schemas/SubmissionState"
@@ -9216,6 +9404,9 @@
               "$ref": "#/components/schemas/GradingCheck"
             }
           },
+          "feedback": {
+            "$ref": "#/components/schemas/GradingFeedback"
+          },
           "adjustments": {
             "type": "array",
             "items": {
@@ -9237,6 +9428,184 @@
             "minimum": 0
           },
           "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "GradingFeedback": {
+        "type": "object",
+        "required": [
+          "first_failing_check",
+          "crash"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "first_failing_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GradingFailedCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first check that did not pass, with the faculty's hint from its docstring in checks.py."
+          },
+          "crash": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GradingCrash"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first notebook cell that raised an error when the grader ran it."
+          }
+        }
+      },
+      "GradingFailedCheck": {
+        "type": "object",
+        "required": [
+          "position",
+          "name",
+          "message",
+          "hint",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "position": {
+            "type": "integer",
+            "description": "1 for the first check in checks.py."
+          },
+          "name": {
+            "type": "string",
+            "description": "The check's name in words, such as tokenizer output."
+          },
+          "message": {
+            "type": "string"
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "One sentence for the student, such as: Check 3, tokenizer output: expected 12 tokens, got 9. Hint: ..."
+          }
+        }
+      },
+      "GradingCrash": {
+        "type": "object",
+        "required": [
+          "cell",
+          "error",
+          "message",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cell": {
+            "type": "integer",
+            "description": "1 for the first code cell."
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "One sentence for the student, such as: Cell 6 stopped with NameError: name 'df' is not defined"
+          }
+        }
+      },
+      "GradingExtensionNote": {
+        "type": "object",
+        "required": [
+          "due_at",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "GradingExtension": {
+        "type": "object",
+        "required": [
+          "student_id",
+          "student_name",
+          "due_at",
+          "reason",
+          "granted_by_name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "student_name": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "granted_by_name": {
+            "type": "string"
+          }
+        }
+      },
+      "GradingExtensionRequest": {
+        "type": "object",
+        "required": [
+          "due_at",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Must be after the batch's due date."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Kept with the extension and shown to the student."
+          }
+        }
+      },
+      "GradingWaitingStudent": {
+        "type": "object",
+        "required": [
+          "roll_number",
+          "display_name",
+          "email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "roll_number": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
             "type": "string"
           }
         }
