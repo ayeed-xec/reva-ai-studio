@@ -1,7 +1,7 @@
 import { Button } from '../../ui/Button';
 import { Pill, type PillTone } from '../../ui/Pill';
 import type { Booking, BookingAction, BookingState } from './api';
-import { clockTime, duration, slotSummary, stateLabels } from './format';
+import { borrowedNote, clockTime, duration, reclaimNotice, slotSummary, stateLabels } from './format';
 
 const tones: Record<BookingState, PillTone> = {
   standby: 'warn',
@@ -75,6 +75,14 @@ export function BookingList({ bookings, busy, onAct }: BookingListProps) {
           <div>
             <p className="text-sm font-medium text-ink">{slotSummary(booking)}</p>
             <p className="text-xs text-muted">{detail(booking)}</p>
+            {booking.loan === null ? null : (
+              <p className="text-xs text-muted">{borrowedNote(booking.loan.lender_pool)}</p>
+            )}
+            {booking.loan === null || reclaimNotice(booking.loan) === null ? null : (
+              <p role="alert" className="text-xs font-semibold text-warn">
+                {reclaimNotice(booking.loan)}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <Pill tone={tones[booking.state]}>{stateLabels[booking.state]}</Pill>

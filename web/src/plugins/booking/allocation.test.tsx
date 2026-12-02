@@ -25,6 +25,7 @@ const running: HeldBooking = {
   ended_at: null,
   minutes_held: null,
   created_at: '2026-12-02T10:00:00Z',
+  loan: null,
 };
 
 const allocation: Allocation = {
@@ -117,6 +118,20 @@ const allocation: Allocation = {
       last_seen_at: '2026-12-03T04:59:00Z',
     },
   ],
+  lending: { student_lends: false, researcher_lends: true },
+  loans: [
+    {
+      booking_id: '0195a3c2-0000-7000-8000-000000000021',
+      borrower_name: 'Diya Patel',
+      borrower_pool: 'student',
+      lender_pool: 'researcher',
+      slice_id: 'R1',
+      starts_at: '2026-12-03T04:30:00Z',
+      notice_at: '2026-12-03T04:50:00Z',
+      stops_at: '2026-12-03T04:55:00Z',
+      ended_at: null,
+    },
+  ],
 };
 
 describe('gpu allocation', () => {
@@ -177,6 +192,49 @@ describe('gpu allocation', () => {
     expect(await screen.findByText('The slices are being compared with the cluster now.')).toBeInTheDocument();
   });
 
+  it('shows_which_directions_lend_and_lists_every_loan', async () => {
+    server.use(serveApi(allocationPath, allocation));
+    renderStudio({ plugins, nav: adminNav, path });
+
+    const loans = await screen.findByRole('table', { name: 'GPU loans' });
+    expect(within(loans).getByText('Diya Patel')).toBeInTheDocument();
+    expect(within(loans).getByText('Research pool')).toBeInTheDocument();
+    expect(within(loans).getByText(/Told at \d{2}:\d{2}, stops \d{2}:\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText('Lending: on')).toBeInTheDocument();
+    expect(screen.getByText('Lending: off')).toBeInTheDocument();
+  });
+
+  it('turns_lending_on_for_one_direction', async () => {
+    let sent: unknown;
+    server.use(
+      serveApi(allocationPath, allocation),
+      http.put('*/api/booking/allocation/lending/:lender', async ({ params, request }) => {
+        sent = { lender: params.lender, ...((await request.json()) as object) };
+        return HttpResponse.json({ student_lends: true, researcher_lends: true });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Turn on: Researchers can borrow idle student GPUs' }));
+
+    expect(await screen.findByText(/Lending from the student pool is on/)).toBeInTheDocument();
+    expect(sent).toEqual({ lender: 'student', enabled: true });
+  });
+
+  it('says_what_to_do_when_nothing_has_been_lent', async () => {
+    server.use(
+      serveApi(allocationPath, {
+        ...allocation,
+        lending: { student_lends: false, researcher_lends: false },
+        loans: [],
+      }),
+    );
+    renderStudio({ plugins, nav: adminNav, path });
+
+    expect(await screen.findByRole('heading', { name: 'No GPU has been lent yet' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Let students borrow idle research GPUs' })).toBeInTheDocument();
+  });
+
   it('says_when_the_slices_have_not_been_checked_against_the_cluster', async () => {
     server.use(serveApi(allocationPath, { ...allocation, last_reconciled_at: null, drift: [] }));
     renderStudio({ plugins, nav: adminNav, path });
@@ -199,7 +257,9 @@ describe('gpu allocation', () => {
   });
 
   it('offers_retry_when_the_allocation_cannot_be_loaded', async () => {
-    server.use(failApi(allocationPath, 503, 'The booking records could not be read or written. Try again in a minute.'));
+    server.use(
+      failApi(allocationPath, 503, 'The booking records could not be read or written. Try again in a minute.'),
+    );
     renderStudio({ plugins, nav: adminNav, path });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The booking records could not be read or written.');
