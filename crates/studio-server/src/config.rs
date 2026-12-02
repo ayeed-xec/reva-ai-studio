@@ -15,6 +15,7 @@ pub struct Config {
     pub identity: IdentityConfig,
     pub inference: InferenceConfig,
     pub metrics: MetricsConfig,
+    pub blobs: BlobsConfig,
     #[serde(default)]
     pub monitoring: MonitoringConfig,
     #[serde(default)]
@@ -39,6 +40,13 @@ pub enum InferenceConfig {
 #[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MetricsConfig {
     Prometheus { endpoint: Url, token_file: PathBuf },
+    Fake,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
+pub enum BlobsConfig {
+    Directory { root: PathBuf },
     Fake,
 }
 
@@ -149,6 +157,9 @@ mod tests {
         adapter = "fake"
 
         [metrics]
+        adapter = "fake"
+
+        [blobs]
         adapter = "fake"
     "#;
 

@@ -3,13 +3,15 @@ use std::time::Duration;
 
 use studio_auth::secret::{SecretFileError, SecretString};
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
-use studio_ports::fakes::{RecordedMetrics, ScriptedInference};
+use studio_labs::DirectoryBlobStore;
+use studio_ports::blobs::BlobStore;
+use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::value::InvalidValue;
 
-use crate::config::{GpuConfig, InferenceConfig, MetricsConfig};
+use crate::config::{BlobsConfig, GpuConfig, InferenceConfig, MetricsConfig};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const FAKE_CHAT_MODEL: &str = "fake-student-chat";
@@ -17,6 +19,7 @@ const FAKE_CHAT_MODEL: &str = "fake-student-chat";
 pub struct Ports {
     pub inference: Arc<dyn InferenceBackend>,
     pub metrics: Arc<dyn MetricsSource>,
+    pub blobs: Arc<dyn BlobStore>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +40,7 @@ impl Ports {
     pub fn from_config(
         inference: &InferenceConfig,
         metrics: &MetricsConfig,
+        blobs: &BlobsConfig,
     ) -> Result<Self, AdapterError> {
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
@@ -44,7 +48,15 @@ impl Ports {
         Ok(Self {
             inference: inference_backend(inference)?,
             metrics: metrics_source(metrics, http)?,
+            blobs: blob_store(blobs),
         })
+    }
+}
+
+fn blob_store(config: &BlobsConfig) -> Arc<dyn BlobStore> {
+    match config {
+        BlobsConfig::Directory { root } => Arc::new(DirectoryBlobStore::new(root)),
+        BlobsConfig::Fake => Arc::new(InMemoryBlobStore::new()),
     }
 }
 

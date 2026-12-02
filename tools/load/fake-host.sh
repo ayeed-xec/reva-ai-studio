@@ -20,7 +20,7 @@ printf '%s\n' "$database_url" > "$directory/database_url"
 {
   printf '[server]\nlisten = "127.0.0.1:8787"\nmetrics_listen = "127.0.0.1:9464"\npublic_url = "http://127.0.0.1:8787"\n\n'
   printf '[database]\nurl_file = "%s/database_url"\nmax_connections = 20\n\n' "$directory"
-  printf '[inference]\nadapter = "fake"\n\n[metrics]\nadapter = "fake"\n\n'
+  printf '[inference]\nadapter = "fake"\n\n[metrics]\nadapter = "fake"\n\n[blobs]\nadapter = "fake"\n\n'
   printf '[plugins]\nenabled = ["chat"]\n\n[identity]\nadapter = "local"\n'
 } > "$directory/studio.toml"
 

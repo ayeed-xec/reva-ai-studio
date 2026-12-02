@@ -2151,6 +2151,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-labs"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "studio-db",
+ "studio-plugin",
+ "studio-ports",
+ "thiserror",
+ "time",
+ "tokio",
+ "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "studio-load"
 version = "0.1.0"
 dependencies = [
@@ -2279,6 +2299,7 @@ dependencies = [
  "studio-cluster",
  "studio-compute",
  "studio-db",
+ "studio-labs",
  "studio-monitoring",
  "studio-observability",
  "studio-people",
