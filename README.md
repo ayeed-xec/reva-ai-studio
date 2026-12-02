@@ -4,7 +4,7 @@ A web platform for REVA University's GPU cluster: students run assigned AI labs 
 
 - Backend: Rust (axum, tokio, sqlx, PostgreSQL), a Cargo workspace of small crates.
 - Frontend: React and TypeScript (Vite).
-- Plugins: core features are Rust crates compiled into the host; extensions can be written in any language (Python, TypeScript, Rust and others) through the plugin protocol and SDKs.
+- Plugins: core features are Rust crates compiled into the host; extensions can be written in any language (Python, TypeScript, Rust and others) through the [plugin protocol](spec/plugin-protocol/README.md) and the SDKs in [`sdk/python`](sdk/python), [`sdk/typescript`](sdk/typescript) and [`sdk/rust`](sdk/rust).
 
 ## Documents
 

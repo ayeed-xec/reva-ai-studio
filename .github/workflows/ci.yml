@@ -113,3 +113,67 @@ jobs:
       - if: steps.web.outputs.present == 'true'
         name: Build
         run: npm --prefix web run build
+
+  typescript-sdk:
+    name: TypeScript SDK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/typescript/package-lock.json
+            spec/plugin-protocol/conformance/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci --prefix sdk/typescript
+          npm ci --prefix spec/plugin-protocol/conformance
+
+      - name: Lint
+        run: |
+          npm --prefix sdk/typescript run lint
+          npm --prefix spec/plugin-protocol/conformance run lint
+
+      - name: Typecheck
+        run: |
+          npm --prefix sdk/typescript run typecheck
+          npm --prefix spec/plugin-protocol/conformance run typecheck
+
+      - name: Test
+        run: |
+          npm --prefix sdk/typescript test
+          npm --prefix spec/plugin-protocol/conformance test
+
+      - name: Build
+        run: npm --prefix sdk/typescript run build
+
+      - name: Example passes the conformance suite
+        run: npm --prefix spec/plugin-protocol/conformance run check -- --launch "node --conditions=source sdk/typescript/examples/lab-badges/main.ts"
+
+  typescript-sdk-node-20:
+    name: TypeScript SDK on Node 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+
+      - name: Install
+        run: npm ci --prefix sdk/typescript
+
+      - name: Test
+        run: npm --prefix sdk/typescript test
+
+      - name: Build
+        run: npm --prefix sdk/typescript run build
+
+      - name: The built package loads
+        run: node --input-type=module -e "const sdk = await import('./sdk/typescript/dist/index.js'); if (typeof sdk.Extension !== 'function') { process.exit(1); }"
