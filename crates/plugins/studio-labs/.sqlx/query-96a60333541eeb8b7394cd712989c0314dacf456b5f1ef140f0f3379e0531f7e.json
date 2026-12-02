@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id AS \"class_slot_id: ClassSlotId\", s.name AS class_name, l.title AS lab_title,\n                  s.starts_at, s.ends_at\n           FROM labs_assignments a\n           JOIN labs_class_slots s ON s.id = a.class_slot_id\n           JOIN labs_labs l ON l.id = a.lab_id\n           WHERE a.capacity = 'reserved' AND s.starts_at < $2 AND $1 < s.ends_at\n           ORDER BY s.starts_at, s.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "class_slot_id: ClassSlotId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "class_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "lab_title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "starts_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "ends_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "96a60333541eeb8b7394cd712989c0314dacf456b5f1ef140f0f3379e0531f7e"
+}

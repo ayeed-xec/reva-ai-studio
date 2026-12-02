@@ -1,11 +1,22 @@
 #![forbid(unsafe_code)]
 
+mod cohort;
+mod error;
 mod http;
+mod person;
+mod plan;
+mod roster;
+mod service;
+mod store;
 
-use axum::routing::get;
+use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
+use crate::http::{cohorts, teaching};
+
 pub const LIST_USERS: Permission = Permission::new("people.list_users");
+pub const MANAGE_COHORTS: Permission = Permission::new("people.manage_cohorts");
+pub const VIEW_OWN_COHORTS: Permission = Permission::new("people.view_own_cohorts");
 
 pub struct People;
 
@@ -15,19 +26,67 @@ impl Plugin for People {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[LIST_USERS]
+        &[LIST_USERS, MANAGE_COHORTS, VIEW_OWN_COHORTS]
     }
 
     fn routes(&self) -> Routes {
-        Routes::new().route("/users", LIST_USERS, get(http::users))
+        Routes::new()
+            .route("/users", LIST_USERS, get(http::users))
+            .route("/roles", LIST_USERS, get(http::roles))
+            .route("/faculty", MANAGE_COHORTS, get(cohorts::faculty))
+            .route(
+                "/cohorts",
+                MANAGE_COHORTS,
+                get(cohorts::list).post(cohorts::create),
+            )
+            .route("/cohorts/{cohort}", MANAGE_COHORTS, get(cohorts::roster))
+            .route(
+                "/cohorts/{cohort}/roster/preview",
+                MANAGE_COHORTS,
+                post(cohorts::preview),
+            )
+            .route(
+                "/cohorts/{cohort}/roster",
+                MANAGE_COHORTS,
+                post(cohorts::import),
+            )
+            .route(
+                "/cohorts/{cohort}/faculty/{faculty}",
+                MANAGE_COHORTS,
+                put(cohorts::assign).delete(cohorts::unassign),
+            )
+            .route(
+                "/teaching/cohorts",
+                VIEW_OWN_COHORTS,
+                get(teaching::cohorts),
+            )
+            .route(
+                "/teaching/cohorts/{cohort}",
+                VIEW_OWN_COHORTS,
+                get(teaching::cohort),
+            )
     }
 
     fn nav(&self) -> &'static [NavEntry] {
-        &[NavEntry {
-            section: "Administration",
-            label: "Users",
-            path: "/admin/users",
-            permission: LIST_USERS,
-        }]
+        &[
+            NavEntry {
+                section: "Administration",
+                label: "Users",
+                path: "/admin/users",
+                permission: LIST_USERS,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Batches",
+                path: "/admin/batches",
+                permission: MANAGE_COHORTS,
+            },
+            NavEntry {
+                section: "Teaching",
+                label: "My batches",
+                path: "/batches",
+                permission: VIEW_OWN_COHORTS,
+            },
+        ]
     }
 }

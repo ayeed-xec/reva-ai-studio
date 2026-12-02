@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE labs_versions\n         SET rung = $3, runtime = $4, memory_mb = $5, input_tokens = $6, output_tokens = $7, updated_at = now()\n         WHERE lab_id = $1 AND number = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        {
+          "Custom": {
+            "name": "labs_rung",
+            "kind": {
+              "Enum": [
+                "cpu_only",
+                "class_model",
+                "frozen_model",
+                "training_slice"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "labs_runtime",
+            "kind": {
+              "Enum": [
+                "browser",
+                "server"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "12e3a987fb42b6f45a9c08a64dbbbd1a6c8856798e76a373592ed98a12d5dde2"
+}

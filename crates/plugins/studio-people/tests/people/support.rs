@@ -1,0 +1,183 @@
+use std::error::Error;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Method, Request, StatusCode, header};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use studio_auth::http::{AuthState, LOCAL_SIGN_IN_PATH, SignInMethod};
+use studio_auth::local::NewLocalAccount;
+use studio_auth::persona::Persona;
+use studio_auth::secret::SecretString;
+use studio_auth::service;
+use studio_db::TestDb;
+use studio_observability::Metrics;
+use studio_people::People;
+use studio_plugin::{Clock, EventBus, ManualClock, PluginState};
+use studio_server::registry::Registry;
+use studio_server::{HostState, router};
+use time::OffsetDateTime;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+pub type TestResult = Result<(), Box<dyn Error>>;
+
+const MONDAY_NINE_AM: i64 = 1_796_115_600;
+const PASSWORD: &str = "fixture password for every persona";
+
+pub struct Host {
+    app: Router,
+    pub clock: Arc<ManualClock>,
+    database: TestDb,
+}
+
+pub struct Session {
+    pub user_id: Uuid,
+    cookie: String,
+}
+
+pub struct Answer {
+    pub status: StatusCode,
+    pub text: String,
+}
+
+impl Answer {
+    pub fn json(&self) -> Result<Value, Box<dyn Error>> {
+        Ok(serde_json::from_str(&self.text)?)
+    }
+}
+
+impl Host {
+    pub async fn start() -> Result<Self, Box<dyn Error>> {
+        let database = TestDb::new().await?;
+        let registry = Registry::new(vec![Box::new(People)])?;
+        let clock = Arc::new(ManualClock::starting_at(
+            OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
+        ));
+        let shared_clock: Arc<dyn Clock> = clock.clone();
+        let state = PluginState::new(
+            database.db().clone(),
+            EventBus::new(registry.subscriptions()),
+            shared_clock,
+        );
+        let app = router::build(
+            &registry,
+            HostState::new(state, Arc::new(Metrics::new()?), &registry),
+            AuthState::new(database.db().pool().clone(), SignInMethod::Local),
+            None,
+        );
+        Ok(Self {
+            app,
+            clock,
+            database,
+        })
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        self.database.db().pool()
+    }
+
+    pub async fn sign_in(
+        &self,
+        persona: Persona,
+        display_name: &str,
+    ) -> Result<Session, Box<dyn Error>> {
+        let username = display_name.to_lowercase().replace(' ', ".");
+        let user_id = service::create_local_account(
+            self.pool(),
+            NewLocalAccount {
+                username: username.clone(),
+                password: SecretString::new(PASSWORD),
+                display_name: display_name.to_owned(),
+                persona,
+            },
+        )
+        .await?;
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post(LOCAL_SIGN_IN_PATH)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(serde_json::to_vec(
+                        &json!({ "username": username, "password": PASSWORD }),
+                    )?))?,
+            )
+            .await?;
+        let cookie = response
+            .headers()
+            .get(header::SET_COOKIE)
+            .ok_or("signing in set no cookie")?
+            .to_str()?
+            .split(';')
+            .next()
+            .ok_or("the session cookie is empty")?
+            .to_owned();
+        Ok(Session {
+            user_id: user_id.as_uuid(),
+            cookie,
+        })
+    }
+
+    pub async fn send(
+        &self,
+        session: Option<&Session>,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+    ) -> Result<Answer, Box<dyn Error>> {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(session) = session {
+            builder = builder.header(header::COOKIE, &session.cookie);
+        }
+        let request = match body {
+            Some(body) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(body)?))?,
+            None => builder.body(Body::empty())?,
+        };
+        let response = self.app.clone().oneshot(request).await?;
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await?;
+        Ok(Answer {
+            status,
+            text: String::from_utf8(bytes.to_vec())?,
+        })
+    }
+
+    pub async fn create_batch(
+        &self,
+        admin: &Session,
+        name: &str,
+    ) -> Result<String, Box<dyn Error>> {
+        let answer = self
+            .send(
+                Some(admin),
+                Method::POST,
+                "/api/people/cohorts",
+                Some(&json!({ "name": name, "programme": "CSE AIML", "year_of_study": 3 })),
+            )
+            .await?;
+        if answer.status != StatusCode::CREATED {
+            return Err(format!(
+                "creating {name} answered {}: {}",
+                answer.status, answer.text
+            )
+            .into());
+        }
+        Ok(answer.json()?["id"]
+            .as_str()
+            .ok_or("the new batch has no id")?
+            .to_owned())
+    }
+}
+
+pub fn roster(rows: &[(&str, &str, &str)]) -> Value {
+    let lines = rows
+        .iter()
+        .map(|(roll_number, name, email)| format!("{roll_number},{name},{email}\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    json!({ "csv": format!("roll_number,name,email\n{lines}") })
+}

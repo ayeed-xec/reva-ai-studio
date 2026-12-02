@@ -11,10 +11,13 @@ axum.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 sqlx.workspace = true
+studio-admin = { path = "../plugins/studio-admin" }
 studio-auth = { path = "../studio-auth" }
 studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
 studio-db = { path = "../studio-db" }
+studio-gateway = { path = "../plugins/studio-gateway" }
+studio-labs = { path = "../plugins/studio-labs" }
 studio-monitoring = { path = "../plugins/studio-monitoring" }
 studio-observability = { path = "../studio-observability" }
 studio-people = { path = "../plugins/studio-people" }
@@ -32,6 +35,7 @@ url.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+studio-compute = { path = "../studio-compute", features = ["fakes"] }
 studio-sample = { path = "../plugins/studio-sample" }
 tower = { workspace = true, features = ["util"] }
 uuid.workspace = true

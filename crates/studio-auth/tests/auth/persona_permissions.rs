@@ -1,9 +1,10 @@
+use studio_auth::permission::MONITORING_ACKNOWLEDGE;
 use studio_auth::permission::{
     BOOKING_BOOK_RESEARCHER_SLICE, BOOKING_BOOK_STUDENT_SLICE, BOOKING_MANAGE, BOOKING_QUEUE_JOB,
     CHAT_USE, FINETUNE_RUN, GATEWAY_CONFIGURE, GATEWAY_USE, GRADING_REVIEW, GRADING_SUBMIT,
     LABS_AUTHOR, LABS_OPEN, LABS_PUBLISH, MONITORING_VIEW, PEOPLE_APPROVE_REQUEST,
-    PEOPLE_ENDORSE_REQUEST, PEOPLE_LIST_USERS, PEOPLE_REQUEST_COMPUTE, Permission, RELEASES_VIEW,
-    SHELL_NAVIGATE,
+    PEOPLE_ENDORSE_REQUEST, PEOPLE_LIST_USERS, PEOPLE_MANAGE_COHORTS, PEOPLE_REQUEST_COMPUTE,
+    PEOPLE_VIEW_OWN_COHORTS, Permission, RELEASES_VIEW, SHELL_NAVIGATE,
 };
 use studio_auth::persona::Persona::{self, Admin, Faculty, Researcher, Student};
 
@@ -26,7 +27,12 @@ const GRANTS: &[(Permission, &[Persona])] = &[
     (PEOPLE_APPROVE_REQUEST, &[Admin]),
     (FINETUNE_RUN, &[Researcher]),
     (MONITORING_VIEW, &[Admin]),
+    (MONITORING_ACKNOWLEDGE, &[Admin]),
     (PEOPLE_LIST_USERS, &[Admin]),
+    (studio_auth::permission::ADMIN_CONFIGURE, &[Admin]),
+    (studio_auth::permission::ADMIN_VIEW_AUDIT, &[Admin]),
+    (PEOPLE_MANAGE_COHORTS, &[Admin]),
+    (PEOPLE_VIEW_OWN_COHORTS, &[Faculty]),
     (CHAT_USE, &[Student, Faculty, Admin]),
     (RELEASES_VIEW, &[Student, Faculty, Admin]),
     (SHELL_NAVIGATE, &[Student, Faculty, Researcher, Admin]),

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE people_enrolments SET display_name = $3, email = $4, updated_at = $5\n         WHERE cohort_id = $1 AND roll_number = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b16b6ddf2c45a57dad7e7b4f65c037764d2fd0cd6e5f192d5362152da89cd89"
+}

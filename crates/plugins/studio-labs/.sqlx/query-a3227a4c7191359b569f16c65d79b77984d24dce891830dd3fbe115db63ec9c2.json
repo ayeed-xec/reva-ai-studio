@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO labs_assignments\n             (id, lab_id, version, cohort_id, class_slot_id, capacity, opens_at, due_at, published_by)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "labs_capacity",
+            "kind": {
+              "Enum": [
+                "ready",
+                "reserved"
+              ]
+            }
+          }
+        },
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a3227a4c7191359b569f16c65d79b77984d24dce891830dd3fbe115db63ec9c2"
+}

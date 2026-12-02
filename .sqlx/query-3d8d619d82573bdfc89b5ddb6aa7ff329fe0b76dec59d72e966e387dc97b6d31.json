@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE monitoring_alerts\n         SET latest_value = $2, peak_value = GREATEST(peak_value, $2), last_seen_at = $3,\n             updated_at = $3\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3d8d619d82573bdfc89b5ddb6aa7ff329fe0b76dec59d72e966e387dc97b6d31"
+}

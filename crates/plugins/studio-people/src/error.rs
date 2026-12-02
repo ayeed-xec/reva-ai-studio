@@ -1,0 +1,88 @@
+use axum::http::StatusCode;
+use studio_auth::error::AuthError;
+use studio_plugin::Problem;
+use uuid::Uuid;
+
+use crate::cohort::{CohortId, InvalidCohort};
+use crate::roster::RosterRefused;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum PeopleError {
+    #[error("no batch has the id {0}")]
+    CohortNotFound(CohortId),
+    #[error("the caller does not teach batch {0}")]
+    NotAssigned(CohortId),
+    #[error("a batch named {0} already exists")]
+    CohortNameTaken(String),
+    #[error(transparent)]
+    InvalidCohort(#[from] InvalidCohort),
+    #[error(transparent)]
+    Roster(#[from] RosterRefused),
+    #[error("{0} roster rows have errors")]
+    RosterHasErrors(usize),
+    #[error("no user has the id {0}")]
+    PersonNotFound(Uuid),
+    #[error("{0} is not a faculty member")]
+    NotFaculty(String),
+    #[error("the database could not complete the request: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error("the user list could not be read: {0}")]
+    Users(#[from] AuthError),
+}
+
+impl From<PeopleError> for Problem {
+    fn from(error: PeopleError) -> Self {
+        match error {
+            PeopleError::CohortNotFound(_) => Self::new(
+                StatusCode::NOT_FOUND,
+                "cohort_not_found",
+                "This batch does not exist. It may have been removed; go back to the list of batches.",
+            ),
+            PeopleError::NotAssigned(_) => Self::new(
+                StatusCode::FORBIDDEN,
+                "not_assigned",
+                "You are not assigned to this batch. If you teach it, ask the AI Lab administrators to assign you.",
+            ),
+            PeopleError::CohortNameTaken(name) => Self::new(
+                StatusCode::CONFLICT,
+                "cohort_name_taken",
+                format!("A batch named {name} already exists. Choose another name."),
+            ),
+            PeopleError::InvalidCohort(invalid) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_cohort",
+                invalid.to_string(),
+            ),
+            PeopleError::Roster(refused) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "roster_refused",
+                refused.to_string(),
+            ),
+            PeopleError::RosterHasErrors(count) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "roster_has_errors",
+                format!(
+                    "Nothing was imported because {count} rows have errors. Preview the file to see them, fix the rows and import again."
+                ),
+            ),
+            PeopleError::PersonNotFound(_) => Self::new(
+                StatusCode::NOT_FOUND,
+                "person_not_found",
+                "No one with this id has signed in. Faculty appear once they have signed in at least once.",
+            ),
+            PeopleError::NotFaculty(name) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "not_faculty",
+                format!("{name} is not a faculty member, so cannot be assigned to a batch."),
+            ),
+            PeopleError::Database(_) | PeopleError::Users(_) => {
+                tracing::error!(%error, "a people request failed");
+                Self::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "people_unavailable",
+                    "The people records could not be read or saved. Try again in a minute; if it keeps failing, check the server log.",
+                )
+            }
+        }
+    }
+}
