@@ -18,7 +18,9 @@ studio-cluster = { path = "../studio-cluster" }
 studio-db = { path = "../studio-db" }
 studio-gateway = { path = "../plugins/studio-gateway" }
 studio-labs = { path = "../plugins/studio-labs" }
+studio-messaging = { path = "../studio-messaging" }
 studio-monitoring = { path = "../plugins/studio-monitoring" }
+studio-notifications = { path = "../plugins/studio-notifications" }
 studio-observability = { path = "../studio-observability" }
 studio-people = { path = "../plugins/studio-people" }
 studio-plugin = { path = "../studio-plugin" }

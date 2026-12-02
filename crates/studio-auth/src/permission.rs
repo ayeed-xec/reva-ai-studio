@@ -39,6 +39,9 @@ pub const PEOPLE_LIST_USERS: Permission = Permission::new("people.list_users");
 pub const PEOPLE_MANAGE_COHORTS: Permission = Permission::new("people.manage_cohorts");
 pub const PEOPLE_VIEW_OWN_COHORTS: Permission = Permission::new("people.view_own_cohorts");
 pub const RELEASES_VIEW: Permission = Permission::new("releases.view");
+pub const NOTIFICATIONS_SET_PREFERENCES: Permission =
+    Permission::new("notifications.set_preferences");
+pub const NOTIFICATIONS_CONFIGURE: Permission = Permission::new("notifications.configure");
 pub const SHELL_NAVIGATE: Permission = Permission::new("shell.navigate");
 pub const ADMIN_CONFIGURE: Permission = Permission::new("admin.configure");
 pub const ADMIN_VIEW_AUDIT: Permission = Permission::new("admin.view_audit");

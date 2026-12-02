@@ -6,7 +6,8 @@ import { gradingPlugin } from './grading';
 import { homePlugin } from './home';
 import { labsPlugin } from './labs';
 import { monitoringPlugin } from './monitoring';
+import { notificationsPlugin } from './notifications';
 import { peoplePlugin } from './people';
 import { releasesPlugin } from './releases';
 
-export const plugins: readonly StudioPlugin[] = [homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin];
+export const plugins: readonly StudioPlugin[] = [homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin];

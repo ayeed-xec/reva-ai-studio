@@ -49,7 +49,12 @@ async fn main() -> anyhow::Result<()> {
         db.pool().clone(),
     )
     .await?;
-    let ports = Ports::from_config(&config.inference, &config.metrics, &config.blobs)?;
+    let ports = Ports::from_config(
+        &config.inference,
+        &config.metrics,
+        &config.blobs,
+        &config.notifications,
+    )?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
     let registry = Registry::enabled(
         registry::compiled_in(&ports, gpus)?,

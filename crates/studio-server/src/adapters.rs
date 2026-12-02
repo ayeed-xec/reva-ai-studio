@@ -4,11 +4,14 @@ use std::time::Duration;
 use studio_auth::secret::{SecretFileError, SecretString};
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
 use studio_labs::DirectoryBlobStore;
+use studio_messaging::config::{MessagingConfig, MessagingConfigError};
+use studio_messaging::courier::Courier;
 use studio_ports::blobs::BlobStore;
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
+use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::value::InvalidValue;
 
 use crate::config::{BlobsConfig, GpuConfig, InferenceConfig, MetricsConfig};
@@ -20,6 +23,8 @@ pub struct Ports {
     pub inference: Arc<dyn InferenceBackend>,
     pub metrics: Arc<dyn MetricsSource>,
     pub blobs: Arc<dyn BlobStore>,
+    pub notifier: Arc<dyn Notifier>,
+    pub teams_channels: Vec<ChannelName>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +39,8 @@ pub enum AdapterError {
     Gpu(InvalidValue),
     #[error("the fake inference model name is not valid: {0}")]
     FakeModel(InvalidValue),
+    #[error(transparent)]
+    Notifications(#[from] MessagingConfigError),
 }
 
 impl Ports {
@@ -41,14 +48,18 @@ impl Ports {
         inference: &InferenceConfig,
         metrics: &MetricsConfig,
         blobs: &BlobsConfig,
+        notifications: &MessagingConfig,
     ) -> Result<Self, AdapterError> {
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .build()?;
+        let courier = Courier::from_config(notifications, http.clone())?;
         Ok(Self {
             inference: inference_backend(inference)?,
             metrics: metrics_source(metrics, http)?,
             blobs: blob_store(blobs),
+            teams_channels: courier.teams_channels(),
+            notifier: Arc::new(courier),
         })
     }
 }
