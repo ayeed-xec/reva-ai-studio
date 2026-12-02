@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { ShellNav } from '../api/client';
+import { buildWorkspace } from './workspace';
+import type { StudioPlugin } from './plugin';
+
+function manifest(id: string, ...paths: string[]): StudioPlugin {
+  return { id, routes: [], nav: paths.map((path) => ({ path, icon: 'home' })) };
+}
+
+const nav: ShellNav = {
+  person: { display_name: 'Diya Patel', persona: 'researcher' },
+  sections: [
+    { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
+    {
+      title: 'Compute',
+      entries: [
+        { plugin: 'booking', path: '/booking', label: 'Book GPU' },
+        { plugin: 'booking', path: '/booking/queue', label: 'Queued jobs' },
+        { plugin: 'finetune', path: '/finetune', label: 'Fine-tuning' },
+      ],
+    },
+    { title: 'Data', entries: [{ plugin: 'datasets', path: '/datasets', label: 'Datasets' }] },
+  ],
+};
+
+describe('buildWorkspace', () => {
+  it('keeps_server_order_and_labels_for_entries_the_web_app_can_open', () => {
+    const workspace = buildWorkspace(nav, [manifest('booking', '/booking/queue', '/booking'), manifest('home', '/')]);
+
+    expect(workspace.sections.map((section) => [section.title, section.links.map((link) => link.label)])).toEqual([
+      [null, ['Home']],
+      ['Compute', ['Book GPU', 'Queued jobs']],
+    ]);
+  });
+
+  it('drops_a_section_whose_entries_have_no_page_in_this_build', () => {
+    const workspace = buildWorkspace(nav, [manifest('home', '/')]);
+
+    expect(workspace.sections.map((section) => section.title)).toEqual([null]);
+  });
+
+  it('matches_entries_by_plugin_and_path_together', () => {
+    const workspace = buildWorkspace(nav, [manifest('finetune', '/booking')]);
+
+    expect(workspace.sections).toEqual([]);
+  });
+
+  it('permits_only_plugins_with_a_shown_link', () => {
+    const workspace = buildWorkspace(nav, [manifest('home', '/'), manifest('booking', '/booking'), manifest('datasets')]);
+
+    expect([...workspace.plugins].sort()).toEqual(['booking', 'home']);
+  });
+});

@@ -1,0 +1,111 @@
+@import "tailwindcss";
+@import "@fontsource/poppins/400.css";
+@import "@fontsource/poppins/500.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+@theme {
+  --color-*: initial;
+  --color-ink: #161922;
+  --color-text: #1f2430;
+  --color-muted: #5b6472;
+  --color-line: #e3e5ea;
+  --color-line-strong: #d0d4db;
+  --color-bg: #ffffff;
+  --color-side: #f7f7f8;
+  --color-hover: #eef0f3;
+  --color-brand: #ee780a;
+  --color-brand-2: #f48120;
+  --color-action: #c2410c;
+  --color-action-hover: #9a3412;
+  --color-tint: #fff1ea;
+  --color-ok: #1f7a45;
+  --color-ok-bg: #e5f4ea;
+  --color-warn: #8a4b00;
+  --color-warn-bg: #fff3dc;
+  --color-err: #b42318;
+  --color-err-bg: #fdeceb;
+  --color-info: #1e4f9c;
+  --color-info-bg: #e8effb;
+
+  --font-*: initial;
+  --font-sans: "Poppins", "Roboto", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 22px;
+  --text-md: 16px;
+  --text-md--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 24px;
+  --text-xl--line-height: 32px;
+
+  --radius-*: initial;
+  --radius-box: 8px;
+  --radius-pill: 999px;
+
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --blur-*: initial;
+
+  --spacing: 4px;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    color: var(--color-text);
+    background-color: var(--color-bg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-action);
+    outline-offset: 2px;
+  }
+
+  meter {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 4px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-hover);
+  }
+
+  meter::-webkit-meter-bar {
+    height: 4px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-hover);
+  }
+
+  meter::-webkit-meter-optimum-value,
+  meter::-webkit-meter-suboptimum-value,
+  meter::-webkit-meter-even-less-good-value {
+    border-radius: var(--radius-pill);
+    background: var(--color-brand);
+  }
+
+  meter::-moz-meter-bar {
+    border-radius: var(--radius-pill);
+    background: var(--color-brand);
+  }
+}
