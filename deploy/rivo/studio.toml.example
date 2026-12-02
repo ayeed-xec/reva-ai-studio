@@ -7,8 +7,16 @@ web_dir = "__HOME__/reva-studio/current/web"
 url_file = "__HOME__/reva-studio/config/database_url"
 max_connections = 10
 
+[inference]
+adapter = "vllm_router"
+endpoint = "https://cluster.example.org/student/v1"
+token_file = "__HOME__/reva-studio/config/router_token"
+
 [plugins]
 enabled = []
+
+[notebooks]
+browser_assets = "__HOME__/reva-studio/current/jupyterlite"
 
 [compute]
 adapter = "kubernetes"
@@ -61,3 +69,14 @@ memory_mib = 16384
 models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
 ]
+
+[queue]
+namespace = "reva-finetune"
+local_queue = "researcher-jobs"
+gpu_resource = "nvidia.com/mig-2g.48gb"
+pool_shares = 4
+memory_mib = 65536
+checkpoint_root = "/checkpoints"
+max_run_hours = 72
+utc_offset = "+05:30"
+images = ["registry.example.org/reva/pytorch:2026.11"]

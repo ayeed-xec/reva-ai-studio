@@ -5,8 +5,9 @@ use studio_compute::workload::WorkloadSpec;
 use studio_ports::gpu::NodeName;
 
 use super::objects::{
-    Affinity, Container, Job, JobSpec, JobStatus, NodeAffinity, NodeSelector, NodeSelectorTerm,
-    ObjectMeta, Pod, PodSpec, PodStatus, PodTemplate, Quantities, Resources, SelectorRequirement,
+    Affinity, Capabilities, Container, Job, JobSpec, JobStatus, NodeAffinity, NodeSelector,
+    NodeSelectorTerm, ObjectMeta, Pod, PodSecurityContext, PodSpec, PodStatus, PodTemplate,
+    Quantities, Resources, SeccompProfile, SecurityContext, SelectorRequirement,
 };
 
 pub const MANAGED_BY: &str = "app.kubernetes.io/managed-by";
@@ -73,6 +74,12 @@ fn pod_spec(spec: &WorkloadSpec) -> PodSpec {
         restart_policy: Some("Never".to_owned()),
         automount_service_account_token: Some(false),
         affinity: spec.pinned_node.as_ref().map(pinned_to),
+        security_context: Some(PodSecurityContext {
+            run_as_non_root: true,
+            seccomp_profile: SeccompProfile {
+                kind: "RuntimeDefault".to_owned(),
+            },
+        }),
         ..PodSpec::default()
     }
 }
@@ -91,6 +98,13 @@ fn container(spec: &WorkloadSpec) -> Container {
             limits,
             requests: Quantities::from([(MEMORY.to_owned(), memory)]),
         },
+        security_context: Some(SecurityContext {
+            privileged: false,
+            allow_privilege_escalation: false,
+            capabilities: Capabilities {
+                drop: vec!["ALL".to_owned()],
+            },
+        }),
     }
 }
 

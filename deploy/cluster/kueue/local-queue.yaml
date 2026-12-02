@@ -1,0 +1,9 @@
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: LocalQueue
+metadata:
+  name: researcher-jobs
+  namespace: reva-finetune
+  labels:
+    app.kubernetes.io/managed-by: reva-ai-studio
+spec:
+  clusterQueue: researcher-pool

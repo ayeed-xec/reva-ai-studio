@@ -1,0 +1,238 @@
+import { screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import type { ShellNav } from '../../api/client';
+import { failApi, serveApi } from '../../mocks/handlers';
+import { r0AdminNav, r0StudentNav } from '../../mocks/navigation';
+import { server } from '../../mocks/server';
+import { renderStudio } from '../../test/renderStudio';
+import { plugins } from '..';
+import type { components } from '../../api/schema';
+import type { ClusterAction, ClusterActionRecord, ClusterPlan, ClusterRun } from './api';
+
+type ClusterApplyRequest = components['schemas']['ClusterApplyRequest'];
+type ClusterProgramDetail = components['schemas']['ClusterProgramDetail'];
+type ClusterServerDetail = components['schemas']['ClusterServerDetail'];
+
+const nav: ShellNav = {
+  ...r0AdminNav,
+  sections: r0AdminNav.sections.map((section) =>
+    section.title === 'Administration'
+      ? {
+          ...section,
+          entries: [...section.entries, { plugin: 'clusterops', path: '/clusterops', label: 'Cluster console' }],
+        }
+      : section,
+  ),
+};
+
+const lakshmi = { id: '0190c4a2-1111-7000-8000-000000000001', display_name: 'Lakshmi Anand' };
+
+const worker: ClusterServerDetail = {
+  name: 'worker-2',
+  group: 'student',
+  ready: true,
+  takes_new_work: true,
+  warnings: [],
+  gpus: [{ resource: 'nvidia.com/mig-2g.48gb', label: 'GPU share (48 GB)', total: 4, in_use: 3 }],
+  programs: 2,
+  running: [
+    { namespace: 'students', name: 'notebook-diya', health: 'running', gpus: 1, moves_when_emptied: true },
+    { namespace: 'gpu-operator', name: 'gpu-driver', health: 'running', gpus: 0, moves_when_emptied: false },
+  ],
+};
+
+const drainPlan: ClusterPlan = {
+  action: { kind: 'drain', server: 'worker-2' },
+  risk: 'high',
+  summary: 'Move all work off worker-2',
+  impact: ['Stops new work starting on worker-2.', 'Moves 1 program to other servers: notebook-diya.'],
+  before: { unschedulable: false },
+  after: { unschedulable: true, programs: [] },
+  fingerprint: 'f1',
+  confirm_by_typing: 'worker-2',
+  dry_run_only: false,
+};
+
+function record(outcome: ClusterActionRecord['outcome'], detail: string): ClusterActionRecord {
+  return {
+    id: '0190c4a2-5555-7000-8000-000000000005',
+    by: lakshmi,
+    kind: 'drain',
+    target: 'worker-2',
+    reason: 'Replacing a fan',
+    risk: 'high',
+    outcome,
+    detail,
+    before: {},
+    after: {},
+    at: '2026-12-02T10:00:00Z',
+  };
+}
+
+function previewOf(plan: ClusterPlan) {
+  return http.post('*/api/clusterops/actions/preview', async ({ request }) => {
+    const body = (await request.json()) as { action: ClusterAction };
+    return HttpResponse.json({ ...plan, action: body.action });
+  });
+}
+
+describe('cluster console', () => {
+  it('shows_the_ready_areas_and_what_is_still_done_in_rancher', async () => {
+    server.use(
+      serveApi('/api/clusterops/areas', {
+        dry_run_only: true,
+        areas: [
+          { id: 'nodes', title: 'Servers and GPUs', purpose: 'Pause servers and see GPU use.', tasks: 9, ready: true },
+          { id: 'access', title: 'People and access', purpose: 'Who can sign in.', tasks: 12, ready: false },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops' });
+
+    expect(await screen.findByRole('link', { name: 'Open servers and gpus' })).toBeInTheDocument();
+    expect(screen.getByText(/Practice mode/)).toBeInTheDocument();
+    expect(screen.getByText('Still done in Rancher for now: people and access.')).toBeInTheDocument();
+  });
+
+  it('lists_servers_with_their_gpu_shares', async () => {
+    server.use(serveApi('/api/clusterops/nodes', { servers: [worker] }));
+    renderStudio({ plugins, nav, path: '/clusterops/servers' });
+
+    const table = await screen.findByRole('table', { name: 'Servers' });
+    expect(within(table).getByText('worker-2')).toBeInTheDocument();
+    expect(within(table).getByText(/GPU share \(48 GB\)/)).toBeInTheDocument();
+  });
+
+  it('moves_work_off_a_server_after_the_name_is_typed', async () => {
+    let sent: ClusterApplyRequest | undefined;
+    server.use(
+      serveApi('/api/clusterops/nodes/worker-2', worker),
+      previewOf(drainPlan),
+      http.post('*/api/clusterops/actions/apply', async ({ request }) => {
+        sent = (await request.json()) as ClusterApplyRequest;
+        return HttpResponse.json(record('done', 'Moved 1 program off worker-2.'));
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/clusterops/servers/worker-2' });
+
+    await user.click(await screen.findByRole('button', { name: 'Move all work off' }));
+    const form = await screen.findByRole('form', { name: 'Move all work off worker-2' });
+    const confirm = within(form).getByRole('button', { name: 'Move all work off worker-2' });
+    await user.type(within(form).getByLabelText(/Why are you making this change/), 'Replacing a fan');
+    expect(confirm).toBeDisabled();
+    await user.type(within(form).getByLabelText('Type worker-2 to confirm'), 'worker-2');
+    await user.click(confirm);
+
+    expect(await screen.findByText('Moved 1 program off worker-2.')).toBeInTheDocument();
+    expect(sent).toEqual({
+      action: { kind: 'drain', server: 'worker-2' },
+      fingerprint: 'f1',
+      reason: 'Replacing a fan',
+      typed_name: 'worker-2',
+    });
+  });
+
+  it('says_why_a_change_was_refused', async () => {
+    server.use(
+      serveApi('/api/clusterops/nodes/worker-2', worker),
+      previewOf({ ...drainPlan, risk: 'normal', confirm_by_typing: null, summary: 'Pause new work on worker-2' }),
+      failApi(
+        '/api/clusterops/actions/apply',
+        409,
+        'The server changed after you reviewed this change. Review it again.',
+        'post',
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/clusterops/servers/worker-2' });
+
+    await user.click(await screen.findByRole('button', { name: 'Pause new work' }));
+    const form = await screen.findByRole('form', { name: 'Pause new work on worker-2' });
+    await user.type(within(form).getByLabelText(/Why are you making this change/), 'Maintenance');
+    await user.click(within(form).getByRole('button', { name: 'Pause new work on worker-2' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server changed after you reviewed this change.');
+  });
+
+  it('explains_why_a_program_cannot_start', async () => {
+    const detail: ClusterProgramDetail = {
+      namespace: 'students',
+      name: 'notebook-diya',
+      server: null,
+      restarts: 0,
+      health: 'waiting',
+      problem: null,
+      containers: [],
+      events: [
+        {
+          warning: true,
+          reason: 'FailedScheduling',
+          message: '0/3 nodes are available: 3 Insufficient nvidia.com/mig-2g.48gb.',
+          times: 4,
+          at: '2026-12-02T10:00:00Z',
+          explanation: 'No free GPU share of this size. It starts when one frees up.',
+        },
+      ],
+    };
+    server.use(
+      serveApi('/api/clusterops/troubleshoot/programs/students/notebook-diya', detail),
+      serveApi('/api/clusterops/troubleshoot/programs/students/notebook-diya/log', { log: '' }),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops/problems/students/notebook-diya' });
+
+    const events = await screen.findByRole('list', { name: 'Recent events' });
+    expect(within(events).getByText('No free GPU share of this size. It starts when one frees up.')).toBeInTheDocument();
+    expect(within(events).getByText('4 times')).toBeInTheDocument();
+  });
+
+  it('marks_a_runbook_step_done', async () => {
+    const run: ClusterRun = {
+      id: '0190c4a2-6666-7000-8000-000000000006',
+      runbook: 'data_folders',
+      title: 'Give a person the shared data folders',
+      subject: 'diya',
+      reason: 'New research student',
+      started_by: lakshmi,
+      started_at: '2026-12-02T09:00:00Z',
+      steps_done: 1,
+      step_count: 4,
+      next_step: 'Run sudo usermod -aG reva-data diya on each server.',
+      last_by: lakshmi,
+      last_at: '2026-12-02T09:10:00Z',
+    };
+    let marked = '';
+    server.use(
+      serveApi('/api/clusterops/runbooks', { runbooks: [], runs: [run] }),
+      http.post('*/api/clusterops/runbooks/runs/:id/next-step', ({ params }) => {
+        marked = String(params.id);
+        return HttpResponse.json({ ...run, steps_done: 2 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/clusterops/runbooks' });
+
+    const card = await screen.findByRole('listitem', { name: 'Give a person the shared data folders: diya' });
+    expect(within(card).getByText('Step 2 of 4')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Mark this step done' }));
+
+    await expect.poll(() => marked).toBe(run.id);
+  });
+
+  it('shows_who_changed_what_and_why', async () => {
+    server.use(
+      serveApi('/api/clusterops/actions/history', {
+        actions: [record('partly_done', 'Moved 1 program off worker-2. 1 stays for now.')],
+      }),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops/history' });
+
+    const table = await screen.findByRole('table', { name: 'Changes made from the console' });
+    expect(within(table).getByText('Replacing a fan')).toBeInTheDocument();
+    expect(within(table).getByText('Lakshmi Anand')).toBeInTheDocument();
+  });
+
+  it('denies_a_person_without_the_console', async () => {
+    renderStudio({ plugins, nav: r0StudentNav, path: '/clusterops' });
+
+    expect(await screen.findByRole('heading', { name: 'You do not have access to this page' })).toBeInTheDocument();
+  });
+});

@@ -270,6 +270,52 @@ jobs:
         name: Build
         run: npm --prefix web run build
 
+  sdk:
+    name: Extension SDKs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            sdk/typescript/package-lock.json
+            examples/typescript-hello/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: sdk
+
+      - name: Python SDK and the shared conformance vectors
+        run: |
+          python -m pip install -e 'sdk/python[test]'
+          python -m unittest discover -s sdk/python/tests
+
+      - name: Python example against the fake host
+        working-directory: examples/python-hello
+        run: python -m unittest
+
+      - name: TypeScript SDK and the shared conformance vectors
+        run: |
+          npm ci --prefix sdk/typescript
+          npm --prefix sdk/typescript test
+
+      - name: TypeScript example against the fake host
+        run: |
+          npm ci --prefix examples/typescript-hello
+          npm --prefix examples/typescript-hello test
+
+      - name: Rust SDK and the shared conformance vectors
+        run: cargo test -p studio-extension
+
   deploy:
     name: Deploy files
     runs-on: ubuntu-24.04
@@ -279,8 +325,8 @@ jobs:
       - name: Shellcheck
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
-            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh deploy/cluster/migrate-homes.sh \
-            tools/load/fake-host.sh
+            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh deploy/rivo/restore-rehearsal.sh deploy/cluster/migrate-homes.sh \
+            deploy/rivo/smoke-test.sh tools/load/fake-host.sh
 
       - name: Nginx accepts the reference site
         run: |

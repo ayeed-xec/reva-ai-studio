@@ -1,5 +1,6 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
+use studio_ports::inference::InferenceError;
 
 use crate::support::{MODEL, TestResult, backend, lab, question, student, words};
 
@@ -184,5 +185,28 @@ async fn answers_a_malformed_body_in_the_openai_error_shape() -> TestResult {
 
     assert_eq!(reply.status, StatusCode::BAD_REQUEST);
     assert_eq!(reply.json()?["error"]["code"], "invalid_request");
+    Ok(())
+}
+
+#[tokio::test]
+async fn says_plainly_when_the_model_service_is_down() -> TestResult {
+    let backend = backend()?;
+    backend
+        .faults()
+        .fail_every_call(InferenceError::Unavailable(
+            "cannot reach the student router: connection refused 127.0.0.1:8000".to_owned(),
+        ));
+    let lab = lab(backend).await?;
+
+    let reply = lab
+        .ask(&student(), &question("What is a tensor?"), None)
+        .await?;
+
+    assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        reply.json()?["error"]["message"],
+        "The model is not reachable right now. Try again in a minute."
+    );
+    assert!(!reply.text.contains("127.0.0.1"), "{}", reply.text);
     Ok(())
 }

@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::routing::{delete, get, post, put};
-use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_plugin::events::NotebookStopped;
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::inference::InferenceBackend;
 
 use crate::gateway::Gateway as Shared;
@@ -103,5 +104,14 @@ impl Plugin for Gateway {
 
     fn jobs(&self) -> Vec<JobHandler> {
         jobs::handlers(&self.shared)
+    }
+
+    fn subscriptions(&self) -> Vec<Subscription> {
+        vec![Subscription::new(
+            "gateway.revoke_notebook_tokens",
+            |stopped: NotebookStopped, state: PluginState| async move {
+                service::revoke_lab_tokens(&state, stopped.user, &stopped.lab).await
+            },
+        )]
     }
 }

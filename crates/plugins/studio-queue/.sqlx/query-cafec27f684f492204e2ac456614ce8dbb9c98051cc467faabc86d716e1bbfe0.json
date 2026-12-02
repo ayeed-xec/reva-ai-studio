@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: JobId\", image, command, gpu_shares, max_run_hours, checkpoint_dir,\n                  namespace, attempt, state AS \"state: JobState\"\n           FROM queue_jobs WHERE owner_id = $1 AND state IN ('waiting', 'running')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: JobId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "image",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "command",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "gpu_shares",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "max_run_hours",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "checkpoint_dir",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "namespace",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "attempt",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "state: JobState",
+        "type_info": {
+          "Custom": {
+            "name": "queue_job_state",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cafec27f684f492204e2ac456614ce8dbb9c98051cc467faabc86d716e1bbfe0"
+}
