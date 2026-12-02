@@ -34,6 +34,7 @@ pub const PEOPLE_ENDORSE_REQUEST: Permission = Permission::new("people.endorse_r
 pub const PEOPLE_APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
 pub const FINETUNE_RUN: Permission = Permission::new("finetune.run");
 pub const MONITORING_VIEW: Permission = Permission::new("monitoring.view");
+pub const MONITORING_ACKNOWLEDGE: Permission = Permission::new("monitoring.acknowledge");
 pub const PEOPLE_LIST_USERS: Permission = Permission::new("people.list_users");
 pub const RELEASES_VIEW: Permission = Permission::new("releases.view");
 pub const SHELL_NAVIGATE: Permission = Permission::new("shell.navigate");

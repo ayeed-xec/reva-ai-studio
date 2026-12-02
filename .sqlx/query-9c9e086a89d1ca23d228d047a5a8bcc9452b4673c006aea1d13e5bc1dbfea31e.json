@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO monitoring_rule_checks (rule, checked_at, created_at, updated_at)\n         VALUES ($1, $2, $2, $2)\n         ON CONFLICT (rule) DO UPDATE SET checked_at = $2, updated_at = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "monitoring_rule",
+            "kind": {
+              "Enum": [
+                "gpu_temperature",
+                "first_token_latency"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c9e086a89d1ca23d228d047a5a8bcc9452b4673c006aea1d13e5bc1dbfea31e"
+}

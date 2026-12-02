@@ -1,0 +1,427 @@
+use std::error::Error;
+use std::num::NonZeroU32;
+use std::sync::Arc;
+
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use studio_auth::persona::Persona::{Admin, Faculty};
+use studio_compute::fakes::InMemoryCompute;
+use studio_compute::labels::Labels;
+use studio_compute::names::{
+    ImageRef, LabelKey, LabelValue, Namespace, ResourceName, WorkloadName,
+};
+use studio_compute::provider::ComputeProvider;
+use studio_compute::workload::{GpuRequest, WorkloadKind, WorkloadSpec};
+use studio_db::store;
+use studio_monitoring::Monitoring;
+use studio_plugin::{Clock, Plugin};
+use studio_ports::fakes::{RecordedMetrics, ScriptedInference};
+use studio_ports::gpu::{GpuDevice, NodeName};
+use studio_ports::inference::{ModelId, Tier};
+use studio_ports::metrics::{GpuMetric, MetricsError, Point, ServingMetric};
+use studio_server::runner::{JobOutcome, JobRunner};
+use time::Duration;
+
+use crate::support::{Host, TestResult, host};
+
+const TEACHING_MODEL: &str = "reva-student-chat";
+const NAMESPACE: &str = "reva-inference";
+
+struct Monitored {
+    host: Host,
+    metrics: Arc<RecordedMetrics>,
+    compute: Arc<InMemoryCompute>,
+    gpus: Vec<GpuDevice>,
+    admin: String,
+}
+
+async fn monitored(compute_configured: bool) -> Result<Monitored, Box<dyn Error>> {
+    let metrics = Arc::new(RecordedMetrics::new());
+    let inference = Arc::new(
+        ScriptedInference::new().with_chat_model(Tier::Student, ModelId::new(TEACHING_MODEL)?),
+    );
+    let compute = Arc::new(InMemoryCompute::new([Namespace::new(NAMESPACE)?]));
+    let worker_1 = NodeName::new("worker-1")?;
+    let worker_2 = NodeName::new("worker-2")?;
+    let gpus = vec![
+        GpuDevice::whole(worker_2.clone(), 0),
+        GpuDevice::whole(worker_2, 1),
+        GpuDevice::mig(worker_1.clone(), 0, 1),
+        GpuDevice::mig(worker_1.clone(), 0, 2),
+        GpuDevice::mig(worker_1.clone(), 1, 1),
+        GpuDevice::mig(worker_1, 1, 2),
+    ];
+    let monitoring = Monitoring::new(metrics.clone(), inference, gpus.clone());
+    let monitoring = if compute_configured {
+        monitoring.placing_workloads(compute.clone(), vec![Namespace::new(NAMESPACE)?])
+    } else {
+        monitoring
+    };
+    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(monitoring)];
+    let host = host(plugins).await?;
+    let admin = host.sign_in(Admin).await?;
+    Ok(Monitored {
+        host,
+        metrics,
+        compute,
+        gpus,
+        admin,
+    })
+}
+
+impl Monitored {
+    async fn get(&self, path: &str) -> Result<Value, Box<dyn Error>> {
+        let answer = self
+            .host
+            .send_as(&self.admin, Method::GET, path, None)
+            .await?;
+        assert_eq!(answer.status, StatusCode::OK, "{path}: {}", answer.text);
+        answer.json()
+    }
+
+    fn record(&self, unit: usize, metric: GpuMetric, value: f64) -> TestResult {
+        let device = self.gpus.get(unit).ok_or("no such unit")?;
+        self.metrics.record_gpu(
+            device,
+            metric,
+            [Point {
+                at: self.host.clock.now(),
+                value,
+            }],
+        );
+        Ok(())
+    }
+
+    async fn evaluate(&self) -> Result<Option<JobOutcome>, Box<dyn Error>> {
+        let runner = JobRunner::new(
+            self.host.state.clone(),
+            Arc::clone(&self.host.metrics),
+            self.host.registry.jobs(),
+        );
+        Ok(runner.tick().await?)
+    }
+
+    async fn firing_after_evaluation(&self) -> Result<Value, Box<dyn Error>> {
+        self.get("/api/monitoring/alerts").await?;
+        assert!(matches!(
+            self.evaluate().await?,
+            Some(JobOutcome::Succeeded(_))
+        ));
+        self.get("/api/monitoring/alerts").await
+    }
+}
+
+fn labelled_workload(name: &str, labels: Labels) -> Result<WorkloadSpec, Box<dyn Error>> {
+    Ok(WorkloadSpec {
+        namespace: Namespace::new(NAMESPACE)?,
+        name: WorkloadName::new(name)?,
+        kind: WorkloadKind::Session,
+        image: ImageRef::new("registry.example.org/lab:1")?,
+        command: Vec::new(),
+        labels,
+        gpu: Some(GpuRequest {
+            resource: ResourceName::new("nvidia.com/mig-2g.48gb")?,
+            count: NonZeroU32::MIN,
+        }),
+        pinned_node: Some(NodeName::new("worker-1")?),
+        memory_mib: NonZeroU32::MIN,
+    })
+}
+
+fn label(key: &str, value: &str) -> Result<(LabelKey, LabelValue), Box<dyn Error>> {
+    Ok((LabelKey::new(key)?, LabelValue::new(value)?))
+}
+
+#[tokio::test]
+async fn unplugging_the_metrics_fake_shows_no_data_on_every_panel_instead_of_zeros() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored.record(0, GpuMetric::Temperature, 64.0)?;
+    monitored
+        .metrics
+        .faults()
+        .fail_every_call(MetricsError::Unavailable("connection refused".to_owned()));
+
+    let gpus = monitored.get("/api/monitoring/gpus").await?;
+    let serving = monitored.get("/api/monitoring/serving").await?;
+
+    let cards = gpus["gpus"].as_array().ok_or("no gpus")?;
+    assert_eq!(cards.len(), 6);
+    for card in cards {
+        for reading in [
+            "memory_used_bytes",
+            "utilisation_percent",
+            "temperature_celsius",
+            "power_watts",
+        ] {
+            assert_eq!(card[reading], Value::Null, "{reading} on {card}");
+        }
+    }
+    assert!(
+        gpus["problem"]
+            .as_str()
+            .is_some_and(|problem| problem.contains("connection refused"))
+    );
+    assert_eq!(
+        serving["models"],
+        json!([{
+            "model": TEACHING_MODEL, "tier": "student",
+            "first_token_p95_seconds": null, "requests_running": null, "requests_waiting": null,
+        }])
+    );
+    assert!(serving["problem"].is_string());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_unit_with_no_series_reads_no_data_while_the_others_read_values() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored.record(0, GpuMetric::Utilisation, 0.0)?;
+
+    let gpus = monitored.get("/api/monitoring/gpus").await?;
+
+    assert_eq!(gpus["problem"], Value::Null);
+    assert_eq!(gpus["gpus"][0]["utilisation_percent"], 0.0);
+    assert_eq!(gpus["gpus"][1]["utilisation_percent"], Value::Null);
+    Ok(())
+}
+
+#[tokio::test]
+async fn serving_shows_the_teaching_model_latency_and_queue_depth() -> TestResult {
+    let monitored = monitored(true).await?;
+    let model = ModelId::new(TEACHING_MODEL)?;
+    monitored
+        .metrics
+        .record_serving(&model, ServingMetric::TimeToFirstTokenP95, 4.2);
+    monitored
+        .metrics
+        .record_serving(&model, ServingMetric::RequestsWaiting, 7.0);
+
+    let serving = monitored.get("/api/monitoring/serving").await?;
+
+    assert_eq!(
+        serving,
+        json!({
+            "problem": null,
+            "models": [{
+                "model": TEACHING_MODEL, "tier": "student",
+                "first_token_p95_seconds": 4.2, "requests_running": null, "requests_waiting": 7.0,
+            }],
+        })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn workloads_name_the_booking_and_person_holding_each_gpu() -> TestResult {
+    let monitored = monitored(true).await?;
+    let [booking, user] = [
+        label("studio.reva.edu.in/booking", "b-0193")?,
+        label("studio.reva.edu.in/user", "u-0042")?,
+    ];
+    let booked = Labels::new()
+        .with(booking.0, booking.1)
+        .with(user.0, user.1);
+    monitored
+        .compute
+        .create_workload(&labelled_workload("booking-b-0193", booked)?)
+        .await?;
+    monitored
+        .compute
+        .create_workload(&labelled_workload("someone-elses-pod", Labels::new())?)
+        .await?;
+
+    let board = monitored.get("/api/monitoring/workloads").await?;
+
+    assert_eq!(
+        board,
+        json!({
+            "problem": null,
+            "workloads": [{
+                "node": "worker-1", "namespace": NAMESPACE, "name": "booking-b-0193",
+                "booking": "b-0193", "user": "u-0042", "phase": "pending", "failure": null,
+                "gpu_resource": "nvidia.com/mig-2g.48gb", "gpu_count": 1,
+            }],
+        })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn workloads_explain_when_no_cluster_connection_is_configured() -> TestResult {
+    let monitored = monitored(false).await?;
+
+    let board = monitored.get("/api/monitoring/workloads").await?;
+
+    assert_eq!(board["workloads"], json!([]));
+    assert!(
+        board["problem"]
+            .as_str()
+            .is_some_and(|problem| problem.contains("cluster connection"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_hot_gpu_fires_one_alert_and_it_resolves_when_the_gpu_cools() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored.record(2, GpuMetric::Temperature, 84.0)?;
+    monitored.record(3, GpuMetric::Temperature, 86.5)?;
+
+    let board = monitored.firing_after_evaluation().await?;
+
+    assert_eq!(board["checked_at"], "2026-12-01T09:00:00Z");
+    let alerts = board["alerts"].as_array().ok_or("no alerts")?;
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0]["rule"], "gpu_temperature");
+    assert_eq!(alerts[0]["subject"], "worker-1 GPU 0");
+    assert_eq!(alerts[0]["latest_value"], 86.5);
+    assert_eq!(alerts[0]["threshold"], 82.0);
+    assert_eq!(alerts[0]["acknowledged_at"], Value::Null);
+
+    monitored.host.clock.advance(Duration::MINUTE);
+    monitored.record(2, GpuMetric::Temperature, 70.0)?;
+    monitored.record(3, GpuMetric::Temperature, 71.0)?;
+    let board = monitored.firing_after_evaluation().await?;
+
+    assert_eq!(board["alerts"], json!([]));
+    assert_eq!(board["checked_at"], "2026-12-01T09:01:00Z");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_evaluation_job_runs_again_one_minute_later() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored.get("/api/monitoring/alerts").await?;
+
+    let first = monitored.evaluate().await?;
+    let too_early = monitored.evaluate().await?;
+    monitored.host.clock.advance(Duration::MINUTE);
+    let next = monitored.evaluate().await?;
+
+    assert!(matches!(first, Some(JobOutcome::Succeeded(_))));
+    assert_eq!(too_early, None);
+    assert!(matches!(next, Some(JobOutcome::Succeeded(_))));
+    Ok(())
+}
+
+#[tokio::test]
+async fn missing_metrics_keep_a_firing_alert_open() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored.record(0, GpuMetric::Temperature, 90.0)?;
+    monitored.firing_after_evaluation().await?;
+    monitored
+        .metrics
+        .faults()
+        .fail_every_call(MetricsError::Unavailable("connection refused".to_owned()));
+
+    monitored.host.clock.advance(Duration::MINUTE);
+    let board = monitored.firing_after_evaluation().await?;
+
+    assert_eq!(board["alerts"][0]["subject"], "worker-2 GPU 0");
+    assert_eq!(board["checked_at"], "2026-12-01T09:00:00Z");
+    Ok(())
+}
+
+#[tokio::test]
+async fn acknowledging_an_alert_is_recorded_in_the_audit_log() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored.metrics.record_serving(
+        &ModelId::new(TEACHING_MODEL)?,
+        ServingMetric::TimeToFirstTokenP95,
+        41.0,
+    );
+    let board = monitored.firing_after_evaluation().await?;
+    let id = board["alerts"][0]["id"].as_str().ok_or("no alert fired")?;
+    let path = format!("/api/monitoring/alerts/{id}/acknowledge");
+
+    let answer = monitored
+        .host
+        .send_as(&monitored.admin, Method::POST, &path, None)
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    assert_eq!(answer.json()?["acknowledged_at"], "2026-12-01T09:00:00Z");
+    let audit = store::audit_by_request(monitored.host.pool(), answer.request_id()?).await?;
+    assert_eq!(audit.len(), 1);
+    assert_eq!(audit[0].path, path);
+    assert_eq!(audit[0].plugin.as_deref(), Some("monitoring"));
+    assert_eq!(audit[0].status, Some(200));
+    assert!(audit[0].actor.is_some());
+    let board = monitored.get("/api/monitoring/alerts").await?;
+    assert_eq!(
+        board["alerts"][0]["acknowledged_at"],
+        "2026-12-01T09:00:00Z"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cleared_alert_cannot_be_acknowledged() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored.record(1, GpuMetric::Temperature, 83.0)?;
+    let board = monitored.firing_after_evaluation().await?;
+    let id = board["alerts"][0]["id"]
+        .as_str()
+        .ok_or("no alert fired")?
+        .to_owned();
+    monitored.host.clock.advance(Duration::MINUTE);
+    monitored.record(1, GpuMetric::Temperature, 60.0)?;
+    monitored.firing_after_evaluation().await?;
+
+    let answer = monitored
+        .host
+        .send_as(
+            &monitored.admin,
+            Method::POST,
+            &format!("/api/monitoring/alerts/{id}/acknowledge"),
+            None,
+        )
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    assert_eq!(answer.json()?["code"], "alert_resolved");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unknown_alert_is_not_found() -> TestResult {
+    let monitored = monitored(true).await?;
+
+    for path in [
+        "/api/monitoring/alerts/0193a3c2-7f00-7000-8000-000000000000/acknowledge",
+        "/api/monitoring/alerts/not-an-id/acknowledge",
+    ] {
+        let answer = monitored
+            .host
+            .send_as(&monitored.admin, Method::POST, path, None)
+            .await?;
+
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(answer.json()?["code"], "alert_not_found");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn faculty_can_neither_read_nor_acknowledge_alerts() -> TestResult {
+    let monitored = monitored(true).await?;
+    let faculty = monitored.host.sign_in(Faculty).await?;
+
+    let read = monitored
+        .host
+        .send_as(&faculty, Method::GET, "/api/monitoring/alerts", None)
+        .await?;
+    let acknowledge = monitored
+        .host
+        .send_as(
+            &faculty,
+            Method::POST,
+            "/api/monitoring/alerts/0193a3c2-7f00-7000-8000-000000000000/acknowledge",
+            None,
+        )
+        .await?;
+
+    assert_eq!(read.status, StatusCode::FORBIDDEN);
+    assert_eq!(acknowledge.status, StatusCode::FORBIDDEN);
+    Ok(())
+}

@@ -1,3 +1,4 @@
+use studio_auth::permission::MONITORING_ACKNOWLEDGE;
 use studio_auth::permission::{
     BOOKING_BOOK_RESEARCHER_SLICE, BOOKING_BOOK_STUDENT_SLICE, BOOKING_MANAGE, BOOKING_QUEUE_JOB,
     CHAT_USE, FINETUNE_RUN, GATEWAY_CONFIGURE, GATEWAY_USE, GRADING_REVIEW, GRADING_SUBMIT,
@@ -26,6 +27,7 @@ const GRANTS: &[(Permission, &[Persona])] = &[
     (PEOPLE_APPROVE_REQUEST, &[Admin]),
     (FINETUNE_RUN, &[Researcher]),
     (MONITORING_VIEW, &[Admin]),
+    (MONITORING_ACKNOWLEDGE, &[Admin]),
     (PEOPLE_LIST_USERS, &[Admin]),
     (CHAT_USE, &[Student, Faculty, Admin]),
     (RELEASES_VIEW, &[Student, Faculty, Admin]),
