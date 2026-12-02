@@ -40,6 +40,8 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'booking.book_student_slice': { label: 'Book a GPU share for student work', group: 'GPU booking' },
   'booking.book_researcher_slice': { label: 'Book a GPU share for research', group: 'GPU booking' },
   'booking.queue_job': { label: 'Queue long research jobs', group: 'GPU booking' },
+  'queue.submit': { label: 'Send experiments to the overnight and weekend queue', group: 'GPU booking' },
+  'queue.approve_window': { label: 'Approve whole-GPU night and weekend windows', group: 'GPU booking' },
   'booking.manage': {
     label: 'Manage GPU allocation and lending between groups',
     group: 'GPU booking',
