@@ -234,6 +234,46 @@ async fn answers_unauthorized_for_a_wrong_password(pool: PgPool) -> TestResult {
 }
 
 #[sqlx::test(migrations = "../studio-db/migrations")]
+async fn pauses_an_account_after_five_wrong_passwords_even_for_the_right_one(
+    pool: PgPool,
+) -> TestResult {
+    create_faculty(&pool).await?;
+    let app = local_app(pool);
+    for _ in 0..5 {
+        let wrong = send(&app, sign_in_request("not the password")?).await?;
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    let response = send(&app, sign_in_request(PASSWORD)?).await?;
+
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(response.headers().get(header::SET_COOKIE).is_none());
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await?)?;
+    assert!(
+        body["error"]
+            .as_str()
+            .is_some_and(|text| text.contains("15 minutes")),
+        "{body}"
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn a_right_password_before_the_fifth_mistake_signs_in(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let app = local_app(pool);
+    for _ in 0..4 {
+        send(&app, sign_in_request("not the password")?).await?;
+    }
+
+    let response = send(&app, sign_in_request(PASSWORD)?).await?;
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
 async fn signing_out_ends_the_session(pool: PgPool) -> TestResult {
     create_faculty(&pool).await?;
     let app = local_app(pool);

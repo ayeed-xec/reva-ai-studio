@@ -251,6 +251,10 @@ jobs:
         run: npm ci --prefix web
 
       - if: steps.web.outputs.present == 'true'
+        name: Dependency audit
+        run: npm --prefix web audit --audit-level=high
+
+      - if: steps.web.outputs.present == 'true'
         name: Lint
         run: npm --prefix web run lint
 

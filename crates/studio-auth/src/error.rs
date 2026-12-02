@@ -7,6 +7,10 @@ pub enum AuthError {
     AccessRefused(#[from] AccessRefused),
     #[error("The username or password is not correct.")]
     WrongCredentials,
+    #[error(
+        "This account is paused for 15 minutes after five wrong passwords in a row. Wait, then sign in again; if you have forgotten the password, ask the platform administrator to reset it."
+    )]
+    TooManyAttempts,
     #[error("You are not signed in, or your session has ended. Sign in again.")]
     NotSignedIn,
     #[error("This sign-in has expired or was already completed. Start signing in again.")]

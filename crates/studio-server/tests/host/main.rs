@@ -9,6 +9,8 @@ mod r0;
 mod registry;
 mod routes;
 mod sample;
+mod secrets;
+mod security;
 mod startup;
 mod support;
 mod vllm_router;

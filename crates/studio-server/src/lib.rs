@@ -4,6 +4,7 @@ mod access;
 pub mod adapters;
 mod audit;
 pub mod bookings;
+mod browser;
 pub mod config;
 mod error;
 pub mod grants;
