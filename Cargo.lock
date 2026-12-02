@@ -2670,10 +2670,13 @@ dependencies = [
  "sqlx",
  "studio-auth",
  "studio-db",
+ "studio-observability",
  "studio-plugin",
  "studio-ports",
+ "studio-server",
  "thiserror",
  "time",
+ "tokio",
  "tracing",
  "uuid",
 ]

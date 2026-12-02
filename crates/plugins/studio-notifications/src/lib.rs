@@ -4,6 +4,7 @@ mod domain;
 mod error;
 mod http;
 mod jobs;
+mod reminders;
 mod service;
 mod store;
 
@@ -12,21 +13,29 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{get, put};
 use studio_plugin::events::NotificationRequested;
+use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::notifier::{ChannelName, Notifier};
+use studio_ports::roster::Roster;
 
 pub const SET_PREFERENCES: Permission = Permission::new("notifications.set_preferences");
 pub const CONFIGURE: Permission = Permission::new("notifications.configure");
 
 pub struct Notifications {
     notifier: Arc<dyn Notifier>,
+    roster: Arc<dyn Roster>,
     teams_channels: http::TeamsChannels,
 }
 
 impl Notifications {
-    pub fn new(notifier: Arc<dyn Notifier>, teams_channels: Vec<ChannelName>) -> Self {
+    pub fn new(
+        notifier: Arc<dyn Notifier>,
+        teams_channels: Vec<ChannelName>,
+        roster: Arc<dyn Roster>,
+    ) -> Self {
         Self {
             notifier,
+            roster,
             teams_channels: teams_channels.into(),
         }
     }
@@ -80,15 +89,32 @@ impl Plugin for Notifications {
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
-        vec![jobs::deliver(Arc::clone(&self.notifier))]
+        vec![
+            jobs::deliver(Arc::clone(&self.notifier)),
+            jobs::remind(Arc::clone(&self.roster)),
+        ]
     }
 
     fn subscriptions(&self) -> Vec<Subscription> {
-        vec![Subscription::new(
-            "notifications.queue_delivery",
-            |request: NotificationRequested, state: PluginState| async move {
-                service::request_delivery(&state, request).await
-            },
-        )]
+        vec![
+            Subscription::new(
+                "notifications.queue_delivery",
+                |request: NotificationRequested, state: PluginState| async move {
+                    service::request_delivery(&state, request).await
+                },
+            ),
+            Subscription::new(
+                "notifications.remind_of_lab",
+                |published: LabPublished, state: PluginState| async move {
+                    reminders::lab_published(&state, published).await
+                },
+            ),
+            Subscription::new(
+                "notifications.remind_of_grades",
+                |released: GradesReleased, state: PluginState| async move {
+                    reminders::grades_released(&state, released).await
+                },
+            ),
+        ]
     }
 }

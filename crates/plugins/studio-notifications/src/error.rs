@@ -3,6 +3,7 @@ use axum::response::{IntoResponse, Response};
 use studio_auth::error::AuthError;
 use studio_db::DbError;
 use studio_plugin::Problem;
+use studio_ports::roster::RosterError;
 use uuid::Uuid;
 
 use crate::domain::Invalid;
@@ -24,6 +25,8 @@ pub(crate) enum NotificationsError {
     Store(#[from] DbError),
     #[error("the user list could not be read: {0}")]
     Users(#[from] AuthError),
+    #[error("the class list could not be read: {0}")]
+    Roster(#[from] RosterError),
     #[error("{0}")]
     Retrying(String),
 }
@@ -61,7 +64,11 @@ impl NotificationsError {
                 "unknown_recipient",
                 "The person to notify has no REVA AI Studio account.",
             ),
-            Self::Encode(_) | Self::Store(_) | Self::Users(_) | Self::Retrying(_) => Problem::new(
+            Self::Encode(_)
+            | Self::Store(_)
+            | Self::Users(_)
+            | Self::Roster(_)
+            | Self::Retrying(_) => Problem::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "notifications_unavailable",
                 "The notification settings could not be read or saved because the database did not answer. Try again in a minute; if it keeps failing, tell the platform administrator.",
@@ -72,7 +79,10 @@ impl NotificationsError {
 
 impl IntoResponse for NotificationsError {
     fn into_response(self) -> Response {
-        if matches!(self, Self::Encode(_) | Self::Store(_) | Self::Users(_)) {
+        if matches!(
+            self,
+            Self::Encode(_) | Self::Store(_) | Self::Users(_) | Self::Roster(_)
+        ) {
             tracing::error!(error = %self, "a notifications request failed");
         }
         self.problem().into_response()

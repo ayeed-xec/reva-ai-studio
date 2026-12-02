@@ -19,5 +19,11 @@ time.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
+[dev-dependencies]
+studio-observability = { path = "../../studio-observability" }
+studio-ports = { path = "../../studio-ports", features = ["fakes"] }
+studio-server = { path = "../../studio-server" }
+tokio.workspace = true
+
 [lints]
 workspace = true

@@ -237,3 +237,48 @@ pub(crate) async fn settle_delivery(
     .await?;
     Ok(())
 }
+
+pub(crate) struct DueSoonRow {
+    pub title: String,
+    pub due_at: OffsetDateTime,
+}
+
+pub(crate) async fn save_due_soon(
+    executor: impl PgExecutor<'_>,
+    assignment: Uuid,
+    batch: Uuid,
+    title: &str,
+    due_at: OffsetDateTime,
+    now: OffsetDateTime,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "INSERT INTO notifications_due_soon (assignment_id, batch_id, title, due_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $5)
+         ON CONFLICT (assignment_id) DO UPDATE SET
+             batch_id = EXCLUDED.batch_id,
+             title = EXCLUDED.title,
+             due_at = EXCLUDED.due_at,
+             updated_at = EXCLUDED.updated_at",
+        assignment,
+        batch,
+        title,
+        due_at,
+        now,
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn due_soon(
+    executor: impl PgExecutor<'_>,
+    assignment: Uuid,
+) -> Result<Option<DueSoonRow>, DbError> {
+    Ok(sqlx::query_as!(
+        DueSoonRow,
+        "SELECT title, due_at FROM notifications_due_soon WHERE assignment_id = $1",
+        assignment,
+    )
+    .fetch_optional(executor)
+    .await?)
+}
