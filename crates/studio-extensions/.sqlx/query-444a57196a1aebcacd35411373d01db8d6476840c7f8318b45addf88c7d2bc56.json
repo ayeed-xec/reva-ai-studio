@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO extension_deliveries\n             (id, installation_id, event_id, path, body, next_attempt_at, created_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $6)\n         ON CONFLICT (installation_id, event_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "444a57196a1aebcacd35411373d01db8d6476840c7f8318b45addf88c7d2bc56"
+}

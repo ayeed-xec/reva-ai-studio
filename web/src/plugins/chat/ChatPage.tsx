@@ -9,13 +9,13 @@ export default function ChatPage() {
   const models = useQuery(chatModelsQuery);
   return (
     <>
-      <PageHead title="Chat" subtitle="Ask the student model. Its answer appears word by word as it is written." />
+      <PageHead title="Chat" subtitle="Ask the class model anything about your course. It can be wrong, so check important answers." />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {(list) =>
           list.length === 0 ? (
             <EmptyState
-              title="No chat model is being served"
-              detail="The student tier has no chat model running right now. Ask the AI Lab administrators to start one."
+              title="The class model is not available right now"
+              detail="Try again later, or tell the AI Lab administrators."
             />
           ) : (
             <Conversation models={list.map((model) => model.id)} />

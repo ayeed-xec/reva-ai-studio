@@ -17,7 +17,7 @@ const refusal =
   'This needs more than one GPU share. Ask for a night or weekend whole-GPU window, or reduce the batch size.';
 
 const researcherNav: ShellNav = {
-  person: { display_name: 'Dr Meera Rao', roles: ['researcher'] },
+  person: { display_name: 'Dr Meera Rao', roles: ['Researcher'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     { title: 'Compute', entries: [{ plugin: 'queue', path: '/experiments', label: 'My experiments' }] },
@@ -25,7 +25,7 @@ const researcherNav: ShellNav = {
 };
 
 const adminNav: ShellNav = {
-  person: { display_name: 'Lab Admin', roles: ['admin'] },
+  person: { display_name: 'Lab Admin', roles: ['Admin'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
     { title: 'Administration', entries: [{ plugin: 'queue', path: '/admin/whole-gpu', label: 'Whole-GPU requests' }] },

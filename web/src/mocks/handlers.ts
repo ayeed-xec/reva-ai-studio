@@ -71,6 +71,12 @@ export const handlers = [
     signedIn = false;
     return new HttpResponse(null, { status: 204 });
   }),
+  serveApi("/api/auth/me", {
+    id: "0190c4a2-3333-7000-8000-000000000003",
+    display_name: "Aarav Sharma",
+    roles: ["Student"],
+    permissions: ["chat.use", "releases.view", "shell.navigate"],
+  }),
   serveApi("/api/chat/models", { models: [{ id: studentModel }] }),
   streamChat(tokenEvents(["Gradient", " descent", " steps", " downhill."])),
   serveApi("/api/monitoring/gpus", gpuBoard),

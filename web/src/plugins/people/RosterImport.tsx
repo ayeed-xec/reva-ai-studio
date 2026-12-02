@@ -4,7 +4,18 @@ import { Button } from '../../ui/Button';
 import { Field, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
-import { cohortQuery, cohortsQuery, importRoster, previewRoster, usersQuery, type CohortSummary } from './api';
+import {
+  cohortQuery,
+  cohortsQuery,
+  importRoster,
+  previewRoster,
+  taughtCohortQuery,
+  taughtCohortsQuery,
+  usersQuery,
+  type CohortSummary,
+  type RosterRoute,
+} from './api';
+import { students } from './describe';
 import { RosterReportView } from './RosterReportView';
 
 interface ChosenFile {
@@ -25,22 +36,30 @@ function readText(file: File): Promise<string> {
   });
 }
 
-function useRosterImport(cohort: CohortSummary, onImported: () => void) {
+const template = `data:text/csv;charset=utf-8,${encodeURIComponent('roll_number,name,email\n21CS001,Asha Rao,asha@reva.edu.in\n')}`;
+
+function useRosterImport(cohort: CohortSummary, route: RosterRoute, onImported: () => void) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const preview = useMutation({
-    mutationFn: (file: ChosenFile) => previewRoster(cohort.id, file.text),
+    mutationFn: (file: ChosenFile) => previewRoster(cohort.id, file.text, route),
   });
   const save = useMutation({
-    mutationFn: (file: ChosenFile) => importRoster(cohort.id, file.text),
+    mutationFn: (file: ChosenFile) => importRoster(cohort.id, file.text, route),
     onSuccess: async (report, file) => {
       await Promise.all(
-        [cohortQuery(cohort.id).queryKey, cohortsQuery.queryKey, usersQuery.queryKey].map((queryKey) =>
+        [
+          cohortQuery(cohort.id).queryKey,
+          cohortsQuery.queryKey,
+          taughtCohortQuery(cohort.id).queryKey,
+          taughtCohortsQuery.queryKey,
+          usersQuery.queryKey,
+        ].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
         ),
       );
       show(
-        `Imported ${file.name} into ${cohort.name}: ${String(report.added)} added, ${String(report.updated)} updated.`,
+        `Imported ${file.name} into ${cohort.name}: ${students(report.added, 'new')}, ${String(report.updated)} updated.`,
         'ok',
       );
       preview.reset();
@@ -50,10 +69,11 @@ function useRosterImport(cohort: CohortSummary, onImported: () => void) {
   return { preview, save };
 }
 
-export function RosterImport({ cohort }: { cohort: CohortSummary }) {
+export function RosterImport({ cohort, route }: { cohort: CohortSummary; route: RosterRoute }) {
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [inputKey, setInputKey] = useState(0);
-  const { preview, save } = useRosterImport(cohort, () => {
+  const [readFailure, setReadFailure] = useState<string | null>(null);
+  const { preview, save } = useRosterImport(cohort, route, () => {
     setFile(null);
     setInputKey((key) => key + 1);
   });
@@ -65,7 +85,21 @@ export function RosterImport({ cohort }: { cohort: CohortSummary }) {
     const chosen = event.target.files?.item(0) ?? null;
     preview.reset();
     save.reset();
-    setFile(chosen === null ? null : { name: chosen.name, text: await readText(chosen) });
+    setReadFailure(null);
+    if (chosen === null) {
+      setFile(null);
+      return;
+    }
+    try {
+      const next = { name: chosen.name, text: await readText(chosen) };
+      setFile(next);
+      preview.mutate(next);
+    } catch (error) {
+      setFile(null);
+      preview.reset();
+      save.reset();
+      setReadFailure(error instanceof Error ? error.message : 'The file could not be read. Choose it again.');
+    }
   }
 
   return (
@@ -75,8 +109,8 @@ export function RosterImport({ cohort }: { cohort: CohortSummary }) {
           <div className="min-w-60 flex-1">
             <Field
               label="Class list (CSV)"
-              hint="The first row names the columns roll_number, name and email. Other columns are ignored."
-              error={preview.error?.message}
+              hint="Use a CSV with these column names in the first row: roll_number, name, email. Example: 21CS001, Asha Rao, asha@reva.edu.in."
+              error={readFailure ?? preview.error?.message}
             >
               {(control) => (
                 <TextInput
@@ -91,26 +125,19 @@ export function RosterImport({ cohort }: { cohort: CohortSummary }) {
               )}
             </Field>
           </div>
-          <Button
-            disabled={file === null || preview.isPending}
-            onClick={() => {
-              if (file !== null) {
-                preview.mutate(file);
-              }
-            }}
-          >
-            {preview.isPending ? 'Checking' : 'Check file'}
-          </Button>
+          <a href={template} download="class-list-template.csv" className="text-sm font-medium text-action">
+            Download CSV template
+          </a>
           <Button
             variant="primary"
-            disabled={!ready || file === null || save.isPending}
+            disabled={!ready || file === null || save.isPending || preview.isPending}
             onClick={() => {
               if (file !== null) {
                 save.mutate(file);
               }
             }}
           >
-            {save.isPending ? 'Importing' : 'Import class list'}
+            {save.isPending ? 'Importing' : preview.isPending ? 'Checking the file' : 'Import class list'}
           </Button>
         </div>
         {report === undefined ? null : <RosterReportView report={report} />}

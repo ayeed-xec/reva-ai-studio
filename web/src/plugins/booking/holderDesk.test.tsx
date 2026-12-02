@@ -8,9 +8,11 @@ import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type { Booking, BookingBoard, BookingDay, BookingSlot } from './api';
-import { slotSummary, span } from './format';
+import { sizesOf, slotSummary, span } from './format';
 
 const boardPath = '/api/booking/student/board';
+const refusedHours =
+  'This needs 2 h of GPU time and you have 1 h 30 min left. Request more hours, then try again.';
 const utcHours = ['02', '04', '06', '08', '10', '12', '14'];
 
 function day(date: string, statuses: readonly BookingSlot['status'][]): BookingDay {
@@ -63,6 +65,8 @@ const confirmed: Booking = {
   loan: null,
 };
 
+const sizes = sizesOf(studentBoard);
+
 const researcherNav: ShellNav = {
   person: { display_name: 'Vikram Rao', roles: ['Researcher'] },
   sections: [
@@ -90,10 +94,10 @@ describe('book gpu', () => {
 
     const slot = await screen.findByRole('button', { name: `${tomorrowAt(1)}: 2 free` });
     await user.click(slot);
-    await user.click(screen.getByRole('button', { name: 'Book slot' }));
+    await user.click(screen.getByRole('button', { name: 'Book this time' }));
 
     expect(
-      await screen.findByText(`Booked ${slotSummary(confirmed)}. Check in within 15 minutes of the start.`),
+      await screen.findByText(`Booked ${slotSummary(confirmed, sizes)}. Press Check in (start your session) within 15 minutes of the start.`),
     ).toBeInTheDocument();
     expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at });
     expect(slot).toHaveAttribute('aria-pressed', 'true');
@@ -134,9 +138,9 @@ describe('book gpu', () => {
     expect(
       screen.getByText("Borrowed from the research pool, may be reclaimed with 5 minutes' notice"),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Book slot' }));
+    await user.click(screen.getByRole('button', { name: 'Book this time' }));
     expect(
-      await screen.findByText(/Check in within 15 minutes of the start\. Borrowed from the research pool/),
+      await screen.findByText(/within 15 minutes of the start\. Borrowed from the research pool/),
     ).toBeInTheDocument();
     expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at });
   });
@@ -165,11 +169,11 @@ describe('book gpu', () => {
     server.use(serveApi(boardPath, studentBoard));
     renderStudio({ plugins, nav: studentNav, path: '/booking' });
 
-    const table = await screen.findByRole('table', { name: 'Slots you can book' });
+    const table = await screen.findByRole('table', { name: 'Times you can book' });
     expect(within(table).getByRole('button', { name: /^Today .*: Past$/ })).toBeDisabled();
     expect(within(table).getByRole('button', { name: /^Today .*: In progress$/ })).toBeDisabled();
     expect(within(table).getByRole('button', { name: /^Today .*: Full$/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Book slot' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Book this time' })).toBeDisabled();
     expect(screen.getByText('10 h')).toBeInTheDocument();
   });
 
@@ -186,11 +190,11 @@ describe('book gpu', () => {
     const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
 
     await user.click(await screen.findByRole('button', { name: `${tomorrowAt(0)}: 2 free` }));
-    await user.click(screen.getByRole('button', { name: 'Book slot' }));
+    await user.click(screen.getByRole('button', { name: 'Book this time' }));
 
     expect(
       await screen.findByText(
-        'Every student slice is booked for that slot. Pick another slot, or join standby to be offered a released one.',
+        'Every GPU share is booked for that time. Pick another time, or join the waiting list to be offered a released one.',
       ),
     ).toBeInTheDocument();
   });
@@ -212,13 +216,13 @@ describe('book gpu', () => {
     );
     const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
 
-    await user.click(await screen.findByRole('button', { name: `Check in: ${slotSummary(confirmed)}` }));
+    await user.click(await screen.findByRole('button', { name: `Check in: ${slotSummary(confirmed, sizes)}` }));
 
-    expect(await screen.findByText('Checked in to S3. Your session is starting on the GPU.')).toBeInTheDocument();
+    expect(await screen.findByText('Checked in to GPU share (24 GB). Your session is starting on the GPU.')).toBeInTheDocument();
     expect(checkedIn).toBe(`${confirmed.id}/check-in`);
   });
 
-  it('joins_standby_for_released_slots', async () => {
+  it('joins_the_waiting_list_for_released_times', async () => {
     server.use(
       serveApi(boardPath, studentBoard),
       http.post('*/api/booking/student/standby', () =>
@@ -230,11 +234,58 @@ describe('book gpu', () => {
     );
     const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
 
-    await user.click(await screen.findByRole('button', { name: 'Join standby' }));
+    await user.click(await screen.findByRole('button', { name: 'Join waiting list' }));
 
     expect(
       await screen.findByText(
-        'You are on standby. A released slot is offered to you automatically; check in within 15 minutes when it is.',
+        'You are on the waiting list. If someone cancels, their time is offered to you automatically; press Check in within 15 minutes when it is.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names_the_gpu_share_and_how_to_check_in_for_a_booking', async () => {
+    server.use(serveApi(boardPath, { ...studentBoard, bookings: [confirmed] }));
+    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+
+    const item = (await screen.findByRole('heading', { name: 'My bookings' })).closest('section');
+    expect(item).toHaveTextContent('GPU share (24 GB)');
+    expect(item).not.toHaveTextContent('S3');
+    expect(item).toHaveTextContent('Press Check in (start your session)');
+  });
+
+  it('cancels_a_booking_and_says_so_in_plain_words', async () => {
+    server.use(
+      serveApi(boardPath, { ...studentBoard, bookings: [confirmed] }),
+      http.post('*/api/booking/student/bookings/:id/cancel', () =>
+        HttpResponse.json({ ...confirmed, state: 'cancelled' }),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+
+    await user.click(await screen.findByRole('button', { name: `Cancel: ${slotSummary(confirmed, sizes)}` }));
+
+    expect(await screen.findByText(`Cancelled ${slotSummary(confirmed, sizes)}.`)).toBeInTheDocument();
+  });
+
+  it('tells_a_person_with_no_gpu_hours_who_to_ask', async () => {
+    server.use(serveApi(boardPath, { ...studentBoard, available_minutes: 0 }));
+    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+
+    expect(await screen.findByRole('heading', { name: 'You have no GPU hours yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Book this time' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'My bookings' })).toBeInTheDocument();
+  });
+
+  it('never_sends_a_person_to_a_request_hours_form_that_does_not_exist', async () => {
+    server.use(serveApi(boardPath, studentBoard), failApi('/api/booking/student/bookings', 409, refusedHours, 'post'));
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+
+    await user.click(await screen.findByRole('button', { name: `${tomorrowAt(0)}: 2 free` }));
+    await user.click(screen.getByRole('button', { name: 'Book this time' }));
+
+    expect(
+      await screen.findByText(
+        'This needs 2 h of GPU time and you have 1 h 30 min left. Ask your faculty member or the AI Lab administrators for more hours.',
       ),
     ).toBeInTheDocument();
   });
@@ -243,14 +294,14 @@ describe('book gpu', () => {
     server.use(serveApi(boardPath, { ...studentBoard, slices: studentBoard.slices.slice(0, 1) }));
     renderStudio({ plugins, nav: studentNav, path: '/booking' });
 
-    expect(await screen.findByRole('heading', { name: 'No GPU slices are open for booking' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No GPU times are open yet' })).toBeInTheDocument();
   });
 
   it('shows_loading_while_the_slots_are_fetched', async () => {
     server.use(holdApi(boardPath));
     renderStudio({ plugins, nav: studentNav, path: '/booking' });
 
-    expect(await screen.findByText('Loading the GPU slots')).toBeInTheDocument();
+    expect(await screen.findByText('Loading the GPU times')).toBeInTheDocument();
   });
 
   it('offers_retry_when_the_slots_cannot_be_loaded', async () => {
@@ -283,11 +334,11 @@ describe('research home', () => {
     );
     renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
-    const slices = await screen.findByRole('list', { name: 'Slices now' });
+    const slices = await screen.findByRole('list', { name: 'GPU shares now' });
     const items = within(slices).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent('R1 · 48 GB');
+    expect(items[0]).toHaveTextContent('GPU share (48 GB)');
     expect(items[0]).toHaveTextContent('In use');
     expect(items[1]).toHaveTextContent('Free');
-    expect(screen.getByRole('heading', { name: 'Pick a 4 h slot' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pick a 4 h booking time' })).toBeInTheDocument();
   });
 });

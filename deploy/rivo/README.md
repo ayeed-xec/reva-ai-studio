@@ -25,7 +25,7 @@ Follow these steps in order on a host where REVA AI Studio has never been instal
 
 2. Check the host has `curl`, `tar` and `openssl`, and find the directory that holds `postgres`, `initdb`, `psql` and `pg_isready`. Call that directory `PG_BIN`. For example, a conda environment with the `postgresql` package has them in its `bin` directory.
 
-3. Copy `reva-studio-v0.1.0.tar.gz` and `smoke-test.sh` (from `deploy/rivo/` in the repository) to the host, then unpack the release somewhere temporary so its scripts can run:
+3. Copy `reva-studio-v0.1.0.tar.gz` to the host, then unpack the release somewhere temporary so its scripts can run:
 
    ```bash
    mkdir -p ~/reva-studio-upload && tar -xzf reva-studio-v0.1.0.tar.gz -C ~/reva-studio-upload
@@ -42,16 +42,16 @@ Follow these steps in order on a host where REVA AI Studio has never been instal
 6. When the installer prints `REVA AI Studio v0.1.0 is running`, the server has passed `/readyz`. Run the smoke test:
 
    ```bash
-   bash smoke-test.sh
+   bash ~/reva-studio-upload/reva-studio-v0.1.0/deploy/smoke-test.sh
    ```
 
    It checks `/readyz`, the web app, the security headers and that the account and chat routes under `/api/` refuse a request without a sign-in (the chat plugin must be enabled in `studio.toml`). To also check that chat streams, put a test account in a file you keep outside any repository (the user name on the first line, the password on the second, mode 600) and pass it in:
 
    ```bash
-   SMOKE_ACCOUNT_FILE=$HOME/smoke-account bash smoke-test.sh
+   SMOKE_ACCOUNT_FILE=$HOME/smoke-account bash ~/reva-studio-upload/reva-studio-v0.1.0/deploy/smoke-test.sh
    ```
 
-   The test account must use local sign-in. To test through the public address, pass it as the first argument, for example `bash smoke-test.sh https://studio.example.org`; the header check then also covers what nginx adds.
+   The test account must use local sign-in. To test through the public address, pass it as the first argument, for example `bash ~/reva-studio-upload/reva-studio-v0.1.0/deploy/smoke-test.sh https://studio.example.org`; the header check then also covers what nginx adds.
 
 7. Put the nginx site in front (section 9) when you want people to reach it by name.
 
@@ -153,7 +153,7 @@ The pull request check `Deploy files` runs `shellcheck` on the scripts (includin
 
 ## 9. Reference nginx site
 
-`nginx/reva-studio.conf` is a reference for a host where root is available: HTTP redirects to HTTPS and `/` is proxied to `127.0.0.1:8787`. The certificate lines are `__SSL_` placeholders. Nothing in this folder enables or disables an nginx site.
+`nginx/reva-studio.conf` (in the release as `deploy/reva-studio.conf`) is a reference for a host where root is available: HTTP redirects to HTTPS and `/` is proxied to `127.0.0.1:8787`. The certificate lines are `__SSL_` placeholders. Nothing in this folder enables or disables an nginx site.
 
 The site also:
 

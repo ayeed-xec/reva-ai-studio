@@ -9,7 +9,7 @@ export default function GatewayPage() {
     <>
       <PageHead
         title="Model gateway"
-        subtitle="How many requests reach the student model at once, which classes go first, and how long each answer may be."
+        subtitle="How many requests reach the class model at once, which classes go first, and how long each answer may be."
       />
       <div className="flex flex-col gap-4">
         <QueuePanel />

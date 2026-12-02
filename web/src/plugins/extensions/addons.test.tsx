@@ -1,0 +1,141 @@
+import { screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { server } from '../../mocks/server';
+import { renderStudio } from '../../test/renderStudio';
+import { plugins } from '..';
+import {
+  addonsAdminNav,
+  addonsStudentNav,
+  approval,
+  extensionsHandlers,
+  helloOn,
+  helloPage,
+  waitingHello,
+} from './extensions.fixtures';
+
+beforeEach(() => {
+  server.use(...extensionsHandlers);
+});
+
+describe('managing add-ons', () => {
+  it('adds_reviews_and_approves_an_add_on_then_shows_its_credentials_once', async () => {
+    const installs: unknown[] = [];
+    const approvals: unknown[] = [];
+    let installed = false;
+    server.use(
+      http.get('*/api/extensions/installations', () =>
+        HttpResponse.json({ installations: installed ? [helloOn] : [] }),
+      ),
+      http.post('*/api/extensions/installations', async ({ request }) => {
+        installs.push(await request.json());
+        return HttpResponse.json(waitingHello, { status: 201 });
+      }),
+      http.post(`*/api/extensions/installations/${waitingHello.id}/approval`, async ({ request }) => {
+        approvals.push(await request.json());
+        installed = true;
+        return HttpResponse.json(approval);
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: addonsAdminNav, path: '/admin/addons' });
+
+    await screen.findByRole('heading', { name: 'No add-ons yet' });
+    await user.click(screen.getByRole('button', { name: 'Add an add-on' }));
+    const form = screen.getByRole('form', { name: 'Add an add-on' });
+    await user.type(within(form).getByRole('textbox', { name: 'Add-on address' }), 'http://127.0.0.1:8801/plugin.json');
+    await user.click(within(form).getByRole('button', { name: 'Continue' }));
+
+    const review = await screen.findByRole('form', { name: 'Review Hello from Python' });
+    expect(within(screen.getByRole('list', { name: 'Steps' })).getByText('2 Review what it asks for')).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+    await user.click(within(review).getByRole('checkbox', { name: "See people's names and email addresses" }));
+    await user.click(within(review).getByRole('button', { name: 'Approve and turn on' }));
+
+    expect(await screen.findByText('fixture-access-key')).toBeInTheDocument();
+    expect(screen.getByText('fixture-signing-secret')).toBeInTheDocument();
+    expect(screen.getByText(/shown once/)).toBeInTheDocument();
+    expect(installs).toEqual([{ manifest_url: 'http://127.0.0.1:8801/plugin.json' }]);
+    expect(approvals).toEqual([{ permissions: ['shell.navigate'] }]);
+
+    await user.click(screen.getByRole('button', { name: 'I have copied them' }));
+
+    expect(screen.queryByText('fixture-access-key')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Hello from Python 1.0.0' })).toBeInTheDocument();
+  });
+
+  it('turns_an_add_on_off', async () => {
+    const turnedOff: string[] = [];
+    server.use(
+      http.post(`*/api/extensions/installations/${helloOn.id}/turn-off`, () => {
+        turnedOff.push(helloOn.id);
+        return HttpResponse.json({ ...helloOn, state: 'off' });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: addonsAdminNav, path: '/admin/addons' });
+
+    const panel = await screen.findByRole('region', { name: 'Hello from Python 1.0.0' });
+    expect(within(panel).getByText('On')).toBeInTheDocument();
+    expect(within(panel).getByText(/Health: Responding/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Turn off' }));
+
+    expect(await screen.findByText('Turned off Hello from Python.')).toBeInTheDocument();
+    expect(turnedOff).toEqual([helloOn.id]);
+  });
+
+  it('shows_recent_calls_with_who_made_them', async () => {
+    const { user } = renderStudio({ plugins, nav: addonsAdminNav, path: '/admin/addons' });
+
+    const panel = await screen.findByRole('region', { name: 'Hello from Python 1.0.0' });
+    await user.click(within(panel).getByRole('button', { name: 'Recent calls' }));
+
+    const table = await within(panel).findByRole('table', { name: 'Recent calls to Hello from Python' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('GET /api/ext/hellopy/greeting');
+    expect(rows[1]).toHaveTextContent('The add-on itself');
+  });
+
+  it('says_why_an_add_on_could_not_be_added', async () => {
+    server.use(
+      http.post('*/api/extensions/installations', () =>
+        HttpResponse.json(
+          { code: 'manifest_unreachable', message: 'Nothing answered at that address. Check that the add-on is running.' },
+          { status: 502 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: addonsAdminNav, path: '/admin/addons' });
+
+    await user.click(await screen.findByRole('button', { name: 'Add an add-on' }));
+    const form = screen.getByRole('form', { name: 'Add an add-on' });
+    await user.type(within(form).getByRole('textbox', { name: 'Add-on address' }), 'http://127.0.0.1:9/plugin.json');
+    await user.click(within(form).getByRole('button', { name: 'Continue' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Nothing answered at that address.');
+  });
+});
+
+describe('add-on pages', () => {
+  it('lists_the_pages_a_person_may_open', async () => {
+    renderStudio({ plugins, nav: addonsStudentNav, path: '/addons' });
+
+    expect(await screen.findByRole('link', { name: 'Hello' })).toHaveAttribute('href', '/addons/hellopy/hello');
+  });
+
+  it('says_who_to_ask_when_no_add_on_is_available', async () => {
+    server.use(http.get('*/api/extensions/pages', () => HttpResponse.json({ pages: [] })));
+    renderStudio({ plugins, nav: addonsStudentNav, path: '/addons' });
+
+    expect(await screen.findByRole('heading', { name: 'No add-ons are available to you yet' })).toBeInTheDocument();
+  });
+
+  it('shows_a_page_in_a_sandbox_without_the_studio_session', async () => {
+    renderStudio({ plugins, nav: addonsStudentNav, path: `/addons/${helloPage.extension_id}${helloPage.path}` });
+
+    const frame = await screen.findByTitle('Hello');
+    expect(frame).toHaveAttribute('src', '/api/ext/hellopy/hello');
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+  });
+});

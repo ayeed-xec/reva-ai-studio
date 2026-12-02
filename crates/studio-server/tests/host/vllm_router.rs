@@ -43,7 +43,7 @@ type Record = Arc<Mutex<Seen>>;
 async fn models(State(seen): State<Record>, headers: HeaderMap) -> Json<Value> {
     note(&seen, &headers);
     Json(
-        json!({ "data": [{ "id": "student-embed" }, { "id": "first-model" }, { "id": "second-model" }] }),
+        json!({ "data": [{ "id": "bge-small-en-v1.5" }, { "id": "first-model" }, { "id": "second-model" }] }),
     )
 }
 
@@ -99,6 +99,7 @@ fn ports(
         endpoint: Url::parse(endpoint)?,
         token_file,
         default_model: default_model.map(str::to_owned),
+        embedding_models: vec!["bge-small-en-v1.5".to_owned()],
     };
     Ok(Ports::from_config(
         &inference,
@@ -166,6 +167,25 @@ async fn chat_uses_the_configured_default_model_when_the_request_names_none() ->
     assert_eq!(answer.status, StatusCode::OK);
     let seen = seen.lock().map_err(|_| "the mock state is poisoned")?;
     assert_eq!(seen.chat_models, ["second-model"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_model_list_leaves_out_the_configured_embedding_models() -> TestResult {
+    let (address, _seen) = serve_mock().await?;
+    let ports = ports(&format!("http://{address}/student/v1"), token_file()?, None)?;
+    let host = chat_host(&ports).await?;
+    let cookie = host.sign_in(Student).await?;
+
+    let answer = host
+        .send_as(&cookie, Method::GET, "/api/chat/models", None)
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(
+        answer.json()?,
+        json!({ "models": [{ "id": "first-model" }, { "id": "second-model" }] })
+    );
     Ok(())
 }
 

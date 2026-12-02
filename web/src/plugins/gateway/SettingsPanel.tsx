@@ -87,7 +87,7 @@ function SettingsForm({ current }: { current: GatewaySettings }) {
           }}
         />
       </Group>
-      <Group legend="Playground caps">
+      <Group legend="Lab limits in the playground">
         <NumberField
           label="Playground prompt cap (tokens)"
           value={draft.playground_caps.prompt_tokens}
