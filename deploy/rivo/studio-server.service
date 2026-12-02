@@ -1,0 +1,19 @@
+[Unit]
+Description=REVA AI Studio
+After=studio-pg.service
+Wants=studio-pg.service
+
+[Service]
+Type=exec
+ExecStart=%h/reva-studio/current/bin/studio-server %h/reva-studio/config/studio.toml
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

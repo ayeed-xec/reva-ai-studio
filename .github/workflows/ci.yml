@@ -113,3 +113,24 @@ jobs:
       - if: steps.web.outputs.present == 'true'
         name: Build
         run: npm --prefix web run build
+
+  deploy:
+    name: Deploy files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shellcheck
+        run: |
+          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
+            deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh
+
+      - name: Nginx accepts the reference site
+        run: |
+          work="$(mktemp -d)"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=rivo.race.reva.edu.in" \
+            -keyout "$work/key.pem" -out "$work/cert.pem"
+          sed -e "s#__SSL_CERTIFICATE__#/work/cert.pem#" -e "s#__SSL_CERTIFICATE_KEY__#/work/key.pem#" \
+            deploy/rivo/nginx/reva-studio.conf > "$work/site.conf"
+          printf 'pid /tmp/nginx.pid;\nevents {}\nhttp { include /work/site.conf; }\n' > "$work/nginx.conf"
+          docker run --rm -v "$work:/work:ro" nginx:1.24 nginx -t -c /work/nginx.conf
