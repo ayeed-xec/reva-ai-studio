@@ -1,3 +1,4 @@
+mod admin;
 mod events;
 mod health;
 mod jobs;

@@ -38,3 +38,5 @@ pub const MONITORING_ACKNOWLEDGE: Permission = Permission::new("monitoring.ackno
 pub const PEOPLE_LIST_USERS: Permission = Permission::new("people.list_users");
 pub const RELEASES_VIEW: Permission = Permission::new("releases.view");
 pub const SHELL_NAVIGATE: Permission = Permission::new("shell.navigate");
+pub const ADMIN_CONFIGURE: Permission = Permission::new("admin.configure");
+pub const ADMIN_VIEW_AUDIT: Permission = Permission::new("admin.view_audit");

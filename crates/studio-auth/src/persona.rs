@@ -59,6 +59,8 @@ const ADMIN: &[Permission] = &[
     CHAT_USE,
     RELEASES_VIEW,
     PEOPLE_LIST_USERS,
+    crate::permission::ADMIN_CONFIGURE,
+    crate::permission::ADMIN_VIEW_AUDIT,
 ];
 
 impl Persona {
