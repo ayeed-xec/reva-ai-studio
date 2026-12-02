@@ -1,0 +1,119 @@
+import { queryOptions, skipToken } from '@tanstack/react-query';
+import { answerOf, completed, refusal, studioApi } from '../../api/client';
+import type { components } from '../../api/schema';
+
+type Schemas = components['schemas'];
+export type Rung = Schemas['LabRung'];
+export type Runtime = Schemas['LabRuntime'];
+export type Manifest = Schemas['LabManifest'];
+export type ClassSlot = Schemas['ClassSlot'];
+export type NewClassSlot = Schemas['NewClassSlot'];
+export type NewLab = Schemas['NewLab'];
+export type NewLabAssignment = Schemas['NewLabAssignment'];
+export type LabDetail = Schemas['LabDetail'];
+export type LabVersion = Schemas['LabVersion'];
+export type LabAssignment = Schemas['LabAssignment'];
+export type LabCapacity = Schemas['LabCapacity'];
+export type AssignedLab = Schemas['AssignedLab'];
+
+export const myLabsQuery = queryOptions({
+  queryKey: ['labs', 'mine'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/labs/labs'))).labs,
+});
+
+export function labQuery(lab: string) {
+  return queryOptions({
+    queryKey: ['labs', 'lab', lab],
+    queryFn: () => answerOf(studioApi.GET('/api/labs/labs/{lab}', { params: { path: { lab } } })),
+  });
+}
+
+export const classSlotsQuery = queryOptions({
+  queryKey: ['labs', 'class-slots'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/labs/class-slots'))).class_slots,
+});
+
+export function capacityQuery(lab: string, version: number, classSlot: string | null, needed: boolean) {
+  return queryOptions({
+    queryKey: ['labs', 'capacity', lab, version, classSlot],
+    queryFn: needed
+      ? () =>
+          answerOf(
+            studioApi.GET('/api/labs/labs/{lab}/versions/{version}/capacity', {
+              params: { path: { lab, version }, query: classSlot === null ? {} : { class_slot: classSlot } },
+            }),
+          )
+      : skipToken,
+  });
+}
+
+export const assignedLabsQuery = queryOptions({
+  queryKey: ['labs', 'assigned'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/labs/assigned'))).labs,
+});
+
+export function assignedLabQuery(assignment: string) {
+  return queryOptions({
+    queryKey: ['labs', 'assigned', assignment],
+    queryFn: () =>
+      answerOf(studioApi.GET('/api/labs/assigned/{assignment}', { params: { path: { assignment } } })),
+  });
+}
+
+export function createLab(lab: NewLab) {
+  return answerOf(studioApi.POST('/api/labs/labs', { body: lab }));
+}
+
+export function editManifest(lab: string, version: number, manifest: Manifest) {
+  return completed(
+    studioApi.PUT('/api/labs/labs/{lab}/versions/{version}/manifest', {
+      params: { path: { lab, version } },
+      body: manifest,
+    }),
+  );
+}
+
+export function startVersion(lab: string) {
+  return answerOf(studioApi.POST('/api/labs/labs/{lab}/versions', { params: { path: { lab } } }));
+}
+
+export function removeFile(lab: string, version: number, name: string) {
+  return completed(
+    studioApi.DELETE('/api/labs/labs/{lab}/versions/{version}/files/{name}', {
+      params: { path: { lab, version, name } },
+    }),
+  );
+}
+
+export function filePath(lab: string, version: number, name: string) {
+  return `/api/labs/labs/${lab}/versions/${String(version)}/files/${encodeURIComponent(name)}`;
+}
+
+export function assignedFilePath(assignment: string, name: string) {
+  return `/api/labs/assigned/${assignment}/files/${encodeURIComponent(name)}`;
+}
+
+export async function uploadFile(lab: string, version: number, file: File): Promise<void> {
+  const response = await fetch(new URL(filePath(lab, version, file.name), window.location.origin), {
+    method: 'PUT',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: file,
+  });
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => undefined);
+    throw refusal(response, body);
+  }
+}
+
+export function createClassSlot(slot: NewClassSlot) {
+  return answerOf(studioApi.POST('/api/labs/class-slots', { body: slot }));
+}
+
+export function publish(lab: string, version: number, assignment: NewLabAssignment) {
+  return answerOf(
+    studioApi.POST('/api/labs/labs/{lab}/versions/{version}/assignments', {
+      params: { path: { lab, version } },
+      body: assignment,
+    }),
+  );
+}
