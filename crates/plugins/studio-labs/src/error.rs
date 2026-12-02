@@ -1,4 +1,7 @@
+use studio_auth::error::AuthError;
+use studio_auth::roles::RoleError;
 use studio_ports::blobs::BlobError;
+use studio_ports::roster::RosterError;
 use studio_ports::value::InvalidValue;
 
 use crate::capacity::Refused;
@@ -20,8 +23,32 @@ pub enum LabError {
     SlugTaken(String),
     #[error("No class slot with that id exists. Choose a class slot from the list, or add one.")]
     ClassSlotNotFound,
-    #[error("This version is already assigned to that cohort. Choose another cohort.")]
+    #[error(
+        "This version is already published to that batch. Pick another batch, or start a new version to change it."
+    )]
     AlreadyAssigned,
+    #[error(
+        "Only this lab's lead can change its files and settings. Ask the lead to make the change, or to make you a lead."
+    )]
+    NotLead,
+    #[error(
+        "Only this lab's lead or the AI Lab administrators can change who teaches it. Ask the lead."
+    )]
+    TeamLocked,
+    #[error("You do not teach this lab. Ask its lead or the AI Lab administrators to add you.")]
+    NotLabTeacher,
+    #[error("You do not teach this batch. Ask the AI Lab administrators to add you.")]
+    NotBatchTeacher,
+    #[error("Choose a new lead first. This lab is published, so it must keep at least one lead.")]
+    LastLead,
+    #[error(
+        "{0} is not faculty, so they cannot teach a lab. Ask the AI Lab administrators to give them the Faculty role first."
+    )]
+    NotFaculty(String),
+    #[error(
+        "No one with that id has signed in to the studio. They need to sign in once before they can join a lab."
+    )]
+    PersonNotFound,
     #[error("This lab is not open to you, or it does not exist. Open it from your lab list.")]
     AssignmentNotFound,
     #[error("The lab bundle has no file named {0}.")]
@@ -30,6 +57,12 @@ pub enum LabError {
     Files(#[from] BlobError),
     #[error("a lab file key could not be formed: {0}")]
     FileKey(#[from] InvalidValue),
+    #[error(transparent)]
+    Role(#[from] RoleError),
+    #[error("the user list could not be read: {0}")]
+    Users(#[from] AuthError),
+    #[error("the class lists could not be read: {0}")]
+    Roster(#[from] RosterError),
     #[error("the labs database could not be used: {0}")]
     Database(#[from] sqlx::Error),
     #[error("column {0} holds a value the labs plugin does not accept")]

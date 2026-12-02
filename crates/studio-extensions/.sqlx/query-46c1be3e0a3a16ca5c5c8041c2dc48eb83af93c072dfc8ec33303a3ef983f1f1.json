@@ -1,0 +1,75 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, manifest, state AS \"state: InstallationState\", approved_permissions,\n                  failed_polls, polled_at, installed_at, approved_at\n           FROM extension_installations WHERE extension_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "manifest",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 2,
+        "name": "state: InstallationState",
+        "type_info": {
+          "Custom": {
+            "name": "extension_state",
+            "kind": {
+              "Enum": [
+                "waiting_for_approval",
+                "on",
+                "off"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "approved_permissions",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "failed_polls",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "polled_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "installed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "approved_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "46c1be3e0a3a16ca5c5c8041c2dc48eb83af93c072dfc8ec33303a3ef983f1f1"
+}

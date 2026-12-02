@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE extension_deliveries d\n           SET attempts = d.attempts + 1, locked_until = $2\n           FROM extension_installations i\n           WHERE i.id = d.installation_id\n             AND d.id IN (\n                 SELECT due.id FROM extension_deliveries due\n                 JOIN extension_installations owner ON owner.id = due.installation_id\n                 WHERE due.delivered_at IS NULL AND due.abandoned_at IS NULL\n                   AND due.next_attempt_at <= $1\n                   AND (due.locked_until IS NULL OR due.locked_until <= $1)\n                   AND owner.state = 'on' AND owner.failed_polls < 3\n                 ORDER BY due.next_attempt_at\n                 LIMIT $3\n                 FOR UPDATE OF due SKIP LOCKED\n             )\n           RETURNING d.id, d.installation_id, i.manifest->>'base_url' AS \"base_url!\", d.path,\n                     d.body, d.created_at, d.attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "installation_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "base_url!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "path",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "attempts",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "22c9cc51092fcdae21aac8a4179107dfe0c24a9f98857ea5a2cb6b7d2aca8012"
+}

@@ -215,26 +215,6 @@ async fn a_training_lab_must_run_on_a_server_notebook() -> TestResult {
 }
 
 #[tokio::test]
-async fn a_faculty_member_sees_only_their_own_labs() -> TestResult {
-    let studio = Studio::new().await?;
-    let owner = faculty();
-    let colleague = faculty();
-    let lab = studio
-        .create_lab(&owner, "G21", "Kannada news classification", "class_model")
-        .await?;
-
-    let listed = studio.send(&colleague, Method::GET, "/labs", None).await?;
-    let opened = studio
-        .send(&colleague, Method::GET, &format!("/labs/{lab}"), None)
-        .await?;
-
-    assert_eq!(listed.body["labs"], json!([]));
-    assert_eq!(opened.status, StatusCode::NOT_FOUND);
-    assert_eq!(opened.body["code"], "lab_not_found");
-    Ok(())
-}
-
-#[tokio::test]
 async fn bundle_files_are_stored_under_the_lab_version() -> TestResult {
     let studio = Studio::new().await?;
     let author = faculty();

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO labs_labs (id, slug, title, summary, owner_id) VALUES ($1, $2, $3, $4, $5)",
+  "query": "INSERT INTO labs_labs (id, slug, title, summary, created_by) VALUES ($1, $2, $3, $4, $5)",
   "describe": {
     "columns": [],
     "parameters": {
@@ -14,5 +14,5 @@
     },
     "nullable": []
   },
-  "hash": "2c16890779448631a1b84e0fee4479b7395a30bd8c663b56fe0a2ba6cf1fc7b7"
+  "hash": "377c7e5c7646764753224511bd96ac2a40d1c301a2510f885fac11b995c9117b"
 }

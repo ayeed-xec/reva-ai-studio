@@ -73,6 +73,7 @@ INSERT INTO role_permissions (role_id, permission)
 SELECT roles.id, granted.permission
 FROM (VALUES
     ('student', 'labs.open'),
+    ('student', 'notebooks.open'),
     ('student', 'grading.submit'),
     ('student', 'gateway.use'),
     ('student', 'booking.book_student_slice'),
@@ -100,11 +101,11 @@ FROM (VALUES
     ('researcher', 'shell.navigate'),
     ('researcher', 'notifications.set_preferences'),
     ('admin', 'booking.manage'),
-    ('admin', 'people.approve_request'),
     ('admin', 'queue.approve_window'),
     ('admin', 'clusterops.read'),
     ('admin', 'clusterops.write'),
     ('admin', 'clusterops.high_risk'),
+    ('admin', 'people.approve_request'),
     ('admin', 'monitoring.view'),
     ('admin', 'monitoring.acknowledge'),
     ('admin', 'gateway.configure'),

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id,\n                  EXISTS (SELECT 1 FROM labs_assignments a\n                          WHERE a.lab_id = l.id AND a.opens_at <= $3 AND a.cohort_id = ANY($2)) AS \"open!\"\n           FROM labs_labs l\n           WHERE lower(l.slug) = lower($1)\n           ORDER BY l.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "open!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "4762e1b4ef409a8c1d4555590a124c433dd2fd35909d5ec8f04179c953f72bb1"
+}

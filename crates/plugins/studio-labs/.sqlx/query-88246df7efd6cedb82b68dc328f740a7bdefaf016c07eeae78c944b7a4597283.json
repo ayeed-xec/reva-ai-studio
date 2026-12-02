@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id AS \"id: AssignmentId\", l.id AS \"lab_id: LabId\", l.slug, l.title, l.summary,\n                  a.version, a.cohort_id AS \"cohort_id: CohortId\", v.rung AS \"rung: Rung\", v.runtime AS \"runtime: RuntimeKind\",\n                  v.memory_mb, v.input_tokens, v.output_tokens, a.opens_at, a.due_at,\n                  s.id AS \"class_slot_id?: ClassSlotId\", s.name AS \"class_name?\",\n                  s.starts_at AS \"starts_at?\", s.ends_at AS \"ends_at?\"\n           FROM labs_assignments a\n           JOIN labs_labs l ON l.id = a.lab_id\n           JOIN labs_versions v ON v.lab_id = a.lab_id AND v.number = a.version\n           LEFT JOIN labs_class_slots s ON s.id = a.class_slot_id\n           WHERE a.opens_at <= $1 AND ($2::uuid IS NULL OR a.id = $2)\n           ORDER BY a.due_at, l.title",
+  "query": "SELECT a.id AS \"id: AssignmentId\", l.id AS \"lab_id: LabId\", l.slug, l.title, l.summary,\n                  a.version, a.cohort_id AS \"cohort_id: CohortId\", v.rung AS \"rung: Rung\", v.runtime AS \"runtime: RuntimeKind\",\n                  v.memory_mb, v.input_tokens, v.output_tokens, a.opens_at, a.due_at,\n                  s.id AS \"class_slot_id?: ClassSlotId\", s.name AS \"class_name?\",\n                  s.starts_at AS \"starts_at?\", s.ends_at AS \"ends_at?\"\n           FROM labs_assignments a\n           JOIN labs_labs l ON l.id = a.lab_id\n           JOIN labs_versions v ON v.lab_id = a.lab_id AND v.number = a.version\n           LEFT JOIN labs_class_slots s ON s.id = a.class_slot_id\n           WHERE a.opens_at <= $1 AND ($2::uuid IS NULL OR a.id = $2) AND a.cohort_id = ANY($3)\n           ORDER BY a.due_at, l.title",
   "describe": {
     "columns": [
       {
@@ -119,7 +119,8 @@
     "parameters": {
       "Left": [
         "Timestamptz",
-        "Uuid"
+        "Uuid",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -143,5 +144,5 @@
       false
     ]
   },
-  "hash": "b8e9cc7bae4b3380631dc7aa2a47c0f7ccbd771751750ff1d6a16aad43e925c6"
+  "hash": "88246df7efd6cedb82b68dc328f740a7bdefaf016c07eeae78c944b7a4597283"
 }

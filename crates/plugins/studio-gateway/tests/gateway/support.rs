@@ -11,8 +11,9 @@ use studio_db::TestDb;
 use studio_gateway::{CONFIGURE, Gateway, USE};
 use studio_observability::Metrics;
 use studio_plugin::{Caller, Clock, EventBus, JobHandler, ManualClock, PluginState, UserId};
-use studio_ports::fakes::ScriptedInference;
+use studio_ports::fakes::{InMemoryLabAccess, ScriptedInference};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
+use studio_ports::labs::LabAccess;
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
 use time::OffsetDateTime;
@@ -82,9 +83,24 @@ pub async fn lab(backend: ScriptedInference) -> Result<Lab, Failure> {
     lab_with(Arc::new(backend)).await
 }
 
+pub fn labs_open_to_everyone() -> InMemoryLabAccess {
+    let labs = InMemoryLabAccess::new();
+    for code in ["g03-plantvillage", "g09-class", "g09-sentiment"] {
+        labs.open_to_everyone(code, Uuid::now_v7());
+    }
+    labs
+}
+
 pub async fn lab_with(backend: Arc<dyn InferenceBackend>) -> Result<Lab, Failure> {
+    lab_with_access(backend, Arc::new(labs_open_to_everyone())).await
+}
+
+pub async fn lab_with_access(
+    backend: Arc<dyn InferenceBackend>,
+    labs: Arc<dyn LabAccess>,
+) -> Result<Lab, Failure> {
     let database = TestDb::new().await?;
-    let registry = Registry::new(vec![Box::new(Gateway::new(backend))])?;
+    let registry = Registry::new(vec![Box::new(Gateway::new(backend, labs))])?;
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
     ));

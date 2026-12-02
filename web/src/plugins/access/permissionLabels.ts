@@ -1,0 +1,93 @@
+export const permissionGroups = [
+  'Learning',
+  'Teaching',
+  'Grading',
+  'GPU booking',
+  'People',
+  'Administration',
+  'Cluster',
+] as const;
+
+export type PermissionGroup = (typeof permissionGroups)[number];
+
+export interface PermissionLabel {
+  label: string;
+  group: PermissionGroup;
+  fullControl?: true;
+}
+
+const clusterControl = 'Full control of the GPU cluster';
+
+export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
+  'shell.navigate': { label: 'Open the studio and use its menu', group: 'Learning' },
+  'chat.use': { label: 'Chat with the class model', group: 'Learning' },
+  'gateway.use': { label: 'Use the class model from notebooks and the playground', group: 'Learning' },
+  'labs.open': { label: 'Open labs published to your batches', group: 'Learning' },
+  'notebooks.open': { label: 'Open the notebook for a lab', group: 'Learning' },
+  'grading.submit': { label: 'Submit your work for grading', group: 'Learning' },
+  'notifications.set_preferences': { label: 'Choose which notifications you get', group: 'Learning' },
+  'releases.view': { label: 'See what is new in the studio', group: 'Learning' },
+  'labs.create': { label: 'Create labs', group: 'Teaching' },
+  'labs.author': { label: 'Edit labs and make new versions', group: 'Teaching' },
+  'labs.publish': { label: 'Publish labs to a batch', group: 'Teaching' },
+  'labs.manage_team': { label: 'Choose who teaches a lab', group: 'Teaching' },
+  'people.view_own_cohorts': { label: 'See the batches you teach', group: 'Teaching' },
+  'people.view_roster': { label: 'See the list of students in a batch', group: 'Teaching' },
+  'people.import_roster': { label: 'Import the list of students in a batch', group: 'Teaching' },
+  'grading.review': { label: 'Review submissions and change scores', group: 'Grading' },
+  'grading.release': { label: 'Release grades to students', group: 'Grading' },
+  'grading.extend': { label: 'Give a student more time', group: 'Grading' },
+  'booking.book_student_slice': { label: 'Book a GPU share for student work', group: 'GPU booking' },
+  'booking.book_researcher_slice': { label: 'Book a GPU share for research', group: 'GPU booking' },
+  'booking.queue_job': { label: 'Queue long research jobs', group: 'GPU booking' },
+  'queue.submit': { label: 'Send experiments to the overnight and weekend queue', group: 'GPU booking' },
+  'queue.approve_window': { label: 'Approve whole-GPU night and weekend windows', group: 'GPU booking' },
+  'booking.manage': {
+    label: 'Manage GPU allocation and lending between groups',
+    group: 'GPU booking',
+    fullControl: true,
+  },
+  'finetune.run': { label: 'Fine-tune a small model in a booked GPU share', group: 'GPU booking' },
+  'finetune.run_research': { label: 'Fine-tune research models', group: 'GPU booking' },
+  'people.list_users': { label: 'See everyone who has signed in', group: 'People' },
+  'people.manage_cohorts': { label: 'Create batches and choose who teaches them', group: 'People' },
+  'people.request_compute': { label: 'Ask for more GPU hours', group: 'People' },
+  'people.endorse_request': { label: 'Endorse a request for GPU hours', group: 'People' },
+  'people.approve_request': { label: 'Approve a request for GPU hours', group: 'People' },
+  'admin.configure': {
+    label: 'Change studio settings and the models students use',
+    group: 'Administration',
+    fullControl: true,
+  },
+  'admin.view_audit': { label: 'Read the audit log', group: 'Administration' },
+  'gateway.configure': { label: 'Set the limits for the class model', group: 'Administration' },
+  'monitoring.view': { label: 'Watch the health of the GPUs', group: 'Administration' },
+  'monitoring.acknowledge': { label: 'Acknowledge GPU alerts', group: 'Administration' },
+  'notifications.configure': { label: 'Edit notification wording and read the delivery log', group: 'Administration' },
+  'roles.view': { label: 'See roles and who holds them', group: 'Administration' },
+  'roles.manage': {
+    label: 'Create roles and give them to people',
+    group: 'Administration',
+    fullControl: true,
+  },
+  'clusterops.read': { label: `${clusterControl}: see every workload and setting`, group: 'Cluster', fullControl: true },
+  'clusterops.write': {
+    label: `${clusterControl}: change workloads and settings`,
+    group: 'Cluster',
+    fullControl: true,
+  },
+  'clusterops.high_risk': {
+    label: `${clusterControl}: take the most dangerous actions`,
+    group: 'Cluster',
+    fullControl: true,
+  },
+};
+
+function humanise(key: string): string {
+  const words = key.replace(/[._]/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function describePermission(key: string): PermissionLabel {
+  return permissionLabels[key] ?? { label: humanise(key), group: 'Administration' };
+}

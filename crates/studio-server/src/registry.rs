@@ -17,10 +17,17 @@ pub fn compiled_in(
     gpus: Vec<GpuDevice>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
     Ok(vec![
+        Box::new(studio_access::Access),
         Box::new(studio_admin::Admin::new(Arc::clone(&ports.inference))),
         Box::new(Chat::new(Arc::clone(&ports.inference))),
-        Box::new(Labs::new(Arc::clone(&ports.blobs))),
-        Box::new(studio_gateway::Gateway::new(Arc::clone(&ports.inference))),
+        Box::new(Labs::new(
+            Arc::clone(&ports.blobs),
+            Arc::clone(&ports.roster),
+        )),
+        Box::new(studio_gateway::Gateway::new(
+            Arc::clone(&ports.inference),
+            Arc::clone(&ports.labs),
+        )),
         Box::new(Monitoring::new(
             Arc::clone(&ports.metrics),
             Arc::clone(&ports.inference),

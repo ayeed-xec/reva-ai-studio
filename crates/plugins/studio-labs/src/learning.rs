@@ -1,14 +1,19 @@
+use std::sync::Arc;
+
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::{Extension, Json};
 use serde::Serialize;
-use studio_plugin::{PluginState, Problem};
+use studio_plugin::{Caller, PluginState, Problem};
+use studio_ports::roster::Roster;
 use time::OffsetDateTime;
 
-use crate::domain::{AssignmentId, Rung, RuntimeKind};
+use crate::domain::{AssignmentId, CohortId, LabId, Rung, RuntimeKind};
 use crate::http::{ClassSlotBody, Files, ManifestFields, download, file_name, version_of};
-use crate::service;
+use crate::service::{self, Learner};
 use crate::store::{OpenLabRow, read_manifest};
+
+type Classes = Arc<dyn Roster>;
 
 #[derive(Serialize)]
 pub(crate) struct AssignedLabs {
@@ -18,6 +23,8 @@ pub(crate) struct AssignedLabs {
 #[derive(Serialize)]
 struct AssignedLab {
     assignment_id: AssignmentId,
+    lab_id: LabId,
+    cohort_id: CohortId,
     slug: String,
     title: String,
     version: u32,
@@ -41,6 +48,8 @@ pub(crate) struct LabPage {
 fn assigned(row: &OpenLabRow) -> Result<AssignedLab, Problem> {
     Ok(AssignedLab {
         assignment_id: row.id,
+        lab_id: row.lab_id,
+        cohort_id: row.cohort_id,
         slug: row.slug.clone(),
         title: row.title.clone(),
         version: version_of(row.version)?,
@@ -57,8 +66,16 @@ fn assigned(row: &OpenLabRow) -> Result<AssignedLab, Problem> {
     })
 }
 
-pub(crate) async fn list(State(state): State<PluginState>) -> Result<Json<AssignedLabs>, Problem> {
-    let labs = service::open_labs(&state)
+pub(crate) async fn list(
+    State(state): State<PluginState>,
+    Extension(roster): Extension<Classes>,
+    caller: Caller,
+) -> Result<Json<AssignedLabs>, Problem> {
+    let learner = Learner {
+        caller: &caller,
+        roster: roster.as_ref(),
+    };
+    let labs = service::open_labs(&state, &learner)
         .await?
         .iter()
         .map(assigned)
@@ -69,9 +86,15 @@ pub(crate) async fn list(State(state): State<PluginState>) -> Result<Json<Assign
 pub(crate) async fn page(
     State(state): State<PluginState>,
     Extension(files): Extension<Files>,
+    Extension(roster): Extension<Classes>,
+    caller: Caller,
     Path(assignment): Path<AssignmentId>,
 ) -> Result<Json<LabPage>, Problem> {
-    let open = service::open_lab(&state, files.as_ref(), assignment).await?;
+    let learner = Learner {
+        caller: &caller,
+        roster: roster.as_ref(),
+    };
+    let open = service::open_lab(&state, files.as_ref(), &learner, assignment).await?;
     let row = &open.row;
     let manifest = read_manifest(
         row.rung,
@@ -91,9 +114,16 @@ pub(crate) async fn page(
 pub(crate) async fn fetch(
     State(state): State<PluginState>,
     Extension(files): Extension<Files>,
+    Extension(roster): Extension<Classes>,
+    caller: Caller,
     Path((assignment, name)): Path<(AssignmentId, String)>,
 ) -> Result<Response, Problem> {
     let name = file_name(&name)?;
-    let bytes = service::read_open_file(&state, files.as_ref(), assignment, &name).await?;
+    let learner = Learner {
+        caller: &caller,
+        roster: roster.as_ref(),
+    };
+    let bytes =
+        service::read_open_file(&state, files.as_ref(), &learner, assignment, &name).await?;
     Ok(download(&name, bytes))
 }
