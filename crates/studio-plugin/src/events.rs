@@ -10,8 +10,10 @@
 //! assert_eq!(SampleSignalled::NAME, "sample.signalled");
 //! ```
 
+mod labs;
 mod notification;
 
+pub use self::labs::LabPublished;
 pub use self::notification::NotificationRequested;
 
 use crate::{Event, UserId};

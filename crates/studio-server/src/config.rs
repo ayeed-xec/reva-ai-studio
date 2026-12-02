@@ -6,6 +6,7 @@ use serde::Deserialize;
 use studio_auth::config::IdentityConfig;
 use studio_booking::settings::BookingConfig;
 use studio_cluster::kubernetes::KubernetesSettings;
+use studio_extensions::ExtensionsConfig;
 use studio_finetune::config::FinetuneConfig;
 use studio_messaging::config::MessagingConfig;
 use url::Url;
@@ -36,6 +37,8 @@ pub struct Config {
     pub booking: Option<BookingConfig>,
     #[serde(default)]
     pub finetune: Option<FinetuneConfig>,
+    #[serde(default)]
+    pub extensions: Option<ExtensionsConfig>,
 }
 
 #[derive(Debug, Deserialize)]

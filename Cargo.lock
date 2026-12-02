@@ -2395,6 +2395,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-extensions"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "hex",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "studio-auth",
+ "studio-db",
+ "studio-extension",
+ "studio-plugin",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "studio-finetune"
 version = "0.1.0"
 dependencies = [
@@ -2652,6 +2676,8 @@ dependencies = [
  "studio-cluster",
  "studio-compute",
  "studio-db",
+ "studio-extension",
+ "studio-extensions",
  "studio-finetune",
  "studio-gateway",
  "studio-grading",

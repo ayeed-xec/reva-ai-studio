@@ -1,5 +1,6 @@
 mod admin;
 mod events;
+mod extensions;
 mod health;
 mod jobs;
 mod monitoring;

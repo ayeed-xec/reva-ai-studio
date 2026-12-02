@@ -14,6 +14,9 @@ use studio_auth::secret::SecretString;
 use studio_auth::service;
 use studio_chat::Chat;
 use studio_db::TestDb;
+use studio_extensions::{
+    Extensions, InstallationSecrets, Setup, SigningKeys, forward_lab_published,
+};
 use studio_monitoring::Monitoring;
 use studio_observability::Metrics;
 use studio_people::People;
@@ -26,13 +29,16 @@ use studio_ports::inference::{ModelId, Tier};
 use studio_releases::Releases;
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
-use time::OffsetDateTime;
+use time::{OffsetDateTime, UtcOffset};
 use tower::ServiceExt;
+use url::Url;
 use uuid::Uuid;
 
 pub type TestResult = Result<(), Box<dyn Error>>;
 
 const MONDAY_NINE_AM: i64 = 1_796_115_600;
+pub const HOST_URL: &str = "https://studio.test";
+pub const SIGNING_SEED: [u8; 32] = [7; 32];
 pub const PASSWORD: &str = "fixture password for every persona";
 
 pub struct Host {
@@ -58,32 +64,73 @@ pub async fn host_serving(
     plugins: Vec<Box<dyn Plugin>>,
     web_dir: Option<&Path>,
 ) -> Result<Host, Box<dyn Error>> {
+    Ok(host_built(plugins, web_dir, false, MONDAY_NINE_AM).await?.0)
+}
+
+pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>> {
+    let (host, extensions) = host_built(vec![Box::new(People)], None, true, MONDAY_NINE_AM).await?;
+    Ok((
+        host,
+        extensions.ok_or("the host was built without extensions")?,
+    ))
+}
+
+async fn host_built(
+    plugins: Vec<Box<dyn Plugin>>,
+    web_dir: Option<&Path>,
+    with_extensions: bool,
+    clock_starts_at: i64,
+) -> Result<(Host, Option<Extensions>), Box<dyn Error>> {
     let database = TestDb::new().await?;
     let registry = Registry::new(plugins)?;
     let clock = Arc::new(ManualClock::starting_at(
-        OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
+        OffsetDateTime::from_unix_timestamp(clock_starts_at)?,
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
+    let extensions = with_extensions
+        .then(|| {
+            Extensions::new(Setup {
+                pool: database.db().pool().clone(),
+                clock: Arc::clone(&shared_clock),
+                public_url: Url::parse(HOST_URL)?,
+                keys: SigningKeys::from_seed("test-2026", &SIGNING_SEED)?,
+                secrets: InstallationSecrets::new(&SIGNING_SEED),
+                schedule_offset: UtcOffset::UTC,
+                core_ids: registry.ids().map(str::to_owned).collect(),
+            })
+            .map_err(Box::<dyn Error>::from)
+        })
+        .transpose()?;
+    let subscriptions = registry
+        .subscriptions()
+        .into_iter()
+        .chain(extensions.clone().map(forward_lab_published));
     let state = PluginState::new(
         database.db().clone(),
-        EventBus::new(registry.subscriptions()),
+        EventBus::new(subscriptions),
         shared_clock,
     );
     let metrics = Arc::new(Metrics::new()?);
+    let host_state = HostState::new(state.clone(), Arc::clone(&metrics), &registry);
+    let host_state = match extensions.clone() {
+        Some(extensions) => host_state.with_extensions(extensions),
+        None => host_state,
+    };
     let app = router::build(
         &registry,
-        HostState::new(state.clone(), Arc::clone(&metrics), &registry),
+        host_state,
         AuthState::new(database.db().pool().clone(), SignInMethod::Local),
         web_dir,
     );
-    Ok(Host {
+    let host = Host {
         app,
         state,
         clock,
         metrics,
         registry,
         database,
-    })
+    };
+    Ok((host, extensions))
 }
 
 pub fn caller(permissions: &[Permission]) -> Caller {

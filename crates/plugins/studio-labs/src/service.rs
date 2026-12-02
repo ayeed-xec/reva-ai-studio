@@ -1,4 +1,5 @@
 use sqlx::PgConnection;
+use studio_plugin::events::LabPublished;
 use studio_plugin::{PluginState, UserId};
 use studio_ports::blobs::BlobStore;
 
@@ -303,6 +304,10 @@ pub async fn publish(
         })?;
     store::mark_published(&mut *tx, lab.id, number, state.clock.now()).await?;
     tx.commit().await?;
+    state.publish(&LabPublished {
+        lab_id: lab.id.as_uuid(),
+        title: lab.title.to_string(),
+    });
     Ok((id, capacity))
 }
 

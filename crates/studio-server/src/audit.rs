@@ -4,6 +4,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use studio_db::audit::{AuditId, NewAuditEvent};
 use studio_db::store;
+use studio_extensions::Extensions;
 use studio_plugin::Caller;
 
 use crate::HostState;
@@ -15,7 +16,7 @@ pub(crate) async fn record(
     request: Request,
     next: Next,
 ) -> Result<Response, ServerError> {
-    if is_read(request.method()) {
+    if is_read(request.method()) || Extensions::audits_itself(request.uri().path()) {
         return Ok(next.run(request).await);
     }
 

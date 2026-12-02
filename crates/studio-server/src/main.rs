@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use studio_db::Db;
+use studio_extensions::{Extensions, forward_lab_published};
 use studio_observability::Metrics;
 use studio_plugin::{Clock, EventBus, PluginState, SystemClock};
 use studio_server::config::Config;
@@ -58,9 +59,31 @@ async fn main() -> anyhow::Result<()> {
     )
     .await?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let state = PluginState::new(db, EventBus::new(registry.subscriptions()), clock);
+    let extensions = config
+        .extensions
+        .as_ref()
+        .map(|extensions| {
+            Extensions::from_config(
+                extensions,
+                db.pool().clone(),
+                Arc::clone(&clock),
+                config.server.public_url.clone(),
+                registry.ids().map(str::to_owned).collect(),
+            )
+        })
+        .transpose()
+        .context("the [extensions] section of studio.toml could not be used")?;
+    let subscriptions = registry
+        .subscriptions()
+        .into_iter()
+        .chain(extensions.clone().map(forward_lab_published));
+    let state = PluginState::new(db, EventBus::new(subscriptions), clock);
     let metrics = Arc::new(Metrics::new()?);
     let host = HostState::new(state.clone(), Arc::clone(&metrics), &registry);
+    let host = match extensions.clone() {
+        Some(extensions) => host.with_extensions(extensions),
+        None => host,
+    };
 
     let api_listener = TcpListener::bind(config.server.listen)
         .await
@@ -73,6 +96,7 @@ async fn main() -> anyhow::Result<()> {
     let runner = tokio::spawn(
         JobRunner::new(state, Arc::clone(&metrics), registry.jobs()).run(stopping.clone()),
     );
+    let deliveries = extensions.map(|extensions| tokio::spawn(extensions.run(stopping.clone())));
 
     tracing::info!(
         listen = %config.server.listen,
@@ -98,6 +122,11 @@ async fn main() -> anyhow::Result<()> {
     runner
         .await
         .context("the job runner stopped unexpectedly")?;
+    if let Some(deliveries) = deliveries {
+        deliveries
+            .await
+            .context("extension delivery stopped unexpectedly")?;
+    }
     tracing::info!("studio-server stopped");
     Ok(())
 }
