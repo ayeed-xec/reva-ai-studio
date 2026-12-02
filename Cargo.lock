@@ -2375,6 +2375,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-extension"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "studio-finetune"
 version = "0.1.0"
 dependencies = [
