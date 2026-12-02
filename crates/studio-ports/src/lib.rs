@@ -24,6 +24,7 @@ pub mod inference;
 pub mod metrics;
 pub mod notebooks;
 pub mod notifier;
+pub mod roster;
 pub mod value;
 
 #[cfg(feature = "contract")]

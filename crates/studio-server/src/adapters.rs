@@ -18,6 +18,7 @@ use studio_grading::{DockerRunner, Grading};
 use studio_labs::DirectoryBlobStore;
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
+use studio_people::ClassLists;
 use studio_plugin::Plugin;
 use studio_ports::blobs::BlobStore;
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
@@ -27,6 +28,7 @@ use studio_ports::grading::{GradingOutcome, GradingRunner};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
+use studio_ports::roster::Roster;
 use studio_ports::value::InvalidValue;
 
 use crate::bookings::PgBookings;
@@ -45,6 +47,7 @@ pub struct Ports {
     pub blobs: Arc<dyn BlobStore>,
     pub notifier: Arc<dyn Notifier>,
     pub teams_channels: Vec<ChannelName>,
+    pub roster: Arc<dyn Roster>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -180,6 +183,7 @@ impl Ports {
         metrics: &MetricsConfig,
         blobs: &BlobsConfig,
         notifications: &MessagingConfig,
+        pool: &PgPool,
     ) -> Result<Self, AdapterError> {
         let http = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
@@ -191,6 +195,7 @@ impl Ports {
             blobs: blob_store(blobs),
             teams_channels: courier.teams_channels(),
             notifier: Arc::new(courier),
+            roster: Arc::new(ClassLists::new(pool.clone())),
         })
     }
 }

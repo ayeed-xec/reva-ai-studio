@@ -11,6 +11,7 @@
 //! ```
 
 mod notification;
+pub mod teaching;
 
 pub use self::notification::NotificationRequested;
 

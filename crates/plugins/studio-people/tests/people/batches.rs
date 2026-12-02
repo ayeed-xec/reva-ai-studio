@@ -33,7 +33,7 @@ async fn a_new_batch_is_listed_with_its_size_and_assigned_faculty() -> TestResul
             "programme": "CSE AIML",
             "year_of_study": 3,
             "enrolled": 0,
-            "faculty": [{ "id": faculty.user_id, "display_name": "Priya Nair" }],
+            "faculty": [{ "id": faculty.user_id, "display_name": "Priya Nair", "role": "teacher", "until": null }],
         }] })
     );
     Ok(())

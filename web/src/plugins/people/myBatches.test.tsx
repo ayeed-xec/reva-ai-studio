@@ -8,8 +8,8 @@ import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type { CohortSummary } from './api';
 
-const priya = { id: '0190d1a0-0000-7000-8000-0000000000f1', display_name: 'Priya Nair' };
-const ravi = { id: '0190d1a0-0000-7000-8000-0000000000f2', display_name: 'Ravi Kumar' };
+const priya = { id: '0190d1a0-0000-7000-8000-0000000000f1', display_name: 'Priya Nair', role: 'teacher' as const, until: null };
+const ravi = { id: '0190d1a0-0000-7000-8000-0000000000f2', display_name: 'Ravi Kumar', role: 'teacher' as const, until: null };
 
 const batch: CohortSummary = {
   id: '0190d1a0-0000-7000-8000-0000000000b1',
