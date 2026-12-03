@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gateway_access_keys SET last_used_at = $2\n         WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2\n         RETURNING user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b170d30993f9b3063a6734924c3218a47df0f218517d491aa8567290c7e72c17"
+}

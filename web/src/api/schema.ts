@@ -863,6 +863,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gateway/access-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccessKeys"];
+        put?: never;
+        post: operations["createAccessKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/access-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeAccessKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gateway/settings": {
         parameters: {
             query?: never;
@@ -1623,6 +1655,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listQueueWindowRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listQueueWaitingJobs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2850,6 +2898,28 @@ export interface components {
             expires_at: string;
             secret: string;
         };
+        AccessKey: {
+            id: string;
+            name: string;
+            created_at: string;
+            last_used_at: string | null;
+            expires_at: string;
+        };
+        AccessKeyList: {
+            keys: components["schemas"]["AccessKey"][];
+        };
+        AccessKeyRequest: {
+            name: string;
+            lifetime_days: 30 | 90 | 180;
+        };
+        CreatedAccessKey: {
+            id: string;
+            name: string;
+            created_at: string;
+            last_used_at: string | null;
+            expires_at: string;
+            secret: string;
+        };
         Priority: "live_class" | "graded_work" | "tutor" | "playground";
         Caps: {
             prompt_tokens: number;
@@ -3355,6 +3425,20 @@ export interface components {
             reason: string;
             state: components["schemas"]["QueueWindowState"];
             decided_at: string | null;
+        };
+        QueueWaitingList: {
+            free_shares: number | null;
+            booked_shares: number | null;
+            jobs: components["schemas"]["QueueWaitingJob"][];
+        };
+        QueueWaitingJob: {
+            id: string;
+            name: string;
+            researcher: string;
+            gpu_shares: number;
+            queued_at: string;
+            position: number;
+            reason: string;
         };
         QueueWindowRequest: {
             requester: string;
@@ -7402,6 +7486,91 @@ export interface operations {
             };
         };
     };
+    listAccessKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessKeyList"];
+                };
+            };
+        };
+    };
+    createAccessKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessKeyRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAccessKey"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    revokeAccessKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getGatewaySettings: {
         parameters: {
             query?: never;
@@ -9642,6 +9811,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueWindowRequest"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listQueueWaitingJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueWaitingList"];
                 };
             };
             401: {

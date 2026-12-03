@@ -88,7 +88,11 @@ async fn every_job_spec_is_unprivileged_and_names_its_owner() -> TestResult {
         assert_eq!(container["privileged"], false);
         assert_eq!(container["allowPrivilegeEscalation"], false);
         assert_eq!(container["capabilities"]["drop"], json!(["ALL"]));
-        assert_eq!(pod.get("volumes"), None);
+        assert_eq!(
+            pod["volumes"],
+            json!([{ "name": "checkpoints", "persistentVolumeClaim": { "claimName": "researcher-checkpoints" } }])
+        );
+        assert_eq!(spec["spec"]["activeDeadlineSeconds"], 8 * 3600);
     }
     Ok(())
 }

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -132,6 +133,9 @@ fn labelled_workload(name: &str, labels: Labels) -> Result<WorkloadSpec, Box<dyn
         }),
         pinned_node: Some(NodeName::new("worker-1")?),
         memory_mib: NonZeroU32::MIN,
+        env: BTreeMap::new(),
+        volumes: Vec::new(),
+        deadline: None,
     })
 }
 

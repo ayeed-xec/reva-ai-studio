@@ -1,18 +1,21 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 use studio_compute::labels::Labels;
 use studio_compute::names::{
-    ImageRef, LabelKey, LabelValue, Namespace, ResourceName, WorkloadName,
+    ClaimName, ImageRef, LabelKey, LabelValue, Namespace, ResourceName, WorkloadName,
 };
 use studio_compute::provider::ComputeError;
-use studio_compute::workload::{GpuRequest, Workload, WorkloadKind, WorkloadPhase, WorkloadSpec};
+use studio_compute::workload::{
+    ClaimMount, GpuRequest, Workload, WorkloadKind, WorkloadPhase, WorkloadSpec,
+};
 use studio_ports::gpu::NodeName;
 use studio_ports::value::InvalidValue;
 use thiserror::Error;
 
 use super::manifest::{JOB_NAME, MANAGED_BY, MANAGER, MEMORY, NODE_NAME_FIELD};
-use super::objects::{Job, ObjectMeta, Pod, PodSpec, Quantities};
+use super::objects::{Container, Job, ObjectMeta, Pod, PodSpec, Quantities};
 use super::quantity;
 
 #[derive(Debug, Error)]
@@ -48,7 +51,12 @@ pub struct Reader<'a> {
 impl Reader<'_> {
     pub fn session(&self, pod: &Pod) -> Result<Workload, ComputeError> {
         let spec = self
-            .spec(WorkloadKind::Session, &pod.metadata, &pod.spec)
+            .spec(
+                WorkloadKind::Session,
+                &pod.metadata,
+                &pod.spec,
+                pod.spec.active_deadline_seconds,
+            )
             .map_err(|reason| self.unreadable("pod", &pod.metadata.name, &reason))?;
         Ok(Workload {
             spec,
@@ -63,6 +71,7 @@ impl Reader<'_> {
                 WorkloadKind::BatchJob,
                 &job.metadata,
                 &job.spec.template.spec,
+                job.spec.active_deadline_seconds,
             )
             .map_err(|reason| self.unreadable("job", &job.metadata.name, &reason))?;
         let scheduled_on = pods
@@ -86,6 +95,7 @@ impl Reader<'_> {
         kind: WorkloadKind,
         metadata: &ObjectMeta,
         pod: &PodSpec,
+        deadline_seconds: Option<u64>,
     ) -> Result<WorkloadSpec, Unreadable> {
         let container = pod.containers.first().ok_or(Unreadable::NoContainer)?;
         Ok(WorkloadSpec {
@@ -98,6 +108,18 @@ impl Reader<'_> {
             gpu: self.gpu(&container.resources.limits)?,
             pinned_node: pinned_node(pod)?,
             memory_mib: memory(&container.resources.limits)?,
+            env: container
+                .env
+                .iter()
+                .filter_map(|variable| {
+                    variable
+                        .value
+                        .clone()
+                        .map(|value| (variable.name.clone(), value))
+                })
+                .collect(),
+            volumes: claim_mounts(pod, container)?,
+            deadline: deadline_seconds.map(Duration::from_secs),
         })
     }
 
@@ -136,6 +158,26 @@ fn labels(metadata: &ObjectMeta) -> Result<Labels, InvalidValue> {
         .try_fold(Labels::new(), |labels, (key, value)| {
             Ok(labels.with(LabelKey::new(key.clone())?, LabelValue::new(value.clone())?))
         })
+}
+
+fn claim_mounts(pod: &PodSpec, container: &Container) -> Result<Vec<ClaimMount>, InvalidValue> {
+    container
+        .volume_mounts
+        .iter()
+        .filter_map(|mount| {
+            pod.volumes
+                .iter()
+                .find(|volume| volume.name == mount.name)
+                .and_then(|volume| volume.persistent_volume_claim.as_ref())
+                .map(|claim| {
+                    Ok(ClaimMount {
+                        claim: ClaimName::new(claim.claim_name.clone())?,
+                        mount_path: mount.mount_path.clone(),
+                        sub_path: mount.sub_path.clone(),
+                    })
+                })
+        })
+        .collect()
 }
 
 fn memory(limits: &Quantities) -> Result<NonZeroU32, Unreadable> {

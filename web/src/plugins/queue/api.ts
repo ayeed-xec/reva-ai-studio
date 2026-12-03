@@ -9,6 +9,7 @@ export type JobState = Schemas['QueueJobState'];
 export type Window = Schemas['QueueWindow'];
 export type WindowState = Schemas['QueueWindowState'];
 export type WindowRequest = Schemas['QueueWindowRequest'];
+export type WaitingList = Schemas['QueueWaitingList'];
 export type NewJob = Schemas['QueueNewJob'];
 export type NewWindow = Schemas['QueueNewWindow'];
 
@@ -25,6 +26,12 @@ export const boardQuery = queryOptions({
   queryKey: boardKey,
   queryFn: () => answerOf(studioApi.GET('/api/queue/board')),
   refetchInterval: (query) => (query.state.data?.jobs.some((job) => isLive(job.state)) ? LIVE_REFRESH : false),
+});
+
+export const waitingQuery = queryOptions({
+  queryKey: ['queue', 'waiting'] as const,
+  queryFn: () => answerOf(studioApi.GET('/api/queue/waiting')),
+  refetchInterval: LIVE_REFRESH,
 });
 
 export const windowRequestsQuery = queryOptions({

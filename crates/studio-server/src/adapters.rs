@@ -190,6 +190,7 @@ pub fn optional_plugins(
             plugins.push(Box::new(Queue::new(
                 QueueSettings::try_from(settings)?,
                 compute,
+                Arc::new(PgBookings::new(pool.clone())),
             )));
         }
     }

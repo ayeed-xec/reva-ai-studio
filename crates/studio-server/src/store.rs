@@ -9,6 +9,7 @@ use studio_notebooks::{LabCode, LabNotebook, RunsOn, ShelfError};
 use studio_plugin::UserId;
 use studio_ports::blobs::BlobKey;
 use studio_ports::gpu::{GpuDevice, NodeName};
+use studio_queue::bookings::BookingsUnavailable;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -44,6 +45,23 @@ pub async fn active_for(
         .map(decode)
         .collect::<Result<_, _>>()
         .map_err(unavailable)
+}
+
+pub async fn due_without_session(
+    pool: &PgPool,
+    resource: &ResourceName,
+    now: OffsetDateTime,
+) -> Result<u32, BookingsUnavailable> {
+    let due: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM booking_bookings b JOIN booking_slices s ON s.id = b.slice_id \
+         WHERE b.state = 'confirmed' AND s.resource = $1 AND b.starts_at <= $2 AND $2 < b.ends_at",
+    )
+    .bind(resource.as_str())
+    .bind(now)
+    .fetch_one(pool)
+    .await
+    .map_err(|error| BookingsUnavailable(error.to_string()))?;
+    Ok(u32::try_from(due).unwrap_or(u32::MAX))
 }
 
 pub async fn open_notebook(
