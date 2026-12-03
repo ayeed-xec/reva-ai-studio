@@ -9,6 +9,7 @@ use studio_auth::http::AuthState;
 use studio_auth::sealed::SealedSecrets;
 use studio_auth::secret::{SecretSource, SecretString};
 use studio_extensions::{InstallationSecrets, SigningKeys};
+use studio_people::People;
 use studio_plugin::Clock;
 
 use crate::adapters::{self, Ports};
@@ -72,9 +73,14 @@ pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> 
         &config.notifications,
         pool,
     )?;
+    let people = if config.plugins.enabled.iter().any(|id| id == "clusterops") {
+        People::with_cluster_access()
+    } else {
+        People::new()
+    };
     let optional = adapters::optional_plugins(config, &ports, pool)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let mut available = registry::compiled_in(&ports, gpus)?;
+    let mut available = registry::compiled_in_with(&ports, gpus, people)?;
     available.extend(optional);
     Ok(Registry::enabled(available, &config.plugins.enabled)?)
 }

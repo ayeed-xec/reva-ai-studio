@@ -100,6 +100,18 @@ describe('shell', () => {
     expect(screen.getByRole('form', { name: 'Sign in' })).toBeVisible();
   });
 
+  it('says_only_the_emergency_administrator_can_sign_in_when_single_sign_on_failed_to_start', async () => {
+    server.use(
+      failShellNav(401, 'no session'),
+      serveApi('/api/auth/sign-in-method', { method: 'emergency_only', emergency: true }),
+    );
+    renderStudio({ plugins: [homePlugin] });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only the emergency administrator can sign in');
+    expect(screen.getByRole('form', { name: 'Sign in' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Sign in with your REVA account' })).not.toBeInTheDocument();
+  });
+
   it('offers_retry_when_the_server_fails_and_recovers_on_retry', async () => {
     server.use(failShellNav(503, 'starting'));
     const { user } = renderStudio({ plugins: [homePlugin] });

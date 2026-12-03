@@ -1,6 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use sqlx::PgPool;
+use studio_compute::names::WorkloadName;
 use studio_ports::metrics::{GpuMetric, MetricsError, RangeQuery};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -122,18 +123,32 @@ async fn converge_sessions(
             return Ok(());
         }
     };
-    let running: BTreeSet<BookingId> = workloads.iter().filter_map(booked).collect();
-    let ids: Vec<Uuid> = running.iter().map(|id| id.as_uuid()).collect();
+    let mut running: BTreeMap<BookingId, Vec<&WorkloadName>> = BTreeMap::new();
+    for workload in &workloads {
+        if let Some(booking) = booked(workload) {
+            running
+                .entry(booking)
+                .or_default()
+                .push(&workload.spec.name);
+        }
+    }
+    let ids: Vec<Uuid> = running.keys().map(|id| id.as_uuid()).collect();
     for ended in store::bookings_by_id(db, &ids)
         .await?
         .into_iter()
         .filter(|booking| booking.stage.state().is_ended())
     {
-        match sessions::stop(desk.compute.as_ref(), &desk.settings.sessions, ended.id).await {
-            Ok(()) => run.sessions_stopped += 1,
-            Err(error) => {
-                tracing::warn!(booking = %ended.id, %error, "an ended session could not be stopped");
+        let mut stopped = true;
+        for name in running.get(&ended.id).into_iter().flatten() {
+            if let Err(error) =
+                sessions::stop_named(desk.compute.as_ref(), &desk.settings.sessions, name).await
+            {
+                stopped = false;
+                tracing::warn!(booking = %ended.id, workload = %name, %error, "a workload of an ended booking could not be stopped");
             }
+        }
+        if stopped {
+            run.sessions_stopped += 1;
         }
     }
     for active in store::bookings_in_state(db, BookingState::Active).await? {
@@ -149,7 +164,7 @@ async fn converge_sessions(
         ) {
             continue;
         }
-        let settled = if running.contains(&active.id) {
+        let settled = if running.contains_key(&active.id) {
             settle::record_start(desk, db, active, now).await
         } else {
             settle::start_session(desk, db, active, now).await

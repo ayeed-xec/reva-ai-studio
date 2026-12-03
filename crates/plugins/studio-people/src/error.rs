@@ -36,6 +36,8 @@ pub(crate) enum PeopleError {
     RequestAlreadyOpen,
     #[error("the request was already {0}")]
     RequestAlreadyDecided(String),
+    #[error("an administrator tried to decide their own request")]
+    OwnRequest,
     #[error("{0} is not in a batch the caller teaches")]
     NotYourStudent(String),
     #[error(transparent)]
@@ -120,6 +122,11 @@ impl From<PeopleError> for Problem {
                 StatusCode::CONFLICT,
                 "request_already_decided",
                 format!("This request was already {status}. Refresh the list to see the latest."),
+            ),
+            PeopleError::OwnRequest => Self::new(
+                StatusCode::FORBIDDEN,
+                "own_request",
+                "You cannot approve or decline your own request for GPU hours. Ask another administrator to decide it.",
             ),
             PeopleError::NotYourStudent(name) => Self::new(
                 StatusCode::FORBIDDEN,

@@ -118,8 +118,8 @@ function SignInSwitch({ user }: { user: UserSummary }) {
     onSuccess: () => {
       show(
         disabled
-          ? `${user.display_name} can sign in again. Their access keys work again.`
-          : `${user.display_name} is disabled. They are signed out and their access keys stop working.`,
+          ? `${user.display_name} can sign in again. Their access keys work again. Their cluster access stays off until you turn it on.`
+          : `${user.display_name} is disabled. They are signed out, their access keys stop working and their cluster access is off.`,
         'ok',
       );
     },

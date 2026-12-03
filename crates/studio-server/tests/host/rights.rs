@@ -23,7 +23,7 @@ async fn a_lab_lead_sees_rights_on_their_lab_and_can_look_up_co_teachers() -> Te
             Arc::new(InMemoryWorkProgress::new()),
             Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
         )),
-        Box::new(People),
+        Box::new(People::new()),
     ];
     let host = host(plugins).await?;
     host.sign_in(Persona::Admin).await?;

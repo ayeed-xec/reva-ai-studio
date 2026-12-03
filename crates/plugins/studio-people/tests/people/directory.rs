@@ -2,6 +2,8 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_auth::persona::Persona::{Admin, Student};
 
+use studio_people::People;
+
 use crate::support::{Host, TestResult};
 
 fn listed<'a>(people: &'a Value, name: &str) -> Option<&'a Value> {
@@ -101,6 +103,33 @@ async fn disabling_a_person_signs_them_out_until_an_admin_enables_them() -> Test
     let back = host.sign_in_again(&student).await?;
     assert_eq!(
         host.send(Some(&back), Method::GET, "/api/auth/me", None)
+            .await?
+            .status,
+        StatusCode::OK
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_cluster_access_people_cannot_be_disabled_around_their_rancher_account() -> TestResult
+{
+    let host = Host::serving(People::with_cluster_access()).await?;
+    let admin = host.sign_in(Admin, "Fixture Admin").await?;
+    let student = host.sign_in(Student, "Fixture Student").await?;
+
+    let switched = host
+        .send(
+            Some(&admin),
+            Method::PUT,
+            &format!("/api/people/users/{}/disabled", student.user_id),
+            Some(&json!({ "disabled": true })),
+        )
+        .await?;
+
+    assert_ne!(switched.status, StatusCode::NO_CONTENT);
+    assert!(switched.status.is_client_error(), "{}", switched.status);
+    assert_eq!(
+        host.send(Some(&student), Method::GET, "/api/auth/me", None)
             .await?
             .status,
         StatusCode::OK

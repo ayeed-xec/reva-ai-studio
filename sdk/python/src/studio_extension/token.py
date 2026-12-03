@@ -2,6 +2,7 @@ import base64
 import binascii
 import json
 import re
+import threading
 from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidSignature
@@ -41,6 +42,19 @@ class RequestContext:
 
     def holds(self, permission: str) -> bool:
         return permission in self.permissions
+
+
+class SeenTokens:
+    def __init__(self):
+        self._seen: dict[str, int] = {}
+        self._lock = threading.Lock()
+
+    def claim(self, context: RequestContext, now: int) -> None:
+        with self._lock:
+            self._seen = {key: expiry for key, expiry in self._seen.items() if expiry >= now}
+            if context.request_id in self._seen:
+                raise TokenRejected("replayed")
+            self._seen[context.request_id] = context.expires_at + LEEWAY_SECONDS
 
 
 @dataclass(frozen=True)

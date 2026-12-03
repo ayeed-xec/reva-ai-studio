@@ -51,8 +51,12 @@ impl Answer {
 
 impl Host {
     pub async fn start() -> Result<Self, Box<dyn Error>> {
+        Self::serving(People::new()).await
+    }
+
+    pub async fn serving(people: People) -> Result<Self, Box<dyn Error>> {
         let database = TestDb::new().await?;
-        let registry = Registry::new(vec![Box::new(People)])?;
+        let registry = Registry::new(vec![Box::new(people)])?;
         let clock = Arc::new(ManualClock::starting_at(
             OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
         ));

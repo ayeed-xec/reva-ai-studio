@@ -10,7 +10,7 @@ from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIServer, make_server
 
 from .client import HostClient, HostError
-from .token import RequestContext, TokenRejected, TokenVerifier
+from .token import RequestContext, SeenTokens, TokenRejected, TokenVerifier
 from .webhook import WebhookReceiver, WebhookRejected
 
 KEY_REFRESH_SECONDS = 60
@@ -61,6 +61,7 @@ class Extension:
         self.manifest = manifest
         self.host = host
         self._receiver = WebhookReceiver(webhook_secret)
+        self._seen = SeenTokens()
         self._routes: list[tuple[str, re.Pattern, str, object]] = []
         self._deliveries: dict[str, dict[str, object]] = {}
         self._verifier: TokenVerifier | None = None
@@ -152,6 +153,7 @@ class Extension:
         authorization = {k.lower(): v for k, v in headers.items()}.get("authorization", "")
         try:
             context = self._verify(authorization.removeprefix("Bearer ").strip())
+            self._seen.claim(context, int(time.time()))
         except TokenRejected as rejected:
             return problem(401, "invalid_request_token", f"The request token was refused ({rejected.code}). Send the request through the host.")
         if not context.holds(permission):
@@ -170,8 +172,13 @@ class Extension:
             return problem(status, code, f"The delivery was refused ({rejected.code}).")
         handler = self._deliveries[path].get(delivery.type)
         if handler is None:
+            self._receiver.release(delivery)
             return problem(404, "not_subscribed", f"{path} does not handle {delivery.type}.")
-        handler(delivery)
+        try:
+            handler(delivery)
+        except BaseException:
+            self._receiver.release(delivery)
+            raise
         self._receiver.mark_handled(delivery)
         return json_response(200, {"received": delivery.id})
 

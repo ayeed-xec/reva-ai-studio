@@ -224,6 +224,15 @@ async fn turn_cluster_off(
     let Some(username) = cluster_username(person) else {
         return Ok(());
     };
+    let everyone = people::users(state.db.pool()).await?;
+    if everyone.iter().any(|other| {
+        other.id != person.id && cluster_username(other).as_deref() == Some(username.as_str())
+    }) {
+        return Err(PeopleFailure::ClusterStillOn(format!(
+            "Another person on the People list would get the same cluster username {username}. Turn the Rancher account {username} off in Rancher, then disable {} again.",
+            person.display_name
+        )));
+    }
     let rancher =
         console.rancher.users(None).await.map_err(|error| {
             PeopleFailure::ClusterStillOn(ConsoleFailure::from(error).to_string())

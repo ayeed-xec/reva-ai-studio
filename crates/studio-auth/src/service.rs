@@ -109,15 +109,28 @@ pub async fn admit(
     let roles = admission
         .roles_for(&identity.groups)
         .inspect_err(|refused| warn!(reason = %refused.reason, "sign-in refused"))?;
-    let profile = UserProfile {
-        display_name: &identity.display_name,
-        email: identity.email.as_deref(),
-    };
     let mut transaction = pool.begin().await?;
     let known_user = store::find_oidc_user(&mut *transaction, issuer, &identity.subject).await?;
-    let added_user = match (known_user, identity.email.as_deref()) {
-        (None, Some(email)) => store::find_added_user(&mut *transaction, email).await?,
+    let mut email = identity.email.as_deref();
+    let added_user = match (known_user, email) {
+        (None, Some(address)) => {
+            let added = store::find_added_user(&mut *transaction, address).await?;
+            if added.is_some() && !identity.email_verified {
+                warn!(
+                    subject = %identity.subject,
+                    "a first sign-in carries the email of a person an administrator added, but the identity provider did not say the email is verified; they become a new Student instead. Turn on the optional claim xms_edov in the Entra app registration"
+                );
+                email = None;
+                None
+            } else {
+                added
+            }
+        }
         _ => None,
+    };
+    let profile = UserProfile {
+        display_name: &identity.display_name,
+        email,
     };
     let (user_id, first_sign_in) = if let Some(user_id) = known_user.or(added_user) {
         store::update_user(&mut *transaction, user_id, &profile).await?;
@@ -191,6 +204,36 @@ pub async fn create_local_account(
     account: NewLocalAccount,
     now: OffsetDateTime,
 ) -> Result<UserId, AuthError> {
+    insert_local(pool, account, false, now).await
+}
+
+pub async fn create_emergency_account(
+    pool: &PgPool,
+    account: NewLocalAccount,
+    now: OffsetDateTime,
+) -> Result<UserId, AuthError> {
+    insert_local(pool, account, true, now).await
+}
+
+pub async fn is_emergency_account(pool: &PgPool, username: &str) -> Result<bool, AuthError> {
+    Ok(store::is_emergency_account(pool, username)
+        .await?
+        .unwrap_or(false))
+}
+
+pub async fn refuse_local(password: SecretString) -> Result<AuthError, AuthError> {
+    tokio::task::spawn_blocking(move || local::password_matches(&password, None))
+        .await?
+        .map_err(AuthError::PasswordHash)?;
+    Ok(AuthError::WrongCredentials)
+}
+
+async fn insert_local(
+    pool: &PgPool,
+    account: NewLocalAccount,
+    emergency: bool,
+    now: OffsetDateTime,
+) -> Result<UserId, AuthError> {
     let username = account.username.trim().to_owned();
     let display_name = account.display_name.trim().to_owned();
     if username.is_empty() {
@@ -225,6 +268,9 @@ pub async fn create_local_account(
                 AuthError::Database(error)
             }
         })?;
+    if emergency {
+        store::mark_emergency_account(&mut *transaction, user_id).await?;
+    }
     roles::give_system_role(&mut transaction, user_id, account.persona, now).await?;
     transaction.commit().await?;
     Ok(user_id)

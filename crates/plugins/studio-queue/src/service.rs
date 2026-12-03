@@ -48,7 +48,8 @@ pub(crate) async fn board(
 ) -> Result<Board, QueueError> {
     let owner = caller.user().as_uuid();
     let pool = state.db.pool();
-    let pass = admission::run(state, desk).await?;
+    let pass = admission::look(state, desk).await?;
+    admission::schedule(pool, state.clock.now()).await?;
     let jobs = store::jobs_of(pool, owner)
         .await?
         .into_iter()
@@ -69,7 +70,8 @@ pub(crate) async fn waiting(
     desk: &Experiments,
 ) -> Result<WaitingList, QueueError> {
     let pool = state.db.pool();
-    let pass = admission::run(state, desk).await?;
+    let pass = admission::look(state, desk).await?;
+    admission::schedule(pool, state.clock.now()).await?;
     let names: HashMap<Uuid, String> = studio_auth::service::users(pool)
         .await?
         .into_iter()

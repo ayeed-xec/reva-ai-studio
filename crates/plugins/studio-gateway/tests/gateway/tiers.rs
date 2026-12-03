@@ -1,6 +1,8 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_auth::persona::Persona;
+use studio_auth::roles;
+use studio_plugin::Clock;
 
 use crate::support::{
     Failure, Lab, MODEL, RESEARCH_MODEL, Reply, TestResult, both_tiers, lab, question, request,
@@ -103,5 +105,64 @@ async fn a_signed_in_student_sees_only_the_class_models() -> TestResult {
     let models = lab.call(&student(), Method::GET, MODELS, None).await?;
 
     assert_eq!(listed(&models)?, [MODEL]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_key_whose_owner_lost_the_researcher_role_cannot_reach_a_research_model() -> TestResult {
+    let lab = lab(both_tiers()?).await?;
+    let priya = lab.enrolled(Persona::Researcher).await?;
+    let secret = lab.key_secret(&priya).await?;
+    roles::ensure_role(
+        lab.state.db.pool(),
+        studio_auth::user::UserId::from_uuid(priya.user().as_uuid()),
+        Persona::Student,
+        lab.clock.now(),
+    )
+    .await?;
+    sqlx::query(
+        "DELETE FROM role_assignments
+          WHERE user_id = $1 AND role_id = (SELECT id FROM roles WHERE key = 'researcher')",
+    )
+    .bind(priya.user().as_uuid())
+    .execute(lab.state.db.pool())
+    .await?;
+
+    let research = lab
+        .with_key(&secret, Method::POST, CHAT, Some(&asking(RESEARCH_MODEL)))
+        .await?;
+    let models = lab.with_key(&secret, Method::GET, MODELS, None).await?;
+
+    assert_eq!(research.status, StatusCode::NOT_FOUND, "{}", research.text);
+    assert_eq!(listed(&models)?, [MODEL]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_signed_in_researcher_with_a_made_up_bearer_sees_only_the_class_models() -> TestResult {
+    let lab = lab(both_tiers()?).await?;
+    let priya = researcher();
+    let made_up = "rva_made_up_bearer_that_matches_no_token_or_key";
+
+    let models = lab
+        .send(request(&priya, Method::GET, MODELS, None, Some(made_up))?)
+        .await?;
+    let research = lab
+        .ask(&priya, &asking(RESEARCH_MODEL), Some(made_up))
+        .await?;
+
+    assert_eq!(models.status, StatusCode::OK, "{}", models.text);
+    assert_eq!(listed(&models)?, [MODEL]);
+    assert_eq!(
+        research.status,
+        StatusCode::UNAUTHORIZED,
+        "{}",
+        research.text
+    );
+    assert!(
+        research.text.contains("invalid_lab_token"),
+        "{}",
+        research.text
+    );
     Ok(())
 }
