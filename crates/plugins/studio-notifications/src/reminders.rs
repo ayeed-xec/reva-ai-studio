@@ -1,20 +1,27 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use studio_db::jobs::{JobId, NewJob};
 use studio_plugin::events::NotificationRequested;
 use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::{Job, PluginState, UserId};
-use studio_ports::roster::{BatchId, Roster};
+use studio_ports::roster::{BatchId, PersonId, Roster};
+use studio_ports::submissions::{StudentProgress, Submissions};
 use time::{Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 use crate::error::NotificationsError;
 use crate::jobs::{Remind, Reminder};
+use crate::store::DueSoonRow;
 use crate::{service, store};
 
 const DUE_SOON_LEAD: Duration = Duration::hours(24);
-const BATCH_NAME: &str = "your class";
+const UNNAMED_BATCH: &str = "your batch";
 const UNKNOWN_LAB: &str = "your lab";
+
+pub(crate) struct Classes<'a> {
+    pub roster: &'a dyn Roster,
+    pub submissions: &'a dyn Submissions,
+}
 
 pub(crate) async fn lab_published(
     state: &PluginState,
@@ -34,6 +41,7 @@ pub(crate) async fn lab_published(
         assignment: published.assignment,
         batch: published.batch,
         reminder: Reminder::NewLab,
+        student: None,
     };
     enqueue(
         state,
@@ -64,6 +72,7 @@ pub(crate) async fn grades_released(
         assignment: released.assignment,
         batch: released.batch,
         reminder: Reminder::GradesReleased,
+        student: None,
     };
     enqueue(
         state,
@@ -98,7 +107,7 @@ async fn enqueue(
 
 pub(crate) async fn send(
     state: &PluginState,
-    roster: &dyn Roster,
+    classes: &Classes<'_>,
     job: Remind,
 ) -> Result<(), NotificationsError> {
     let now = state.clock.now();
@@ -106,37 +115,42 @@ pub(crate) async fn send(
     let lab = saved
         .as_ref()
         .map_or_else(|| UNKNOWN_LAB.to_owned(), |row| row.title.clone());
-    let (topic, time) = match job.reminder {
-        Reminder::NewLab => match &saved {
-            Some(row) => ("teaching.new_lab", row.due_at),
-            None => return Ok(()),
-        },
-        Reminder::DueSoon { due_at } => match &saved {
-            Some(row) if row.due_at.unix_timestamp() == due_at && now < row.due_at => {
-                ("teaching.due_soon", row.due_at)
-            }
-            _ => return Ok(()),
-        },
-        Reminder::GradesReleased => ("teaching.grades_released", now),
+    let (topic, recipients) = match (job.reminder, &saved) {
+        (Reminder::NewLab, Some(row)) => (
+            "teaching.new_lab",
+            at_one_time(students(classes.roster, job.batch).await?, row.due_at),
+        ),
+        (Reminder::DueSoon { due_at }, Some(row)) => (
+            "teaching.due_soon",
+            due_soon(state, classes, &job, row, due_at).await?,
+        ),
+        (Reminder::GradesReleased, _) => (
+            "teaching.grades_released",
+            at_one_time(students(classes.roster, job.batch).await?, now),
+        ),
+        (Reminder::NewLab | Reminder::DueSoon { .. }, None) => return Ok(()),
     };
-    let facts = BTreeMap::from([
-        ("lab", lab),
-        ("batch", BATCH_NAME.to_owned()),
-        ("time", clock_text(time)),
-    ]);
-    let students = roster
-        .students_of(BatchId::from_uuid(job.batch))
+    let batch = BatchId::from_uuid(job.batch);
+    let batch_name = classes
+        .roster
+        .batch_names(&[batch])
         .await?
-        .into_iter()
-        .filter_map(|entry| entry.person);
-    for person in students {
+        .remove(&batch)
+        .unwrap_or_else(|| UNNAMED_BATCH.to_owned());
+    for (person, time) in recipients {
+        let recipient = UserId::from_uuid(person.as_uuid());
+        let offset = service::preferences(state, recipient).await?.utc_offset;
         service::request_delivery(
             state,
             NotificationRequested {
-                recipient: UserId::from_uuid(person.as_uuid()),
+                recipient,
                 topic,
-                reference: reference(job.assignment),
-                facts: facts.clone(),
+                reference: job.assignment.to_string(),
+                facts: BTreeMap::from([
+                    ("lab", lab.clone()),
+                    ("batch", batch_name.clone()),
+                    ("time", clock_text(time, offset)),
+                ]),
             },
         )
         .await?;
@@ -144,18 +158,125 @@ pub(crate) async fn send(
     Ok(())
 }
 
-fn reference(assignment: Uuid) -> String {
-    assignment.to_string()
+async fn students(roster: &dyn Roster, batch: Uuid) -> Result<Vec<PersonId>, NotificationsError> {
+    Ok(roster
+        .students_of(BatchId::from_uuid(batch))
+        .await?
+        .into_iter()
+        .filter_map(|entry| entry.person)
+        .collect())
 }
 
-fn clock_text(moment: OffsetDateTime) -> String {
-    let moment = moment.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02} UTC",
-        moment.year(),
-        u8::from(moment.month()),
-        moment.day(),
-        moment.hour(),
-        moment.minute()
+fn at_one_time(people: Vec<PersonId>, time: OffsetDateTime) -> Vec<(PersonId, OffsetDateTime)> {
+    people.into_iter().map(|person| (person, time)).collect()
+}
+
+async fn due_soon(
+    state: &PluginState,
+    classes: &Classes<'_>,
+    job: &Remind,
+    row: &DueSoonRow,
+    due_at: i64,
+) -> Result<Vec<(PersonId, OffsetDateTime)>, NotificationsError> {
+    let now = state.clock.now();
+    let progress: HashMap<PersonId, StudentProgress> = classes
+        .submissions
+        .progress(&[job.assignment])
+        .await?
+        .into_iter()
+        .map(|progress| (progress.person, progress))
+        .collect();
+    if let Some(student) = job.student {
+        let person = PersonId::from_uuid(student);
+        return Ok(progress
+            .get(&person)
+            .filter(|progress| !progress.stage.has_submitted())
+            .and_then(|progress| progress.extended_to)
+            .filter(|own| own.unix_timestamp() == due_at && now < *own)
+            .map(|own| vec![(person, own)])
+            .unwrap_or_default());
+    }
+    if row.due_at.unix_timestamp() != due_at || now >= row.due_at {
+        return Ok(Vec::new());
+    }
+    let mut recipients = Vec::new();
+    for person in students(classes.roster, job.batch).await? {
+        let standing = progress.get(&person);
+        if standing.is_some_and(|progress| progress.stage.has_submitted()) {
+            continue;
+        }
+        match standing.and_then(|progress| progress.extended_to) {
+            Some(own) if own != row.due_at => remind_later(state, job, person, own).await?,
+            _ => recipients.push((person, row.due_at)),
+        }
+    }
+    Ok(recipients)
+}
+
+async fn remind_later(
+    state: &PluginState,
+    job: &Remind,
+    person: PersonId,
+    own: OffsetDateTime,
+) -> Result<(), NotificationsError> {
+    let due_at = own.unix_timestamp();
+    let later = Remind {
+        assignment: job.assignment,
+        batch: job.batch,
+        reminder: Reminder::DueSoon { due_at },
+        student: Some(person.as_uuid()),
+    };
+    enqueue(
+        state,
+        &later,
+        format!("due_soon:{}:{}:{due_at}", job.assignment, person.as_uuid()),
+        (own - DUE_SOON_LEAD).max(state.clock.now()),
     )
+    .await
+}
+
+fn clock_text(moment: OffsetDateTime, offset: UtcOffset) -> String {
+    let local = moment.to_offset(offset);
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02} {}",
+        local.year(),
+        u8::from(local.month()),
+        local.day(),
+        local.hour(),
+        local.minute(),
+        zone(offset)
+    )
+}
+
+fn zone(offset: UtcOffset) -> String {
+    if offset.is_utc() {
+        return "UTC".to_owned();
+    }
+    let minutes = offset.whole_minutes();
+    let sign = if minutes < 0 { '-' } else { '+' };
+    let minutes = minutes.unsigned_abs();
+    format!("UTC{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::datetime;
+
+    use super::*;
+
+    #[test]
+    fn writes_the_time_in_the_reader_time_zone() -> Result<(), time::error::ComponentRange> {
+        let moment = datetime!(2026-12-04 09:00 UTC);
+
+        assert_eq!(clock_text(moment, UtcOffset::UTC), "2026-12-04 09:00 UTC");
+        assert_eq!(
+            clock_text(moment, UtcOffset::from_hms(5, 30, 0)?),
+            "2026-12-04 14:30 UTC+05:30"
+        );
+        assert_eq!(
+            clock_text(moment, UtcOffset::from_hms(-10, 0, 0)?),
+            "2026-12-03 23:00 UTC-10:00"
+        );
+        Ok(())
+    }
 }

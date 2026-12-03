@@ -1,4 +1,7 @@
-use studio_ports::notifier::Recipient;
+use studio_plugin::Clock;
+use studio_ports::notifier::{Notification, Recipient};
+use studio_ports::roster::BatchId;
+use studio_ports::submissions::{Stage, StudentProgress};
 use time::Duration;
 use uuid::Uuid;
 
@@ -22,7 +25,7 @@ async fn every_student_with_an_account_gets_the_new_lab_once() -> TestResult {
     assert_eq!(subjects(&sent), ["New lab: Intro to NumPy"; 2]);
     assert_eq!(
         sent[0].body,
-        "A new lab, Intro to NumPy, is open for your class and is due 2026-12-04 09:00 UTC."
+        "A new lab, Intro to NumPy, is open for your batch and is due 2026-12-04 09:00 UTC."
     );
 
     studio.publish_lab_again(assignment, studio.batch, Duration::days(3));
@@ -135,7 +138,66 @@ async fn grades_released_reaches_each_student_once() -> TestResult {
     assert_eq!(released.len(), 2);
     assert_eq!(
         released[0].body,
-        "Grades for the lab Intro to NumPy were released to your class on 2026-12-01 09:00 UTC."
+        "Grades for the lab Intro to NumPy were released to your batch on 2026-12-01 09:00 UTC."
     );
     Ok(())
+}
+
+#[tokio::test]
+async fn due_soon_skips_who_submitted_and_follows_each_extension() -> TestResult {
+    let studio = studio().await?;
+    studio
+        .roster
+        .name(BatchId::from_uuid(studio.batch), "Year 3 Batch 1");
+    let submitter = studio
+        .student(studio.batch, "21001", "Asha Rao", true)
+        .await?
+        .ok_or("Asha has no account")?;
+    let extended = studio
+        .student(studio.batch, "21002", "Ben Dsouza", true)
+        .await?
+        .ok_or("Ben has no account")?;
+    studio
+        .student(studio.batch, "21003", "Chitra Iyer", true)
+        .await?;
+    let assignment = studio.publish_lab(studio.batch, Duration::days(3));
+    for (person, stage, extended_to) in [
+        (submitter, Stage::Submitted, None),
+        (
+            extended,
+            Stage::NotStarted,
+            Some(studio.clock.now() + Duration::days(5)),
+        ),
+    ] {
+        studio.submissions.record(StudentProgress {
+            assignment,
+            person,
+            stage,
+            extended_to,
+        });
+    }
+    assert_eq!(studio.settle().await?.len(), 3);
+
+    studio.clock.advance(Duration::hours(49));
+    let on_time = studio.settle().await?;
+    studio.clock.advance(Duration::hours(48));
+    let later = studio.settle().await?;
+
+    let batch_due =
+        "The lab Intro to NumPy for Year 3 Batch 1 is due in 24 hours, at 2026-12-04 09:00 UTC.";
+    let own_due =
+        "The lab Intro to NumPy for Year 3 Batch 1 is due in 24 hours, at 2026-12-06 09:00 UTC.";
+    assert_eq!(due_soon(&on_time), [batch_due]);
+    assert_eq!(due_soon(&later), [batch_due, own_due]);
+    Ok(())
+}
+
+fn due_soon(sent: &[Notification]) -> Vec<&str> {
+    let mut bodies: Vec<&str> = sent
+        .iter()
+        .filter(|notification| notification.subject.starts_with("Due in 24 hours"))
+        .map(|notification| notification.body.as_str())
+        .collect();
+    bodies.sort_unstable();
+    bodies
 }

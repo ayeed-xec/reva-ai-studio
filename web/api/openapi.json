@@ -589,7 +589,7 @@
         "operationId": "getFaculty",
         "responses": {
           "200": {
-            "description": "Every faculty member who has signed in, for assigning to batches.",
+            "description": "Every faculty member who has signed in, by name only, for assigning to batches or adding to a lab team. Open to admins and lab leads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10172,7 +10172,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "The signed-in person, their studio-wide role names and every permission they hold anywhere.",
+            "description": "The signed-in person, their studio-wide role names and what they may do: studio-wide, per lab and per batch.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10190,6 +10190,43 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/admin/contact": {
+      "get": {
+        "operationId": "getAdminContact",
+        "responses": {
+          "200": {
+            "description": "How to reach the AI Lab administrators, for every signed-in person; null when not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminContact"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The settings could not be read."
           }
         }
       }
@@ -11330,7 +11367,8 @@
           "notebook_cpu_cores",
           "notebook_memory_gib",
           "students_train_on_gpu",
-          "prompt_retention_days"
+          "prompt_retention_days",
+          "admin_contact"
         ],
         "additionalProperties": false,
         "properties": {
@@ -11357,6 +11395,11 @@
           },
           "prompt_retention_days": {
             "type": "integer"
+          },
+          "admin_contact": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "How to reach the AI Lab administrators, such as an email address or a room. Empty when not set."
           }
         }
       },
@@ -11836,7 +11879,8 @@
           "latest_version",
           "latest_published",
           "assignments",
-          "team"
+          "team",
+          "batches"
         ],
         "additionalProperties": false,
         "properties": {
@@ -11859,12 +11903,20 @@
           },
           "assignments": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How many times the lab has been published to a batch."
           },
           "team": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LabTeamMember"
+            }
+          },
+          "batches": {
+            "type": "array",
+            "description": "Each batch the lab is published to, in publishing order, with how many have submitted.",
+            "items": {
+              "$ref": "#/components/schemas/LabBatchProgress"
             }
           }
         }
@@ -12405,7 +12457,9 @@
           "runtime",
           "opens_at",
           "due_at",
-          "class_slot"
+          "class_slot",
+          "batch_name",
+          "status"
         ],
         "additionalProperties": false,
         "properties": {
@@ -12454,6 +12508,12 @@
           "cohort_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "batch_name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LabStatus"
           }
         }
       },
@@ -13404,7 +13464,9 @@
           "released_at",
           "students",
           "enrolled",
-          "waiting"
+          "waiting",
+          "can_release",
+          "can_extend"
         ],
         "additionalProperties": false,
         "properties": {
@@ -13452,6 +13514,14 @@
           },
           "waiting": {
             "type": "integer"
+          },
+          "can_release": {
+            "type": "boolean",
+            "description": "The caller may release grades for this lab."
+          },
+          "can_extend": {
+            "type": "boolean",
+            "description": "The caller may give students more time on this lab."
           }
         }
       },
@@ -14155,7 +14225,8 @@
         "required": [
           "roll_number",
           "display_name",
-          "email"
+          "email",
+          "student_id"
         ],
         "additionalProperties": false,
         "properties": {
@@ -14167,6 +14238,14 @@
           },
           "email": {
             "type": "string"
+          },
+          "student_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The student's account, so an extension can be given; null until they first sign in."
           }
         }
       },
@@ -19261,7 +19340,10 @@
           "id",
           "display_name",
           "roles",
-          "permissions"
+          "permissions",
+          "everywhere",
+          "labs",
+          "batches"
         ],
         "additionalProperties": false,
         "properties": {
@@ -19282,7 +19364,101 @@
             "type": "array",
             "items": {
               "type": "string"
+            },
+            "description": "Every permission the person holds anywhere, studio-wide or on at least one lab or batch."
+          },
+          "everywhere": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permissions the person holds studio-wide, on every lab and batch."
+          },
+          "labs": {
+            "type": "array",
+            "description": "Permissions the person holds only on particular labs, beyond the studio-wide ones.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceRights"
             }
+          },
+          "batches": {
+            "type": "array",
+            "description": "Permissions the person holds only on particular batches, beyond the studio-wide ones.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceRights"
+            }
+          }
+        }
+      },
+      "PlaceRights": {
+        "type": "object",
+        "required": [
+          "id",
+          "permissions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LabBatchProgress": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "submitted",
+          "enrolled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Students on the class list who submitted any version of the lab published to this batch."
+          },
+          "enrolled": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Students on the batch's class list."
+          }
+        }
+      },
+      "LabStatus": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "submitted",
+          "graded"
+        ]
+      },
+      "AdminContact": {
+        "type": "object",
+        "required": [
+          "contact"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "contact": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

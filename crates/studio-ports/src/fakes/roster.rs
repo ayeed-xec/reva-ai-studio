@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use super::{Faults, lock};
 use crate::roster::{BatchId, PersonId, Roster, RosterEntry, RosterError};
 
-/// Class lists kept in memory, filled by [`InMemoryRoster::enrol`].
+/// Class lists kept in memory, filled by [`InMemoryRoster::enrol`] and [`InMemoryRoster::name`].
 ///
 /// ```
 /// use studio_ports::fakes::InMemoryRoster;
@@ -23,6 +23,7 @@ use crate::roster::{BatchId, PersonId, Roster, RosterEntry, RosterError};
 /// ```
 pub struct InMemoryRoster {
     batches: Mutex<BTreeMap<BatchId, Vec<RosterEntry>>>,
+    names: Mutex<BTreeMap<BatchId, String>>,
     faults: Faults<RosterError>,
 }
 
@@ -32,6 +33,7 @@ impl InMemoryRoster {
     pub fn new() -> Self {
         Self {
             batches: Mutex::new(BTreeMap::new()),
+            names: Mutex::new(BTreeMap::new()),
             faults: Faults::new(),
         }
     }
@@ -42,6 +44,11 @@ impl InMemoryRoster {
         let list = batches.entry(batch).or_default();
         list.push(entry);
         list.sort_by(|left, right| left.roll_number.cmp(&right.roll_number));
+    }
+
+    /// Names `batch`.
+    pub fn name(&self, batch: BatchId, name: &str) {
+        lock(&self.names).insert(batch, name.to_owned());
     }
 
     /// The latency and failures applied to each call.
@@ -71,5 +78,17 @@ impl Roster for InMemoryRoster {
     async fn students_of(&self, batch: BatchId) -> Result<Vec<RosterEntry>, RosterError> {
         self.faults.admit().await?;
         Ok(lock(&self.batches).get(&batch).cloned().unwrap_or_default())
+    }
+
+    async fn batch_names(
+        &self,
+        batches: &[BatchId],
+    ) -> Result<BTreeMap<BatchId, String>, RosterError> {
+        self.faults.admit().await?;
+        Ok(lock(&self.names)
+            .iter()
+            .filter(|(batch, _)| batches.contains(batch))
+            .map(|(batch, name)| (*batch, name.clone()))
+            .collect())
     }
 }

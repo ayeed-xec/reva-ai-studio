@@ -27,6 +27,7 @@ pub const MANAGE_COHORTS: Permission = Permission::new("people.manage_cohorts");
 pub const VIEW_OWN_COHORTS: Permission = Permission::new("people.view_own_cohorts");
 pub const VIEW_ROSTER: Permission = Permission::new("people.view_roster");
 pub const IMPORT_ROSTER: Permission = Permission::new("people.import_roster");
+pub const LIST_FACULTY: Permission = Permission::new("people.list_faculty");
 pub const REQUEST_COMPUTE: Permission = Permission::new("people.request_compute");
 pub const ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request");
 pub const APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
@@ -45,6 +46,7 @@ impl Plugin for People {
             VIEW_OWN_COHORTS,
             VIEW_ROSTER,
             IMPORT_ROSTER,
+            LIST_FACULTY,
             REQUEST_COMPUTE,
             ENDORSE_REQUEST,
             APPROVE_REQUEST,
@@ -52,13 +54,13 @@ impl Plugin for People {
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {
-        &[VIEW_OWN_COHORTS, VIEW_ROSTER, IMPORT_ROSTER]
+        &[VIEW_OWN_COHORTS, VIEW_ROSTER, IMPORT_ROSTER, LIST_FACULTY]
     }
 
     fn routes(&self) -> Routes {
         Routes::new()
             .route("/users", LIST_USERS, get(http::users))
-            .route("/faculty", MANAGE_COHORTS, get(cohorts::faculty))
+            .route("/faculty", LIST_FACULTY, get(cohorts::faculty))
             .route(
                 "/cohorts",
                 MANAGE_COHORTS,

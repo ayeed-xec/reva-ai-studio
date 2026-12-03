@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Display;
 
 use async_trait::async_trait;
@@ -65,6 +65,19 @@ impl Roster for ClassLists {
                 display_name: enrolment.display_name,
                 email: enrolment.email,
             })
+            .collect())
+    }
+
+    async fn batch_names(
+        &self,
+        batches: &[BatchId],
+    ) -> Result<BTreeMap<BatchId, String>, RosterError> {
+        Ok(store::cohorts(&self.pool)
+            .await
+            .map_err(unavailable)?
+            .into_iter()
+            .map(|cohort| (BatchId::from_uuid(cohort.id.as_uuid()), cohort.name))
+            .filter(|(batch, _)| batches.contains(batch))
             .collect())
     }
 }

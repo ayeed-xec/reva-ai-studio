@@ -26,6 +26,7 @@ pub fn compiled_in(
         Box::new(Labs::new(
             Arc::clone(&ports.blobs),
             Arc::clone(&ports.roster),
+            Arc::clone(&ports.submissions),
             Arc::clone(&ports.work),
             model_use,
         )),
@@ -39,6 +40,7 @@ pub fn compiled_in(
             Arc::clone(&ports.notifier),
             ports.teams_channels.clone(),
             Arc::clone(&ports.roster),
+            Arc::clone(&ports.submissions),
         )),
         Box::new(People),
         Box::new(Releases::bundled()?),

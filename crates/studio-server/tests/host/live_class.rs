@@ -9,7 +9,9 @@ use studio_gateway::Gateway;
 use studio_grading::SubmissionStandings;
 use studio_labs::{LabStandings, Labs};
 use studio_plugin::{Clock, Plugin};
-use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster, ScriptedInference};
+use studio_ports::fakes::{
+    InMemoryBlobStore, InMemoryRoster, InMemorySubmissions, ScriptedInference,
+};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
@@ -116,6 +118,7 @@ async fn class_host() -> Result<Class, Box<dyn std::error::Error>> {
         Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
             roster.clone(),
+            Arc::new(InMemorySubmissions::new()),
             Arc::new(SubmissionStandings::new(pool)),
             model_use,
         )),

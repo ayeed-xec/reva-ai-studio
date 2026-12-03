@@ -166,7 +166,7 @@ async fn a_booking_beyond_the_balance_is_refused_with_the_hours_left() -> TestRe
     assert_eq!(
         refused.err().map(|error| error.to_string()).as_deref(),
         Some(
-            "This needs 2 h of GPU time and you have 1 h 30 min left. Request more hours, then try again."
+            "You have 1 h 30 min of GPU time left and this needs 2 h. Ask your faculty member or the AI Lab administrators for more hours."
         )
     );
     assert!(matches!(accepted.stage, Stage::Confirmed(_)));

@@ -63,11 +63,11 @@ pub enum InvalidGrid {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SlotRefusal {
-    #[error("that time is not the start of a bookable slot")]
+    #[error("That time is not the start of a booking time. Pick a time from the list.")]
     OffGrid,
-    #[error("that slot has already started")]
+    #[error("That booking time has already started. Pick a later time.")]
     Started,
-    #[error("slots can be booked at most {days} days ahead")]
+    #[error("You can book at most {days} days ahead. Pick an earlier day.")]
     TooFarAhead { days: u8 },
 }
 

@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT people.assignment_id AS \"assignment!\", people.student_id AS \"student!\",\n                  EXISTS (SELECT 1 FROM grading_submissions s\n                          WHERE s.assignment_id = people.assignment_id\n                            AND s.student_id = people.student_id) AS \"submitted!\",\n                  EXISTS (SELECT 1 FROM grading_submissions s\n                          JOIN grading_assignments a ON a.assignment_id = s.assignment_id\n                          WHERE s.assignment_id = people.assignment_id\n                            AND s.student_id = people.student_id\n                            AND s.state <> 'queued'\n                            AND a.released_at IS NOT NULL) AS \"graded!\",\n                  e.due_at AS \"extended_to?\"\n           FROM (SELECT assignment_id, student_id FROM grading_submissions\n                 WHERE assignment_id = ANY($1)\n                 UNION\n                 SELECT assignment_id, student_id FROM grading_extensions\n                 WHERE assignment_id = ANY($1)) people\n           LEFT JOIN grading_extensions e\n                  ON e.assignment_id = people.assignment_id AND e.student_id = people.student_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "assignment!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "student!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "submitted!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "graded!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "extended_to?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "f018fd48d255759e4ac2a90d5a1e51b834c96b2debe76c175df54a8f073044d8"
+}

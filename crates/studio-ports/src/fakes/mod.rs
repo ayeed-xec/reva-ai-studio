@@ -12,6 +12,7 @@ mod metrics;
 mod notebooks;
 mod notifier;
 mod roster;
+mod submissions;
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -27,6 +28,7 @@ pub use self::metrics::RecordedMetrics;
 pub use self::notebooks::InMemoryNotebooks;
 pub use self::notifier::CollectingNotifier;
 pub use self::roster::InMemoryRoster;
+pub use self::submissions::InMemorySubmissions;
 
 /// Latency and failures a fake applies before answering a call.
 ///

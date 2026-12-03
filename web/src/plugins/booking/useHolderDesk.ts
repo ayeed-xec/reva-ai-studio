@@ -4,17 +4,9 @@ import { useToasts } from '../../ui/toasts';
 import { boardQuery, holderDeskApi, type Booking, type BookingAction, type BookingBoard, type BookingPool } from './api';
 import { borrowedNote, duration, shareName, sizesOf, slotSummary, type ShareSizes } from './format';
 
-const plainer: readonly (readonly [string, string])[] = [
-  ['Request more hours, then try again.', 'Ask your faculty member or the AI Lab administrators for more hours.'],
-  ['join standby', 'join the waiting list'],
-  ['student slice', 'GPU share'],
-  ['another slot', 'another time'],
-  ['that slot', 'that time'],
-];
-
 export function refusalMessage(error: Error): string {
   return error instanceof StudioApiError
-    ? plainer.reduce((message, [from, to]) => message.replaceAll(from, to), error.message)
+    ? error.message
     : 'The studio could not be reached. Check your network connection, then try again.';
 }
 

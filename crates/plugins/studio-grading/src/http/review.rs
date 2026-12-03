@@ -45,6 +45,7 @@ pub struct ReviewPage {
 
 #[derive(Serialize)]
 pub struct WaitingStudent {
+    student_id: Option<UserId>,
     roll_number: String,
     display_name: String,
     email: String,
@@ -119,7 +120,7 @@ pub async fn assignments(
     let assignments = service::summaries(&state, &ports, &caller)
         .await?
         .iter()
-        .map(AssignmentView::from)
+        .map(|summary| AssignmentView::seen_by(summary, &caller))
         .collect();
     Ok(Json(AssignmentList { assignments }))
 }
@@ -140,7 +141,7 @@ pub async fn change_settings(
     )
     .map_err(Error::from)?;
     let summary = service::change_settings(&state, &ports, &caller, id, setup).await?;
-    Ok(Json(AssignmentView::from(&summary)))
+    Ok(Json(AssignmentView::seen_by(&summary, &caller)))
 }
 
 pub async fn submissions(
@@ -158,7 +159,7 @@ pub async fn submissions(
         .collect();
     rows.sort_by(|left, right| left.student_name.cmp(&right.student_name));
     Ok(Json(ReviewPage {
-        assignment: AssignmentView::from(&sheet.summary),
+        assignment: AssignmentView::seen_by(&sheet.summary, &caller),
         submissions: rows,
         not_submitted: sheet.not_submitted.into_iter().map(waiting).collect(),
         extensions: sheet
@@ -176,7 +177,7 @@ pub async fn release(
     Path(id): Path<AssignmentId>,
 ) -> Result<Json<AssignmentView>, Problem> {
     let summary = service::release(&state, &ports, &caller, id).await?;
-    Ok(Json(AssignmentView::from(&summary)))
+    Ok(Json(AssignmentView::seen_by(&summary, &caller)))
 }
 
 pub async fn extend(
@@ -282,6 +283,9 @@ fn name_of(names: &HashMap<UserId, String>, user: UserId) -> String {
 
 fn waiting(entry: RosterEntry) -> WaitingStudent {
     WaitingStudent {
+        student_id: entry
+            .person
+            .map(|person| UserId::from_uuid(person.as_uuid())),
         roll_number: entry.roll_number,
         display_name: entry.display_name,
         email: entry.email,

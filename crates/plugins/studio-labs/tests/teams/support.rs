@@ -22,7 +22,7 @@ use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, PluginState, Scope, Subscription, UserId,
 };
 use studio_ports::fakes::{
-    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemoryWorkProgress,
+    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
 };
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use studio_server::registry::Registry;
@@ -73,6 +73,7 @@ impl Host {
         let registry = Registry::new(vec![Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
             roster.clone(),
+            Arc::new(InMemorySubmissions::new()),
             work.clone(),
             model.clone(),
         ))])?;

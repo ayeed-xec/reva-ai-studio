@@ -2415,6 +2415,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAdminContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2651,6 +2667,7 @@ export interface components {
             notebook_memory_gib: number;
             students_train_on_gpu: boolean;
             prompt_retention_days: number;
+            admin_contact: string;
         };
         SettingRange: {
             min: number;
@@ -2754,6 +2771,7 @@ export interface components {
             latest_published: boolean;
             assignments: number;
             team: components["schemas"]["LabTeamMember"][];
+            batches: components["schemas"]["LabBatchProgress"][];
         };
         NewLab: {
             slug: string;
@@ -2873,6 +2891,8 @@ export interface components {
             class_slot: components["schemas"]["ClassSlot"] | null;
             lab_id: string;
             cohort_id: string;
+            batch_name: string;
+            status: components["schemas"]["LabStatus"];
         };
         AssignedLabPage: {
             lab: components["schemas"]["AssignedLab"];
@@ -3091,6 +3111,8 @@ export interface components {
             students: number;
             enrolled: number;
             waiting: number;
+            can_release: boolean;
+            can_extend: boolean;
         };
         GradingAssignmentList: {
             assignments: components["schemas"]["GradingAssignment"][];
@@ -3230,6 +3252,7 @@ export interface components {
             roll_number: string;
             display_name: string;
             email: string;
+            student_id: string | null;
         };
         NotificationChannel: "email" | "teams" | "muted";
         QuietHours: {
@@ -4233,6 +4256,23 @@ export interface components {
             display_name: string;
             roles: string[];
             permissions: string[];
+            everywhere: string[];
+            labs: components["schemas"]["PlaceRights"][];
+            batches: components["schemas"]["PlaceRights"][];
+        };
+        PlaceRights: {
+            id: string;
+            permissions: string[];
+        };
+        LabBatchProgress: {
+            id: string;
+            name: string;
+            submitted: number;
+            enrolled: number;
+        };
+        LabStatus: "not_started" | "submitted" | "graded";
+        AdminContact: {
+            contact: string | null;
         };
         ComputeRequest: {
             id: string;
@@ -12599,6 +12639,41 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAdminContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminContact"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

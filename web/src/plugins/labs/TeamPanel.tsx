@@ -137,7 +137,7 @@ function Candidates({ lab, pending, error, onAdd }: Omit<AddFormProps, 'candidat
     return (
       <p role={refused ? undefined : 'alert'} className="text-sm text-muted">
         {refused
-          ? 'Only the AI Lab administrators can look up people. Ask them to add a teacher to this lab.'
+          ? 'You cannot look up faculty for this lab. Ask its lead or the AI Lab administrators to add the teacher.'
           : 'The faculty list could not be loaded. Try again in a minute.'}
       </p>
     );

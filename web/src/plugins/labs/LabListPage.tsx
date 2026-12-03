@@ -3,10 +3,11 @@ import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
+import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { assignedLabsQuery } from './api';
-import { formatMoment } from './labels';
+import { formatMoment, statusLabels } from './labels';
 
 export default function LabListPage() {
   const labs = useQuery(assignedLabsQuery);
@@ -36,7 +37,12 @@ export default function LabListPage() {
                     </Link>
                   ),
                 },
+                { header: 'Batch', cell: (lab) => lab.batch_name },
                 { header: 'Due', cell: (lab) => formatMoment(lab.due_at) },
+                {
+                  header: 'Status',
+                  cell: (lab) => <Pill tone={statusLabels[lab.status].tone}>{statusLabels[lab.status].label}</Pill>,
+                },
                 {
                   header: 'Open',
                   cell: (lab) => (

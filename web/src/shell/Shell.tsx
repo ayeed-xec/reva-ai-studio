@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { signOut } from '../api/client';
@@ -10,6 +10,7 @@ import { Sidebar } from './Sidebar';
 import { SignIn } from './SignIn';
 import { useShellStore } from './shellStore';
 import { TopBar } from './TopBar';
+import { adminContactQuery } from './useRights';
 import { useShellNav } from './useShellNav';
 import { buildWorkspace, WorkspaceContext } from './workspace';
 
@@ -42,6 +43,14 @@ function useCloseNavOnEscape(menuButton: RefObject<HTMLButtonElement>) {
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [navOpen, closeNav, menuButton]);
+}
+
+function AdminContact() {
+  const contact = useQuery(adminContactQuery).data;
+  if (contact === undefined || contact === null) {
+    return null;
+  }
+  return <p className="mt-auto pt-6 text-xs text-muted">To reach the AI Lab administrators: {contact}</p>;
 }
 
 export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
@@ -135,6 +144,7 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
           className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-7 focus:outline-none"
         >
           {content()}
+          {workspace === null ? null : <AdminContact />}
         </main>
       </div>
       <Toaster />

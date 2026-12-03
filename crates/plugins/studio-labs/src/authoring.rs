@@ -13,8 +13,10 @@ use crate::error::LabError;
 use crate::http::{
     ClassSlotBody, Files, ManifestFields, download, file_name, version_of, version_path,
 };
+use crate::learning::Classes;
+use crate::progress::{BatchProgress, Overview, Progress, Published};
 use crate::service::{self, VersionFiles};
-use crate::store::AssignmentRow;
+use crate::store::{AssignmentRow, LabListing};
 use crate::team::{Acting, TeamMember, Teams};
 
 #[derive(Serialize)]
@@ -29,7 +31,8 @@ struct LabSummary {
     title: String,
     latest_version: u32,
     latest_published: bool,
-    assignments: i64,
+    assignments: usize,
+    batches: Vec<BatchProgress>,
     team: Vec<TeamMember>,
 }
 
@@ -85,15 +88,28 @@ pub(crate) struct VersionStarted {
     number: u32,
 }
 
+fn published(lab: &LabListing) -> Vec<Published> {
+    lab.published_assignments
+        .iter()
+        .zip(&lab.published_batches)
+        .map(|(&assignment, &batch)| Published { assignment, batch })
+        .collect()
+}
+
 pub(crate) async fn list(
     State(state): State<PluginState>,
+    Extension(roster): Extension<Classes>,
+    Extension(submissions): Extension<Progress>,
     caller: Caller,
 ) -> Result<Json<LabList>, Problem> {
     let teams = Teams::load(state.db.pool(), state.clock.now()).await?;
-    let labs = service::labs_of(&state, &caller)
-        .await?
+    let listed = service::labs_of(&state, &caller).await?;
+    let everything: Vec<Published> = listed.iter().flat_map(published).collect();
+    let overview = Overview::load(roster.as_ref(), submissions.as_ref(), &everything).await?;
+    let labs = listed
         .into_iter()
         .map(|lab| {
+            let published = published(&lab);
             Ok(LabSummary {
                 team: teams.of(lab.id),
                 id: lab.id,
@@ -101,7 +117,8 @@ pub(crate) async fn list(
                 title: lab.title,
                 latest_version: version_of(lab.latest_version)?,
                 latest_published: lab.latest_published_at.is_some(),
-                assignments: lab.assignments,
+                assignments: published.len(),
+                batches: overview.batches(&published),
             })
         })
         .collect::<Result<_, Problem>>()?;

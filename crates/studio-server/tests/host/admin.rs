@@ -48,6 +48,7 @@ fn settings(in_flight: i64) -> Value {
         "notebook_memory_gib": 4,
         "students_train_on_gpu": false,
         "prompt_retention_days": 30,
+        "admin_contact": "ailab-help@example.edu, room 214",
     })
 }
 
@@ -490,5 +491,32 @@ async fn only_admins_reach_the_admin_console() -> TestResult {
         let answer = console.admin(Method::GET, path, None).await?;
         assert_eq!(answer.status, StatusCode::OK, "{path}: {}", answer.text);
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn everyone_signed_in_sees_how_to_reach_the_administrators() -> TestResult {
+    let console = console().await?;
+    let student = console.host.sign_in(Persona::Student).await?;
+
+    let unset = console
+        .host
+        .send_as(&student, Method::GET, "/api/admin/contact", None)
+        .await?
+        .json()?;
+    console
+        .admin(Method::PUT, "/api/admin/settings", Some(&settings(2)))
+        .await?;
+    let set = console
+        .host
+        .send_as(&student, Method::GET, "/api/admin/contact", None)
+        .await?
+        .json()?;
+
+    assert_eq!(unset, json!({ "contact": null }));
+    assert_eq!(
+        set,
+        json!({ "contact": "ailab-help@example.edu, room 214" })
+    );
     Ok(())
 }

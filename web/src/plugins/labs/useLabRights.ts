@@ -1,12 +1,17 @@
-import { useShellNav } from '../../shell/useShellNav';
-import type { LabTeamMember } from './api';
+import { useQuery } from '@tanstack/react-query';
+import { useRights } from '../../shell/useRights';
+import { batchChoicesQuery } from './api';
 
-export function useLabRights(team: readonly LabTeamMember[]) {
-  const person = useShellNav().data?.person;
-  if (person === undefined) {
-    return { canEdit: false, isAdmin: false };
-  }
-  const isAdmin = person.roles.includes('Admin');
-  const leads = team.some((member) => member.role === 'lead' && member.display_name === person.display_name);
-  return { canEdit: isAdmin || leads, isAdmin };
+export function useLabRights(lab: string) {
+  const rights = useRights();
+  return {
+    canEdit: rights.onLab('labs.author', lab),
+    canManage: rights.onLab('labs.manage_team', lab),
+  };
+}
+
+export function useBatchChoices() {
+  const rights = useRights();
+  const everyBatch = rights.everywhere('people.manage_cohorts');
+  return useQuery({ ...batchChoicesQuery(everyBatch), enabled: rights.loaded });
 }

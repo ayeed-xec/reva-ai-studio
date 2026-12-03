@@ -6,12 +6,13 @@ use std::sync::Arc;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use studio_plugin::Caller;
 use studio_ports::grading::CheckResult;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::GradingPorts;
-use crate::domain::{AssignmentId, LabId, SubmissionId};
+use crate::domain::{AssignmentId, Duty, LabId, SubmissionId};
 use crate::feedback::Feedback;
 use crate::service::AssignmentSummary;
 use crate::store::{Assignment, Submission};
@@ -55,6 +56,8 @@ pub struct AssignmentView {
     students: u32,
     enrolled: u32,
     waiting: u32,
+    can_release: bool,
+    can_extend: bool,
 }
 
 #[derive(Serialize)]
@@ -117,13 +120,15 @@ impl From<&Assignment> for AssignmentHead {
     }
 }
 
-impl From<&AssignmentSummary> for AssignmentView {
-    fn from(summary: &AssignmentSummary) -> Self {
+impl AssignmentView {
+    pub fn seen_by(summary: &AssignmentSummary, caller: &Caller) -> Self {
         Self {
             head: AssignmentHead::from(&summary.assignment),
             students: summary.students,
             enrolled: summary.enrolled,
             waiting: summary.waiting,
+            can_release: summary.assignment.taught_by(caller, Duty::Release),
+            can_extend: summary.assignment.taught_by(caller, Duty::Extend),
         }
     }
 }

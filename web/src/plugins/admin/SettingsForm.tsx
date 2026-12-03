@@ -3,12 +3,13 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
+import { adminContactQuery } from '../../shell/useRights';
 import { useToasts } from '../../ui/toasts';
 import { saveSettings, settingsQuery, type AdminSettings, type PlatformSettings } from './api';
 import { formatMoment, personName } from './people';
 
-type NumberSetting = Exclude<keyof PlatformSettings, 'students_train_on_gpu'>;
-type Draft = Record<NumberSetting, string> & { students_train_on_gpu: boolean };
+type NumberSetting = Exclude<keyof PlatformSettings, 'students_train_on_gpu' | 'admin_contact'>;
+type Draft = Record<NumberSetting, string> & { students_train_on_gpu: boolean; admin_contact: string };
 
 interface NumberSpec {
   key: NumberSetting;
@@ -45,6 +46,7 @@ function draftOf(settings: PlatformSettings): Draft {
     notebook_memory_gib: String(settings.notebook_memory_gib),
     students_train_on_gpu: settings.students_train_on_gpu,
     prompt_retention_days: String(settings.prompt_retention_days),
+    admin_contact: settings.admin_contact,
   };
 }
 
@@ -58,6 +60,7 @@ function settingsOf(draft: Draft): PlatformSettings {
     notebook_memory_gib: Number(draft.notebook_memory_gib),
     students_train_on_gpu: draft.students_train_on_gpu,
     prompt_retention_days: Number(draft.prompt_retention_days),
+    admin_contact: draft.admin_contact.trim(),
   };
 }
 
@@ -76,6 +79,7 @@ export function SettingsForm({ view }: { view: AdminSettings }) {
     mutationFn: () => saveSettings(settingsOf(draft)),
     onSuccess: (saved) => {
       queryClient.setQueryData(settingsQuery.queryKey, saved);
+      void queryClient.invalidateQueries({ queryKey: adminContactQuery.queryKey });
       showToast('Settings saved. The change is recorded in the audit log.', 'ok');
     },
   });
@@ -134,6 +138,23 @@ export function SettingsForm({ view }: { view: AdminSettings }) {
       </Panel>
       <Panel title="Privacy">
         <div className="grid gap-4 sm:grid-cols-3">{numberFields(privacy)}</div>
+      </Panel>
+      <Panel title="Help for everyone">
+        <Field
+          label="How to reach the AI Lab administrators"
+          hint="Shown at the bottom of every page, for example an email address or a room. Leave empty to show nothing."
+        >
+          {(control) => (
+            <TextInput
+              {...control}
+              maxLength={200}
+              value={draft.admin_contact}
+              onChange={(event) => {
+                setDraft({ ...draft, admin_contact: event.target.value });
+              }}
+            />
+          )}
+        </Field>
       </Panel>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">{lastChange(view)}</p>

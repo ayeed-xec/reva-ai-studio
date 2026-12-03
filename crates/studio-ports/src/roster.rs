@@ -4,6 +4,8 @@
 //! before they first sign in. Labs, grading and notifications ask through [`Roster`] instead of
 //! reading the people plugin's tables.
 
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use thiserror::Error;
 use uuid::Uuid;
@@ -20,6 +22,7 @@ use uuid::Uuid;
 /// let batch = BatchId::from_uuid(Uuid::now_v7());
 /// let diya = PersonId::from_uuid(Uuid::now_v7());
 /// let roster = InMemoryRoster::new();
+/// roster.name(batch, "Year 3 Batch 1");
 /// roster.enrol(batch, RosterEntry {
 ///     roll_number: "R23CS0101".to_owned(),
 ///     display_name: "Diya Patel".to_owned(),
@@ -29,6 +32,7 @@ use uuid::Uuid;
 ///
 /// assert_eq!(roster.batches_of(diya).await?, [batch]);
 /// assert_eq!(roster.students_of(batch).await?.len(), 1);
+/// assert_eq!(roster.batch_names(&[batch]).await?[&batch], "Year 3 Batch 1");
 /// # Ok(())
 /// # }
 /// ```
@@ -41,6 +45,13 @@ pub trait Roster: Send + Sync {
     /// The class list of one batch, by roll number. Empty for a batch with no students or no
     /// batch with this id.
     async fn students_of(&self, batch: BatchId) -> Result<Vec<RosterEntry>, RosterError>;
+
+    /// The names of these batches, as the people plugin shows them. A batch with no such id is
+    /// left out.
+    async fn batch_names(
+        &self,
+        batches: &[BatchId],
+    ) -> Result<BTreeMap<BatchId, String>, RosterError>;
 }
 
 /// A batch of students, by its id in the people plugin.

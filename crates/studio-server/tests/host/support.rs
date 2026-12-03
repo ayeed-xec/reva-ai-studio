@@ -28,8 +28,8 @@ use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
 };
 use studio_ports::fakes::{
-    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemoryWorkProgress, RecordedMetrics,
-    ScriptedInference,
+    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
+    RecordedMetrics, ScriptedInference,
 };
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{ModelId, Tier};
@@ -86,6 +86,7 @@ pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>
         Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
             Arc::new(InMemoryRoster::new()),
+            Arc::new(InMemorySubmissions::new()),
             Arc::new(InMemoryWorkProgress::new()),
             Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
         )),

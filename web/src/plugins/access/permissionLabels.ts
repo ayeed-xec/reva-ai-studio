@@ -34,6 +34,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'people.view_own_cohorts': { label: 'See the batches you teach', group: 'Teaching' },
   'people.view_roster': { label: 'See the list of students in a batch', group: 'Teaching' },
   'people.import_roster': { label: 'Import the list of students in a batch', group: 'Teaching' },
+  'people.list_faculty': { label: 'Look up faculty to add to a lab or batch', group: 'Teaching' },
   'grading.review': { label: 'Review submissions and change scores', group: 'Grading' },
   'grading.release': { label: 'Release grades to students', group: 'Grading' },
   'grading.extend': { label: 'Give a student more time', group: 'Grading' },

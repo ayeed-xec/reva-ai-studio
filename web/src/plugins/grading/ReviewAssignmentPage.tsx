@@ -10,7 +10,6 @@ import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
-  canManageQuery,
   classNamesQuery,
   gradesCsvUrl,
   reviewQuery,
@@ -94,10 +93,35 @@ function ReleaseButton({ assignment, className }: { assignment: GradingAssignmen
   );
 }
 
-function NotSubmitted({ review }: { review: GradingReview }) {
+interface Extendee {
+  id: string;
+  name: string;
+}
+
+function NotSubmitted({ review, onExtend }: { review: GradingReview; onExtend: ((student: Extendee) => void) | null }) {
   if (review.not_submitted.length === 0) {
     return null;
   }
+  const extend =
+    onExtend === null
+      ? []
+      : [
+          {
+            header: 'Action',
+            cell: ({ student_id: id, display_name: name }: GradingReview['not_submitted'][number]) =>
+              id === null ? (
+                <span className="text-xs text-muted">Not signed in yet</span>
+              ) : (
+                <Button
+                  onClick={() => {
+                    onExtend({ id, name });
+                  }}
+                >
+                  Give extension<span className="sr-only"> to {name}</span>
+                </Button>
+              ),
+          },
+        ];
   return (
     <details className="rounded-box border border-line bg-bg">
       <summary className="cursor-pointer px-3.5 py-3 text-base font-semibold text-ink">
@@ -112,6 +136,7 @@ function NotSubmitted({ review }: { review: GradingReview }) {
             { header: 'Roll number', cell: (student) => student.roll_number },
             { header: 'Name', cell: (student) => student.display_name },
             { header: 'Email', cell: (student) => student.email },
+            ...extend,
           ]}
         />
       </div>
@@ -143,14 +168,13 @@ function Extensions({ review }: { review: GradingReview }) {
 function Review({ review }: { review: GradingReview }) {
   const { assignment, submissions } = review;
   const [selected, setSelected] = useState<string | undefined>(undefined);
-  const [extending, setExtending] = useState<string | undefined>(undefined);
+  const [extendee, setExtendee] = useState<Extendee | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const classes = useQuery(classNamesQuery);
-  const canManage = useQuery(canManageQuery(assignment.assignment_id)).data === true;
+  const { can_release: canRelease, can_extend: canExtend } = assignment;
   const className = classes.data?.get(assignment.batch_id);
   const position = submissions.findIndex((row) => row.id === selected);
   const next = submissions.at(position + 1);
-  const extendee = submissions.find((row) => row.id === extending);
 
   useEffect(() => {
     if (selected !== undefined) {
@@ -168,14 +192,14 @@ function Review({ review }: { review: GradingReview }) {
             <ButtonLink to={gradesCsvUrl(assignment.assignment_id)} reloadDocument download>
               Export marks CSV
             </ButtonLink>
-            {canManage ? <ReleaseButton assignment={assignment} className={className} /> : null}
+            {canRelease ? <ReleaseButton assignment={assignment} className={className} /> : null}
           </>
         }
       />
       <ol className="flex list-decimal flex-col gap-0.5 pl-5 text-sm text-text">
         <li>Open each submission and read the feedback.</li>
         <li>Change a score if it needs it, and give a reason.</li>
-        <li>{canManage ? 'Release grades when you are ready.' : 'A teacher of this class releases the grades.'}</li>
+        <li>{canRelease ? 'Release grades when you are ready.' : 'A teacher of this batch releases the grades.'}</li>
       </ol>
       <KpiRow>
         <Kpi
@@ -230,10 +254,10 @@ function Review({ review }: { review: GradingReview }) {
                   >
                     Review<span className="sr-only"> {row.student_name}</span>
                   </Button>
-                  {canManage ? (
+                  {canExtend ? (
                     <Button
                       onClick={() => {
-                        setExtending(row.id);
+                        setExtendee({ id: row.student_id, name: row.student_name });
                       }}
                     >
                       Give extension<span className="sr-only"> to {row.student_name}</span>
@@ -245,7 +269,7 @@ function Review({ review }: { review: GradingReview }) {
           ]}
         />
       )}
-      <NotSubmitted review={review} />
+      <NotSubmitted review={review} onExtend={canExtend ? setExtendee : null} />
       <Extensions review={review} />
       <div ref={panel} tabIndex={-1} className="outline-none">
         {selected === undefined ? null : (
@@ -259,11 +283,11 @@ function Review({ review }: { review: GradingReview }) {
       {extendee === undefined ? null : (
         <ExtensionDialog
           assignment={assignment.assignment_id}
-          student={extendee.student_id}
-          studentName={extendee.student_name}
+          student={extendee.id}
+          studentName={extendee.name}
           currentDue={assignment.due_at}
           onClose={() => {
-            setExtending(undefined);
+            setExtendee(undefined);
           }}
         />
       )}

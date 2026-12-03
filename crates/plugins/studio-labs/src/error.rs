@@ -3,6 +3,7 @@ use studio_auth::roles::RoleError;
 use studio_ports::blobs::BlobError;
 use studio_ports::live_class::LiveClassError;
 use studio_ports::roster::RosterError;
+use studio_ports::submissions::SubmissionsError;
 use studio_ports::value::InvalidValue;
 
 use crate::capacity::Refused;
@@ -22,7 +23,9 @@ pub enum LabError {
     VersionNotFound(u32),
     #[error("Another lab already uses the slug {0}. Choose a different slug.")]
     SlugTaken(String),
-    #[error("No class slot with that id exists. Choose a class slot from the list, or add one.")]
+    #[error(
+        "That class session no longer exists. Choose a class session from the list, or plan a new one."
+    )]
     ClassSlotNotFound,
     #[error(
         "This version is already published to that batch. Pick another batch, or start a new version to change it."
@@ -64,6 +67,8 @@ pub enum LabError {
     Users(#[from] AuthError),
     #[error("the class lists could not be read: {0}")]
     Roster(#[from] RosterError),
+    #[error("the submissions could not be read: {0}")]
+    Submissions(#[from] SubmissionsError),
     #[error(transparent)]
     LiveClass(#[from] LiveClassError),
     #[error("the labs database could not be used: {0}")]

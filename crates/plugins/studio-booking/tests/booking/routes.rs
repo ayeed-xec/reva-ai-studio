@@ -85,7 +85,7 @@ async fn a_full_slot_is_refused_with_the_way_forward() -> TestResult {
     assert_eq!(refusal["code"], "slot_full");
     assert_eq!(
         refusal["message"],
-        "Every student slice is booked for that slot. Pick another slot, or join standby to be offered a released one."
+        "Every student GPU share is booked at that time. Pick another booking time, or join the waiting list to get a booking if someone cancels."
     );
     assert_eq!(slot_status(&board, at(10, 0))?, "full");
     Ok(())

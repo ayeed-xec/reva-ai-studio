@@ -29,6 +29,7 @@ export const savedSettings: AdminSettings = {
     notebook_memory_gib: 4,
     students_train_on_gpu: false,
     prompt_retention_days: 30,
+    admin_contact: '',
   },
   ranges: {
     student_in_flight_requests: { min: 1, max: 8 },

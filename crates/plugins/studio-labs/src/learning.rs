@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -5,15 +6,17 @@ use axum::response::Response;
 use axum::{Extension, Json};
 use serde::Serialize;
 use studio_plugin::{Caller, PluginState, Problem};
-use studio_ports::roster::Roster;
+use studio_ports::roster::{PersonId, Roster};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::domain::{AssignmentId, CohortId, LabId, Rung, RuntimeKind};
 use crate::http::{ClassSlotBody, Files, ManifestFields, download, file_name, version_of};
+use crate::progress::{self, LabStatus, Names, Progress};
 use crate::service::{self, Learner};
 use crate::store::{OpenLabRow, read_manifest};
 
-type Classes = Arc<dyn Roster>;
+pub(crate) type Classes = Arc<dyn Roster>;
 
 #[derive(Serialize)]
 pub(crate) struct AssignedLabs {
@@ -25,6 +28,8 @@ struct AssignedLab {
     assignment_id: AssignmentId,
     lab_id: LabId,
     cohort_id: CohortId,
+    batch_name: String,
+    status: LabStatus,
     slug: String,
     title: String,
     version: u32,
@@ -45,11 +50,49 @@ pub(crate) struct LabPage {
     files: Vec<String>,
 }
 
-fn assigned(row: &OpenLabRow) -> Result<AssignedLab, Problem> {
+struct Standing {
+    names: Names,
+    statuses: HashMap<Uuid, LabStatus>,
+}
+
+impl Standing {
+    async fn of(
+        roster: &dyn Roster,
+        submissions: &Progress,
+        caller: &Caller,
+        rows: &[OpenLabRow],
+    ) -> Result<Self, Problem> {
+        let assignments: Vec<Uuid> = rows.iter().map(|row| row.id.as_uuid()).collect();
+        let person = PersonId::from_uuid(caller.user().as_uuid());
+        Ok(Self {
+            names: Names::of(roster, rows.iter().map(|row| row.cohort_id.as_uuid())).await?,
+            statuses: progress::statuses(submissions.as_ref(), person, &assignments).await?,
+        })
+    }
+
+    fn assigned(&self, row: &OpenLabRow) -> Result<AssignedLab, Problem> {
+        assigned(
+            row,
+            self.names.name(row.cohort_id.as_uuid()),
+            self.statuses
+                .get(&row.id.as_uuid())
+                .copied()
+                .unwrap_or(LabStatus::NotStarted),
+        )
+    }
+}
+
+fn assigned(
+    row: &OpenLabRow,
+    batch_name: String,
+    status: LabStatus,
+) -> Result<AssignedLab, Problem> {
     Ok(AssignedLab {
         assignment_id: row.id,
         lab_id: row.lab_id,
         cohort_id: row.cohort_id,
+        batch_name,
+        status,
         slug: row.slug.clone(),
         title: row.title.clone(),
         version: version_of(row.version)?,
@@ -69,16 +112,18 @@ fn assigned(row: &OpenLabRow) -> Result<AssignedLab, Problem> {
 pub(crate) async fn list(
     State(state): State<PluginState>,
     Extension(roster): Extension<Classes>,
+    Extension(submissions): Extension<Progress>,
     caller: Caller,
 ) -> Result<Json<AssignedLabs>, Problem> {
     let learner = Learner {
         caller: &caller,
         roster: roster.as_ref(),
     };
-    let labs = service::open_labs(&state, &learner)
-        .await?
+    let rows = service::open_labs(&state, &learner).await?;
+    let standing = Standing::of(roster.as_ref(), &submissions, &caller, &rows).await?;
+    let labs = rows
         .iter()
-        .map(assigned)
+        .map(|row| standing.assigned(row))
         .collect::<Result<_, _>>()?;
     Ok(Json(AssignedLabs { labs }))
 }
@@ -87,6 +132,7 @@ pub(crate) async fn page(
     State(state): State<PluginState>,
     Extension(files): Extension<Files>,
     Extension(roster): Extension<Classes>,
+    Extension(submissions): Extension<Progress>,
     caller: Caller,
     Path(assignment): Path<AssignmentId>,
 ) -> Result<Json<LabPage>, Problem> {
@@ -103,8 +149,15 @@ pub(crate) async fn page(
         row.input_tokens,
         row.output_tokens,
     )?;
+    let standing = Standing::of(
+        roster.as_ref(),
+        &submissions,
+        &caller,
+        std::slice::from_ref(row),
+    )
+    .await?;
     Ok(Json(LabPage {
-        lab: assigned(row)?,
+        lab: standing.assigned(row)?,
         summary: row.summary.clone(),
         manifest: ManifestFields::of(&manifest),
         files: open.files.iter().map(ToString::to_string).collect(),

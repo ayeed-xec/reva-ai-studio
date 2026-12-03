@@ -26,6 +26,14 @@ export const myAssignmentsQuery = queryOptions({
   queryFn: async () => (await answerOf(studioApi.GET('/api/grading/my/assignments'))).assignments,
 });
 
+export type OpenLab = Schemas['AssignedLab'];
+
+export const openLabsQuery = queryOptions({
+  queryKey: [...mineKey, 'open-labs'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/labs/assigned'))).labs,
+  retry: false,
+});
+
 export function myAssignmentQuery(assignment: string) {
   return queryOptions({
     queryKey: [...mineKey, assignment],
@@ -83,22 +91,6 @@ export const classNamesQuery = queryOptions({
   },
   retry: false,
 });
-
-const NO_STUDENT = '00000000-0000-0000-0000-000000000000';
-
-export function canManageQuery(assignment: string) {
-  return queryOptions({
-    queryKey: [...reviewKey, 'can-manage', assignment],
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      const { response } = await studioApi.PUT('/api/grading/assignments/{assignment}/extensions/{student}', {
-        params: { path: { assignment, student: NO_STUDENT } },
-        body: { due_at: new Date(0).toISOString(), reason: '' },
-      });
-      return response.status !== 403;
-    },
-  });
-}
 
 export function useGrantExtension(assignment: string) {
   const queryClient = useQueryClient();

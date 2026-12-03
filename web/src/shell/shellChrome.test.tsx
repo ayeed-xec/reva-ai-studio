@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { serveApi } from '../mocks/handlers';
 import { studentNav } from '../mocks/navigation';
+import { server } from '../mocks/server';
 import { homePlugin } from '../plugins/home';
 import { fixturePlugin } from '../test/fixturePlugins';
 import { renderStudio } from '../test/renderStudio';
@@ -17,6 +19,15 @@ afterEach(() => {
 });
 
 describe('shell chrome', () => {
+  it('shows_how_to_reach_the_administrators_once_they_set_it', async () => {
+    server.use(serveApi('/api/admin/contact', { contact: 'ailab-help@example.edu, room 214' }));
+    chromeStudio();
+
+    expect(
+      await within(screen.getByRole('main')).findByText('To reach the AI Lab administrators: ailab-help@example.edu, room 214'),
+    ).toBeInTheDocument();
+  });
+
   it('shows_the_university_logo_beside_the_product_name', async () => {
     chromeStudio();
 

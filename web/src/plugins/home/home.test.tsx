@@ -19,6 +19,9 @@ function person(roles: string[], permissions: string[]) {
     display_name: 'Test Person',
     roles,
     permissions,
+    everywhere: permissions,
+    labs: [],
+    batches: [],
   });
 }
 

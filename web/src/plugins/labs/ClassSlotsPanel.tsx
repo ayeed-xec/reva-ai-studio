@@ -6,8 +6,9 @@ import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
-import { useBatchChoices, classSlotsQuery, createClassSlot, type BatchChoice } from './api';
+import { classSlotsQuery, createClassSlot, type BatchChoice } from './api';
 import { batchName, describeSlot, formatPeriod, fromLocalInput, isRunning, nextFullHour, toLocalInput } from './labels';
+import { useBatchChoices } from './useLabRights';
 
 const twoHours = 2 * 60 * 60 * 1000;
 

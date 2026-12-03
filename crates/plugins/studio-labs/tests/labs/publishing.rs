@@ -116,7 +116,7 @@ async fn publishing_a_training_lab_into_a_held_slot_is_refused_naming_the_class(
     assert_eq!(refused.body["code"], "capacity_conflict");
     assert_eq!(
         text(&refused.body["message"]),
-        "The shared training slice is already reserved for Y3 Batch 1 (Tiny CNN) at that time. Choose another class slot, or change this lab to a shared model."
+        "The shared training GPU is already reserved for Y3 Batch 1 (Tiny CNN) at that time. Choose another class session, or change this lab to a shared model."
     );
     let detail = studio
         .send(&second, Method::GET, &format!("/labs/{lora}"), None)

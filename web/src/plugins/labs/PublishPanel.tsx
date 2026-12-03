@@ -8,7 +8,6 @@ import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
-  useBatchChoices,
   capacityQuery,
   classSlotsQuery,
   publish,
@@ -20,6 +19,7 @@ import {
   type Rung,
 } from './api';
 import { describeSlot, formatMoment, formatPeriod, fromLocalInput, readyReasons, toLocalInput } from './labels';
+import { useBatchChoices } from './useLabRights';
 
 const requiredFiles = ['notebook.ipynb', 'checks.py'];
 const week = 7 * 24 * 60 * 60 * 1000;

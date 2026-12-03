@@ -25,6 +25,11 @@ pub(crate) struct SwitchList {
 }
 
 #[derive(Serialize)]
+pub(crate) struct AdminContact {
+    contact: Option<String>,
+}
+
+#[derive(Serialize)]
 pub(crate) struct ActorList {
     actors: Vec<Person>,
 }
@@ -33,6 +38,14 @@ pub(crate) async fn settings(
     State(state): State<PluginState>,
 ) -> Result<Json<SettingsView>, AdminError> {
     Ok(Json(service::settings(&state).await?))
+}
+
+pub(crate) async fn contact(
+    State(state): State<PluginState>,
+) -> Result<Json<AdminContact>, AdminError> {
+    Ok(Json(AdminContact {
+        contact: service::contact(&state).await?,
+    }))
 }
 
 pub(crate) async fn save_settings(

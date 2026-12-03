@@ -1,6 +1,9 @@
 use axum::http::{Method, StatusCode};
 use serde_json::json;
+use studio_ports::roster::{BatchId, PersonId};
+use studio_ports::submissions::{Stage, StudentProgress};
 use time::Duration;
+use uuid::Uuid;
 
 use crate::{Studio, TestResult, cohort, faculty, student, text};
 
@@ -43,6 +46,74 @@ async fn a_student_sees_labs_once_they_open() -> TestResult {
     assert_eq!(after.body["labs"][0]["assignment_id"], scheduled.body["id"]);
     assert_eq!(text(&after.body["labs"][0]["lab_id"]), lab);
     assert_eq!(text(&after.body["labs"][0]["cohort_id"]), batch);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_student_sees_the_batch_name_and_how_far_they_have_got() -> TestResult {
+    let studio = Studio::new().await?;
+    let author = faculty();
+    let batch = cohort();
+    studio.roster.name(
+        BatchId::from_uuid(Uuid::parse_str(&batch)?),
+        "Year 3 Batch 1",
+    );
+    let (first, second) = (
+        studio
+            .create_lab(&author, "G21", "Kannada news classification", "class_model")
+            .await?,
+        studio
+            .create_lab(&author, "G22", "Sentiment of reviews", "class_model")
+            .await?,
+    );
+    let mut assignments = Vec::new();
+    for lab in [&first, &second] {
+        studio.bundle(&author, lab, 1).await?;
+        let published = studio.publish(&author, lab, &batch, None).await?;
+        assignments.push(Uuid::parse_str(&text(&published.body["id"]))?);
+    }
+    let learner = studio.student_of(&batch)?;
+    studio.submissions.record(StudentProgress {
+        assignment: assignments[1],
+        person: PersonId::from_uuid(learner.user().as_uuid()),
+        stage: Stage::Graded,
+        extended_to: None,
+    });
+
+    let listed = studio
+        .send(&learner, Method::GET, "/assigned", None)
+        .await?;
+    let labs = studio.send(&author, Method::GET, "/labs", None).await?;
+
+    let statuses: Vec<(&str, &str, &str)> = listed.body["labs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|lab| {
+            (
+                lab["slug"].as_str().unwrap_or_default(),
+                lab["batch_name"].as_str().unwrap_or_default(),
+                lab["status"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        statuses,
+        [
+            ("G21", "Year 3 Batch 1", "not_started"),
+            ("G22", "Year 3 Batch 1", "graded")
+        ]
+    );
+    let sentiment = labs.body["labs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|lab| lab["slug"] == "G22")
+        .ok_or("the lab list misses G22")?;
+    assert_eq!(
+        sentiment["batches"],
+        json!([{ "id": batch, "name": "Year 3 Batch 1", "submitted": 1, "enrolled": 1 }])
+    );
     Ok(())
 }
 

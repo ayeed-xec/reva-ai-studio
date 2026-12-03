@@ -49,10 +49,21 @@ describe('platform settings', () => {
     await user.clear(inFlight);
     await user.type(inFlight, '3');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Students train on GPU in class' }), 'yes');
+    await user.type(
+      screen.getByRole('textbox', { name: 'How to reach the AI Lab administrators' }),
+      ' ailab-help@example.edu, room 214 ',
+    );
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
 
     expect(await screen.findByText('Settings saved. The change is recorded in the audit log.')).toBeInTheDocument();
-    expect(sent).toEqual([{ ...savedSettings.settings, student_in_flight_requests: 3, students_train_on_gpu: true }]);
+    expect(sent).toEqual([
+      {
+        ...savedSettings.settings,
+        student_in_flight_requests: 3,
+        students_train_on_gpu: true,
+        admin_contact: 'ailab-help@example.edu, room 214',
+      },
+    ]);
   });
 
   it('shows_why_the_server_refused_the_settings', async () => {

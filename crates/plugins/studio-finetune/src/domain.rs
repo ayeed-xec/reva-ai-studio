@@ -24,7 +24,7 @@ pub(crate) enum RunScope {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum Refusal {
     #[error(
-        "That booking is not one of yours. Fine-tune runs start only inside a GPU booking you hold; book a slice first."
+        "That booking is not one of yours. Fine-tune runs start only inside a GPU booking you hold; book a GPU first."
     )]
     NotYourBooking,
     #[error(
@@ -36,7 +36,7 @@ pub(crate) enum Refusal {
         starts_at: OffsetDateTime,
     },
     #[error(
-        "Your booking on {slice} ended at {}. Book another slot to run a fine-tune.",
+        "Your booking on {slice} ended at {}. Book another time to run a fine-tune.",
         clock(.ended_at)
     )]
     BookingEnded {
@@ -44,7 +44,7 @@ pub(crate) enum Refusal {
         ended_at: OffsetDateTime,
     },
     #[error(
-        "Students fine-tune on a {limit} GB slice, and {slice} is a {memory_gib} GB slice. Book a {limit} GB slice and start the run there.",
+        "Students fine-tune on a {limit} GB GPU share, and {slice} is a {memory_gib} GB GPU share. Book a {limit} GB GPU share and start the run there.",
         limit = STUDENT_SLICE_MEMORY_GIB
     )]
     StudentSliceRequired { slice: String, memory_gib: u32 },
