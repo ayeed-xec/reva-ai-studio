@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO people_compute_charges (booking_id, student_id, minutes, created_at)\n         VALUES ($1, $2, $3, $4)\n         ON CONFLICT (booking_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b7d30bb93350e3556ccb992bb2f78fcec2b6122e8012dea1f6f9edd2d605928"
+}

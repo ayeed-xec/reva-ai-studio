@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE people_compute_requests\n         SET status = 'endorsed', endorsed_by = $2, endorsed_at = $3, updated_at = $3\n         WHERE id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af1c71911094f0e7e41fb31402ae57bfc70418b862a6a12eb99efa129a78c411"
+}

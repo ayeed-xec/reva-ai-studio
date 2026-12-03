@@ -3,9 +3,12 @@
 mod class_lists;
 mod cohort;
 mod error;
+mod grants;
 mod http;
 mod person;
 mod plan;
+mod request_service;
+mod requests;
 mod roster;
 mod service;
 mod store;
@@ -14,9 +17,10 @@ mod teachers;
 use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
-use crate::http::{cohorts, teaching};
+use crate::http::{cohorts, compute, teaching};
 
 pub use crate::class_lists::ClassLists;
+pub use crate::grants::GrantLedger;
 
 pub const LIST_USERS: Permission = Permission::new("people.list_users");
 pub const MANAGE_COHORTS: Permission = Permission::new("people.manage_cohorts");
@@ -24,6 +28,9 @@ pub const VIEW_OWN_COHORTS: Permission = Permission::new("people.view_own_cohort
 pub const VIEW_ROSTER: Permission = Permission::new("people.view_roster");
 pub const IMPORT_ROSTER: Permission = Permission::new("people.import_roster");
 pub const LIST_FACULTY: Permission = Permission::new("people.list_faculty");
+pub const REQUEST_COMPUTE: Permission = Permission::new("people.request_compute");
+pub const ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request");
+pub const APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
 
 pub struct People;
 
@@ -40,6 +47,9 @@ impl Plugin for People {
             VIEW_ROSTER,
             IMPORT_ROSTER,
             LIST_FACULTY,
+            REQUEST_COMPUTE,
+            ENDORSE_REQUEST,
+            APPROVE_REQUEST,
         ]
     }
 
@@ -92,6 +102,33 @@ impl Plugin for People {
                 VIEW_OWN_COHORTS,
                 post(cohorts::import),
             )
+            .route("/grants/mine", REQUEST_COMPUTE, get(compute::mine))
+            .route("/grants/requests", REQUEST_COMPUTE, post(compute::submit))
+            .route(
+                "/grants/endorsements",
+                ENDORSE_REQUEST,
+                get(compute::endorsements),
+            )
+            .route(
+                "/grants/requests/{request}/endorse",
+                ENDORSE_REQUEST,
+                post(compute::endorse),
+            )
+            .route(
+                "/grants/approvals",
+                APPROVE_REQUEST,
+                get(compute::approvals),
+            )
+            .route(
+                "/grants/requests/{request}/approve",
+                APPROVE_REQUEST,
+                post(compute::approve),
+            )
+            .route(
+                "/grants/requests/{request}/decline",
+                APPROVE_REQUEST,
+                post(compute::decline),
+            )
     }
 
     fn nav(&self) -> &'static [NavEntry] {
@@ -113,6 +150,24 @@ impl Plugin for People {
                 label: "My batches",
                 path: "/batches",
                 permission: VIEW_OWN_COHORTS,
+            },
+            NavEntry {
+                section: "Teaching",
+                label: "Endorse GPU hours",
+                path: "/endorse-hours",
+                permission: ENDORSE_REQUEST,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "GPU hour requests",
+                path: "/admin/gpu-hours",
+                permission: APPROVE_REQUEST,
+            },
+            NavEntry {
+                section: "Compute",
+                label: "Request GPU hours",
+                path: "/gpu-hours",
+                permission: REQUEST_COMPUTE,
             },
         ]
     }

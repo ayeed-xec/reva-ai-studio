@@ -1,4 +1,5 @@
 pub(crate) mod cohorts;
+pub(crate) mod compute;
 pub(crate) mod teaching;
 
 use axum::Json;

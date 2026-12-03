@@ -23,8 +23,8 @@ use studio_labs::{DirectoryBlobStore, LabStandings};
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
 use studio_notebooks::{HubConnection, Notebooks};
-use studio_people::ClassLists;
-use studio_plugin::Plugin;
+use studio_people::{ClassLists, GrantLedger};
+use studio_plugin::{Plugin, SystemClock};
 use studio_ports::blobs::BlobStore;
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
 use studio_ports::fakes::{ScriptedGradingRunner, ScriptedRun};
@@ -45,7 +45,7 @@ use crate::config::{
     BlobsConfig, ComputeConfig, Config, GpuConfig, GradingConfig, GrantsConfig, InferenceConfig,
     MetricsConfig, NotebooksConfig,
 };
-use crate::grants::AllowanceGrants;
+use crate::grants::{AllowanceGrants, ApprovedGrants};
 use crate::notebooks::PgLabShelf;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -169,7 +169,7 @@ pub fn optional_plugins(
                 settings: BookingSettings::try_from(settings)?,
                 compute: Arc::clone(&compute),
                 metrics: Arc::clone(&ports.metrics),
-                grants: grant_balance(&grants),
+                grants: grant_balance(&grants, pool),
             })));
         }
         if finetune {
@@ -264,13 +264,18 @@ fn grading_runner(config: &GradingConfig) -> Result<Arc<dyn GradingRunner>, Adap
     }
 }
 
-fn grant_balance(config: &GrantsConfig) -> Arc<dyn GrantBalance> {
+fn grant_balance(config: &GrantsConfig, pool: &PgPool) -> Arc<dyn GrantBalance> {
     match config {
         GrantsConfig::Fake {
             student_minutes,
             researcher_minutes,
         } => Arc::new(AllowanceGrants::new(
             Minutes::new(*student_minutes),
+            Minutes::new(*researcher_minutes),
+        )),
+        GrantsConfig::Approved { researcher_minutes } => Arc::new(ApprovedGrants::new(
+            GrantLedger::new(pool.clone()),
+            Arc::new(SystemClock),
             Minutes::new(*researcher_minutes),
         )),
     }
