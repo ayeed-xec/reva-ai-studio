@@ -4,7 +4,15 @@ tag = "v0.1.0"
 theme = "MVP for Admin, Faculty, Student"
 work_packages = "WP-00 to WP-04, WP-10 to WP-12, WP-15, WP-16, WP-52a"
 demo = "Each of Admin, Faculty and Student signs in and lands on their own home; chat with the student model; admin sees all four GPUs live and the user list; release status page"
-state = "in_progress"
+state = "released"
+features = [
+  "Everyone signs in and lands on a home page made for their role: admin, teacher or student.",
+  "Students and teachers chat with the class model and see the answer appear word by word.",
+  "Everyone can see which models are available.",
+  "Admins watch every GPU live, with usage, temperature and history charts.",
+  "Admins see everyone who uses the studio.",
+  "Everyone can see what is built and what is coming on this page.",
+]
 
 [[releases]]
 id = "R1"
@@ -12,7 +20,19 @@ tag = "v0.2.0"
 theme = "Teaching core: Faculty and Student"
 work_packages = "WP-13, WP-20 to WP-24"
 demo = "Admin imports a roster; faculty publishes a lab; students run it in a notebook with the model gateway and submit; faculty grades"
-state = "planned"
+state = "released"
+features = [
+  "Admins add a whole class by importing a list of students and checking it before it is saved.",
+  "Admins manage all people on one People page, including who may use the GPU cluster.",
+  "Admins set up classes with several teachers and teaching assistants.",
+  "Teachers build a lab and publish it to a class.",
+  "Teachers run class sessions and choose when each lab opens and is due.",
+  "Students open their lab as a notebook in the browser, with the class model built in.",
+  "Students and teachers get a fair turn on the class model, with limits so one person cannot use it all.",
+  "Students and researchers create personal access keys to use the class model from their own tools.",
+  "Teachers grade submitted work, handle late work and extensions, and release the grades.",
+  "Teachers and students get simple screens for labs, grades, chat and the playground.",
+]
 
 [[releases]]
 id = "R2"
@@ -20,7 +40,15 @@ tag = "v0.3.0"
 theme = "Operations: Admin and Faculty"
 work_packages = "WP-40 to WP-43"
 demo = "Admin monitoring with alerts, audit viewer, model catalogue, notifications; faculty live class view"
-state = "planned"
+state = "in_progress"
+features = [
+  "Admins see GPU alerts, running work and model serving in one place.",
+  "Admins review a log of every change an admin made.",
+  "Admins choose which models the studio offers.",
+  "Admins manage the cluster from one console, with guarded changes.",
+  "Students and teachers get reminders for a new lab, a deadline in 24 hours and released grades.",
+  "Teachers watch a running class live and see who has started and who has submitted.",
+]
 
 [[releases]]
 id = "R3"
@@ -28,7 +56,18 @@ tag = "v0.4.0"
 theme = "GPU allocation, research and extensions"
 work_packages = "WP-14, WP-30 to WP-34, WP-44, WP-45"
 demo = "Researcher books a GPU slice and runs a queued job; fine-tune; notebooks in the cluster; an extension installs"
-state = "planned"
+state = "in_progress"
+features = [
+  "Researchers book a GPU for a time slot.",
+  "Researchers queue long jobs that carry on from where they stopped.",
+  "Students and researchers fine-tune a model on their own data inside a booking.",
+  "Admins decide who can use which GPU share and lend spare GPU capacity between groups.",
+  "Everyone asks for access or more GPU time in one Requests inbox, and admins answer there.",
+  "Teachers add small first-party add-ons to a class: lab feedback, notices and office hours.",
+  "Admins and teachers get ready-made container images for grading, class sessions, fine-tuning and the queue.",
+  "Researchers use models through their studio access keys (coming in this release)",
+  "Students fine-tune small models together on one shared GPU (coming in this release)",
+]
 
 [[releases]]
 id = "R4"
@@ -36,4 +75,11 @@ tag = "v1.0.0"
 theme = "Hardening and release"
 work_packages = "WP-50 to WP-54"
 demo = "Load test report, security review, backup and restore rehearsal, IT handover"
-state = "planned"
+state = "in_progress"
+features = [
+  "Admins back up the studio and restore it, with a written step-by-step runbook.",
+  "The college IT team gets a handover guide to run the studio without the builders.",
+  "Admins set up single sign-on and connections on Settings screens, with secrets kept encrypted (coming in this release)",
+  "Admins get a refreshed security review (coming in this release)",
+  "Admins see a load test with 300 students at once (coming in this release)",
+]

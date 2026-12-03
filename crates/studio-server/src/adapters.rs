@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::PgPool;
-use studio_auth::secret::{SecretFileError, SecretString};
+use studio_auth::secret::{Credential, SecretFileError, SecretString};
 use studio_booking::Booking;
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::Minutes;
@@ -40,6 +40,7 @@ use studio_ports::submissions::Submissions;
 use studio_ports::value::{InvalidValue, SecretText};
 use studio_queue::Queue;
 use studio_queue::config::Settings as QueueSettings;
+use url::Url;
 
 use crate::bookings::PgBookings;
 use crate::config::{
@@ -47,6 +48,7 @@ use crate::config::{
     MetricsConfig, NotebooksConfig,
 };
 use crate::grants::{AllowanceGrants, ApprovedGrants};
+use crate::not_set_up::{PrometheusNotSetUp, RouterNotSetUp};
 use crate::notebooks::PgLabShelf;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -73,9 +75,17 @@ pub enum AdapterError {
     ClusterToken(#[from] SecretFileError),
     #[error("metrics.endpoint: {0}")]
     PrometheusEndpoint(#[from] InvalidEndpoint),
-    #[error("inference.token_file: {0}")]
-    RouterToken(SecretFileError),
-    #[error("inference.endpoint: {0}")]
+    #[error("{section}.token_file: {source}")]
+    RouterToken {
+        section: &'static str,
+        source: SecretFileError,
+    },
+    #[error("{section}.embedding_models: {source}")]
+    RouterEmbedding {
+        section: &'static str,
+        source: InvalidValue,
+    },
+    #[error("inference: {0}")]
     RouterEndpoint(#[from] RouterSetupError),
     #[error("inference.default_model: {0}")]
     RouterModel(InvalidValue),
@@ -294,8 +304,8 @@ fn grant_balance(config: &GrantsConfig, pool: &PgPool) -> Arc<dyn GrantBalance> 
 
 impl Ports {
     pub fn from_config(
-        inference: &InferenceConfig,
-        metrics: &MetricsConfig,
+        inference: Option<&InferenceConfig>,
+        metrics: Option<&MetricsConfig>,
         blobs: &BlobsConfig,
         notifications: &MessagingConfig,
         pool: &PgPool,
@@ -340,32 +350,31 @@ pub fn gpu_devices(gpus: &[GpuConfig]) -> Result<Vec<GpuDevice>, AdapterError> {
 }
 
 fn inference_backend(
-    config: &InferenceConfig,
+    config: Option<&InferenceConfig>,
     http: reqwest::Client,
 ) -> Result<Arc<dyn InferenceBackend>, AdapterError> {
     match config {
-        InferenceConfig::VllmRouter {
+        None => Ok(Arc::new(RouterNotSetUp)),
+        Some(InferenceConfig::VllmRouter {
             endpoint,
             token_file,
             default_model,
             embedding_models,
-        } => {
-            let key = SecretText::new(
-                SecretString::from_file(token_file)
-                    .map_err(AdapterError::RouterToken)?
-                    .expose(),
-            );
-            let route = TierRoute {
-                base_url: endpoint.clone(),
-                key,
-                embedding_models: embedding_models
-                    .iter()
-                    .map(|name| ModelId::new(name.clone()).map_err(AdapterError::RouterModel))
-                    .collect::<Result<_, _>>()?,
+            researcher,
+        }) => {
+            let student = tier_route("inference", endpoint, token_file, embedding_models)?;
+            let researcher = match researcher {
+                Some(section) => tier_route(
+                    "inference.researcher",
+                    &section.endpoint,
+                    &section.token_file,
+                    &section.embedding_models,
+                )?,
+                None => student.clone(),
             };
             let config = RouterConfig {
-                student: route.clone(),
-                researcher: route,
+                student,
+                researcher,
                 timeouts: RouterTimeouts::default(),
             };
             let router = VllmRouter::new(http, config)?;
@@ -376,7 +385,7 @@ fn inference_backend(
                 None => router,
             }))
         }
-        InferenceConfig::Fake => {
+        Some(InferenceConfig::Fake) => {
             let model = ModelId::new(FAKE_CHAT_MODEL).map_err(AdapterError::FakeModel)?;
             Ok(Arc::new(
                 ScriptedInference::new().with_chat_model(Tier::Student, model),
@@ -385,19 +394,42 @@ fn inference_backend(
     }
 }
 
+fn tier_route(
+    section: &'static str,
+    endpoint: &Url,
+    token_file: &Credential,
+    embedding_models: &[String],
+) -> Result<TierRoute, AdapterError> {
+    let token = token_file
+        .read()
+        .map_err(|source| AdapterError::RouterToken { section, source })?;
+    Ok(TierRoute {
+        base_url: endpoint.clone(),
+        key: SecretText::new(token.expose()),
+        embedding_models: embedding_models
+            .iter()
+            .map(|name| {
+                ModelId::new(name.clone())
+                    .map_err(|source| AdapterError::RouterEmbedding { section, source })
+            })
+            .collect::<Result<_, _>>()?,
+    })
+}
+
 fn metrics_source(
-    config: &MetricsConfig,
+    config: Option<&MetricsConfig>,
     http: reqwest::Client,
 ) -> Result<Arc<dyn MetricsSource>, AdapterError> {
     match config {
-        MetricsConfig::Prometheus {
+        None => Ok(Arc::new(PrometheusNotSetUp)),
+        Some(MetricsConfig::Prometheus {
             endpoint,
             token_file,
-        } => Ok(Arc::new(PrometheusSource::new(
+        }) => Ok(Arc::new(PrometheusSource::new(
             http,
             endpoint,
-            SecretString::from_file(token_file)?,
+            token_file.read()?,
         )?)),
-        MetricsConfig::Fake => Ok(Arc::new(RecordedMetrics::new())),
+        Some(MetricsConfig::Fake) => Ok(Arc::new(RecordedMetrics::new())),
     }
 }

@@ -37,6 +37,10 @@ impl Permission {
     /// holds it, and at least one person always holds it everywhere.
     pub const ROLES_MANAGE: Self = Self::new("roles.manage");
 
+    /// Reading and changing the studio's sign-in and connection settings, and restarting it.
+    /// No built-in role but Admin holds it.
+    pub const SETTINGS_MANAGE: Self = Self::new("settings.manage");
+
     /// The permissions the host itself owns. Any plugin route may require them without
     /// declaring them.
     ///
@@ -45,7 +49,12 @@ impl Permission {
     ///
     /// assert!(Permission::HOST.contains(&Permission::ROLES_MANAGE));
     /// ```
-    pub const HOST: [Self; 3] = [Self::SHELL_NAVIGATE, Self::ROLES_VIEW, Self::ROLES_MANAGE];
+    pub const HOST: [Self; 4] = [
+        Self::SHELL_NAVIGATE,
+        Self::ROLES_VIEW,
+        Self::ROLES_MANAGE,
+        Self::SETTINGS_MANAGE,
+    ];
 
     /// Names a permission. Declare it as a `const` in the plugin that owns it.
     pub const fn new(name: &'static str) -> Self {

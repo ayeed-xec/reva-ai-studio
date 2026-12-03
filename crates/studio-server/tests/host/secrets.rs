@@ -83,8 +83,8 @@ webhook_file = "{}"
         .display()
     ))?;
     Ok(Ports::from_config(
-        &InferenceConfig::Fake,
-        &metrics,
+        Some(&InferenceConfig::Fake),
+        Some(&metrics),
         &BlobsConfig::Fake,
         &notifications,
         &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),

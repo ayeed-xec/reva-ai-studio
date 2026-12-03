@@ -22,6 +22,10 @@ impl ServiceRef {
         )
     }
 
+    pub fn address(&self) -> String {
+        format!("{}/{}:{}", self.namespace, self.name, self.port)
+    }
+
     pub fn proxy_url(&self, root: &str) -> String {
         format!("{root}/{}/", self.proxy_path())
     }

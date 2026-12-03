@@ -10,9 +10,11 @@ use uuid::Uuid;
 
 use crate::config::BackupSource;
 use crate::error::BackupError;
+use studio_auth::sealed::SealingKey;
+
 use crate::manifest::{
-    BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, MANIFEST_NAME, Manifest, SECRETS_PREFIX, blob_files,
-    sha256_file,
+    BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, KEY_NAME, MANIFEST_NAME, Manifest, SECRETS_PREFIX,
+    blob_files, sha256_file,
 };
 use crate::{pg, store};
 
@@ -47,6 +49,11 @@ async fn build(source: &BackupSource, out: &Path, staging: &Path) -> Result<Path
     let tables = store::row_counts(&mut connection).await?;
     let migration_version = store::migration_version(&mut connection).await?;
     store::end_snapshot(&mut connection).await?;
+    if let Some(key) = &source.key_file {
+        SealingKey::load(key)?
+            .opens_every_secret(&mut connection)
+            .await?;
+    }
 
     let created_at = now
         .format(&Rfc3339)
@@ -58,6 +65,7 @@ async fn build(source: &BackupSource, out: &Path, staging: &Path) -> Result<Path
         blob_root: source.blob_root.clone(),
         config_file: source.config_file.clone(),
         secrets_root: source.secrets_root.clone(),
+        key_file: source.key_file.clone(),
     };
     let staging = staging.to_owned();
     let package_to = partial.clone();
@@ -100,6 +108,7 @@ struct Sources {
     blob_root: PathBuf,
     config_file: PathBuf,
     secrets_root: Option<PathBuf>,
+    key_file: Option<PathBuf>,
 }
 
 fn package(
@@ -130,6 +139,11 @@ fn package(
             .files
             .insert(format!("{SECRETS_PREFIX}{relative}"), sha256_file(path)?);
     }
+    if let Some(key) = &sources.key_file {
+        manifest
+            .files
+            .insert(KEY_NAME.to_owned(), sha256_file(key)?);
+    }
     let manifest_file = staging.join(MANIFEST_NAME);
     let text = serde_json::to_vec_pretty(&manifest)
         .map_err(|error| BackupError::Task(error.to_string()))?;
@@ -159,6 +173,9 @@ fn package(
         builder
             .append_path_with_name(path, format!("{SECRETS_PREFIX}{relative}"))
             .map_err(io)?;
+    }
+    if let Some(key) = &sources.key_file {
+        builder.append_path_with_name(key, KEY_NAME).map_err(io)?;
     }
     builder
         .append_path_with_name(&manifest_file, MANIFEST_NAME)
