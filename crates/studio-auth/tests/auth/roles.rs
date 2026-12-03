@@ -192,6 +192,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "releases.view",
                 "roles.manage",
                 "roles.view",
+                "settings.manage",
                 "shell.navigate",
             ][..],
         ),

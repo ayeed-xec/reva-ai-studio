@@ -13,6 +13,8 @@ pub const DUMP_NAME: &str = "database.dump";
 pub const BLOBS_PREFIX: &str = "blobs/";
 pub const CONFIG_NAME: &str = "config/studio.toml";
 pub const SECRETS_PREFIX: &str = "secrets/";
+pub const KEY_FILE_NAME: &str = "secret_store.key";
+pub const KEY_NAME: &str = "config/secret_store.key";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Manifest {

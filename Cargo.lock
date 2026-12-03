@@ -2379,6 +2379,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "studio-auth",
  "studio-db",
  "tar",
  "thiserror",

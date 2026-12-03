@@ -25,6 +25,8 @@ pub enum BackupError {
     Mismatch(Vec<String>),
     #[error("{0}")]
     Task(String),
+    #[error(transparent)]
+    Secrets(#[from] studio_auth::sealed::SecretStoreError),
 }
 
 impl BackupError {

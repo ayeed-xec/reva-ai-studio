@@ -3,6 +3,7 @@ mod id_token;
 mod oidc_client;
 mod oidc_routes;
 mod roles;
+mod sealed_store;
 mod secret_file;
 mod sessions;
 mod support;
