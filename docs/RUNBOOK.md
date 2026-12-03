@@ -552,11 +552,11 @@ A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.
 
-## 10. Settings and secrets
+## 11. Settings and secrets
 
 Sign-in and the cluster connections are set in the studio, under **Administration, Sign-in** and **Administration, Connections**, by an Admin. `studio.toml` keeps only what the server needs to start; anything it still names is used until a value is saved in the studio, which then wins. Each screen shows where every value comes from (**From studio.toml**, **Saved in the studio**, **Not set**).
 
-### 10.1 Change sign-in
+### 11.1 Change sign-in
 
 1. **Administration, Sign-in**. Enter the values from the Entra app registration and **Save draft**. A saved client secret is never shown again, only when and by whom it was set.
 2. **Test sign-in**, then **Open the test sign-in in a new tab** and sign in with your own Microsoft account. The screen turns to **Passed** or says why it failed.
@@ -564,13 +564,13 @@ Sign-in and the cluster connections are set in the studio, under **Administratio
 
 If single sign-on breaks, sign in as the emergency administrator (the sign-in page offers **Emergency administrator sign-in**) and fix it the same way. The account's name and password file are in `[emergency_admin]`. Switching back to studio passwords is the same three steps with **Studio passwords** chosen.
 
-### 10.2 Change a connection
+### 11.2 Change a connection
 
 1. **Administration, Connections**. Enter the address and paste a new token if it changed, then **Save**.
 2. **Check connection** makes one harmless read and says, in one sentence, whether it worked.
 3. A saved connection is used after a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
 
-### 10.3 The key file
+### 11.3 The key file
 
 `[secret_store] key_file` (default `~/reva-studio/config/secret_store.key`) opens every secret saved in the studio. Never edit or regenerate it.
 

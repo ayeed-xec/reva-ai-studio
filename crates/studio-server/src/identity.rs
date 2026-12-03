@@ -57,6 +57,13 @@ pub async fn start(
             password_file: admin.password_file.clone(),
         };
         ensure_account(&pool, account, now).await?;
+        let password = SecretString::from_file(&admin.password_file)?;
+        service::set_local_password(&pool, &admin.username, password)
+            .await
+            .map_err(|source| IdentityError::Account {
+                username: admin.username.clone(),
+                source,
+            })?;
     }
     let auth = match (sources.saved, sources.file) {
         (Some(saved), file) => {

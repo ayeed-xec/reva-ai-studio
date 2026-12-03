@@ -433,7 +433,10 @@ mod tests {
         assert!(config.inference.is_none());
         assert!(config.metrics.is_none());
         assert_eq!(
-            config.emergency_admin.as_ref().map(|admin| admin.username.as_str()),
+            config
+                .emergency_admin
+                .as_ref()
+                .map(|admin| admin.username.as_str()),
             Some("studio.emergency")
         );
         assert_eq!(

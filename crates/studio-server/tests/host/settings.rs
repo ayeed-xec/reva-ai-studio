@@ -267,7 +267,11 @@ async fn a_connection_saved_in_the_studio_is_checked_and_waits_for_a_restart() -
         )
         .await?;
     let checked = console
-        .admin(Method::POST, "/api/settings/connections/prometheus/check", None)
+        .admin(
+            Method::POST,
+            "/api/settings/connections/prometheus/check",
+            None,
+        )
         .await?;
     let restart = console
         .admin(Method::POST, "/api/settings/restart", None)
@@ -309,11 +313,19 @@ async fn a_refused_token_is_reported_in_plain_words() -> TestResult {
         .await?;
 
     let checked = console
-        .admin(Method::POST, "/api/settings/connections/prometheus/check", None)
+        .admin(
+            Method::POST,
+            "/api/settings/connections/prometheus/check",
+            None,
+        )
         .await?
         .json()?;
     let missing = console
-        .admin(Method::POST, "/api/settings/connections/cluster/check", None)
+        .admin(
+            Method::POST,
+            "/api/settings/connections/cluster/check",
+            None,
+        )
         .await?;
 
     assert_eq!(checked["connected"], false);
@@ -322,7 +334,11 @@ async fn a_refused_token_is_reported_in_plain_words() -> TestResult {
         "127.0.0.1 answered but did not accept the token. Paste a fresh token and save, then check again."
     );
     assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(missing.text.contains("No address is set for the Rancher server yet"));
+    assert!(
+        missing
+            .text
+            .contains("No address is set for the Rancher server yet")
+    );
     Ok(())
 }
 

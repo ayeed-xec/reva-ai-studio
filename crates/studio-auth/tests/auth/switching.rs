@@ -130,7 +130,11 @@ async fn a_failed_test_sign_in_is_recorded_without_a_session_or_a_switch(
     let auth = AuthState::new(pool, SignInMethod::Local).with_emergency_admin(EMERGENCY);
     let app = auth_app(auth.clone());
     let session = first_cookie(&local_sign_in(&app, EMERGENCY).await?)?;
-    auth.prepare_trial(single_sign_on(&provider).await?, "draft-1".to_owned(), admin);
+    auth.prepare_trial(
+        single_sign_on(&provider).await?,
+        "draft-1".to_owned(),
+        admin,
+    );
 
     let started = send(
         &app,
@@ -170,7 +174,9 @@ async fn a_failed_test_sign_in_is_recorded_without_a_session_or_a_switch(
         .trial_status()
         .and_then(|trial| trial.outcome)
         .ok_or("the test outcome was not recorded")?;
-    assert!(matches!(outcome, TrialOutcome::Failed { ref reason, .. } if reason.contains("access_denied")));
+    assert!(
+        matches!(outcome, TrialOutcome::Failed { ref reason, .. } if reason.contains("access_denied"))
+    );
     assert!(auth.passed_trial("draft-1").is_none());
     assert!(matches!(auth.method(), SignInMethod::Local));
     Ok(())
@@ -184,7 +190,11 @@ async fn only_the_administrator_who_asked_for_the_test_can_start_it(pool: PgPool
     let auth = AuthState::new(pool, SignInMethod::Local);
     let app = auth_app(auth.clone());
     let other = first_cookie(&local_sign_in(&app, "fixture.other").await?)?;
-    auth.prepare_trial(single_sign_on(&provider).await?, "draft-1".to_owned(), admin);
+    auth.prepare_trial(
+        single_sign_on(&provider).await?,
+        "draft-1".to_owned(),
+        admin,
+    );
 
     let started = send(
         &app,

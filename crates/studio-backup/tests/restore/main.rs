@@ -267,7 +267,10 @@ async fn refuses_to_back_up_with_a_key_that_does_not_open_the_secrets() -> TestR
 
     assert!(!output.status.success());
     let stderr = text(&output.stderr);
-    assert!(stderr.contains("does not open the secrets in the database"), "{stderr}");
+    assert!(
+        stderr.contains("does not open the secrets in the database"),
+        "{stderr}"
+    );
     assert!(!stderr.contains("epsilon-secret-content"));
     Ok(())
 }

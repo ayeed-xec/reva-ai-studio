@@ -112,6 +112,20 @@ pub async fn finish_oidc_sign_in(
     Ok(session)
 }
 
+pub async fn set_local_password(
+    pool: &PgPool,
+    username: &str,
+    password: SecretString,
+) -> Result<bool, AuthError> {
+    if password.expose().chars().count() < MIN_PASSWORD_CHARS {
+        return Err(AuthError::PasswordTooShort(MIN_PASSWORD_CHARS));
+    }
+    let password_hash = tokio::task::spawn_blocking(move || local::hash_password(&password))
+        .await?
+        .map_err(AuthError::PasswordHash)?;
+    Ok(store::set_password_hash(pool, username, &password_hash).await?)
+}
+
 pub async fn sign_in_local(
     pool: &PgPool,
     username: &str,

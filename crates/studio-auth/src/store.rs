@@ -118,6 +118,22 @@ pub(crate) async fn insert_oidc_identity(
     .map(drop)
 }
 
+pub(crate) async fn set_password_hash(
+    executor: impl PgExecutor<'_>,
+    username: &str,
+    password_hash: &str,
+) -> Result<bool, sqlx::Error> {
+    let changed = sqlx::query!(
+        "UPDATE local_accounts SET password_hash = $2 WHERE username = $1",
+        username,
+        password_hash,
+    )
+    .execute(executor)
+    .await?
+    .rows_affected();
+    Ok(changed > 0)
+}
+
 pub(crate) async fn insert_local_account(
     executor: impl PgExecutor<'_>,
     user_id: UserId,

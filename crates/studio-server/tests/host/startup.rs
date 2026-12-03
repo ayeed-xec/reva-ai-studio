@@ -8,7 +8,8 @@ use studio_auth::config::IdentityConfig;
 use studio_auth::http::LOCAL_SIGN_IN_PATH;
 use studio_auth::service;
 use studio_sample::Sample;
-use studio_server::identity;
+use studio_server::config::EmergencyAdminConfig;
+use studio_server::identity::{self, SignInSources};
 use url::Url;
 use uuid::Uuid;
 
@@ -71,6 +72,44 @@ async fn creates_the_first_admin_from_the_operators_password_file_once() -> Test
         )
         .await?;
     assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_emergency_administrator_takes_the_password_in_its_file_at_every_start() -> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let public_url = Url::parse("https://studio.example.org")?;
+    for password in ["first emergency password", "replaced emergency password"] {
+        identity::start(
+            SignInSources {
+                file: None,
+                emergency_admin: Some(EmergencyAdminConfig {
+                    username: "studio.emergency".to_owned(),
+                    password_file: private_file(password)?,
+                }),
+                saved: None,
+            },
+            &public_url,
+            host.pool().clone(),
+            &host.registry.catalogue(),
+        )
+        .await?;
+    }
+
+    let mut answers = Vec::new();
+    for password in ["first emergency password", "replaced emergency password"] {
+        let body = json!({ "username": "studio.emergency", "password": password });
+        answers.push(
+            host.send(Method::POST, LOCAL_SIGN_IN_PATH, None, Some(&body))
+                .await?
+                .status,
+        );
+    }
+
+    assert_eq!(answers, [StatusCode::UNAUTHORIZED, StatusCode::NO_CONTENT]);
+    let users = service::users(host.pool()).await?;
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].roles[0].name, "Admin");
     Ok(())
 }
 

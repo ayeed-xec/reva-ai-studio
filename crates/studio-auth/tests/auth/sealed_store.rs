@@ -54,7 +54,10 @@ async fn a_saved_secret_reads_back_and_carries_who_set_it(pool: PgPool) -> TestR
     let missing = reopened.read("prometheus.token").await?;
 
     assert_eq!(value.as_ref().map(SecretString::expose), Some(VALUE));
-    assert_eq!(stamp.map(|stamp| stamp.set_by).as_deref(), Some("Fixture Admin"));
+    assert_eq!(
+        stamp.map(|stamp| stamp.set_by).as_deref(),
+        Some("Fixture Admin")
+    );
     assert!(missing.is_none());
     assert!(!format!("{value:?}").contains(VALUE));
     std::fs::remove_file(key)?;
@@ -69,7 +72,10 @@ async fn another_key_is_refused_before_anything_is_read(pool: PgPool) -> TestRes
 
     let refused = SealedSecrets::open(pool.clone(), &other).await.err();
 
-    let message = refused.as_ref().map(ToString::to_string).unwrap_or_default();
+    let message = refused
+        .as_ref()
+        .map(ToString::to_string)
+        .unwrap_or_default();
     assert!(matches!(refused, Some(SecretStoreError::WrongKey { .. })));
     assert!(message.contains("does not open the secrets"), "{message}");
     assert!(!message.contains(VALUE));
