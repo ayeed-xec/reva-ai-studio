@@ -357,5 +357,10 @@ async fn release_status_starts_with_r0() -> TestResult {
     assert_eq!(status["releases"][0]["id"], "R0");
     assert_eq!(status["releases"][0]["tag"], "v0.1.0");
     assert_eq!(status["releases"].as_array().map(Vec::len), Some(5));
+    assert_eq!(status["releases"][0]["state"], "released");
+    assert_ne!(
+        status["releases"][0]["features"].as_array().map(Vec::len),
+        Some(0)
+    );
     Ok(())
 }

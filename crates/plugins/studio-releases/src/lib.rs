@@ -28,6 +28,8 @@ pub struct Release {
     pub work_packages: String,
     pub demo: String,
     pub state: ReleaseState,
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

@@ -14,8 +14,17 @@ describe("what's built", () => {
     const table = await screen.findByRole('table', { name: 'Release plan' });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent('R0');
-    expect(rows[0]).toHaveTextContent('In progress');
+    expect(rows[0]).toHaveTextContent('Released');
     expect(rows[1]).toHaveTextContent('Planned');
+  });
+
+  it('lists_the_features_of_a_release_in_plain_words', async () => {
+    renderStudio({ plugins, path });
+
+    const list = await screen.findByRole('list', { name: 'Features in R0' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(list).toHaveTextContent('Students and teachers chat with the class model.');
+    expect(screen.queryByRole('list', { name: 'Features in R1' })).not.toBeInTheDocument();
   });
 
   it('shows_loading_while_the_plan_is_fetched', async () => {
