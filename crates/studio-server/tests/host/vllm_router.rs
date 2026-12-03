@@ -201,7 +201,7 @@ async fn chat_uses_the_configured_default_model_when_the_request_names_none() ->
 }
 
 #[tokio::test]
-async fn the_model_list_leaves_out_the_configured_embedding_models() -> TestResult {
+async fn the_model_list_keeps_the_configured_embedding_models_apart_from_chat() -> TestResult {
     let (address, _seen) = serve_mock().await?;
     let ports = ports(&format!("http://{address}/student/v1"), token_file()?, None)?;
     let host = chat_host(&ports).await?;
@@ -214,7 +214,10 @@ async fn the_model_list_leaves_out_the_configured_embedding_models() -> TestResu
     assert_eq!(answer.status, StatusCode::OK);
     assert_eq!(
         answer.json()?,
-        json!({ "models": [{ "id": "first-model" }, { "id": "second-model" }] })
+        json!({
+            "models": [{ "id": "first-model" }, { "id": "second-model" }],
+            "embedding_models": [{ "id": "bge-small-en-v1.5" }]
+        })
     );
     Ok(())
 }

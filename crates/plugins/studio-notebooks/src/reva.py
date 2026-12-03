@@ -6,6 +6,7 @@ LAB = "{lab_code}"
 TOKENS = "/api/gateway/tokens"
 MODELS = "/api/gateway/v1/models"
 CHAT = "/api/gateway/v1/chat/completions"
+EMBEDDINGS = "/api/gateway/v1/embeddings"
 
 _session = {}
 
@@ -34,9 +35,11 @@ def _call(method, url, body=None, token=None):
 def _connect():
     if "token" not in _session:
         models = _call("GET", MODELS).get("data") or []
-        if not models:
+        chat_models = [model["id"] for model in models if model.get("kind", "chat") == "chat"]
+        if not chat_models:
             raise RuntimeError("The class model is not running right now. Try again later, or tell your faculty.")
-        _session["model"] = models[0]["id"]
+        _session["model"] = chat_models[0]
+        _session["embedding_models"] = [model["id"] for model in models if model.get("kind") == "embedding"]
         _session["token"] = _call("POST", TOKENS, {"lab_id": LAB})["secret"]
     return _session["token"]
 
@@ -58,3 +61,20 @@ def chat(messages, max_tokens=None):
 
 def ask(prompt):
     return chat([{"role": "user", "content": prompt}])
+
+
+def embed(texts):
+    single = isinstance(texts, str)
+    for _ in range(2):
+        token = _connect()
+        if not _session["embedding_models"]:
+            raise RuntimeError("No embedding model is running right now. Try again later, or tell your faculty.")
+        body = {"model": _session["embedding_models"][0], "input": texts}
+        try:
+            reply = _call("POST", EMBEDDINGS, body, token)
+        except _Ended:
+            _session.clear()
+            continue
+        vectors = [item["embedding"] for item in sorted(reply["data"], key=lambda item: item["index"])]
+        return vectors[0] if single else vectors
+    raise RuntimeError("The embedding model did not accept this notebook. Reopen the lab and run this cell again.")

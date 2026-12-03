@@ -5,12 +5,13 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, IdempotencyKey, PluginState, Problem, UserId};
+use studio_ports::inference::ModelId;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::{
-    AccessKey, Caps, ClassUsage, KeyLifetime, KeyName, LabCaps, LabId, LabToken, PersonalCaps,
-    Priority, Settings,
+    AccessKey, Caps, ClassUsage, KeyLifetime, KeyName, LabCaps, LabId, LabToken, ModelOff,
+    PersonalCaps, Priority, Settings,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
@@ -76,6 +77,22 @@ pub struct PersonalCapsList {
 pub struct PersonalCapsRequest {
     caps: Caps,
     reason: String,
+}
+
+#[derive(Serialize)]
+pub struct ModelsOff {
+    off: Vec<ModelOff>,
+}
+
+#[derive(Deserialize)]
+pub struct ModelSwitchRequest {
+    on: bool,
+}
+
+#[derive(Serialize)]
+pub struct ModelSwitch {
+    model: String,
+    on: bool,
 }
 
 #[derive(Serialize)]
@@ -267,6 +284,27 @@ pub async fn delete_person(
         deleted,
         "This person has no caps of their own; they already use the lab's caps.",
     )
+}
+
+pub async fn models_off(State(state): State<PluginState>) -> Result<Json<ModelsOff>, Problem> {
+    Ok(Json(ModelsOff {
+        off: store::models_off(state.db.pool()).await?,
+    }))
+}
+
+pub async fn switch_model(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(model): Path<String>,
+    Json(request): Json<ModelSwitchRequest>,
+) -> Result<Json<ModelSwitch>, Problem> {
+    let model =
+        ModelId::new(model).map_err(|error| GatewayError::InvalidRequest(format!("{error}.")))?;
+    service::set_model_on(&state, &caller, &model, request.on).await?;
+    Ok(Json(ModelSwitch {
+        model: model.as_str().to_owned(),
+        on: request.on,
+    }))
 }
 
 pub async fn queue(

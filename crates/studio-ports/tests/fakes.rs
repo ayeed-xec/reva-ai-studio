@@ -111,7 +111,8 @@ async fn equal_inputs_embed_equally() -> TestResult {
         .to_vec();
     let embeddings = backend
         .embed(Tier::Student, EmbeddingRequest { model, inputs })
-        .await?;
+        .await?
+        .vectors;
     assert_eq!(embeddings.first(), embeddings.get(2));
     assert_ne!(embeddings.first(), embeddings.get(1));
     Ok(())

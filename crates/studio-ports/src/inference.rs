@@ -57,7 +57,7 @@ pub trait InferenceBackend: Send + Sync {
         &self,
         tier: Tier,
         request: EmbeddingRequest,
-    ) -> Result<Vec<Embedding>, InferenceError>;
+    ) -> Result<Embeddings, InferenceError>;
 }
 
 /// The events of one streamed answer.
@@ -262,6 +262,22 @@ pub struct EmbeddingRequest {
 pub struct Embedding {
     /// The vector components.
     pub values: Vec<f32>,
+}
+
+/// The answer to an embedding request.
+///
+/// ```
+/// use studio_ports::inference::{Embedding, Embeddings};
+///
+/// let answer = Embeddings { vectors: vec![Embedding { values: vec![0.25] }], prompt_tokens: Some(3) };
+/// assert_eq!(answer.vectors.len(), 1);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Embeddings {
+    /// One vector per input, in the order of the inputs.
+    pub vectors: Vec<Embedding>,
+    /// The input tokens the router counted, when it reported them.
+    pub prompt_tokens: Option<u32>,
 }
 
 /// One event of a streamed answer.

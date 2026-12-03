@@ -13,6 +13,9 @@ export type ModelSwitch = Schemas['ModelSwitch'];
 export type ModelSwitchRequest = Schemas['ModelSwitchRequest'];
 export type SwitchOutcome = Schemas['SwitchResolutionRequest']['outcome'];
 export type AuditEntry = Schemas['AuditEntry'];
+export type GatewayModelSwitch = Schemas['GatewayModelSwitch'];
+
+export const SWITCH_MODELS = 'gateway.configure';
 
 export interface AuditFilters {
   actor: string;
@@ -43,6 +46,17 @@ export const catalogueQuery = queryOptions({
   queryKey: ['admin', 'models'],
   queryFn: async () => (await answerOf(studioApi.GET('/api/admin/models'))).tiers,
 });
+
+export const modelsOffQuery = queryOptions({
+  queryKey: ['admin', 'models-off'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/gateway/model-availability'))).off,
+});
+
+export function switchModel(model: string, on: boolean): Promise<GatewayModelSwitch> {
+  return answerOf(
+    studioApi.PUT('/api/gateway/model-availability/{model}', { params: { path: { model } }, body: { on } }),
+  );
+}
 
 export const switchesQuery = queryOptions({
   queryKey: ['admin', 'model-switches'],

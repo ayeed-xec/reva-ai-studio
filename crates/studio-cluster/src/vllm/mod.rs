@@ -11,7 +11,7 @@ use reqwest::{RequestBuilder, Response, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use studio_ports::inference::{
-    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
+    ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
     ModelId, ModelInfo, Tier, TokenStream,
 };
 
@@ -186,7 +186,7 @@ impl InferenceBackend for VllmRouter {
         &self,
         tier: Tier,
         request: EmbeddingRequest,
-    ) -> Result<Vec<Embedding>, InferenceError> {
+    ) -> Result<Embeddings, InferenceError> {
         let route = self.route(tier);
         let body = EmbeddingBody::from(&request);
         let response = self
