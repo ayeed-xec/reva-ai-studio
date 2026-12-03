@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: RunId\", booking_id, name, template AS \"template: Template\",\n                  base_model, dataset, lora_rank, epochs, namespace, job_spec,\n                  state AS \"state: RunState\", outcome, started_at, finished_at\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
+  "query": "SELECT id AS \"id: RunId\", booking_id, name, template AS \"template: Template\",\n                  base_model, dataset, lora_rank, epochs, namespace, job_spec,\n                  state AS \"state: RunState\", outcome, started_at, finished_at, reserved_mib,\n                  micro_batch, seq_len, admitted_at, time_limit_minutes, report\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,7 @@
             "name": "finetune_run_state",
             "kind": {
               "Enum": [
+                "waiting",
                 "starting",
                 "running",
                 "succeeded",
@@ -95,6 +96,36 @@
         "ordinal": 13,
         "name": "finished_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "reserved_mib",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 15,
+        "name": "micro_batch",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 16,
+        "name": "seq_len",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 17,
+        "name": "admitted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 18,
+        "name": "time_limit_minutes",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 19,
+        "name": "report",
+        "type_info": "Jsonb"
       }
     ],
     "parameters": {
@@ -105,9 +136,7 @@
     },
     "nullable": [
       false,
-      false,
-      false,
-      false,
+      true,
       false,
       false,
       false,
@@ -117,8 +146,16 @@
       false,
       true,
       false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "5207fb60a6d81e4aa922737ff2c742c22b95d7f013f9df4599a6f696e804e568"
+  "hash": "79182b82e1f4f7463821dc15132cd19a7eee555dc8d42b35f95afc2589324c7f"
 }
