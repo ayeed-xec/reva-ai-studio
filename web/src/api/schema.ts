@@ -3390,7 +3390,7 @@ export interface components {
         };
         BookingPool: "student" | "researcher";
         BookingState: "standby" | "confirmed" | "active" | "completed" | "released" | "cancelled" | "reclaimed";
-        BookingAction: "check-in" | "release" | "cancel";
+        BookingAction: "check-in" | "release" | "cancel" | "start-session";
         BookRequest: {
             starts_at: string;
         };

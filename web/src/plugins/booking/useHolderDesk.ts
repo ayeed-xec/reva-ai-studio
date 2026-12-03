@@ -19,6 +19,8 @@ function actedMessage(action: BookingAction, booking: Booking, sizes: ShareSizes
         : `Checked in to ${share}. Your session is starting on the GPU.`;
     case 'release':
       return `Ended your session on ${share}. ${duration(booking.minutes_held ?? 0)} of GPU time was used.`;
+    case 'start-session':
+      return `Your session is starting on ${share}. If a fine-tuning run is using the GPU, it starts when the run ends.`;
     case 'cancel':
       return booking.slice_id === null
         ? 'You have left the waiting list.'

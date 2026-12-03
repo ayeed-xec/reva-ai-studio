@@ -159,6 +159,7 @@ pub fn optional_plugins(
                 },
                 section: "compute",
             })?)?;
+        let mut sessions = None;
         if booking {
             let settings = config.booking.take().ok_or(AdapterError::NotConfigured {
                 plugin: "booking",
@@ -168,8 +169,10 @@ pub fn optional_plugins(
                 plugin: "booking",
                 section: "grants",
             })?;
+            let settings = BookingSettings::try_from(settings)?;
+            sessions = Some(settings.sessions.clone());
             plugins.push(Box::new(Booking::new(Desk {
-                settings: BookingSettings::try_from(settings)?,
+                settings,
                 compute: Arc::clone(&compute),
                 metrics: Arc::clone(&ports.metrics),
                 grants: grant_balance(&grants, pool),
@@ -180,10 +183,16 @@ pub fn optional_plugins(
                 plugin: "finetune",
                 section: "finetune",
             })?;
+            let bookings = match sessions {
+                Some(template) => {
+                    PgBookings::new(pool.clone()).closing_sessions(Arc::clone(&compute), template)
+                }
+                None => PgBookings::new(pool.clone()),
+            };
             plugins.push(Box::new(Finetune::new(
                 FinetuneSettings::try_from(settings)?,
                 Arc::clone(&compute),
-                Arc::new(PgBookings::new(pool.clone())),
+                Arc::new(bookings),
                 Arc::clone(&ports.metrics),
             )));
         }
@@ -276,10 +285,9 @@ fn grant_balance(config: &GrantsConfig, pool: &PgPool) -> Arc<dyn GrantBalance> 
             Minutes::new(*student_minutes),
             Minutes::new(*researcher_minutes),
         )),
-        GrantsConfig::Approved { researcher_minutes } => Arc::new(ApprovedGrants::new(
+        GrantsConfig::Approved => Arc::new(ApprovedGrants::new(
             GrantLedger::new(pool.clone()),
             Arc::new(SystemClock),
-            Minutes::new(*researcher_minutes),
         )),
     }
 }

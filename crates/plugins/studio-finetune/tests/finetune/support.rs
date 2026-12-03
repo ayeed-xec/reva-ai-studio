@@ -72,6 +72,10 @@ pub fn settings(text: &str) -> Result<Settings, Box<dyn Error>> {
 }
 
 pub async fn lab() -> Result<Lab, Box<dyn Error>> {
+    lab_with(CONFIG).await
+}
+
+pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
     let database = TestDb::new().await?;
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
@@ -80,7 +84,7 @@ pub async fn lab() -> Result<Lab, Box<dyn Error>> {
     let bookings = Arc::new(InMemoryBookings::new());
     let metrics = Arc::new(RecordedMetrics::new());
     let plugin = Finetune::new(
-        settings(CONFIG)?,
+        settings(config)?,
         compute.clone(),
         bookings.clone(),
         metrics.clone(),

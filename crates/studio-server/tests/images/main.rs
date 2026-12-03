@@ -2,7 +2,10 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use studio_booking::settings::BookingConfig;
 use studio_clusterops::config::ClusteropsConfig;
+use studio_finetune::config::FinetuneConfig;
+use studio_queue::config::QueueConfig;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -53,5 +56,23 @@ fn the_example_clusterops_section_is_a_valid_clusterops_config() -> TestResult {
         .clone();
     let config: ClusteropsConfig = section.try_into()?;
     assert!(config.serving.helper_image.starts_with("ghcr.io/"));
+    Ok(())
+}
+
+#[test]
+fn the_example_gpu_sections_are_valid_settings() -> TestResult {
+    let table: toml::Table = example()?.parse()?;
+    let section = |name: &str| {
+        table
+            .get(name)
+            .cloned()
+            .ok_or_else(|| format!("the example has no [{name}] section"))
+    };
+    let booking: BookingConfig = section("booking")?.try_into()?;
+    let finetune: FinetuneConfig = section("finetune")?.try_into()?;
+    let queue: QueueConfig = section("queue")?.try_into()?;
+    studio_booking::settings::Settings::try_from(booking)?;
+    studio_finetune::config::Settings::try_from(finetune)?;
+    studio_queue::config::Settings::try_from(queue)?;
     Ok(())
 }

@@ -24,6 +24,7 @@ pub struct ClaimMount {
     pub claim: ClaimName,
     pub mount_path: String,
     pub sub_path: Option<String>,
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

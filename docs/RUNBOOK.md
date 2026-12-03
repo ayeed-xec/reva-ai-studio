@@ -325,7 +325,7 @@ Five images carry the work that runs outside `studio-server`. Their Dockerfiles 
 | Image | Config key | Where it runs | Notes |
 |---|---|---|---|
 | `ghcr.io/ayeed-xec/reva-notebook-grader` | `[grading] image` | Docker on the studio host | Run by `studio-server` with no network, a read-only disk and user 65534. Holds the notebook libraries plus `nbclient`. |
-| `ghcr.io/ayeed-xec/reva-gpu-session` | `[booking.sessions] image` | Cluster, namespace `reva-sessions` | `start-session` starts JupyterLab on port 8888. The studio does not open a route to it yet; see `docs/OPEN_QUESTIONS.md`. |
+| `ghcr.io/ayeed-xec/reva-gpu-session` | `[booking.sessions] image` | Cluster, namespace `reva-finetune` | `start-session` starts JupyterLab on port 8888. The studio does not open a route to it yet; see `docs/OPEN_QUESTIONS.md`. |
 | `ghcr.io/ayeed-xec/reva-trainer` | `[finetune] trainer_image` | Cluster, namespace `reva-finetune` | `python -m reva_train` runs a LoRA or QLoRA fine-tune. See the trainer notes below. |
 | `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh` and `du`. Downloads models and reports folder sizes. |
 | `ghcr.io/ayeed-xec/reva-pytorch` | `[queue] images` | Cluster, namespace `reva-finetune` | The official PyTorch image with a non-root user added; the queue starts every job with `runAsNonRoot`, which the official image alone fails. |
@@ -336,21 +336,218 @@ Change the tag in `studio.toml` to the tag you published, then restart `studio-s
 
 The studio host pulls the grader image with Docker. If the package is private, log in once as the deploy user with a GitHub token that has only the `read:packages` scope: `docker login ghcr.io`.
 
-The cluster pulls the other four. If the packages are public, nothing more is needed. If they are private, create an image pull secret from the same kind of token in each namespace that runs an image (`reva-sessions`, `reva-finetune`, `reva-inference`) and attach it to that namespace's default service account:
+The cluster pulls the other four. If the packages are public, nothing more is needed. If they are private, create an image pull secret from the same kind of token in each namespace that runs an image (`reva-finetune`, `reva-inference`) and attach it to that namespace's default service account:
 
 ```bash
 kubectl create secret docker-registry ghcr-pull --namespace reva-finetune --docker-server=ghcr.io --docker-username=USER --docker-password=TOKEN
 kubectl patch serviceaccount default --namespace reva-finetune --patch '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
 ```
 
-Repeat for the other two namespaces. The studio's pods set no `imagePullSecrets` of their own, so the service account is how the secret reaches them. A pod stuck in `ImagePullBackOff` almost always means this secret is missing or its token has expired.
+Repeat for `reva-inference`. The studio's pods set no `imagePullSecrets` of their own, so the service account is how the secret reaches them. A pod stuck in `ImagePullBackOff` almost always means this secret is missing or its token has expired.
 
 ### 8.2 Things to know
 
 - The helper pod has no security settings of its own, so it runs as user 10001. The `data_dir` on each GPU server must be writable by that user, or model downloads fail with a permission error.
 - A Hugging Face token kept in the cluster secret named in the download form must hold the key `HF_TOKEN`; the helper reads it from the environment.
-- The trainer reads datasets from `/data/datasets/<dataset>` (a `train.jsonl` file or a folder holding one, one JSON object with a `text` field per line) and base models from `/data/models/<name>` before falling back to downloading from Hugging Face. The studio mounts no volumes into the trainer yet, so unless the cluster adds them, adapters written under `/artefacts/finetune` vanish when the pod ends. This is open question 2 in `docs/OPEN_QUESTIONS.md`.
+- The trainer reads datasets from `/data/datasets/<dataset>` (a `train.jsonl` file or a folder holding one, one JSON object with a `text` field per line) and base models from `/data/models/<name>` before falling back to downloading from Hugging Face. `[finetune] datasets_claim` and `models_claim` mount those two folders read-only, and `artefact_claim` mounts the claim that keeps adapters under `artefact_root`; without `artefact_claim` the adapters vanish when the pod ends. With `models_claim` set the trainer is offline, so every model in `[finetune] models` must already be in that claim. When the two data claims are local volumes on one node, `[finetune] data_node` names that node: only runs on it get them, and runs elsewhere download from Hugging Face. Section 9 sets all four.
 
-## 9. Contacts
+## 9. Turn on GPU features on the cluster
+
+GPU booking, fine-tuning and the researcher queue all run their pods in the Rancher project **Fine-tuning**, namespace `reva-finetune`. Do not create other namespaces for them. The model routers in `reva-inference` are not touched. Do the steps in order; each has a check, and the rollback at the end of each step undoes only that step.
+
+Run the `kubectl` commands from a machine with a kubeconfig for cluster `local` (Rancher: **Cluster Management**, cluster `local`, **Download KubeConfig**) and a checkout of the repository at the release you deploy, or from Rancher's **Kubectl Shell** after uploading the files from `deploy/cluster/`. The steps that edit `studio.toml` run on the studio host as the deploy user.
+
+### 9.1 Check the cluster
+
+```bash
+kubectl get nodes -L reva.miphi.ai/workload
+kubectl get node worker-1 -o jsonpath='{.status.allocatable}{"\n"}'
+kubectl get node worker-2 -o jsonpath='{.status.allocatable}{"\n"}'
+kubectl get pods -A -o wide --field-selector spec.nodeName=worker-1
+kubectl get pods -A -o wide --field-selector spec.nodeName=worker-2
+kubectl -n reva-finetune get pvc
+kubectl get storageclass
+```
+
+Expect `worker-1` labelled `researcher` with `nvidia.com/mig-2g.48gb: 4`, `worker-2` labelled `student` with `nvidia.com/gpu: 2`, one share on each held by the routers in `reva-inference`, and the claims `finetune-datasets` and `finetune-models` in `reva-finetune`. Those two are local volumes on `worker-1` (`/mnt/reva-data/datasets` and `/mnt/reva-data/models`), so only a pod on `worker-1` can mount them. The allocatable `memory` of `worker-1` must cover three queued jobs (3 × 64 GiB), a booked session (16 GiB) and a fine-tune run (32 GiB) on top of the research model; if it does not, lower `memory_mib` in `[queue]` and the ClusterQueue's `memory` quota together.
+
+Find where MiPhi's own pod mounts the two data claims, then look inside them:
+
+```bash
+kubectl -n reva-finetune get pods -o custom-columns='NAME:.metadata.name,CLAIMS:.spec.volumes[*].persistentVolumeClaim.claimName'
+kubectl -n reva-finetune get pod <finetune-ssh pod> -o jsonpath='{range .spec.containers[0].volumeMounts[*]}{.name} {.mountPath}{"\n"}{end}'
+kubectl -n reva-finetune exec <finetune-ssh pod> -- ls <models mount> <datasets mount>
+```
+
+The trainer looks for a base model at `/data/models/<last part of the model id>` (for `Qwen/Qwen2.5-0.5B`, the folder `Qwen2.5-0.5B` holding `config.json`) or as a Hugging Face cache folder `models--Qwen--Qwen2.5-0.5B`, and for a dataset at `/data/datasets/<dataset>/train.jsonl`. List in `[finetune] models` only models that are there: the trainer does not download when `models_claim` is set.
+
+### 9.2 Install Kueue
+
+The pinned release is Kueue **v0.20.6** (published 12 November 2026). Its manifest is `https://github.com/kubernetes-sigs/kueue/releases/download/v0.20.6/manifests.yaml`. It serves only the `kueue.x-k8s.io/v1beta2` API, which the files in `deploy/cluster/kueue/` use.
+
+```bash
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.20.6/manifests.yaml
+kubectl -n kueue-system rollout status deployment/kueue-controller-manager --timeout=300s
+```
+
+Check:
+
+```bash
+kubectl get crd clusterqueues.kueue.x-k8s.io -o jsonpath='{.spec.versions[?(@.served==true)].name}{"\n"}'
+kubectl -n kueue-system get configmap kueue-manager-config -o jsonpath='{.data.controller_manager_config\.yaml}' | grep -A8 frameworks
+```
+
+The first prints `v1beta2`; the second lists `batch/job`. Kueue only takes Jobs that carry the label `kueue.x-k8s.io/queue-name`, so booked sessions, fine-tune runs and MiPhi's own pods are not affected.
+
+Rollback (after 9.3's rollback): `kubectl delete -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.20.6/manifests.yaml`.
+
+### 9.3 Create the researcher queue
+
+```bash
+kubectl apply -f deploy/cluster/kueue/resource-flavor.yaml
+kubectl apply -f deploy/cluster/kueue/cluster-queue.yaml
+kubectl apply -f deploy/cluster/kueue/local-queue.yaml
+```
+
+Check:
+
+```bash
+kubectl get resourceflavor gpu-share-48gb
+kubectl get clusterqueue researcher-pool -o jsonpath='{.status.conditions[?(@.type=="Active")].status}{"\n"}'
+kubectl -n reva-finetune get localqueue researcher-jobs
+```
+
+The ClusterQueue prints `True`. Its quota is the three free 48 GB shares on `worker-1` (the fourth holds the research model), 48 CPUs and 192 GiB of memory. The flavor sends every admitted job to nodes labelled `reva.miphi.ai/workload=researcher`. The studio itself hands a job to Kueue only when the shares are free and not held by a booking that is due, so Kueue is the second guard, not the first.
+
+Rollback: `kubectl delete -f deploy/cluster/kueue/local-queue.yaml -f deploy/cluster/kueue/cluster-queue.yaml -f deploy/cluster/kueue/resource-flavor.yaml`.
+
+### 9.4 Create the storage
+
+```bash
+kubectl apply -f deploy/cluster/storage/claims.yaml
+kubectl -n reva-finetune get pvc researcher-checkpoints finetune-artefacts
+```
+
+Both claims use the `longhorn` class (the cluster has no default class). `researcher-checkpoints` is ReadWriteOnce, 500 GiB: every queued job runs on `worker-1`. `finetune-artefacts` is ReadWriteMany, 100 GiB, because fine-tune runs go to whichever node holds the booking. Both show `Bound`.
+
+Then give both folders to the image user (10001) once. A ReadWriteMany Longhorn volume is shared over NFS and Kubernetes does not change its owner for the pod, so this step is needed:
+
+```bash
+kubectl apply -f deploy/cluster/storage/prepare-claims.yaml
+kubectl -n reva-finetune wait --for=condition=complete job/prepare-studio-claims --timeout=300s
+kubectl -n reva-finetune logs job/prepare-studio-claims
+```
+
+The log shows both folders as `drwxrwsr-x` owned by `10001 10001`. The job deletes itself ten minutes later. If it stays in `ContainerCreating` with an NFS mount error, the worker lacks Longhorn's ReadWriteMany prerequisite (the NFS client, `nfs-common` or `nfs-utils`); MiPhi installs it on every worker, then run the job again (`kubectl -n reva-finetune delete job prepare-studio-claims` first).
+
+Rollback: `kubectl -n reva-finetune delete job prepare-studio-claims --ignore-not-found` and, only if nothing on them is worth keeping, `kubectl delete -f deploy/cluster/storage/claims.yaml` (Longhorn deletes the data with the claim).
+
+### 9.5 Check the studio's cluster key
+
+The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs, in `reva-finetune`, create, get, list and delete on pods and jobs; at cluster scope, list of nodes and of pods in all namespaces (to count free GPU shares). On the studio host, with `kubectl` installed:
+
+```bash
+for check in "create pods" "delete pods" "create jobs" "delete jobs" "list jobs"; do
+  kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i $check -n reva-finetune
+done
+kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list nodes
+kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods --all-namespaces
+```
+
+Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes and pods) before going on.
+
+### 9.6 Turn the features on in the studio
+
+Edit `~/reva-studio/config/studio.toml`. Add `"booking"`, `"finetune"` and `"queue"` to `[plugins] enabled`, and set these sections (the same values are in `deploy/rivo/studio.toml.example`):
+
+```toml
+[compute]
+adapter = "kubernetes"
+base_url = "https://gpu.reva.edu.in"
+kubernetes_path = "/k8s/clusters/local/"
+token_file = "__HOME__/reva-studio/config/cluster_token"
+namespaces = ["reva-finetune"]
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb"]
+
+[grants]
+adapter = "approved"
+
+[booking]
+utc_offset = "+05:30"
+days_ahead = 3
+reconcile_namespaces = ["reva-finetune"]
+slices = [
+    { id = "R1", node = "worker-1", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
+    { id = "R2", node = "worker-1", gpu = 0, mig_instance = 2, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
+    { id = "R3", node = "worker-1", gpu = 1, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
+    { id = "S1", node = "worker-2", gpu = 1, size_gb = 96, pool = "student", resource = "nvidia.com/gpu", purpose = "Student bookings", bookable = true },
+]
+
+[booking.student]
+opens_hour = 8
+closes_hour = 22
+slot_hours = 2
+
+[booking.researcher]
+opens_hour = 8
+closes_hour = 20
+slot_hours = 4
+
+[booking.sessions]
+namespace = "reva-finetune"
+image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0"
+command = ["start-session"]
+memory_mib = 16384
+stop_grace_seconds = 120
+
+[finetune]
+namespace = "reva-finetune"
+trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0"
+trainer_command = ["python", "-m", "reva_train"]
+artefact_root = "/artefacts/finetune"
+artefact_claim = "finetune-artefacts"
+datasets_claim = "finetune-datasets"
+models_claim = "finetune-models"
+data_node = "worker-1"
+memory_mib = 32768
+models = [
+    { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
+]
+
+[queue]
+namespace = "reva-finetune"
+local_queue = "researcher-jobs"
+gpu_resource = "nvidia.com/mig-2g.48gb"
+pool_shares = 3
+memory_mib = 65536
+checkpoint_root = "/checkpoints"
+checkpoint_claim = "researcher-checkpoints"
+max_run_hours = 72
+utc_offset = "+05:30"
+images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0"]
+```
+
+Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. `[grants] approved` has no other setting: students and researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
+
+Then:
+
+```bash
+systemctl --user restart studio-server.service
+journalctl --user -u studio-server.service -n 50 --no-pager
+```
+
+The journal shows no `studio.toml` error.
+
+Rollback: take the three names out of `[plugins] enabled`, restart, and remove what the studio left running: `kubectl -n reva-finetune delete jobs,pods -l app.kubernetes.io/managed-by=reva-ai-studio`.
+
+### 9.7 Check each feature once
+
+1. **Booking.** Book R1 for now as a researcher and check in. `kubectl -n reva-finetune get pods -l studio.reva.edu.in/booking -o wide` shows `booking-<id>` `Running` on `worker-1`. Do the same with S1 as a student; the pod runs on `worker-2`.
+2. **Fine-tune.** In the researcher's active R1 booking, start a LoRA run of `Qwen/Qwen2.5-0.5B` on a dataset from 9.1. The form warns that the session closes while the run uses the GPU; after starting, `booking-<id>` is gone and the run's pod is on `worker-1` with `/data/models` and `/data/datasets` mounted read-only. Students cannot fine-tune on S1: a student run needs a 24 GB share and S1 is a whole GPU, so the form does not offer S1 bookings to students. `kubectl -n reva-finetune get jobs -l studio.reva.edu.in/finetune-run` shows the job, and `kubectl -n reva-finetune logs -l studio.reva.edu.in/finetune-run --tail=20` prints one `epoch` line per epoch. When it succeeds, the run page lists the adapter under `/artefacts/finetune/<run id>/adapter`. The session does not come back by itself: press **Start session** on the booking and `booking-<id>` runs again until the booking ends.
+3. **Queue.** Submit a 1-share job with the `reva-pytorch:0.2.0` image and a short command. `kubectl -n reva-finetune get workloads.kueue.x-k8s.io` shows it admitted, and its pod runs on `worker-1` with `CHECKPOINT_DIR` under `/checkpoints/<user id>/`.
+
+A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are taken: by a booking session (each active booking holds one share, used by its session pod or by a fine-tune run, which closes the session first), by a research model, or by queued jobs. A session started again while a run is still going waits for the run to end.
+
+## 10. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.

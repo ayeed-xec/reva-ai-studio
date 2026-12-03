@@ -69,6 +69,8 @@ pub struct Volume {
 #[serde(rename_all = "camelCase")]
 pub struct ClaimSource {
     pub claim_name: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -76,6 +78,10 @@ pub struct ClaimSource {
 pub struct PodSecurityContext {
     pub run_as_non_root: bool,
     pub seccomp_profile: SeccompProfile,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fs_group: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fs_group_change_policy: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -115,6 +121,8 @@ pub struct VolumeMount {
     pub mount_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub_path: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
