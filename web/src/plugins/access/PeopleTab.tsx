@@ -28,12 +28,13 @@ function heldText(assignment: AccessAssignment, places: Places): string {
 }
 
 interface HeldRoleProps {
+  editable: boolean;
   person: AccessPersonRoles;
   assignment: AccessAssignment;
   places: Places;
 }
 
-function HeldRole({ person, assignment, places }: HeldRoleProps) {
+function HeldRole({ editable, person, assignment, places }: HeldRoleProps) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const remove = useMutation({
@@ -49,7 +50,7 @@ function HeldRole({ person, assignment, places }: HeldRoleProps) {
         {heldText(assignment, places)}
         {assignment.source === 'directory' ? (
           <span className="text-xs text-muted">Change this in REVA&apos;s directory.</span>
-        ) : (
+        ) : !editable ? null : (
           <Button
             aria-label={`Remove ${assignment.role.name} from ${person.display_name}`}
             disabled={remove.isPending}
@@ -71,7 +72,7 @@ function HeldRole({ person, assignment, places }: HeldRoleProps) {
   );
 }
 
-export function PeopleTab() {
+export function PeopleTab({ editable }: { editable: boolean }) {
   const people = useQuery(peopleQuery);
   const roles = useQuery(rolesQuery);
   const places = usePlaces();
@@ -114,24 +115,34 @@ export function PeopleTab() {
                         ) : (
                           <ul>
                             {person.assignments.map((assignment) => (
-                              <HeldRole key={assignment.id} person={person} assignment={assignment} places={places} />
+                              <HeldRole
+                                key={assignment.id}
+                                editable={editable}
+                                person={person}
+                                assignment={assignment}
+                                places={places}
+                              />
                             ))}
                           </ul>
                         ),
                     },
-                    {
-                      header: 'Give a role',
-                      cell: (person) => (
-                        <Button
-                          aria-label={`Give a role to ${person.display_name}`}
-                          onClick={() => {
-                            setGiving(person.id);
-                          }}
-                        >
-                          Give a role
-                        </Button>
-                      ),
-                    },
+                    ...(editable
+                      ? [
+                          {
+                            header: 'Give a role',
+                            cell: (person: AccessPersonRoles) => (
+                              <Button
+                                aria-label={`Give a role to ${person.display_name}`}
+                                onClick={() => {
+                                  setGiving(person.id);
+                                }}
+                              >
+                                Give a role
+                              </Button>
+                            ),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               )}

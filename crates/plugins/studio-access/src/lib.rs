@@ -5,7 +5,7 @@ mod http;
 mod view;
 
 use axum::routing::{delete, get, post, put};
-use studio_plugin::{Permission, Plugin, Routes};
+use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
 pub struct Access;
 
@@ -31,5 +31,14 @@ impl Plugin for Access {
             .route("/assignments", manage, post(http::assign))
             .route("/assignments/{assignment}", manage, delete(http::unassign))
             .route("/history", view, get(http::history))
+    }
+
+    fn nav(&self) -> &'static [NavEntry] {
+        &[NavEntry {
+            section: "Advanced",
+            label: "Role permissions",
+            path: "/admin/access",
+            permission: Permission::ROLES_VIEW,
+        }]
     }
 }

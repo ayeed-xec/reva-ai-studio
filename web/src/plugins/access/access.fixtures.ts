@@ -42,11 +42,10 @@ export const catalogue: AccessCataloguePermission[] = catalogueKeys.map((key) =>
 export const accessNav: ShellNav = {
   ...r0AdminNav,
   person: { display_name: asha.display_name, roles: ['Admin'] },
-  sections: r0AdminNav.sections.map((section) =>
-    section.title === 'Administration'
-      ? { ...section, entries: [...section.entries, { plugin: 'access', path: '/admin/access', label: 'Roles and access' }] }
-      : section,
-  ),
+  sections: [
+    ...r0AdminNav.sections,
+    { title: 'Advanced', entries: [{ plugin: 'access', path: '/admin/access', label: 'Role permissions' }] },
+  ],
 };
 
 function adminRole(): AccessRole {

@@ -1,19 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
-import { PageHead } from '../../ui/PageHead';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { decideWindow, windowRequestsKey, windowRequestsQuery, type WindowRequest } from './api';
-import { span } from './labels';
 
 interface Decision {
   request: WindowRequest;
   approve: boolean;
 }
 
-export default function WholeGpuApprovalsPage() {
+function span(startsAt: string, endsAt: string) {
+  const format = (timestamp: string) =>
+    new Date(timestamp).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return `${format(startsAt)} to ${format(endsAt)}`;
+}
+
+export function WholeGpuRequests() {
   const requests = useQuery(windowRequestsQuery);
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
@@ -34,11 +38,16 @@ export default function WholeGpuApprovalsPage() {
   });
 
   return (
-    <>
-      <PageHead
-        title="Whole-GPU requests"
-        subtitle="Researchers ask for night and weekend time on more than one GPU share. Approve or decline each request; every decision is recorded with your name."
-      />
+    <section aria-labelledby="whole-gpu-requests" className="grid gap-3">
+      <div>
+        <h2 id="whole-gpu-requests" className="text-base font-semibold text-ink">
+          Whole-GPU time
+        </h2>
+        <p className="text-sm text-muted">
+          Researchers ask for night and weekend time on more than one GPU share. Approve or decline each request; every
+          decision is recorded with your name.
+        </p>
+      </div>
       <QueryStatus query={requests} loading="Loading the requests" failure="The requests could not be loaded">
         {(list) =>
           list.length === 0 ? (
@@ -88,6 +97,6 @@ export default function WholeGpuApprovalsPage() {
           )
         }
       </QueryStatus>
-    </>
+    </section>
   );
 }

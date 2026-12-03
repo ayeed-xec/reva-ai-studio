@@ -10,11 +10,9 @@ import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type { ClusterAction, ClusterPlan } from './api';
 
-type PeopleList = components['schemas']['ClusterPeopleList'];
 type SessionList = components['schemas']['ClusterSessionList'];
 type SessionSettings = components['schemas']['ClusterSessionSettings'];
 type StorageList = components['schemas']['ClusterStorageList'];
-type RoleDefinitions = components['schemas']['ClusterRoleDefinitions'];
 
 const nav: ShellNav = {
   ...r0AdminNav,
@@ -26,31 +24,6 @@ const nav: ShellNav = {
         }
       : section,
   ),
-};
-
-const people: PeopleList = {
-  people: [
-    {
-      id: 'u-1',
-      username: 'diya',
-      display_name: 'Diya Rao',
-      active: true,
-      basic_sign_in_only: false,
-      extra_access: [],
-      roles: [{ role: 'finetune_researcher', plain: 'Can fine-tune', project: 'Fine-Tuning' }],
-      other_roles: [],
-      key: { present: true, last_used: '2 days ago' },
-    },
-  ],
-  roles: [
-    { role: 'inference_student', name: 'Student', plain: 'Can use the student model' },
-    { role: 'finetune_researcher', name: 'Researcher', plain: 'Can fine-tune' },
-  ],
-};
-
-const roleDefinitions: RoleDefinitions = {
-  roles: [{ id: 'r-1', name: 'Student', plain: 'Can use the student model', built_in: false }],
-  warning: 'Roles are defined in the studio role files.',
 };
 
 const sessionList: SessionList = {
@@ -138,48 +111,7 @@ function plan(action: ClusterAction, summary: string): ClusterPlan {
   };
 }
 
-describe('cluster console people, sessions and storage', () => {
-  it('lists_people_in_plain_words_and_reviews_a_deactivation', async () => {
-    let sent: ClusterAction | undefined;
-    server.use(
-      serveApi('/api/clusterops/access/people', people),
-      serveApi('/api/clusterops/access/roles', roleDefinitions),
-      http.post('*/api/clusterops/actions/preview', async ({ request }) => {
-        const body = (await request.json()) as { action: ClusterAction };
-        sent = body.action;
-        return HttpResponse.json(plan(body.action, 'Deactivate diya'));
-      }),
-    );
-    const { user } = renderStudio({ plugins, nav, path: '/clusterops/access' });
-
-    const table = await screen.findByRole('table', { name: 'People' });
-    expect(within(table).getByText('Can fine-tune')).toBeInTheDocument();
-    expect(within(table).getByText('Access key present, last used 2 days ago')).toBeInTheDocument();
-    expect(await screen.findByText('Roles are defined in the studio role files.')).toBeInTheDocument();
-
-    await user.click(within(table).getByRole('button', { name: 'Deactivate' }));
-    expect(await screen.findByRole('form', { name: 'Deactivate diya' })).toBeInTheDocument();
-    expect(sent).toEqual({ kind: 'deactivate_user', username: 'diya' });
-  });
-
-  it('reviews_giving_a_role', async () => {
-    let sent: ClusterAction | undefined;
-    server.use(
-      serveApi('/api/clusterops/access/people', people),
-      serveApi('/api/clusterops/access/roles', roleDefinitions),
-      http.post('*/api/clusterops/actions/preview', async ({ request }) => {
-        const body = (await request.json()) as { action: ClusterAction };
-        sent = body.action;
-        return HttpResponse.json(plan(body.action, 'Give a role to diya'));
-      }),
-    );
-    const { user } = renderStudio({ plugins, nav, path: '/clusterops/access' });
-
-    await user.click(await screen.findByRole('button', { name: 'Review giving this role' }));
-    expect(await screen.findByRole('form', { name: 'Give a role to diya' })).toBeInTheDocument();
-    expect(sent).toEqual({ kind: 'assign_role', username: 'diya', role: 'inference_student' });
-  });
-
+describe('cluster console sessions and storage', () => {
   it('shows_sessions_with_connect_steps_and_reviews_a_restart', async () => {
     let sent: ClusterAction | undefined;
     server.use(
