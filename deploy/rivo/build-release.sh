@@ -20,7 +20,7 @@ cargo build --release --locked -p studio-server -p studio-backup -p labfeedback 
 npm --prefix web ci
 npm --prefix web run build
 
-if find web/dist \( -iname '*prototype*' -o -iname 'REVA_AI_Lab_Portal*' -o -iname 'mockServiceWorker*' \) | grep -q .; then
+if [ -n "$(find web/dist \( -iname '*prototype*' -o -iname 'REVA_AI_Lab_Portal*' -o -iname 'mockServiceWorker*' \))" ]; then
   echo "web/dist holds prototype or mock files; release builds must not ship them." >&2
   exit 1
 fi
