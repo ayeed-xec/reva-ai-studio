@@ -493,7 +493,7 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 
 **`[grading]`**: `adapter = "docker"` runs each submission in a container on the Studio host; `image` is the grader image (name and tag). `fake` scores nothing and is for tests. Needs Docker access for the service user (4.2).
 
-**`[grants]`**: the only adapter is `fake`: every person gets a fixed allowance of `student_minutes` and `researcher_minutes`. The request-and-approval chain in the design is not on `main`. These numbers are policy, not a ledger.
+**`[grants]`**: `approved` is the live adapter and takes no other setting. Students and researchers start with no hours, ask for them on **Request GPU hours**, and book against what an administrator approves; the balance is kept in the database. `fake` gives every person a fixed allowance of `student_minutes` and `researcher_minutes` and is for trials only.
 
 **`[booking]`**
 
@@ -659,7 +659,7 @@ journalctl --user -u studio-server.service -n 50 --no-pager
 
 Safe at any time: `systemctl --user restart studio-server.service` (people stay signed in; running grading and bookings continue afterwards). Never: delete anything under `$base/pgdata` or the file store, delete a Rancher volume or model folder by hand, or turn `dry_run_only` off to "see what happens".
 
-Contacts (fill in, as RUNBOOK section 9): model router, Prometheus, Rancher, GPU cluster: MiPhi. Host, disk, network, nginx and certificates, Entra, mail relay: REVA IT. Application and releases: the platform team. Add names, numbers and the out-of-hours route here: **[verify]**.
+Contacts (fill in, as RUNBOOK section 10): model router, Prometheus, Rancher, GPU cluster: MiPhi. Host, disk, network, nginx and certificates, Entra, mail relay: REVA IT. Application and releases: the platform team. Add names, numbers and the out-of-hours route here: **[verify]**.
 
 ## 11. What is not known, and who must answer
 

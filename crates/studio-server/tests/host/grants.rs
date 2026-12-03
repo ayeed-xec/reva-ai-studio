@@ -34,7 +34,6 @@ async fn fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
         grants: ApprovedGrants::new(
             GrantLedger::new(database.db().pool().clone()),
             clock.clone(),
-            Minutes::new(1200),
         ),
         clock,
         holder: UserId::from_uuid(holder),
@@ -112,15 +111,32 @@ async fn an_expired_grant_cannot_be_booked_against() -> TestResult {
 }
 
 #[tokio::test]
-async fn researchers_keep_their_flat_allowance() -> TestResult {
+async fn a_researcher_starts_with_no_hours_and_spent_hours_survive_a_restart() -> TestResult {
     let fixture = fixture().await?;
-
     assert_eq!(
         fixture
             .grants
             .remaining(fixture.holder, Pool::Researcher)
             .await?,
-        Minutes::new(1200)
+        Minutes::ZERO
+    );
+    fixture.approve(600, Duration::days(30)).await?;
+    let booking = Charge {
+        pool: Pool::Researcher,
+        ..fixture.charge(240)
+    };
+
+    fixture.grants.charge(&booking).await?;
+    let restarted = ApprovedGrants::new(
+        GrantLedger::new(fixture.database.db().pool().clone()),
+        fixture.clock.clone(),
+    );
+
+    assert_eq!(
+        restarted
+            .remaining(fixture.holder, Pool::Researcher)
+            .await?,
+        Minutes::new(360)
     );
     Ok(())
 }

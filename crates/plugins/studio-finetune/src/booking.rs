@@ -48,6 +48,8 @@ pub trait Bookings: Send + Sync {
         holder: UserId,
         now: OffsetDateTime,
     ) -> Result<Vec<Booking>, BookingsError>;
+
+    async fn close_session(&self, id: BookingId) -> Result<(), BookingsError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

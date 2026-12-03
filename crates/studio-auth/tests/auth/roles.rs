@@ -247,6 +247,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "gateway.use",
                 "gateway.use_research_models",
                 "notifications.set_preferences",
+                "people.request_compute",
                 "queue.submit",
                 "shell.navigate",
             ],
