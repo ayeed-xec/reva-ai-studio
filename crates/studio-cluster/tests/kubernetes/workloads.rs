@@ -16,7 +16,12 @@ fn assert_locked_down(pod_spec: &Value) {
     assert_eq!(pod_spec["automountServiceAccountToken"], false);
     assert_eq!(
         pod_spec["securityContext"],
-        json!({ "runAsNonRoot": true, "seccompProfile": { "type": "RuntimeDefault" } })
+        json!({
+            "runAsNonRoot": true,
+            "seccompProfile": { "type": "RuntimeDefault" },
+            "fsGroup": 10001,
+            "fsGroupChangePolicy": "OnRootMismatch"
+        })
     );
     for host_access in ["hostNetwork", "hostPID", "hostIPC"] {
         assert_eq!(pod_spec[host_access], Value::Null, "{host_access} is set");
@@ -91,6 +96,7 @@ async fn a_queued_job_keeps_the_locked_down_pod_and_mounts_only_its_checkpoint_c
         claim: ClaimName::new("researcher-checkpoints")?,
         mount_path: "/checkpoints/u-0418".to_owned(),
         sub_path: Some("u-0418".to_owned()),
+        read_only: false,
     }];
     spec.deadline = Some(Duration::from_secs(8 * 3600));
 
@@ -115,6 +121,49 @@ async fn a_queued_job_keeps_the_locked_down_pod_and_mounts_only_its_checkpoint_c
     assert_eq!(
         pod["containers"][0]["env"],
         json!([{ "name": "CHECKPOINT_DIR", "value": "/checkpoints/u-0418/resnet/" }])
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_read_only_claim_is_mounted_read_only_and_reads_back_so() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let mut spec = booked("finetune-b-2360", WorkloadKind::BatchJob, "b-2360")?;
+    spec.volumes = vec![
+        ClaimMount {
+            claim: ClaimName::new("finetune-artefacts")?,
+            mount_path: "/artefacts/finetune".to_owned(),
+            sub_path: None,
+            read_only: false,
+        },
+        ClaimMount {
+            claim: ClaimName::new("finetune-models")?,
+            mount_path: "/data/models".to_owned(),
+            sub_path: None,
+            read_only: true,
+        },
+    ];
+
+    let created = provider(&fake)?.create_workload(&spec).await?;
+
+    assert_eq!(created.spec, spec);
+    let job = fake
+        .object(Kind::Job, NAMESPACE, "finetune-b-2360")
+        .ok_or("the job was not created")?;
+    let pod = &job["spec"]["template"]["spec"];
+    assert_eq!(
+        pod["volumes"],
+        json!([
+            { "name": "volume-0", "persistentVolumeClaim": { "claimName": "finetune-artefacts" } },
+            { "name": "volume-1", "persistentVolumeClaim": { "claimName": "finetune-models", "readOnly": true } }
+        ])
+    );
+    assert_eq!(
+        pod["containers"][0]["volumeMounts"],
+        json!([
+            { "name": "volume-0", "mountPath": "/artefacts/finetune" },
+            { "name": "volume-1", "mountPath": "/data/models", "readOnly": true }
+        ])
     );
     Ok(())
 }

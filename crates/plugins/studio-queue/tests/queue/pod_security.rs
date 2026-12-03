@@ -81,7 +81,12 @@ async fn every_job_spec_is_unprivileged_and_names_its_owner() -> TestResult {
         );
         assert_eq!(
             pod["securityContext"],
-            json!({ "runAsNonRoot": true, "seccompProfile": { "type": "RuntimeDefault" } })
+            json!({
+                "runAsNonRoot": true,
+                "seccompProfile": { "type": "RuntimeDefault" },
+                "fsGroup": 10001,
+                "fsGroupChangePolicy": "OnRootMismatch"
+            })
         );
         assert_eq!(pod["automountServiceAccountToken"], false);
         assert_eq!(pod["hostNetwork"], false);

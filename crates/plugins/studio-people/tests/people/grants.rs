@@ -224,19 +224,33 @@ async fn an_approval_needs_a_future_expiry_and_a_sensible_number_of_hours() -> T
 async fn each_screen_of_the_grant_flow_answers_only_the_persona_it_is_for() -> TestResult {
     let class = class().await?;
     let researcher = class.host.sign_in(Researcher, "Fixture Researcher").await?;
-    let routes = [
-        ("/api/people/grants/mine", &class.diya, &class.priya),
-        ("/api/people/grants/endorsements", &class.priya, &class.diya),
-        ("/api/people/grants/approvals", &class.admin, &class.priya),
+    let routes: [(&str, &[_], &[_]); 3] = [
+        (
+            "/api/people/grants/mine",
+            &[&class.diya, &researcher],
+            &[&class.priya],
+        ),
+        (
+            "/api/people/grants/endorsements",
+            &[&class.priya],
+            &[&class.diya, &researcher],
+        ),
+        (
+            "/api/people/grants/approvals",
+            &[&class.admin],
+            &[&class.priya, &researcher],
+        ),
     ];
 
     for (path, allowed, refused) in routes {
-        let answer = class
-            .host
-            .send(Some(allowed), Method::GET, path, None)
-            .await?;
-        assert_eq!(answer.status, StatusCode::OK, "{path}");
-        for outsider in [refused, &researcher] {
+        for &insider in allowed {
+            let answer = class
+                .host
+                .send(Some(insider), Method::GET, path, None)
+                .await?;
+            assert_eq!(answer.status, StatusCode::OK, "{path}");
+        }
+        for &outsider in refused {
             let answer = class
                 .host
                 .send(Some(outsider), Method::GET, path, None)

@@ -21,6 +21,7 @@ const CHECKPOINT_VARIABLE: &str = "CHECKPOINT_DIR";
 const CONTAINER: &str = "experiment";
 const CHECKPOINT_VOLUME: &str = "checkpoints";
 const SECONDS_PER_HOUR: u64 = 3600;
+const IMAGE_GROUP: u32 = 10001;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
 #[serde(transparent)]
@@ -102,6 +103,7 @@ pub(crate) fn workload(
             claim: settings.checkpoint_claim.clone(),
             mount_path: format!("{}/{owner}", settings.checkpoint_root),
             sub_path: Some(owner),
+            read_only: false,
         }],
         deadline: Some(Duration::from_secs(limit)),
     })
@@ -151,6 +153,8 @@ pub(crate) fn manifest(spec: &WorkloadSpec) -> Value {
                     "securityContext": {
                         "runAsNonRoot": true,
                         "seccompProfile": { "type": "RuntimeDefault" },
+                        "fsGroup": IMAGE_GROUP,
+                        "fsGroupChangePolicy": "OnRootMismatch",
                     },
                     "volumes": volumes,
                     "containers": [{

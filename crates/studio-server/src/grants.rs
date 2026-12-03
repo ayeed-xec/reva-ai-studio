@@ -56,46 +56,33 @@ impl GrantBalance for AllowanceGrants {
 pub struct ApprovedGrants {
     ledger: GrantLedger,
     clock: Arc<dyn Clock>,
-    researcher: AllowanceGrants,
 }
 
 impl ApprovedGrants {
-    pub fn new(ledger: GrantLedger, clock: Arc<dyn Clock>, researcher: Minutes) -> Self {
-        Self {
-            ledger,
-            clock,
-            researcher: AllowanceGrants::new(Minutes::ZERO, researcher),
-        }
+    pub fn new(ledger: GrantLedger, clock: Arc<dyn Clock>) -> Self {
+        Self { ledger, clock }
     }
 }
 
 #[async_trait]
 impl GrantBalance for ApprovedGrants {
-    async fn remaining(&self, holder: UserId, pool: Pool) -> Result<Minutes, GrantError> {
-        match pool {
-            Pool::Student => self
-                .ledger
-                .remaining_minutes(holder.as_uuid(), self.clock.now())
-                .await
-                .map(Minutes::new)
-                .map_err(|error| GrantError::Unavailable(error.to_string())),
-            Pool::Researcher => self.researcher.remaining(holder, pool).await,
-        }
+    async fn remaining(&self, holder: UserId, _pool: Pool) -> Result<Minutes, GrantError> {
+        self.ledger
+            .remaining_minutes(holder.as_uuid(), self.clock.now())
+            .await
+            .map(Minutes::new)
+            .map_err(|error| GrantError::Unavailable(error.to_string()))
     }
 
     async fn charge(&self, charge: &Charge) -> Result<(), GrantError> {
-        match charge.pool {
-            Pool::Student => self
-                .ledger
-                .charge(
-                    charge.booking.as_uuid(),
-                    charge.holder.as_uuid(),
-                    charge.minutes.get(),
-                    self.clock.now(),
-                )
-                .await
-                .map_err(|error| GrantError::Unavailable(error.to_string())),
-            Pool::Researcher => self.researcher.charge(charge).await,
-        }
+        self.ledger
+            .charge(
+                charge.booking.as_uuid(),
+                charge.holder.as_uuid(),
+                charge.minutes.get(),
+                self.clock.now(),
+            )
+            .await
+            .map_err(|error| GrantError::Unavailable(error.to_string()))
     }
 }

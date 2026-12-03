@@ -27,7 +27,10 @@ function choices(state: BookingState): readonly Choice[] {
         { action: 'cancel', label: 'Cancel', primary: false },
       ];
     case 'active':
-      return [{ action: 'release', label: 'End session', primary: false }];
+      return [
+        { action: 'start-session', label: 'Start session', primary: false },
+        { action: 'release', label: 'End session', primary: false },
+      ];
     case 'standby':
       return [{ action: 'cancel', label: 'Leave waiting list', primary: false }];
     case 'completed':
