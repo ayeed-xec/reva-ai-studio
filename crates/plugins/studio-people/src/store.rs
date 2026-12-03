@@ -3,6 +3,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::cohort::{CohortId, NewCohort};
+use crate::requests::{Approval, NewRequest};
 use crate::roster::Enrolment;
 
 pub(crate) struct CohortRow {
@@ -169,4 +170,224 @@ pub(crate) async fn enrolled_cohort_names(
     )
     .fetch_all(executor)
     .await
+}
+
+pub(crate) struct RequestRow {
+    pub id: Uuid,
+    pub student_id: Uuid,
+    pub requested_minutes: i32,
+    pub slice_gb: i16,
+    pub reason: String,
+    pub status: String,
+    pub endorsed_by: Option<Uuid>,
+    pub endorsed_at: Option<OffsetDateTime>,
+    pub decided_at: Option<OffsetDateTime>,
+    pub granted_minutes: Option<i32>,
+    pub expires_at: Option<OffsetDateTime>,
+    pub decision_note: Option<String>,
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Totals {
+    pub granted: i64,
+    pub used: i64,
+    pub next_expiry: Option<OffsetDateTime>,
+}
+
+pub(crate) async fn insert_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    student: Uuid,
+    request: &NewRequest,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO people_compute_requests
+             (id, student_id, requested_minutes, slice_gb, reason, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, 'pending', $6, $6)",
+        id,
+        student,
+        request.minutes,
+        request.slice_gb,
+        request.reason,
+        now,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn find_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<RequestRow>, sqlx::Error> {
+    sqlx::query_as!(
+        RequestRow,
+        "SELECT id, student_id, requested_minutes, slice_gb, reason, status, endorsed_by,
+                endorsed_at, decided_at, granted_minutes, expires_at, decision_note, created_at
+         FROM people_compute_requests
+         WHERE id = $1",
+        id,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn requests_of_student(
+    executor: impl PgExecutor<'_>,
+    student: Uuid,
+) -> Result<Vec<RequestRow>, sqlx::Error> {
+    sqlx::query_as!(
+        RequestRow,
+        "SELECT id, student_id, requested_minutes, slice_gb, reason, status, endorsed_by,
+                endorsed_at, decided_at, granted_minutes, expires_at, decision_note, created_at
+         FROM people_compute_requests
+         WHERE student_id = $1
+         ORDER BY created_at DESC, id DESC",
+        student,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn open_requests(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<RequestRow>, sqlx::Error> {
+    sqlx::query_as!(
+        RequestRow,
+        "SELECT id, student_id, requested_minutes, slice_gb, reason, status, endorsed_by,
+                endorsed_at, decided_at, granted_minutes, expires_at, decision_note, created_at
+         FROM people_compute_requests
+         WHERE status IN ('pending', 'endorsed')
+         ORDER BY created_at, id",
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn recently_decided_requests(
+    executor: impl PgExecutor<'_>,
+    limit: i64,
+) -> Result<Vec<RequestRow>, sqlx::Error> {
+    sqlx::query_as!(
+        RequestRow,
+        "SELECT id, student_id, requested_minutes, slice_gb, reason, status, endorsed_by,
+                endorsed_at, decided_at, granted_minutes, expires_at, decision_note, created_at
+         FROM people_compute_requests
+         WHERE status IN ('approved', 'declined')
+         ORDER BY decided_at DESC, id DESC
+         LIMIT $1",
+        limit,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn endorse_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    faculty: Uuid,
+    now: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE people_compute_requests
+         SET status = 'endorsed', endorsed_by = $2, endorsed_at = $3, updated_at = $3
+         WHERE id = $1 AND status = 'pending'",
+        id,
+        faculty,
+        now,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+pub(crate) async fn approve_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    admin: Uuid,
+    approval: &Approval,
+    now: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE people_compute_requests
+         SET status = 'approved', decided_by = $2, decided_at = $3, updated_at = $3,
+             granted_minutes = $4, expires_at = $5, decision_note = $6
+         WHERE id = $1 AND status IN ('pending', 'endorsed')",
+        id,
+        admin,
+        now,
+        approval.minutes,
+        approval.expires_at,
+        approval.note,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+pub(crate) async fn decline_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    admin: Uuid,
+    note: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE people_compute_requests
+         SET status = 'declined', decided_by = $2, decided_at = $3, updated_at = $3,
+             decision_note = $4
+         WHERE id = $1 AND status IN ('pending', 'endorsed')",
+        id,
+        admin,
+        now,
+        note,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+pub(crate) async fn compute_totals(
+    executor: impl PgExecutor<'_>,
+    student: Uuid,
+    now: OffsetDateTime,
+) -> Result<Totals, sqlx::Error> {
+    sqlx::query_as!(
+        Totals,
+        r#"SELECT
+               COALESCE((SELECT sum(granted_minutes) FROM people_compute_requests
+                         WHERE student_id = $1 AND status = 'approved' AND expires_at > $2), 0)
+                   AS "granted!",
+               COALESCE((SELECT sum(minutes) FROM people_compute_charges
+                         WHERE student_id = $1), 0) AS "used!",
+               (SELECT min(expires_at) FROM people_compute_requests
+                WHERE student_id = $1 AND status = 'approved' AND expires_at > $2) AS next_expiry"#,
+        student,
+        now,
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn insert_charge(
+    executor: impl PgExecutor<'_>,
+    booking: Uuid,
+    student: Uuid,
+    minutes: i32,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO people_compute_charges (booking_id, student_id, minutes, created_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (booking_id) DO NOTHING",
+        booking,
+        student,
+        minutes,
+        now,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
 }
