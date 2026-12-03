@@ -8,8 +8,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     JUPYTER_RUNTIME_DIR=/tmp/jupyter-runtime \
     MPLCONFIGDIR=/tmp/matplotlib
 
-RUN python3 -m venv --system-site-packages /opt/venv \
-    && /opt/venv/bin/pip install \
+RUN python3 -m venv --without-pip --system-site-packages /opt/venv \
+    && pip --python /opt/venv/bin/python install \
     jupyterlab==4.6.6 \
     numpy==2.5.5 \
     pandas==3.1.2 \

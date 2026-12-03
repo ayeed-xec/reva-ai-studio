@@ -8,8 +8,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     HOME=/home/reva \
     HF_HOME=/tmp/huggingface
 
-RUN python3 -m venv --system-site-packages /opt/venv \
-    && /opt/venv/bin/pip install \
+RUN python3 -m venv --without-pip --system-site-packages /opt/venv \
+    && pip --python /opt/venv/bin/python install \
     transformers==5.25.1 \
     peft==0.22.0 \
     accelerate==1.16.0 \
