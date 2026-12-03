@@ -200,6 +200,7 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
         body["permissions"],
         serde_json::json!([
             "chat.use",
+            "extensions.install",
             "finetune.open_lab_window",
             "finetune.run",
             "labs.create",

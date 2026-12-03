@@ -439,3 +439,39 @@ async fn offers_a_student_the_class_gpu_and_their_minutes_instead_of_bookings() 
     assert_eq!(options["can_open_lab_windows"], false);
     Ok(())
 }
+
+#[tokio::test]
+async fn only_students_in_the_batches_the_policy_names_start_class_runs() -> TestResult {
+    let lab = class_lab(&[]).await?;
+    let chosen = Uuid::now_v7();
+    let other = Uuid::now_v7();
+    let inside = lab.student().await?;
+    let outside = lab.student().await?;
+    enrol(&lab, chosen, &inside);
+    enrol(&lab, other, &outside);
+    let inside_data = dataset(&lab, &inside).await?;
+    let outside_data = dataset(&lab, &outside).await?;
+
+    lab.state.features.set(
+        &studio_finetune::CLASS_BATCHES,
+        &json!({ "all": false, "batches": [chosen] }),
+    )?;
+
+    let (status, refusal) = submit(&lab, &outside, &class_run(&outside_data)).await?;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refusal}");
+    assert_eq!(refusal["code"], "batch_not_allowed");
+    let (status, body) = submit(&lab, &inside, &class_run(&inside_data)).await?;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(
+        lab.plugin.running_work(lab.state.clone()).await?,
+        ["1 class run is waiting for a GPU. It waits until fine-tuning is back on."]
+    );
+
+    lab.state
+        .features
+        .set(&studio_finetune::CLASS_BATCHES, &json!({ "all": true }))?;
+
+    let (status, body) = submit(&lab, &outside, &class_run(&outside_data)).await?;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    Ok(())
+}

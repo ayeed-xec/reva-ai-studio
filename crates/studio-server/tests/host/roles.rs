@@ -187,6 +187,7 @@ async fn person_with_two_roles_sees_the_union_of_nav() -> TestResult {
                 { "plugin": "people", "label": "People", "path": "/admin/users" },
                 { "plugin": "people", "label": "Batches", "path": "/admin/batches" },
                 { "plugin": "people", "label": "Requests", "path": "/admin/requests" },
+                { "plugin": "settings", "label": "Features", "path": "/admin/settings/features" },
             ] },
             about(),
         ])

@@ -159,6 +159,7 @@ impl JobFailure {
 pub struct JobHandler {
     kind: &'static str,
     run: Run,
+    while_off: bool,
 }
 
 impl JobHandler {
@@ -185,7 +186,21 @@ impl JobHandler {
                     .map_err(|error| JobFailure::new(error.to_string()))
             })
         });
-        Self { kind: J::KIND, run }
+        Self {
+            kind: J::KIND,
+            run,
+            while_off: false,
+        }
+    }
+
+    #[must_use]
+    pub fn also_while_off(mut self) -> Self {
+        self.while_off = true;
+        self
+    }
+
+    pub fn runs_while_off(&self) -> bool {
+        self.while_off
     }
 
     /// The job kind this handler performs.

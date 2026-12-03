@@ -56,6 +56,14 @@ impl Plugin for Monitoring {
         "monitoring"
     }
 
+    fn title(&self) -> &'static str {
+        "GPU monitoring"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Shows how busy and healthy the GPUs are and raises alerts."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[VIEW, ACKNOWLEDGE]
     }

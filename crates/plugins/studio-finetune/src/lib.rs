@@ -18,7 +18,9 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{get, post};
 use studio_compute::provider::ComputeProvider;
-use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{
+    JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, WorkCheck,
+};
 use studio_ports::metrics::MetricsSource;
 use studio_ports::roster::Roster;
 
@@ -30,6 +32,12 @@ use crate::service::Trainer;
 pub const RUN: Permission = Permission::new("finetune.run");
 pub const RUN_RESEARCH: Permission = Permission::new("finetune.run_research");
 pub const OPEN_LAB_WINDOW: Permission = Permission::new("finetune.open_lab_window");
+
+pub const CLASS_BATCHES: PolicyField = PolicyField::batches(
+    "finetune.class_batches",
+    "Batches that may use class fine-tuning",
+    "Students in other batches see fine-tuning but cannot start a class run. Runs already started carry on.",
+);
 
 pub struct Finetune {
     trainer: Arc<Trainer>,
@@ -58,6 +66,14 @@ impl Finetune {
 impl Plugin for Finetune {
     fn id(&self) -> &'static str {
         "finetune"
+    }
+
+    fn title(&self) -> &'static str {
+        "Fine-tuning"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Students and researchers fine-tune models on their own datasets."
     }
 
     fn permissions(&self) -> &'static [Permission] {
@@ -124,5 +140,17 @@ impl Plugin for Finetune {
 
     fn jobs(&self) -> Vec<JobHandler> {
         vec![admission::handler(Arc::clone(&self.trainer))]
+    }
+
+    fn policies(&self) -> &'static [PolicyField] {
+        &[CLASS_BATCHES]
+    }
+
+    fn running_work(&self, state: PluginState) -> WorkCheck {
+        Box::pin(async move {
+            class::service::class_work(&state)
+                .await
+                .map_err(|error| error.to_string())
+        })
     }
 }

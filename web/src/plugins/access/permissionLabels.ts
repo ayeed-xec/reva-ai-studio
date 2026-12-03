@@ -61,6 +61,13 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
     group: 'Administration',
     fullControl: true,
   },
+  'settings.manage': {
+    label: 'Change sign-in and the connections to the cluster and models',
+    group: 'Administration',
+    fullControl: true,
+  },
+  'settings.features': { label: 'Turn studio features on and off and set their rules', group: 'Administration' },
+  'extensions.install': { label: 'Add add-ons to the studio, when the add-on rules allow it', group: 'Administration' },
   'admin.view_audit': { label: 'Read the audit log', group: 'Administration' },
   'gateway.configure': { label: 'Set the limits for the class model', group: 'Administration' },
   'monitoring.view': { label: 'Watch the health of the GPUs', group: 'Administration' },

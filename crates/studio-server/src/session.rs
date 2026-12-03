@@ -8,6 +8,8 @@ use studio_auth::service;
 use studio_auth::session::Principal;
 use studio_plugin::{Caller, Catalogue, PluginState, UserId};
 
+use crate::settings::FeatureList;
+
 const KEY_PATH: &str = "/api/gateway/v1/";
 
 #[derive(Clone)]
@@ -15,15 +17,26 @@ pub(crate) struct Sessions {
     auth: AuthState,
     catalogue: Catalogue,
     plugin: PluginState,
+    features: FeatureList,
 }
 
 impl Sessions {
-    pub(crate) fn new(auth: AuthState, catalogue: Catalogue, plugin: PluginState) -> Self {
+    pub(crate) fn new(
+        auth: AuthState,
+        catalogue: Catalogue,
+        plugin: PluginState,
+        features: FeatureList,
+    ) -> Self {
         Self {
             auth,
             catalogue,
             plugin,
+            features,
         }
+    }
+
+    fn admit(&self, principal: Principal) -> Principal {
+        self.features.admit(&self.plugin.features, principal)
     }
 
     async fn key_principal(&self, secret: &str) -> Option<Principal> {
@@ -59,6 +72,7 @@ pub(crate) async fn identify(
 ) -> Response {
     match signed_in {
         Ok(principal) => {
+            let principal = sessions.admit(principal);
             request
                 .extensions_mut()
                 .insert(caller(&principal, &sessions.catalogue));
@@ -68,6 +82,7 @@ pub(crate) async fn identify(
             if let Some(secret) = key_secret(&request)
                 && let Some(principal) = sessions.key_principal(&secret).await
             {
+                let principal = sessions.admit(principal);
                 request
                     .extensions_mut()
                     .insert(caller(&principal, &sessions.catalogue));

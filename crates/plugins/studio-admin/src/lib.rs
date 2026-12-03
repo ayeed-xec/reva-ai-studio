@@ -35,6 +35,14 @@ impl Plugin for Admin {
         "admin"
     }
 
+    fn title(&self) -> &'static str {
+        "Studio administration"
+    }
+
+    fn summary(&self) -> &'static str {
+        "The audit log, the model catalogue and the studio settings page."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[CONFIGURE, VIEW_AUDIT]
     }

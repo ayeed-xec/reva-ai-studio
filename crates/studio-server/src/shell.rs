@@ -5,7 +5,7 @@ use axum::routing::get;
 use axum::{Extension, Json};
 use serde::Serialize;
 use studio_auth::session::Principal;
-use studio_plugin::{Caller, NavEntry, Permission, Routes};
+use studio_plugin::{Caller, Features, NavEntry, Permission, Routes};
 
 pub(crate) const ID: &str = "shell";
 
@@ -30,6 +30,7 @@ const HOME: NavItem = NavItem {
 #[derive(Clone)]
 pub(crate) struct Navigation {
     entries: Arc<[(&'static str, NavEntry)]>,
+    features: Features,
 }
 
 #[derive(Serialize)]
@@ -58,9 +59,10 @@ struct NavItem {
 }
 
 impl Navigation {
-    pub(crate) fn new(entries: Vec<(&'static str, NavEntry)>) -> Self {
+    pub(crate) fn new(entries: Vec<(&'static str, NavEntry)>, features: Features) -> Self {
         Self {
             entries: entries.into(),
+            features,
         }
     }
 }
@@ -78,11 +80,9 @@ async fn nav(
         title: None,
         entries: vec![HOME],
     }];
-    for &(plugin, entry) in navigation
-        .entries
-        .iter()
-        .filter(|(_, entry)| caller.holds(entry.permission))
-    {
+    for &(plugin, entry) in navigation.entries.iter().filter(|(plugin, entry)| {
+        navigation.features.is_on(plugin) && caller.holds(entry.permission)
+    }) {
         let item = NavItem {
             plugin,
             label: entry.label,

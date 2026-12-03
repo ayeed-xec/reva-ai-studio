@@ -69,6 +69,14 @@ impl Plugin for Notebooks {
         "notebooks"
     }
 
+    fn title(&self) -> &'static str {
+        "Notebooks"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Opens a notebook for each lab, in the browser or on the cluster."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[OPEN]
     }

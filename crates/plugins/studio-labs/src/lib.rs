@@ -72,6 +72,14 @@ impl Plugin for Labs {
         "labs"
     }
 
+    fn title(&self) -> &'static str {
+        "Labs"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Faculty build labs and publish them to their batches."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[OPEN, AUTHOR, PUBLISH, CREATE, MANAGE_TEAM]
     }

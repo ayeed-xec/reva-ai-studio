@@ -31,7 +31,6 @@ pub struct JobRunner {
     state: PluginState,
     metrics: Arc<Metrics>,
     handlers: HashMap<&'static str, JobHandler>,
-    kinds: Vec<String>,
 }
 
 impl JobRunner {
@@ -40,24 +39,25 @@ impl JobRunner {
             .into_iter()
             .map(|handler| (handler.kind(), handler))
             .collect();
-        let kinds = handlers.keys().map(|&kind| kind.to_owned()).collect();
         Self {
             state,
             metrics,
             handlers,
-            kinds,
         }
     }
 
     pub async fn tick(&self) -> Result<Option<JobOutcome>, RunnerError> {
         let now = self.state.clock.now();
-        let claimed = store::claim_job(
-            self.state.db.pool(),
-            &self.kinds,
-            now,
-            now.saturating_add(LEASE),
-        )
-        .await?;
+        let kinds: Vec<String> = self
+            .handlers
+            .values()
+            .filter(|handler| {
+                handler.runs_while_off() || self.state.features.owner_is_on(handler.kind())
+            })
+            .map(|handler| handler.kind().to_owned())
+            .collect();
+        let claimed =
+            store::claim_job(self.state.db.pool(), &kinds, now, now.saturating_add(LEASE)).await?;
         let Some(job) = claimed else {
             return Ok(None);
         };

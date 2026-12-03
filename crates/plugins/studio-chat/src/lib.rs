@@ -26,6 +26,14 @@ impl Plugin for Chat {
         "chat"
     }
 
+    fn title(&self) -> &'static str {
+        "Chat"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Students and staff chat with the class model."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[USE]
     }

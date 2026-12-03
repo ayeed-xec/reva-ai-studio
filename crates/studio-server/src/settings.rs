@@ -1,5 +1,6 @@
 pub mod connections;
 mod error;
+pub mod features;
 mod file;
 mod overlay;
 pub mod sign_in;
@@ -21,6 +22,7 @@ use url::Url;
 
 pub use connections::Connection;
 pub use error::SettingsError;
+pub use features::FeatureList;
 pub use file::{FileConnection, FromFile};
 pub use overlay::overlay;
 pub use store::Saved;

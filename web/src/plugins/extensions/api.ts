@@ -11,6 +11,7 @@ export type Approval = Schemas['Approval'];
 export type Credentials = Schemas['InstallationCredentials'];
 export type InstallationCall = Schemas['InstallationCall'];
 export type AddonPage = Schemas['AddonPage'];
+export type FacultyInstallation = Schemas['FacultyInstallation'];
 
 export const installationsQuery = queryOptions({
   queryKey: ['extensions', 'installations'],
@@ -38,6 +39,10 @@ export const pagesQuery = queryOptions({
 
 export function install(request: InstallRequest): Promise<Installation> {
   return answerOf(studioApi.POST('/api/extensions/installations', { body: request }));
+}
+
+export function installAsFaculty(request: InstallRequest): Promise<FacultyInstallation> {
+  return answerOf(studioApi.POST('/api/extensions/faculty-installations', { body: request }));
 }
 
 export function approve(installationId: string, permissions: string[]): Promise<Approval> {

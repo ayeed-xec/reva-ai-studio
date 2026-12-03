@@ -61,6 +61,14 @@ impl Plugin for Releases {
         "releases"
     }
 
+    fn title(&self) -> &'static str {
+        "What's built"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Shows what is new in each release of the studio."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[VIEW]
     }

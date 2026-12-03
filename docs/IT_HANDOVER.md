@@ -514,7 +514,19 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 
 **`[monitoring]`**: `gpus` lists the units the monitoring screen draws, by `node`, `index`, and `mig_instance` when the GPU is divided. Values above are the layout in ARCHITECTURE section 6.1 and the MIG instance ids are not confirmed **[verify]**.
 
-**`[plugins]`**: `enabled` is the list of plugins that run. A plugin not listed has no routes and no screens. The core nine (`access`, `admin`, `chat`, `labs`, `gateway`, `monitoring`, `notifications`, `people`, `releases`) need no section of their own beyond the ones above. The others each need the section of the same name; startup stops with "enables plugin X, which needs a [X] section" if it is missing.
+**`[plugins]`**: `enabled` is the list of plugins that are *available*. A plugin not listed has no routes and no screens. The core nine (`access`, `admin`, `chat`, `labs`, `gateway`, `monitoring`, `notifications`, `people`, `releases`) need no section of their own beyond the ones above; "core" here means only that, not that they cannot be switched off (see below). The others each need the section of the same name; startup stops with "enables plugin X, which needs a [X] section" if it is missing.
+
+**`studio.toml` and the Features screen.** An administrator turns available plugins on and off, and sets their rules, on **Administration → Features** (`/admin/settings/features`, permission `settings.features`, held by the built-in Admin role). The two never disagree about who wins:
+
+- `studio.toml` decides what is **available**. A plugin missing from `enabled` (or, for add-ons, a missing `[extensions]` section) never appears on the screen, whatever the database says.
+- The screen decides whether an available plugin is **on or off**, and its rules. Every plugin starts on. A switch takes effect at once, with no restart, and stays across restarts.
+- `access`, `admin`, `people` and `releases` show as **Always on** and cannot be switched off: sign-in, roles, settings, the audit log and the people directory depend on them. Sign-in and the settings pages themselves belong to the host and are never switchable.
+
+While a plugin is off its menu entries disappear and `/api/auth/me` no longer lists its permissions; its pages and API answer 403 with code `feature_off` ("This feature is turned off by your administrator."); its background jobs stop being picked up, except the few that wind work down (booking still ends sessions on time); its event handlers are skipped. Running work is not killed: a GPU session that is running keeps its booking, a fine-tuning run that is training finishes. Jobs that were waiting run once the plugin is back on. The screen lists running work and asks before it switches such a plugin off.
+
+Each change is stored in the `studio_settings` table in the row named `features.<plugin>` (`{"on": bool, "policy": {...}}`), is written to the audit log as the `PUT /api/settings/features/<plugin>` request, and gets one row per changed field in `studio_feature_changes` (who, when, before, after). Recovery after a mistaken switch-off is in [RUNBOOK.md](RUNBOOK.md) section 11.4.
+
+Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by default; off removes booking from people whose only role is Student); **Fine-tuning**, "Batches that may use class fine-tuning" (every batch, or a chosen list); **Add-ons**, "Who adds add-ons" (only administrators by default, or faculty after an administrator approves, or faculty without approval, which approves only the permissions that faculty member already holds).
 
 | Plugin | Needs | State on the development host | Off until |
 |---|---|---|---|

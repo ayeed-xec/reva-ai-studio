@@ -170,6 +170,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "clusterops.high_risk",
                 "clusterops.read",
                 "clusterops.write",
+                "extensions.install",
                 "gateway.configure",
                 "grading.extend",
                 "grading.release",
@@ -192,6 +193,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "releases.view",
                 "roles.manage",
                 "roles.view",
+                "settings.features",
                 "settings.manage",
                 "shell.navigate",
             ][..],
@@ -215,6 +217,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             RoleScope::Global,
             &[
                 "chat.use",
+                "extensions.install",
                 "finetune.open_lab_window",
                 "finetune.run",
                 "labs.create",

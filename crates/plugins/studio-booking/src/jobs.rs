@@ -39,7 +39,8 @@ pub fn handlers(desk: &Arc<Desk>) -> Vec<JobHandler> {
                 tracing::info!(?run, "booking time rules applied");
                 Ok::<(), BookingError>(())
             }
-        }),
+        })
+        .also_while_off(),
         JobHandler::new(move |_: Reconcile, state: PluginState| {
             let desk = Arc::clone(&reconcile_desk);
             async move {

@@ -15,6 +15,14 @@ impl Plugin for Sample {
         "sample"
     }
 
+    fn title(&self) -> &'static str {
+        "Sample"
+    }
+
+    fn summary(&self) -> &'static str {
+        "A feature used only to test the studio."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[READ, SIGNAL]
     }
