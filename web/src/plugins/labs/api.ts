@@ -1,6 +1,7 @@
-import { queryOptions, skipToken } from '@tanstack/react-query';
+import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { answerOf, completed, refusal, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
+import { useShellNav } from '../../shell/useShellNav';
 
 type Schemas = components['schemas'];
 export type Rung = Schemas['LabRung'];
@@ -120,11 +121,23 @@ export interface BatchChoice {
   name: string;
 }
 
-export const batchChoicesQuery = queryOptions({
-  queryKey: ['labs', 'batch-choices'],
-  queryFn: async (): Promise<BatchChoice[]> =>
-    (await answerOf(studioApi.GET('/api/people/teaching/cohorts'))).cohorts.map(({ id, name }) => ({ id, name })),
-});
+function batchChoicesQuery(everyBatch: boolean) {
+  return queryOptions({
+    queryKey: ['labs', 'batch-choices', everyBatch],
+    queryFn: async (): Promise<BatchChoice[]> => {
+      const answer = everyBatch
+        ? await answerOf(studioApi.GET('/api/people/cohorts'))
+        : await answerOf(studioApi.GET('/api/people/teaching/cohorts'));
+      return answer.cohorts.map(({ id, name }) => ({ id, name }));
+    },
+  });
+}
+
+export function useBatchChoices() {
+  const nav = useShellNav().data;
+  const everyBatch = nav?.sections.some((section) => section.entries.some((entry) => entry.path === '/admin/batches')) ?? false;
+  return useQuery({ ...batchChoicesQuery(everyBatch), enabled: nav !== undefined });
+}
 
 export const facultyChoicesQuery = queryOptions({
   queryKey: ['labs', 'faculty-choices'],
