@@ -189,8 +189,10 @@ async fn one_text_can_come_back_base64_encoded_as_the_openai_client_asks() -> Te
         .ok_or_else(|| format!("not base64: {}", reply.text))?;
     let bytes = STANDARD.decode(encoded)?;
     let values: Vec<f32> = bytes
-        .chunks_exact(4)
-        .filter_map(|chunk| chunk.try_into().ok().map(f32::from_le_bytes))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|chunk| f32::from_le_bytes(*chunk))
         .collect();
     assert_eq!(values, [0.11, 0.5, 0.25, 0.125]);
     Ok(())
