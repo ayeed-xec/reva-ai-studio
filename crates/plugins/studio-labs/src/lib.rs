@@ -9,6 +9,7 @@ mod domain;
 mod error;
 mod http;
 mod learning;
+mod progress;
 mod publishing;
 mod service;
 mod store;
@@ -24,6 +25,7 @@ use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 use studio_ports::blobs::BlobStore;
 use studio_ports::roster::Roster;
+use studio_ports::submissions::Submissions;
 
 pub use access::LabStandings;
 pub use directory::DirectoryBlobStore;
@@ -39,11 +41,20 @@ pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 pub struct Labs {
     files: Arc<dyn BlobStore>,
     roster: Arc<dyn Roster>,
+    submissions: Arc<dyn Submissions>,
 }
 
 impl Labs {
-    pub fn new(files: Arc<dyn BlobStore>, roster: Arc<dyn Roster>) -> Self {
-        Self { files, roster }
+    pub fn new(
+        files: Arc<dyn BlobStore>,
+        roster: Arc<dyn Roster>,
+        submissions: Arc<dyn Submissions>,
+    ) -> Self {
+        Self {
+            files,
+            roster,
+            submissions,
+        }
     }
 }
 
@@ -63,11 +74,15 @@ impl Plugin for Labs {
     fn routes(&self) -> Routes {
         let files = Extension(Arc::clone(&self.files));
         let roster = Extension(Arc::clone(&self.roster));
+        let submissions = Extension(Arc::clone(&self.submissions));
         Routes::new()
             .route(
                 "/labs",
                 CREATE,
-                get(authoring::list).post(authoring::create),
+                get(authoring::list)
+                    .post(authoring::create)
+                    .layer::<_, Infallible>(roster.clone())
+                    .layer(submissions.clone()),
             )
             .route(
                 "/labs/{lab}",
@@ -112,13 +127,20 @@ impl Plugin for Labs {
                 PUBLISH,
                 get(publishing::class_slots).post(publishing::add_class_slot),
             )
-            .route("/assigned", OPEN, get(learning::list).layer(roster.clone()))
+            .route(
+                "/assigned",
+                OPEN,
+                get(learning::list)
+                    .layer::<_, Infallible>(roster.clone())
+                    .layer(submissions.clone()),
+            )
             .route(
                 "/assigned/{assignment}",
                 OPEN,
                 get(learning::page)
                     .layer::<_, Infallible>(files.clone())
-                    .layer(roster.clone()),
+                    .layer::<_, Infallible>(roster.clone())
+                    .layer(submissions),
             )
             .route(
                 "/assigned/{assignment}/files/{name}",

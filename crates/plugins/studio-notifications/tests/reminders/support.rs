@@ -7,7 +7,7 @@ use studio_notifications::Notifications;
 use studio_observability::Metrics;
 use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::{Clock, EventBus, ManualClock, PluginState, UserId};
-use studio_ports::fakes::{CollectingNotifier, InMemoryRoster};
+use studio_ports::fakes::{CollectingNotifier, InMemoryRoster, InMemorySubmissions};
 use studio_ports::notifier::Notification;
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use studio_server::registry::Registry;
@@ -24,6 +24,7 @@ pub struct Studio {
     pub clock: Arc<ManualClock>,
     pub notifier: Arc<CollectingNotifier>,
     pub roster: Arc<InMemoryRoster>,
+    pub submissions: Arc<InMemorySubmissions>,
     pub batch: Uuid,
     jobs: JobRunner,
     database: TestDb,
@@ -33,10 +34,12 @@ pub async fn studio() -> Result<Studio, Box<dyn Error>> {
     let database = TestDb::new().await?;
     let notifier = Arc::new(CollectingNotifier::new());
     let roster = Arc::new(InMemoryRoster::new());
+    let submissions = Arc::new(InMemorySubmissions::new());
     let registry = Registry::new(vec![Box::new(Notifications::new(
         notifier.clone(),
         Vec::new(),
         roster.clone(),
+        submissions.clone(),
     ))])?;
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
@@ -53,6 +56,7 @@ pub async fn studio() -> Result<Studio, Box<dyn Error>> {
         clock,
         notifier,
         roster,
+        submissions,
         batch: Uuid::now_v7(),
         jobs,
         database,
@@ -66,7 +70,7 @@ impl Studio {
         roll: &str,
         name: &str,
         with_account: bool,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<Option<PersonId>, Box<dyn Error>> {
         let email = format!("{roll}@example.org");
         let person = if with_account {
             let id = Uuid::now_v7();
@@ -89,7 +93,7 @@ impl Studio {
                 person,
             },
         );
-        Ok(())
+        Ok(person)
     }
 
     pub fn publish_lab(&self, batch: Uuid, due_in: Span) -> Uuid {

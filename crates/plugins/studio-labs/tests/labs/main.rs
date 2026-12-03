@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use studio_db::TestDb;
 use studio_labs::{AUTHOR, CREATE, Labs, MANAGE_TEAM, OPEN, PUBLISH};
 use studio_plugin::{Caller, Catalogue, Clock, EventBus, ManualClock, Plugin, PluginState, UserId};
-use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster};
+use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster, InMemorySubmissions};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
@@ -28,6 +28,7 @@ struct Studio {
     clock: Arc<ManualClock>,
     files: Arc<InMemoryBlobStore>,
     roster: Arc<InMemoryRoster>,
+    submissions: Arc<InMemorySubmissions>,
     database: TestDb,
 }
 
@@ -46,7 +47,8 @@ impl Studio {
         let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
         let files = Arc::new(InMemoryBlobStore::new());
         let roster = Arc::new(InMemoryRoster::new());
-        let labs = Labs::new(files.clone(), roster.clone());
+        let submissions = Arc::new(InMemorySubmissions::new());
+        let labs = Labs::new(files.clone(), roster.clone(), submissions.clone());
         let catalogue = Catalogue::new(
             labs.permissions().iter().copied(),
             labs.scoped_permissions().iter().copied(),
@@ -64,6 +66,7 @@ impl Studio {
             clock,
             files,
             roster,
+            submissions,
             database,
         })
     }

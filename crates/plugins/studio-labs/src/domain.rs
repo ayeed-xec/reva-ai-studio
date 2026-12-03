@@ -264,7 +264,7 @@ impl Manifest {
         if rung == Rung::TrainingSlice && runtime == Runtime::Browser {
             return Err(Invalid::new(
                 "runtime",
-                "training on the shared GPU slice needs a server notebook; choose server",
+                "training together on the shared GPU needs a notebook on a REVA server; choose that",
             ));
         }
         Ok(Self {

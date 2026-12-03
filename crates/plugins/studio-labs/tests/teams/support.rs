@@ -20,7 +20,7 @@ use studio_plugin::events::teaching::LabPublished;
 use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, PluginState, Scope, Subscription, UserId,
 };
-use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster};
+use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster, InMemorySubmissions};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
@@ -66,6 +66,7 @@ impl Host {
         let registry = Registry::new(vec![Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
             roster.clone(),
+            Arc::new(InMemorySubmissions::new()),
         ))])?;
         let clock = Arc::new(ManualClock::starting_at(
             OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,

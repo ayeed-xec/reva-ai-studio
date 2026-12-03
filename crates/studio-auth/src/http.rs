@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::Json;
@@ -11,8 +11,10 @@ use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
+use studio_plugin::Scope;
 use time::{Duration, OffsetDateTime};
 use tracing::error;
+use uuid::Uuid;
 
 use crate::error::AuthError;
 use crate::oidc::{CALLBACK_PATH, OidcError};
@@ -126,6 +128,15 @@ struct CurrentUser {
     display_name: String,
     roles: Vec<String>,
     permissions: BTreeSet<String>,
+    everywhere: BTreeSet<String>,
+    labs: Vec<PlaceRights>,
+    batches: Vec<PlaceRights>,
+}
+
+#[derive(Serialize)]
+struct PlaceRights {
+    id: Uuid,
+    permissions: BTreeSet<String>,
 }
 
 async fn start_oidc_sign_in(
@@ -211,6 +222,25 @@ async fn sign_out(
 }
 
 async fn current_user(principal: Principal) -> Json<CurrentUser> {
+    let everywhere: BTreeSet<String> = principal
+        .grants
+        .iter()
+        .filter(|grant| grant.scope.is_none())
+        .map(|grant| grant.permission.clone())
+        .collect();
+    let mut labs: BTreeMap<Uuid, BTreeSet<String>> = BTreeMap::new();
+    let mut batches: BTreeMap<Uuid, BTreeSet<String>> = BTreeMap::new();
+    for grant in &principal.grants {
+        if everywhere.contains(&grant.permission) {
+            continue;
+        }
+        let place = match grant.scope {
+            Some(Scope::Lab(id)) => labs.entry(id),
+            Some(Scope::Batch(id)) => batches.entry(id),
+            None => continue,
+        };
+        place.or_default().insert(grant.permission.clone());
+    }
     Json(CurrentUser {
         id: principal.user_id,
         permissions: principal
@@ -220,7 +250,17 @@ async fn current_user(principal: Principal) -> Json<CurrentUser> {
             .collect(),
         display_name: principal.display_name,
         roles: principal.roles,
+        everywhere,
+        labs: places(labs),
+        batches: places(batches),
     })
+}
+
+fn places(rights: BTreeMap<Uuid, BTreeSet<String>>) -> Vec<PlaceRights> {
+    rights
+        .into_iter()
+        .map(|(id, permissions)| PlaceRights { id, permissions })
+        .collect()
 }
 
 impl<S> FromRequestParts<S> for Principal

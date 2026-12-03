@@ -17,7 +17,7 @@ use studio_plugin::{Caller, EventBus, Permission, PluginState, SystemClock, User
 use studio_ports::blobs::{BlobKey, BlobStore};
 use studio_ports::fakes::{
     CollectingNotifier, InMemoryBlobStore, InMemoryLabAccess, InMemoryNotebooks, InMemoryRoster,
-    RecordedMetrics, ScriptedInference,
+    InMemorySubmissions, RecordedMetrics, ScriptedInference,
 };
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::notebooks::HubUserName;
@@ -140,6 +140,7 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
         teams_channels: Vec::new(),
         roster: Arc::new(InMemoryRoster::new()),
         labs: Arc::new(open_labs()),
+        submissions: Arc::new(InMemorySubmissions::new()),
     };
     let mut plugins = compiled_in(&ports, Vec::new())?;
     plugins.push(Box::new(notebooks));

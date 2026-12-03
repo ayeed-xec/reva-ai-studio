@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT student_in_flight_requests, student_max_input_tokens, student_max_output_tokens,\n                class_group_size, notebook_cpu_cores, notebook_memory_gib, students_train_on_gpu,\n                prompt_retention_days, updated_by, updated_at\n         FROM admin_settings WHERE singleton",
+  "query": "SELECT student_in_flight_requests, student_max_input_tokens, student_max_output_tokens,\n                class_group_size, notebook_cpu_cores, notebook_memory_gib, students_train_on_gpu,\n                prompt_retention_days, admin_contact, updated_by, updated_at\n         FROM admin_settings WHERE singleton",
   "describe": {
     "columns": [
       {
@@ -45,11 +45,16 @@
       },
       {
         "ordinal": 8,
+        "name": "admin_contact",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
         "name": "updated_by",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
@@ -67,8 +72,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "1eb1454a96702e0f528b95e63ffd26ddc40ce4245bf6c44ce454b09688a0bc0d"
+  "hash": "5f303fdba7d2c8a4c8b2d353e4e13d7ded9c94061d847fe97cd38a9c73f5e386"
 }

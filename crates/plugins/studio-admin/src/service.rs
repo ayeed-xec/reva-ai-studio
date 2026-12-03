@@ -34,6 +34,13 @@ pub(crate) async fn settings(state: &PluginState) -> Result<SettingsView, AdminE
     ))
 }
 
+pub(crate) async fn contact(state: &PluginState) -> Result<Option<String>, AdminError> {
+    Ok(store::settings(state.db.pool())
+        .await?
+        .map(|stored| stored.form.admin_contact)
+        .filter(|contact| !contact.is_empty()))
+}
+
 pub(crate) async fn save_settings(
     state: &PluginState,
     caller: &Caller,

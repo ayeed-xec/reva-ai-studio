@@ -20,7 +20,7 @@ impl<const MIN: u16, const MAX: u16> Bounded<MIN, MAX> {
             .ok()
             .filter(|candidate| (MIN..=MAX).contains(candidate))
             .map(Self)
-            .ok_or(InvalidSetting {
+            .ok_or(InvalidSetting::OutOfRange {
                 setting,
                 min: MIN,
                 max: MAX,
@@ -47,18 +47,26 @@ pub(crate) struct SettingRange {
     max: u16,
 }
 
+const LONGEST_CONTACT: usize = 200;
+
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{setting} must be between {min} and {max}, not {value}. Enter a value in that range and save again."
-)]
-pub(crate) struct InvalidSetting {
-    setting: &'static str,
-    min: u16,
-    max: u16,
-    value: i64,
+pub(crate) enum InvalidSetting {
+    #[error(
+        "{setting} must be between {min} and {max}, not {value}. Enter a value in that range and save again."
+    )]
+    OutOfRange {
+        setting: &'static str,
+        min: u16,
+        max: u16,
+        value: i64,
+    },
+    #[error(
+        "The administrators' contact is longer than {LONGEST_CONTACT} characters. Give a shorter email address or room and save again."
+    )]
+    ContactTooLong,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct PlatformSettings {
     pub(crate) student_in_flight_requests: InFlightRequests,
     pub(crate) student_max_input_tokens: InputTokens,
@@ -68,6 +76,7 @@ pub(crate) struct PlatformSettings {
     pub(crate) notebook_memory_gib: MemoryGib,
     pub(crate) students_train_on_gpu: bool,
     pub(crate) prompt_retention_days: RetentionDays,
+    pub(crate) admin_contact: String,
 }
 
 impl Default for PlatformSettings {
@@ -81,11 +90,12 @@ impl Default for PlatformSettings {
             notebook_memory_gib: MemoryGib::fixed::<4>(),
             students_train_on_gpu: false,
             prompt_retention_days: RetentionDays::fixed::<30>(),
+            admin_contact: String::new(),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SettingsForm {
     pub(crate) student_in_flight_requests: i64,
@@ -96,6 +106,8 @@ pub(crate) struct SettingsForm {
     pub(crate) notebook_memory_gib: i64,
     pub(crate) students_train_on_gpu: bool,
     pub(crate) prompt_retention_days: i64,
+    #[serde(default)]
+    pub(crate) admin_contact: String,
 }
 
 impl TryFrom<SettingsForm> for PlatformSettings {
@@ -120,8 +132,17 @@ impl TryFrom<SettingsForm> for PlatformSettings {
             notebook_memory_gib: Bounded::new("Notebook memory", form.notebook_memory_gib)?,
             students_train_on_gpu: form.students_train_on_gpu,
             prompt_retention_days: Bounded::new("Prompt retention", form.prompt_retention_days)?,
+            admin_contact: contact(&form.admin_contact)?,
         })
     }
+}
+
+fn contact(text: &str) -> Result<String, InvalidSetting> {
+    let contact = text.trim();
+    if contact.chars().count() > LONGEST_CONTACT {
+        return Err(InvalidSetting::ContactTooLong);
+    }
+    Ok(contact.to_owned())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -183,6 +204,7 @@ mod tests {
             notebook_memory_gib: 2,
             students_train_on_gpu: true,
             prompt_retention_days: 14,
+            admin_contact: "  ailab@example.edu, Room 101  ".to_owned(),
         }
     }
 
@@ -193,7 +215,19 @@ mod tests {
         assert_eq!(settings.student_max_input_tokens.get(), 2048);
         assert_eq!(settings.prompt_retention_days.get(), 14);
         assert!(settings.students_train_on_gpu);
+        assert_eq!(settings.admin_contact, "ailab@example.edu, Room 101");
         Ok(())
+    }
+
+    #[test]
+    fn refuses_a_contact_longer_than_a_line() {
+        assert_eq!(
+            PlatformSettings::try_from(SettingsForm {
+                admin_contact: "a".repeat(201),
+                ..form()
+            }),
+            Err(InvalidSetting::ContactTooLong)
+        );
     }
 
     #[test]

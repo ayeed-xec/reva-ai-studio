@@ -64,15 +64,15 @@ pub enum Capacity {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
     #[error(
-        "A lab that trains on the shared GPU slice needs a class slot, because the slice is reserved for the class's time. Choose a class slot."
+        "A lab that trains on the shared GPU needs a class session, because the GPU is reserved for the session's time. Choose a class session."
     )]
     ClassSlotRequired,
     #[error(
-        "Class slot {0} belongs to another cohort. Choose a class slot of the cohort you are publishing to."
+        "Class session {0} belongs to another batch. Choose a class session of the batch you are publishing to."
     )]
     OtherCohort(ClassName),
     #[error(
-        "The shared training slice is already reserved for {} ({}) at that time. Choose another class slot, or change this lab to a shared model.",
+        "The shared training GPU is already reserved for {} ({}) at that time. Choose another class session, or change this lab to a shared model.",
         .0.class_name, .0.lab_title
     )]
     Conflict(Reservation),

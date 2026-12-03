@@ -9,6 +9,7 @@ mod nav;
 mod notifications;
 mod r0;
 mod registry;
+mod rights;
 mod roles;
 mod routes;
 mod sample;

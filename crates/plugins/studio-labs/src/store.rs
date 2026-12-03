@@ -16,7 +16,8 @@ pub(crate) struct LabListing {
     pub title: String,
     pub latest_version: i32,
     pub latest_published_at: Option<OffsetDateTime>,
-    pub assignments: i64,
+    pub published_assignments: Vec<Uuid>,
+    pub published_batches: Vec<Uuid>,
 }
 
 pub(crate) struct AssignmentRow {
@@ -292,7 +293,10 @@ pub(crate) async fn labs_among(
         LabListing,
         r#"SELECT l.id AS "id: LabId", l.slug, l.title,
                   v.number AS latest_version, v.published_at AS latest_published_at,
-                  (SELECT count(*) FROM labs_assignments a WHERE a.lab_id = l.id) AS "assignments!"
+                  coalesce((SELECT array_agg(a.id ORDER BY a.opens_at, a.id) FROM labs_assignments a
+                            WHERE a.lab_id = l.id), '{}') AS "published_assignments!",
+                  coalesce((SELECT array_agg(a.cohort_id ORDER BY a.opens_at, a.id) FROM labs_assignments a
+                            WHERE a.lab_id = l.id), '{}') AS "published_batches!"
            FROM labs_labs l
            JOIN labs_versions v ON v.lab_id = l.id
                AND v.number = (SELECT max(number) FROM labs_versions latest WHERE latest.lab_id = l.id)

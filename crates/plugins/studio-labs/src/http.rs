@@ -147,6 +147,7 @@ fn status_of(error: &LabError) -> (StatusCode, &'static str) {
         LabError::PersonNotFound => (StatusCode::NOT_FOUND, "person_not_found"),
         LabError::Role(_) => (StatusCode::INTERNAL_SERVER_ERROR, "role_refused"),
         LabError::Roster(_) => (StatusCode::SERVICE_UNAVAILABLE, "class_lists_unavailable"),
+        LabError::Submissions(_) => (StatusCode::SERVICE_UNAVAILABLE, "submissions_unavailable"),
         LabError::FileNotFound(_) => (StatusCode::NOT_FOUND, "file_not_found"),
         LabError::Files(_) | LabError::FileKey(_) => {
             (StatusCode::SERVICE_UNAVAILABLE, "lab_files_unavailable")
@@ -171,6 +172,8 @@ impl From<LabError> for Problem {
             "Lab files could not be read or stored. Try again in a minute; if it keeps failing, ask an administrator to check the lab file store."
         } else if code == "class_lists_unavailable" {
             "Your batches could not be read right now. Try again in a minute."
+        } else if code == "submissions_unavailable" {
+            "Who has submitted could not be read right now. Try again in a minute."
         } else {
             "Labs could not be read from the database. Try again in a minute; if it keeps failing, check the server log."
         };

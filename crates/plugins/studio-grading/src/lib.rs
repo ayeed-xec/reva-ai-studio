@@ -10,6 +10,7 @@ mod feedback;
 mod http;
 mod jobs;
 mod learning;
+mod progress;
 mod service;
 mod store;
 
@@ -26,6 +27,7 @@ use studio_ports::grading::GradingRunner;
 use studio_ports::roster::Roster;
 
 pub use docker::DockerRunner;
+pub use progress::SubmissionRecords;
 
 use crate::http::{LONGEST_NOTEBOOK, review, student};
 

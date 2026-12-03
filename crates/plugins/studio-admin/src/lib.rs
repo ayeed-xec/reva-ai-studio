@@ -47,6 +47,7 @@ impl Plugin for Admin {
                 CONFIGURE,
                 get(http::settings).put(http::save_settings),
             )
+            .route("/contact", Permission::SHELL_NAVIGATE, get(http::contact))
             .route(
                 "/models",
                 CONFIGURE,

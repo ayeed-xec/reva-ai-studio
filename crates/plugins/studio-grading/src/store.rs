@@ -50,6 +50,14 @@ pub struct SubmissionCounts {
     pub waiting: u32,
 }
 
+pub struct ProgressRow {
+    pub assignment: Uuid,
+    pub student: Uuid,
+    pub submitted: bool,
+    pub graded: bool,
+    pub extended_to: Option<OffsetDateTime>,
+}
+
 pub struct NewSubmission<'a> {
     pub id: SubmissionId,
     pub assignment: AssignmentId,
@@ -231,6 +239,36 @@ pub async fn submission_counts(
             })
         })
         .collect()
+}
+
+pub async fn progress(
+    executor: impl PgExecutor<'_>,
+    assignments: &[Uuid],
+) -> Result<Vec<ProgressRow>, DbError> {
+    Ok(sqlx::query_as!(
+        ProgressRow,
+        r#"SELECT people.assignment_id AS "assignment!", people.student_id AS "student!",
+                  EXISTS (SELECT 1 FROM grading_submissions s
+                          WHERE s.assignment_id = people.assignment_id
+                            AND s.student_id = people.student_id) AS "submitted!",
+                  EXISTS (SELECT 1 FROM grading_submissions s
+                          JOIN grading_assignments a ON a.assignment_id = s.assignment_id
+                          WHERE s.assignment_id = people.assignment_id
+                            AND s.student_id = people.student_id
+                            AND s.state <> 'queued'
+                            AND a.released_at IS NOT NULL) AS "graded!",
+                  e.due_at AS "extended_to?"
+           FROM (SELECT assignment_id, student_id FROM grading_submissions
+                 WHERE assignment_id = ANY($1)
+                 UNION
+                 SELECT assignment_id, student_id FROM grading_extensions
+                 WHERE assignment_id = ANY($1)) people
+           LEFT JOIN grading_extensions e
+                  ON e.assignment_id = people.assignment_id AND e.student_id = people.student_id"#,
+        assignments,
+    )
+    .fetch_all(executor)
+    .await?)
 }
 
 pub async fn release(

@@ -157,10 +157,15 @@ async fn teaching_assistant_changes_a_score_but_cannot_release() -> TestResult {
         &format!("/api/grading/assignments/{ASSIGNMENT}/submissions"),
     )
     .await?;
+    let seen = get(&class, &assistant, "/api/grading/assignments")
+        .await?
+        .json()?;
 
     expect(&changed, StatusCode::OK)?;
     assert_eq!(changed.json()?["points"], 2);
     expect(&release, StatusCode::FORBIDDEN)?;
+    assert_eq!(seen["assignments"][0]["can_release"], false);
+    assert_eq!(seen["assignments"][0]["can_extend"], false);
     expect(&other_batch, StatusCode::FORBIDDEN)?;
     Ok(())
 }
@@ -222,6 +227,21 @@ async fn submitted_counts_are_out_of_the_class_list() -> TestResult {
         .collect();
     waiting.sort_unstable();
     assert_eq!(waiting, ["Meera Iyer", "Rohan Verma"]);
+    assert_eq!(list["assignments"][0]["can_release"], true);
+    assert_eq!(list["assignments"][0]["can_extend"], true);
+    let mut accounts: Vec<(&str, bool)> = sheet["not_submitted"]
+        .as_array()
+        .ok_or("the sheet has no not-submitted list")?
+        .iter()
+        .map(|student| {
+            (
+                student["display_name"].as_str().unwrap_or_default(),
+                student["student_id"].is_string(),
+            )
+        })
+        .collect();
+    accounts.sort_unstable();
+    assert_eq!(accounts, [("Meera Iyer", true), ("Rohan Verma", false)]);
     Ok(())
 }
 

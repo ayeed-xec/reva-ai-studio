@@ -37,7 +37,7 @@ impl Template {
     pub fn summary(self) -> &'static str {
         match self {
             Self::Lora => {
-                "Trains low-rank adapters on a 16-bit copy of the base model. Fastest, and the default for models that fit the slice."
+                "Trains low-rank adapters on a 16-bit copy of the base model. Fastest, and the default for models that fit the GPU share."
             }
             Self::Qlora => {
                 "Trains low-rank adapters on a 4-bit quantised copy of the base model. Uses about a third of the GPU memory, at some cost in speed."

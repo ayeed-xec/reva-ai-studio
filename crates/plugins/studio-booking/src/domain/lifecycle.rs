@@ -36,7 +36,7 @@ impl BookingState {
 impl fmt::Display for BookingState {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Standby => "on standby",
+            Self::Standby => "on the waiting list",
             Self::Confirmed => "confirmed",
             Self::Active => "active",
             Self::Completed => "completed",
@@ -173,11 +173,11 @@ pub enum Event {
 impl Event {
     pub fn action(self) -> &'static str {
         match self {
-            Self::Offer(_) => "offered a slot",
+            Self::Offer(_) => "offered a booking time",
             Self::CheckIn => "checked in",
             Self::SessionStarted => "given a running session",
             Self::Release => "released",
-            Self::SlotEnded => "ended at the slot boundary",
+            Self::SlotEnded => "ended when its booking time ran out",
             Self::CheckInMissed => "released for a missed check-in",
             Self::Cancel => "cancelled",
             Self::Reclaim { .. } => "reclaimed",
@@ -193,13 +193,13 @@ pub enum Rejected {
         state: BookingState,
         action: &'static str,
     },
-    #[error("check-in opens when the slot starts")]
+    #[error("check-in opens when the booking time starts")]
     CheckInNotOpen { opens_at: OffsetDateTime },
-    #[error("check-in closed 15 minutes after the slot started")]
+    #[error("check-in closed 15 minutes after the booking time started")]
     CheckInClosed { closed_at: OffsetDateTime },
     #[error("the rule does not apply until {due}")]
     NotDue { due: OffsetDateTime },
-    #[error("the slot on offer has already ended")]
+    #[error("the booking time on offer has already ended")]
     SlotOver,
     #[error("the session has been idle for {idle_minutes} minutes, under the 20-minute limit")]
     NotIdleLongEnough { idle_minutes: i64 },

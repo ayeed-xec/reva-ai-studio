@@ -17,6 +17,7 @@ use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;
+use studio_ports::submissions::Submissions;
 
 pub const SET_PREFERENCES: Permission = Permission::new("notifications.set_preferences");
 pub const CONFIGURE: Permission = Permission::new("notifications.configure");
@@ -24,6 +25,7 @@ pub const CONFIGURE: Permission = Permission::new("notifications.configure");
 pub struct Notifications {
     notifier: Arc<dyn Notifier>,
     roster: Arc<dyn Roster>,
+    submissions: Arc<dyn Submissions>,
     teams_channels: http::TeamsChannels,
 }
 
@@ -32,10 +34,12 @@ impl Notifications {
         notifier: Arc<dyn Notifier>,
         teams_channels: Vec<ChannelName>,
         roster: Arc<dyn Roster>,
+        submissions: Arc<dyn Submissions>,
     ) -> Self {
         Self {
             notifier,
             roster,
+            submissions,
             teams_channels: teams_channels.into(),
         }
     }
@@ -91,7 +95,7 @@ impl Plugin for Notifications {
     fn jobs(&self) -> Vec<JobHandler> {
         vec![
             jobs::deliver(Arc::clone(&self.notifier)),
-            jobs::remind(Arc::clone(&self.roster)),
+            jobs::remind(Arc::clone(&self.roster), Arc::clone(&self.submissions)),
         ]
     }
 

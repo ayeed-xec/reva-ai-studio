@@ -14,16 +14,16 @@ pub enum BookingError {
     #[error("{0}")]
     Slot(#[from] SlotRefusal),
     #[error(
-        "Every {} slice is booked for that slot. Pick another slot, or join standby to be offered a released one.",
+        "Every {} GPU share is booked at that time. Pick another booking time, or join the waiting list to get a booking if someone cancels.",
         .0.noun()
     )]
     NoFreeSlice(Pool),
     #[error(
-        "You already have an upcoming booking or a place on standby. Cancel it before booking again."
+        "You already have an upcoming booking or a place on the waiting list. Cancel it before booking again."
     )]
     AlreadyWaiting,
     #[error(
-        "This needs {needed} of GPU time and you have {remaining} left. Request more hours, then try again."
+        "You have {remaining} of GPU time left and this needs {needed}. Ask your faculty member or the AI Lab administrators for more hours."
     )]
     NotEnoughHours { needed: Minutes, remaining: Minutes },
     #[error("You have no booking with that id. Refresh the page to see your current bookings.")]

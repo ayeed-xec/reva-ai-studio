@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use studio_notifications::{CONFIGURE, Notifications, SET_PREFERENCES};
 use studio_plugin::events::NotificationRequested;
 use studio_plugin::{Caller, Permission, Plugin, PluginState, Routes, UserId};
-use studio_ports::fakes::{CollectingNotifier, InMemoryRoster};
+use studio_ports::fakes::{CollectingNotifier, InMemoryRoster, InMemorySubmissions};
 use studio_ports::notifier::ChannelName;
 use studio_server::runner::{JobOutcome, JobRunner};
 use uuid::Uuid;
@@ -73,6 +73,7 @@ pub async fn studio() -> Result<Studio, Box<dyn Error>> {
             notifier.clone(),
             channels,
             Arc::new(InMemoryRoster::new()),
+            Arc::new(InMemorySubmissions::new()),
         )),
         Box::new(Grading),
     ])

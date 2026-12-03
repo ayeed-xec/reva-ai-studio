@@ -45,7 +45,7 @@ async fn refuses_a_run_without_a_booking() -> TestResult {
 
     assert_eq!(answer.status, StatusCode::CONFLICT);
     assert_eq!(code(&answer.body), "outside_booking");
-    assert!(message(&answer.body).contains("book a slice first"));
+    assert!(message(&answer.body).contains("book a GPU first"));
     assert_nothing_started(&lab).await
 }
 
@@ -120,7 +120,7 @@ async fn refuses_a_student_a_slice_larger_than_24_gb() -> TestResult {
 
     assert_eq!(answer.status, StatusCode::FORBIDDEN);
     assert_eq!(code(&answer.body), "student_limit");
-    assert!(message(&answer.body).contains("G1 is a 80 GB slice"));
+    assert!(message(&answer.body).contains("G1 is a 80 GB GPU share"));
     assert_nothing_started(&lab).await
 }
 

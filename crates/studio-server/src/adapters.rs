@@ -18,7 +18,7 @@ use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
-use studio_grading::{DockerRunner, Grading};
+use studio_grading::{DockerRunner, Grading, SubmissionRecords};
 use studio_labs::{DirectoryBlobStore, LabStandings};
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
@@ -35,6 +35,7 @@ use studio_ports::labs::LabAccess;
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;
+use studio_ports::submissions::Submissions;
 use studio_ports::value::{InvalidValue, SecretText};
 use studio_queue::Queue;
 use studio_queue::config::Settings as QueueSettings;
@@ -58,6 +59,7 @@ pub struct Ports {
     pub teams_channels: Vec<ChannelName>,
     pub roster: Arc<dyn Roster>,
     pub labs: Arc<dyn LabAccess>,
+    pub submissions: Arc<dyn Submissions>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -293,6 +295,7 @@ impl Ports {
             teams_channels: courier.teams_channels(),
             notifier: Arc::new(courier),
             labs: Arc::new(LabStandings::new(pool.clone(), Arc::clone(&roster))),
+            submissions: Arc::new(SubmissionRecords::new(pool.clone())),
             roster,
         })
     }

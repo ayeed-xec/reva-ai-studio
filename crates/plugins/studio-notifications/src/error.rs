@@ -4,6 +4,7 @@ use studio_auth::error::AuthError;
 use studio_db::DbError;
 use studio_plugin::Problem;
 use studio_ports::roster::RosterError;
+use studio_ports::submissions::SubmissionsError;
 use uuid::Uuid;
 
 use crate::domain::Invalid;
@@ -27,6 +28,8 @@ pub(crate) enum NotificationsError {
     Users(#[from] AuthError),
     #[error("the class list could not be read: {0}")]
     Roster(#[from] RosterError),
+    #[error("the submissions could not be read: {0}")]
+    Submissions(#[from] SubmissionsError),
     #[error("{0}")]
     Retrying(String),
 }
@@ -68,6 +71,7 @@ impl NotificationsError {
             | Self::Store(_)
             | Self::Users(_)
             | Self::Roster(_)
+            | Self::Submissions(_)
             | Self::Retrying(_) => Problem::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "notifications_unavailable",
@@ -81,7 +85,11 @@ impl IntoResponse for NotificationsError {
     fn into_response(self) -> Response {
         if matches!(
             self,
-            Self::Encode(_) | Self::Store(_) | Self::Users(_) | Self::Roster(_)
+            Self::Encode(_)
+                | Self::Store(_)
+                | Self::Users(_)
+                | Self::Roster(_)
+                | Self::Submissions(_)
         ) {
             tracing::error!(error = %self, "a notifications request failed");
         }
