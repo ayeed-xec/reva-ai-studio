@@ -8,7 +8,6 @@ import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
-  batchChoicesQuery,
   capacityQuery,
   classSlotsQuery,
   publish,
@@ -20,6 +19,7 @@ import {
   type Rung,
 } from './api';
 import { describeSlot, formatMoment, formatPeriod, fromLocalInput, readyReasons, toLocalInput } from './labels';
+import { useBatchChoices } from './useLabRights';
 
 const requiredFiles = ['notebook.ipynb', 'checks.py'];
 const week = 7 * 24 * 60 * 60 * 1000;
@@ -228,7 +228,7 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
 }
 
 export function PublishPanel({ lab, version }: { lab: LabDetail; version: LabVersion }) {
-  const batches = useQuery(batchChoicesQuery);
+  const batches = useBatchChoices();
   return (
     <Panel title="Publish to a batch">
       <QueryStatus query={batches} loading="Loading your batches" failure="Your batches could not be loaded">

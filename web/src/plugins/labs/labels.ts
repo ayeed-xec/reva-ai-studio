@@ -1,4 +1,5 @@
-import type { ClassSlot, LabTeamRole, Rung, Runtime } from './api';
+import type { PillTone } from '../../ui/Pill';
+import type { ClassSlot, LabStatus, LabTeamRole, Rung, Runtime } from './api';
 
 export const rungLabels: Record<Rung, string> = {
   cpu_only: 'No GPU: classical machine learning',
@@ -10,6 +11,12 @@ export const rungLabels: Record<Rung, string> = {
 export const runtimeLabels: Record<Runtime, string> = {
   browser: 'In the browser (nothing to install)',
   server: 'On a REVA server (faster, supports PyTorch)',
+};
+
+export const statusLabels: Record<LabStatus, { label: string; tone: PillTone }> = {
+  not_started: { label: 'Not started', tone: 'neutral' },
+  submitted: { label: 'Submitted', tone: 'info' },
+  graded: { label: 'Graded', tone: 'ok' },
 };
 
 export const roleLabels: Record<LabTeamRole, string> = {

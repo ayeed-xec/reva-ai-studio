@@ -6,7 +6,7 @@ import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
-import { currentUserQuery } from './api';
+import { currentUserQuery } from '../../shell/useRights';
 import { cardsFor, nextStepOf } from './cards';
 
 const leads: Readonly<Record<string, string>> = {

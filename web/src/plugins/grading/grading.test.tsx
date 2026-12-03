@@ -10,6 +10,7 @@ import type { GradedSubmission, GradingAssignment, MyAssignment, MySubmission } 
 
 const assignmentId = '0193a5d2-7c4e-7a10-9f00-00000000a001';
 const submissionId = '0193a5d2-7c4e-7a10-9f00-00000000c001';
+const meeraId = '0193a5d2-7c4e-7a10-9f00-00000000b007';
 const labId = '0193a5d2-7c4e-7a10-9f00-00000000b001';
 
 const studentNav: ShellNav = {
@@ -77,7 +78,15 @@ const reviewed: GradedSubmission = {
   adjustments: [],
 };
 
-const overview: GradingAssignment = { ...head, released_at: null, students: 1, enrolled: 42, waiting: 0 };
+const overview: GradingAssignment = {
+  ...head,
+  released_at: null,
+  students: 1,
+  enrolled: 42,
+  waiting: 0,
+  can_release: true,
+  can_extend: true,
+};
 
 function myAssignment(latest: MySubmission | null): MyAssignment {
   return { ...head, extension: null, latest };
@@ -115,6 +124,36 @@ function extensionsApi(mayManage: boolean, onGrant?: (student: string, body: unk
 }
 
 describe('student grades', () => {
+  it('lists_open_labs_that_are_not_graded_online_too', async () => {
+    const openLab = {
+      assignment_id: '0193a5d2-7c4e-7a10-9f00-00000000a002',
+      cohort_id: head.batch_id,
+      lab_id: labId,
+      slug: 'G21',
+      title: 'Kannada news classification',
+      version: 1,
+      rung: 'class_model',
+      runtime: 'browser',
+      opens_at: '2026-12-01T09:00:00Z',
+      due_at: '2026-12-20T09:00:00Z',
+      class_slot: null,
+      batch_name: 'Year 3 Batch 1',
+      status: 'not_started',
+    };
+    server.use(
+      serveApi('/api/grading/my/assignments', { assignments: [myAssignment(graded)] }),
+      serveApi('/api/labs/assigned', { labs: [openLab, { ...openLab, assignment_id: assignmentId, title: head.title }] }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: '/grading' });
+
+    const others = await screen.findByRole('table', { name: 'Other open labs' });
+    const rows = within(others).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Kannada news classification');
+    expect(rows[0]).toHaveTextContent('Not graded online');
+    expect(screen.getByRole('table', { name: 'Graded assignments' })).toHaveTextContent(head.title);
+  });
+
   it('lists_each_assignment_with_its_latest_state_and_released_score', async () => {
     server.use(serveApi('/api/grading/my/assignments', { assignments: [myAssignment(graded)] }));
     renderStudio({ plugins, nav: studentNav, path: '/grading' });
@@ -303,7 +342,10 @@ describe('faculty review', () => {
   const review = {
     assignment: counted,
     submissions: [submitted],
-    not_submitted: [{ roll_number: '21CS007', display_name: 'Meera Pillai', email: 'meera@reva.edu.in' }],
+    not_submitted: [
+      { roll_number: '21CS007', display_name: 'Meera Pillai', email: 'meera@reva.edu.in', student_id: meeraId },
+      { roll_number: '21CS009', display_name: 'Kiran Rao', email: 'kiran@reva.edu.in', student_id: null },
+    ],
     extensions: [],
   };
 
@@ -335,7 +377,7 @@ describe('faculty review', () => {
     renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
 
     expect(await screen.findByText('23 of 30')).toBeInTheDocument();
-    expect(screen.getByText('Not submitted yet (1)')).toBeInTheDocument();
+    expect(screen.getByText('Not submitted yet (2)')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Students who have not submitted', hidden: true })).toHaveTextContent(
       'Meera Pillai',
     );
@@ -467,9 +509,34 @@ describe('faculty review', () => {
     expect(await screen.findByRole('table', { name: 'Extensions given' })).toHaveTextContent('Laptop repair');
   });
 
-  it('shows_a_teaching_assistant_no_release_or_extension_buttons', async () => {
+  it('gives_an_extension_to_a_student_who_has_not_submitted', async () => {
+    let granted: string | undefined;
     server.use(
       serveApi(`/api/grading/assignments/${assignmentId}/submissions`, review),
+      extensionsApi(true, (student) => {
+        granted = student;
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: facultyNav, path: `/grading/review/${assignmentId}` });
+
+    await user.click(await screen.findByText('Not submitted yet (2)'));
+    const waiting = screen.getByRole('table', { name: 'Students who have not submitted' });
+    expect(within(waiting).getByText('Not signed in yet')).toBeInTheDocument();
+    await user.click(within(waiting).getByRole('button', { name: 'Give extension to Meera Pillai' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give Meera Pillai more time' });
+    await user.type(within(dialog).getByLabelText('Reason (the student will see this)'), 'Hospital visit');
+    await user.click(within(dialog).getByRole('button', { name: 'Give extension' }));
+
+    expect(await screen.findByText(/can now submit until/)).toBeInTheDocument();
+    expect(granted).toBe(meeraId);
+  });
+
+  it('shows_a_teaching_assistant_no_release_or_extension_buttons', async () => {
+    server.use(
+      serveApi(`/api/grading/assignments/${assignmentId}/submissions`, {
+        ...review,
+        assignment: { ...counted, can_release: false, can_extend: false },
+      }),
       serveApi(`/api/grading/submissions/${submissionId}`, reviewed),
       extensionsApi(false),
     );
@@ -479,7 +546,7 @@ describe('faculty review', () => {
     expect(await screen.findByRole('button', { name: 'Change score' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Release grades' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Give extension/ })).toBeNull();
-    expect(screen.getByText('A teacher of this class releases the grades.')).toBeInTheDocument();
+    expect(screen.getByText('A teacher of this batch releases the grades.')).toBeInTheDocument();
   });
 
   it('offers_the_marks_as_a_csv_download', async () => {

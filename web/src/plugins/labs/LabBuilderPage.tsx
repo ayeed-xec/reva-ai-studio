@@ -82,9 +82,19 @@ function MyLabs() {
                         ),
                     },
                     {
-                      header: 'Published to',
-                      cell: (lab) => `${String(lab.assignments)} ${lab.assignments === 1 ? 'batch' : 'batches'}`,
-                      numeric: true,
+                      header: 'Submitted',
+                      cell: (lab) =>
+                        lab.batches.length === 0 ? (
+                          <span className="text-muted">Not published yet</span>
+                        ) : (
+                          <ul className="flex flex-col gap-0.5">
+                            {lab.batches.map((batch) => (
+                              <li key={batch.id}>
+                                {`${batch.name}: ${String(batch.submitted)} of ${String(batch.enrolled)} submitted`}
+                              </li>
+                            ))}
+                          </ul>
+                        ),
                     },
                   ]}
                 />

@@ -6,16 +6,16 @@ import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
-import { batchChoicesQuery, labQuery, type LabAssignment, type LabDetail } from './api';
+import { labQuery, type LabAssignment, type LabDetail } from './api';
 import { batchName, formatMoment, formatPeriod } from './labels';
 import { PublishPanel } from './PublishPanel';
 import { Steps } from './Steps';
 import { TeamPanel } from './TeamPanel';
-import { useLabRights } from './useLabRights';
+import { useBatchChoices, useLabRights } from './useLabRights';
 import { VersionPanel } from './VersionPanel';
 
 function Assignments({ assignments }: { assignments: readonly LabAssignment[] }) {
-  const batches = useQuery(batchChoicesQuery);
+  const batches = useBatchChoices();
   const names = new Map((batches.data ?? []).map((batch) => [batch.id, batch.name]));
   return (
     <Panel
@@ -74,7 +74,7 @@ export default function LabEditorPage() {
 }
 
 function LabEditor({ detail }: { detail: LabDetail }) {
-  const { canEdit, isAdmin } = useLabRights(detail.team);
+  const { canEdit, canManage } = useLabRights(detail.id);
   const [latest, ...earlier] = detail.versions;
   const publishable = canEdit ? latest : detail.versions.find((version) => version.published_at !== null);
   return (
@@ -85,7 +85,7 @@ function LabEditor({ detail }: { detail: LabDetail }) {
         actions={<ButtonLink to="/teaching/labs">All labs</ButtonLink>}
       />
       <Steps current={stepOf(detail)} />
-      <TeamPanel lab={detail} canManage={canEdit || isAdmin} />
+      <TeamPanel lab={detail} canManage={canManage} />
       {latest === undefined ? null : (
         <VersionPanel key={latest.number} lab={detail.id} version={latest} canEdit={canEdit} />
       )}

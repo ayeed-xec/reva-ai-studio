@@ -6,8 +6,9 @@ import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
-import { batchChoicesQuery, classSlotsQuery, createClassSlot, type BatchChoice } from './api';
+import { classSlotsQuery, createClassSlot, type BatchChoice } from './api';
 import { batchName, describeSlot, formatPeriod, fromLocalInput, nextFullHour, toLocalInput } from './labels';
+import { useBatchChoices } from './useLabRights';
 
 const twoHours = 2 * 60 * 60 * 1000;
 
@@ -117,7 +118,7 @@ function NewClassSessionForm({ batches }: { batches: readonly BatchChoice[] }) {
 
 export function ClassSlotsPanel() {
   const slots = useQuery(classSlotsQuery);
-  const batches = useQuery(batchChoicesQuery);
+  const batches = useBatchChoices();
   const names = new Map((batches.data ?? []).map((batch) => [batch.id, batch.name]));
   return (
     <Panel title="Class sessions" flush>

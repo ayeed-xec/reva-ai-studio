@@ -42,7 +42,33 @@ const taught = {
 };
 
 function serveBatches(...cohorts: (typeof taught)[]) {
-  return serveApi('/api/people/teaching/cohorts', { cohorts });
+  return http.get(/\/api\/people\/(teaching\/)?cohorts$/, () => HttpResponse.json({ cohorts }));
+}
+
+const leadRights = ['labs.author', 'labs.manage_team', 'labs.publish', 'people.list_faculty'];
+
+function rightsOf(nav: ShellNav) {
+  if (nav.person.roles.includes('Admin')) {
+    return { everywhere: ['labs.create', 'people.manage_cohorts', ...leadRights], labs: [] };
+  }
+  const lead = nav.person.display_name === priya.display_name;
+  return { everywhere: ['labs.create'], labs: [{ id: labId, permissions: lead ? leadRights : ['labs.publish'] }] };
+}
+
+function renderAs(nav: ShellNav, path: string) {
+  const { everywhere, labs } = rightsOf(nav);
+  server.use(
+    serveApi('/api/auth/me', {
+      id: '00000000-0000-7000-8000-0000000000aa',
+      display_name: nav.person.display_name,
+      roles: nav.person.roles,
+      permissions: [...everywhere, ...labs.flatMap((lab) => lab.permissions)],
+      everywhere,
+      labs,
+      batches: [],
+    }),
+  );
+  return renderStudio({ plugins, nav, path });
 }
 
 function trainingLab(publishedAt: string | null, team: LabDetail['team'] = [priya]): LabDetail {
@@ -86,19 +112,19 @@ describe('labs list', () => {
     server.use(
       serveApi('/api/labs/labs', {
         labs: [
-          { id: labId, slug: 'G21', title: 'LoRA on regional text', latest_version: 2, latest_published: false, assignments: 1, team: [priya] },
+          { id: labId, slug: 'G21', title: 'LoRA on regional text', latest_version: 2, latest_published: false, assignments: 1, batches: [{ id: taught.id, name: 'Year 3 Batch 2', submitted: 12, enrolled: 40 }], team: [priya] },
         ],
       }),
       serveApi('/api/labs/class-slots', { class_slots: [batchTwo] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: facultyNav, path: '/teaching/labs' });
+    renderAs(facultyNav, '/teaching/labs');
 
     const labs = await screen.findByRole('table', { name: 'Your labs' });
     expect(within(labs).getByRole('link', { name: /LoRA on regional text/ })).toHaveAttribute('href', editorPath);
     expect(within(labs).getByText('Priya Nair')).toBeInTheDocument();
     expect(within(labs).getByText('Version 2 draft')).toBeInTheDocument();
-    expect(within(labs).getByText('1 batch')).toBeInTheDocument();
+    expect(within(labs).getByText('Year 3 Batch 2: 12 of 40 submitted')).toBeInTheDocument();
     const sessions = await screen.findByRole('table', { name: 'Upcoming class sessions' });
     expect(within(sessions).getByText('Y3 Batch 2')).toBeInTheDocument();
     expect(within(sessions).getByText('Year 3 Batch 2')).toBeInTheDocument();
@@ -106,7 +132,7 @@ describe('labs list', () => {
 
   it('offers_to_create_the_first_lab_when_there_are_none', async () => {
     server.use(serveApi('/api/labs/labs', { labs: [] }), serveApi('/api/labs/class-slots', { class_slots: [] }), serveBatches(taught));
-    const { user } = renderStudio({ plugins, nav: facultyNav, path: '/teaching/labs' });
+    const { user } = renderAs(facultyNav, '/teaching/labs');
 
     expect(await screen.findByRole('heading', { name: 'No labs yet' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create a lab' }));
@@ -117,14 +143,14 @@ describe('labs list', () => {
     server.use(
       serveApi('/api/labs/labs', {
         labs: [
-          { id: labId, slug: 'G21', title: 'LoRA on regional text', latest_version: 1, latest_published: true, assignments: 0, team: [] },
-          { id: 'other', slug: 'G09', title: 'Tiny CNN', latest_version: 1, latest_published: true, assignments: 0, team: [priya] },
+          { id: labId, slug: 'G21', title: 'LoRA on regional text', latest_version: 1, latest_published: true, assignments: 0, batches: [], team: [] },
+          { id: 'other', slug: 'G09', title: 'Tiny CNN', latest_version: 1, latest_published: true, assignments: 0, batches: [], team: [priya] },
         ],
       }),
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    const { user } = renderStudio({ plugins, nav: adminNav, path: '/teaching/labs' });
+    const { user } = renderAs(adminNav, '/teaching/labs');
 
     const labs = await screen.findByRole('table', { name: 'Your labs' });
     expect(within(labs).getByText('No lead')).toBeInTheDocument();
@@ -146,7 +172,7 @@ describe('labs list', () => {
       serveApi(`/api/labs/labs/${labId}`, trainingLab(null, [])),
       serveApi('/api/people/faculty', { faculty: [{ id: priya.id, display_name: priya.display_name }] }),
     );
-    const { user, router } = renderStudio({ plugins, nav: adminNav, path: '/teaching/labs' });
+    const { user, router } = renderAs(adminNav, '/teaching/labs');
 
     const form = await screen.findByRole('form', { name: 'New lab' });
     expect(within(form).getByRole('list', { name: 'Steps' })).toHaveTextContent('Step 1: Create the lab');
@@ -178,7 +204,7 @@ describe('labs list', () => {
         ),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: facultyNav, path: '/teaching/labs' });
+    const { user } = renderAs(facultyNav, '/teaching/labs');
 
     const form = await screen.findByRole('form', { name: 'New lab' });
     await user.type(within(form).getByRole('textbox', { name: 'Lab code' }), 'G21');
@@ -199,7 +225,7 @@ describe('labs list', () => {
         return HttpResponse.json({ ...batchTwo, name: 'Thursday lab' }, { status: 201 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: facultyNav, path: '/teaching/labs' });
+    const { user } = renderAs(facultyNav, '/teaching/labs');
 
     const form = await screen.findByRole('form', { name: 'New class session' });
     const batch = await within(form).findByRole('combobox', { name: 'Batch' });
@@ -224,7 +250,7 @@ describe('publish to a batch', () => {
         return HttpResponse.json({ id: 'a1', capacity: 'ready' }, { status: 201 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    const { user } = renderAs(facultyNav, editorPath);
 
     const form = await screen.findByRole('form', { name: 'Publish' });
     const picker = await within(form).findByRole('combobox', { name: 'Batch' });
@@ -242,13 +268,26 @@ describe('publish to a batch', () => {
     expect(within(form).getByRole('link', { name: 'See submissions' })).toHaveAttribute('href', '/grading/review');
   });
 
+  it('offers_an_admin_every_batch_even_those_they_do_not_teach', async () => {
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, modelLab('2027-01-11T03:30:00Z')),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveApi('/api/people/cohorts', { cohorts: [taught, { ...taught, id: 'second', name: 'Year 3 Batch 3' }] }),
+      http.get('*/api/people/teaching/cohorts', () => HttpResponse.json({ code: 'forbidden', message: 'No.' }, { status: 403 })),
+    );
+    renderAs(adminNav, editorPath);
+
+    const form = await screen.findByRole('form', { name: 'Publish' });
+    expect(await within(form).findByRole('option', { name: 'Year 3 Batch 3' })).toBeInTheDocument();
+  });
+
   it('picks_the_only_batch_for_a_person_who_teaches_one', async () => {
     server.use(
       serveApi(`/api/labs/labs/${labId}`, modelLab('2027-01-11T03:30:00Z')),
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    renderAs(facultyNav, editorPath);
 
     const form = await screen.findByRole('form', { name: 'Publish' });
     expect(await within(form).findByRole('button', { name: 'Publish to Year 3 Batch 2' })).toBeEnabled();
@@ -260,7 +299,7 @@ describe('publish to a batch', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(),
     );
-    renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    renderAs(facultyNav, editorPath);
 
     expect(await screen.findByRole('heading', { name: 'You do not teach any batch yet' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to My batches' })).toHaveAttribute('href', '/batches');
@@ -276,7 +315,7 @@ describe('publish to a batch', () => {
         conflict: { class_name: 'Y3 Batch 1', lab_title: 'Tiny CNN', starts_at: batchTwo.starts_at, ends_at: batchTwo.ends_at },
       }),
     );
-    const { user } = renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    const { user } = renderAs(facultyNav, editorPath);
 
     const form = await screen.findByRole('form', { name: 'Publish' });
     expect(within(form).getByText(/Pick a class session so the studio can reserve the training GPU/)).toBeInTheDocument();
@@ -300,7 +339,7 @@ describe('publish to a batch', () => {
         HttpResponse.json({ code: 'capacity_conflict', message }, { status: 409 }),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    const { user } = renderAs(facultyNav, editorPath);
 
     const form = await screen.findByRole('form', { name: 'Publish' });
     await within(form).findByRole('option', { name: /^Y3 Batch 2/ });
@@ -321,7 +360,7 @@ describe('publish to a batch', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    renderAs(facultyNav, editorPath);
 
     expect(await screen.findByText('Add checks.py to the lab files before publishing.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove notebook.ipynb' })).toBeEnabled();
@@ -338,7 +377,7 @@ describe('publish to a batch', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    renderAs(facultyNav, editorPath);
 
     const notebook = await screen.findByRole('link', { name: 'Download starter notebook' });
     expect(notebook).toHaveAttribute('download', 'notebook.ipynb');
@@ -355,14 +394,14 @@ describe('lab editor for the lead', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    renderAs(facultyNav, editorPath);
 
     expect(await screen.findByText(/Version 1 is published and cannot change/)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'What does this lab need?' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Remove notebook/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Add files')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start version 2' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Start version 2' })).toBeEnabled();
   });
 
   it('shows_the_batches_a_lab_is_published_to_by_name', async () => {
@@ -385,7 +424,7 @@ describe('lab editor for the lead', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    renderAs(facultyNav, editorPath);
 
     const table = await screen.findByRole('table', { name: 'Published to' });
     expect(await within(table).findByText('Year 3 Batch 2')).toBeInTheDocument();
@@ -404,7 +443,7 @@ describe('lab editor for a lab teacher', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: teacherNav, path: editorPath });
+    renderAs(teacherNav, editorPath);
 
     expect(await screen.findByRole('button', { name: 'Publish to Year 3 Batch 2' })).toBeEnabled();
     expect(screen.getByText('Only the lead of this lab can change its team.')).toBeInTheDocument();
@@ -419,7 +458,7 @@ describe('lab editor for a lab teacher', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderStudio({ plugins, nav: teacherNav, path: editorPath });
+    renderAs(teacherNav, editorPath);
 
     expect(await screen.findByText(/The lead of this lab has not published it yet/)).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Publish' })).not.toBeInTheDocument();
@@ -439,7 +478,7 @@ describe('teaching team', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: adminNav, path: editorPath });
+    const { user } = renderAs(adminNav, editorPath);
 
     const form = await screen.findByRole('form', { name: 'Add a teacher' });
     await within(form).findByRole('option', { name: 'Priya Nair' });
@@ -464,11 +503,11 @@ describe('teaching team', () => {
         HttpResponse.json({ code: 'last_lead', message }, { status: 409 }),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    const { user } = renderAs(facultyNav, editorPath);
 
     const team = await screen.findByRole('list', { name: 'Teaching team of LoRA on regional text' });
     expect(within(team).getByText('Lead')).toBeInTheDocument();
-    await user.click(within(team).getByRole('button', { name: 'Remove Priya Nair from LoRA on regional text' }));
+    await user.click(await within(team).findByRole('button', { name: 'Remove Priya Nair from LoRA on regional text' }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
   });
@@ -480,8 +519,8 @@ describe('teaching team', () => {
       serveBatches(taught),
       http.get('*/api/people/faculty', () => HttpResponse.json({ code: 'forbidden', message: 'No.' }, { status: 403 })),
     );
-    renderStudio({ plugins, nav: facultyNav, path: editorPath });
+    renderAs(facultyNav, editorPath);
 
-    expect(await screen.findByText(/Only the AI Lab administrators can look up people/)).toBeInTheDocument();
+    expect(await screen.findByText(/You cannot look up faculty for this lab/)).toBeInTheDocument();
   });
 });

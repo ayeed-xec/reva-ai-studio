@@ -34,6 +34,8 @@ const tinyCnn: AssignedLab = {
     ends_at: '2027-01-14T05:30:00Z',
   },
   cohort_id: '00000000-0000-7000-8000-000000000041',
+  batch_name: 'Year 3 Batch 1',
+  status: 'submitted',
 };
 
 const kannadaNews: AssignedLab = {
@@ -44,6 +46,7 @@ const kannadaNews: AssignedLab = {
   rung: 'class_model',
   runtime: 'browser',
   class_slot: null,
+  status: 'not_started',
 };
 
 describe('lab list', () => {
@@ -56,6 +59,9 @@ describe('lab list', () => {
     expect(rows[0]).toHaveTextContent('Tiny CNN');
     expect(rows[0]).toHaveTextContent('G09');
     expect(rows[0]).toHaveTextContent('Mon, 18 Jan');
+    expect(rows[0]).toHaveTextContent('Year 3 Batch 1');
+    expect(rows[0]).toHaveTextContent('Submitted');
+    expect(rows[1]).toHaveTextContent('Not started');
     expect(within(rows[0] ?? table).getByRole('link', { name: /^Tiny CNN/ })).toHaveAttribute(
       'href',
       `/labs/${tinyCnn.assignment_id}`,

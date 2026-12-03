@@ -15,6 +15,7 @@ export type LabVersion = Schemas['LabVersion'];
 export type LabAssignment = Schemas['LabAssignment'];
 export type LabCapacity = Schemas['LabCapacity'];
 export type AssignedLab = Schemas['AssignedLab'];
+export type LabStatus = Schemas['LabStatus'];
 
 export const myLabsQuery = queryOptions({
   queryKey: ['labs', 'mine'],
@@ -118,11 +119,15 @@ export interface BatchChoice {
   name: string;
 }
 
-export const batchChoicesQuery = queryOptions({
-  queryKey: ['labs', 'batch-choices'],
-  queryFn: async (): Promise<BatchChoice[]> =>
-    (await answerOf(studioApi.GET('/api/people/teaching/cohorts'))).cohorts.map(({ id, name }) => ({ id, name })),
-});
+export function batchChoicesQuery(everyBatch: boolean) {
+  return queryOptions({
+    queryKey: ['labs', 'batch-choices', everyBatch],
+    queryFn: async (): Promise<BatchChoice[]> =>
+      (
+        await answerOf(studioApi.GET(everyBatch ? '/api/people/cohorts' : '/api/people/teaching/cohorts'))
+      ).cohorts.map(({ id, name }) => ({ id, name })),
+  });
+}
 
 export const facultyChoicesQuery = queryOptions({
   queryKey: ['labs', 'faculty-choices'],

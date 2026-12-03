@@ -12,7 +12,7 @@ import { sizesOf, slotSummary, span } from './format';
 
 const boardPath = '/api/booking/student/board';
 const refusedHours =
-  'This needs 2 h of GPU time and you have 1 h 30 min left. Request more hours, then try again.';
+  'You have 1 h 30 min of GPU time left and this needs 2 h. Ask your faculty member or the AI Lab administrators for more hours.';
 const utcHours = ['02', '04', '06', '08', '10', '12', '14'];
 
 function day(date: string, statuses: readonly BookingSlot['status'][]): BookingDay {
@@ -183,7 +183,7 @@ describe('book gpu', () => {
       failApi(
         '/api/booking/student/bookings',
         409,
-        'Every student slice is booked for that slot. Pick another slot, or join standby to be offered a released one.',
+        'Every student GPU share is booked at that time. Pick another booking time, or join the waiting list to get a booking if someone cancels.',
         'post',
       ),
     );
@@ -194,7 +194,7 @@ describe('book gpu', () => {
 
     expect(
       await screen.findByText(
-        'Every GPU share is booked for that time. Pick another time, or join the waiting list to be offered a released one.',
+        'Every student GPU share is booked at that time. Pick another booking time, or join the waiting list to get a booking if someone cancels.',
       ),
     ).toBeInTheDocument();
   });
@@ -285,7 +285,7 @@ describe('book gpu', () => {
 
     expect(
       await screen.findByText(
-        'This needs 2 h of GPU time and you have 1 h 30 min left. Ask your faculty member or the AI Lab administrators for more hours.',
+        refusedHours,
       ),
     ).toBeInTheDocument();
   });
