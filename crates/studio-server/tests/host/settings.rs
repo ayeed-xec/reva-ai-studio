@@ -343,6 +343,94 @@ async fn a_refused_token_is_reported_in_plain_words() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_saved_token_is_never_sent_to_a_new_address() -> TestResult {
+    let console = console(file_with_entra()).await?;
+    let address = prometheus().await?;
+    let path = "/api/settings/connections/prometheus";
+
+    let without_token = console
+        .admin(Method::PUT, path, Some(&json!({ "address": address })))
+        .await?;
+    console
+        .admin(
+            Method::PUT,
+            path,
+            Some(&json!({ "address": address, "token": TOKEN })),
+        )
+        .await?;
+    let same_address = console
+        .admin(
+            Method::PUT,
+            path,
+            Some(&json!({ "address": format!("{address}/") })),
+        )
+        .await?;
+    let moved = console
+        .admin(
+            Method::PUT,
+            path,
+            Some(&json!({ "address": "https://elsewhere.example" })),
+        )
+        .await?;
+    let checked = console
+        .admin(Method::POST, &format!("{path}/check"), None)
+        .await?
+        .json()?;
+
+    assert_eq!(
+        without_token.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        without_token.text
+    );
+    assert!(
+        without_token
+            .text
+            .contains("Paste the token for Prometheus again")
+    );
+    assert_eq!(same_address.status, StatusCode::OK, "{}", same_address.text);
+    assert_eq!(
+        moved.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        moved.text
+    );
+    assert_eq!(checked["connected"], true, "{checked}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn plain_http_is_refused_except_on_this_machine() -> TestResult {
+    let console = console(FromFile::default()).await?;
+    let save =
+        |address: &str| json!({ "address": address, "token": "fixture-router-token-do-not-show" });
+
+    let remote = console
+        .admin(
+            Method::PUT,
+            "/api/settings/connections/student_router",
+            Some(&save("http://router.example.org/student/v1")),
+        )
+        .await?;
+    let local = console
+        .admin(
+            Method::PUT,
+            "/api/settings/connections/student_router",
+            Some(&save("http://127.0.0.1:8001/student/v1")),
+        )
+        .await?;
+
+    assert_eq!(
+        remote.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        remote.text
+    );
+    assert_eq!(local.status, StatusCode::OK, "{}", local.text);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_malformed_address_is_refused_before_it_is_saved() -> TestResult {
     let console = console(FromFile::default()).await?;
 

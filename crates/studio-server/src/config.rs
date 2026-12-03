@@ -202,6 +202,10 @@ pub enum ConfigError {
     },
     #[error("{path} is empty; write the Postgres connection URL into it")]
     EmptyDatabaseUrl { path: PathBuf },
+    #[error(
+        "{path}: [notebooks] server_origin is on the same host as [server] public_url; give notebook servers a host name of their own, or a student's notebook page would run with the Studio session (security finding H1)"
+    )]
+    NotebooksOnStudioHost { path: PathBuf },
 }
 
 impl Config {
@@ -211,10 +215,22 @@ impl Config {
     }
 
     pub fn parse(text: &str, path: &Path) -> Result<Self, ConfigError> {
-        toml::from_str(text).map_err(|source| ConfigError::Parse {
+        let config: Self = toml::from_str(text).map_err(|source| ConfigError::Parse {
             path: path.to_owned(),
             source,
-        })
+        })?;
+        let studio_host = config.server.public_url.host_str();
+        if config
+            .notebooks
+            .as_ref()
+            .and_then(|notebooks| notebooks.server_origin.as_ref())
+            .is_some_and(|origin| origin.host_str() == studio_host)
+        {
+            return Err(ConfigError::NotebooksOnStudioHost {
+                path: path.to_owned(),
+            });
+        }
+        Ok(config)
     }
 
     pub fn secret_store_key(&self, config_path: &Path) -> PathBuf {
@@ -428,6 +444,24 @@ mod tests {
                 .is_some_and(|section| section.hub.is_some() && section.server_origin.is_some())
         );
         Ok(())
+    }
+
+    #[test]
+    fn refuses_notebook_servers_on_the_studio_host_on_any_port() {
+        let text = format!(
+            r#"{MINIMAL}
+            [notebooks]
+            browser_assets = "/opt/reva-studio/jupyterlite"
+            server_origin = "https://studio.example.org:8443"
+            "#
+        );
+
+        let refused = Config::parse(&text, Path::new("studio.toml"));
+
+        assert!(
+            matches!(refused, Err(ConfigError::NotebooksOnStudioHost { .. })),
+            "{refused:?}"
+        );
     }
 
     #[test]
