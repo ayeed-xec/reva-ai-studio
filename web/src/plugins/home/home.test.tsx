@@ -47,18 +47,11 @@ describe('role homes', () => {
   });
 
   it('shows_one_next_step_card_chosen_from_the_first_group', async () => {
-    server.use(person(['Admin'], ['roles.view', 'monitoring.view', 'chat.use']));
-    const nav: ShellNav = {
-      ...r0AdminNav,
-      sections: [
-        ...r0AdminNav.sections,
-        { title: 'Administration', entries: [{ plugin: 'access', path: '/admin/access', label: 'Roles and access' }] },
-      ],
-    };
-    renderStudio({ plugins, nav });
+    server.use(person(['Admin'], ['people.list_users', 'monitoring.view', 'chat.use']));
+    renderStudio({ plugins, nav: r0AdminNav });
 
     const next = await screen.findByRole('region', { name: 'Your next step' });
-    expect(within(next).getByRole('link', { name: 'Check who can do what' })).toHaveAttribute('href', '/admin/access');
+    expect(within(next).getByRole('link', { name: 'Check who can do what' })).toHaveAttribute('href', '/admin/users');
     expect(screen.getAllByRole('region', { name: 'Your next step' })).toHaveLength(1);
   });
 

@@ -1,6 +1,7 @@
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use studio_auth::oidc::OidcError;
+use studio_auth::roles::RoleError;
 use studio_auth::sealed::SecretStoreError;
 use studio_plugin::Problem;
 
@@ -24,6 +25,8 @@ pub enum SettingsError {
     Corrupt(#[from] serde_json::Error),
     #[error("the HTTP client for connection checks could not be built: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("roles given by directory groups could not be handed to the studio: {0}")]
+    Roles(#[from] RoleError),
 }
 
 impl IntoResponse for SettingsError {
@@ -34,7 +37,11 @@ impl IntoResponse for SettingsError {
             }
             Self::Discovery(_) => (StatusCode::UNPROCESSABLE_ENTITY, "provider_unreachable"),
             Self::NotTested => (StatusCode::CONFLICT, "not_tested"),
-            Self::Database(_) | Self::Secrets(_) | Self::Corrupt(_) | Self::Http(_) => {
+            Self::Database(_)
+            | Self::Secrets(_)
+            | Self::Corrupt(_)
+            | Self::Http(_)
+            | Self::Roles(_) => {
                 tracing::error!(error = %self, "a settings request failed inside the server");
                 return Problem::new(
                     StatusCode::SERVICE_UNAVAILABLE,

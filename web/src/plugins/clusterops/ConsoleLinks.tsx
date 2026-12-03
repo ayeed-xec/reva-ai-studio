@@ -4,7 +4,6 @@ const pages = [
   { path: '/clusterops', label: 'Overview' },
   { path: '/clusterops/servers', label: 'Servers' },
   { path: '/clusterops/spaces', label: 'Spaces' },
-  { path: '/clusterops/access', label: 'People and access' },
   { path: '/clusterops/sessions', label: 'Fine-tuning sessions' },
   { path: '/clusterops/storage', label: 'Storage' },
   { path: '/clusterops/serving', label: 'Model serving' },

@@ -39,18 +39,19 @@ impl Admission {
         Self { groups, contact }
     }
 
-    pub fn roles_for(&self, claim: &GroupClaim) -> Result<BTreeSet<RoleKey>, AccessRefused> {
-        let Some(groups) = &self.groups else {
-            return Ok(BTreeSet::new());
-        };
-        groups.roles_for(claim).map_err(|reason| AccessRefused {
-            reason,
-            contact: self.contact.clone(),
-        })
-    }
-
-    pub fn groups(&self) -> Option<&GroupMap> {
-        self.groups.as_ref()
+    pub fn roles_for(
+        &self,
+        claim: &GroupClaim,
+    ) -> Result<Option<BTreeSet<RoleKey>>, AccessRefused> {
+        self.groups
+            .as_ref()
+            .map(|groups| {
+                groups.roles_for(claim).map_err(|reason| AccessRefused {
+                    reason,
+                    contact: self.contact.clone(),
+                })
+            })
+            .transpose()
     }
 }
 

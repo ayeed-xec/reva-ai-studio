@@ -57,7 +57,7 @@ pub(crate) struct AreaView {
 impl Area {
     fn title(self) -> &'static str {
         match self {
-            Self::Access => "People and access",
+            Self::Access => "People",
             Self::Namespaces => "Spaces",
             Self::Nodes => "Servers and GPUs",
             Self::Sessions => "Fine-tuning sessions",
@@ -72,7 +72,9 @@ impl Area {
 
     fn purpose(self) -> &'static str {
         match self {
-            Self::Access => "Who can sign in to the cluster and what each person may use.",
+            Self::Access => {
+                "Turn cluster access on or off for a person. This is done on the People page."
+            }
             Self::Namespaces => "The separate spaces the studio runs in and what each one uses.",
             Self::Nodes => {
                 "Each GPU server, its GPU shares, what runs on it, and pausing it for maintenance."

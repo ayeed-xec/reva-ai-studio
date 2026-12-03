@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT local_accounts.user_id AS \"user_id: UserId\", local_accounts.password_hash,\n                  users.disabled_at IS NOT NULL AS \"disabled!\"\n           FROM local_accounts JOIN users ON users.id = local_accounts.user_id\n           WHERE local_accounts.username = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id: UserId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "password_hash",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "disabled!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "6f3fc280b7db32a1cf40e629e06a81e27144c3f39dbff1c27a88e8a0bb23be8e"
+}

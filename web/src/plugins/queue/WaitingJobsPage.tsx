@@ -36,7 +36,7 @@ export default function WaitingJobsPage() {
             <EmptyState
               title="No training jobs are waiting"
               detail="Every queued job has its GPU shares. New jobs appear here while they wait; meanwhile you can review whole-GPU requests."
-              action={<ButtonLink to="/admin/whole-gpu">Review whole-GPU requests</ButtonLink>}
+              action={<ButtonLink to="/admin/requests">Review whole-GPU requests</ButtonLink>}
             />
           ) : (
             <>

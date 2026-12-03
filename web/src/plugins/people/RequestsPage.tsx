@@ -1,0 +1,17 @@
+import { useRights } from '../../shell/useRights';
+import { PageHead } from '../../ui/PageHead';
+import { GpuHourRequests } from './GpuHourRequests';
+import { WholeGpuRequests } from './WholeGpuRequests';
+
+export default function RequestsPage() {
+  const rights = useRights();
+  return (
+    <>
+      <PageHead title="Requests" subtitle="Everything people have asked for that needs your decision." />
+      <div className="mt-4 grid gap-8">
+        <GpuHourRequests />
+        {rights.everywhere('queue.approve_window') ? <WholeGpuRequests /> : null}
+      </div>
+    </>
+  );
+}

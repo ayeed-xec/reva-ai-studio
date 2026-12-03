@@ -84,7 +84,7 @@ export const r0AdminNav: ShellNav = {
           path: "/admin/monitoring",
           label: "GPU monitoring",
         },
-        { plugin: "people", path: "/admin/users", label: "Users" },
+        { plugin: "people", path: "/admin/users", label: "People" },
       ],
     },
     r0About,

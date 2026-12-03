@@ -227,3 +227,30 @@ async fn a_key_of_someone_who_lost_gateway_access_is_refused() -> TestResult {
     assert_eq!(call.status, StatusCode::FORBIDDEN);
     Ok(())
 }
+
+#[tokio::test]
+async fn an_admin_sees_who_holds_a_working_key_and_a_student_does_not() -> TestResult {
+    let lab = lab(backend()?).await?;
+    let (ananya, ravi) = (student(), student());
+    lab.create_key(&ananya, "My laptop", 30).await?;
+    let gone = lab.create_key(&ravi, "Old laptop", 30).await?.json()?["id"].clone();
+    lab.call(
+        &ravi,
+        Method::DELETE,
+        &format!("{KEYS}/{}", gone.as_str().unwrap_or_default()),
+        None,
+    )
+    .await?;
+
+    let holders = lab
+        .call(&admin(), Method::GET, &format!("{KEYS}/holders"), None)
+        .await?;
+    let refused = lab
+        .call(&ananya, Method::GET, &format!("{KEYS}/holders"), None)
+        .await?;
+
+    assert_eq!(holders.status, StatusCode::OK, "{}", holders.text);
+    assert_eq!(holders.json()?["users"], json!([ananya.user()]));
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    Ok(())
+}

@@ -68,6 +68,7 @@ pub async fn start(
     let auth = match (sources.saved, sources.file) {
         (Some(saved), file) => {
             settle_permissions(&pool, catalogue, now).await?;
+            release_directory_roles(&pool, now).await?;
             if let Some(IdentityConfig::Local(local)) = file {
                 for account in local.accounts {
                     ensure_account(&pool, account, now).await?;
@@ -120,8 +121,9 @@ pub async fn sign_in(
     settle_permissions(&pool, catalogue, now).await?;
     let method = match config {
         IdentityConfig::Oidc(oidc) => {
-            if let Some(groups) = &oidc.groups {
-                check_groups(&pool, groups).await?;
+            match &oidc.groups {
+                Some(groups) => check_groups(&pool, groups).await?,
+                None => release_directory_roles(&pool, now).await?,
             }
             let client = OidcClient::discover(&oidc, public_url, reqwest::Client::new()).await?;
             SignInMethod::Oidc(Arc::new(OidcSignIn {
@@ -170,6 +172,17 @@ async fn check_groups(pool: &PgPool, groups: &GroupMap) -> Result<(), IdentityEr
         }),
         None => Ok(()),
     }
+}
+
+async fn release_directory_roles(pool: &PgPool, now: OffsetDateTime) -> Result<(), IdentityError> {
+    let released = roles::release_directory_roles(pool, now).await?;
+    if released > 0 {
+        tracing::info!(
+            released,
+            "identity.groups is not set, so roles once given by directory groups are now managed in the studio"
+        );
+    }
+    Ok(())
 }
 
 async fn ensure_account(

@@ -15,6 +15,7 @@ pub(crate) struct SignInAttempt {
 pub(crate) struct LocalAccount {
     pub user_id: UserId,
     pub password_hash: String,
+    pub disabled: bool,
 }
 
 pub(crate) struct UserProfile<'a> {
@@ -101,6 +102,72 @@ pub(crate) async fn update_user(
     .map(drop)
 }
 
+pub(crate) async fn find_added_user(
+    executor: impl PgExecutor<'_>,
+    email: &str,
+) -> Result<Option<UserId>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT users.id AS "id: UserId" FROM users
+           WHERE lower(users.email) = lower($1)
+             AND NOT EXISTS (SELECT 1 FROM oidc_identities WHERE oidc_identities.user_id = users.id)
+             AND NOT EXISTS (SELECT 1 FROM local_accounts WHERE local_accounts.user_id = users.id)
+           ORDER BY users.created_at, users.id
+           LIMIT 1"#,
+        email,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn email_in_use(
+    executor: impl PgExecutor<'_>,
+    email: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1)) AS "used!""#,
+        email,
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn is_disabled(
+    executor: impl PgExecutor<'_>,
+    user_id: UserId,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT disabled_at IS NOT NULL AS "disabled!" FROM users WHERE id = $1"#,
+        user_id.as_uuid(),
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn set_disabled(
+    executor: impl PgExecutor<'_>,
+    user_id: UserId,
+    disabled_at: Option<OffsetDateTime>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE users SET disabled_at = $2, updated_at = now() WHERE id = $1",
+        user_id.as_uuid(),
+        disabled_at,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+pub(crate) async fn delete_sessions_of(
+    executor: impl PgExecutor<'_>,
+    user_id: UserId,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM sessions WHERE user_id = $1", user_id.as_uuid())
+        .execute(executor)
+        .await
+        .map(drop)
+}
+
 pub(crate) async fn insert_oidc_identity(
     executor: impl PgExecutor<'_>,
     issuer: &str,
@@ -157,8 +224,10 @@ pub(crate) async fn find_local_account(
 ) -> Result<Option<LocalAccount>, sqlx::Error> {
     sqlx::query_as!(
         LocalAccount,
-        r#"SELECT user_id AS "user_id: UserId", password_hash FROM local_accounts
-           WHERE username = $1"#,
+        r#"SELECT local_accounts.user_id AS "user_id: UserId", local_accounts.password_hash,
+                  users.disabled_at IS NOT NULL AS "disabled!"
+           FROM local_accounts JOIN users ON users.id = local_accounts.user_id
+           WHERE local_accounts.username = $1"#,
         username,
     )
     .fetch_optional(executor)
@@ -170,12 +239,15 @@ pub(crate) async fn insert_session(
     token_hash: &[u8],
     user_id: UserId,
     expires_at: OffsetDateTime,
+    now: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)",
+        "WITH signed_in AS (UPDATE users SET signed_in_at = $4 WHERE id = $2)
+         INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)",
         token_hash,
         user_id.as_uuid(),
         expires_at,
+        now,
     )
     .execute(executor)
     .await
@@ -229,8 +301,9 @@ async fn principal_row(
                 AND (role_assignments.expires_at IS NULL OR role_assignments.expires_at > $3)
            LEFT JOIN roles ON roles.id = role_assignments.role_id
            LEFT JOIN role_permissions ON role_permissions.role_id = role_assignments.role_id
-           WHERE users.id = $1
-              OR users.id = (SELECT user_id FROM sessions WHERE token_hash = $2 AND expires_at > $3)
+           WHERE (users.id = $1
+                  OR users.id = (SELECT user_id FROM sessions WHERE token_hash = $2 AND expires_at > $3))
+             AND users.disabled_at IS NULL
            GROUP BY users.id"#,
         user_id.map(UserId::as_uuid),
         token_hash,
@@ -263,6 +336,8 @@ struct UserRow {
     email: Option<String>,
     username: Option<String>,
     created_at: OffsetDateTime,
+    signed_in_at: Option<OffsetDateTime>,
+    disabled_at: Option<OffsetDateTime>,
 }
 
 pub(crate) async fn list_users(
@@ -280,7 +355,8 @@ pub(crate) async fn list_users(
                               AND (role_assignments.expires_at IS NULL
                                    OR role_assignments.expires_at > now())),
                            '[]') AS "roles!: Json<Vec<HeldRole>>",
-                  users.email, local_accounts.username AS "username?", users.created_at
+                  users.email, local_accounts.username AS "username?", users.created_at,
+                  users.signed_in_at, users.disabled_at
            FROM users LEFT JOIN local_accounts ON local_accounts.user_id = users.id
            ORDER BY users.display_name, users.id"#,
     )
@@ -295,6 +371,8 @@ pub(crate) async fn list_users(
             email: row.email,
             username: row.username,
             created_at: row.created_at,
+            signed_in_at: row.signed_in_at,
+            disabled_at: row.disabled_at,
         })
         .collect())
 }

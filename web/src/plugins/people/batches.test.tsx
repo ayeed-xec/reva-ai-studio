@@ -45,7 +45,7 @@ const adminNav: ShellNav = {
     {
       title: 'Administration',
       entries: [
-        { plugin: 'people', path: '/admin/users', label: 'Users' },
+        { plugin: 'people', path: '/admin/users', label: 'People' },
         { plugin: 'people', path: '/admin/batches', label: 'Batches' },
       ],
     },

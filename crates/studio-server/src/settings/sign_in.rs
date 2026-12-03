@@ -7,6 +7,7 @@ use studio_auth::config::{IssuerUrl, OidcConfig};
 use studio_auth::groups::Admission;
 use studio_auth::http::SignInMethod;
 use studio_auth::oidc::{CALLBACK_PATH, OidcClient};
+use studio_auth::roles;
 use studio_auth::secret::{Credential, SecretSource, SecretStamp, SecretString};
 use studio_auth::service::OidcSignIn;
 use studio_auth::trial::{TRIAL_PATH, TrialOutcome};
@@ -357,6 +358,9 @@ pub(crate) async fn turn_on(
         now,
     )
     .await?;
+    if draft.mode == SignInMode::Entra {
+        roles::release_directory_roles(&settings.pool, now).await?;
+    }
     settings.auth.switch_to(method);
     tracing::info!(mode = ?draft.mode, "an administrator turned on new sign-in settings");
     view(State(settings)).await

@@ -7,12 +7,11 @@ import { r0StudentNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
-import type { Board, Job, NewJob, WaitingList, WindowRequest } from './api';
+import type { Board, Job, NewJob, WaitingList } from './api';
 import { folderFor } from './NewJobForm';
 import { tonight } from './WholeGpuRequestPage';
 
 const jobId = '0193a1c4-5b6e-7c00-8d00-000000000331';
-const windowId = '0193a1c4-5b6e-7c00-8d00-000000000332';
 const refusal =
   'This needs more than one GPU share. Ask for a night or weekend whole-GPU window, or reduce the batch size.';
 
@@ -31,7 +30,6 @@ const adminNav: ShellNav = {
     {
       title: 'Administration',
       entries: [
-        { plugin: 'queue', path: '/admin/whole-gpu', label: 'Whole-GPU requests' },
         { plugin: 'queue', path: '/admin/training-queue', label: 'Waiting training jobs' },
       ],
     },
@@ -193,35 +191,6 @@ describe('whole-GPU windows', () => {
     expect(end).toBe('2026-12-02T08:00');
   });
 
-  it('lets_an_administrator_approve_a_request', async () => {
-    let approved = false;
-    const request: WindowRequest = {
-      id: windowId,
-      requester: 'Dr Meera Rao',
-      starts_at: '2026-12-01T14:30:00Z',
-      ends_at: '2026-12-02T02:30:00Z',
-      gpu_shares: 4,
-      reason: 'Pre-train a 7B model',
-      state: 'requested',
-      decided_at: null,
-    };
-    server.use(
-      serveApi('/api/queue/window-requests', [request]),
-      http.post(`*/api/queue/window-requests/${windowId}/approve`, () => {
-        approved = true;
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
-    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/whole-gpu' });
-
-    const table = await screen.findByRole('table', { name: 'Whole-GPU requests waiting for a decision' });
-    expect(table).toHaveTextContent('Pre-train a 7B model');
-    await user.click(within(table).getByRole('button', { name: "Approve Dr Meera Rao's window" }));
-
-    expect(await screen.findByText(/Approved Dr Meera Rao's window/)).toBeInTheDocument();
-    expect(approved).toBe(true);
-  });
-
   it('tells_the_administrator_why_each_job_waits', async () => {
     const list: WaitingList = {
       free_shares: 0,
@@ -254,13 +223,6 @@ describe('whole-GPU windows', () => {
     renderStudio({ plugins, nav: adminNav, path: '/admin/training-queue' });
 
     expect(await screen.findByRole('heading', { name: 'No training jobs are waiting' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Review whole-GPU requests' })).toHaveAttribute('href', '/admin/whole-gpu');
-  });
-
-  it('says_when_no_requests_are_waiting', async () => {
-    server.use(serveApi('/api/queue/window-requests', []));
-    renderStudio({ plugins, nav: adminNav, path: '/admin/whole-gpu' });
-
-    expect(await screen.findByRole('heading', { name: 'No requests are waiting' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review whole-GPU requests' })).toHaveAttribute('href', '/admin/requests');
   });
 });

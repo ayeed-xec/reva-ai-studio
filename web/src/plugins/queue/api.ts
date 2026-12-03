@@ -16,7 +16,6 @@ export type NewWindow = Schemas['QueueNewWindow'];
 const LIVE_REFRESH = 15 * 1000;
 
 export const boardKey = ['queue', 'board'] as const;
-export const windowRequestsKey = ['queue', 'window-requests'] as const;
 
 export function isLive(state: JobState) {
   return state === 'waiting' || state === 'running';
@@ -34,11 +33,6 @@ export const waitingQuery = queryOptions({
   refetchInterval: LIVE_REFRESH,
 });
 
-export const windowRequestsQuery = queryOptions({
-  queryKey: windowRequestsKey,
-  queryFn: () => answerOf(studioApi.GET('/api/queue/window-requests')),
-});
-
 export async function submitJob(job: NewJob): Promise<string> {
   return (await answerOf(studioApi.POST('/api/queue/jobs', { body: job }))).id;
 }
@@ -53,13 +47,4 @@ export function resumeJob(id: string): Promise<void> {
 
 export async function requestWindow(window: NewWindow): Promise<string> {
   return (await answerOf(studioApi.POST('/api/queue/windows', { body: window }))).id;
-}
-
-export function decideWindow(id: string, approve: boolean): Promise<void> {
-  const params = { params: { path: { id } } };
-  return completed(
-    approve
-      ? studioApi.POST('/api/queue/window-requests/{id}/approve', params)
-      : studioApi.POST('/api/queue/window-requests/{id}/decline', params),
-  );
 }

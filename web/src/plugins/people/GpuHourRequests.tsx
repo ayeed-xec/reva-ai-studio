@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { Field, TextInput } from '../../ui/Field';
-import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
@@ -147,41 +146,44 @@ function Decided({ requests }: { requests: readonly ComputeRequest[] }) {
   );
 }
 
-export default function GpuHourApprovalsPage() {
+export function GpuHourRequests() {
   const requests = useQuery(approvalsQuery);
   return (
-    <>
-      <PageHead
-        title="Approve GPU hours"
-        subtitle="Requests from students. Choose how many hours to give and the date they must be used by, or decline with a note. The student is told either way."
-      />
-      <div className="mt-4">
-        <QueryStatus query={requests} loading="Loading requests" failure="The requests could not be loaded">
-          {(list) => {
-            const open = list.filter(isOpen);
-            const decided = list.filter((request) => !isOpen(request));
-            return (
-              <div className="grid gap-4">
-                <Panel title="Waiting for a decision">
-                  {open.length === 0 ? (
-                    <EmptyState
-                      title="Nothing is waiting"
-                      detail="New requests from students appear here. There is nothing for you to do right now."
-                    />
-                  ) : (
-                    <ul className="grid gap-3">
-                      {open.map((request) => (
-                        <Decision key={request.id} request={request} />
-                      ))}
-                    </ul>
-                  )}
-                </Panel>
-                {decided.length === 0 ? null : <Decided requests={decided} />}
-              </div>
-            );
-          }}
-        </QueryStatus>
+    <section aria-labelledby="gpu-hour-requests" className="grid gap-3">
+      <div>
+        <h2 id="gpu-hour-requests" className="text-base font-semibold text-ink">
+          GPU hours
+        </h2>
+        <p className="text-sm text-muted">
+          Requests from students. Choose how many hours to give and the date they must be used by, or decline with a
+          note. The student is told either way.
+        </p>
       </div>
-    </>
+      <QueryStatus query={requests} loading="Loading requests" failure="The requests could not be loaded">
+        {(list) => {
+          const open = list.filter(isOpen);
+          const decided = list.filter((request) => !isOpen(request));
+          return (
+            <div className="grid gap-4">
+              <Panel title="Waiting for a decision">
+                {open.length === 0 ? (
+                  <EmptyState
+                    title="Nothing is waiting"
+                    detail="New requests from students appear here. There is nothing for you to do right now."
+                  />
+                ) : (
+                  <ul className="grid gap-3">
+                    {open.map((request) => (
+                      <Decision key={request.id} request={request} />
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+              {decided.length === 0 ? null : <Decided requests={decided} />}
+            </div>
+          );
+        }}
+      </QueryStatus>
+    </section>
   );
 }

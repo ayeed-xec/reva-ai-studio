@@ -6,5 +6,6 @@ mod roles;
 mod sealed_store;
 mod secret_file;
 mod sessions;
+mod sign_in;
 mod support;
 mod switching;

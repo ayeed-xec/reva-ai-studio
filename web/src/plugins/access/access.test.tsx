@@ -10,10 +10,26 @@ import { accessNav, studio } from './access.fixtures';
 
 const path = '/admin/access';
 
-describe('roles and access', () => {
+describe('role permissions', () => {
+  it('is_read_only_until_an_admin_allows_changes', async () => {
+    server.use(...studio().handlers);
+    const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    expect(await screen.findByRole('heading', { name: 'Role permissions', level: 1 })).toBeInTheDocument();
+    await screen.findByRole('table', { name: 'Roles' });
+    expect(screen.queryByRole('button', { name: 'New role' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open People' })).toHaveAttribute('href', '/admin/users');
+
+    await user.click(screen.getByRole('button', { name: 'Allow changes' }));
+
+    expect(screen.getByRole('button', { name: 'New role' })).toBeInTheDocument();
+  });
+
   it('an_admin_creates_lab_assistant_gives_it_for_one_batch_until_a_date_and_finds_it_in_history', async () => {
     server.use(...studio().handlers);
     const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Allow changes' }));
 
     await user.click(await screen.findByRole('button', { name: 'New role' }));
     await user.type(screen.getByRole('textbox', { name: 'Role name' }), 'Lab assistant');
@@ -54,6 +70,8 @@ describe('roles and access', () => {
     server.use(...studio().handlers);
     const { user } = renderStudio({ plugins, nav: accessNav, path });
 
+    await user.click(await screen.findByRole('button', { name: 'Allow changes' }));
+
     await user.click(await screen.findByRole('button', { name: 'New role' }));
 
     const cluster = await screen.findByRole('group', { name: 'Cluster' });
@@ -66,6 +84,8 @@ describe('roles and access', () => {
   it('greys_out_choices_that_cannot_apply_to_one_batch', async () => {
     server.use(...studio().handlers);
     const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Allow changes' }));
 
     await user.click(await screen.findByRole('button', { name: 'New role' }));
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Applies to' }), 'One batch');
@@ -88,6 +108,8 @@ describe('roles and access', () => {
       ...studio().handlers,
     );
     const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Allow changes' }));
 
     await user.click(await screen.findByRole('button', { name: 'New role' }));
     await user.type(await screen.findByRole('textbox', { name: 'Role name' }), 'Lab assistant');
@@ -118,6 +140,8 @@ describe('roles and access', () => {
       ...handlers,
     );
     const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Allow changes' }));
 
     await user.click(await screen.findByRole('tab', { name: 'People' }));
     await user.click(await screen.findByRole('button', { name: 'Remove Admin from Asha Rao' }));
