@@ -11,6 +11,7 @@ use studio_plugin::{Caller, IdempotencyKey, Job, PluginState};
 use time::Duration;
 use uuid::Uuid;
 
+use crate::ONEDRIVE;
 use crate::domain::{self, Kind, MAX_NAME_CHARS};
 use crate::error::DatasetsError;
 use crate::files::{Received, RelativePath};
@@ -26,6 +27,7 @@ const NOT_CONNECTED: &str = "Connect OneDrive first, from the Datasets page.";
 const RECONNECT: &str = "Microsoft asked you to sign in again. Connect OneDrive again, then retry.";
 const NO_SIGN_IN: &str = "OneDrive import needs the studio to use Microsoft sign-in. Ask the studio admin to set up Microsoft Entra sign-in.";
 const OFF: &str = "OneDrive import is not turned on for this studio.";
+const TURNED_OFF: &str = "Your administrator has turned off OneDrive import.";
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct ImportJob {
@@ -71,6 +73,14 @@ fn secret_name(owner: Uuid) -> String {
     format!("datasets.onedrive.{owner}")
 }
 
+fn allowed(state: &PluginState) -> Outcome<()> {
+    if state.policy().flag(&ONEDRIVE) {
+        Ok(())
+    } else {
+        Err(DatasetsError::NotAllowed(TURNED_OFF.to_owned()))
+    }
+}
+
 fn drive(desk: &Desk) -> Outcome<&Linked> {
     match (&desk.onedrive, &desk.settings.onedrive) {
         (Some(drive), _) => Ok(drive),
@@ -104,6 +114,9 @@ pub(crate) async fn status(
         drive_owner: None,
         connected_at: None,
     };
+    if !state.policy().flag(&ONEDRIVE) {
+        return Ok(off(DriveState::Off));
+    }
     match (&desk.onedrive, &desk.settings.onedrive) {
         (None, None) => return Ok(off(DriveState::Off)),
         (None, Some(_)) => return Ok(off(DriveState::NeedsMicrosoftSignIn)),
@@ -133,6 +146,7 @@ fn random_state() -> Result<String, getrandom::Error> {
 }
 
 pub(crate) async fn connect(state: &PluginState, desk: &Desk, caller: &Caller) -> Outcome<String> {
+    allowed(state)?;
     let drive = drive(desk)?;
     let verifier = PkceVerifier::generate()?;
     let key = random_state()?;
@@ -292,6 +306,7 @@ pub(crate) async fn items(
     caller: &Caller,
     folder: Option<&str>,
 ) -> Outcome<Vec<DriveItemView>> {
+    allowed(state)?;
     let token = access(state, desk, caller.user().as_uuid()).await?;
     let drive = drive(desk)?;
     let mut items: Vec<DriveItemView> = drive
@@ -335,6 +350,7 @@ pub(crate) async fn start_import(
     caller: &Caller,
     draft: ImportDraft,
 ) -> Outcome<ImportView> {
+    allowed(state)?;
     let owner = caller.user().as_uuid();
     if draft.item_id.trim().is_empty() {
         return Err(DatasetsError::Invalid(

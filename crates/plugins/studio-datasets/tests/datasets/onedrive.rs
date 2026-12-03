@@ -323,3 +323,33 @@ async fn a_revoked_connection_asks_the_person_to_connect_again() -> TestResult {
     assert_eq!(status(&studio, &person).await?["state"], "not_connected");
     Ok(())
 }
+
+#[tokio::test]
+async fn turning_onedrive_off_on_the_features_screen_stops_new_connections() -> TestResult {
+    let graph = FakeGraph::start().await?;
+    let studio = studio_with(OneDrive::On(&graph.url)).await?;
+    let person = studio.student().await?;
+
+    studio
+        .state
+        .features
+        .set(&studio_datasets::ONEDRIVE, &json!(false))?;
+
+    assert_eq!(status(&studio, &person).await?["state"], "off");
+    let refused = studio
+        .send(&person, Method::POST, "/onedrive/connect", None)
+        .await?;
+    expect(&refused, StatusCode::FORBIDDEN)?;
+    let listing = studio
+        .send(&person, Method::GET, "/onedrive/items", None)
+        .await?;
+    expect(&listing, StatusCode::FORBIDDEN)?;
+
+    studio
+        .state
+        .features
+        .set(&studio_datasets::ONEDRIVE, &json!(true))?;
+
+    connected(&studio, &person).await?;
+    Ok(())
+}

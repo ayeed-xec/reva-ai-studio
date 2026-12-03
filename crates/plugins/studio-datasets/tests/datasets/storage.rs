@@ -1,5 +1,6 @@
 use axum::http::{Method, StatusCode};
 use serde_json::json;
+use studio_plugin::Plugin;
 
 use crate::support::{GIB, TestResult, expect, private, studio, text};
 
@@ -156,5 +157,36 @@ async fn an_abandoned_upload_is_cleared_after_a_day() -> TestResult {
         .await?;
     expect(&finish, StatusCode::UNPROCESSABLE_ENTITY)?;
     assert!(!studio.root.join(".incoming").join(&abandoned).exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_features_screen_sets_the_storage_for_each_role() -> TestResult {
+    let studio = studio().await?;
+    let student = studio.student().await?;
+    let researcher = studio.researcher().await?;
+    let field = |key: &str| {
+        studio
+            .plugin
+            .policies()
+            .iter()
+            .find(|field| field.key == key)
+            .copied()
+            .ok_or(format!("datasets declares no {key}"))
+    };
+    let student_quota = field("datasets.student_quota_gib")?;
+    let researcher_quota = field("datasets.researcher_quota_gib")?;
+    assert_eq!(studio.state.policy().number(&student_quota), 1);
+    assert_eq!(studio.state.policy().number(&researcher_quota), 2);
+
+    studio.state.features.set(&student_quota, &json!(3))?;
+    studio.state.features.set(&researcher_quota, &json!(5))?;
+
+    let for_student = studio.send(&student, Method::GET, "/storage", None).await?;
+    let for_researcher = studio
+        .send(&researcher, Method::GET, "/storage", None)
+        .await?;
+    assert_eq!(for_student.body["limit_bytes"], 3 * GIB);
+    assert_eq!(for_researcher.body["limit_bytes"], 5 * GIB);
     Ok(())
 }
