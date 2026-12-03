@@ -166,7 +166,7 @@ async fn refuses_a_snapshot_over_twenty_megabytes_in_plain_words() -> TestResult
             .as_str()
             .is_some_and(|message| message.starts_with("This notebook is bigger than 20 MB"))
     );
-    assert!(listed(&studio).await?.is_empty());
+    assert_eq!(listed(&studio).await?.len(), 0);
     Ok(())
 }
 

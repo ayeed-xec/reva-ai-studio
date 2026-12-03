@@ -323,7 +323,7 @@ mod tests {
     fn never_drops_the_version_just_saved_or_anything_under_the_limit() {
         let ids = ids(20);
         let kept = all(&ids, Kind::SessionEnded);
-        assert!(to_drop(&kept, Uuid::from_u128(20), 20).is_empty());
-        assert!(to_drop(&kept[..1], Uuid::from_u128(1), 0).is_empty());
+        assert_eq!(to_drop(&kept, Uuid::from_u128(20), 20).len(), 0);
+        assert_eq!(to_drop(&kept[..1], Uuid::from_u128(1), 0).len(), 0);
     }
 }
