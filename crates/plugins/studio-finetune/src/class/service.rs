@@ -9,7 +9,9 @@ use crate::class::dataset;
 use crate::class::estimate::{self, Recipe};
 use crate::class::rules;
 use crate::class::store::{self, DatasetSummary, NewClassRun, NewDataset};
-use crate::class::view::{ClassModel, ClassOptions, ClassQueue, ClassRecipe, LabWindowView};
+use crate::class::view::{
+    ClassModel, ClassOptions, ClassQueue, ClassRecipe, LabWindowView, LibraryDataset,
+};
 use crate::class::windows;
 use crate::domain::{Refusal, RunScope};
 use crate::error::FinetuneError;
@@ -81,6 +83,7 @@ pub(crate) async fn options(
     Ok(Some(ClassOptions {
         models,
         datasets: store::datasets_of(db, owner).await?,
+        library: library_datasets(trainer, class, owner).await,
         defaults: DEFAULTS,
         lora_ranks: LORA_RANKS,
         seq_lens: SEQ_LENS,
@@ -127,14 +130,10 @@ pub(crate) async fn submit(
     let chosen = check_recipe(&request)?;
     let db = state.db.pool();
     let owner = caller.user().as_uuid();
-    let dataset = store::dataset_name(db, owner, request.dataset_id)
-        .await?
-        .ok_or_else(|| {
-            FinetuneError::Invalid(
-                "That dataset is not one of yours. Upload a dataset, then choose it for the run."
-                    .to_owned(),
-            )
-        })?;
+    let dataset = match store::dataset_name(db, owner, request.dataset_id).await? {
+        Some(name) => name,
+        None => library_copy(state, trainer, class, owner, request.dataset_id).await?,
+    };
     let needs_mib = estimate::vram_mib(&recipe(model.parameters_millions.get(), &chosen));
     if !rules::fits_empty_slice(needs_mib, admission::room(class)) {
         return Err(Refusal::TooBigForClassGpu {
@@ -238,9 +237,80 @@ pub(crate) async fn datasets(
     state: &PluginState,
     trainer: &Trainer,
     caller: &Caller,
-) -> Result<Vec<DatasetSummary>, FinetuneError> {
-    pool(trainer)?;
-    Ok(store::datasets_of(state.db.pool(), caller.user().as_uuid()).await?)
+) -> Result<(Vec<DatasetSummary>, Vec<LibraryDataset>), FinetuneError> {
+    let class = pool(trainer)?;
+    let owner = caller.user().as_uuid();
+    Ok((
+        store::datasets_of(state.db.pool(), owner).await?,
+        library_datasets(trainer, class, owner).await,
+    ))
+}
+
+fn library_limit(class: &ClassPool) -> u64 {
+    u64::try_from(class.dataset_max_bytes).unwrap_or(u64::MAX)
+}
+
+async fn library_datasets(
+    trainer: &Trainer,
+    class: &ClassPool,
+    owner: Uuid,
+) -> Vec<LibraryDataset> {
+    match trainer
+        .library
+        .small_text_datasets(PersonId::from_uuid(owner), library_limit(class))
+        .await
+    {
+        Ok(datasets) => datasets
+            .into_iter()
+            .map(|dataset| LibraryDataset {
+                id: dataset.id,
+                name: dataset.name,
+                version: dataset.version,
+                bytes: dataset.bytes,
+                created_at: dataset.created_at,
+            })
+            .collect(),
+        Err(error) => {
+            tracing::warn!(%error, "the class picker shows no library datasets");
+            Vec::new()
+        }
+    }
+}
+
+async fn library_copy(
+    state: &PluginState,
+    trainer: &Trainer,
+    class: &ClassPool,
+    owner: Uuid,
+    dataset: Uuid,
+) -> Result<String, FinetuneError> {
+    let text = trainer
+        .library
+        .small_text(PersonId::from_uuid(owner), dataset, library_limit(class))
+        .await?
+        .ok_or_else(|| {
+            FinetuneError::Invalid(
+                "That dataset is not one of yours. Upload a dataset, then choose it for the run."
+                    .to_owned(),
+            )
+        })?;
+    let examples = dataset::examples_in(&text.content, class.dataset_max_bytes)
+        .map_err(|refusal| FinetuneError::Invalid(refusal.to_string()))?;
+    let name = format!("{} (library v{})", text.name, text.version);
+    store::keep_library_copy(
+        state.db.pool(),
+        &NewDataset {
+            id: Uuid::now_v7(),
+            owner,
+            name: &name,
+            content: &text.content,
+            examples: column_integer(examples)?,
+            bytes: i32::try_from(text.content.len()).unwrap_or(i32::MAX),
+            at: state.clock.now(),
+        },
+    )
+    .await?;
+    Ok(name)
 }
 
 fn check_recipe(request: &ClassRunRequest) -> Result<ClassRecipe, FinetuneError> {

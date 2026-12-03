@@ -16,8 +16,8 @@ use studio_observability::Metrics;
 use studio_plugin::{Caller, EventBus, Permission, PluginState, SystemClock, UserId};
 use studio_ports::blobs::{BlobKey, BlobStore};
 use studio_ports::fakes::{
-    CollectingNotifier, InMemoryBlobStore, InMemoryLabAccess, InMemoryNotebooks, InMemoryRoster,
-    InMemorySubmissions, InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
+    CollectingNotifier, InMemoryBlobStore, InMemoryDatasets, InMemoryLabAccess, InMemoryNotebooks,
+    InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
 };
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::notebooks::HubUserName;
@@ -41,6 +41,7 @@ pub const NOTEBOOK_HOST: &str = "notebooks.test";
 pub struct Studio {
     pub app: Router,
     pub hub: Arc<InMemoryNotebooks>,
+    pub datasets: Arc<InMemoryDatasets>,
     pub student: Caller,
     pub browser: PathBuf,
     pub database: TestDb,
@@ -117,6 +118,7 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
         std::fs::write(browser.join("lab/index.html"), "<title>lab</title>")?;
     }
     let hub = Arc::new(InMemoryNotebooks::new());
+    let datasets = Arc::new(InMemoryDatasets::new());
     let origin = Url::parse(&format!("http://{NOTEBOOK_HOST}/"))?;
     let notebooks = Notebooks::new(
         Arc::new(shelf()?),
@@ -127,6 +129,7 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
             url,
             origin,
         }),
+        datasets.clone(),
     )?;
     let ports = Ports {
         inference: Arc::new(
@@ -161,6 +164,7 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
     Ok(Studio {
         app,
         hub,
+        datasets,
         student: Caller::new(
             UserId::from_uuid(Uuid::now_v7()),
             [OPEN, Permission::new("gateway.use")],

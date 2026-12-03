@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM datasets_in_notebooks WHERE owner_id = $1 AND dataset_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca0501fc922ce3541aeeeaca5ca3bc533b7e1b3f66598bd5ad9ac1d6f6f16f72"
+}

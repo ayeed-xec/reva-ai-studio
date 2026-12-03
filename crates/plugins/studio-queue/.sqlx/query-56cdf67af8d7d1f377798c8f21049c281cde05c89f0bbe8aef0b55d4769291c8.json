@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: JobId\", owner_id, image, command, gpu_shares, max_run_hours,\n                  checkpoint_dir, namespace, attempt, state AS \"state: JobState\",\n                  admitted_at IS NOT NULL AS \"admitted!\"\n           FROM queue_jobs\n           WHERE state = 'waiting' AND admitted_at IS NULL\n           ORDER BY queued_at, id",
+  "query": "SELECT id AS \"id: JobId\", owner_id, image, command, gpu_shares, max_run_hours,\n                  checkpoint_dir, namespace, attempt, state AS \"state: JobState\",\n                  admitted_at IS NOT NULL AS \"admitted!\", datasets\n           FROM queue_jobs\n           WHERE state IN ('waiting', 'running') AND admitted_at IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -70,6 +70,11 @@
         "ordinal": 10,
         "name": "admitted!",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "datasets",
+        "type_info": "TextArray"
       }
     ],
     "parameters": {
@@ -86,8 +91,9 @@
       false,
       false,
       false,
-      null
+      null,
+      false
     ]
   },
-  "hash": "492d33aee9567a4fac8b384e42f4acbff982ec85d3f0ccad09296a6307d14438"
+  "hash": "56cdf67af8d7d1f377798c8f21049c281cde05c89f0bbe8aef0b55d4769291c8"
 }

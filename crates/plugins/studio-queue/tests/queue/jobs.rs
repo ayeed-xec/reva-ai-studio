@@ -4,6 +4,8 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_compute::names::{LabelKey, Namespace, WorkloadName};
 use studio_compute::workload::WorkloadPhase;
+use studio_ports::datasets::{DatasetSlug, MountedDataset};
+use studio_ports::roster::PersonId;
 
 use crate::support::{NAMESPACE, TestResult, checkpoint_argument, job, lab};
 
@@ -313,5 +315,44 @@ async fn a_person_without_the_queue_cannot_see_the_board() -> TestResult {
     let answer = lab.send(&admin, Method::GET, "/board", None).await?;
 
     assert_eq!(answer.status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_job_mounts_the_library_datasets_it_asks_for_read_only() -> TestResult {
+    let lab = lab(2).await?;
+    let researcher = lab.researcher().await?;
+    lab.library.share(
+        PersonId::from_uuid(researcher.caller.user().as_uuid()),
+        MountedDataset {
+            slug: DatasetSlug::new("quiz-marks")?,
+            folder: "0193a1c4-5b6e-7c00-8d00-0000000000d1/v2".to_owned(),
+            version: 2,
+        },
+    );
+    let mut request = job("with-data", 1);
+    request["datasets"] = json!(["quiz-marks"]);
+    let mut hidden = job("hidden-data", 1);
+    hidden["datasets"] = json!(["someone-elses"]);
+
+    lab.submitted(&researcher, &request).await?;
+    let refused = lab.post(&researcher, "/jobs", &hidden).await?;
+
+    let workloads = lab.workloads().await?;
+    let volumes = &workloads[0].spec.volumes;
+    assert_eq!(volumes.len(), 2);
+    assert_eq!(volumes[1].claim.as_str(), "studio-datasets");
+    assert_eq!(volumes[1].mount_path, "/datasets/quiz-marks");
+    assert_eq!(
+        volumes[1].sub_path.as_deref(),
+        Some("0193a1c4-5b6e-7c00-8d00-0000000000d1/v2")
+    );
+    assert!(volumes[1].read_only);
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        refused.message().contains("someone-elses"),
+        "{}",
+        refused.message()
+    );
     Ok(())
 }

@@ -261,6 +261,30 @@ pub(crate) async fn insert_dataset(
     .map(drop)
 }
 
+pub(crate) async fn keep_library_copy(
+    executor: impl PgExecutor<'_>,
+    dataset: &NewDataset<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO finetune_datasets (id, owner_id, name, content, examples, bytes, created_at,
+                                        updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+         ON CONFLICT (owner_id, name) DO UPDATE
+         SET content = EXCLUDED.content, examples = EXCLUDED.examples, bytes = EXCLUDED.bytes,
+             updated_at = EXCLUDED.updated_at",
+        dataset.id,
+        dataset.owner,
+        dataset.name,
+        dataset.content,
+        dataset.examples,
+        dataset.bytes,
+        dataset.at,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
 pub(crate) async fn datasets_of(
     executor: impl PgExecutor<'_>,
     owner: Uuid,

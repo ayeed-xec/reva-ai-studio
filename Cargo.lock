@@ -2480,6 +2480,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-datasets"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "csv",
+ "futures",
+ "getrandom 0.3.4",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "studio-auth",
+ "studio-db",
+ "studio-plugin",
+ "studio-ports",
+ "thiserror",
+ "time",
+ "tokio",
+ "toml",
+ "tower",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "studio-db"
 version = "0.1.0"
 dependencies = [
@@ -2855,6 +2884,7 @@ dependencies = [
  "studio-cluster",
  "studio-clusterops",
  "studio-compute",
+ "studio-datasets",
  "studio-db",
  "studio-extension",
  "studio-extensions",

@@ -15,6 +15,7 @@ use axum::Extension;
 use axum::routing::{get, on, post};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 use studio_ports::blobs::BlobStore;
+use studio_ports::datasets::DatasetLibrary;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -35,6 +36,7 @@ pub(crate) struct Shared {
     files: Arc<dyn BlobStore>,
     browser: PathBuf,
     hub: Option<Hub>,
+    datasets: Arc<dyn DatasetLibrary>,
 }
 
 impl Shared {
@@ -52,6 +54,7 @@ impl Notebooks {
         files: Arc<dyn BlobStore>,
         browser_assets: PathBuf,
         hub: Option<HubConnection>,
+        datasets: Arc<dyn DatasetLibrary>,
     ) -> Result<Self, reqwest::Error> {
         Ok(Self {
             shared: Arc::new(Shared {
@@ -59,6 +62,7 @@ impl Notebooks {
                 files,
                 browser: browser_assets,
                 hub: hub.map(Hub::new).transpose()?,
+                datasets,
             }),
         })
     }

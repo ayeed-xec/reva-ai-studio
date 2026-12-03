@@ -18,6 +18,7 @@ use axum::Extension;
 use axum::routing::{get, post};
 use studio_compute::provider::ComputeProvider;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_ports::datasets::DatasetLibrary;
 
 use crate::bookings::BookedShares;
 use crate::config::Settings;
@@ -35,12 +36,14 @@ impl Queue {
         settings: Settings,
         compute: Arc<dyn ComputeProvider>,
         bookings: Arc<dyn BookedShares>,
+        library: Arc<dyn DatasetLibrary>,
     ) -> Self {
         Self {
             desk: Arc::new(Experiments {
                 settings,
                 compute,
                 bookings,
+                library,
             }),
         }
     }

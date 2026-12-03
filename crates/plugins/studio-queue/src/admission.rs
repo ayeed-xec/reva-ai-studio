@@ -153,16 +153,19 @@ async fn startable(
             "It did not start before its whole-GPU window ran out. {refusal}"
         ))
     })?;
+    let owner = UserId::from_uuid(job.owner_id);
+    let mounts = service::dataset_mounts(desk, owner, &job.datasets).await?;
     spec::workload(
         &Experiment {
             id: job.id,
             attempt: job.attempt,
-            owner: UserId::from_uuid(job.owner_id),
+            owner,
             image,
             command: &job.command,
             gpu_shares,
             max_run_hours,
             checkpoint_dir: &job.checkpoint_dir,
+            datasets: &mounts,
         },
         settings,
     )

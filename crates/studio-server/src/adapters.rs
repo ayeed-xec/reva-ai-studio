@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::PgPool;
-use studio_auth::secret::{Credential, SecretFileError, SecretString};
+use studio_auth::secret::{Credential, SecretFileError, SecretSource, SecretString};
 use studio_booking::Booking;
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::Minutes;
@@ -16,6 +16,10 @@ use studio_clusterops::config::{Console, ConsoleError};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
+use studio_datasets::{
+    CALLBACK_PATH, Datasets, EntraApp, Library, OneDriveAccess, OneDriveSetupError,
+    Settings as DatasetsSettings,
+};
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
 use studio_grading::{DockerRunner, Grading, SubmissionRecords, SubmissionStandings};
@@ -26,6 +30,7 @@ use studio_notebooks::{HubConnection, Notebooks};
 use studio_people::{ClassLists, GrantLedger};
 use studio_plugin::{Plugin, SystemClock};
 use studio_ports::blobs::BlobStore;
+use studio_ports::datasets::DatasetLibrary;
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
 use studio_ports::fakes::{ScriptedGradingRunner, ScriptedRun};
 use studio_ports::gpu::{GpuDevice, NodeName};
@@ -48,11 +53,17 @@ use crate::config::{
     MetricsConfig, NotebooksConfig,
 };
 use crate::grants::{AllowanceGrants, ApprovedGrants};
-use crate::not_set_up::{PrometheusNotSetUp, RouterNotSetUp};
+use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp};
 use crate::notebooks::PgLabShelf;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const FAKE_CHAT_MODEL: &str = "fake-student-chat";
+
+#[derive(Default)]
+pub struct OneDriveLink {
+    pub app: Option<EntraApp>,
+    pub secrets: Option<Arc<dyn SecretSource>>,
+}
 
 pub struct Ports {
     pub inference: Arc<dyn InferenceBackend>,
@@ -118,33 +129,37 @@ pub enum AdapterError {
     NotebookHubToken(SecretFileError),
     #[error("notebooks.hub.url: {0}")]
     NotebookHub(#[from] HubSetupError),
+    #[error(transparent)]
+    Datasets(#[from] studio_datasets::SettingsError),
+    #[error(transparent)]
+    DatasetsOneDrive(#[from] OneDriveSetupError),
+    #[error("server.public_url cannot carry the OneDrive return address: {0}")]
+    OneDriveRedirect(#[from] url::ParseError),
 }
 
 pub fn optional_plugins(
     config: &mut Config,
     ports: &Ports,
     pool: &PgPool,
+    onedrive: OneDriveLink,
 ) -> Result<Vec<Box<dyn Plugin>>, AdapterError> {
+    let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
+    let library = dataset_library(config, ports, pool, onedrive, &mut plugins)?;
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let queue = wants("queue");
-    let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
     if wants("clusterops") {
-        let section = config
-            .clusterops
-            .take()
-            .ok_or(AdapterError::NotConfigured {
-                plugin: "clusterops",
-                section: "clusterops",
-            })?;
+        let section = required(&mut config.clusterops, "clusterops", "clusterops")?;
         plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
     }
     if wants("notebooks") {
-        let section = config.notebooks.take().ok_or(AdapterError::NotConfigured {
-            plugin: "notebooks",
-            section: "notebooks",
-        })?;
-        plugins.push(Box::new(notebooks(section, ports, pool)?));
+        let section = required(&mut config.notebooks, "notebooks", "notebooks")?;
+        plugins.push(Box::new(notebooks(
+            section,
+            ports,
+            pool,
+            Arc::clone(&library),
+        )?));
     }
     if grading {
         let section = config.grading.take().ok_or(AdapterError::NotConfigured {
@@ -205,6 +220,7 @@ pub fn optional_plugins(
                 Arc::new(bookings),
                 Arc::clone(&ports.metrics),
                 Arc::clone(&ports.roster),
+                Arc::clone(&library),
             )));
         }
         if queue {
@@ -216,16 +232,65 @@ pub fn optional_plugins(
                 QueueSettings::try_from(settings)?,
                 compute,
                 Arc::new(PgBookings::new(pool.clone())),
+                library,
             )));
         }
     }
     Ok(plugins)
 }
 
+fn required<T>(
+    slot: &mut Option<T>,
+    plugin: &'static str,
+    section: &'static str,
+) -> Result<T, AdapterError> {
+    slot.take()
+        .ok_or(AdapterError::NotConfigured { plugin, section })
+}
+
+fn dataset_library(
+    config: &mut Config,
+    ports: &Ports,
+    pool: &PgPool,
+    onedrive: OneDriveLink,
+    plugins: &mut Vec<Box<dyn Plugin>>,
+) -> Result<Arc<dyn DatasetLibrary>, AdapterError> {
+    if !config
+        .plugins
+        .enabled
+        .iter()
+        .any(|enabled| enabled == "datasets")
+    {
+        return Ok(Arc::new(LibraryNotSetUp));
+    }
+    let section = required(&mut config.datasets, "datasets", "datasets")?;
+    let settings = DatasetsSettings::try_from(section)?;
+    let library = Arc::new(Library::new(
+        pool.clone(),
+        &settings,
+        Arc::clone(&ports.roster),
+    ));
+    let access = match (onedrive.app, onedrive.secrets) {
+        (Some(app), Some(secrets)) => Some(OneDriveAccess {
+            app,
+            redirect: config.server.public_url.join(CALLBACK_PATH)?,
+            secrets,
+        }),
+        _ => None,
+    };
+    plugins.push(Box::new(Datasets::new(
+        settings,
+        Arc::clone(&ports.roster),
+        access,
+    )?));
+    Ok(library)
+}
+
 fn notebooks(
     config: NotebooksConfig,
     ports: &Ports,
     pool: &PgPool,
+    library: Arc<dyn DatasetLibrary>,
 ) -> Result<Notebooks, AdapterError> {
     let hub = match (config.hub, config.server_origin) {
         (Some(hub), Some(origin)) => Some((hub, origin)),
@@ -256,6 +321,7 @@ fn notebooks(
         Arc::clone(&ports.blobs),
         config.browser_assets,
         hub,
+        library,
     )?)
 }
 

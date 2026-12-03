@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.owner_id, p.base_gib,\n                  (COALESCE((SELECT SUM(v.bytes) FROM datasets_versions v\n                             JOIN datasets_entries e ON e.id = v.dataset_id\n                             WHERE e.owner_id = p.owner_id), 0)\n                   + COALESCE((SELECT SUM(u.bytes) FROM datasets_uploads u\n                               WHERE u.owner_id = p.owner_id), 0))::bigint AS \"used!\",\n                  (SELECT COUNT(*) FROM datasets_entries e WHERE e.owner_id = p.owner_id) AS \"datasets!\",\n                  COALESCE((SELECT SUM(r.granted_gib) FROM datasets_storage_requests r\n                            WHERE r.owner_id = p.owner_id AND r.status = 'approved'), 0)::bigint\n                      AS \"extra_gib!\"\n           FROM datasets_people p\n           ORDER BY 3 DESC, p.owner_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "base_gib",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "used!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "datasets!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "extra_gib!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2f9ab400ae2a7e2fb016ab6cbf7fd9131b9b85e0630597cf17ff01b1ba0b81c2"
+}

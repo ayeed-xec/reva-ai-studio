@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE datasets_entries\n         SET kind = $2, name = $3, description = $4, source = $5, licence = $6,\n             personal_data = $7, updated_at = $8\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1607b674b3e5a20fab572f7df4bc18b7a4b8120e0feaab287f33ee690c0d0a2f"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH cleared AS (DELETE FROM datasets_batches WHERE dataset_id = $1)\n         INSERT INTO datasets_batches (dataset_id, batch_id)\n         SELECT $1, batch FROM UNNEST($2::uuid[]) AS chosen (batch)\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cd1376d89729480473f30416e51498c1289374e4c5ee9ca4d0839e9b0d940ff"
+}

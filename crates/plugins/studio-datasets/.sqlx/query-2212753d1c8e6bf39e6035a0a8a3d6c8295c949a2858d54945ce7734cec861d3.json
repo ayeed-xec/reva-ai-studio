@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (COALESCE((SELECT SUM(v.bytes) FROM datasets_versions v\n                            JOIN datasets_entries e ON e.id = v.dataset_id\n                            WHERE e.owner_id = $1), 0)\n                 + COALESCE((SELECT SUM(bytes) FROM datasets_uploads WHERE owner_id = $1), 0)\n                )::bigint AS \"used!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "used!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2212753d1c8e6bf39e6035a0a8a3d6c8295c949a2858d54945ce7734cec861d3"
+}

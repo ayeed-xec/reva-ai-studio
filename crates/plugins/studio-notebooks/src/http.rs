@@ -6,7 +6,9 @@ use axum::{Extension, Json};
 use serde::Serialize;
 use studio_plugin::events::NotebookStopped;
 use studio_plugin::{Caller, PluginState, Problem};
+use studio_ports::datasets::MountedDataset;
 use studio_ports::notebooks::{ServerSpec, ServerState};
+use studio_ports::roster::PersonId;
 use url::form_urlencoded::byte_serialize;
 use uuid::Uuid;
 
@@ -106,6 +108,7 @@ async fn open(
                 let spec = ServerSpec {
                     bundle: Some(notebook.files.clone()),
                     memory_mib,
+                    datasets: mounted_datasets(shared, caller).await,
                 };
                 hub.start(&user, &spec).await?
             } else {
@@ -137,6 +140,17 @@ async fn open(
         address,
         grading_assignment: notebook.grading_assignment,
     })
+}
+
+async fn mounted_datasets(shared: &Shared, caller: &Caller) -> Vec<MountedDataset> {
+    let person = PersonId::from_uuid(caller.user().as_uuid());
+    match shared.datasets.notebook_datasets(person).await {
+        Ok(datasets) => datasets,
+        Err(error) => {
+            tracing::warn!(%error, "the notebook starts without library datasets");
+            Vec::new()
+        }
+    }
 }
 
 fn server_address(
