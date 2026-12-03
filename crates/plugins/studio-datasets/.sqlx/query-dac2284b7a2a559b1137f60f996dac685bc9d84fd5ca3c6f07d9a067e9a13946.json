@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE datasets_onedrive_imports\n         SET status = $2, message = $3, dataset_id = COALESCE($4, dataset_id), updated_at = $5\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dac2284b7a2a559b1137f60f996dac685bc9d84fd5ca3c6f07d9a067e9a13946"
+}

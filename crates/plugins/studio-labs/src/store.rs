@@ -54,6 +54,13 @@ pub(crate) struct OpenLabRow {
     pub ends_at: Option<OffsetDateTime>,
 }
 
+pub struct LibrarySourceRow {
+    pub library_id: String,
+    pub library_version: i32,
+    pub title: String,
+    pub latest_version: i32,
+}
+
 pub(crate) struct NewAssignment {
     pub id: AssignmentId,
     pub lab: LabId,
@@ -212,6 +219,42 @@ pub(crate) async fn insert_lab(
     .execute(executor)
     .await
     .map(drop)
+}
+
+pub(crate) async fn set_library_source(
+    executor: impl PgExecutor<'_>,
+    lab: LabId,
+    library_id: &str,
+    library_version: i32,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE labs_labs SET library_id = $2, library_version = $3 WHERE id = $1",
+        lab.as_uuid(),
+        library_id,
+        library_version,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn library_source(
+    executor: impl PgExecutor<'_>,
+    lab: LabId,
+) -> Result<Option<LibrarySourceRow>, sqlx::Error> {
+    sqlx::query_as!(
+        LibrarySourceRow,
+        r#"SELECT l.library_id AS "library_id!", l.library_version AS "library_version!", v.title,
+                  (SELECT max(newer.version) FROM labs_library_versions newer
+                   WHERE newer.library_id = l.library_id AND newer.status = 'ready') AS "latest_version!"
+           FROM labs_labs l
+           JOIN labs_library_versions v
+               ON v.library_id = l.library_id AND v.version = l.library_version
+           WHERE l.id = $1"#,
+        lab.as_uuid(),
+    )
+    .fetch_optional(executor)
+    .await
 }
 
 pub(crate) async fn insert_version(

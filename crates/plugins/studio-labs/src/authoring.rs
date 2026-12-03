@@ -16,7 +16,7 @@ use crate::http::{
 use crate::learning::Classes;
 use crate::progress::{BatchProgress, Overview, Progress, Published};
 use crate::service::{self, VersionFiles};
-use crate::store::{AssignmentRow, LabListing};
+use crate::store::{AssignmentRow, LabListing, LibrarySourceRow};
 use crate::team::{Acting, TeamMember, Teams};
 
 #[derive(Serialize)]
@@ -59,6 +59,28 @@ pub(crate) struct LabDetail {
     team: Vec<TeamMember>,
     versions: Vec<VersionBody>,
     assignments: Vec<AssignmentBody>,
+    library: Option<LibrarySource>,
+}
+
+#[derive(Serialize)]
+struct LibrarySource {
+    id: String,
+    version: u32,
+    latest_version: u32,
+    title: String,
+}
+
+fn library_source(row: Option<LibrarySourceRow>) -> Result<Option<LibrarySource>, Problem> {
+    row.map(|row| {
+        let version = version_of(row.library_version)?;
+        Ok(LibrarySource {
+            id: row.library_id,
+            version,
+            latest_version: version_of(row.latest_version)?.max(version),
+            title: row.title,
+        })
+    })
+    .transpose()
 }
 
 #[derive(Serialize)]
@@ -140,7 +162,7 @@ pub(crate) async fn create(
     };
     let manifest = body.manifest.manifest()?;
     let acting = Acting::of(&caller, &catalogue, &headers);
-    service::create_lab(&state, &acting, &lab, &manifest).await?;
+    service::create_lab(&state, &acting, &lab, &manifest, None).await?;
     Ok((StatusCode::CREATED, Json(LabCreated { id: lab.id })))
 }
 
@@ -190,6 +212,7 @@ pub(crate) async fn detail(
             .into_iter()
             .map(assignment_body)
             .collect::<Result<_, _>>()?,
+        library: library_source(detail.library)?,
     }))
 }
 

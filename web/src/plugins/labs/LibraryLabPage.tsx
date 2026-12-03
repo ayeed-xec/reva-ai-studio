@@ -1,0 +1,269 @@
+import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { useParams, useSearchParams } from 'react-router';
+import { QueryStatus } from '../../shell/QueryStatus';
+import { ButtonLink } from '../../ui/Button';
+import { Field, Select } from '../../ui/Field';
+import { PageHead } from '../../ui/PageHead';
+import { Panel } from '../../ui/Panel';
+import { Pill } from '../../ui/Pill';
+import { Table } from '../../ui/Table';
+import { EmptyState } from '../../ui/states';
+import { formatMoment } from './labels';
+import { libraryLabQuery, libraryQuery, noLibraryFilters, type LibraryLabVersion, type LibraryManifest } from './libraryApi';
+import { libraryComparePath, trackLabels, versionParam, yearLabel } from './libraryLabels';
+import { NotebookPreview } from './NotebookPreview';
+import { UseLibraryLabForm } from './UseLibraryLabForm';
+
+function Detail({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-xs font-semibold text-muted">{term}</dt>
+      <dd className="text-sm text-text">{children}</dd>
+    </div>
+  );
+}
+
+function About({ manifest }: { manifest: LibraryManifest }) {
+  return (
+    <Panel title="About this lab">
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Detail term="Courses">{manifest.courses.length === 0 ? 'None listed' : manifest.courses.join(', ')}</Detail>
+        <Detail term="Program">{manifest.program}</Detail>
+        <Detail term="Year">{yearLabel(manifest.year)}</Detail>
+        <Detail term="Track">{trackLabels[manifest.track]}</Detail>
+        <Detail term="Domain">{manifest.domain}</Detail>
+        <Detail term="Modality">{manifest.modality}</Detail>
+        <Detail term="Level">{manifest.level}</Detail>
+        <Detail term="Time">{manifest.time}</Detail>
+      </dl>
+      {manifest.course_mapping === '' ? null : (
+        <div className="mt-4">
+          <Detail term="How it fits the courses">
+            <span className="whitespace-pre-wrap">{manifest.course_mapping}</span>
+          </Detail>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Task({ manifest }: { manifest: LibraryManifest }) {
+  return (
+    <Panel title="What students do">
+      <div className="flex flex-col gap-4 text-sm text-text">
+        <section aria-label="Objective" className="flex flex-col gap-1">
+          <h3 className="text-sm font-semibold text-ink">Objective</h3>
+          <p className="whitespace-pre-wrap">{manifest.objective}</p>
+        </section>
+        <section aria-label="Steps" className="flex flex-col gap-1">
+          <h3 className="text-sm font-semibold text-ink">Steps</h3>
+          {manifest.steps.length === 0 ? (
+            <p className="text-muted">No steps are listed.</p>
+          ) : (
+            <ol className="list-decimal pl-5">
+              {manifest.steps.map((step, index) => (
+                <li key={String(index)}>{step}</li>
+              ))}
+            </ol>
+          )}
+        </section>
+        <section aria-label="Expected output" className="flex flex-col gap-1">
+          <h3 className="text-sm font-semibold text-ink">Expected output</h3>
+          <p className="whitespace-pre-wrap">{manifest.expected_output}</p>
+        </section>
+      </div>
+    </Panel>
+  );
+}
+
+function Assessment({ manifest }: { manifest: LibraryManifest }) {
+  const total = manifest.assessment.reduce((sum, criterion) => sum + criterion.points, 0);
+  const rows = [
+    ...manifest.assessment.map((criterion, index) => ({ key: String(index), ...criterion, total: false })),
+    { key: 'total', criterion: 'Total', points: total, total: true },
+  ];
+  return (
+    <Panel title="Assessment">
+      {manifest.assessment.length === 0 ? (
+        <p className="text-sm text-muted">No marking scheme is listed for this lab.</p>
+      ) : (
+        <Table
+          caption="Assessment"
+          rows={rows}
+          rowKey={(row) => row.key}
+          columns={[
+            { header: 'Criterion', cell: (row) => (row.total ? <strong>{row.criterion}</strong> : row.criterion) },
+            {
+              header: 'Marks',
+              numeric: true,
+              cell: (row) => (row.total ? <strong>{row.points}</strong> : row.points),
+            },
+          ]}
+        />
+      )}
+    </Panel>
+  );
+}
+
+function Dataset({ manifest }: { manifest: LibraryManifest }) {
+  const { dataset } = manifest;
+  return (
+    <Panel title="Dataset">
+      {dataset === null ? (
+        <p className="text-sm text-muted">This lab does not use a shared dataset.</p>
+      ) : (
+        <div className="flex flex-col gap-2 text-sm text-text">
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <Detail term="Name">{dataset.name}</Detail>
+            <Detail term="Licence">{dataset.licence}</Detail>
+            <Detail term="Source">
+              <a href={dataset.source_url} target="_blank" rel="noreferrer" className="break-all text-action underline">
+                {dataset.source_url}
+              </a>
+            </Detail>
+          </dl>
+          <p>
+            Students do not need to download it. It is available read-only in notebooks at{' '}
+            <code className="font-mono">{`~/datasets/${dataset.library_slug}/`}</code>.
+          </p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Contents({ lab }: { lab: LibraryLabVersion }) {
+  return (
+    <Panel title="What comes with this lab">
+      <div className="flex flex-col gap-2 text-sm text-text">
+        <ul className="list-disc pl-5">
+          <li>{lab.starter === null ? 'The starter notebook is not ready yet' : 'A starter notebook for students'}</li>
+          <li>{lab.has_solution ? 'Includes a solution notebook' : 'No solution notebook is included'}</li>
+          <li>{lab.has_checks ? 'Includes hidden grading checks' : 'No grading checks are included'}</li>
+        </ul>
+        <p className="text-muted">
+          The solution and hidden checks are for faculty and grading. Students never see them, and this preview does not
+          show them.
+        </p>
+      </div>
+    </Panel>
+  );
+}
+
+function Starter({ lab }: { lab: LibraryLabVersion }) {
+  return (
+    <Panel title="Starter notebook">
+      {lab.starter === null ? (
+        <p className="text-sm text-muted">
+          This lab is planned, so its starter notebook is not in the library yet. It appears here once an administrator
+          uploads the finished lab.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-muted">This is what students see when they open the lab. It is read-only here.</p>
+          <NotebookPreview notebook={lab.starter} />
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function VersionPicker({ lab }: { lab: LibraryLabVersion }) {
+  const [, setSearch] = useSearchParams();
+  if (lab.versions.length < 2) {
+    return null;
+  }
+  const earlier = lab.versions.filter((version) => version < lab.version).at(-1);
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="w-56">
+        <Field label="Library version">
+          {(control) => (
+            <Select
+              {...control}
+              value={String(lab.version)}
+              options={[...lab.versions].reverse().map((version) => ({
+                value: String(version),
+                label:
+                  version === lab.latest_version ? `Version ${String(version)} (newest)` : `Version ${String(version)}`,
+              }))}
+              onChange={(event) => {
+                setSearch({ version: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+      </div>
+      {earlier === undefined ? null : (
+        <ButtonLink to={libraryComparePath(lab.id, earlier, lab.version)}>
+          {`What changed since version ${String(earlier)}`}
+        </ButtonLink>
+      )}
+    </div>
+  );
+}
+
+function Preview({ lab }: { lab: LibraryLabVersion }) {
+  const { manifest } = lab;
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHead
+        title={manifest.title}
+        subtitle={`${lab.id} · library version ${String(lab.version)} · added ${formatMoment(lab.uploaded_at)}`}
+        actions={<ButtonLink to="/teaching/library">Back to the library</ButtonLink>}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {manifest.status === 'planned' ? <Pill tone="warn">Planned</Pill> : <Pill tone="ok">Ready</Pill>}
+        {lab.hidden ? <Pill tone="neutral">Hidden from faculty</Pill> : null}
+        {lab.hidden ? (
+          <span className="text-sm text-muted">Only administrators can see this lab until it is shown again.</span>
+        ) : null}
+      </div>
+      <VersionPicker lab={lab} />
+      <UseLibraryLabForm key={`${lab.id}-${String(lab.version)}`} lab={lab} />
+      <Task manifest={manifest} />
+      <About manifest={manifest} />
+      <Assessment manifest={manifest} />
+      <Dataset manifest={manifest} />
+      <Contents lab={lab} />
+      <Starter lab={lab} />
+    </div>
+  );
+}
+
+function LibraryVersion({ id, version }: { id: string; version: number }) {
+  const lab = useQuery(libraryLabQuery(id, version));
+  return (
+    <QueryStatus query={lab} loading="Loading the library lab" failure="The library lab could not be loaded">
+      {(detail) => <Preview lab={detail} />}
+    </QueryStatus>
+  );
+}
+
+function NewestVersion({ id }: { id: string }) {
+  const library = useQuery(libraryQuery(noLibraryFilters));
+  return (
+    <QueryStatus query={library} loading="Loading the library lab" failure="The library lab could not be loaded">
+      {({ labs }) => {
+        const summary = labs.find((lab) => lab.id === id);
+        return summary === undefined ? (
+          <EmptyState
+            title="This lab is not in the library"
+            detail="It may have been hidden by an administrator, or the address is wrong. Pick a lab from the library instead."
+            action={<ButtonLink to="/teaching/library">Back to the library</ButtonLink>}
+          />
+        ) : (
+          <LibraryVersion id={id} version={summary.version} />
+        );
+      }}
+    </QueryStatus>
+  );
+}
+
+export default function LibraryLabPage() {
+  const { libraryId = '' } = useParams();
+  const [search] = useSearchParams();
+  const version = versionParam(search.get('version'));
+  return version === null ? <NewestVersion id={libraryId} /> : <LibraryVersion id={libraryId} version={version} />;
+}

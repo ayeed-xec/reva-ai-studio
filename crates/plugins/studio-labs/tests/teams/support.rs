@@ -44,6 +44,7 @@ pub struct Host {
     pub work: Arc<InMemoryWorkProgress>,
     pub model: Arc<InMemoryModelUse>,
     pub announced: Arc<Mutex<Vec<LabPublished>>>,
+    pub files: Arc<InMemoryBlobStore>,
     registry: Registry,
     database: TestDb,
 }
@@ -70,8 +71,9 @@ impl Host {
         let roster = Arc::new(InMemoryRoster::new());
         let work = Arc::new(InMemoryWorkProgress::new());
         let model = Arc::new(InMemoryModelUse::new(NonZeroU32::MIN));
+        let files = Arc::new(InMemoryBlobStore::new());
         let registry = Registry::new(vec![Box::new(Labs::new(
-            Arc::new(InMemoryBlobStore::new()),
+            files.clone(),
             roster.clone(),
             Arc::new(InMemorySubmissions::new()),
             work.clone(),
@@ -125,6 +127,7 @@ impl Host {
             work,
             model,
             announced,
+            files,
             registry,
             database,
         })
@@ -225,6 +228,38 @@ impl Host {
             .header(header::COOKIE, &session.cookie)
             .body(Body::from(bytes.to_vec()))?;
         self.answer(request).await
+    }
+
+    pub async fn post_bytes(
+        &self,
+        session: &Session,
+        uri: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Answer, Box<dyn Error>> {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/labs{uri}"))
+            .header(header::COOKIE, &session.cookie)
+            .header(header::CONTENT_TYPE, "application/zip")
+            .body(Body::from(bytes))?;
+        self.answer(request).await
+    }
+
+    pub async fn raw(
+        &self,
+        session: &Session,
+        uri: &str,
+    ) -> Result<(StatusCode, Vec<u8>), Box<dyn Error>> {
+        let request = Request::builder()
+            .uri(format!("/api/labs{uri}"))
+            .header(header::COOKIE, &session.cookie)
+            .body(Body::empty())?;
+        let response = self.app.clone().oneshot(request).await?;
+        let status = response.status();
+        Ok((
+            status,
+            to_bytes(response.into_body(), usize::MAX).await?.to_vec(),
+        ))
     }
 
     pub async fn create_lab(&self, author: &Session, slug: &str) -> Result<String, Box<dyn Error>> {

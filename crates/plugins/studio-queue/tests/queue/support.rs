@@ -21,6 +21,7 @@ use studio_db::TestDb;
 use studio_plugin::{
     Caller, Clock, EventBus, JobHandler, ManualClock, Permission, Plugin, PluginState, UserId,
 };
+use studio_ports::fakes::InMemoryDatasets;
 use studio_ports::gpu::NodeName;
 use studio_queue::bookings::{BookedShares, BookingsUnavailable};
 use studio_queue::config::{QueueConfig, Settings};
@@ -72,6 +73,7 @@ impl BookedShares for DueBookings {
 pub struct Lab {
     pub compute: Arc<InMemoryCompute>,
     pub bookings: Arc<DueBookings>,
+    pub library: Arc<InMemoryDatasets>,
     pub clock: Arc<ManualClock>,
     app: Router,
     admission: JobHandler,
@@ -117,7 +119,13 @@ pub async fn lab(shares_in_use: u32) -> Result<Lab, Box<dyn Error>> {
         }),
     );
     let bookings = Arc::new(DueBookings::default());
-    let plugin = Queue::new(settings(CONFIG)?, compute.clone(), bookings.clone());
+    let library = Arc::new(InMemoryDatasets::new().on_claim("studio-datasets"));
+    let plugin = Queue::new(
+        settings(CONFIG)?,
+        compute.clone(),
+        bookings.clone(),
+        library.clone(),
+    );
     let shared_clock: Arc<dyn Clock> = clock.clone();
     let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
     let admission = plugin
@@ -142,6 +150,7 @@ pub async fn lab(shares_in_use: u32) -> Result<Lab, Box<dyn Error>> {
     Ok(Lab {
         compute,
         bookings,
+        library,
         clock,
         app: Router::new().nest("/api/queue", routes.with_state(state.clone())),
         admission,

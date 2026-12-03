@@ -5,7 +5,7 @@ use studio_db::TestDb;
 use studio_finetune::booking::{BookingId, Bookings};
 use studio_plugin::UserId;
 use studio_ports::roster::BatchId;
-use studio_server::adapters::{Ports, optional_plugins};
+use studio_server::adapters::{OneDriveLink, Ports, optional_plugins};
 use studio_server::bookings::PgBookings;
 use studio_server::config::Config;
 use studio_server::registry::{self, Registry};
@@ -99,7 +99,12 @@ async fn enables_grading_booking_and_finetune_against_fakes() -> TestResult {
         database.db().pool(),
     )?;
     let mut available = registry::compiled_in(&ports, Vec::new())?;
-    available.extend(optional_plugins(&mut config, &ports, database.db().pool())?);
+    available.extend(optional_plugins(
+        &mut config,
+        &ports,
+        database.db().pool(),
+        OneDriveLink::default(),
+    )?);
     let registry = Registry::enabled(available, &config.plugins.enabled)?;
     assert_eq!(
         registry.ids().collect::<Vec<_>>(),
@@ -107,7 +112,13 @@ async fn enables_grading_booking_and_finetune_against_fakes() -> TestResult {
     );
 
     let mut config = parse(&format!("{BASE}{SECTIONS}"))?;
-    let host = host(optional_plugins(&mut config, &ports, database.db().pool())?).await?;
+    let host = host(optional_plugins(
+        &mut config,
+        &ports,
+        database.db().pool(),
+        OneDriveLink::default(),
+    )?)
+    .await?;
 
     let grading = host
         .send(
@@ -153,7 +164,12 @@ async fn an_existing_configuration_without_the_new_sections_still_parses_and_loa
         database.db().pool(),
     )?;
 
-    let plugins = optional_plugins(&mut config, &ports, database.db().pool())?;
+    let plugins = optional_plugins(
+        &mut config,
+        &ports,
+        database.db().pool(),
+        OneDriveLink::default(),
+    )?;
 
     assert_eq!(plugins.len(), 0);
     Ok(())
@@ -176,10 +192,15 @@ async fn names_the_missing_section_when_a_plugin_is_enabled_without_it() -> Test
             database.db().pool(),
         )?;
 
-        let refused = optional_plugins(&mut config, &ports, database.db().pool())
-            .err()
-            .map(|error| error.to_string())
-            .unwrap_or_default();
+        let refused = optional_plugins(
+            &mut config,
+            &ports,
+            database.db().pool(),
+            OneDriveLink::default(),
+        )
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default();
 
         assert!(
             refused.contains(&format!("enables plugin {plugin}"))

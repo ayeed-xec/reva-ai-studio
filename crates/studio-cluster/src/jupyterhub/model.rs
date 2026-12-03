@@ -58,6 +58,14 @@ pub(super) struct ServerOptions<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     bundle: Option<&'a str>,
     memory_mib: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    datasets: Vec<DatasetOption<'a>>,
+}
+
+#[derive(Serialize)]
+pub(super) struct DatasetOption<'a> {
+    slug: &'a str,
+    folder: &'a str,
 }
 
 impl<'a> From<&'a ServerSpec> for ServerOptions<'a> {
@@ -65,6 +73,14 @@ impl<'a> From<&'a ServerSpec> for ServerOptions<'a> {
         Self {
             bundle: spec.bundle.as_ref().map(BlobKey::as_str),
             memory_mib: spec.memory_mib.get(),
+            datasets: spec
+                .datasets
+                .iter()
+                .map(|dataset| DatasetOption {
+                    slug: dataset.slug.as_str(),
+                    folder: &dataset.folder,
+                })
+                .collect(),
         }
     }
 }

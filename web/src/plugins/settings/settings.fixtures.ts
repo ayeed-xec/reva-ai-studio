@@ -1,7 +1,12 @@
 import { http, HttpResponse } from "msw";
 import type { ShellNav } from "../../api/client";
 import { r0AdminNav } from "../../mocks/navigation";
-import type { ConnectionCard, SignInDraft, SignInSettingsView } from "./api";
+import type {
+  ConnectionCard,
+  FeatureCard,
+  SignInDraft,
+  SignInSettingsView,
+} from "./api";
 
 export const settingsNav: ShellNav = {
   ...r0AdminNav,
@@ -20,6 +25,11 @@ export const settingsNav: ShellNav = {
               plugin: "settings",
               path: "/admin/settings/connections",
               label: "Connections",
+            },
+            {
+              plugin: "settings",
+              path: "/admin/settings/features",
+              label: "Features",
             },
           ],
         }
@@ -100,7 +110,111 @@ export const cards: ConnectionCard[] = [
   },
 ];
 
+export const batchThree = "6f1c1d5e-0000-4000-8000-000000000003";
+export const batchFour = "6f1c1d5e-0000-4000-8000-000000000004";
+
+export const featureCards: FeatureCard[] = [
+  {
+    id: "releases",
+    title: "What's built",
+    summary: "Shows what is new in each release of the studio.",
+    always_on: true,
+    on: true,
+    saved: null,
+    policies: [],
+  },
+  {
+    id: "booking",
+    title: "GPU booking",
+    summary: "Book a share of a GPU for a set time.",
+    always_on: false,
+    on: true,
+    saved: null,
+    policies: [
+      {
+        key: "booking.students_see",
+        label: "Students can book GPUs",
+        help: "When off, students no longer see booking. Researchers and faculty keep it.",
+        kind: "flag",
+        default: true,
+        value: true,
+      },
+    ],
+  },
+  {
+    id: "finetune",
+    title: "Fine-tuning",
+    summary: "Fine-tune a small model on the class GPU.",
+    always_on: false,
+    on: true,
+    saved,
+    policies: [
+      {
+        key: "finetune.class_batches",
+        label: "Batches that may fine-tune in class",
+        help: "Students in other batches cannot start class runs.",
+        kind: "batches",
+        value: { all: true, batches: [] },
+      },
+    ],
+  },
+  {
+    id: "extensions",
+    title: "Add-ons",
+    summary: "Extra pages your university adds to the studio.",
+    always_on: false,
+    on: false,
+    saved: null,
+    policies: [
+      {
+        key: "extensions.faculty_install",
+        label: "Who may add add-ons",
+        help: "Faculty can add add-ons for their courses when this allows it.",
+        kind: "choice",
+        options: [
+          { value: "admins_only", label: "Only administrators" },
+          {
+            value: "faculty_with_approval",
+            label: "Faculty, with an administrator's approval",
+          },
+          {
+            value: "faculty_without_approval",
+            label: "Faculty, without approval",
+          },
+        ],
+        default: "admins_only",
+        value: "admins_only",
+      },
+    ],
+  },
+];
+
 export const settingsHandlers = [
+  http.get("*/api/settings/features", () =>
+    HttpResponse.json({ features: featureCards }),
+  ),
+  http.get("*/api/people/cohorts", () =>
+    HttpResponse.json({
+      cohorts: [
+        {
+          id: batchThree,
+          name: "B.Tech AI 2026 Section A",
+          programme: null,
+          year_of_study: 3,
+          enrolled: 60,
+          faculty: [],
+        },
+        {
+          id: batchFour,
+          name: "B.Tech AI 2026 Section B",
+          programme: null,
+          year_of_study: 3,
+          enrolled: 58,
+          faculty: [],
+        },
+      ],
+    }),
+  ),
   http.get("*/api/settings/sign-in", () => HttpResponse.json(fromFile)),
   http.get("*/api/settings/connections", () => HttpResponse.json({ cards })),
 ];

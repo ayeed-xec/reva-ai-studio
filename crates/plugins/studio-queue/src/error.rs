@@ -35,11 +35,16 @@ pub(crate) enum QueueError {
     Jobs(#[from] studio_db::DbError),
     #[error("the next queue check could not be encoded: {0}")]
     Encode(serde_json::Error),
+    #[error("the dataset library could not be read: {0}")]
+    Library(String),
 }
 
 impl QueueError {
     pub(crate) fn is_upstream(&self) -> bool {
-        matches!(self, Self::Compute(_) | Self::Timeout | Self::Bookings(_))
+        matches!(
+            self,
+            Self::Compute(_) | Self::Timeout | Self::Bookings(_) | Self::Library(_)
+        )
     }
 
     fn problem(&self) -> Problem {
@@ -95,6 +100,11 @@ impl QueueError {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "job_spec_invalid",
                 "The job could not be described for the cluster. The server log names the value that was refused.",
+            ),
+            Self::Library(_) => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "datasets_unavailable",
+                "The Datasets library could not be read just now. Try again in a minute.",
             ),
         }
     }

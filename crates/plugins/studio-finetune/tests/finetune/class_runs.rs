@@ -6,6 +6,7 @@ use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
 use studio_compute::workload::{Workload, WorkloadKind, WorkloadPhase};
 use studio_plugin::Plugin;
+use studio_ports::datasets::SmallDataset;
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use time::Duration;
 use uuid::Uuid;
@@ -437,5 +438,86 @@ async fn offers_a_student_the_class_gpu_and_their_minutes_instead_of_bookings() 
     assert_eq!(options["class"]["gpu_shares"], 2);
     assert_eq!(options["class"]["datasets"][0]["examples"], 2);
     assert_eq!(options["can_open_lab_windows"], false);
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_students_in_the_batches_the_policy_names_start_class_runs() -> TestResult {
+    let lab = class_lab(&[]).await?;
+    let chosen = Uuid::now_v7();
+    let other = Uuid::now_v7();
+    let inside = lab.student().await?;
+    let outside = lab.student().await?;
+    enrol(&lab, chosen, &inside);
+    enrol(&lab, other, &outside);
+    let inside_data = dataset(&lab, &inside).await?;
+    let outside_data = dataset(&lab, &outside).await?;
+
+    lab.state.features.set(
+        &studio_finetune::CLASS_BATCHES,
+        &json!({ "all": false, "batches": [chosen] }),
+    )?;
+
+    let (status, refusal) = submit(&lab, &outside, &class_run(&outside_data)).await?;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refusal}");
+    assert_eq!(refusal["code"], "batch_not_allowed");
+    let (status, body) = submit(&lab, &inside, &class_run(&inside_data)).await?;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(
+        lab.plugin.running_work(lab.state.clone()).await?,
+        ["1 class run is waiting for a GPU. It waits until fine-tuning is back on."]
+    );
+
+    lab.state
+        .features
+        .set(&studio_finetune::CLASS_BATCHES, &json!({ "all": true }))?;
+
+    let (status, body) = submit(&lab, &outside, &class_run(&outside_data)).await?;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_small_dataset_from_the_library_can_train_a_class_run() -> TestResult {
+    let lab = class_lab(&[]).await?;
+    let student = lab.student().await?;
+    let person = PersonId::from_uuid(student.caller.user().as_uuid());
+    let library_id = Uuid::now_v7();
+    lab.library.keep_small(
+        person,
+        SmallDataset {
+            id: library_id,
+            name: "Quiz answers".to_owned(),
+            version: 3,
+            bytes: u64::try_from(DATASET.len())?,
+            created_at: lab.now(),
+        },
+        DATASET,
+    );
+    lab.library.keep_small(
+        person,
+        SmallDataset {
+            id: Uuid::now_v7(),
+            name: "Whole textbook".to_owned(),
+            version: 1,
+            bytes: 10 * 1_024 * 1_024,
+            created_at: lab.now(),
+        },
+        "",
+    );
+
+    let listed = lab.send(&student, Method::GET, "/datasets", None).await?;
+    let (status, body) = submit(&lab, &student, &class_run(&library_id.to_string())).await?;
+
+    assert_eq!(listed.body["library"].as_array().map(Vec::len), Some(1));
+    assert_eq!(listed.body["library"][0]["name"], "Quiz answers");
+    assert_eq!(listed.body["library"][0]["version"], 3);
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let copied = lab.send(&student, Method::GET, "/datasets", None).await?;
+    assert_eq!(
+        copied.body["datasets"][0]["name"],
+        "Quiz answers (library v3)"
+    );
+    assert_eq!(copied.body["datasets"][0]["examples"], 2);
     Ok(())
 }

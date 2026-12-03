@@ -56,6 +56,14 @@ impl Plugin for Gateway {
         "gateway"
     }
 
+    fn title(&self) -> &'static str {
+        "Model gateway"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Lets notebooks, the playground and access keys use the class and research models."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[USE, CONFIGURE, USE_RESEARCH_MODELS]
     }

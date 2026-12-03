@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod addons;
 mod admin;
 mod cron;
 mod delivery;
@@ -20,10 +21,11 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use sqlx::PgPool;
-use studio_plugin::{Clock, NavEntry, Permission};
+use studio_plugin::{Clock, Features, NavEntry, Permission};
 use time::UtcOffset;
 use url::Url;
 
+pub use addons::{AddOns, FACULTY_INSTALL, ID};
 pub use admin::routes as admin_routes;
 pub use delivery::{forward_grades_released, forward_lab_published};
 pub use error::ExtensionError;
@@ -81,6 +83,7 @@ pub struct Setup {
     pub secrets: InstallationSecrets,
     pub schedule_offset: UtcOffset,
     pub core_ids: Vec<String>,
+    pub features: Features,
 }
 
 #[derive(Clone)]
@@ -96,6 +99,7 @@ pub(crate) struct Host {
     schedule_offset: UtcOffset,
     core_ids: Vec<String>,
     limit: RateLimit,
+    features: Features,
 }
 
 impl Extensions {
@@ -105,6 +109,7 @@ impl Extensions {
         clock: Arc<dyn Clock>,
         public_url: Url,
         core_ids: Vec<String>,
+        features: Features,
     ) -> Result<Self, SetupError> {
         let schedule_offset =
             UtcOffset::from_whole_seconds(i32::from(config.schedule_utc_offset_minutes) * 60)
@@ -117,6 +122,7 @@ impl Extensions {
             secrets: InstallationSecrets::load(&config.secret_file)?,
             schedule_offset,
             core_ids,
+            features,
         })
     }
 
@@ -135,7 +141,12 @@ impl Extensions {
             schedule_offset: setup.schedule_offset,
             core_ids: setup.core_ids,
             limit: RateLimit::default(),
+            features: setup.features,
         })))
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.0.features.is_on(ID)
     }
 
     pub fn audits_itself(path: &str) -> bool {

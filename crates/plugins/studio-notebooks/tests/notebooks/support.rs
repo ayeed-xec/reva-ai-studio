@@ -16,8 +16,8 @@ use studio_observability::Metrics;
 use studio_plugin::{Caller, EventBus, Permission, Plugin, PluginState, SystemClock, UserId};
 use studio_ports::blobs::{BlobKey, BlobStore};
 use studio_ports::fakes::{
-    CollectingNotifier, InMemoryBlobStore, InMemoryLabAccess, InMemoryNotebooks, InMemoryRoster,
-    InMemorySubmissions, InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
+    CollectingNotifier, InMemoryBlobStore, InMemoryDatasets, InMemoryLabAccess, InMemoryNotebooks,
+    InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
 };
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::notebooks::HubUserName;
@@ -44,6 +44,7 @@ pub const NOTEBOOK_HOST: &str = "notebooks.test";
 pub struct Studio {
     pub app: Router,
     pub hub: Arc<InMemoryNotebooks>,
+    pub datasets: Arc<InMemoryDatasets>,
     pub roster: Arc<InMemoryRoster>,
     pub files: Arc<InMemoryBlobStore>,
     pub student: Caller,
@@ -127,6 +128,18 @@ pub async fn studio_with(
         .await?;
     files
         .put(
+            &folder.join("checks.py")?,
+            b"def check_mark():\n    assert mark\n".to_vec(),
+        )
+        .await?;
+    files
+        .put(
+            &folder.join("solution.ipynb")?,
+            br#"{"cells": ["answer"]}"#.to_vec(),
+        )
+        .await?;
+    files
+        .put(
             &transformers_files()?.join(SERVER_NOTEBOOK)?,
             br#"{"cells": []}"#.to_vec(),
         )
@@ -141,6 +154,7 @@ pub async fn studio_with(
         std::fs::write(browser.join("lab/index.html"), "<title>lab</title>")?;
     }
     let hub = Arc::new(InMemoryNotebooks::new());
+    let datasets = Arc::new(InMemoryDatasets::new());
     let origin = Url::parse(&format!("http://{NOTEBOOK_HOST}/"))?;
     let roster = Arc::new(InMemoryRoster::new());
     let notebooks = Notebooks::new(
@@ -153,6 +167,7 @@ pub async fn studio_with(
             url,
             origin,
         }),
+        datasets.clone(),
     )?;
     let student = Caller::new(
         UserId::from_uuid(Uuid::now_v7()),
@@ -193,6 +208,7 @@ pub async fn studio_with(
     Ok(Studio {
         app,
         hub,
+        datasets,
         roster,
         files,
         student,

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
+import { useRights } from '../../shell/useRights';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { pagesQuery, type AddonPage } from './api';
+import { FacultyAddAddon } from './FacultyAddAddon';
 
 function bySection(pages: readonly AddonPage[]) {
   const sections = new Map<string, AddonPage[]>();
@@ -16,9 +18,11 @@ function bySection(pages: readonly AddonPage[]) {
 
 export default function AddonsPage() {
   const pages = useQuery(pagesQuery);
+  const rights = useRights();
   return (
     <>
       <PageHead title="Add-ons" subtitle="Extra pages your university has added to the studio. Pick one to open it." />
+      {rights.everywhere('extensions.install') && !rights.everywhere('admin.configure') ? <FacultyAddAddon /> : null}
       <QueryStatus query={pages} loading="Loading add-ons" failure="The add-ons could not be loaded">
         {(list) =>
           list.length === 0 ? (

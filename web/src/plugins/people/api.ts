@@ -210,3 +210,22 @@ export function decideWindow(id: string, approve: boolean): Promise<void> {
       : studioApi.POST('/api/queue/window-requests/{id}/decline', params),
   );
 }
+
+export type StorageRequest = Schemas['DatasetStorageRequest'];
+
+export const storageRequestsKey = ['people', 'storage-requests'] as const;
+
+export const storageRequestsQuery = queryOptions({
+  queryKey: storageRequestsKey,
+  queryFn: async () =>
+    (await answerOf(studioApi.GET('/api/datasets/requests'))).requests.filter((request) => request.status === 'pending'),
+});
+
+export function decideStorage(id: string, approve: boolean): Promise<void> {
+  const options = { params: { path: { id } }, body: {} };
+  return completed(
+    approve
+      ? studioApi.POST('/api/datasets/requests/{id}/approve', options)
+      : studioApi.POST('/api/datasets/requests/{id}/decline', options),
+  );
+}

@@ -8,6 +8,7 @@ use studio_auth::secret::Credential;
 use studio_booking::settings::BookingConfig;
 use studio_cluster::kubernetes::KubernetesSettings;
 use studio_clusterops::config::ClusteropsConfig;
+use studio_datasets::DatasetsConfig;
 use studio_extensions::ExtensionsConfig;
 use studio_finetune::config::FinetuneConfig;
 use studio_messaging::config::MessagingConfig;
@@ -54,6 +55,8 @@ pub struct Config {
     pub clusterops: Option<ClusteropsConfig>,
     #[serde(default)]
     pub notebooks: Option<NotebooksConfig>,
+    #[serde(default)]
+    pub datasets: Option<DatasetsConfig>,
     #[serde(default)]
     pub extensions: Option<ExtensionsConfig>,
 }

@@ -8,10 +8,10 @@ use anyhow::Context;
 use studio_db::Db;
 use studio_extensions::{Extensions, forward_grades_released, forward_lab_published};
 use studio_observability::Metrics;
-use studio_plugin::{Clock, EventBus, PluginState, SystemClock};
+use studio_plugin::{Clock, EventBus, Features, PluginState, SystemClock};
 use studio_server::config::Config;
 use studio_server::runner::JobRunner;
-use studio_server::settings::Restart;
+use studio_server::settings::{self, Restart};
 use studio_server::{HostState, router, startup};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -24,16 +24,9 @@ const RESTART_EXIT: u8 = 75;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
-    let mut args = std::env::args_os().skip(1);
-    let first = args.next();
-    let checking = first.as_deref() == Some(CHECK_CONFIG_FLAG.as_ref());
-    let config_path = if checking { args.next() } else { first }
-        .map_or_else(|| PathBuf::from(DEFAULT_CONFIG), PathBuf::from);
-    if checking {
-        startup::check_config(&config_path)?;
-        println!("config OK");
+    let Some(config_path) = config_to_serve()? else {
         return Ok(ExitCode::SUCCESS);
-    }
+    };
 
     log_as_json();
     let mut config = Config::load(&config_path)?;
@@ -56,6 +49,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         restart.clone(),
     )
     .await?;
+    let features = Features::new();
     let extensions = config
         .extensions
         .as_ref()
@@ -66,6 +60,7 @@ async fn main() -> anyhow::Result<ExitCode> {
                 Arc::clone(&clock),
                 config.server.public_url.clone(),
                 registry.ids().map(str::to_owned).collect(),
+                features.clone(),
             )
         })
         .transpose()
@@ -75,7 +70,14 @@ async fn main() -> anyhow::Result<ExitCode> {
         .into_iter()
         .chain(extensions.clone().map(forward_lab_published))
         .chain(extensions.clone().map(forward_grades_released));
-    let state = PluginState::new(db, EventBus::new(subscriptions), clock);
+    settings::features::load(
+        db.pool(),
+        &router::feature_list(&registry, extensions.as_ref()),
+        &features,
+    )
+    .await
+    .context("the saved feature switches could not be read")?;
+    let state = PluginState::new(db, EventBus::new(subscriptions), clock).with_features(features);
     let metrics = Arc::new(Metrics::new()?);
     let host =
         HostState::new(state.clone(), Arc::clone(&metrics), &registry).with_settings(settings);
@@ -127,6 +129,20 @@ async fn main() -> anyhow::Result<ExitCode> {
             .context("extension delivery stopped unexpectedly")?;
     }
     Ok(stopped_for(&restart))
+}
+
+fn config_to_serve() -> anyhow::Result<Option<PathBuf>> {
+    let mut args = std::env::args_os().skip(1);
+    let first = args.next();
+    let checking = first.as_deref() == Some(CHECK_CONFIG_FLAG.as_ref());
+    let config_path = if checking { args.next() } else { first }
+        .map_or_else(|| PathBuf::from(DEFAULT_CONFIG), PathBuf::from);
+    if checking {
+        startup::check_config(&config_path)?;
+        println!("config OK");
+        return Ok(None);
+    }
+    Ok(Some(config_path))
 }
 
 fn stopped_for(restart: &Restart) -> ExitCode {

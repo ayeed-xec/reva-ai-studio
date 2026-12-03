@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO datasets_uploads (id, owner_id, bytes, files, origin, created_at)\n         VALUES ($1, $2, 0, 0, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bdb08d0327e362b26fc46ec1762575f93668512b269631230443b36354e9cbb3"
+}

@@ -8,7 +8,7 @@ use axum::routing::{any, get, post};
 use studio_auth::http::AuthState;
 use studio_extensions::Extensions;
 use studio_observability::Metrics;
-use studio_plugin::Routes;
+use studio_plugin::{Features, Plugin, Routes};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
@@ -17,7 +17,7 @@ use tracing::{Level, Span};
 use crate::error::ServerError;
 use crate::registry::Registry;
 use crate::session::Sessions;
-use crate::settings;
+use crate::settings::{self, FeatureList, features};
 use crate::shell::{self, Navigation};
 use crate::{HostState, access, audit, browser, health, session, telemetry};
 
@@ -29,36 +29,55 @@ pub fn build(
     auth: AuthState,
     web_dir: Option<&Path>,
 ) -> Router {
+    let features = host.plugin.features.clone();
+    let list = feature_list(registry, host.extensions.as_ref());
     let mut navigation = registry.navigation();
     if host.extensions.is_some() {
-        navigation.extend(studio_extensions::NAV.map(|entry| ("extensions", entry)));
+        navigation.extend(studio_extensions::NAV.map(|entry| (studio_extensions::ID, entry)));
     }
     if host.settings.is_some() {
         navigation.extend(settings::NAV.map(|entry| (settings::ID, entry)));
     }
-    let shell = mount(shell::routes()).with_state(Navigation::new(navigation));
+    navigation.push((settings::ID, features::NAV));
+    let shell = mount(shell::routes()).with_state(Navigation::new(navigation, features.clone()));
     let api = registry.routes().fold(
         Router::new().nest(&format!("/{}", shell::ID), shell),
         |api, (id, routes)| {
             api.nest(
                 &format!("/{id}"),
-                mount(routes).with_state(host.plugin.clone()),
+                switchable(mount(routes).with_state(host.plugin.clone()), &features, id),
             )
         },
     );
+    let feature_routes = mount(features::routes())
+        .with_state(features::Desk::new(list.clone(), host.plugin.clone()));
     let api = match host.settings.clone() {
         Some(settings) => api.nest(
             &format!("/{}", settings::ID),
-            mount(settings::routes()).with_state(settings),
+            mount(settings::routes())
+                .with_state(settings)
+                .merge(feature_routes),
         ),
-        None => api,
+        None => api.nest(&format!("/{}", settings::ID), feature_routes),
     };
     let api = match host.extensions.clone() {
         Some(extensions) => api
-            .nest("/extensions", extension_routes(extensions.clone()))
+            .nest(
+                "/extensions",
+                switchable(
+                    extension_routes(extensions.clone()),
+                    &features,
+                    studio_extensions::ID,
+                ),
+            )
             .route(
                 "/ext/{extension}/{*rest}",
-                any(studio_extensions::proxy).with_state(extensions),
+                any(studio_extensions::proxy)
+                    .with_state(extensions)
+                    .layer(from_fn_with_state(
+                        features::Switch::new(features.clone(), studio_extensions::ID),
+                        features::guard,
+                    )),
             ),
         None => api,
     }
@@ -91,7 +110,7 @@ pub fn build(
         .layer(from_fn(browser::refuse_cross_site_writes))
         .layer(from_fn(browser::protect_pages))
         .layer(from_fn_with_state(
-            Sessions::new(auth, registry.catalogue(), host.plugin.clone()),
+            Sessions::new(auth, registry.catalogue(), host.plugin.clone(), list),
             session::identify,
         ))
         .layer(from_fn_with_state(host, telemetry::observe))
@@ -108,6 +127,23 @@ pub fn metrics(metrics: Arc<Metrics>) -> Router {
     Router::new()
         .route("/metrics", get(telemetry::render))
         .with_state(metrics)
+}
+
+pub fn feature_list(registry: &Registry, extensions: Option<&Extensions>) -> FeatureList {
+    FeatureList::new(
+        registry,
+        extensions.map(|extensions| Arc::new(extensions.addons()) as Arc<dyn Plugin>),
+    )
+}
+
+fn switchable<S>(router: Router<S>, features: &Features, id: &'static str) -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    router.layer(from_fn_with_state(
+        features::Switch::new(features.clone(), id),
+        features::guard,
+    ))
 }
 
 fn extension_routes(extensions: Extensions) -> Router<HostState> {

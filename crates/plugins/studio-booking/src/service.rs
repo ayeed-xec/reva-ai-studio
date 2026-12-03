@@ -312,3 +312,28 @@ fn require(available: Minutes, needed: Minutes) -> Result<(), BookingError> {
         })
     }
 }
+
+pub async fn live_bookings(db: &PgPool) -> Result<Vec<String>, BookingError> {
+    let running = store::bookings_in_state(db, BookingState::Active)
+        .await?
+        .len();
+    let booked = store::bookings_in_state(db, BookingState::Confirmed)
+        .await?
+        .len();
+    let mut work = Vec::new();
+    match running {
+        0 => {}
+        1 => work.push(
+            "1 booked GPU session is running. It keeps running until its booking ends.".to_owned(),
+        ),
+        many => work.push(format!(
+            "{many} booked GPU sessions are running. They keep running until their bookings end."
+        )),
+    }
+    match booked {
+        0 => {}
+        1 => work.push("1 booking has not started yet. It is released if nobody checks in, because check-in closes while booking is off.".to_owned()),
+        many => work.push(format!("{many} bookings have not started yet. They are released if nobody checks in, because check-in closes while booking is off.")),
+    }
+    Ok(work)
+}

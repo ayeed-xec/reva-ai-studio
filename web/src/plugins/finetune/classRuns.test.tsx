@@ -23,6 +23,7 @@ const nav: ShellNav = {
 const classOptions: ClassOptions = {
   models: [{ id: 'Qwen/Qwen2.5-0.5B', label: 'Qwen2.5 0.5B', parameters_millions: 494, needs_mib: 3226 }],
   datasets: [{ id: datasetId, name: 'quiz-answers', examples: 120, bytes: 20480, created_at: '2026-12-01T08:00:00Z' }],
+  library: [],
   defaults: { lora_rank: 16, micro_batch: 2, seq_len: 512, epochs: 1 },
   lora_ranks: [8, 16],
   seq_lens: [256, 512, 1024],
@@ -137,6 +138,34 @@ describe('class fine-tuning for students', () => {
       seq_len: 512,
       epochs: 1,
     });
+  });
+
+  it('offers_the_students_own_small_datasets_from_the_library', async () => {
+    const libraryId = '0193a1c4-5b6e-7c00-8d00-0000000000d9';
+    let sent: ClassRun | undefined;
+    server.use(
+      serveApi(
+        '/api/finetune/run-options',
+        studentOptions({
+          datasets: [],
+          library: [{ id: libraryId, name: 'Kannada reviews', version: 3, bytes: 40960, created_at: '2026-12-02T08:00:00Z' }],
+        }),
+      ),
+      serveApi(`/api/finetune/runs/${runId}`, waiting),
+      http.post('*/api/finetune/class-runs', async ({ request }) => {
+        sent = (await request.json()) as ClassRun;
+        return HttpResponse.json({ id: runId }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/finetune/new' });
+
+    const form = await screen.findByRole('form', { name: 'New class fine-tune run' });
+    expect(within(form).getByRole('option', { name: 'Kannada reviews · v3 from your datasets' })).toBeInTheDocument();
+    await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'reviews-1');
+    await user.click(within(form).getByRole('button', { name: 'Start run' }));
+
+    await screen.findByText(/2 runs are ahead of yours/);
+    expect(sent?.dataset_id).toBe(libraryId);
   });
 
   it('says_in_plain_words_why_a_run_was_refused', async () => {

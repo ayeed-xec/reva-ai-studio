@@ -140,6 +140,9 @@ impl EventBus {
 
     pub(crate) fn publish<E: Event>(&self, event: &E, state: &PluginState) {
         for subscription in self.subscriptions_for::<E>() {
+            if !state.features.owner_is_on(subscription.subscriber) {
+                continue;
+            }
             let Some(delivery) = (subscription.deliver)(event, state.clone()) else {
                 continue;
             };

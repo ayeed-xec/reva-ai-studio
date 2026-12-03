@@ -1,4 +1,6 @@
 use axum::http::{Method, StatusCode};
+use studio_ports::datasets::{DatasetSlug, MountedDataset};
+use studio_ports::roster::PersonId;
 use url::Url;
 
 use crate::support::{TRANSFORMERS, TestResult, YEAR_ONE, YEAR_ONE_GRADING, studio};
@@ -90,6 +92,30 @@ async fn preloads_the_lab_files_and_the_model_helper_into_the_browser_notebook()
 }
 
 #[tokio::test]
+async fn never_hands_students_the_hidden_checks_or_the_solution() -> TestResult {
+    let studio = studio(None, true).await?;
+    let lite = format!("/api/notebooks/lite/{YEAR_ONE}");
+
+    let listing = studio
+        .call(Method::GET, &format!("{lite}/api/contents/all.json"), None)
+        .await?;
+    let checks = studio
+        .call(Method::GET, &format!("{lite}/files/checks.py"), None)
+        .await?;
+    let solution = studio
+        .call(Method::GET, &format!("{lite}/files/solution.ipynb"), None)
+        .await?;
+
+    assert!(!listing.text.contains("checks.py"), "{}", listing.text);
+    assert!(!listing.text.contains("solution"), "{}", listing.text);
+    assert_eq!(checks.status, StatusCode::NOT_FOUND);
+    assert!(!checks.text.contains("assert mark"));
+    assert_eq!(solution.status, StatusCode::NOT_FOUND);
+    assert!(!solution.text.contains("answer"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn explains_when_browser_notebooks_are_not_installed() -> TestResult {
     let studio = studio(None, false).await?;
 
@@ -165,6 +191,36 @@ async fn starts_a_server_lab_on_the_hub_with_its_files_and_memory() -> TestResul
         Some(format!("labs/{TRANSFORMERS}/v2"))
     );
     assert_eq!(spec.memory_mib.get(), 2048);
+    assert_eq!(spec.datasets, Vec::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_server_lab_mounts_the_datasets_the_person_added_to_their_notebook() -> TestResult {
+    let studio = studio(hub()?, true).await?;
+    let mounted = MountedDataset {
+        slug: DatasetSlug::new("quiz-marks")?,
+        folder: "0193a1c4-5b6e-7c00-8d00-0000000000d1/v2".to_owned(),
+        version: 2,
+    };
+    studio.datasets.add_to_notebook(
+        PersonId::from_uuid(studio.student.user().as_uuid()),
+        mounted.clone(),
+    );
+
+    studio
+        .call(
+            Method::POST,
+            &format!("/api/notebooks/labs/{TRANSFORMERS}/start"),
+            None,
+        )
+        .await?;
+
+    let spec = studio
+        .hub
+        .running_spec(&studio.hub_user()?)
+        .ok_or("no server is running")?;
+    assert_eq!(spec.datasets, [mounted]);
     Ok(())
 }
 

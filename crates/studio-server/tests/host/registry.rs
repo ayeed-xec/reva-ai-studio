@@ -1,5 +1,8 @@
+use std::convert::Infallible;
+
 use axum::routing::get;
-use studio_plugin::{Permission, Plugin, Routes};
+use studio_plugin::events::SampleSignalled;
+use studio_plugin::{Permission, Plugin, PolicyField, Routes, Subscription};
 use studio_sample::Sample;
 use studio_server::registry::{Registry, RegistryError};
 
@@ -120,4 +123,98 @@ fn mounts_only_the_plugins_studio_toml_enables() -> Result<(), RegistryError> {
 
     assert_eq!(registry.ids().collect::<Vec<_>>(), ["labs"]);
     Ok(())
+}
+
+struct Policed {
+    policies: &'static [PolicyField],
+    subscriber: &'static str,
+}
+
+impl Plugin for Policed {
+    fn id(&self) -> &'static str {
+        "datasets"
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[]
+    }
+
+    fn routes(&self) -> Routes {
+        Routes::new()
+    }
+
+    fn policies(&self) -> &'static [PolicyField] {
+        self.policies
+    }
+
+    fn subscriptions(&self) -> Vec<Subscription> {
+        vec![Subscription::new(
+            self.subscriber,
+            |_event: SampleSignalled, _state| async { Ok::<(), Infallible>(()) },
+        )]
+    }
+}
+
+const SHARE: PolicyField = PolicyField::flag("datasets.share", "Share", "Share datasets.", true);
+const FOREIGN: PolicyField = PolicyField::flag("kaggle.import", "Import", "Import.", true);
+const TOO_BIG: PolicyField = PolicyField::number(
+    "datasets.limit_mb",
+    "Limit",
+    "Space for each person.",
+    (1, 100),
+    500,
+    "MB",
+);
+
+fn policed(policies: &'static [PolicyField], subscriber: &'static str) -> Option<RegistryError> {
+    rejection(vec![Box::new(Policed {
+        policies,
+        subscriber,
+    })])
+}
+
+#[test]
+fn accepts_policies_and_reactions_named_for_the_plugin() {
+    assert_eq!(policed(&[SHARE], "datasets.index"), None);
+}
+
+#[test]
+fn refuses_a_policy_named_for_another_plugin_or_declared_twice() {
+    assert_eq!(
+        policed(&[FOREIGN], "datasets.index"),
+        Some(RegistryError::ForeignPolicy {
+            plugin: "datasets",
+            key: "kaggle.import"
+        })
+    );
+    assert_eq!(
+        policed(&[SHARE, SHARE], "datasets.index"),
+        Some(RegistryError::DuplicatePolicy {
+            plugin: "datasets",
+            key: "datasets.share"
+        })
+    );
+}
+
+#[test]
+fn refuses_a_policy_whose_default_it_would_itself_refuse() {
+    assert_eq!(
+        policed(&[TOO_BIG], "datasets.index"),
+        Some(RegistryError::InvalidPolicy {
+            plugin: "datasets",
+            key: "datasets.limit_mb",
+            defect: "its default 500 is outside 1 to 100".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn refuses_a_reaction_named_for_another_plugin_so_its_switch_can_pause_it() {
+    assert_eq!(
+        policed(&[], "notebooks.index"),
+        Some(RegistryError::ForeignSubscriber {
+            plugin: "datasets",
+            subscriber: "notebooks.index"
+        })
+    );
 }

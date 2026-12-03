@@ -18,6 +18,7 @@ use axum::Extension;
 use axum::routing::{get, post};
 use studio_compute::provider::ComputeProvider;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_ports::datasets::DatasetLibrary;
 
 use crate::bookings::BookedShares;
 use crate::config::Settings;
@@ -35,12 +36,14 @@ impl Queue {
         settings: Settings,
         compute: Arc<dyn ComputeProvider>,
         bookings: Arc<dyn BookedShares>,
+        library: Arc<dyn DatasetLibrary>,
     ) -> Self {
         Self {
             desk: Arc::new(Experiments {
                 settings,
                 compute,
                 bookings,
+                library,
             }),
         }
     }
@@ -49,6 +52,14 @@ impl Queue {
 impl Plugin for Queue {
     fn id(&self) -> &'static str {
         "queue"
+    }
+
+    fn title(&self) -> &'static str {
+        "Training queue"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Researchers queue training experiments that run when GPUs are free."
     }
 
     fn permissions(&self) -> &'static [Permission] {

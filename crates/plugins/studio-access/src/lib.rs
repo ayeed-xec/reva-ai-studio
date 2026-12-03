@@ -14,6 +14,14 @@ impl Plugin for Access {
         "access"
     }
 
+    fn title(&self) -> &'static str {
+        "Role permissions"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Decides what each role may do in the studio."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[]
     }

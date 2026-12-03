@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use studio_plugin::{Caller, Permission, Problem, Routes};
 use uuid::Uuid;
 
+use crate::addons;
 use crate::domain::InstallationView;
 use crate::error::ExtensionError;
 use crate::service::ManifestSource;
@@ -40,6 +41,11 @@ pub fn routes() -> Routes<Extensions> {
             "/installations/{installation_id}/calls",
             ADMIN_CONFIGURE,
             get(calls),
+        )
+        .route(
+            "/faculty-installations",
+            Permission::ADDONS_INSTALL,
+            post(addons::faculty_install),
         )
         .route("/pages", Permission::SHELL_NAVIGATE, get(pages))
 }

@@ -1,4 +1,7 @@
 use async_trait::async_trait;
+use studio_ports::datasets::{
+    DatasetError, DatasetLibrary, DatasetSlug, MountedDataset, SmallDataset, SmallText,
+};
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
@@ -7,6 +10,8 @@ use studio_ports::inference::{
 use studio_ports::metrics::{
     GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
 };
+use studio_ports::roster::PersonId;
+use uuid::Uuid;
 
 const ROUTER: &str =
     "the model router is not set up yet; an administrator sets it in Administration, Connections";
@@ -16,6 +21,50 @@ const PROMETHEUS: &str =
 pub(crate) struct RouterNotSetUp;
 
 pub(crate) struct PrometheusNotSetUp;
+
+pub(crate) struct LibraryNotSetUp;
+
+#[async_trait]
+impl DatasetLibrary for LibraryNotSetUp {
+    async fn notebook_datasets(
+        &self,
+        _person: PersonId,
+    ) -> Result<Vec<MountedDataset>, DatasetError> {
+        Ok(Vec::new())
+    }
+
+    async fn attachable(
+        &self,
+        _person: PersonId,
+        slugs: &[DatasetSlug],
+    ) -> Result<Vec<MountedDataset>, DatasetError> {
+        match slugs.first() {
+            Some(slug) => Err(DatasetError::NotVisible(slug.clone())),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    async fn small_text_datasets(
+        &self,
+        _person: PersonId,
+        _max_bytes: u64,
+    ) -> Result<Vec<SmallDataset>, DatasetError> {
+        Ok(Vec::new())
+    }
+
+    async fn small_text(
+        &self,
+        _person: PersonId,
+        _dataset: Uuid,
+        _max_bytes: u64,
+    ) -> Result<Option<SmallText>, DatasetError> {
+        Ok(None)
+    }
+
+    fn claim(&self) -> Option<String> {
+        None
+    }
+}
 
 #[async_trait]
 impl InferenceBackend for RouterNotSetUp {

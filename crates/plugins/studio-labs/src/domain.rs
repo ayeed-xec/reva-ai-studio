@@ -7,6 +7,8 @@ use uuid::Uuid;
 
 pub const NOTEBOOK: &str = "notebook.ipynb";
 pub const CHECKS: &str = "checks.py";
+pub const SOLUTION: &str = "solution.ipynb";
+pub const FACULTY_ONLY: [&str; 2] = [CHECKS, SOLUTION];
 pub const DEFAULT_SERVER_MEMORY_MB: u32 = 1024;
 
 const MEMORY_MB: (u32, u32) = (256, 16_384);
@@ -358,6 +360,10 @@ impl Version {
     }
 }
 
+pub fn for_students(name: &FileName) -> bool {
+    !FACULTY_ONLY.contains(&name.as_str())
+}
+
 pub fn ensure_bundle_complete(files: &[FileName]) -> Result<(), Rejected> {
     let missing: Vec<&'static str> = [NOTEBOOK, CHECKS]
         .into_iter()
@@ -415,6 +421,15 @@ mod tests {
         assert!(FileName::parse("../secrets").is_err());
         assert!(FileName::parse("data/train.csv").is_err());
         assert!(FileName::parse(".env").is_err());
+    }
+
+    #[test]
+    fn checks_and_solutions_stay_with_faculty() -> Result<(), Invalid> {
+        assert!(for_students(&FileName::parse(NOTEBOOK)?));
+        assert!(for_students(&FileName::parse("train.csv")?));
+        assert!(!for_students(&FileName::parse(CHECKS)?));
+        assert!(!for_students(&FileName::parse(SOLUTION)?));
+        Ok(())
     }
 
     #[test]

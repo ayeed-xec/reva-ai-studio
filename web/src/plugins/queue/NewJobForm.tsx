@@ -33,6 +33,7 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
   const [image, setImage] = useState(board.images.at(0) ?? '');
   const [hours, setHours] = useState(String(Math.min(DEFAULT_HOURS, board.max_run_hours)));
   const [folder, setFolder] = useState<string | null>(null);
+  const [datasets, setDatasets] = useState('');
   const checkpointFolder = folder ?? folderFor(name);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -44,6 +45,10 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
       gpu_shares: Number(shares),
       max_run_hours: Number(hours),
       checkpoint_folder: checkpointFolder,
+      datasets: datasets
+        .split(/[\s,]+/)
+        .map((slug) => slug.trim())
+        .filter((slug) => slug !== ''),
     });
   }
 
@@ -94,6 +99,20 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
         variable. Save checkpoints there and load the newest one when the script starts, so the job continues after a
         stop or a pause.
       </p>
+      <Field
+        label="Datasets (optional)"
+        hint="Short names from the Datasets page, separated by commas, such as kannada-reviews. Each one is read-only at /datasets/<name>/ while the job runs."
+      >
+        {(control) => (
+          <TextInput
+            {...control}
+            value={datasets}
+            onChange={(event) => {
+              setDatasets(event.target.value);
+            }}
+          />
+        )}
+      </Field>
       <details className="flex flex-col gap-3">
         <summary className="cursor-pointer text-sm font-medium text-ink">More options (the defaults are fine)</summary>
         <div className="mt-3 flex flex-col gap-4">

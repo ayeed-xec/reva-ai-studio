@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO datasets_people (owner_id, base_gib, seen_at) VALUES ($1, $2, $3)\n         ON CONFLICT (owner_id) DO UPDATE SET base_gib = EXCLUDED.base_gib, seen_at = EXCLUDED.seen_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ac385110266ca959c526b42333fdd558ebbbe7d0fb8289f87d2874f91d96ffb"
+}

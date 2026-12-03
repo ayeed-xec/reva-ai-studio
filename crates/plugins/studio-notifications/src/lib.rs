@@ -50,6 +50,14 @@ impl Plugin for Notifications {
         "notifications"
     }
 
+    fn title(&self) -> &'static str {
+        "Notifications"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Sends reminders and news by email and Teams."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[SET_PREFERENCES, CONFIGURE]
     }

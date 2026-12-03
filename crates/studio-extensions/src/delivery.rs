@@ -187,7 +187,7 @@ impl Extensions {
                     if let Err(error) = self.poll_health().await {
                         tracing::error!(%error, "extension health polling failed");
                     }
-                    if let Err(error) = self.run_schedules().await {
+                    if self.is_on() && let Err(error) = self.run_schedules().await {
                         tracing::error!(%error, "extension schedules failed");
                     }
                 }

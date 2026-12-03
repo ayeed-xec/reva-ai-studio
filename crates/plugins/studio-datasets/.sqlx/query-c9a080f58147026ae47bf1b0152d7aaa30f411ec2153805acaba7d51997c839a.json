@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(granted_gib), 0)::bigint AS \"extra!\" FROM datasets_storage_requests\n           WHERE owner_id = $1 AND status = 'approved'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "extra!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c9a080f58147026ae47bf1b0152d7aaa30f411ec2153805acaba7d51997c839a"
+}

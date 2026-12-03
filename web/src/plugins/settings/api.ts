@@ -12,6 +12,14 @@ export type ConnectionCard = Schemas["ConnectionCard"];
 export type ConnectionForm = Schemas["ConnectionForm"];
 export type ConnectionCheck = Schemas["ConnectionCheck"];
 export type Origin = ConnectionCard["address_from"];
+export type FeatureCard = Schemas["FeatureCard"];
+export type FeaturePolicy = Schemas["FeaturePolicy"];
+export type FeatureForm = Schemas["FeatureForm"];
+export type FeatureSaved = Schemas["FeatureSaved"];
+export type FeatureChange = Schemas["FeatureChange"];
+export type PolicyValue = Schemas["PolicyValue"];
+export type BatchRule = Schemas["BatchRule"];
+export type BatchChoice = Pick<Schemas["CohortSummary"], "id" | "name">;
 
 export const signInQuery = queryOptions({
   queryKey: ["settings", "sign-in"],
@@ -76,3 +84,39 @@ export const originLabels: Record<Origin, string> = {
   studio: "Saved in the studio",
   missing: "Not set",
 };
+
+export const featuresQuery = queryOptions({
+  queryKey: ["settings", "features"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/settings/features"))).features,
+});
+
+export const batchChoicesQuery = queryOptions({
+  queryKey: ["settings", "features", "batches"],
+  queryFn: async (): Promise<BatchChoice[]> =>
+    (await answerOf(studioApi.GET("/api/people/cohorts"))).cohorts.map(
+      ({ id, name }) => ({ id, name }),
+    ),
+});
+
+export function saveFeature(
+  feature: string,
+  form: FeatureForm,
+): Promise<FeatureSaved> {
+  return answerOf(
+    studioApi.PUT("/api/settings/features/{feature}", {
+      params: { path: { feature } },
+      body: form,
+    }),
+  );
+}
+
+export async function featureRunningWork(feature: string): Promise<string[]> {
+  return (
+    await answerOf(
+      studioApi.GET("/api/settings/features/{feature}/running-work", {
+        params: { path: { feature } },
+      }),
+    )
+  ).work;
+}

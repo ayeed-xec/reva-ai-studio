@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use studio_compute::provider::ComputeError;
 use studio_plugin::Problem;
+use studio_ports::datasets::DatasetError;
 use studio_ports::roster::RosterError;
 use studio_ports::value::InvalidValue;
 
@@ -33,6 +34,8 @@ pub(crate) enum FinetuneError {
     ClassOff,
     #[error("the caller does not teach that batch")]
     NotYourBatch,
+    #[error("class fine-tuning is not open to the caller's batches")]
+    BatchNotAllowed,
     #[error("no lab window with that id")]
     WindowNotFound,
     #[error("the lab window has already ended")]
@@ -43,6 +46,8 @@ pub(crate) enum FinetuneError {
     Jobs(#[from] studio_db::DbError),
     #[error("the class queue pass could not be encoded: {0}")]
     Encode(serde_json::Error),
+    #[error(transparent)]
+    Library(#[from] DatasetError),
 }
 
 impl FinetuneError {
@@ -105,6 +110,11 @@ impl FinetuneError {
                 "not_batch_teacher",
                 "You can open lab windows only for the batches you teach.",
             ),
+            Self::BatchNotAllowed => Problem::new(
+                StatusCode::FORBIDDEN,
+                "batch_not_allowed",
+                "Class fine-tuning is open to some batches only, and yours is not one of them yet. Ask your faculty member if your batch should have it.",
+            ),
             Self::WindowNotFound => Problem::new(
                 StatusCode::NOT_FOUND,
                 "lab_window_not_found",
@@ -124,6 +134,11 @@ impl FinetuneError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 "queue_unavailable",
                 "The class queue could not be advanced. Your run is saved; it will start on the next pass. If it keeps failing, check the server log.",
+            ),
+            Self::Library(_) => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "datasets_unavailable",
+                "Your Datasets library could not be read just now. Try again in a minute, or upload the file here instead.",
             ),
         }
     }

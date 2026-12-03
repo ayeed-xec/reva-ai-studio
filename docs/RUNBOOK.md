@@ -603,6 +603,33 @@ Booking sessions, fine-tune runs, class runners and queue jobs all run in `reva-
 Check: in a running booking session, `curl -sS -o /dev/null -w '%{http_code}' https://huggingface.co` answers `200`, `curl -sS https://<studio host>/healthz` answers, and `curl -sS --max-time 5 http://<another session's pod IP>:8888` and `curl -sS --max-time 5 http://rancher-monitoring-prometheus.cattle-monitoring-system:9090` time out. Start a fine-tune run and a class run as in 9.7 and 9.8: both still download their base model and finish.
 
 Rollback: `kubectl delete -f deploy/cluster/finetune-networkpolicy.yaml`.
+### 9.10 Datasets
+
+The Datasets page keeps everyone's datasets on one ReadWriteMany claim, `studio-datasets` in `reva-finetune` (2 TiB, `longhorn`). The studio writes the files through a folder on rivo, `[datasets] root`; notebooks on rivo see the same folder, and queued jobs and class runs mount the claim read-only with a `subPath`, so all three must be the same storage. Without `claim` the studio still works on the rivo folder alone (uploads and notebooks), but a job that names a dataset is refused with a plain message.
+
+1. Create the claim (it is in `deploy/cluster/storage/claims.yaml` with the others):
+
+   ```bash
+   kubectl apply -f deploy/cluster/storage/claims.yaml
+   kubectl -n reva-finetune get pvc studio-datasets
+   ```
+
+   It shows `Bound`.
+2. Mount the claim's share on rivo at `/var/lib/reva-studio/datasets`. Longhorn exports a ReadWriteMany volume over NFS from its share manager; `kubectl -n longhorn-system get svc | grep "$(kubectl -n reva-finetune get pvc studio-datasets -o jsonpath='{.spec.volumeName}')"` shows its address. Whether rivo can reach that address, and the mount options, are for MiPhi (IT_HANDOVER 11). The folder must be writable by the user `studio-server` runs as and readable by `reva-hub`. Until it is mounted, a local folder works for uploads and notebooks.
+3. In `studio.toml`, add `"datasets"` to `[plugins] enabled` and the `[datasets]` section from `deploy/rivo/studio.toml.example`. `student_quota_gib` and `researcher_quota_gib` are the storage each person gets (students 2 GB; researchers, faculty and admins 50 GB); `max_file_gib` is the largest single file. Leave out `[datasets.onedrive]` until 11.4 is done.
+4. Put `STUDIO_DATASET_ROOT=/var/lib/reva-studio/datasets` (the same folder as `root`) in `/etc/reva-studio/jupyterhub.env` and restart the hub, so **Add to notebook** can mount datasets at `~/datasets/<name>/`.
+5. Install the nginx site from the release (`deploy/reva-studio.conf`): uploads to `/api/datasets/uploads/` are streamed to the studio, up to 10 GB a file. `sudo nginx -t && sudo systemctl reload nginx`.
+6. `studio-server --check-config`, then `systemctl --user restart studio-server.service`.
+
+Check: sign in as a student, open **Learn, Datasets**, **Add a dataset** with a small CSV and save it. The page shows the first rows. **Add to notebook**, start a notebook server, and `ls ~/datasets/<name>/` lists the file. As a researcher, queue a job with the dataset's short name under **Datasets**; inside the job `ls /datasets/<name>/` lists it. As an admin, **Administration, Dataset storage** shows the student's use.
+
+Storage requests: a person asks for more on the Datasets page. The request appears on **Administration, Requests** for anyone with `datasets.oversee` (Admin). Approving adds the amount asked for on top of their usual limit.
+
+Hidden datasets: faculty and admins can hide any shared dataset with a reason. Only its owner then sees it, and the dataset lists who hid it and why. Every hide and show is also a row in `datasets_audit`.
+
+The dataset files are not in `studio-backup`: they live on the Longhorn volume, which MiPhi backs up with the cluster's other volumes. The records (names, versions, who may see what) are in the database and are backed up.
+
+Rollback: remove `"datasets"` from `[plugins] enabled` and restart. The pages and the notebook mounts go; the files and records stay. Removing the claim with `kubectl` removes the files too.
 
 ## 10. Model API keys
 
@@ -638,6 +665,50 @@ If single sign-on breaks, sign in as the emergency administrator (the sign-in pa
 - `studio-backup` copies it into each archive as `config/secret_store.key`, checks before writing the archive that it opens every saved secret, and restores it into `--config-dir` next to `studio.toml`. A restore checks again after loading the database and fails with a plain message if the key does not open the secrets.
 - When making a restored copy live (section 4.2), copy `secret_store.key` back with `studio.toml`. If the server stops with "the secret-store key ... does not open the secrets in the database", the key and the database come from different backups: put back the key from the same archive as the database.
 - If the key is truly lost, the saved secrets cannot be recovered. Delete them (`DELETE FROM studio_secrets;` in `psql`), start the server (it writes a new key), and type the secrets in again on the two screens.
+
+### 11.4 OneDrive import
+
+People copy files and folders from their own OneDrive into their datasets. It uses the same Entra application as sign-in, so it works only while the studio signs people in with Microsoft (11.1).
+
+1. Ask IT for the three changes in IT_HANDOVER 4.6: the `Files.Read` delegated permission, the redirect URI `<public_url>/api/datasets/onedrive/callback`, and admin consent.
+2. Add an empty `[datasets.onedrive]` section under `[datasets]` in `studio.toml` and restart. A sign-in turned on or changed on **Administration, Sign-in** reaches OneDrive import at the next restart.
+
+Check: on **Learn, Datasets**, **Connect OneDrive**, sign in with Microsoft and allow access. Back on the Datasets page the panel lists your OneDrive folders; **Copy to my datasets** on a small file shows **Copied**, and the file is a new private dataset.
+
+- Each person's Microsoft permission (a refresh token) is kept sealed in the secret store as `datasets.onedrive.<user id>`. **Disconnect OneDrive** removes it. If Microsoft stops accepting it (password change, consent withdrawn, 90 days unused) the studio removes it and asks the person to connect again.
+- A copy that fails says why on the Datasets page and leaves nothing behind. Copies count towards the person's storage and stop at the limit.
+- Turn it off: remove `[datasets.onedrive]` and restart. Saved permissions stay sealed in `studio_secrets` until each person disconnects; their names all start with `datasets.onedrive.`.
+### 11.5 Turn a feature on or off
+
+`studio.toml` `[plugins] enabled` decides which features are available; **Administration, Features** decides whether each available one is on, and sets its rules. The screen wins for on and off; it cannot add a feature that `studio.toml` does not list. Changes apply at once, with no restart, and stay across restarts.
+
+1. **Administration, Features**. Each card names the feature, says in one line what it does, and shows its switch and its rules. Access, Admin, People and What's built show **Always on**: the studio needs them to sign people in and manage them.
+2. Change the switch or a rule and **Save**. The card lists what changed. Turning off a feature that still has work running (a booked GPU session, a fine-tuning run, a waiting background task) first shows that work and asks again. Running work is not stopped; waiting work waits until the feature is back on.
+3. While a feature is off, people no longer see it in the menu and its pages say "This feature is turned off by your administrator."
+
+Every change is in the audit log (`PUT /api/settings/features/<feature>`) and in the `studio_feature_changes` table with who, when, and the value before and after.
+
+**If a feature was turned off by mistake**, turn it back on on the same screen and **Save**. Nothing was deleted while it was off; bookings, runs and background tasks that were waiting carry on.
+
+If the screen itself cannot be reached (for example nobody who holds `settings.features` can sign in), set the switch in the database and restart. First look at what is saved:
+
+```bash
+psql -h /tmp -p 5432 -d reva_studio -c "SELECT name, value FROM studio_settings WHERE name LIKE 'features.%'"
+```
+
+Turn one back on (here `booking`), keeping its rules:
+
+```bash
+psql -h /tmp -p 5432 -d reva_studio -c "UPDATE studio_settings SET value = jsonb_set(value, '{on}', 'true') WHERE name = 'features.booking'"
+```
+
+Then restart so the server reads it:
+
+```bash
+systemctl --user restart studio-server.service
+```
+
+Use the feature's id, the name in `[plugins] enabled` (add-ons are `extensions`). Removing the row instead also turns the feature on, and puts its rules back to their defaults. Sign-in and the settings screens belong to the server and cannot be switched off, so the emergency administrator (11.1) can always reach **Administration, Features**.
 
 ## 12. Contacts
 

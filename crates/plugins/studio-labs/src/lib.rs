@@ -9,6 +9,7 @@ mod domain;
 mod error;
 mod http;
 mod learning;
+mod library;
 mod live;
 mod live_http;
 mod progress;
@@ -38,8 +39,11 @@ pub const AUTHOR: Permission = Permission::new("labs.author");
 pub const PUBLISH: Permission = Permission::new("labs.publish");
 pub const CREATE: Permission = Permission::new("labs.create");
 pub const MANAGE_TEAM: Permission = Permission::new("labs.manage_team");
+pub const BROWSE_LIBRARY: Permission = Permission::new("labs.browse_library");
+pub const MANAGE_LIBRARY: Permission = Permission::new("labs.manage_library");
 
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
+pub const MAX_BUNDLE_BYTES: usize = 100 * 1024 * 1024;
 
 pub struct Labs {
     files: Arc<dyn BlobStore>,
@@ -72,8 +76,24 @@ impl Plugin for Labs {
         "labs"
     }
 
+    fn title(&self) -> &'static str {
+        "Labs"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Faculty build labs and publish them to their batches."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
-        &[OPEN, AUTHOR, PUBLISH, CREATE, MANAGE_TEAM]
+        &[
+            OPEN,
+            AUTHOR,
+            PUBLISH,
+            CREATE,
+            MANAGE_TEAM,
+            BROWSE_LIBRARY,
+            MANAGE_LIBRARY,
+        ]
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {
@@ -86,7 +106,7 @@ impl Plugin for Labs {
         let submissions = Extension(Arc::clone(&self.submissions));
         let work = Extension(Arc::clone(&self.work));
         let model = Extension(Arc::clone(&self.model));
-        Routes::new()
+        let routes = Routes::new()
             .route(
                 "/labs",
                 CREATE,
@@ -172,9 +192,10 @@ impl Plugin for Labs {
                 "/assigned/{assignment}/files/{name}",
                 OPEN,
                 get(learning::fetch)
-                    .layer::<_, Infallible>(files)
+                    .layer::<_, Infallible>(files.clone())
                     .layer(roster),
-            )
+            );
+        library_routes(routes, files)
     }
 
     fn nav(&self) -> &'static [NavEntry] {
@@ -191,6 +212,50 @@ impl Plugin for Labs {
                 path: "/teaching/labs",
                 permission: CREATE,
             },
+            NavEntry {
+                section: "Teaching",
+                label: "Lab library",
+                path: "/teaching/library",
+                permission: BROWSE_LIBRARY,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Lab library",
+                path: "/admin/library",
+                permission: MANAGE_LIBRARY,
+            },
         ]
     }
+}
+
+fn library_routes(routes: Routes, files: Extension<Arc<dyn BlobStore>>) -> Routes {
+    routes
+        .route("/library/labs", BROWSE_LIBRARY, get(library::http::list))
+        .route(
+            "/library/labs/{id}/versions/{version}",
+            BROWSE_LIBRARY,
+            get(library::http::preview).layer(files.clone()),
+        )
+        .route(
+            "/library/labs/{id}/versions/{version}/use",
+            BROWSE_LIBRARY,
+            post(library::http::use_lab).layer(files.clone()),
+        )
+        .route(
+            "/library/labs/{id}/compare",
+            BROWSE_LIBRARY,
+            get(library::http::compare),
+        )
+        .route(
+            "/library/labs/{id}/hidden",
+            MANAGE_LIBRARY,
+            put(library::http::hide),
+        )
+        .route(
+            "/library/bundles",
+            MANAGE_LIBRARY,
+            get(library::http::uploads)
+                .post(library::http::upload.layer(DefaultBodyLimit::max(MAX_BUNDLE_BYTES)))
+                .layer(files),
+        )
 }

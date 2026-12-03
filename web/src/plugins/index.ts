@@ -4,6 +4,7 @@ import { adminPlugin } from './admin';
 import { bookingPlugin } from './booking';
 import { chatPlugin } from './chat';
 import { clusteropsPlugin } from './clusterops';
+import { datasetsPlugin } from './datasets';
 import { extensionsPlugin } from './extensions';
 import { finetunePlugin } from './finetune';
 import { gatewayPlugin } from './gateway';
@@ -18,4 +19,4 @@ import { queuePlugin } from './queue';
 import { releasesPlugin } from './releases';
 import { settingsPlugin } from './settings';
 
-export const plugins: readonly StudioPlugin[] = [accessPlugin, homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin, notebooksPlugin, queuePlugin, extensionsPlugin, settingsPlugin];
+export const plugins: readonly StudioPlugin[] = [accessPlugin, homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin, notebooksPlugin, datasetsPlugin, queuePlugin, extensionsPlugin, settingsPlugin];
