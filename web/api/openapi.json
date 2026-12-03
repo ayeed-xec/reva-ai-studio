@@ -10230,6 +10230,473 @@
           }
         }
       }
+    },
+    "/api/settings/sign-in": {
+      "get": {
+        "operationId": "getSignInSettings",
+        "responses": {
+          "200": {
+            "description": "How people sign in now, what studio.toml says and the saved draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveSignInSettings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInSettingsForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The draft as saved. Nothing changes for people until it is turned on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is missing or malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/sign-in/test": {
+      "post": {
+        "operationId": "testSignInSettings",
+        "responses": {
+          "200": {
+            "description": "The provider answered; open the returned path in a new tab to finish the test.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInTestStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "There is no single sign-on draft, or the provider could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/sign-in/turn-on": {
+      "post": {
+        "operationId": "turnOnSignInSettings",
+        "responses": {
+          "200": {
+            "description": "The draft is now how people sign in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The single sign-on draft has not passed a test sign-in since it was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "There is no draft to turn on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/connections": {
+      "get": {
+        "operationId": "getConnections",
+        "responses": {
+          "200": {
+            "description": "Each connection, where its address and token come from, and whether a restart is waiting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/connections/{connection}": {
+      "put": {
+        "operationId": "saveConnection",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectionName"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection as saved. It is used after the next restart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The address is malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/connections/{connection}/check": {
+      "post": {
+        "operationId": "checkConnection",
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectionName"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The outcome of one harmless read, in plain words.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No address or token is set for the connection yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/restart": {
+      "post": {
+        "operationId": "restartStudio",
+        "responses": {
+          "202": {
+            "description": "The studio stops now and its service manager starts it again with the saved settings."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10367,7 +10834,8 @@
       "SignInMethod": {
         "type": "object",
         "required": [
-          "method"
+          "method",
+          "emergency"
         ],
         "additionalProperties": false,
         "properties": {
@@ -10377,6 +10845,10 @@
               "local",
               "oidc"
             ]
+          },
+          "emergency": {
+            "type": "boolean",
+            "description": "True while single sign-on is on and the emergency administrator may still sign in with a password."
           }
         }
       },
@@ -19682,6 +20154,466 @@
             "items": {
               "$ref": "#/components/schemas/ComputeRequest"
             }
+          }
+        }
+      },
+      "SettingSaved": {
+        "type": "object",
+        "required": [
+          "saved_at",
+          "saved_by"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "saved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "saved_by": {
+            "type": "string"
+          }
+        }
+      },
+      "SecretStamp": {
+        "type": "object",
+        "description": "When a write-only secret was set and by whom. The secret itself is never returned.",
+        "required": [
+          "set_at",
+          "set_by"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "set_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "set_by": {
+            "type": "string"
+          }
+        }
+      },
+      "SignInSettings": {
+        "type": "object",
+        "required": [
+          "mode",
+          "issuer",
+          "client_id",
+          "access_contact"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "entra"
+            ]
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "access_contact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SignInTestOutcome": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "at",
+              "account"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "passed"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "account": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "at",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "result": {
+                "type": "string",
+                "const": "failed"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "SignInDraft": {
+        "type": "object",
+        "required": [
+          "mode",
+          "issuer",
+          "client_id",
+          "access_contact",
+          "saved",
+          "client_secret",
+          "test",
+          "test_waiting"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "entra"
+            ]
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "access_contact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saved": {
+            "$ref": "#/components/schemas/SettingSaved"
+          },
+          "client_secret": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SecretStamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignInTestOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test_waiting": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SignInNow": {
+        "type": "object",
+        "required": [
+          "method",
+          "source",
+          "turned_on",
+          "failed_to_start"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "local",
+              "oidc"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "file",
+              "studio",
+              "default"
+            ]
+          },
+          "turned_on": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettingSaved"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed_to_start": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SignInSettingsView": {
+        "type": "object",
+        "required": [
+          "redirect_uri",
+          "emergency_admin",
+          "now",
+          "file",
+          "draft"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "redirect_uri": {
+            "type": "string"
+          },
+          "emergency_admin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "now": {
+            "$ref": "#/components/schemas/SignInNow"
+          },
+          "file": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignInSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignInDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SignInSettingsForm": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "entra"
+            ]
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "access_contact": {
+            "type": "string"
+          }
+        }
+      },
+      "SignInTestStarted": {
+        "type": "object",
+        "required": [
+          "open"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "open": {
+            "type": "string"
+          }
+        }
+      },
+      "ConnectionName": {
+        "type": "string",
+        "enum": [
+          "cluster",
+          "student_router",
+          "prometheus",
+          "alertmanager"
+        ]
+      },
+      "ConnectionToken": {
+        "type": "object",
+        "required": [
+          "from",
+          "set"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "enum": [
+              "file",
+              "studio",
+              "missing"
+            ]
+          },
+          "set": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SecretStamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ConnectionCard": {
+        "type": "object",
+        "required": [
+          "connection",
+          "address",
+          "address_from",
+          "saved",
+          "token",
+          "waiting_for_restart"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/ConnectionName"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address_from": {
+            "type": "string",
+            "enum": [
+              "file",
+              "studio",
+              "missing"
+            ]
+          },
+          "saved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettingSaved"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waiting_for_restart": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConnectionsView": {
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionCard"
+            }
+          }
+        }
+      },
+      "ConnectionForm": {
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          }
+        }
+      },
+      "ConnectionCheck": {
+        "type": "object",
+        "required": [
+          "connected",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
           }
         }
       }
