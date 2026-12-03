@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM queue_admission_lease WHERE name = 'admission' AND holder = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "49fb951938d8f26e07808f29dcb4a1ad62f68e4bcce2a8d079a16525479908e4"
+}

@@ -82,3 +82,10 @@ pub(super) async fn put(
     .await
     .map(drop)
 }
+
+pub(super) async fn delete(executor: impl PgExecutor<'_>, name: &str) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM studio_secrets WHERE name = $1", name)
+        .execute(executor)
+        .await
+        .map(drop)
+}

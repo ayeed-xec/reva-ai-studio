@@ -8,13 +8,16 @@ use studio_auth::config::IdentityConfig;
 use studio_auth::http::AuthState;
 use studio_auth::sealed::SealedSecrets;
 use studio_auth::secret::{SecretSource, SecretString};
+use studio_datasets::EntraApp;
 use studio_extensions::{InstallationSecrets, SigningKeys};
+use studio_people::People;
 use studio_plugin::Clock;
 
-use crate::adapters::{self, Ports};
+use crate::adapters::{self, OneDriveLink, Ports};
 use crate::config::Config;
 use crate::identity::{self, SignInSources};
 use crate::registry::{self, Registry};
+use crate::settings::sign_in::{ActiveSignIn, SignInMode};
 use crate::settings::{self, FromFile, Restart, Settings, Setup};
 
 pub async fn assemble(
@@ -35,7 +38,11 @@ pub async fn assemble(
         settings::connections::saved(pool, secrets.as_ref()).await?,
     );
     let saved_sign_in = settings::sign_in::active(pool, secrets.as_ref()).await?;
-    let registry = registry(config, pool)?;
+    let onedrive = OneDriveLink {
+        app: entra_app(saved_sign_in.as_ref(), config.identity.as_ref()),
+        secrets: Some(Arc::clone(&secrets)),
+    };
+    let registry = registry(config, pool, onedrive)?;
     let emergency_admin = config
         .emergency_admin
         .as_ref()
@@ -64,7 +71,32 @@ pub async fn assemble(
     Ok((registry, auth, settings))
 }
 
-pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> {
+fn entra_app(saved: Option<&ActiveSignIn>, file: Option<&IdentityConfig>) -> Option<EntraApp> {
+    match (saved, file) {
+        (Some(saved), _) => match (
+            &saved.settings.mode,
+            &saved.settings.issuer,
+            &saved.settings.client_id,
+            &saved.client_secret,
+        ) {
+            (SignInMode::Entra, Some(issuer), Some(client_id), Some(secret)) => {
+                EntraApp::from_issuer(issuer, client_id, SecretString::new(secret.expose()))
+            }
+            _ => None,
+        },
+        (None, Some(IdentityConfig::Oidc(oidc))) => {
+            let secret = oidc.client_secret_file.read().ok()?;
+            EntraApp::from_issuer(oidc.issuer.as_str(), &oidc.client_id, secret)
+        }
+        (None, _) => None,
+    }
+}
+
+pub fn registry(
+    config: &mut Config,
+    pool: &PgPool,
+    onedrive: OneDriveLink,
+) -> anyhow::Result<Registry> {
     let ports = Ports::from_config(
         config.inference.as_ref(),
         config.metrics.as_ref(),
@@ -72,9 +104,14 @@ pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> 
         &config.notifications,
         pool,
     )?;
-    let optional = adapters::optional_plugins(config, &ports, pool)?;
+    let people = if config.plugins.enabled.iter().any(|id| id == "clusterops") {
+        People::with_cluster_access()
+    } else {
+        People::new()
+    };
+    let optional = adapters::optional_plugins(config, &ports, pool, onedrive)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let mut available = registry::compiled_in(&ports, gpus)?;
+    let mut available = registry::compiled_in_with(&ports, gpus, people)?;
     available.extend(optional);
     Ok(Registry::enabled(available, &config.plugins.enabled)?)
 }
@@ -93,7 +130,7 @@ pub fn check_config(path: &Path) -> anyhow::Result<()> {
         InstallationSecrets::load(&extensions.secret_file).context("extensions.secret_file")?;
     }
     let pool = PgPoolOptions::new().connect_lazy(&url)?;
-    registry(&mut config, &pool)?;
+    registry(&mut config, &pool, OneDriveLink::default())?;
     Ok(())
 }
 

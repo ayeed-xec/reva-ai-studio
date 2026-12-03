@@ -2,17 +2,20 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-use axum::http::{Method, StatusCode};
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
 use serde_json::json;
 use studio_auth::config::IdentityConfig;
-use studio_auth::http::LOCAL_SIGN_IN_PATH;
+use studio_auth::http::{AuthState, LOCAL_SIGN_IN_PATH, SignInMethod, routes};
 use studio_auth::persona::Persona;
 use studio_auth::secret::SecretString;
 use studio_auth::service;
 use studio_sample::Sample;
 use studio_server::config::EmergencyAdminConfig;
-use studio_server::identity::{self, SignInSources};
+use studio_server::identity::{self, IdentityError, SignInSources};
 use studio_server::settings::sign_in::{ActiveSignIn, SignInMode, SignInSettings};
+use tower::ServiceExt;
 use url::Url;
 use uuid::Uuid;
 
@@ -263,5 +266,109 @@ async fn serves_the_web_app_for_page_addresses_and_json_errors_for_unknown_api_p
     assert_eq!(unknown_api.json()?["code"], "not_found");
     assert_eq!(well_known.status, StatusCode::NOT_FOUND);
     assert_eq!(well_known.json()?["code"], "not_found");
+    Ok(())
+}
+
+fn unreachable_single_sign_on() -> ActiveSignIn {
+    ActiveSignIn {
+        settings: SignInSettings {
+            mode: SignInMode::Entra,
+            issuer: Some("https://127.0.0.1:1/fixture-tenant/v2.0".to_owned()),
+            client_id: Some("fixture-client-id".to_owned()),
+            access_contact: Some("the RACE lab office".to_owned()),
+        },
+        client_secret: Some(SecretString::new("fixture-client-secret")),
+    }
+}
+
+async fn local_sign_in(
+    auth: AuthState,
+    username: &str,
+    password: &str,
+) -> Result<StatusCode, Box<dyn std::error::Error>> {
+    let app = routes(auth)
+        .into_iter()
+        .fold(Router::new(), |app, (path, route)| app.route(path, route));
+    let request = Request::post(LOCAL_SIGN_IN_PATH)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::to_vec(
+            &json!({ "username": username, "password": password }),
+        )?))?;
+    Ok(app.oneshot(request).await?.status())
+}
+
+#[tokio::test]
+async fn saved_single_sign_on_that_cannot_start_lets_only_the_emergency_administrator_in()
+-> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let password_file = private_file(ADMIN_PASSWORD)?;
+    let auth = identity::start(
+        SignInSources {
+            file: Some(local_accounts(&password_file)?),
+            emergency_admin: Some(EmergencyAdminConfig {
+                username: "studio.emergency".to_owned(),
+                password_file: private_file("the emergency password")?,
+            }),
+            saved: Some(unreachable_single_sign_on()),
+        },
+        &Url::parse("https://studio.example.org")?,
+        host.pool().clone(),
+        &host.registry.catalogue(),
+    )
+    .await?;
+
+    assert!(matches!(auth.method(), SignInMethod::EmergencyOnly));
+    assert_eq!(
+        local_sign_in(auth.clone(), "lab.admin", ADMIN_PASSWORD).await?,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        local_sign_in(auth, "studio.emergency", "the emergency password").await?,
+        StatusCode::NO_CONTENT
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_emergency_username_cannot_take_over_an_existing_account() -> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let password_file = private_file(ADMIN_PASSWORD)?;
+    let public_url = Url::parse("https://studio.example.org")?;
+    identity::sign_in(
+        local_accounts(&password_file)?,
+        &public_url,
+        host.pool().clone(),
+        &host.registry.catalogue(),
+    )
+    .await?;
+
+    let started = identity::start(
+        SignInSources {
+            file: None,
+            emergency_admin: Some(EmergencyAdminConfig {
+                username: "lab.admin".to_owned(),
+                password_file: private_file("a password to take the account")?,
+            }),
+            saved: None,
+        },
+        &public_url,
+        host.pool().clone(),
+        &host.registry.catalogue(),
+    )
+    .await;
+
+    assert!(matches!(
+        started,
+        Err(IdentityError::EmergencyUsernameTaken(ref name)) if name == "lab.admin"
+    ));
+    let answer = host
+        .send(
+            Method::POST,
+            LOCAL_SIGN_IN_PATH,
+            None,
+            Some(&json!({ "username": "lab.admin", "password": ADMIN_PASSWORD })),
+        )
+        .await?;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT);
     Ok(())
 }

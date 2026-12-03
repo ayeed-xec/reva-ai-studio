@@ -17,6 +17,7 @@
 #![deny(missing_docs)]
 
 pub mod blobs;
+pub mod datasets;
 pub mod gpu;
 pub mod grading;
 pub mod identity;

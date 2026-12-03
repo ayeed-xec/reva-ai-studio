@@ -310,3 +310,67 @@ async fn disabling_leaves_sign_in_on_when_rancher_refuses_the_switch_off() -> Te
     assert!(!disabled(&studio, asha).await?);
     Ok(())
 }
+
+#[tokio::test]
+async fn enabling_again_leaves_cluster_access_off() -> TestResult {
+    let studio = Studio::start().await?;
+    rancher(&studio);
+    studio.cluster.answer_rancher(
+        Method::GET,
+        "/users/u-asha01",
+        StatusCode::OK,
+        json!({ "id": "u-asha01", "username": "asha", "enabled": true }),
+    );
+    studio.cluster.answer_rancher(
+        Method::PUT,
+        "/users/u-asha01",
+        StatusCode::OK,
+        json!({ "id": "u-asha01", "enabled": false }),
+    );
+    let admin = studio_person(&studio, "Lakshmi Anand", None, "admin").await?;
+    let asha = studio_person(&studio, "Asha Rao", Some("asha@reva.example"), "student").await?;
+    let (status, body) = sign_in(&studio, &manager(admin, true), asha, true).await?;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let turned_off = studio.cluster.writes().len();
+
+    let (status, body) = sign_in(&studio, &manager(admin, true), asha, false).await?;
+
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(!disabled(&studio, asha).await?);
+    assert_eq!(studio.cluster.writes().len(), turned_off);
+    assert!(
+        studio
+            .cluster
+            .writes()
+            .iter()
+            .all(|seen| seen.body["enabled"] != json!(true))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn disabling_never_switches_off_a_cluster_account_two_people_would_share() -> TestResult {
+    let studio = Studio::start().await?;
+    rancher(&studio);
+    let admin = studio_person(&studio, "Lakshmi Anand", None, "admin").await?;
+    let asha = studio_person(&studio, "Asha Rao", Some("asha@reva.example"), "student").await?;
+    studio_person(
+        &studio,
+        "Asha Kumar",
+        Some("asha@students.reva.example"),
+        "faculty",
+    )
+    .await?;
+
+    let (status, body) = sign_in(&studio, &manager(admin, true), asha, true).await?;
+
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert!(
+        body["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("same cluster username asha"))
+    );
+    assert!(!disabled(&studio, asha).await?);
+    assert_eq!(studio.cluster.writes().len(), 0);
+    Ok(())
+}

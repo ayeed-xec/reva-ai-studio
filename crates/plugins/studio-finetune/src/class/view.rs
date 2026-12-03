@@ -8,6 +8,7 @@ use crate::class::store::DatasetSummary;
 pub(crate) struct ClassOptions {
     pub(crate) models: Vec<ClassModel>,
     pub(crate) datasets: Vec<DatasetSummary>,
+    pub(crate) library: Vec<LibraryDataset>,
     pub(crate) defaults: ClassRecipe,
     pub(crate) lora_ranks: [u32; 2],
     pub(crate) seq_lens: [u32; 3],
@@ -66,6 +67,17 @@ pub(crate) struct LabWindowList {
 #[derive(Serialize)]
 pub(crate) struct DatasetList {
     pub(crate) datasets: Vec<DatasetSummary>,
+    pub(crate) library: Vec<LibraryDataset>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct LibraryDataset {
+    pub(crate) id: Uuid,
+    pub(crate) name: String,
+    pub(crate) version: u32,
+    pub(crate) bytes: u64,
+    #[serde(with = "time::serde::rfc3339")]
+    pub(crate) created_at: OffsetDateTime,
 }
 
 #[derive(Serialize)]

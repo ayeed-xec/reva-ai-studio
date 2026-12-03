@@ -55,6 +55,8 @@ pub trait SecretSource: Send + Sync {
         by: UserId,
         now: OffsetDateTime,
     ) -> Result<(), SecretStoreError>;
+
+    async fn delete(&self, name: &str) -> Result<(), SecretStoreError>;
 }
 
 impl SecretString {

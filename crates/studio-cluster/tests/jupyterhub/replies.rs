@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use studio_auth::secret::SecretString;
 use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
 use studio_ports::blobs::BlobKey;
+use studio_ports::datasets::{DatasetSlug, MountedDataset};
 use studio_ports::notebooks::{
     HubTokenId, HubUserName, NotebookError, NotebookRuntime, ServerSpec, ServerState,
 };
@@ -42,6 +43,7 @@ fn lab_spec() -> TestResult<ServerSpec> {
     Ok(ServerSpec {
         bundle: Some(BlobKey::new("labs/transformers-101/v2/bundle.zip")?),
         memory_mib: 2048.try_into()?,
+        datasets: Vec::new(),
     })
 }
 
@@ -158,6 +160,33 @@ async fn start_sends_the_bundle_and_memory_as_user_options() -> TestResult {
     assert_eq!(
         hub.received().await[1].body,
         json!({ "bundle": "labs/transformers-101/v2/bundle.zip", "memory_mib": 2048 })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn start_sends_the_datasets_to_mount_as_user_options() -> TestResult {
+    let hub = RecordedHub::start(vec![
+        reply(Method::GET, path(""), 200, no_server()),
+        reply(Method::POST, path("/server"), 202, Value::Null),
+    ])
+    .await?;
+    let spec = ServerSpec {
+        bundle: None,
+        memory_mib: 1024.try_into()?,
+        datasets: vec![MountedDataset {
+            slug: DatasetSlug::new("quiz-answers")?,
+            folder: "0193a1c4-5b6e-7c00-8d00-0000000000d1/v2".to_owned(),
+            version: 2,
+        }],
+    };
+    hub.client()?.start_server(&user()?, &spec).await?;
+    assert_eq!(
+        hub.received().await[1].body,
+        json!({
+            "memory_mib": 1024,
+            "datasets": [{ "slug": "quiz-answers", "folder": "0193a1c4-5b6e-7c00-8d00-0000000000d1/v2" }]
+        })
     );
     Ok(())
 }

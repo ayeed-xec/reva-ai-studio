@@ -82,6 +82,18 @@ pub async fn stop(
     .await
 }
 
+pub async fn stop_named(
+    compute: &dyn ComputeProvider,
+    template: &SessionTemplate,
+    name: &WorkloadName,
+) -> Result<(), ComputeError> {
+    answer(
+        compute.delete_workload(&template.namespace, name, template.stop_grace),
+        ComputeError::Unavailable,
+    )
+    .await
+}
+
 pub async fn running(
     compute: &dyn ComputeProvider,
     namespace: &Namespace,

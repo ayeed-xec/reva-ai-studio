@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { HostClient } from "./client.js";
 import { type Manifest, pathPattern } from "./manifest.js";
-import { type RequestContext, TokenRejected, TokenVerifier } from "./token.js";
+import { type RequestContext, SeenTokens, TokenRejected, TokenVerifier } from "./token.js";
 import { type Delivery, WebhookReceiver, WebhookRejected } from "./webhook.js";
 
 const KEY_REFRESH_MS = 60_000;
@@ -51,6 +51,7 @@ export class Extension {
   readonly manifest: Manifest;
   readonly host: HostClient;
   private readonly receiver: WebhookReceiver;
+  private readonly seen = new SeenTokens();
   private readonly routes: Route[] = [];
   private readonly deliveries = new Map<string, Map<string, DeliveryHandler>>();
   private verifier: Promise<TokenVerifier> | undefined;
@@ -175,6 +176,7 @@ export class Extension {
     let context: RequestContext;
     try {
       context = await this.verify((headers.authorization ?? "").replace(/^Bearer /, "").trim());
+      this.seen.claim(context, Math.floor(Date.now() / 1000));
     } catch (error) {
       if (error instanceof TokenRejected) {
         return Reply.problem(401, "invalid_request_token", `The request token was refused (${error.code}). Send the request through the host.`);
@@ -209,9 +211,15 @@ export class Extension {
     }
     const handler = handlers.get(delivery.type);
     if (handler === undefined) {
+      this.receiver.release(delivery);
       return Reply.problem(404, "not_subscribed", `${path} does not handle ${delivery.type}.`);
     }
-    await handler(delivery);
+    try {
+      await handler(delivery);
+    } catch (error) {
+      this.receiver.release(delivery);
+      throw error;
+    }
     this.receiver.markHandled(delivery);
     return Reply.json(200, { received: delivery.id });
   }

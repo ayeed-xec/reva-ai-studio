@@ -93,7 +93,7 @@ fn wants_socket(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
 }
 
-fn authorization(secret: &SecretText) -> Result<HeaderValue, NotebookError> {
+pub(crate) fn authorization(secret: &SecretText) -> Result<HeaderValue, NotebookError> {
     let mut value = HeaderValue::from_str(&format!("token {}", secret.expose()))
         .map_err(|_| NotebookError::Upstream("the notebook token cannot be sent".to_owned()))?;
     value.set_sensitive(true);

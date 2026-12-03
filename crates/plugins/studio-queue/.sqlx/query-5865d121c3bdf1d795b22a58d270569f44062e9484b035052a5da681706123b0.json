@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: JobId\", owner_id, image, command, gpu_shares, max_run_hours,\n                  checkpoint_dir, namespace, attempt, state AS \"state: JobState\",\n                  admitted_at IS NOT NULL AS \"admitted!\", datasets\n           FROM queue_jobs WHERE id = $1 AND owner_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: JobId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "image",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "command",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "gpu_shares",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "max_run_hours",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "checkpoint_dir",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "namespace",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "attempt",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "state: JobState",
+        "type_info": {
+          "Custom": {
+            "name": "queue_job_state",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "admitted!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "datasets",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "5865d121c3bdf1d795b22a58d270569f44062e9484b035052a5da681706123b0"
+}

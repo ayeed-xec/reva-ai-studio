@@ -36,14 +36,12 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - name: Apply migrations for compile-time query checks
         run: |
           for migration in crates/studio-db/migrations/*.up.sql; do
@@ -64,15 +62,14 @@ jobs:
         env:
           SQLX_OFFLINE: "true"
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
           tool: cargo-deny
 
       - name: Dependency policy
         run: cargo deny check
 
-      - uses: dtolnay/rust-toolchain@1.89
-
+      - uses: dtolnay/rust-toolchain@d92bbbb03544f480ed5c7ba4b54020e4ed2c4f65
       - name: Builds on the minimum Rust version
         run: cargo check --workspace --locked --target-dir target/msrv
         env:
@@ -99,14 +96,12 @@ jobs:
       HUB_TOKEN: /etc/reva-studio/jupyterhub/service_token
       LAB_BUNDLE: labs/contract/v1/bundle.zip
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           components: clippy
 
-      - uses: Swatinem/rust-cache@v2
-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - name: Host packages rivo has
         run: |
           sudo apt-get update -q
@@ -189,11 +184,9 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
       SQLX_OFFLINE: "true"
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: load
 
@@ -222,7 +215,7 @@ jobs:
 
       - name: Keep the reports and the host log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: load-reports
           path: |
@@ -234,8 +227,7 @@ jobs:
     name: Web gate
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Detect the web app
         id: web
         run: |
@@ -247,7 +239,7 @@ jobs:
           fi
 
       - if: steps.web.outputs.present == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
@@ -281,13 +273,12 @@ jobs:
     name: Extension SDKs
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
@@ -295,9 +286,8 @@ jobs:
             sdk/typescript/package-lock.json
             examples/typescript-hello/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: sdk
 
@@ -344,13 +334,12 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
       SQLX_OFFLINE: "true"
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
@@ -358,9 +347,8 @@ jobs:
             sdk/typescript/package-lock.json
             examples/typescript-hello/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: extensions
 
@@ -380,7 +368,7 @@ jobs:
 
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: extension-logs
           path: ${{ runner.temp }}/extensions/*.log
@@ -407,11 +395,9 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
       SQLX_OFFLINE: "true"
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: first-party-extensions
 
@@ -426,7 +412,7 @@ jobs:
 
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: first-party-extension-logs
           path: ${{ runner.temp }}/first-party/*.log
@@ -436,8 +422,7 @@ jobs:
     name: Deploy files
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Shellcheck
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable \

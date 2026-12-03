@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { TokenRejected, TokenVerifier, WebhookReceiver, WebhookRejected, webhookSignature } from "../src/index.js";
+import { SeenTokens, TokenRejected, TokenVerifier, WebhookReceiver, WebhookRejected, webhookSignature } from "../src/index.js";
 import type { KeySet } from "../src/index.js";
 import { publicJwk, signRequestToken } from "../src/token.js";
 
@@ -77,6 +77,45 @@ test("tokens this SDK signs verify with its published key", () => {
     exp: now + 60,
   });
   assert.equal(verifier.verify(token, now).persona, "faculty");
+});
+
+test("a request token is accepted once until it expires", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const now = 1798761600;
+  const verifier = new TokenVerifier("https://studio.test", "hello", ["shell.navigate"], { keys: [publicJwk(publicKey, "k1")] });
+  const token = signRequestToken(privateKey, "k1", {
+    iss: "https://studio.test",
+    aud: "hello",
+    sub: "u1",
+    installation_id: "i1",
+    persona: "faculty",
+    permissions: ["shell.navigate"],
+    jti: "r1",
+    iat: now,
+    exp: now + 60,
+  });
+  const seen = new SeenTokens();
+  seen.claim(verifier.verify(token, now), now);
+  assert.throws(
+    () => seen.claim(verifier.verify(token, now + 30), now + 30),
+    (error: unknown) => error instanceof TokenRejected && error.code === "replayed",
+  );
+});
+
+test("a delivery in flight is not accepted twice and is accepted again once released", () => {
+  const secret = "whsec_fixture";
+  const now = 1798761600;
+  const body = Buffer.from(
+    JSON.stringify({ id: "d1", type: "labs.published", occurred_at: "2026-12-01T00:00:00Z", installation_id: "i1", data: {} }),
+  );
+  const headers = { "studio-webhook-timestamp": String(now), "studio-webhook-signature": webhookSignature(secret, now, body) };
+  const receiver = new WebhookReceiver(secret);
+  const replayed = (error: unknown) => error instanceof WebhookRejected && error.code === "replayed";
+  const first = receiver.verify(headers, body, now);
+  assert.throws(() => receiver.verify(headers, body, now), replayed);
+  receiver.release(first);
+  receiver.markHandled(receiver.verify(headers, body, now));
+  assert.throws(() => receiver.verify(headers, body, now), replayed);
 });
 
 test("every webhook vector gives the expected results", () => {

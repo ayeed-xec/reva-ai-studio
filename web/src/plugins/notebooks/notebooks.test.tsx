@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
@@ -31,6 +31,7 @@ const yearOne: NotebookPage = {
   server: null,
   browser_ready: true,
   address: `/api/notebooks/lite/${lab}/lab/index.html?path=intro.ipynb`,
+  notebook_file: 'intro.ipynb',
   grading_assignment: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
 };
 
@@ -50,6 +51,18 @@ function serveStart(page: NotebookPage) {
 }
 
 describe('notebook', () => {
+  beforeEach(() => {
+    server.use(
+      serveApi(`/api/notebooks/labs/${lab}/versions`, {
+        lab_title: 'Arrays with NumPy',
+        student_name: null,
+        keeps: 20,
+        largest_bytes: 20971520,
+        versions: [],
+      }),
+    );
+  });
+
   it('opens_a_browser_lab_with_one_start_and_shows_how_to_ask_the_model', async () => {
     server.use(serveApi(`/api/notebooks/labs/${lab}`, yearOne), serveStart(yearOne));
     renderStudio({ plugins, nav: studentNav, path });

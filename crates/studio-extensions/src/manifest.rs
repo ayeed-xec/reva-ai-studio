@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::net::Ipv4Addr;
 
 use serde_json::{Map, Value};
 use studio_extension::manifest::Manifest;
@@ -189,6 +190,9 @@ pub fn host_problems(
     installed: &[String],
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    if let Some(problem) = address_problem(&manifest.base_url) {
+        problems.push(problem);
+    }
     let requested: BTreeSet<&str> = manifest.permissions.iter().map(String::as_str).collect();
     let guarded = manifest
         .pages
@@ -251,6 +255,41 @@ pub fn host_problems(
         }
     }
     problems
+}
+
+fn address_problem(base_url: &str) -> Option<String> {
+    let (secure, rest) = match base_url.strip_prefix("https://") {
+        Some(rest) => (true, rest),
+        None => (false, base_url.strip_prefix("http://").unwrap_or(base_url)),
+    };
+    let authority = rest.split('/').next().unwrap_or(rest);
+    let host = authority.split(':').next().unwrap_or(authority);
+    let literal = host.parse::<Ipv4Addr>().ok();
+    let loopback =
+        host.eq_ignore_ascii_case("localhost") || literal.is_some_and(|ip| ip.is_loopback());
+    if loopback {
+        return None;
+    }
+    if literal.is_some_and(is_internal) {
+        return Some(format!(
+            "The add-on address {host} is a private, link-local or shared network address. Run the add-on on this server (127.0.0.1) or give it a public name with https."
+        ));
+    }
+    (!secure).then(|| {
+        format!(
+            "The add-on address {base_url} uses http. Only an add-on on this server (127.0.0.1 or localhost) may use http; any other needs https."
+        )
+    })
+}
+
+fn is_internal(ip: Ipv4Addr) -> bool {
+    let [first, second, ..] = ip.octets();
+    ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
+        || first == 0
+        || (first == 100 && (64..128).contains(&second))
 }
 
 fn check_items(
@@ -476,6 +515,58 @@ mod tests {
         .map_err(|problems| problems.join(" "))?;
 
         assert_eq!(host_problems(&manifest, &["labs".to_owned()], &[]).len(), 1);
+        Ok(())
+    }
+
+    fn at(base_url: &str) -> Result<Vec<String>, String> {
+        let manifest = read(&json!({
+            "protocol": "v1",
+            "id": "hello",
+            "name": "Hello",
+            "version": "1.0.0",
+            "base_url": base_url,
+            "permissions": []
+        }))
+        .map_err(|problems| problems.join(" "))?;
+        Ok(host_problems(&manifest, &[], &[]))
+    }
+
+    #[test]
+    fn refuses_an_add_on_on_a_private_or_link_local_address() -> Result<(), String> {
+        for refused in [
+            "https://10.0.0.5",
+            "https://172.16.4.2:8443",
+            "https://192.168.1.10/hello",
+            "http://169.254.169.254",
+            "https://100.64.0.1",
+            "http://0.0.0.0:8801",
+        ] {
+            let problems = at(refused)?;
+            assert_eq!(problems.len(), 1, "{refused}: {problems:?}");
+            assert!(problems[0].contains("private"), "{refused}: {problems:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn plain_http_is_only_for_an_add_on_on_this_server() -> Result<(), String> {
+        for allowed in [
+            "http://127.0.0.1:8801",
+            "http://127.0.0.2:8801",
+            "http://localhost:8801",
+            "https://ext.example.edu/hello",
+            "https://203.0.113.7",
+        ] {
+            assert_eq!(at(allowed)?, Vec::<String>::new(), "{allowed}");
+        }
+        for refused in ["http://ext.example.edu", "http://203.0.113.7:8801"] {
+            let problems = at(refused)?;
+            assert_eq!(problems.len(), 1, "{refused}: {problems:?}");
+            assert!(
+                problems[0].contains("needs https"),
+                "{refused}: {problems:?}"
+            );
+        }
         Ok(())
     }
 }

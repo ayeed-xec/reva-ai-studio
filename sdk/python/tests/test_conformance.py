@@ -5,7 +5,7 @@ from pathlib import Path
 import jsonschema
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from studio_extension import TokenRejected, TokenVerifier, WebhookReceiver, WebhookRejected, webhook_signature
+from studio_extension import SeenTokens, TokenRejected, TokenVerifier, WebhookReceiver, WebhookRejected, webhook_signature
 from studio_extension.token import public_jwk, sign_request_token
 
 SPEC = Path(__file__).resolve().parents[3] / "spec" / "plugin-protocol" / "v1"
@@ -78,6 +78,27 @@ class RequestTokenVectors(unittest.TestCase):
         context = verifier.verify(sign_request_token(key, "k1", payload), now)
         self.assertEqual(context.persona, "faculty")
 
+    def test_a_request_token_is_accepted_once_until_it_expires(self):
+        key = Ed25519PrivateKey.generate()
+        now = 1798761600
+        verifier = TokenVerifier.from_jwks("https://studio.test", "hello", ["shell.navigate"], {"keys": [public_jwk(key, "k1")]})
+        token = sign_request_token(key, "k1", {
+            "iss": "https://studio.test",
+            "aud": "hello",
+            "sub": "u1",
+            "installation_id": "i1",
+            "persona": "faculty",
+            "permissions": ["shell.navigate"],
+            "jti": "r1",
+            "iat": now,
+            "exp": now + 60,
+        })
+        seen = SeenTokens()
+        seen.claim(verifier.verify(token, now), now)
+        with self.assertRaises(TokenRejected) as replayed:
+            seen.claim(verifier.verify(token, now + 30), now + 30)
+        self.assertEqual(replayed.exception.code, "replayed")
+
 
 class WebhookVectors(unittest.TestCase):
     def test_every_webhook_vector_gives_the_expected_results(self):
@@ -85,6 +106,21 @@ class WebhookVectors(unittest.TestCase):
         for case in suite["cases"]:
             with self.subTest(case["name"]):
                 self.assertEqual(webhook_results(suite["secret"], case), case["expect"])
+
+    def test_a_delivery_in_flight_is_not_accepted_twice_and_is_accepted_again_once_released(self):
+        secret = "whsec_fixture"
+        now = 1798761600
+        body = json.dumps({"id": "d1", "type": "labs.published", "occurred_at": "2026-12-01T00:00:00Z", "installation_id": "i1", "data": {}}).encode()
+        headers = {"Studio-Webhook-Timestamp": str(now), "Studio-Webhook-Signature": webhook_signature(secret, now, body)}
+        receiver = WebhookReceiver(secret)
+        first = receiver.verify(headers, body, now)
+        with self.assertRaises(WebhookRejected) as replayed:
+            receiver.verify(headers, body, now)
+        self.assertEqual(replayed.exception.code, "replayed")
+        receiver.release(first)
+        receiver.mark_handled(receiver.verify(headers, body, now))
+        with self.assertRaises(WebhookRejected):
+            receiver.verify(headers, body, now)
 
     def test_signer_produces_the_published_signature(self):
         suite = load("conformance/webhooks.json")

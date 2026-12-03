@@ -19,8 +19,9 @@ use studio_compute::provider::ComputeProvider;
 use studio_compute::workload::Workload;
 use studio_db::TestDb;
 use studio_plugin::{
-    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
+    Caller, Clock, EventBus, JobHandler, ManualClock, Permission, Plugin, PluginState, UserId,
 };
+use studio_ports::fakes::InMemoryDatasets;
 use studio_ports::gpu::NodeName;
 use studio_queue::bookings::{BookedShares, BookingsUnavailable};
 use studio_queue::config::{QueueConfig, Settings};
@@ -33,6 +34,7 @@ pub type TestResult = Result<(), Box<dyn Error>>;
 
 pub const NAMESPACE: &str = "reva-finetune";
 pub const SHARE: &str = "nvidia.com/mig-2g.48gb";
+const ADMIT_JOBS: &str = "queue.admit_jobs";
 pub const IMAGE: &str = "registry.example.org/reva/pytorch:2.5";
 const MONDAY_NINE_PM_IST: i64 = 1_796_052_600;
 const CONFIG: &str = r#"
@@ -71,8 +73,11 @@ impl BookedShares for DueBookings {
 pub struct Lab {
     pub compute: Arc<InMemoryCompute>,
     pub bookings: Arc<DueBookings>,
+    pub library: Arc<InMemoryDatasets>,
     pub clock: Arc<ManualClock>,
     app: Router,
+    admission: JobHandler,
+    state: PluginState,
     database: TestDb,
 }
 
@@ -114,9 +119,20 @@ pub async fn lab(shares_in_use: u32) -> Result<Lab, Box<dyn Error>> {
         }),
     );
     let bookings = Arc::new(DueBookings::default());
-    let plugin = Queue::new(settings(CONFIG)?, compute.clone(), bookings.clone());
+    let library = Arc::new(InMemoryDatasets::new().on_claim("studio-datasets"));
+    let plugin = Queue::new(
+        settings(CONFIG)?,
+        compute.clone(),
+        bookings.clone(),
+        library.clone(),
+    );
     let shared_clock: Arc<dyn Clock> = clock.clone();
     let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
+    let admission = plugin
+        .jobs()
+        .into_iter()
+        .find(|handler| handler.kind() == ADMIT_JOBS)
+        .ok_or("the queue has no admission job")?;
     let routes = plugin
         .routes()
         .into_iter()
@@ -134,8 +150,11 @@ pub async fn lab(shares_in_use: u32) -> Result<Lab, Box<dyn Error>> {
     Ok(Lab {
         compute,
         bookings,
+        library,
         clock,
-        app: Router::new().nest("/api/queue", routes.with_state(state)),
+        app: Router::new().nest("/api/queue", routes.with_state(state.clone())),
+        admission,
+        state,
         database,
     })
 }
@@ -153,6 +172,23 @@ async fn require(permission: Permission, request: Request, next: Next) -> Respon
 }
 
 impl Lab {
+    pub async fn admit(&self) -> Result<(), Box<dyn Error>> {
+        self.admission
+            .run(json!({}), self.state.clone())
+            .await
+            .map_err(|failure| failure.to_string())?;
+        Ok(())
+    }
+
+    pub async fn admission_jobs_waiting(&self) -> Result<i64, Box<dyn Error>> {
+        Ok(
+            sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = $1 AND state = 'queued'")
+                .bind(ADMIT_JOBS)
+                .fetch_one(self.pool())
+                .await?,
+        )
+    }
+
     pub fn pool(&self) -> &PgPool {
         self.database.db().pool()
     }

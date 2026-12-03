@@ -16,7 +16,7 @@ const TOKEN_LIFETIME_SECONDS: NonZeroU32 = NonZeroU32::MIN.saturating_add(299);
 /// let fixture = NotebookFixture {
 ///     user: HubUserName::new("contract-student")?,
 ///     missing_user: HubUserName::new("contract-nobody")?,
-///     spec: ServerSpec { bundle: None, memory_mib: 512.try_into()? },
+///     spec: ServerSpec { bundle: None, memory_mib: 512.try_into()?, datasets: Vec::new() },
 /// };
 /// # drop(fixture);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -44,7 +44,7 @@ pub struct NotebookFixture {
 /// let fixture = NotebookFixture {
 ///     user: HubUserName::new("contract-student")?,
 ///     missing_user: HubUserName::new("contract-nobody")?,
-///     spec: ServerSpec { bundle: None, memory_mib: 512.try_into()? },
+///     spec: ServerSpec { bundle: None, memory_mib: 512.try_into()?, datasets: Vec::new() },
 /// };
 /// run(&InMemoryNotebooks::new(), &fixture).await?;
 /// # Ok(())

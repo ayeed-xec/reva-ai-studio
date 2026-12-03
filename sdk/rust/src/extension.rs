@@ -16,7 +16,7 @@ use tokio::net::TcpListener;
 
 use crate::client::{HostClient, HostError};
 use crate::manifest::{Manifest, path_matches};
-use crate::token::{RequestContext, TokenRejection, TokenVerifier};
+use crate::token::{RequestContext, SeenTokens, TokenRejection, TokenVerifier};
 use crate::webhook::{
     Delivery, SIGNATURE_HEADER, TIMESTAMP_HEADER, WebhookReceiver, WebhookRejection,
 };
@@ -99,6 +99,7 @@ pub struct Extension {
     manifest: Manifest,
     host: HostClient,
     receiver: WebhookReceiver,
+    seen: SeenTokens,
     keys: Mutex<Option<Keys>>,
 }
 
@@ -113,6 +114,7 @@ impl Extension {
             manifest,
             host: HostClient::new(host_url, installation_token)?,
             receiver: WebhookReceiver::new(webhook_secret),
+            seen: SeenTokens::new(),
             keys: Mutex::new(None),
         })
     }
@@ -155,10 +157,12 @@ impl Extension {
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.strip_prefix("Bearer "))
             .ok_or(Refusal::Token(TokenRejection::Malformed))?;
+        let now = now_seconds();
         let context = self
-            .verify(token.trim(), now_seconds())
+            .verify(token.trim(), now)
             .await
             .map_err(Refusal::Token)?;
+        self.seen.claim(&context, now).map_err(Refusal::Token)?;
         if context.holds(permission) {
             Ok(context)
         } else {
@@ -192,6 +196,7 @@ impl Extension {
             Err(rejection) => return Refusal::Webhook(rejection).into_response(),
         };
         if !self.subscribes(path, &delivery.event_type) {
+            self.receiver.release(&delivery);
             return Refusal::NotSubscribed(delivery.event_type).into_response();
         }
         let handled = delivery.clone();
@@ -201,6 +206,7 @@ impl Extension {
                 Json(json!({ "received": handled.id })).into_response()
             }
             Err(failure) => {
+                self.receiver.release(&handled);
                 eprintln!(
                     "{} could not handle {}: {failure}",
                     self.manifest.id, handled.id

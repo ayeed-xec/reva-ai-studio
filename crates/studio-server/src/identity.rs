@@ -38,6 +38,10 @@ pub enum IdentityError {
         "identity.groups maps the directory group {group:?} to the role {role:?}, which does not exist; create that role first or map the group to an existing role key such as admin, faculty, researcher or student"
     )]
     UnknownRole { group: String, role: String },
+    #[error(
+        "emergency_admin.username {0} is the username of an existing account that was not created as the emergency administrator; choose a username no one uses"
+    )]
+    EmergencyUsernameTaken(String),
     #[error("the roles could not be checked at start-up: {0}")]
     Roles(#[from] RoleError),
 }
@@ -50,13 +54,7 @@ pub async fn start(
 ) -> Result<AuthState, IdentityError> {
     let now = OffsetDateTime::now_utc();
     if let Some(admin) = &sources.emergency_admin {
-        let account = LocalAccountConfig {
-            username: admin.username.clone(),
-            display_name: EMERGENCY_ADMIN_NAME.to_owned(),
-            persona: Persona::Admin,
-            password_file: admin.password_file.clone(),
-        };
-        ensure_account(&pool, account, now).await?;
+        ensure_emergency_account(&pool, admin, now).await?;
         let password = SecretString::from_file(&admin.password_file)?;
         service::set_local_password(&pool, &admin.username, password)
             .await
@@ -106,9 +104,9 @@ async fn saved_method(saved: ActiveSignIn, public_url: &Url) -> SignInMethod {
 fn fall_back(error: &dyn std::error::Error) -> SignInMethod {
     tracing::error!(
         %error,
-        "single sign-on turned on in the studio could not start; local accounts and the emergency administrator can sign in until it is fixed in Administration, Sign-in"
+        "single sign-on turned on in the studio could not start; only the emergency administrator can sign in until it is fixed in Administration, Sign-in"
     );
-    SignInMethod::Local
+    SignInMethod::EmergencyOnly
 }
 
 pub async fn sign_in(
@@ -183,6 +181,52 @@ async fn release_directory_roles(pool: &PgPool, now: OffsetDateTime) -> Result<(
         );
     }
     Ok(())
+}
+
+async fn ensure_emergency_account(
+    pool: &PgPool,
+    admin: &EmergencyAdminConfig,
+    now: OffsetDateTime,
+) -> Result<(), IdentityError> {
+    let username = admin.username.clone();
+    let failed = |source| IdentityError::Account {
+        username: username.clone(),
+        source,
+    };
+    let created = service::create_emergency_account(
+        pool,
+        NewLocalAccount {
+            username: admin.username.clone(),
+            password: SecretString::from_file(&admin.password_file)?,
+            display_name: EMERGENCY_ADMIN_NAME.to_owned(),
+            persona: Persona::Admin,
+        },
+        now,
+    )
+    .await;
+    match created {
+        Ok(_) => {
+            tracing::info!(%username, "created the emergency administrator");
+            Ok(())
+        }
+        Err(AuthError::UsernameTaken(_)) => {
+            if !service::is_emergency_account(pool, &username)
+                .await
+                .map_err(failed)?
+            {
+                return Err(IdentityError::EmergencyUsernameTaken(username));
+            }
+            if let Some(user) = service::local_account(pool, &username)
+                .await
+                .map_err(failed)?
+                && roles::ensure_role(pool, user, Persona::Admin, now).await?
+            {
+                tracing::info!(%username, "gave the emergency administrator the Admin role again");
+            }
+            Ok(())
+        }
+        Err(source) => Err(failed(source)),
+    }
 }
 
 async fn ensure_account(
