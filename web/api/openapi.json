@@ -6339,6 +6339,53 @@
         }
       }
     },
+    "/api/queue/waiting": {
+      "get": {
+        "operationId": "listQueueWaitingJobs",
+        "responses": {
+          "200": {
+            "description": "Every queued job not yet running, first in line first, with the researcher, the place in line and why it waits, plus the GPU shares free for the queue and those held for bookings due now. Opening it also hands waiting jobs to the cluster when shares are free.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueWaitingList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The queue records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/queue/window-requests/{id}/approve": {
       "post": {
         "operationId": "approveQueueWindow",
@@ -14403,6 +14450,73 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "QueueWaitingList": {
+        "type": "object",
+        "required": [
+          "free_shares",
+          "booked_shares",
+          "jobs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "free_shares": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "booked_shares": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueWaitingJob"
+            }
+          }
+        }
+      },
+      "QueueWaitingJob": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "researcher",
+          "gpu_shares",
+          "queued_at",
+          "position",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "researcher": {
+            "type": "string"
+          },
+          "gpu_shares": {
+            "type": "integer"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use studio_compute::fakes::{Deletion, InMemoryCompute};
@@ -29,6 +30,9 @@ fn booking_session(booking: &str) -> Result<WorkloadSpec, Box<dyn std::error::Er
         }),
         pinned_node: Some(NodeName::new("worker-2")?),
         memory_mib: 8192.try_into()?,
+        env: BTreeMap::new(),
+        volumes: Vec::new(),
+        deadline: None,
     })
 }
 

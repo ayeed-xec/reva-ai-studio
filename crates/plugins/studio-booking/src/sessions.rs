@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -50,6 +51,9 @@ impl SessionTemplate {
             }),
             pinned_node: Some(slice.node.clone()),
             memory_mib: self.memory_mib,
+            env: BTreeMap::new(),
+            volumes: Vec::new(),
+            deadline: None,
         })
     }
 }

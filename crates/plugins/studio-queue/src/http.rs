@@ -12,7 +12,7 @@ use crate::domain::WindowState;
 use crate::error::QueueError;
 use crate::service::{self, Experiments, JobRequest};
 use crate::spec::JobId;
-use crate::view::{Board, Created, WindowDecisionRow};
+use crate::view::{Board, Created, WaitingList, WindowDecisionRow};
 use crate::windows::{self, WindowRequest};
 
 type Shared = Extension<Arc<Experiments>>;
@@ -23,6 +23,13 @@ pub(crate) async fn board(
     caller: Caller,
 ) -> Result<Json<Board>, QueueError> {
     Ok(Json(service::board(&state, &desk, &caller).await?))
+}
+
+pub(crate) async fn waiting(
+    State(state): State<PluginState>,
+    Extension(desk): Shared,
+) -> Result<Json<WaitingList>, QueueError> {
+    Ok(Json(service::waiting(&state, &desk).await?))
 }
 
 pub(crate) async fn submit(
