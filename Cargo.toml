@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/studio-*", "crates/plugins/*", "sdk/rust", "tools/load"]
+members = ["crates/studio-*", "crates/plugins/*", "extensions/labfeedback", "extensions/notices", "extensions/officehours", "sdk/rust", "tools/load"]
 
 [workspace.package]
 version = "0.1.0"

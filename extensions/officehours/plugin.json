@@ -1,0 +1,18 @@
+{
+  "protocol": "v1",
+  "id": "officehours",
+  "name": "Office hours",
+  "version": "1.0.0",
+  "base_url": "http://127.0.0.1:8813",
+  "permissions": ["labs.open", "labs.publish", "people.list_users"],
+  "pages": [
+    { "path": "/officehours", "label": "Office hours", "section": "Teaching", "permission": "labs.open" },
+    { "path": "/myhours", "label": "My office hours", "section": "Teaching", "permission": "labs.publish" }
+  ],
+  "routes": [
+    { "method": "POST", "path": "/book", "permission": "labs.open" },
+    { "method": "POST", "path": "/cancel", "permission": "labs.open" },
+    { "method": "POST", "path": "/publish", "permission": "labs.publish" },
+    { "method": "POST", "path": "/withdraw", "permission": "labs.publish" }
+  ]
+}

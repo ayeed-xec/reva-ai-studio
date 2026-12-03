@@ -1,0 +1,18 @@
+{
+  "protocol": "v1",
+  "id": "notices",
+  "name": "Notices",
+  "version": "1.0.0",
+  "base_url": "http://127.0.0.1:8812",
+  "permissions": ["labs.publish", "people.list_users", "shell.navigate"],
+  "pages": [
+    { "path": "/notices", "label": "Notices", "section": "Teaching", "permission": "shell.navigate" }
+  ],
+  "routes": [
+    { "method": "POST", "path": "/notices", "permission": "labs.publish" },
+    { "method": "POST", "path": "/remove", "permission": "labs.publish" }
+  ],
+  "schedules": [
+    { "name": "remove_expired", "cron": "0 1 * * *", "path": "/schedules/remove-expired" }
+  ]
+}

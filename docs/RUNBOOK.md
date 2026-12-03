@@ -260,6 +260,58 @@ Rolling back the program is not always enough, because `studio-server` applies i
 
 To tell whether a release added migrations, compare the migration version in the pre-upgrade archive's `manifest.json` (`tar -xOf ARCHIVE manifest.json | grep migration_version`) with the new release: if the release notes list a new migration, or the number differs after the upgrade, it did.
 
-## 7. Contacts
+## 7. First-party extensions
+
+Every release carries three extensions the team wrote with the Rust extension SDK: **Lab feedback** (`labfeedback`, port 8811), **Notices** (`notices`, port 8812) and **Office hours** (`officehours`, port 8813). Each is its own program in `~/reva-studio/current/bin/` with a systemd user unit in `~/reva-studio/current/deploy/extensions/`. Each listens on `127.0.0.1` only; people reach its pages through the studio. [EXTENSIONS_GUIDE.md](EXTENSIONS_GUIDE.md) explains what they do and how they are built.
+
+### 7.1 Install one
+
+Do these steps once per extension. The example is `labfeedback`; for the others replace the name and the port.
+
+1. Install the unit and start it. Without credentials it only publishes its `plugin.json` and waits.
+
+   ```bash
+   install -m 0644 ~/reva-studio/current/deploy/extensions/labfeedback.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now labfeedback.service
+   curl -fsS http://127.0.0.1:8811/plugin.json
+   ```
+
+2. In the studio, sign in as an administrator, open **Administration > Manage add-ons**, choose **Add an add-on**, enter the address `http://127.0.0.1:8811/plugin.json` and choose **Continue**.
+3. Review the permissions it asks for and approve it. The console then shows the studio address, the installation token and the webhook secret **once**, each with a **Copy** button. Do step 4 before you choose **I have copied them**.
+4. Put the three values in the extension's environment file. It lives in the secrets folder, readable only by the deploy user, and never in the repository:
+
+   ```bash
+   install -d -m 0700 ~/reva-studio/secrets/extensions
+   install -m 0600 ~/reva-studio/current/deploy/extensions/extension.env.example ~/reva-studio/secrets/extensions/labfeedback.env
+   nano ~/reva-studio/secrets/extensions/labfeedback.env
+   ```
+
+   Replace the three example values with the ones the console shows.
+5. Restart the extension and check it:
+
+   ```bash
+   systemctl --user restart labfeedback.service
+   curl -fsS http://127.0.0.1:8811/healthz
+   journalctl --user -u labfeedback.service -n 20
+   ```
+
+   The log says "Lab feedback is listening". Within a minute the add-ons page shows the extension as available, and its pages appear under **Add-ons**.
+
+Office hours shows times in India time: its unit sets `OFFICEHOURS_UTC_OFFSET=+05:30`. Change it there if the studio moves to another time zone.
+
+### 7.2 After a release, or if one stops
+
+`install.sh` switches `current` to the new release; restart the extensions so they run the new programs:
+
+```bash
+systemctl --user restart labfeedback.service notices.service officehours.service
+```
+
+If an extension's pages say "This extension is not responding", check `systemctl --user status <name>.service` and its journal. "is waiting for approval" in the journal means its environment file is missing or incomplete (step 4). "invalid_request_token" answers after a studio key change clear themselves within a minute; if they do not, restart the extension.
+
+To remove an extension, uninstall it on the add-ons page (this deletes its stored data), then run `systemctl --user disable --now <name>.service` and delete its environment file.
+
+## 8. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.
