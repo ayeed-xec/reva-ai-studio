@@ -178,6 +178,23 @@ pub(crate) async fn find_principal(
     token_hash: &[u8],
     now: OffsetDateTime,
 ) -> Result<Option<Principal>, sqlx::Error> {
+    principal_row(executor, None, Some(token_hash), now).await
+}
+
+pub(crate) async fn find_principal_of_user(
+    executor: impl PgExecutor<'_>,
+    user_id: UserId,
+    now: OffsetDateTime,
+) -> Result<Option<Principal>, sqlx::Error> {
+    principal_row(executor, Some(user_id), None, now).await
+}
+
+async fn principal_row(
+    executor: impl PgExecutor<'_>,
+    user_id: Option<UserId>,
+    token_hash: Option<&[u8]>,
+    now: OffsetDateTime,
+) -> Result<Option<Principal>, sqlx::Error> {
     let row = sqlx::query_as!(
         PrincipalRow,
         r#"SELECT users.id AS "user_id: UserId", users.display_name,
@@ -191,14 +208,15 @@ pub(crate) async fn find_principal(
                                         END))
                            FILTER (WHERE role_permissions.permission IS NOT NULL),
                            '[]') AS "grants!: Json<Vec<Grant>>"
-           FROM sessions
-           JOIN users ON users.id = sessions.user_id
+           FROM users
            LEFT JOIN role_assignments ON role_assignments.user_id = users.id
-                AND (role_assignments.expires_at IS NULL OR role_assignments.expires_at > $2)
+                AND (role_assignments.expires_at IS NULL OR role_assignments.expires_at > $3)
            LEFT JOIN roles ON roles.id = role_assignments.role_id
            LEFT JOIN role_permissions ON role_permissions.role_id = role_assignments.role_id
-           WHERE sessions.token_hash = $1 AND sessions.expires_at > $2
+           WHERE users.id = $1
+              OR users.id = (SELECT user_id FROM sessions WHERE token_hash = $2 AND expires_at > $3)
            GROUP BY users.id"#,
+        user_id.map(UserId::as_uuid),
         token_hash,
         now,
     )

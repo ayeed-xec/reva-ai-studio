@@ -8,7 +8,10 @@ use studio_plugin::{Caller, IdempotencyKey, PluginState, Problem, UserId};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::domain::{Caps, ClassUsage, LabCaps, LabId, LabToken, PersonalCaps, Priority, Settings};
+use crate::domain::{
+    AccessKey, Caps, ClassUsage, KeyLifetime, KeyName, LabCaps, LabId, LabToken, PersonalCaps,
+    Priority, Settings,
+};
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::jobs::WarmUp;
@@ -32,6 +35,24 @@ pub struct TokenRequest {
 pub struct MintedToken {
     #[serde(flatten)]
     token: LabToken,
+    secret: String,
+}
+
+#[derive(Serialize)]
+pub struct AccessKeyList {
+    keys: Vec<AccessKey>,
+}
+
+#[derive(Deserialize)]
+pub struct AccessKeyRequest {
+    name: String,
+    lifetime_days: KeyLifetime,
+}
+
+#[derive(Serialize)]
+pub struct MintedAccessKey {
+    #[serde(flatten)]
+    key: AccessKey,
     secret: String,
 }
 
@@ -99,6 +120,44 @@ pub async fn revoke_token(
     found(
         revoked,
         "You have no active lab token with this id; it may already be revoked.",
+    )
+}
+
+pub async fn access_keys(
+    State(state): State<PluginState>,
+    caller: Caller,
+) -> Result<Json<AccessKeyList>, Problem> {
+    let keys = store::active_access_keys(state.db.pool(), caller.user(), state.clock.now()).await?;
+    Ok(Json(AccessKeyList { keys }))
+}
+
+pub async fn mint_access_key(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Json(request): Json<AccessKeyRequest>,
+) -> Result<(StatusCode, Json<MintedAccessKey>), Problem> {
+    let name = KeyName::new(&request.name).map_err(GatewayError::from)?;
+    let minted =
+        service::mint_access_key(&state, caller.user(), &name, request.lifetime_days).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(MintedAccessKey {
+            key: minted.key,
+            secret: minted.secret,
+        }),
+    ))
+}
+
+pub async fn revoke_access_key(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, Problem> {
+    let revoked =
+        store::revoke_access_key(state.db.pool(), id, caller.user(), state.clock.now()).await?;
+    found(
+        revoked,
+        "You have no active access key with this id; it may already be revoked.",
     )
 }
 
