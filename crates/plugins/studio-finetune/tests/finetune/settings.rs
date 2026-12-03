@@ -91,3 +91,11 @@ fn refuses_a_relative_artefact_root_when_a_claim_is_mounted_there() -> TestResul
     );
     Ok(())
 }
+
+#[test]
+fn refuses_a_data_node_that_is_not_a_node_name() -> TestResult {
+    let text = format!("{CONFIG}\ndata_node = \"Worker 1\"\n");
+
+    assert!(refusal(&text)?.starts_with("finetune.data_node:"));
+    Ok(())
+}

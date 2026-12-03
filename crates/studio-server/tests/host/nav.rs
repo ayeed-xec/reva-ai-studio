@@ -95,10 +95,10 @@ async fn an_admin_also_sees_monitoring_users_and_batches_under_administration() 
 }
 
 #[tokio::test]
-async fn a_researcher_sees_only_home_until_their_release() -> TestResult {
+async fn a_researcher_sees_home_and_the_gpu_hour_request_until_their_release() -> TestResult {
     let nav = navigation_of(Persona::Researcher).await?;
 
-    assert_eq!(nav["sections"], json!([home()]));
+    assert_eq!(nav["sections"], json!([home(), compute()]));
     Ok(())
 }
 

@@ -33,7 +33,6 @@ image = "ghcr.io/ayeed-xec/reva-notebook-grader:0.2.0"
 
 [grants]
 adapter = "approved"
-researcher_minutes = 1200
 
 [booking]
 utc_offset = "+05:30"
@@ -71,6 +70,7 @@ artefact_root = "/artefacts/finetune"
 artefact_claim = "finetune-artefacts"
 datasets_claim = "finetune-datasets"
 models_claim = "finetune-models"
+data_node = "worker-1"
 memory_mib = 32768
 models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },

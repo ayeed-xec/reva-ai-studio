@@ -7,7 +7,7 @@ use crate::deadline::answer;
 use crate::desk::Desk;
 use crate::domain::booking::{Booking, committed};
 use crate::domain::lending::{Loan, LoanStage};
-use crate::domain::lifecycle::{self, BookingState, Event, SHORTEST_OFFER, Stage};
+use crate::domain::lifecycle::{self, BookingState, Event, Rejected, SHORTEST_OFFER, Stage};
 use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
@@ -22,14 +22,16 @@ pub enum HolderAction {
     CheckIn,
     Release,
     Cancel,
+    StartSession,
 }
 
 impl HolderAction {
-    fn event(self) -> Event {
+    fn event(self) -> Option<Event> {
         match self {
-            Self::CheckIn => Event::CheckIn,
-            Self::Release => Event::Release,
-            Self::Cancel => Event::Cancel,
+            Self::CheckIn => Some(Event::CheckIn),
+            Self::Release => Some(Event::Release),
+            Self::Cancel => Some(Event::Cancel),
+            Self::StartSession => None,
         }
     }
 }
@@ -156,17 +158,25 @@ pub async fn act(
         .await?
         .filter(|booking| booking.holder == holder && booking.pool == pool)
         .ok_or(BookingError::NotFound(id))?;
-    let moved = transition(
-        desk,
-        &mut transaction,
-        booking,
-        action.event(),
-        Some(holder),
-        now,
-    )
-    .await?;
+    let Some(event) = action.event() else {
+        transaction.commit().await?;
+        return start_session_again(desk, booking).await;
+    };
+    let moved = transition(desk, &mut transaction, booking, event, Some(holder), now).await?;
     transaction.commit().await?;
     Ok(settle::follow_up(desk, db, moved, now).await)
+}
+
+async fn start_session_again(desk: &Desk, booking: Booking) -> Result<Booking, BookingError> {
+    if !matches!(booking.stage, Stage::Active(..)) {
+        return Err(Rejected::NotAllowed {
+            state: booking.stage.state(),
+            action: "given a new session",
+        }
+        .into());
+    }
+    settle::launch(desk, &booking).await?;
+    Ok(booking)
 }
 
 pub async fn stop_for_admin(

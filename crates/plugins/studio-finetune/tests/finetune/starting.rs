@@ -210,13 +210,20 @@ async fn lets_a_researcher_fine_tune_a_large_model_on_a_whole_gpu() -> TestResul
     Ok(())
 }
 
-async fn mounts_of(lab: &Lab, case: &str) -> Result<(Value, Value), Box<dyn std::error::Error>> {
-    let researcher = lab.researcher().await?;
-    let booking = lab.book_now(&researcher, Slice::WholeGpu)?;
+async fn mounts_of(
+    lab: &Lab,
+    slice: Slice,
+    case: &str,
+) -> Result<(Value, Value), Box<dyn std::error::Error>> {
+    let person = match slice {
+        Slice::Student => lab.student().await?,
+        Slice::WholeGpu => lab.researcher().await?,
+    };
+    let booking = lab.book_now(&person, slice)?;
     let run = lab
-        .started(&researcher, &run_request(booking, "lora", SMALL_MODEL))
+        .started(&person, &run_request(booking, "lora", SMALL_MODEL))
         .await?;
-    let spec = lab.detail(&researcher, &run).await?.body["job_spec"].clone();
+    let spec = lab.detail(&person, &run).await?.body["job_spec"].clone();
     let pod = &spec["spec"]["template"]["spec"];
     let workload = lab
         .compute
@@ -244,7 +251,7 @@ async fn a_run_keeps_its_artefacts_on_the_claim_and_reads_models_and_datasets_re
     );
     let lab = lab_with(&config).await?;
 
-    let (volumes, container) = mounts_of(&lab, "claims").await?;
+    let (volumes, container) = mounts_of(&lab, Slice::WholeGpu, "claims").await?;
 
     assert_eq!(
         volumes,
@@ -273,14 +280,56 @@ async fn a_run_keeps_its_artefacts_on_the_claim_and_reads_models_and_datasets_re
 }
 
 #[tokio::test]
+async fn only_runs_on_the_data_node_mount_the_node_local_data_claims() -> TestResult {
+    let config = format!(
+        "{CONFIG}\nartefact_claim = \"finetune-artefacts\"\ndatasets_claim = \"finetune-datasets\"\nmodels_claim = \"finetune-models\"\ndata_node = \"gpu-node-a\"\n"
+    );
+
+    let (on_node, _) = mounts_of(&lab_with(&config).await?, Slice::WholeGpu, "data node").await?;
+    let (elsewhere, container) =
+        mounts_of(&lab_with(&config).await?, Slice::Student, "other node").await?;
+
+    assert_eq!(on_node.as_array().map(Vec::len), Some(3));
+    assert_eq!(
+        elsewhere,
+        json!([
+            { "name": "volume-0", "persistentVolumeClaim": { "claimName": "finetune-artefacts", "readOnly": false } },
+        ])
+    );
+    assert_eq!(container["env"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_run_mounts_nothing_when_no_claim_is_configured() -> TestResult {
     let lab = lab().await?;
 
-    let (volumes, container) = mounts_of(&lab, "no claims").await?;
+    let (volumes, container) = mounts_of(&lab, Slice::WholeGpu, "no claims").await?;
 
     assert_eq!(volumes, json!([]));
     assert_eq!(container["volumeMounts"], json!([]));
     assert_eq!(container["env"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_run_takes_over_the_gpu_from_its_bookings_session() -> TestResult {
+    let lab = lab().await?;
+    let researcher = lab.researcher().await?;
+    let other = lab.researcher().await?;
+    let booking = lab.book_now(&researcher, Slice::WholeGpu)?;
+
+    let refused = lab
+        .start(&other, &run_request(booking, "lora", SMALL_MODEL))
+        .await?;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    assert_eq!(lab.bookings.closed_sessions(), []);
+
+    lab.started(&researcher, &run_request(booking, "lora", SMALL_MODEL))
+        .await?;
+
+    assert_eq!(lab.bookings.closed_sessions(), [booking]);
+    assert_eq!(workloads(&lab).await?, 1);
     Ok(())
 }
 

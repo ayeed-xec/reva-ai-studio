@@ -169,6 +169,10 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
           {failure}
         </p>
       )}
+      <p className="text-sm text-muted">
+        Your session will close while the run uses the GPU. Your run&apos;s results are kept, but files saved only
+        inside the session are not.
+      </p>
       <div>
         <Button type="submit" variant="primary" disabled={starting}>
           {starting ? 'Starting the run' : 'Start run'}

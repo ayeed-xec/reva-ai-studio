@@ -4,6 +4,7 @@ use std::num::NonZeroU32;
 use serde::Deserialize;
 use studio_compute::names::{ClaimName, ImageRef, Namespace};
 use studio_compute::workload::ClaimMount;
+use studio_ports::gpu::NodeName;
 use studio_ports::value::InvalidValue;
 
 use crate::template::{BaseModel, ModelName};
@@ -26,6 +27,8 @@ pub struct FinetuneConfig {
     pub datasets_claim: Option<String>,
     #[serde(default)]
     pub models_claim: Option<String>,
+    #[serde(default)]
+    pub data_node: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -44,8 +47,10 @@ pub struct Settings {
     pub(crate) artefact_root: String,
     pub(crate) memory_mib: NonZeroU32,
     pub(crate) models: Vec<BaseModel>,
-    pub(crate) volumes: Vec<ClaimMount>,
-    pub(crate) env: BTreeMap<String, String>,
+    pub(crate) artefacts: Option<ClaimMount>,
+    pub(crate) data: Vec<ClaimMount>,
+    pub(crate) data_node: Option<NodeName>,
+    pub(crate) data_env: BTreeMap<String, String>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -97,7 +102,7 @@ impl TryFrom<FinetuneConfig> for Settings {
                 .transpose()
         };
         let models = mount("models_claim", config.models_claim, MODEL_ROOT, true)?;
-        let env = if models.is_some() {
+        let data_env = if models.is_some() {
             BTreeMap::from([
                 ("HF_HUB_OFFLINE".to_owned(), "1".to_owned()),
                 ("HF_HUB_CACHE".to_owned(), MODEL_ROOT.to_owned()),
@@ -105,19 +110,24 @@ impl TryFrom<FinetuneConfig> for Settings {
         } else {
             BTreeMap::new()
         };
-        let volumes = [
-            mount(
-                "artefact_claim",
-                config.artefact_claim,
-                &artefact_root,
-                false,
-            )?,
+        let artefacts = mount(
+            "artefact_claim",
+            config.artefact_claim,
+            &artefact_root,
+            false,
+        )?;
+        let data = [
             mount("datasets_claim", config.datasets_claim, DATASET_ROOT, true)?,
             models,
         ]
         .into_iter()
         .flatten()
         .collect();
+        let data_node = config
+            .data_node
+            .map(NodeName::new)
+            .transpose()
+            .map_err(invalid("data_node"))?;
         Ok(Self {
             namespace: Namespace::new(config.namespace).map_err(invalid("namespace"))?,
             image: ImageRef::new(config.trainer_image).map_err(invalid("trainer_image"))?,
@@ -125,13 +135,27 @@ impl TryFrom<FinetuneConfig> for Settings {
             artefact_root,
             memory_mib: config.memory_mib,
             models: catalogue(config.models)?,
-            volumes,
-            env,
+            artefacts,
+            data,
+            data_node,
+            data_env,
         })
     }
 }
 
 impl Settings {
+    pub(crate) fn mounts_on(&self, node: &NodeName) -> (Vec<ClaimMount>, BTreeMap<String, String>) {
+        let reaches_data = self.data_node.as_ref().is_none_or(|data| data == node);
+        let data = self.data.iter().filter(|_| reaches_data);
+        let volumes = self.artefacts.iter().chain(data).cloned().collect();
+        let env = if reaches_data {
+            self.data_env.clone()
+        } else {
+            BTreeMap::new()
+        };
+        (volumes, env)
+    }
+
     pub(crate) fn model(&self, name: &str) -> Option<&BaseModel> {
         self.models.iter().find(|model| model.name.as_str() == name)
     }

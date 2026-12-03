@@ -55,6 +55,7 @@ impl TrainingJob {
             plan.run.output(&settings.artefact_root),
         ]);
         let label = |key: &str, value: String| Ok((LabelKey::new(key)?, LabelValue::new(value)?));
+        let (volumes, env) = settings.mounts_on(&plan.booking.slice.device.node);
         let labels = [
             label(BOOKING_LABEL, plan.booking.id.as_uuid().to_string())?,
             label(USER_LABEL, plan.owner.as_uuid().to_string())?,
@@ -78,8 +79,8 @@ impl TrainingJob {
                 }),
                 pinned_node: Some(plan.booking.slice.device.node.clone()),
                 memory_mib: settings.memory_mib,
-                env: settings.env.clone(),
-                volumes: settings.volumes.clone(),
+                env,
+                volumes,
                 deadline: None,
             },
         })

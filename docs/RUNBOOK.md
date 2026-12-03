@@ -349,7 +349,7 @@ Repeat for `reva-inference`. The studio's pods set no `imagePullSecrets` of thei
 
 - The helper pod has no security settings of its own, so it runs as user 10001. The `data_dir` on each GPU server must be writable by that user, or model downloads fail with a permission error.
 - A Hugging Face token kept in the cluster secret named in the download form must hold the key `HF_TOKEN`; the helper reads it from the environment.
-- The trainer reads datasets from `/data/datasets/<dataset>` (a `train.jsonl` file or a folder holding one, one JSON object with a `text` field per line) and base models from `/data/models/<name>` before falling back to downloading from Hugging Face. `[finetune] datasets_claim` and `models_claim` mount those two folders read-only, and `artefact_claim` mounts the claim that keeps adapters under `artefact_root`; without `artefact_claim` the adapters vanish when the pod ends. With `models_claim` set the trainer is offline, so every model in `[finetune] models` must already be in that claim. Section 9 sets all three.
+- The trainer reads datasets from `/data/datasets/<dataset>` (a `train.jsonl` file or a folder holding one, one JSON object with a `text` field per line) and base models from `/data/models/<name>` before falling back to downloading from Hugging Face. `[finetune] datasets_claim` and `models_claim` mount those two folders read-only, and `artefact_claim` mounts the claim that keeps adapters under `artefact_root`; without `artefact_claim` the adapters vanish when the pod ends. With `models_claim` set the trainer is offline, so every model in `[finetune] models` must already be in that claim. When the two data claims are local volumes on one node, `[finetune] data_node` names that node: only runs on it get them, and runs elsewhere download from Hugging Face. Section 9 sets all four.
 
 ## 9. Turn on GPU features on the cluster
 
@@ -369,7 +369,7 @@ kubectl -n reva-finetune get pvc
 kubectl get storageclass
 ```
 
-Expect `worker-1` labelled `researcher` with `nvidia.com/mig-2g.48gb: 4`, `worker-2` labelled `student` with `nvidia.com/gpu: 2`, one share on each held by the routers in `reva-inference`, and the claims `finetune-datasets` and `finetune-models` in `reva-finetune`. The allocatable `memory` of `worker-1` must cover three queued jobs (3 × 64 GiB), a booked session (16 GiB) and a fine-tune run (32 GiB) on top of the research model; if it does not, lower `memory_mib` in `[queue]` and the ClusterQueue's `memory` quota together.
+Expect `worker-1` labelled `researcher` with `nvidia.com/mig-2g.48gb: 4`, `worker-2` labelled `student` with `nvidia.com/gpu: 2`, one share on each held by the routers in `reva-inference`, and the claims `finetune-datasets` and `finetune-models` in `reva-finetune`. Those two are local volumes on `worker-1` (`/mnt/reva-data/datasets` and `/mnt/reva-data/models`), so only a pod on `worker-1` can mount them. The allocatable `memory` of `worker-1` must cover three queued jobs (3 × 64 GiB), a booked session (16 GiB) and a fine-tune run (32 GiB) on top of the research model; if it does not, lower `memory_mib` in `[queue]` and the ClusterQueue's `memory` quota together.
 
 Find where MiPhi's own pod mounts the two data claims, then look inside them:
 
@@ -471,7 +471,6 @@ gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb"]
 
 [grants]
 adapter = "approved"
-researcher_minutes = 1200
 
 [booking]
 utc_offset = "+05:30"
@@ -509,6 +508,7 @@ artefact_root = "/artefacts/finetune"
 artefact_claim = "finetune-artefacts"
 datasets_claim = "finetune-datasets"
 models_claim = "finetune-models"
+data_node = "worker-1"
 memory_mib = 32768
 models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
@@ -527,7 +527,7 @@ utc_offset = "+05:30"
 images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0"]
 ```
 
-Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. `[grants] approved` has one setting: students start with no hours and book against hours an administrator approves (a teacher's endorsement is optional; hours charged after approval are not refunded), and researchers get `researcher_minutes` each.
+Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. `[grants] approved` has no other setting: students and researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
 
 Then:
 
@@ -543,10 +543,10 @@ Rollback: take the three names out of `[plugins] enabled`, restart, and remove w
 ### 9.7 Check each feature once
 
 1. **Booking.** Book R1 for now as a researcher and check in. `kubectl -n reva-finetune get pods -l studio.reva.edu.in/booking -o wide` shows `booking-<id>` `Running` on `worker-1`. Do the same with S1 as a student; the pod runs on `worker-2`.
-2. **Fine-tune.** In the researcher's active booking, start a LoRA run of `Qwen/Qwen2.5-0.5B` on a dataset from 9.1. `kubectl -n reva-finetune get jobs -l studio.reva.edu.in/finetune-run` shows the job, and `kubectl -n reva-finetune logs -l studio.reva.edu.in/finetune-run --tail=20` prints one `epoch` line per epoch. When it succeeds, the run page lists the adapter under `/artefacts/finetune/<run id>/adapter`.
+2. **Fine-tune.** In the researcher's active R1 booking, start a LoRA run of `Qwen/Qwen2.5-0.5B` on a dataset from 9.1. The form warns that the session closes while the run uses the GPU; after starting, `booking-<id>` is gone and the run's pod is on `worker-1` with `/data/models` and `/data/datasets` mounted read-only. Students cannot fine-tune on S1: a student run needs a 24 GB share and S1 is a whole GPU, so the form does not offer S1 bookings to students. `kubectl -n reva-finetune get jobs -l studio.reva.edu.in/finetune-run` shows the job, and `kubectl -n reva-finetune logs -l studio.reva.edu.in/finetune-run --tail=20` prints one `epoch` line per epoch. When it succeeds, the run page lists the adapter under `/artefacts/finetune/<run id>/adapter`. The session does not come back by itself: press **Start session** on the booking and `booking-<id>` runs again until the booking ends.
 3. **Queue.** Submit a 1-share job with the `reva-pytorch:0.2.0` image and a short command. `kubectl -n reva-finetune get workloads.kueue.x-k8s.io` shows it admitted, and its pod runs on `worker-1` with `CHECKPOINT_DIR` under `/checkpoints/<user id>/`.
 
-A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are taken: by a booking session (each active booking holds one share for its session pod, and a fine-tune run in that booking needs a second one), by a research model, or by queued jobs.
+A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are taken: by a booking session (each active booking holds one share, used by its session pod or by a fine-tune run, which closes the session first), by a research model, or by queued jobs. A session started again while a run is still going waits for the run to end.
 
 ## 10. Contacts
 

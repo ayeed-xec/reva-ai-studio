@@ -149,6 +149,7 @@ describe('new fine-tune run', () => {
     expect(within(form).getByRole('combobox', { name: 'Booking' })).toHaveTextContent('S3 · 24 GB');
     expect(within(form).queryByText(/G1/)).not.toBeInTheDocument();
     expect(within(form).queryByText(/Llama 3.1 8B/)).not.toBeInTheDocument();
+    expect(within(form).getByText(/Your session will close while the run uses the GPU/)).toBeInTheDocument();
     await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'headlines-lora-2');
     await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'y3/amazon_reviews_polarity');
     await user.selectOptions(within(form).getByRole('combobox', { name: 'Template' }), 'qlora');

@@ -222,6 +222,34 @@ describe('book gpu', () => {
     expect(checkedIn).toBe(`${confirmed.id}/check-in`);
   });
 
+  it('starts_a_closed_session_again_while_the_booking_is_open', async () => {
+    const active = {
+      ...confirmed,
+      state: 'active' as const,
+      check_in_closes_at: null,
+      checked_in_at: '2026-12-04T04:33:00Z',
+      session_started_at: '2026-12-04T04:33:00Z',
+    };
+    let started = '';
+    server.use(
+      serveApi(boardPath, { ...studentBoard, bookings: [active] }),
+      http.post('*/api/booking/student/bookings/:id/:action', ({ params }) => {
+        started = `${String(params.id)}/${String(params.action)}`;
+        return HttpResponse.json(active);
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+
+    await user.click(await screen.findByRole('button', { name: `Start session: ${slotSummary(active, sizes)}` }));
+
+    expect(
+      await screen.findByText(
+        'Your session is starting on GPU share (24 GB). If a fine-tuning run is using the GPU, it starts when the run ends.',
+      ),
+    ).toBeInTheDocument();
+    expect(started).toBe(`${confirmed.id}/start-session`);
+  });
+
   it('joins_the_waiting_list_for_released_times', async () => {
     server.use(
       serveApi(boardPath, studentBoard),
