@@ -47,7 +47,6 @@ fn settings(in_flight: i64) -> Value {
         "notebook_cpu_cores": 2,
         "notebook_memory_gib": 4,
         "students_train_on_gpu": false,
-        "prompt_retention_days": 30,
         "admin_contact": "ailab-help@example.edu, room 214",
     })
 }
@@ -310,7 +309,6 @@ async fn settings_start_at_the_defaults_and_keep_what_an_admin_saves() -> TestRe
         .json()?;
 
     assert_eq!(before["settings"]["student_in_flight_requests"], 1);
-    assert_eq!(before["settings"]["prompt_retention_days"], 30);
     assert_eq!(before["changed"], Value::Null);
     assert_eq!(
         before["ranges"]["student_max_input_tokens"],

@@ -20,7 +20,7 @@ pub enum GatewayError {
     Store(#[from] sqlx::Error),
     #[error("column {column} holds a value outside the range the gateway accepts")]
     StoredValueOutOfRange { column: &'static str },
-    #[error("a lab token could not be generated: {0}")]
+    #[error("an access key could not be generated: {0}")]
     Randomness(#[from] getrandom::Error),
     #[error(transparent)]
     Inference(#[from] InferenceError),
@@ -35,7 +35,7 @@ pub enum GatewayError {
     )]
     TooManyAccessKeys,
     #[error(
-        "This lab token is not valid: it has expired, was revoked, or belongs to someone else. Reopen the lab to get a new one."
+        "This access key is not valid: it has expired, was revoked, or belongs to someone else. Open your lab again, or make a new key under Access keys."
     )]
     InvalidLabToken,
     #[error(
@@ -135,8 +135,8 @@ impl GatewayError {
                 "The gateway could not reach its database. Try again in a minute; if it keeps failing, tell the platform administrator.".to_owned()
             }
             Self::Randomness(_) => {
-                tracing::error!(error = %self, "a lab token could not be generated");
-                "A lab token could not be generated. Try again; if it keeps failing, tell the platform administrator.".to_owned()
+                tracing::error!(error = %self, "an access key could not be generated");
+                "Your access key could not be created. Try again; if it keeps failing, tell the platform administrator.".to_owned()
             }
             Self::Labs(_) => {
                 tracing::error!(error = %self, "the labs could not be read");

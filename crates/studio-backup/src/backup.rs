@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::num::NonZeroUsize;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use time::OffsetDateTime;
@@ -9,7 +10,10 @@ use uuid::Uuid;
 
 use crate::config::BackupSource;
 use crate::error::BackupError;
-use crate::manifest::{BLOBS_PREFIX, DUMP_NAME, MANIFEST_NAME, Manifest, blob_files, sha256_file};
+use crate::manifest::{
+    BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, MANIFEST_NAME, Manifest, SECRETS_PREFIX, blob_files,
+    sha256_file,
+};
 use crate::{pg, store};
 
 const ARCHIVE_PREFIX: &str = "studio-backup-";
@@ -18,9 +22,10 @@ const ARCHIVE_SUFFIX: &str = ".tar";
 pub async fn backup(
     config: &Path,
     out: &Path,
+    secrets: Option<&Path>,
     keep: Option<NonZeroUsize>,
 ) -> Result<PathBuf, BackupError> {
-    let source = BackupSource::load(config)?;
+    let source = BackupSource::load(config, secrets)?;
     std::fs::create_dir_all(out).map_err(|source| BackupError::io(out, source))?;
     let staging = out.join(format!(".backup-{}", Uuid::new_v4().simple()));
     std::fs::create_dir(&staging).map_err(|source| BackupError::io(&staging, source))?;
@@ -49,14 +54,18 @@ async fn build(source: &BackupSource, out: &Path, staging: &Path) -> Result<Path
     let name = format!("{ARCHIVE_PREFIX}{}{ARCHIVE_SUFFIX}", stamp(now));
     let archive = out.join(&name);
     let partial = out.join(format!(".{name}.partial"));
-    let blob_root = source.blob_root.clone();
+    let sources = Sources {
+        blob_root: source.blob_root.clone(),
+        config_file: source.config_file.clone(),
+        secrets_root: source.secrets_root.clone(),
+    };
     let staging = staging.to_owned();
     let package_to = partial.clone();
     let packaged = tokio::task::spawn_blocking(move || {
         package(
             &package_to,
             &staging,
-            &blob_root,
+            &sources,
             Manifest {
                 created_at,
                 migration_version,
@@ -87,21 +96,39 @@ fn stamp(now: OffsetDateTime) -> String {
     )
 }
 
+struct Sources {
+    blob_root: PathBuf,
+    config_file: PathBuf,
+    secrets_root: Option<PathBuf>,
+}
+
 fn package(
     target: &Path,
     staging: &Path,
-    blob_root: &Path,
+    sources: &Sources,
     mut manifest: Manifest,
 ) -> Result<(), BackupError> {
     let dump = staging.join(DUMP_NAME);
-    let blobs = blob_files(blob_root)?;
+    let blobs = blob_files(&sources.blob_root)?;
+    let secrets = match &sources.secrets_root {
+        Some(root) => blob_files(root)?,
+        None => Vec::new(),
+    };
     manifest
         .files
         .insert(DUMP_NAME.to_owned(), sha256_file(&dump)?);
+    manifest
+        .files
+        .insert(CONFIG_NAME.to_owned(), sha256_file(&sources.config_file)?);
     for (relative, path) in &blobs {
         manifest
             .files
             .insert(format!("{BLOBS_PREFIX}{relative}"), sha256_file(path)?);
+    }
+    for (relative, path) in &secrets {
+        manifest
+            .files
+            .insert(format!("{SECRETS_PREFIX}{relative}"), sha256_file(path)?);
     }
     let manifest_file = staging.join(MANIFEST_NAME);
     let text = serde_json::to_vec_pretty(&manifest)
@@ -109,15 +136,28 @@ fn package(
     std::fs::write(&manifest_file, text)
         .map_err(|source| BackupError::io(&manifest_file, source))?;
 
-    let file = File::create(target).map_err(|source| BackupError::io(target, source))?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(target)
+        .map_err(|source| BackupError::io(target, source))?;
     let mut builder = tar::Builder::new(file);
     let io = |source| BackupError::io(target, source);
     builder
         .append_path_with_name(&dump, DUMP_NAME)
         .map_err(io)?;
+    builder
+        .append_path_with_name(&sources.config_file, CONFIG_NAME)
+        .map_err(io)?;
     for (relative, path) in &blobs {
         builder
             .append_path_with_name(path, format!("{BLOBS_PREFIX}{relative}"))
+            .map_err(io)?;
+    }
+    for (relative, path) in &secrets {
+        builder
+            .append_path_with_name(path, format!("{SECRETS_PREFIX}{relative}"))
             .map_err(io)?;
     }
     builder

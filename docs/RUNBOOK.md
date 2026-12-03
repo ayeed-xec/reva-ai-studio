@@ -41,7 +41,7 @@ Each entry says what people see, how to confirm, and what to do. Nothing here lo
 **Check:**
 
 ```bash
-curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://gpu.reva.edu.in/api/llm/v1/models
+curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://gpu.reva.edu.in/api/gateway/v1/models
 journalctl --user -u studio-server.service -n 100 --no-pager | grep -i -E 'router|gateway|inference'
 ```
 
@@ -148,9 +148,11 @@ Files uploaded since that night are not in the archive. The database still lists
 
 - `database.dump`: the whole database, taken with `pg_dump` in a single consistent snapshot while the service keeps running.
 - `blobs/`: every file in the file store.
+- `config/studio.toml`: the configuration file.
+- `secrets/`: every file in the secrets directory (`~/reva-studio/secrets`, including `extensions/`), kept at mode 0600.
 - `manifest.json`: the time, the database migration version, the row count of every table, and a SHA-256 checksum of every file.
 
-It reads the database address and the file store location from the same `studio.toml` that `studio-server` uses. `pg_dump` must be on the `PATH`; the service unit adds `~/reva-studio/pg-bin`.
+It reads the database address and the file store location from the same `studio.toml` that `studio-server` uses, and the nightly unit points it at the secrets directory with `--secrets`. The archive is written at mode 0600 and stays on the same host, so it holds every password and token: keep `~/reva-studio/backups` at mode 0700 and treat any copy you make as secret as the secrets directory itself. `pg_dump` must be on the `PATH`; the service unit adds `~/reva-studio/pg-bin`.
 
 ### 3.1 Install the nightly timer
 
@@ -203,8 +205,12 @@ Restore into it, using the same URL as `database_url` with the new database name
 ~/reva-studio/current/bin/studio-backup restore \
   --archive ~/reva-studio/backups/studio-backup-YYYYMMDDTHHMMSSZ.tar \
   --database-url "$(sed 's#/[^/]*$#/reva_studio_restored#' ~/reva-studio/config/database_url)" \
-  --blobs ~/reva-studio/restored-blobs
+  --blobs ~/reva-studio/restored-blobs \
+  --config-dir ~/reva-studio/restored-config \
+  --secrets-dir ~/reva-studio/restored-secrets
 ```
+
+The two extra directories must be new or empty too. They receive `studio.toml` and the secret files at mode 0600. Leave them out only for an archive made before these were backed up, which holds the database and file store alone.
 
 The command first checks that the file checksums in the archive match the manifest, then loads the database, then counts every table and compares with the manifest. It prints one line on success and exits with a non-zero status and a plain message on any mismatch (a table with a different row count, a file with a different checksum, a missing or extra file, a different migration version). Do not use a restore that reported a mismatch.
 
@@ -214,7 +220,7 @@ Only do this when the live database is lost or damaged, and after saving whateve
 
 1. Stop the server: `systemctl --user stop studio-server.service`.
 2. Move the damaged data aside rather than deleting it: rename the old database (`ALTER DATABASE reva_studio RENAME TO reva_studio_damaged`, run through `psql -h /tmp -d postgres` after closing connections) and the old blob directory (`mv BLOB_ROOT BLOB_ROOT.damaged`).
-3. Rename the restored database to `reva_studio` and move `~/reva-studio/restored-blobs` to `BLOB_ROOT`.
+3. Rename the restored database to `reva_studio` and move `~/reva-studio/restored-blobs` to `BLOB_ROOT`. If `studio.toml` or the secrets were lost too, copy them from `~/reva-studio/restored-config` and `~/reva-studio/restored-secrets` back into `~/reva-studio/config` and `~/reva-studio/secrets`.
 4. Start the server: `systemctl --user start studio-server.service`, then check `/readyz` and sign in.
 
 Anything written after the archive was made is not in it. Tell people the time of the archive.

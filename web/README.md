@@ -18,7 +18,7 @@ Serves the app with the API answered in the browser by the mock service worker i
 npm run dev
 ```
 
-Serves the app and proxies `/api` to the studio host at `STUDIO_API_ORIGIN` (default `http://127.0.0.1:8080`).
+Serves the app and proxies `/api` to the studio host at `STUDIO_API_ORIGIN` (default `http://127.0.0.1:8787`).
 
 ```bash
 npm run lint && npm run typecheck && npm test && npm run build

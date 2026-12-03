@@ -122,7 +122,7 @@ singleuser:
   extraEnv:
     PIP_INDEX_URL: https://mirror.example.org/simple/
     PIP_TRUSTED_HOST: mirror.example.org
-    OPENAI_BASE_URL: https://studio.example.org/api/llm/v1
+    OPENAI_BASE_URL: https://studio.example.org/api/gateway/v1
   extraPodConfig:
     automountServiceAccountToken: false
     enableServiceLinks: false

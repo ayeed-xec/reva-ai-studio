@@ -107,10 +107,10 @@ jobs:
 
       - name: Stand-in gateway and package mirror
         run: |
-          mkdir -p "$RUNNER_TEMP/upstream/api/llm/v1" "$RUNNER_TEMP/upstream/mirror/simple"
-          echo '{"object": "list", "data": []}' > "$RUNNER_TEMP/upstream/api/llm/v1/models"
+          mkdir -p "$RUNNER_TEMP/upstream/api/gateway/v1" "$RUNNER_TEMP/upstream/mirror/simple"
+          echo '{"object": "list", "data": []}' > "$RUNNER_TEMP/upstream/api/gateway/v1/models"
           echo '<html><body></body></html>' > "$RUNNER_TEMP/upstream/mirror/simple/index.html"
-          nohup python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/upstream" > "$RUNNER_TEMP/upstream.log" 2>&1 &
+          nohup python3 -m http.server 8787 --bind 127.0.0.1 --directory "$RUNNER_TEMP/upstream" > "$RUNNER_TEMP/upstream.log" 2>&1 &
 
       - name: Lab bundle in the file store
         run: |
@@ -124,7 +124,7 @@ jobs:
           sed 's/^STUDIO_HUB_IDLE_TIMEOUT_SECONDS=.*/STUDIO_HUB_IDLE_TIMEOUT_SECONDS=90/' deploy/rivo/jupyterhub/jupyterhub.env | sudo tee /etc/reva-studio/jupyterhub.env
 
       - name: Install the hub as on rivo
-        run: sudo sh deploy/rivo/jupyterhub/install.sh http://127.0.0.1:8080/mirror/
+        run: sudo sh deploy/rivo/jupyterhub/install.sh http://127.0.0.1:8787/mirror/
 
       - name: Hub answers
         run: |

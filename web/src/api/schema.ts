@@ -2666,7 +2666,6 @@ export interface components {
             notebook_cpu_cores: number;
             notebook_memory_gib: number;
             students_train_on_gpu: boolean;
-            prompt_retention_days: number;
             admin_contact: string;
         };
         SettingRange: {
@@ -2680,7 +2679,6 @@ export interface components {
             class_group_size: components["schemas"]["SettingRange"];
             notebook_cpu_cores: components["schemas"]["SettingRange"];
             notebook_memory_gib: components["schemas"]["SettingRange"];
-            prompt_retention_days: components["schemas"]["SettingRange"];
         };
         SettingsChange: {
             by: components["schemas"]["AdminPerson"];

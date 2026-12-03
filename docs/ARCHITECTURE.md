@@ -53,7 +53,7 @@ The browser talks only to REVA AI Studio. REVA AI Studio talks to four things on
 
 | Component | How it runs | Notes |
 |---|---|---|
-| nginx | Existing | One `location /` block to `127.0.0.1:8080`. `proxy_buffering off` and a 300 s read timeout for token streams. WebSocket upgrade headers for notebooks. **[verify]** whether `/` on this host is free or REVA AI Studio must use its own server name. |
+| nginx | Existing | One `location /` block to `127.0.0.1:8787`. `proxy_buffering off` and a 300 s read timeout for token streams. WebSocket upgrade headers for notebooks. **[verify]** whether `/` on this host is free or REVA AI Studio must use its own server name. |
 | `studio-server` | systemd unit, one binary | Serves the built React app, the API, the inference gateway, the notebook proxy, and the background workers. |
 | PostgreSQL 16 | Local service | State, audit log and job queue. Nightly `studio-backup` dump. |
 | File store | Local directory | Lab bundles, submissions, executed notebooks. Behind the `BlobStore` trait so it can become S3-compatible storage later. |
@@ -247,7 +247,7 @@ The rules for who gets which unit, the weekly supply arithmetic and the lab-to-r
 
 ![Inference request](diagrams/05-inference-request.svg)
 
-Lab code calls `https://rivo.race.reva.edu.in/api/llm/v1/...`, which has the same shape as the OpenAI API. The token it uses is minted by REVA AI Studio for one person and one lab, lasts as long as the notebook session, and is worthless against the cluster.
+Lab code calls `https://rivo.race.reva.edu.in/api/gateway/v1/...`, which has the same shape as the OpenAI API. The token it uses is minted by REVA AI Studio for one person and one lab, lasts as long as the notebook session, and is worthless against the cluster. A student or faculty member can also make a personal access key on the Access keys screen (under AI in the nav): a name, an expiry of 30, 90 (default) or 180 days, at most five active keys, the secret shown once. The key works only under `/api/gateway/v1/`, runs with that person's own caps and queue priority, stops working when the person loses the right to use the model, and can be revoked on the same screen. It is the way to use the class model from code outside a notebook.
 
 The gateway applies, in order: identity, the caps for that lab (512 tokens in, 128 out by default; 2,048 in for retrieval labs), one request in flight per student, then a priority queue (live class, graded work, tutor, playground). It clamps `max_tokens` before forwarding, streams the answer back without buffering, and writes one usage row. If the queue wait would exceed the lab's budget it answers 429 with a `Retry-After` and the queue position, which the notebook helper shows to the student as "you are number 7".
 
@@ -342,7 +342,7 @@ The persona comes from a group claim mapped in configuration. Cohort membership,
 | Secrets in logs | Secrets are `SecretString` and never implement `Display`. |
 | Unrecorded admin action | Every write goes through the audited router; a structure test fails the build if a route is mounted outside it. |
 
-Personal data held: name, university id, email, cohort, scores, prompts sent in labs. Prompt text is kept for 30 days for teaching review, then only counts remain **[verify retention with the university's policy]**.
+Personal data held: name, university id, email, cohort, scores, prompts sent in labs. Prompt text is not stored: the gateway writes counts and timings only, and chat has no store. A submitted notebook can contain prompts the student typed in it, and it is kept with the file store **[verify retention with the university's policy]**.
 
 ## 10. Operations
 

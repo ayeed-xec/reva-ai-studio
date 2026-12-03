@@ -24,12 +24,14 @@ enum BlobsSection {
 
 #[derive(Debug)]
 pub struct BackupSource {
+    pub config_file: PathBuf,
+    pub secrets_root: Option<PathBuf>,
     pub database_url: String,
     pub blob_root: PathBuf,
 }
 
 impl BackupSource {
-    pub fn load(path: &Path) -> Result<Self, BackupError> {
+    pub fn load(path: &Path, secrets_root: Option<&Path>) -> Result<Self, BackupError> {
         let text = std::fs::read_to_string(path).map_err(|source| BackupError::io(path, source))?;
         let parsed: StudioToml = toml::from_str(&text).map_err(|error| BackupError::Config {
             path: path.to_owned(),
@@ -53,6 +55,8 @@ impl BackupSource {
             });
         }
         Ok(Self {
+            config_file: path.to_owned(),
+            secrets_root: secrets_root.map(Path::to_owned),
             database_url,
             blob_root: root,
         })

@@ -33,7 +33,7 @@ The host reads its configuration from the path given as its only argument, `/etc
 
 ```toml
 [server]
-listen = "127.0.0.1:8080"
+listen = "127.0.0.1:8787"
 metrics_listen = "127.0.0.1:9464"
 public_url = "https://studio.example.org"
 web_dir = "/usr/share/reva-studio/web"

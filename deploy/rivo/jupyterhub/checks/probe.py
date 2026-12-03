@@ -90,7 +90,7 @@ stray_mounts = [point for point in mount_points if point not in ALLOWED_MOUNTS a
 host_processes = [line for line in command_lines() if any(name in line for name in HOST_PROCESSES)]
 process_limit = first_value("/sys/fs/cgroup/pids.max", "/sys/fs/cgroup/pids/pids.max")
 memory_limit = first_value("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes")
-gateway = edge_status("/api/llm/v1/models")
+gateway = edge_status("/api/gateway/v1/models")
 
 check(os.getuid() != 0, "student code runs as a non-root user")
 check(status_field("NoNewPrivs") == "1", "student code cannot gain privileges")
