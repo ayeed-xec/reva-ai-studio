@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gateway_class_answer_lengths (class_session_id, completion_tokens)\n         VALUES ($1, $2)\n         ON CONFLICT (class_session_id)\n         DO UPDATE SET completion_tokens = EXCLUDED.completion_tokens, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d9231850f09997612b7a3980c1278af05eefe4ea5dca81edceff315c9b5a4db"
+}

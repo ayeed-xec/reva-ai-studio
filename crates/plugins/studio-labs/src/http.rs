@@ -5,6 +5,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use studio_plugin::Problem;
 use studio_ports::blobs::BlobStore;
+use studio_ports::live_class::LiveClassError;
 use time::OffsetDateTime;
 
 use crate::capacity::{ClassSlot, Refused};
@@ -146,6 +147,12 @@ fn status_of(error: &LabError) -> (StatusCode, &'static str) {
         LabError::NotFaculty(_) => (StatusCode::UNPROCESSABLE_ENTITY, "not_faculty"),
         LabError::PersonNotFound => (StatusCode::NOT_FOUND, "person_not_found"),
         LabError::Role(_) => (StatusCode::INTERNAL_SERVER_ERROR, "role_refused"),
+        LabError::LiveClass(LiveClassError::Refused(_)) => {
+            (StatusCode::UNPROCESSABLE_ENTITY, "answer_length_refused")
+        }
+        LabError::LiveClass(LiveClassError::Unavailable(_)) => {
+            (StatusCode::SERVICE_UNAVAILABLE, "class_figures_unavailable")
+        }
         LabError::Roster(_) => (StatusCode::SERVICE_UNAVAILABLE, "class_lists_unavailable"),
         LabError::Submissions(_) => (StatusCode::SERVICE_UNAVAILABLE, "submissions_unavailable"),
         LabError::FileNotFound(_) => (StatusCode::NOT_FOUND, "file_not_found"),
@@ -170,6 +177,8 @@ impl From<LabError> for Problem {
         tracing::error!(%error, "a labs request failed");
         let message = if code == "lab_files_unavailable" {
             "Lab files could not be read or stored. Try again in a minute; if it keeps failing, ask an administrator to check the lab file store."
+        } else if code == "class_figures_unavailable" {
+            "The live class figures could not be read right now. They refresh on their own; if this stays, ask an administrator to check the studio."
         } else if code == "class_lists_unavailable" {
             "Your batches could not be read right now. Try again in a minute."
         } else if code == "submissions_unavailable" {

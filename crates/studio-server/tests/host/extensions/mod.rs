@@ -140,7 +140,10 @@ pub fn manifest(id: &str, base_url: &str) -> Value {
             { "method": "POST", "path": "/notes/{note}", "permission": "shell.navigate" },
             { "method": "GET", "path": "/drafts", "permission": "labs.author" }
         ],
-        "events": [{ "event": "labs.published", "path": "/events/labs-published" }],
+        "events": [
+            { "event": "labs.published", "path": "/events/labs-published" },
+            { "event": "grading.released", "path": "/events/grades-released" }
+        ],
         "schedules": [{ "name": "digest", "cron": "*/5 * * * *", "path": "/schedules/digest" }]
     })
 }

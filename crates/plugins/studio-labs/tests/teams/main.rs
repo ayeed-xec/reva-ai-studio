@@ -1,3 +1,4 @@
+mod live;
 mod migration;
 mod publishing;
 mod standings;

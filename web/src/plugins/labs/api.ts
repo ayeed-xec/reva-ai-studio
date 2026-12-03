@@ -16,6 +16,8 @@ export type LabAssignment = Schemas['LabAssignment'];
 export type LabCapacity = Schemas['LabCapacity'];
 export type AssignedLab = Schemas['AssignedLab'];
 export type LabStatus = Schemas['LabStatus'];
+export type LiveClass = Schemas['LiveClass'];
+export type LiveStudent = Schemas['LiveStudent'];
 
 export const myLabsQuery = queryOptions({
   queryKey: ['labs', 'mine'],
@@ -150,5 +152,31 @@ export function publish(lab: string, version: number, assignment: NewLabAssignme
       params: { path: { lab, version } },
       body: assignment,
     }),
+  );
+}
+
+export const liveRefreshMs = 15 * 1000;
+
+export function liveClassQuery(session: string) {
+  return queryOptions({
+    queryKey: ['labs', 'live', session],
+    queryFn: () =>
+      answerOf(studioApi.GET('/api/labs/class-slots/{slot}/live', { params: { path: { slot: session } } })),
+    refetchInterval: liveRefreshMs,
+  });
+}
+
+export function setAnswerLength(session: string, tokens: number) {
+  return completed(
+    studioApi.PUT('/api/labs/class-slots/{slot}/answer-length', {
+      params: { path: { slot: session } },
+      body: { answer_tokens: tokens },
+    }),
+  );
+}
+
+export function restoreAnswerLength(session: string) {
+  return completed(
+    studioApi.DELETE('/api/labs/class-slots/{slot}/answer-length', { params: { path: { slot: session } } }),
   );
 }

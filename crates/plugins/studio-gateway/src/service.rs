@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{ChatMessage, ChatRequest, ModelId, Tier};
+use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
 use time::OffsetDateTime;
 use tokio::time::Instant;
@@ -18,6 +19,7 @@ use crate::domain::{
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
+use crate::live;
 use crate::metering::{Draft, MeteredStream};
 use crate::store::{self, NewAccessKey, NewLabToken};
 
@@ -62,9 +64,14 @@ pub async fn answer(
     let created = state.clock.now();
     let pool = state.db.pool();
     let settings = gateway.settings(pool).await?;
-    let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
+    let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
-        ensure_lab_open(gateway, caller, lab, created).await?;
+        let standing = ensure_lab_open(gateway, caller, lab, created).await?;
+        if !grant.personal
+            && let Some(tokens) = live::class_answer_tokens(pool, standing.class_session).await?
+        {
+            grant.caps.completion_tokens = tokens;
+        }
     }
     let messages = fit_conversation(question.messages, grant.caps.prompt_tokens)?;
     let granted = granted_completion_tokens(question.requested, grant.caps.completion_tokens);
@@ -130,12 +137,12 @@ async fn grant(
     now: OffsetDateTime,
 ) -> Result<Grant, GatewayError> {
     let Some(secret) = lab_token else {
+        let personal = store::personal_caps(pool, user).await?;
         return Ok(Grant {
             lab: None,
             priority: Priority::Playground,
-            caps: store::personal_caps(pool, user)
-                .await?
-                .unwrap_or(settings.playground_caps),
+            personal: personal.is_some(),
+            caps: personal.unwrap_or(settings.playground_caps),
         });
     };
     let found = store::token_grant(pool, &digest(secret), user, now)
@@ -147,6 +154,7 @@ async fn grant(
     Ok(Grant {
         lab: Some(found.lab),
         priority,
+        personal: found.personal.is_some(),
         caps: found.personal.unwrap_or(lab_caps),
     })
 }
@@ -156,7 +164,7 @@ async fn ensure_lab_open(
     caller: &Caller,
     lab: &LabId,
     now: OffsetDateTime,
-) -> Result<(), GatewayError> {
+) -> Result<LabStanding, GatewayError> {
     let person = PersonId::from_uuid(caller.user().as_uuid());
     let standing = gateway.labs.standing(lab.as_str(), person, now).await?;
     let teaches = standing
@@ -164,7 +172,7 @@ async fn ensure_lab_open(
         .iter()
         .any(|&id| caller.holds_on(TEACH_LAB, Scope::Lab(id)));
     if standing.open_to_person || teaches {
-        Ok(())
+        Ok(standing)
     } else {
         Err(GatewayError::LabNotOpen)
     }

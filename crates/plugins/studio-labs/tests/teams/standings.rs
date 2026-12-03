@@ -33,21 +33,24 @@ async fn a_lab_code_is_open_only_to_students_of_its_batches_once_it_opens() -> T
         before,
         LabStanding {
             labs: vec![lab],
-            open_to_person: false
+            open_to_person: false,
+            class_session: None
         }
     );
     assert_eq!(
         opened,
         LabStanding {
             labs: vec![lab],
-            open_to_person: true
+            open_to_person: true,
+            class_session: None
         }
     );
     assert_eq!(
         other_batch,
         LabStanding {
             labs: vec![lab],
-            open_to_person: false
+            open_to_person: false,
+            class_session: None
         }
     );
     assert_eq!(unknown, LabStanding::default());

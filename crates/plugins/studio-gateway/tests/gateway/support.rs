@@ -12,7 +12,7 @@ use studio_auth::persona::Persona;
 use studio_auth::secret::SecretString;
 use studio_auth::service::create_local_account;
 use studio_db::TestDb;
-use studio_gateway::{CONFIGURE, Gateway, USE};
+use studio_gateway::{CONFIGURE, ClassModelUsage, Gateway, USE};
 use studio_observability::Metrics;
 use studio_plugin::{Caller, Clock, EventBus, JobHandler, ManualClock, PluginState, UserId};
 use studio_ports::fakes::{InMemoryLabAccess, ScriptedInference};
@@ -36,6 +36,7 @@ pub struct Lab {
     pub state: PluginState,
     pub clock: Arc<ManualClock>,
     pub jobs: Vec<JobHandler>,
+    pub usage: ClassModelUsage,
     database: TestDb,
 }
 
@@ -104,7 +105,9 @@ pub async fn lab_with_access(
     labs: Arc<dyn LabAccess>,
 ) -> Result<Lab, Failure> {
     let database = TestDb::new().await?;
-    let registry = Registry::new(vec![Box::new(Gateway::new(backend, labs))])?;
+    let gateway = Gateway::new(backend, labs);
+    let usage = gateway.class_model_usage(database.db().pool().clone());
+    let registry = Registry::new(vec![Box::new(gateway)])?;
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
     ));
@@ -125,6 +128,7 @@ pub async fn lab_with_access(
         state,
         clock,
         jobs: registry.jobs(),
+        usage,
         database,
     })
 }

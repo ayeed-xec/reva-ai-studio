@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::{CohortId, LabId};
 use crate::error::LabError;
+use crate::live;
 use crate::store;
 use crate::{AUTHOR, MANAGE_TEAM, PUBLISH};
 
@@ -99,7 +100,11 @@ impl LabAccess for LabStandings {
         let labs = store::labs_coded(&self.pool, code, &batches, now)
             .await
             .map_err(|error| LabAccessError::Unavailable(error.to_string()))?;
+        let class_session = live::store::running_session(&self.pool, &batches, now)
+            .await
+            .map_err(|error| LabAccessError::Unavailable(error.to_string()))?;
         Ok(LabStanding {
+            class_session,
             open_to_person: labs.iter().any(|&(_, open)| open),
             labs: labs.into_iter().map(|(lab, _)| lab).collect(),
         })

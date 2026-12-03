@@ -5,6 +5,7 @@ mod extensions;
 mod grants;
 mod health;
 mod jobs;
+mod live_class;
 mod monitoring;
 mod nav;
 mod notifications;

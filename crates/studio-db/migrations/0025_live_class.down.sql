@@ -1,0 +1,1 @@
+DROP TABLE gateway_class_answer_lengths;

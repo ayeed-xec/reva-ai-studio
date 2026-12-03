@@ -16,6 +16,9 @@ pub fn compiled_in(
     ports: &Ports,
     gpus: Vec<GpuDevice>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
+    let gateway =
+        studio_gateway::Gateway::new(Arc::clone(&ports.inference), Arc::clone(&ports.labs));
+    let model_use = Arc::new(gateway.class_model_usage(ports.pool.clone()));
     Ok(vec![
         Box::new(studio_access::Access),
         Box::new(studio_admin::Admin::new(Arc::clone(&ports.inference))),
@@ -24,11 +27,10 @@ pub fn compiled_in(
             Arc::clone(&ports.blobs),
             Arc::clone(&ports.roster),
             Arc::clone(&ports.submissions),
+            Arc::clone(&ports.work),
+            model_use,
         )),
-        Box::new(studio_gateway::Gateway::new(
-            Arc::clone(&ports.inference),
-            Arc::clone(&ports.labs),
-        )),
+        Box::new(gateway),
         Box::new(Monitoring::new(
             Arc::clone(&ports.metrics),
             Arc::clone(&ports.inference),

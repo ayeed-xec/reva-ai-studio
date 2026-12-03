@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
@@ -6,7 +7,9 @@ use studio_auth::persona::Persona;
 use studio_labs::Labs;
 use studio_people::People;
 use studio_plugin::Plugin;
-use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster, InMemorySubmissions};
+use studio_ports::fakes::{
+    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
+};
 
 use crate::support::{TestResult, host};
 
@@ -17,6 +20,8 @@ async fn a_lab_lead_sees_rights_on_their_lab_and_can_look_up_co_teachers() -> Te
             Arc::new(InMemoryBlobStore::new()),
             Arc::new(InMemoryRoster::new()),
             Arc::new(InMemorySubmissions::new()),
+            Arc::new(InMemoryWorkProgress::new()),
+            Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
         )),
         Box::new(People),
     ];

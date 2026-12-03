@@ -18,7 +18,7 @@ use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
-use studio_grading::{DockerRunner, Grading, SubmissionRecords};
+use studio_grading::{DockerRunner, Grading, SubmissionRecords, SubmissionStandings};
 use studio_labs::{DirectoryBlobStore, LabStandings};
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
@@ -32,6 +32,7 @@ use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::grading::{GradingOutcome, GradingRunner};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::labs::LabAccess;
+use studio_ports::live_class::WorkProgress;
 use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;
@@ -60,6 +61,8 @@ pub struct Ports {
     pub roster: Arc<dyn Roster>,
     pub labs: Arc<dyn LabAccess>,
     pub submissions: Arc<dyn Submissions>,
+    pub work: Arc<dyn WorkProgress>,
+    pub pool: PgPool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -302,6 +305,8 @@ impl Ports {
             notifier: Arc::new(courier),
             labs: Arc::new(LabStandings::new(pool.clone(), Arc::clone(&roster))),
             submissions: Arc::new(SubmissionRecords::new(pool.clone())),
+            work: Arc::new(SubmissionStandings::new(pool.clone())),
+            pool: pool.clone(),
             roster,
         })
     }

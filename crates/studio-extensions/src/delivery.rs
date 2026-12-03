@@ -3,7 +3,7 @@ use std::time::Duration as Wait;
 use axum::http::header::CONTENT_TYPE;
 use serde_json::{Map, Value, json};
 use studio_extension::webhook::{SIGNATURE_HEADER, TIMESTAMP_HEADER, webhook_signature};
-use studio_plugin::events::LabPublished;
+use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::{Event, Subscription};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
@@ -33,10 +33,30 @@ pub fn forward_lab_published(extensions: Extensions) -> Subscription {
             let extensions = extensions.clone();
             async move {
                 let mut data = Map::new();
-                data.insert("lab_id".to_owned(), json!(event.lab_id));
+                data.insert("lab_id".to_owned(), json!(event.lab));
                 data.insert("title".to_owned(), json!(event.title));
+                data.insert("assignment_id".to_owned(), json!(event.assignment));
+                data.insert("batch_id".to_owned(), json!(event.batch));
                 extensions
                     .publish(LabPublished::NAME, data)
+                    .await
+                    .map(|_| ())
+            }
+        },
+    )
+}
+
+pub fn forward_grades_released(extensions: Extensions) -> Subscription {
+    Subscription::new(
+        "extensions.forward_grades_released",
+        move |event: GradesReleased, _state| {
+            let extensions = extensions.clone();
+            async move {
+                let mut data = Map::new();
+                data.insert("assignment_id".to_owned(), json!(event.assignment));
+                data.insert("batch_id".to_owned(), json!(event.batch));
+                extensions
+                    .publish(GradesReleased::NAME, data)
                     .await
                     .map(|_| ())
             }

@@ -1,5 +1,5 @@
 import type { PillTone } from '../../ui/Pill';
-import type { ClassSlot, LabStatus, LabTeamRole, Rung, Runtime } from './api';
+import type { ClassSlot, LabStatus, LabTeamRole, LiveStudent, Rung, Runtime } from './api';
 
 export const rungLabels: Record<Rung, string> = {
   cpu_only: 'No GPU: classical machine learning',
@@ -77,4 +77,26 @@ export function batchName(names: ReadonlyMap<string, string>, id: string) {
 export function teamSummary(team: readonly { display_name: string; role: LabTeamRole }[]) {
   const lead = team.filter((member) => member.role === 'lead').map((member) => member.display_name);
   return lead.length === 0 ? null : lead.join(', ');
+}
+
+export const progressLabels: Record<LiveStudent['progress'], string> = {
+  done: 'Done',
+  working: 'Working',
+  stuck: 'Stuck',
+  not_signed_in: 'Not signed in yet',
+};
+
+export const answerLengthTokens = [64, 128, 256, 512, 1024, 2048];
+
+export function answerWords(tokens: number) {
+  return Math.round((tokens * 0.75) / 10) * 10;
+}
+
+export function answerLengthLabel(tokens: number, usual: number) {
+  const words = `About ${String(answerWords(tokens))} words`;
+  return tokens === usual ? `${words} (usual)` : words;
+}
+
+export function isRunning(slot: Pick<ClassSlot, 'starts_at' | 'ends_at'>, now: Date) {
+  return new Date(slot.starts_at) <= now && now < new Date(slot.ends_at);
 }

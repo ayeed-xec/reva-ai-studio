@@ -25,7 +25,7 @@ use time::UtcOffset;
 use url::Url;
 
 pub use admin::routes as admin_routes;
-pub use delivery::forward_lab_published;
+pub use delivery::{forward_grades_released, forward_lab_published};
 pub use error::ExtensionError;
 pub use host_api::{
     authenticate, delete_value, get_health, get_user, get_value, publish_event, put_value,

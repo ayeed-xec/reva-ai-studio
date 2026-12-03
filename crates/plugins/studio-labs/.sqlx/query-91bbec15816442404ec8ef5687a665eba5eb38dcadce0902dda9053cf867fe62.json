@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM labs_class_slots\n         WHERE cohort_id = ANY($1) AND starts_at <= $2 AND $2 < ends_at\n         ORDER BY starts_at, id\n         LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "91bbec15816442404ec8ef5687a665eba5eb38dcadce0902dda9053cf867fe62"
+}

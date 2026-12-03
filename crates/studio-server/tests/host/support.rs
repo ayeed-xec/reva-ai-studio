@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -16,7 +17,8 @@ use studio_auth::service;
 use studio_chat::Chat;
 use studio_db::TestDb;
 use studio_extensions::{
-    Extensions, InstallationSecrets, Setup, SigningKeys, forward_lab_published,
+    Extensions, InstallationSecrets, Setup, SigningKeys, forward_grades_released,
+    forward_lab_published,
 };
 use studio_labs::Labs;
 use studio_monitoring::Monitoring;
@@ -26,7 +28,8 @@ use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
 };
 use studio_ports::fakes::{
-    InMemoryBlobStore, InMemoryRoster, InMemorySubmissions, RecordedMetrics, ScriptedInference,
+    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
+    RecordedMetrics, ScriptedInference,
 };
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{ModelId, Tier};
@@ -68,7 +71,12 @@ pub async fn host_serving(
     plugins: Vec<Box<dyn Plugin>>,
     web_dir: Option<&Path>,
 ) -> Result<Host, Box<dyn Error>> {
-    Ok(host_built(plugins, web_dir, false, MONDAY_NINE_AM).await?.0)
+    let database = TestDb::new().await?;
+    Ok(host_built(database, plugins, web_dir, false)?.0)
+}
+
+pub fn host_over(database: TestDb, plugins: Vec<Box<dyn Plugin>>) -> Result<Host, Box<dyn Error>> {
+    Ok(host_built(database, plugins, None, false)?.0)
 }
 
 pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>> {
@@ -79,25 +87,27 @@ pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>
             Arc::new(InMemoryBlobStore::new()),
             Arc::new(InMemoryRoster::new()),
             Arc::new(InMemorySubmissions::new()),
+            Arc::new(InMemoryWorkProgress::new()),
+            Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
         )),
     ];
-    let (host, extensions) = host_built(plugins, None, true, MONDAY_NINE_AM).await?;
+    let database = TestDb::new().await?;
+    let (host, extensions) = host_built(database, plugins, None, true)?;
     Ok((
         host,
         extensions.ok_or("the host was built without extensions")?,
     ))
 }
 
-async fn host_built(
+fn host_built(
+    database: TestDb,
     plugins: Vec<Box<dyn Plugin>>,
     web_dir: Option<&Path>,
     with_extensions: bool,
-    clock_starts_at: i64,
 ) -> Result<(Host, Option<Extensions>), Box<dyn Error>> {
-    let database = TestDb::new().await?;
     let registry = Registry::new(plugins)?;
     let clock = Arc::new(ManualClock::starting_at(
-        OffsetDateTime::from_unix_timestamp(clock_starts_at)?,
+        OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
     let extensions = with_extensions
@@ -117,7 +127,8 @@ async fn host_built(
     let subscriptions = registry
         .subscriptions()
         .into_iter()
-        .chain(extensions.clone().map(forward_lab_published));
+        .chain(extensions.clone().map(forward_lab_published))
+        .chain(extensions.clone().map(forward_grades_released));
     let state = PluginState::new(
         database.db().clone(),
         EventBus::new(subscriptions),

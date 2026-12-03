@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use studio_db::Db;
-use studio_extensions::{Extensions, forward_lab_published};
+use studio_extensions::{Extensions, forward_grades_released, forward_lab_published};
 use studio_observability::Metrics;
 use studio_plugin::{Clock, EventBus, PluginState, SystemClock};
 use studio_server::config::Config;
@@ -77,7 +77,8 @@ async fn main() -> anyhow::Result<()> {
     let subscriptions = registry
         .subscriptions()
         .into_iter()
-        .chain(extensions.clone().map(forward_lab_published));
+        .chain(extensions.clone().map(forward_lab_published))
+        .chain(extensions.clone().map(forward_grades_released));
     let state = PluginState::new(db, EventBus::new(subscriptions), clock);
     let metrics = Arc::new(Metrics::new()?);
     let host = HostState::new(state.clone(), Arc::clone(&metrics), &registry);

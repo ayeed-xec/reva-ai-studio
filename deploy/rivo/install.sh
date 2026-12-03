@@ -19,7 +19,7 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 
 if [ "$1" != --rollback ] && command -v loginctl >/dev/null 2>&1 \
-  && ! loginctl show-user "$(id -un)" -p Linger 2>/dev/null | grep -qx 'Linger=yes'; then
+  && [ "$(loginctl show-user "$(id -un)" -p Linger 2>/dev/null)" != 'Linger=yes' ]; then
   echo "Lingering is not enabled for $(id -un), so the services would stop when you log out." >&2
   echo "Ask the host administrator to run: sudo loginctl enable-linger $(id -un)" >&2
   echo "Then run this script again." >&2
