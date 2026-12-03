@@ -39,7 +39,6 @@ type OutputTokens = Bounded<16, 4096>;
 type GroupSize = Bounded<1, 100>;
 type CpuCores = Bounded<1, 8>;
 type MemoryGib = Bounded<1, 32>;
-type RetentionDays = Bounded<1, 365>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct SettingRange {
@@ -75,7 +74,6 @@ pub(crate) struct PlatformSettings {
     pub(crate) notebook_cpu_cores: CpuCores,
     pub(crate) notebook_memory_gib: MemoryGib,
     pub(crate) students_train_on_gpu: bool,
-    pub(crate) prompt_retention_days: RetentionDays,
     pub(crate) admin_contact: String,
 }
 
@@ -89,7 +87,6 @@ impl Default for PlatformSettings {
             notebook_cpu_cores: CpuCores::fixed::<2>(),
             notebook_memory_gib: MemoryGib::fixed::<4>(),
             students_train_on_gpu: false,
-            prompt_retention_days: RetentionDays::fixed::<30>(),
             admin_contact: String::new(),
         }
     }
@@ -105,7 +102,6 @@ pub(crate) struct SettingsForm {
     pub(crate) notebook_cpu_cores: i64,
     pub(crate) notebook_memory_gib: i64,
     pub(crate) students_train_on_gpu: bool,
-    pub(crate) prompt_retention_days: i64,
     #[serde(default)]
     pub(crate) admin_contact: String,
 }
@@ -131,7 +127,6 @@ impl TryFrom<SettingsForm> for PlatformSettings {
             notebook_cpu_cores: Bounded::new("Notebook CPU cores", form.notebook_cpu_cores)?,
             notebook_memory_gib: Bounded::new("Notebook memory", form.notebook_memory_gib)?,
             students_train_on_gpu: form.students_train_on_gpu,
-            prompt_retention_days: Bounded::new("Prompt retention", form.prompt_retention_days)?,
             admin_contact: contact(&form.admin_contact)?,
         })
     }
@@ -153,7 +148,6 @@ pub(crate) struct SettingRanges {
     class_group_size: SettingRange,
     notebook_cpu_cores: SettingRange,
     notebook_memory_gib: SettingRange,
-    prompt_retention_days: SettingRange,
 }
 
 const RANGES: SettingRanges = SettingRanges {
@@ -163,7 +157,6 @@ const RANGES: SettingRanges = SettingRanges {
     class_group_size: GroupSize::RANGE,
     notebook_cpu_cores: CpuCores::RANGE,
     notebook_memory_gib: MemoryGib::RANGE,
-    prompt_retention_days: RetentionDays::RANGE,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -203,7 +196,6 @@ mod tests {
             notebook_cpu_cores: 1,
             notebook_memory_gib: 2,
             students_train_on_gpu: true,
-            prompt_retention_days: 14,
             admin_contact: "  ailab@example.edu, Room 101  ".to_owned(),
         }
     }
@@ -213,7 +205,6 @@ mod tests {
         let settings = PlatformSettings::try_from(form())?;
 
         assert_eq!(settings.student_max_input_tokens.get(), 2048);
-        assert_eq!(settings.prompt_retention_days.get(), 14);
         assert!(settings.students_train_on_gpu);
         assert_eq!(settings.admin_contact, "ailab@example.edu, Room 101");
         Ok(())

@@ -51,7 +51,7 @@ trap teardown EXIT
 echo "Rehearsing the restore of $archive"
 psql_admin -c "CREATE DATABASE $scratch OWNER $role"
 
-"$base/current/bin/studio-backup" restore --archive "$archive" --database-url "$scratch_url" --blobs "$work/blobs"
+"$base/current/bin/studio-backup" restore --archive "$archive" --database-url "$scratch_url" --blobs "$work/blobs" --config-dir "$work/restored-config" --secrets-dir "$work/restored-secrets"
 
 (umask 077; printf '%s\n' "$scratch_url" > "$work/database_url")
 awk -v listen="127.0.0.1:$port" -v metrics="127.0.0.1:$metrics_port" -v dburl="$work/database_url" -v blobs="$work/blobs" '

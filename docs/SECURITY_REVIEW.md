@@ -48,7 +48,7 @@ Severity: **high** means a student or an outside site can take over an account, 
 `deploy/rivo/jupyterhub/nginx/jupyter-location.conf` serves `/jupyter/` on the same host as REVA AI Studio. A student controls the process behind `/jupyter/user/<name>/`: they can replace it with their own web server. Anyone who opens that address (a faculty member reviewing work, an admin) sends their `__Host-studio_session` cookie to it, and any script it serves runs with the Studio origin, so it can call every API as that person. `HttpOnly` and the new cross-site check do not help, because the request is same-origin.
 Proposed fix: serve notebook servers from their own host name (for example `notebooks.rivo.race.reva.edu.in`), so the host-only `__Host-` cookie is never sent there and the cross-site check added here refuses its writes. Until then, strip `__Host-studio_session` from the `Cookie` header in the `/jupyter/` location and do not let students start the pilot.
 
-**H2 — A notebook can forge its own grading report.** Open. Owner: WP-24 (Grading). Not reachable on `main` (the grading plugin is not mounted); must be closed before it is.
+**H2 — A notebook can forge its own grading report.** Fixed in PR #35 (grading checks run outside the student's kernel). Original finding follows.
 `grade.py` appends the checks as a last cell and runs them in the same IPython kernel that has just run the student's code. That code can register an input transformer or a `pre_run_cell` hook, which sees the harness cell, including its random marker, and can replace it with one that prints every check as passed. The report is then trusted.
 Proposed fix: run the check functions in the driver process, not in the kernel. The driver executes the student's cells, then reads the values each check needs from the kernel as JSON through `user_expressions`, and runs `checks.py` itself, so no student code runs in the process that writes the report.
 
@@ -64,7 +64,7 @@ Proposed fix: run the check functions in the driver process, not in the kernel. 
 `POST /api/gateway/tokens` accepts any `lab_id` and does not check that the lab is assigned to the caller. A student can mint a token for a lab with larger caps, or for a lab id that does not exist, and get the graded-work class ahead of the playground (`a_lab_without_caps_of_its_own_uses_the_defaults_as_graded_work`). This undoes the playground caps that keep one student from starving a class.
 Proposed fix: mint only for labs the labs plugin has assigned to the caller, through the event bus or a port, since the gateway may not read the labs tables; answer 403 with "This lab is not assigned to you" otherwise.
 
-**M5 — Workloads started through the Kubernetes adapter carry no security context.** Open. Owner: WP-10 (Rancher Kubernetes).
+**M5 — Workloads started through the Kubernetes adapter carry no security context.** Fixed in PR #35 (workloads get a safe default security context; `crates/studio-cluster/tests/kubernetes/workloads.rs`). Original finding follows.
 `crates/studio-cluster/src/kubernetes/manifest.rs` builds pods and jobs without `runAsNonRoot`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` or a seccomp profile, so a container runs as whatever user its image names, with the runtime's default capabilities. Fine-tune builds its own hardened manifest; booking (WP-31) workloads would use this one.
 Proposed fix: set the same pod and container security context as `studio-finetune/src/job.rs`, and reuse that crate's escalation check as a test in `studio-cluster`.
 
@@ -84,8 +84,8 @@ Proposed fix: set the same pod and container security context as `studio-finetun
 
 | Severity | Fixed in this PR | Open, with owner |
 |---|---|---|
-| High | 0 | 2 (H1 WP-13/WP-52, H2 WP-24) |
-| Medium | 3 (M1, M2, M3) | 2 (M4 WP-22, M5 WP-10) |
+| High | 1 (H2, PR #35) | 1 (H1 WP-13/WP-52) |
+| Medium | 4 (M1, M2, M3, M5 PR #35) | 1 (M4 WP-22) |
 | Low | 0 | 5 (L1 WP-52, L2 WP-52, L3 WP-12, L4 WP-23, L5 WP-10) |
 
-No high finding is without an owner. H1 must be closed before students use the rivo pilot; H2 before the grading plugin is mounted.
+No high finding is without an owner. H1 must be closed before students use the rivo pilot.

@@ -119,7 +119,7 @@ pub async fn revoke_token(
         store::revoke_token(state.db.pool(), id, caller.user(), state.clock.now()).await?;
     found(
         revoked,
-        "You have no active lab token with this id; it may already be revoked.",
+        "You have no active access key with this id; it may already be turned off.",
     )
 }
 

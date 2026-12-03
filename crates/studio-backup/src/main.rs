@@ -14,22 +14,24 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use error::BackupError;
+use restore::Targets;
 
 const USAGE: &str = "Usage:
-  studio-backup backup --config <studio.toml> --out <dir> [--keep <count>]
-  studio-backup restore --archive <file> --database-url <url> --blobs <dir>
+  studio-backup backup --config <studio.toml> --out <dir> [--secrets <dir>] [--keep <count>]
+  studio-backup restore --archive <file> --database-url <url> --blobs <dir> [--config-dir <dir>] [--secrets-dir <dir>]
   studio-backup verify --archive <file> --database-url <url>";
 
 enum Command {
     Backup {
         config: PathBuf,
         out: PathBuf,
+        secrets: Option<PathBuf>,
         keep: Option<NonZeroUsize>,
     },
     Restore {
         archive: PathBuf,
         database_url: String,
-        blobs: PathBuf,
+        targets: Targets,
     },
     Verify {
         archive: PathBuf,
@@ -71,7 +73,7 @@ fn parse(args: &[String]) -> Result<Command, BackupError> {
     };
     match command.as_str() {
         "backup" => {
-            let mut found = flags(rest, &["config", "out", "keep"])?;
+            let mut found = flags(rest, &["config", "out", "secrets", "keep"])?;
             let keep = found
                 .remove("keep")
                 .map(|text| {
@@ -82,15 +84,29 @@ fn parse(args: &[String]) -> Result<Command, BackupError> {
             Ok(Command::Backup {
                 config: required(&mut found, "config")?.into(),
                 out: required(&mut found, "out")?.into(),
+                secrets: found.remove("secrets").map(PathBuf::from),
                 keep,
             })
         }
         "restore" => {
-            let mut found = flags(rest, &["archive", "database-url", "blobs"])?;
+            let mut found = flags(
+                rest,
+                &[
+                    "archive",
+                    "database-url",
+                    "blobs",
+                    "config-dir",
+                    "secrets-dir",
+                ],
+            )?;
             Ok(Command::Restore {
                 archive: required(&mut found, "archive")?.into(),
                 database_url: required(&mut found, "database-url")?,
-                blobs: required(&mut found, "blobs")?.into(),
+                targets: Targets {
+                    blobs: required(&mut found, "blobs")?.into(),
+                    config_dir: found.remove("config-dir").map(PathBuf::from),
+                    secrets_dir: found.remove("secrets-dir").map(PathBuf::from),
+                },
             })
         }
         "verify" => {
@@ -106,15 +122,20 @@ fn parse(args: &[String]) -> Result<Command, BackupError> {
 
 async fn run(args: &[String]) -> Result<String, BackupError> {
     match parse(args)? {
-        Command::Backup { config, out, keep } => {
-            let archive = backup::backup(&config, &out, keep).await?;
+        Command::Backup {
+            config,
+            out,
+            secrets,
+            keep,
+        } => {
+            let archive = backup::backup(&config, &out, secrets.as_deref(), keep).await?;
             Ok(archive.display().to_string())
         }
         Command::Restore {
             archive,
             database_url,
-            blobs,
-        } => restore::restore(&archive, &database_url, &blobs).await,
+            targets,
+        } => restore::restore(&archive, &database_url, &targets).await,
         Command::Verify {
             archive,
             database_url,

@@ -102,7 +102,7 @@ Studio never reaches: the researcher SSH port 32222, a student machine, Redis or
 
 - Secrets live in separate files, never in `studio.toml`, a command line, or the repository. `studio.toml` holds only the file's location.
 - Directory mode 0700, file mode 0600, owned by the deploy user. `studio-server` refuses to start (and `--check-config` fails) on a secret file readable by every user.
-- Not covered by `studio-backup`: the archive holds the database and the file store only (section 6). Keep your own sealed copy of every secret below that cannot be re-issued, and note where it is.
+- `studio-backup` copies the whole secrets directory and `studio.toml` into each archive (section 6), at mode 0600 and on the same host. That protects against a lost file, not a lost disk: keep your own sealed copy, off the host, of every secret below that cannot be re-issued, and note where it is.
 
 Roles of the secret files, as they are referenced from `studio.toml`:
 
@@ -198,7 +198,7 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | Where | What | Personal data | Kept for |
 |---|---|---|---|
 | File store (`[blobs] root`) | Lab bundles, submitted notebooks and the executed copies. A submitted notebook contains whatever the student wrote, including any prompts typed in it | Yes: student work | Indefinitely. Nothing deletes a file |
-| Backups (`$base/backups`) | One `.tar` per night: the whole database, the whole file store, a manifest | Everything above | The newest 14 archives, then the oldest is deleted (section 6). Copies made elsewhere by hand are kept as long as someone keeps them |
+| Backups (`$base/backups`) | One `.tar` per night, mode 0600: the whole database, the whole file store, `studio.toml`, every file in the secrets directory, a manifest | Everything above, and every secret | The newest 14 archives, then the oldest is deleted (section 6). Copies made elsewhere by hand are kept as long as someone keeps them |
 | Notebook pilot (when installed) | One Docker volume per student for their home folder, the hub's own small database, and a cache of unpacked lab bundles | Student work and user names | Indefinitely. Not part of `studio-backup` |
 | Logs | `journalctl --user -u studio-server.service`: JSON lines, request id, method and path, errors. No secret or cookie reaches the log (tested). Retention is journald's, trimmed by hand with `journalctl --vacuum-size` | Paths; no bodies | Until journald's limit or an operator vacuums **[verify the host's limit]** |
 | nginx logs | Client address, time, path, status | **Client addresses** | The host's log rotation **[verify]** |
@@ -206,9 +206,9 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 
 ### 5.3 What the numbers in the design say, and what is true
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) section 9 says prompt text is kept for 30 days. On `main` Studio keeps no prompt text at all (the gateway writes counts and timings; chat has no store), so there is nothing to expire. The admin screen has a "prompt retention days" setting (default 30, 1 to 365) that is saved but does nothing. Decision for the owner: leave it, and say "not stored" in the privacy notice, or remove the setting.
+- [ARCHITECTURE.md](ARCHITECTURE.md) section 9 says prompt text is kept for 30 days. On `main` Studio keeps no prompt text at all (the gateway writes counts and timings; chat has no store), so there is nothing to expire. The admin screen used to have a "prompt retention days" setting that did nothing; it has been removed, so say "prompts are not stored" in the privacy notice.
 - No table has a retention job. Deleting a person's rows, or purging old rows, is a manual SQL task today. A leaver and erasure procedure, and a retention period per group above, are needed from the university **[verify]**.
-- Backups hold personal data: keep the backup directory at mode 0700 (the unit already sets umask 0077) and treat any off-host copy the same way.
+- Backups hold personal data and every secret: keep the backup directory at mode 0700 (the unit already sets umask 0077, and each archive is written at mode 0600) and treat any off-host copy the same way.
 
 ## 6. Backup and restore rehearsal
 
@@ -217,12 +217,12 @@ Procedure in [RUNBOOK.md](RUNBOOK.md) sections 3 to 5. Summary for IT:
 | Item | State |
 |---|---|
 | Schedule | `studio-backup.timer`, every night at 02:30 local time, `Persistent=true` (runs at next start if the host was off). Installed by a manual step, repeated after upgrades that change the units: confirm with `systemctl --user list-timers studio-backup.timer` |
-| Method | `studio-backup backup`: one consistent `pg_dump` taken while the service runs, plus every file in the file store, plus `manifest.json` (time, migration version, row count of every table, a SHA-256 of every file) |
+| Method | `studio-backup backup`: one consistent `pg_dump` taken while the service runs, plus every file in the file store, plus `studio.toml` and every file in the secrets directory, plus `manifest.json` (time, migration version, row count of every table, a SHA-256 of every file) |
 | Where | `$base/backups/studio-backup-<UTC time>.tar`, newest 14 kept |
 | Off-host copy | Not automated. The runbook says to `rsync` the directory to another machine. Without it a lost disk loses data and backups together. Who does this, how often, and where to: **[verify]** |
 | Take one before every upgrade | `systemctl --user start studio-backup.service` |
-| Not in the archive | `studio.toml`, every secret file, the extension installation secret and signing seeds, the notebook pilot's volumes and hub database, nginx and TLS configuration. Copy these by hand at each change (the development host keeps dated copies of `studio.toml` before each upgrade) |
-| Restore | `studio-backup restore` into a new, empty database and an empty directory. It checks every checksum and every table's row count against the manifest and refuses to write over data. Then swap in as in the runbook 4.2 |
+| Not in the archive | The notebook pilot's volumes and hub database, nginx and TLS configuration, and any secret kept outside the secrets directory. Copy these by hand at each change. The archive does hold `studio.toml` and the secrets directory, but on the same host, so keep a sealed off-host copy of secrets that cannot be re-issued |
+| Restore | `studio-backup restore` into a new, empty database and empty directories (file store, configuration, secrets). It checks every checksum and every table's row count against the manifest and refuses to write over data. Then swap in as in the runbook 4.2 |
 | Restore rehearsal | `restore-rehearsal.sh`: restores the newest archive into a scratch database and directory, starts a second server on loopback ports 18787 and 19464 with notifications removed so no mail is sent, waits for `/readyz`, compares row counts, and deletes everything, pass or fail. Prints `Restore rehearsal passed` or `Restore rehearsal FAILED`. Run after the first backup, monthly, and after every upgrade. It is run by hand, not by a timer; the date and result of the last run are **[verify]** |
 | What a restore loses | Anything written after the archive was made, so up to 24 hours. Files uploaded since are listed in the database but missing; people re-upload |
 
@@ -687,8 +687,5 @@ MiPhi:
 The platform owner (the university):
 
 22. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
-23. The "prompt retention days" setting does nothing because no prompt text is stored: keep and say so, or remove it?
-24. The reference nginx site and the notebook edge template still point at `127.0.0.1:8080`, while Studio listens on `127.0.0.1:8787` under `deploy/rivo`; and the notebook edge, [RUNBOOK.md](RUNBOOK.md) 2.1 and the cluster values use the path `/api/llm/v1`, while the gateway plugin mounts `/api/gateway/v1`. Which is what the live nginx does? These need correcting before server notebooks go live.
-25. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
-26. [SECURITY_REVIEW.md](SECURITY_REVIEW.md) (H2, M5) and OPEN_QUESTIONS WP-33 item 4 still describe problems that later changes fixed; they need a refresh before IT relies on them.
-27. Migrations 0023 and later (access keys, requests and grants, live class, queue follow-ups, teaching API) are not on `main` yet. Section 5.1 must gain their tables when they merge.
+23. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
+24. Migrations 0023 and later (access keys, requests and grants, live class, queue follow-ups, teaching API) are not on `main` yet. Section 5.1 must gain their tables when they merge.

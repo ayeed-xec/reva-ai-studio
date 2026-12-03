@@ -11367,7 +11367,6 @@
           "notebook_cpu_cores",
           "notebook_memory_gib",
           "students_train_on_gpu",
-          "prompt_retention_days",
           "admin_contact"
         ],
         "additionalProperties": false,
@@ -11392,9 +11391,6 @@
           },
           "students_train_on_gpu": {
             "type": "boolean"
-          },
-          "prompt_retention_days": {
-            "type": "integer"
           },
           "admin_contact": {
             "type": "string",
@@ -11427,8 +11423,7 @@
           "student_max_output_tokens",
           "class_group_size",
           "notebook_cpu_cores",
-          "notebook_memory_gib",
-          "prompt_retention_days"
+          "notebook_memory_gib"
         ],
         "additionalProperties": false,
         "properties": {
@@ -11448,9 +11443,6 @@
             "$ref": "#/components/schemas/SettingRange"
           },
           "notebook_memory_gib": {
-            "$ref": "#/components/schemas/SettingRange"
-          },
-          "prompt_retention_days": {
             "$ref": "#/components/schemas/SettingRange"
           }
         }

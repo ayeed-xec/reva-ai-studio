@@ -13,12 +13,12 @@
 <rect x="230" y="110" width="390" height="60" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
 <text x="425.0" y="126.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">nginx :443</text>
 <text x="425.0" y="143.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">TLS, HTTP to HTTPS redirect, buffering off for streams</text>
-<text x="425.0" y="158.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">reverse proxy to 127.0.0.1:8080</text>
+<text x="425.0" y="158.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">reverse proxy to 127.0.0.1:8787</text>
 <rect x="230" y="205" width="390" height="160" rx="7" fill="#E8F0FB" stroke="#1B66C9" stroke-width="1.3"/>
 <text x="425.0" y="241.0" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">studio-server · one Rust binary</text>
 <text x="425.0" y="258.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">serves the built React app</text>
 <text x="425.0" y="273.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">REST + WebSocket API, plugin routes under /api</text>
-<text x="425.0" y="288.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">inference gateway: /api/llm/v1</text>
+<text x="425.0" y="288.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">inference gateway: /api/gateway/v1</text>
 <text x="425.0" y="303.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">notebook proxy: /jupyter</text>
 <text x="425.0" y="318.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">workers: booking clock, idle reclaim,</text>
 <text x="425.0" y="333.0" font-size="11.5" fill="#5B6B7B" text-anchor="middle">grading, metrics pull, slice reconcile</text>

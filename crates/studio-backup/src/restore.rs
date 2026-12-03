@@ -1,20 +1,29 @@
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::path::{Component, Path};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Component, Path, PathBuf};
 
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::error::BackupError;
 use crate::manifest::{
-    BLOBS_PREFIX, DUMP_NAME, MANIFEST_NAME, Manifest, blob_files, read_manifest, sha256_file,
+    BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, MANIFEST_NAME, Manifest, SECRETS_PREFIX, blob_files,
+    read_manifest, sha256_file,
 };
 use crate::{pg, store};
+
+#[derive(Clone, Debug)]
+pub struct Targets {
+    pub blobs: PathBuf,
+    pub config_dir: Option<PathBuf>,
+    pub secrets_dir: Option<PathBuf>,
+}
 
 pub async fn restore(
     archive: &Path,
     database_url: &str,
-    blobs: &Path,
+    targets: &Targets,
 ) -> Result<String, BackupError> {
     let mut connection = store::connect(database_url).await?;
     if store::table_count(&mut connection).await? > 0 {
@@ -23,12 +32,18 @@ pub async fn restore(
                 .to_owned(),
         ));
     }
-    ensure_empty_directory(blobs)?;
+    ensure_empty_directory(&targets.blobs)?;
+    for directory in [&targets.config_dir, &targets.secrets_dir]
+        .into_iter()
+        .flatten()
+    {
+        ensure_empty_directory(directory)?;
+    }
 
     let parent = archive.parent().unwrap_or_else(|| Path::new("."));
     let staging = parent.join(format!(".restore-{}", Uuid::new_v4().simple()));
     std::fs::create_dir(&staging).map_err(|source| BackupError::io(&staging, source))?;
-    let result = run(archive, database_url, blobs, &staging, &mut connection).await;
+    let result = run(archive, database_url, targets, &staging, &mut connection).await;
     let _ = std::fs::remove_dir_all(&staging);
     result
 }
@@ -47,15 +62,15 @@ pub async fn verify(archive: &Path, database_url: &str) -> Result<String, Backup
 async fn run(
     archive: &Path,
     database_url: &str,
-    blobs: &Path,
+    targets: &Targets,
     staging: &Path,
     connection: &mut PgConnection,
 ) -> Result<String, BackupError> {
-    let (archive_path, staging_path, blobs_path) =
-        (archive.to_owned(), staging.to_owned(), blobs.to_owned());
+    let (archive_path, staging_path, targets) =
+        (archive.to_owned(), staging.to_owned(), targets.clone());
     let manifest = tokio::task::spawn_blocking(move || {
-        let manifest = extract(&archive_path, &staging_path, &blobs_path)?;
-        compare_files(&manifest, &staging_path, &blobs_path)?;
+        let manifest = extract(&archive_path, &staging_path, &targets)?;
+        compare_files(&manifest, &staging_path, &targets)?;
         Ok::<_, BackupError>(manifest)
     })
     .await
@@ -87,7 +102,8 @@ fn ensure_empty_directory(directory: &Path) -> Result<(), BackupError> {
     }
 }
 
-fn extract(archive: &Path, staging: &Path, blobs: &Path) -> Result<Manifest, BackupError> {
+fn extract(archive: &Path, staging: &Path, targets: &Targets) -> Result<Manifest, BackupError> {
+    let blobs = &targets.blobs;
     std::fs::create_dir_all(blobs).map_err(|source| BackupError::io(blobs, source))?;
     let file = File::open(archive).map_err(|source| BackupError::io(archive, source))?;
     let mut tarball = tar::Archive::new(file);
@@ -100,23 +116,34 @@ fn extract(archive: &Path, staging: &Path, blobs: &Path) -> Result<Manifest, Bac
                 "{name} is not a regular file"
             )));
         }
+        let mut private = false;
         let destination = if name == MANIFEST_NAME || name == DUMP_NAME {
             staging.join(&name)
+        } else if name == CONFIG_NAME {
+            private = true;
+            held_by(&name, targets.config_dir.as_deref(), "--config-dir")?.join("studio.toml")
+        } else if let Some(relative) = name.strip_prefix(SECRETS_PREFIX) {
+            private = true;
+            safe_join(
+                &name,
+                held_by(&name, targets.secrets_dir.as_deref(), "--secrets-dir")?,
+                relative,
+            )?
         } else if let Some(relative) = name.strip_prefix(BLOBS_PREFIX) {
-            let safe = Path::new(relative)
-                .components()
-                .all(|part| matches!(part, Component::Normal(_)));
-            if !safe || relative.is_empty() {
-                return Err(BackupError::Archive(format!("{name} is not a safe path")));
-            }
-            blobs.join(relative)
+            safe_join(&name, blobs, relative)?
         } else {
             return Err(BackupError::Archive(format!("{name} is not expected here")));
         };
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent).map_err(|source| BackupError::io(parent, source))?;
+            if private {
+                restrict(parent, 0o700)?;
+            }
         }
         entry.unpack(&destination).map_err(io)?;
+        if private {
+            restrict(&destination, 0o600)?;
+        }
     }
     let manifest_file = staging.join(MANIFEST_NAME);
     if !manifest_file.is_file() || !staging.join(DUMP_NAME).is_file() {
@@ -127,18 +154,61 @@ fn extract(archive: &Path, staging: &Path, blobs: &Path) -> Result<Manifest, Bac
     read_manifest_file(&manifest_file)
 }
 
+fn held_by<'a>(name: &str, target: Option<&'a Path>, flag: &str) -> Result<&'a Path, BackupError> {
+    target.ok_or_else(|| {
+        BackupError::Archive(format!(
+            "{name} is in the archive, so {flag} is needed to say where it goes"
+        ))
+    })
+}
+
+fn safe_join(name: &str, root: &Path, relative: &str) -> Result<PathBuf, BackupError> {
+    let safe = Path::new(relative)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    if !safe || relative.is_empty() {
+        return Err(BackupError::Archive(format!("{name} is not a safe path")));
+    }
+    Ok(root.join(relative))
+}
+
+fn restrict(path: &Path, mode: u32) -> Result<(), BackupError> {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .map_err(|source| BackupError::io(path, source))
+}
+
 fn read_manifest_file(path: &Path) -> Result<Manifest, BackupError> {
     let text = std::fs::read(path).map_err(|source| BackupError::io(path, source))?;
     serde_json::from_slice(&text)
         .map_err(|error| BackupError::Archive(format!("manifest.json is invalid: {error}")))
 }
 
-fn compare_files(manifest: &Manifest, staging: &Path, blobs: &Path) -> Result<(), BackupError> {
+fn compare_files(
+    manifest: &Manifest,
+    staging: &Path,
+    targets: &Targets,
+) -> Result<(), BackupError> {
     let mut problems = Vec::new();
-    let mut found: BTreeMap<String, std::path::PathBuf> = blob_files(blobs)?
+    let mut found: BTreeMap<String, PathBuf> = blob_files(&targets.blobs)?
         .into_iter()
         .map(|(relative, path)| (format!("{BLOBS_PREFIX}{relative}"), path))
         .collect();
+    if let Some(secrets) = targets
+        .secrets_dir
+        .as_ref()
+        .filter(|directory| directory.is_dir())
+    {
+        for (relative, path) in blob_files(secrets)? {
+            found.insert(format!("{SECRETS_PREFIX}{relative}"), path);
+        }
+    }
+    if let Some(config) = targets
+        .config_dir
+        .as_ref()
+        .filter(|directory| directory.is_dir())
+    {
+        found.insert(CONFIG_NAME.to_owned(), config.join("studio.toml"));
+    }
     found.insert(DUMP_NAME.to_owned(), staging.join(DUMP_NAME));
     for (name, expected) in &manifest.files {
         match found.remove(name) {

@@ -15,7 +15,7 @@ pub const SIGN_IN_PATH: &str = "/api/auth/local/sign-in";
 pub const CHAT_MODELS_PATH: &str = "/api/chat/models";
 pub const CHAT_PATH: &str = "/api/chat/completions";
 pub const LAB_OPEN_PATH: &str = "/api/notebooks/sessions";
-pub const GATEWAY_PATH: &str = "/api/llm/v1/chat/completions";
+pub const GATEWAY_PATH: &str = "/api/gateway/v1/chat/completions";
 
 const SESSION_COOKIE: &str = "__Host-studio_session";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);

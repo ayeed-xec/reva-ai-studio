@@ -8,7 +8,7 @@ It is a Rust binary in the workspace, so the same gate (format, Clippy, tests, `
 
 1. Arrives at a point spread evenly across `ramp_seconds`, then signs in with a local account (`POST /api/auth/local/sign-in`).
 2. If the scenario names a lab, opens it (`POST /api/notebooks/sessions`) and receives a lab token.
-3. Every `ask_every_seconds`, for `rounds` rounds, asks the student chat model a question and reads the streamed answer to the end (`POST /api/chat/completions`). With a lab open, it also asks the same question through the model gateway with the lab token (`POST /api/llm/v1/chat/completions`). It waits out each `429` for as long as `Retry-After` says.
+3. Every `ask_every_seconds`, for `rounds` rounds, asks the student chat model a question and reads the streamed answer to the end (`POST /api/chat/completions`). With a lab open, it also asks the same question through the model gateway with the lab token (`POST /api/gateway/v1/chat/completions`). It waits out each `429` for as long as `Retry-After` says.
 
 Before the class starts, the first account signs in, lists the chat models and, if a lab is named, runs the lab flow once. If any of these fail, nothing else runs and the error names the cause. If the lab routes answer `404 not_found`, which they do until the R1 labs, notebooks and gateway work merges, the lab flow is skipped. The report says it was skipped and names the missing route.
 

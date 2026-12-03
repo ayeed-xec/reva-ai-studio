@@ -111,7 +111,7 @@ fn r1_host() -> Router {
     r0_host()
         .route("/api/notebooks/sessions", post(open_lab))
         .route(
-            "/api/llm/v1/chat/completions",
+            "/api/gateway/v1/chat/completions",
             post(gateway).with_state(Gateway::default()),
         )
 }

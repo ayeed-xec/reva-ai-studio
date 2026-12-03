@@ -1,6 +1,7 @@
 mod store;
 
 use std::error::Error;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -16,6 +17,7 @@ struct Scene {
     source_url: String,
     work: PathBuf,
     config: PathBuf,
+    secrets: PathBuf,
 }
 
 impl Scene {
@@ -36,6 +38,13 @@ impl Scene {
         std::fs::create_dir_all(blobs.join("labs/contract"))?;
         std::fs::write(blobs.join("labs/contract/bundle.zip"), "alpha-blob-content")?;
         std::fs::write(blobs.join("submissions.txt"), "beta-blob-content")?;
+        let secrets = work.join("secrets");
+        std::fs::create_dir_all(secrets.join("extensions"))?;
+        std::fs::write(secrets.join("router_token"), "gamma-secret-content")?;
+        std::fs::write(
+            secrets.join("extensions/labfeedback.env"),
+            "delta-secret-content",
+        )?;
         let url_file = work.join("database_url");
         std::fs::write(&url_file, format!("{source_url}\n"))?;
         let config = work.join("studio.toml");
@@ -54,6 +63,7 @@ impl Scene {
             source_url,
             work,
             config,
+            secrets,
         })
     }
 
@@ -65,6 +75,8 @@ impl Scene {
             path(&self.config),
             "--out",
             path(&out),
+            "--secrets",
+            path(&self.secrets),
             "--keep",
             "2",
         ])?;
@@ -78,7 +90,7 @@ impl Scene {
         Ok((url_for(&self.admin_url, &name)?, name))
     }
 
-    fn restore(archive: &Path, url: &str, blobs: &Path) -> Result<Output, Box<dyn Error>> {
+    fn restore(&self, archive: &Path, url: &str, blobs: &Path) -> Result<Output, Box<dyn Error>> {
         run(&[
             "restore",
             "--archive",
@@ -87,6 +99,10 @@ impl Scene {
             url,
             "--blobs",
             path(blobs),
+            "--config-dir",
+            path(&self.work.join("restored-config")),
+            "--secrets-dir",
+            path(&self.work.join("restored-secrets")),
         ])
     }
 }
@@ -124,7 +140,7 @@ async fn restores_a_backup_into_a_second_database_with_identical_row_counts() ->
     let (target_url, target_name) = scene.empty_target("copy").await?;
     let target_blobs = scene.work.join("restored-blobs");
 
-    let output = Scene::restore(&archive, &target_url, &target_blobs)?;
+    let output = scene.restore(&archive, &target_url, &target_blobs)?;
 
     assert!(output.status.success(), "{}", text(&output.stderr));
     let original = store::counts(&scene.source_url).await?;
@@ -137,6 +153,24 @@ async fn restores_a_backup_into_a_second_database_with_identical_row_counts() ->
         "alpha-blob-content"
     );
     assert!(target_blobs.join("submissions.txt").is_file());
+    let secret = scene
+        .work
+        .join("restored-secrets/extensions/labfeedback.env");
+    assert_eq!(std::fs::read_to_string(&secret)?, "delta-secret-content");
+    assert_eq!(
+        std::fs::metadata(&secret)?.permissions().mode() & 0o777,
+        0o600
+    );
+    let config = scene.work.join("restored-config/studio.toml");
+    assert_eq!(std::fs::read(&config)?, std::fs::read(&scene.config)?);
+    assert_eq!(
+        std::fs::metadata(&config)?.permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(
+        std::fs::metadata(&archive)?.permissions().mode() & 0o777,
+        0o600
+    );
     store::drop_database(&scene.admin_url, &target_name).await?;
     Ok(())
 }
@@ -146,7 +180,7 @@ async fn refuses_to_restore_into_a_database_that_already_has_tables() -> TestRes
     let scene = Scene::new().await?;
     let archive = scene.backup()?;
 
-    let output = Scene::restore(&archive, &scene.source_url, &scene.work.join("elsewhere"))?;
+    let output = scene.restore(&archive, &scene.source_url, &scene.work.join("elsewhere"))?;
 
     assert!(!output.status.success());
     assert!(text(&output.stderr).contains("already holds tables"));
@@ -167,7 +201,7 @@ async fn reports_a_changed_file_and_leaves_the_database_empty() -> TestResult {
     std::fs::write(&archive, bytes)?;
     let (target_url, target_name) = scene.empty_target("tampered").await?;
 
-    let output = Scene::restore(&archive, &target_url, &scene.work.join("tampered-blobs"))?;
+    let output = scene.restore(&archive, &target_url, &scene.work.join("tampered-blobs"))?;
 
     assert!(!output.status.success());
     assert!(

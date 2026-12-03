@@ -11,6 +11,8 @@ use crate::error::BackupError;
 pub const MANIFEST_NAME: &str = "manifest.json";
 pub const DUMP_NAME: &str = "database.dump";
 pub const BLOBS_PREFIX: &str = "blobs/";
+pub const CONFIG_NAME: &str = "config/studio.toml";
+pub const SECRETS_PREFIX: &str = "secrets/";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Manifest {

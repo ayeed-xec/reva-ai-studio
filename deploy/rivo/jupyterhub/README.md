@@ -9,10 +9,10 @@ Server notebooks for the pilot class run on `rivo.race.reva.edu.in`: JupyterHub 
 | Hub and proxy | `reva-jupyterhub.service`, `/opt/reva-jupyterhub` | Hub API on `127.0.0.1:8081`, proxy on `127.0.0.1:8000`, proxy API on `127.0.0.1:8001`, all under `/jupyter/`. Runs as `reva-hub`, which is in the `docker` group. |
 | Notebook image | `reva-notebook:1` | Python 3.12, JupyterLab, numpy, pandas, scikit-learn, matplotlib, the OpenAI client and CPU PyTorch. Runs as `student` (uid 1000). |
 | Student containers | Docker network `reva-notebooks` (bridge `reva-nb0`) | Internal network, no traffic between containers. Read-only root, `/tmp` in memory, every capability dropped, `no-new-privileges`, 256 processes, 1 CPU, memory from the lab (256 to 4096 MiB, no swap). Home is the volume `reva-home-<user>`; a lab bundle is unpacked once and mounted read-only at `/srv/lab`, then copied into `~/labs/...` without overwriting the student's edits. |
-| Edge | `/etc/nginx/conf.d/reva-notebook-edge.conf` | The only listener a container can reach, on the network's gateway address, port 8100, named `studio-edge` inside containers. It passes the four hub calls a notebook server makes about itself, the gateway at `/api/llm/`, and the package mirror at `/pypi/`. Everything else answers 403. |
+| Edge | `/etc/nginx/conf.d/reva-notebook-edge.conf` | The only listener a container can reach, on the network's gateway address, port 8100, named `studio-edge` inside containers. It passes the four hub calls a notebook server makes about itself, the gateway at `/api/gateway/`, and the package mirror at `/pypi/`. Everything else answers 403. |
 | Firewall | `reva-notebook-firewall.service` | Traffic from `reva-nb0` to the host may only open new connections to port 8100; nothing from `reva-nb0` is forwarded anywhere. |
 | Idle culler | Hub service `idle-culler` | Stops a server after `STUDIO_HUB_IDLE_TIMEOUT_SECONDS` (1800) without activity. The home volume stays. |
-| Site snippet | `/etc/nginx/snippets/reva-jupyter.conf` | `location /jupyter/` with WebSocket upgrade, to REVA AI Studio on `127.0.0.1:8080`, which adds the user's hub token. |
+| Site snippet | `/etc/nginx/snippets/reva-jupyter.conf` | `location /jupyter/` with WebSocket upgrade, to REVA AI Studio on `127.0.0.1:8787`, which adds the user's hub token. |
 
 ## Install
 

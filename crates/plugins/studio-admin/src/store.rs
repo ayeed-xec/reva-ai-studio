@@ -39,7 +39,7 @@ pub(crate) async fn settings(
     let row = sqlx::query!(
         "SELECT student_in_flight_requests, student_max_input_tokens, student_max_output_tokens,
                 class_group_size, notebook_cpu_cores, notebook_memory_gib, students_train_on_gpu,
-                prompt_retention_days, admin_contact, updated_by, updated_at
+                admin_contact, updated_by, updated_at
          FROM admin_settings WHERE singleton"
     )
     .fetch_optional(executor)
@@ -53,7 +53,6 @@ pub(crate) async fn settings(
             notebook_cpu_cores: i64::from(row.notebook_cpu_cores),
             notebook_memory_gib: i64::from(row.notebook_memory_gib),
             students_train_on_gpu: row.students_train_on_gpu,
-            prompt_retention_days: i64::from(row.prompt_retention_days),
             admin_contact: row.admin_contact,
         },
         updated_by: row.updated_by,
@@ -71,9 +70,9 @@ pub(crate) async fn save_settings(
         "INSERT INTO admin_settings (
              student_in_flight_requests, student_max_input_tokens, student_max_output_tokens,
              class_group_size, notebook_cpu_cores, notebook_memory_gib, students_train_on_gpu,
-             prompt_retention_days, admin_contact, updated_by, created_at, updated_at
+             admin_contact, updated_by, created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
          ON CONFLICT (singleton) DO UPDATE SET
              student_in_flight_requests = EXCLUDED.student_in_flight_requests,
              student_max_input_tokens = EXCLUDED.student_max_input_tokens,
@@ -82,7 +81,6 @@ pub(crate) async fn save_settings(
              notebook_cpu_cores = EXCLUDED.notebook_cpu_cores,
              notebook_memory_gib = EXCLUDED.notebook_memory_gib,
              students_train_on_gpu = EXCLUDED.students_train_on_gpu,
-             prompt_retention_days = EXCLUDED.prompt_retention_days,
              admin_contact = EXCLUDED.admin_contact,
              updated_by = EXCLUDED.updated_by,
              updated_at = EXCLUDED.updated_at",
@@ -93,7 +91,6 @@ pub(crate) async fn save_settings(
         i32::from(settings.notebook_cpu_cores.get()),
         i32::from(settings.notebook_memory_gib.get()),
         settings.students_train_on_gpu,
-        i32::from(settings.prompt_retention_days.get()),
         settings.admin_contact,
         by,
         at,

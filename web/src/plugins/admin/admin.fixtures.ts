@@ -28,7 +28,6 @@ export const savedSettings: AdminSettings = {
     notebook_cpu_cores: 2,
     notebook_memory_gib: 4,
     students_train_on_gpu: false,
-    prompt_retention_days: 30,
     admin_contact: '',
   },
   ranges: {
@@ -38,7 +37,6 @@ export const savedSettings: AdminSettings = {
     class_group_size: { min: 1, max: 100 },
     notebook_cpu_cores: { min: 1, max: 8 },
     notebook_memory_gib: { min: 1, max: 32 },
-    prompt_retention_days: { min: 1, max: 365 },
   },
   changed: { by: lakshmi, at: '2026-12-01T09:05:00Z' },
 };

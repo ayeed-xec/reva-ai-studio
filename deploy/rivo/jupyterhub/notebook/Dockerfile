@@ -18,7 +18,7 @@ ENV HOME=/home/student \
     MPLCONFIGDIR=/tmp/matplotlib \
     PIP_INDEX_URL=http://studio-edge:8100/pypi/simple/ \
     PIP_TRUSTED_HOST=studio-edge \
-    OPENAI_BASE_URL=http://studio-edge:8100/api/llm/v1
+    OPENAI_BASE_URL=http://studio-edge:8100/api/gateway/v1
 
 USER student
 WORKDIR /home/student

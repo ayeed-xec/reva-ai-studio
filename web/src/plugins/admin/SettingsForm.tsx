@@ -29,8 +29,6 @@ const classes: readonly NumberSpec[] = [
   { key: 'notebook_memory_gib', label: 'Notebook memory', unit: 'GiB' },
 ];
 
-const privacy: readonly NumberSpec[] = [{ key: 'prompt_retention_days', label: 'Prompt retention', unit: 'days' }];
-
 const gpuChoices = [
   { value: 'no', label: 'No, CPU notebooks only' },
   { value: 'yes', label: 'Yes, on a booked slice' },
@@ -45,7 +43,6 @@ function draftOf(settings: PlatformSettings): Draft {
     notebook_cpu_cores: String(settings.notebook_cpu_cores),
     notebook_memory_gib: String(settings.notebook_memory_gib),
     students_train_on_gpu: settings.students_train_on_gpu,
-    prompt_retention_days: String(settings.prompt_retention_days),
     admin_contact: settings.admin_contact,
   };
 }
@@ -59,7 +56,6 @@ function settingsOf(draft: Draft): PlatformSettings {
     notebook_cpu_cores: Number(draft.notebook_cpu_cores),
     notebook_memory_gib: Number(draft.notebook_memory_gib),
     students_train_on_gpu: draft.students_train_on_gpu,
-    prompt_retention_days: Number(draft.prompt_retention_days),
     admin_contact: draft.admin_contact.trim(),
   };
 }
@@ -135,9 +131,6 @@ export function SettingsForm({ view }: { view: AdminSettings }) {
             )}
           </Field>
         </div>
-      </Panel>
-      <Panel title="Privacy">
-        <div className="grid gap-4 sm:grid-cols-3">{numberFields(privacy)}</div>
       </Panel>
       <Panel title="Help for everyone">
         <Field
