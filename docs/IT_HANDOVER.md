@@ -15,7 +15,7 @@ Marks used below:
 **What REVA AI Studio reaches.** Outbound HTTPS on port 443, from one host, to:
 
 1. `gpu.reva.edu.in`: the model router (`/student/v1`), the Kubernetes API through Rancher's proxy (`/k8s/clusters/local/...`), Prometheus and Alertmanager through the same proxy, and Rancher's own management API (`/v3`). All of it with one Rancher API key today (section 4.3).
-2. Microsoft Entra ID, for sign-in (in production; the development host uses local accounts).
+2. Microsoft Entra ID, for sign-in (in production; the development host uses local accounts). Single sign-on is set up from **Administration, Sign-in** in the studio (section 4.5), not by editing files.
 3. An SMTP relay and Microsoft Teams webhooks, only if notifications are configured.
 4. Optionally, depending on which plugins are on: a JupyterHub (on the same host or in the cluster), the local Docker daemon (grading), and any extension services an administrator approves.
 
@@ -101,6 +101,7 @@ Studio never reaches: the researcher SSH port 32222, a student machine, Redis or
 ### 4.1 Rules for every secret file
 
 - Secrets live in separate files, never in `studio.toml`, a command line, or the repository. `studio.toml` holds only the file's location.
+- Secrets an administrator types into **Administration, Sign-in** or **Administration, Connections** are not files: they are sealed with AES-256-GCM and kept in the database (table `studio_secrets`). The key that opens them is one file on the host, `[secret_store] key_file` (default `secret_store.key` next to `studio.toml`, mode 0600), written the first time the server starts. The screens never show a saved secret again; they show only when it was set and by whom. A secret saved in the studio wins over the file named in `studio.toml` for the same connection.
 - Directory mode 0700, file mode 0600, owned by the deploy user. `studio-server` refuses to start (and `--check-config` fails) on a secret file readable by every user.
 - `studio-backup` copies the whole secrets directory and `studio.toml` into each archive (section 6), at mode 0600 and on the same host. That protects against a lost file, not a lost disk: keep your own sealed copy, off the host, of every secret below that cannot be re-issued, and note where it is.
 
@@ -121,6 +122,8 @@ Roles of the secret files, as they are referenced from `studio.toml`:
 | Extension signing seed | `[[extensions.signing_keys]] seed_file` | 64 hex digits (32 random bytes) for an Ed25519 key | Yes; add a new key, then remove the old one |
 | Extension installation secret | `[extensions] secret_file` | 64 hex digits; derives every installation's webhook secret | **No**: changing it invalidates every installed extension's webhook secret and token handling. Back it up |
 | Notebook hub cookie secret | hub state directory, created by JupyterHub | Hub browser cookie key | Yes (users sign in again) |
+| Secret-store key | `[secret_store] key_file`, default `secret_store.key` next to `studio.toml` | 32 random bytes (base64) that seal every secret saved from the admin screens | **No**: without it, every secret saved in the studio must be typed in again. `studio-backup` copies it next to `studio.toml`; keep your own copy too. The server refuses to start with a different key rather than lose the saved secrets |
+| Emergency administrator password | `[emergency_admin] password_file` | Password of the one account that may sign in with a password while single sign-on is on | Yes: replace the file and restart |
 
 ### 4.2 Accounts and who rotates them
 
@@ -130,7 +133,8 @@ Roles of the secret files, as they are referenced from `studio.toml`:
 | PostgreSQL role `reva_studio` | Owns database `reva_studio`: read and write every Studio table. The server's operating system user is also the PostgreSQL superuser through the local socket (initdb default) | Loopback and socket only | Operator: new password file, `postgres-setup.sh` rewrites `database_url`, restart both units. After a suspected leak, not otherwise on a schedule |
 | Rancher API key (one key, four files, today) | Everything the Rancher user that created it can do, on every cluster, because its scope is "No Scope". See 4.3 | `gpu.reva.edu.in` | MiPhi/IT (Rancher user). Section 4.4 for the procedure. The key has a 90 day life, created 2 December 2026, so it expires about 2 March 2027 **[verify in Rancher]** |
 | Rancher users Studio creates | When `clusterops.dry_run_only = false`: Studio can create users, bind project roles and deactivate users | Rancher | An admin through the console; recorded in the audit table |
-| Entra application registration | Lets Studio ask Entra to sign people in and read the groups claim. It cannot read the directory: Studio only reads the token Entra hands the browser | REVA's tenant | IT. Client secret: renew before its expiry, put the new one in the file, restart |
+| Entra application registration | Lets Studio ask Entra to sign people in and read the groups claim. It cannot read the directory: Studio only reads the token Entra hands the browser | REVA's tenant | IT. Client secret: renew before its expiry, paste the new one in **Administration, Sign-in**, test and turn on (no restart). If the secret is still in a file named in `studio.toml`, replace the file and restart instead |
+| Emergency administrator | Signs in with a password while single sign-on is on, so that a broken Entra setting cannot lock every administrator out. Holds the Admin role | Studio | The operator, by replacing `[emergency_admin] password_file` and restarting. Use only when single sign-on is broken |
 | Entra groups | Decide who is Admin, Faculty, Student or Researcher at sign-in (`[identity.groups]`). A person in no mapped group is refused with the contact in `access_contact` | Entra | IT, by group membership. Group changes apply at the next sign-in |
 | Local accounts | Sign in with a username and password, no Entra. Passwords are stored as Argon2id hashes. Five wrong passwords pause an account for 15 minutes | Development host. Production uses Entra only: `[identity]` has either adapter, not both | The account owner; an admin resets by replacing the password file and restarting |
 | JupyterHub service token | Studio's account in the hub with scopes `admin:users`, `servers`, `tokens`, `access:servers`: it can create users, start and stop anyone's notebook server and mint tokens for them. Treat it as hub admin | Hub only | Operator: write a new token to both files, restart both services |
@@ -169,6 +173,21 @@ What to use instead (advice, to be agreed with MiPhi, who own Rancher):
 4. `systemctl --user restart studio-server.service`, then `curl -fsS http://127.0.0.1:8787/readyz`.
 5. Open Chat as a test account and the admin monitoring page; both should answer. If they answer 401 or 403 the key is wrong; put the old file back.
 6. Delete the old key in Rancher. Record the new expiry date where the team looks for it.
+
+### 4.5 Setting up single sign-on
+
+Single sign-on is set up in the studio, not in `studio.toml`. An administrator signed in as the emergency administrator (or any Admin) opens **Administration, Sign-in**:
+
+1. IT registers an application in REVA's Entra tenant and adds the **Redirect URI** the screen shows (`<public_url>/api/auth/oidc/callback`) as a Web redirect URI.
+2. On the screen, choose **Microsoft Entra**, paste the directory (tenant) ID, the application (client) ID, the client secret and who gives people access, then **Save draft**. Nothing changes for anyone yet.
+3. **Test sign-in** checks that Entra answers, then opens a sign-in in a new tab. Sign in with your own Microsoft account. The screen shows **Passed** or the reason it failed. No session is started by the test.
+4. **Turn on**. Everyone who signs in from then on uses Entra. People already signed in stay signed in. The switch needs no restart.
+
+While single sign-on is on, only the emergency administrator named in `[emergency_admin]` can still sign in with a password (the sign-in page offers it under **Emergency administrator sign-in**). Keep that account and its password file: it is how someone fixes a broken Entra setting.
+
+A group map is optional. Without `[identity.groups]`, everyone Entra lets through the application can sign in, but holds no role and sees nothing until an administrator gives them one in the studio. Ask IT to set the application to "assignment required" so that only REVA people the application is assigned to get that far. If IT wants Entra groups to decide roles, keep `[identity]` with its `[identity.groups]` in `studio.toml` and do not turn on single sign-on from the screen: a sign-in turned on from the screen replaces the one in the file.
+
+Every save, test and turn-on is in the audit log (Administration, Audit log) with the setting's path, never with the secret.
 
 ## 5. Data held and retention
 
@@ -246,6 +265,13 @@ web_dir = "__BASE__/current/web"
 [database]
 url_file = "__BASE__/config/database_url"
 max_connections = 10
+
+[secret_store]
+key_file = "__BASE__/config/secret_store.key"
+
+[emergency_admin]
+username = "studio.emergency"
+password_file = "__BASE__/secrets/emergency_admin_password"
 
 [identity]
 adapter = "oidc"
@@ -427,6 +453,21 @@ seed_file = "__BASE__/secrets/extension_signing_seed"
 |---|---|
 | `url_file` | File holding the full connection URL, including the password. Written by `postgres-setup.sh`. Secret |
 | `max_connections` | Connection pool size, default 10 |
+
+**`[secret_store]`** (optional)
+
+| Key | Meaning |
+|---|---|
+| `key_file` | The key that seals secrets saved from the admin screens. Default: `secret_store.key` next to `studio.toml`. Created at mode 0600 on first start; never edit it. Back it up with the database (section 4.1) |
+
+**`[emergency_admin]`** (optional, strongly advised in production)
+
+| Key | Meaning |
+|---|---|
+| `username` | A local Admin account the server creates if it is missing. It can sign in with a password even while single sign-on is on |
+| `password_file` | Its password, at least 12 characters, mode 0600 |
+
+Only `[server]`, `[database]`, `[blobs]`, `[secret_store]` and `[emergency_admin]` are needed to start. `[identity]`, `[inference]`, `[metrics]` and the cluster addresses and tokens may be left out and set in **Administration, Sign-in** and **Administration, Connections**. Every section below still loads from the file as before; for sign-in and the four connections, a value saved in the studio wins over the file.
 
 **`[identity]`** has two shapes and a choice of exactly one.
 
@@ -639,7 +680,7 @@ journalctl --user -u studio-server.service -n 50 --no-pager
 | Nothing loads, browser error | nginx or TLS certificate (expired, wrong name) | `curl -I https://<site>` and `sudo nginx -t` | Certificate renewal: IT. Studio is not the cause if `/readyz` on loopback is 200 |
 | Pages load, nothing saves, sign-in fails, `/readyz` 503 | PostgreSQL down or disk full | `systemctl --user restart studio-pg.service`, then `studio-server.service`; `df -h ~` | RUNBOOK 2.4 and 2.5. Never delete files in the data directory |
 | "Sign-in refused ... contact" | The person is in no mapped Entra group | Add them to the right group; they sign in again | Group map in `[identity.groups]` |
-| Nobody can sign in, Entra page errors | Client secret expired, wrong redirect address, Entra outage | Log lines with `identity`; check secret expiry and that `<public_url>/api/auth/oidc/callback` is registered | Emergency: set `[identity] adapter = "local"` with one admin account whose password is in a 0600 file, restart; revert after |
+| Nobody can sign in, Entra page errors | Client secret expired, wrong redirect address, Entra outage | Log lines with `identity`; check secret expiry and that `<public_url>/api/auth/oidc/callback` is registered | Sign in as the emergency administrator (sign-in page, **Emergency administrator sign-in**), fix the setting in **Administration, Sign-in**, test and turn on. If the setting is in `studio.toml` instead, fix it there and restart |
 | Chat and gateway say the model service is unavailable | Router down, or the router key expired (401 or 403) | RUNBOOK 2.1: `curl` the router's model list | Router down: MiPhi. Key: rotate as 4.4 |
 | Monitoring figures missing or old | Prometheus down, or the metrics key expired | RUNBOOK 2.2 | Rotate the key; Prometheus: MiPhi |
 | "Open notebook" unavailable (pilot hub) | Hub or Docker stopped, or a full disk | RUNBOOK 2.3: `sudo systemctl restart reva-jupyterhub` | Journal of the hub; Docker running? |
