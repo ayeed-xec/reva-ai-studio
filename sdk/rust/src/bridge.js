@@ -1,15 +1,11 @@
 (() => {
   if (window.parent === window) return;
-  const home = new URL(document.baseURI).origin;
-  const send = (method, url, body) => {
+  const page = new URL(document.baseURI);
+  const root = page.pathname.split("/").slice(0, 4).join("/") + "/";
+  const inside = (url) => url.origin === page.origin && url.pathname.startsWith(root);
+  const send = (method, path, body) => {
     window.parent.postMessage(
-      {
-        kind: "studio-ext-request",
-        method,
-        path: url.pathname + url.search,
-        body,
-        contentType: "application/x-www-form-urlencoded",
-      },
+      { kind: "studio-ext-request", method, path, body, contentType: "application/x-www-form-urlencoded" },
       "*",
     );
   };
@@ -18,25 +14,33 @@
     const submitter = event.submitter;
     const own = (name) => submitter && submitter.hasAttribute("form" + name);
     const method = (own("method") ? submitter.formMethod : form.method).toUpperCase();
-    const url = new URL(own("action") ? submitter.formAction : form.action);
-    if ((method !== "GET" && method !== "POST") || url.origin !== home) return;
+    if (method !== "GET" && method !== "POST") return;
     event.preventDefault();
+    const url = new URL(own("action") ? submitter.formAction : form.action);
+    if (!inside(url)) {
+      send(method, url.href, "");
+      return;
+    }
     const fields = new URLSearchParams(new FormData(form, submitter)).toString();
     if (method === "POST") {
-      send(method, url, fields);
+      send(method, url.pathname + url.search, fields);
     } else {
       url.search = fields;
-      send(method, url, "");
+      send(method, url.pathname + url.search, "");
     }
   };
   document.onclick = (event) => {
     const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-    if (!link || link.target || link.getAttribute("href").startsWith("#")) return;
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!link || link.getAttribute("href").startsWith("#")) return;
     const url = new URL(link.href);
-    if (url.origin !== home) return;
+    if (!inside(url)) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return;
+    }
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    send("GET", url, "");
+    send("GET", url.pathname + url.search, "");
   };
   window.onmessage = (event) => {
     if (event.source !== window.parent || !event.data || event.data.kind !== "studio-ext-response") return;

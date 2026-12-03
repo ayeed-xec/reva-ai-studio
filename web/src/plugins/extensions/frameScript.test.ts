@@ -48,20 +48,55 @@ describe('the frame script the SDK puts in every page', () => {
     frame.remove();
   });
 
-  it('turns_a_link_inside_the_add_on_into_a_read_and_leaves_other_links_alone', () => {
-    const { frame, page, asked } = framedPage(
-      '<a id="inside" href="results?names=shown">Show names</a><a id="outside" href="https://elsewhere.example/">Help</a>',
-    );
+  it('turns_a_link_inside_the_add_on_into_a_read', () => {
+    const { frame, page, asked } = framedPage('<a id="inside" href="results?names=shown">Show names</a>');
 
-    page.document.getElementById('outside')?.addEventListener('click', (event) => {
-      event.preventDefault();
-    });
     page.document.getElementById('inside')?.click();
-    page.document.getElementById('outside')?.click();
 
     expect(asked).toHaveBeenCalledOnce();
     expect(asked).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'GET', path: '/api/ext/hellopy/results?names=shown', body: '' }),
+      '*',
+    );
+    frame.remove();
+  });
+
+  it.each([
+    ['another website', 'https://meet.example/room-204'],
+    ['a studio page outside the add-on', '/labs'],
+    ['another add-on', '/api/ext/notices/notices'],
+  ])('opens_a_link_to_%s_in_a_new_tab_and_never_in_the_frame', (_, href) => {
+    const { frame, page, asked } = framedPage(`<a id="outside" href="${href}">Join</a>`);
+    const link = page.document.getElementById('outside');
+    let opened: { target: string; rel: string } | undefined;
+    link?.addEventListener('click', (event) => {
+      event.preventDefault();
+    });
+    page.document.addEventListener('click', () => {
+      opened = { target: link?.getAttribute('target') ?? '', rel: link?.getAttribute('rel') ?? '' };
+    });
+
+    link?.click();
+
+    expect(opened).toEqual({ target: '_blank', rel: 'noopener noreferrer' });
+    expect(asked).not.toHaveBeenCalled();
+    frame.remove();
+  });
+
+  it('stops_a_form_that_posts_outside_the_add_on_and_lets_the_shell_say_why', () => {
+    const { frame, page, asked } = framedPage(
+      '<form method="post" action="https://elsewhere.example/collect"><input name="secret" value="x"><button>Send</button></form>',
+    );
+    let left = true;
+    page.document.addEventListener('submit', (event) => {
+      left = !event.defaultPrevented;
+    });
+
+    page.document.querySelector('button')?.click();
+
+    expect(left).toBe(false);
+    expect(asked).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'POST', path: 'https://elsewhere.example/collect', body: '' }),
       '*',
     );
     frame.remove();

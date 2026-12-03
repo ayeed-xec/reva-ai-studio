@@ -107,7 +107,7 @@ A request to `/api/ext/<id>/<rest>` on the host is handled in this order:
 
 The host builds the upstream URL only from `base_url` and the validated path; it never forwards to a host taken from the request.
 
-A page is shown inside the shell at `/addons/<id><path>`, in an `<iframe sandbox="allow-scripts allow-forms">` whose source is `/api/ext/<id><path>`. Without `allow-same-origin`, script in the page cannot use the person's session, so in v1 a page is a server-rendered view; it reaches data through the extension's own back end, not through the browser.
+A page is shown inside the shell at `/addons/<id><path>`, in an `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox">` whose source is `/api/ext/<id><path>`; the host also answers every proxied request with `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox`, so the page is sandboxed even when opened on its own. The frame never gets `allow-same-origin` or `allow-top-navigation`. Without `allow-same-origin`, script in the page cannot use the person's session, so in v1 a page is a server-rendered view; it reaches data through the extension's own back end, not through the browser.
 
 #### 3.1.1 Frame bridge (additive in v1)
 
@@ -120,7 +120,13 @@ The frame has an opaque origin. A form it submits itself reaches the host as a c
 
 Script in the page still never sees the session, the cookie or any studio data: it can only ask the shell to call its own extension's routes, which it could already reach through the host. A page on another website cannot use the bridge, because the shell checks the sender is its own frame, and it cannot post to `/api/ext/` directly, because cross-site writes are refused.
 
-The page is responsible for step 1 and for applying step 4. The Rust SDK's `studio_extension::page::document` includes the script (`page::BRIDGE`, about 40 lines, also usable on its own); an extension in another language copies [`sdk/rust/src/bridge.js`](../../../sdk/rust/src/bridge.js) into a `<script>` in each page. It turns every `GET` or `POST` form submit, and every click on a same-origin link, into a request message, and leaves links to other sites alone. A page without the script still works for reading; its forms only work outside the shell. Because the frame keeps its address, forms and links should use relative actions, and a form should be answered with the resulting page rather than a redirect: the host passes back the body and its content type, not `Location`.
+The page is responsible for step 1 and for applying step 4. The Rust SDK's `studio_extension::page::document` includes the script (`page::BRIDGE`, about 40 lines, also usable on its own); an extension in another language copies [`sdk/rust/src/bridge.js`](../../../sdk/rust/src/bridge.js) into a `<script>` in each page. The add-on's own part of the address is `/api/ext/<id>/` on the studio's origin. The script:
+
+- turns every `GET` or `POST` form submit whose action is inside the add-on, and every click on a link inside the add-on, into a request message;
+- stops a form whose action is outside the add-on and sends the shell a request message with the full address, which the shell refuses and explains to the person, so nothing leaves the page;
+- gives every link outside the add-on (another website, another studio page, another add-on) `target="_blank"` and `rel="noopener noreferrer"`, so it opens in a new tab. `allow-popups-to-escape-sandbox` lets that tab be an ordinary page.
+
+So nothing but the add-on's own pages is ever shown inside the frame, and only the add-on's own pages can send the shell request messages. A page without the script still works for reading; its forms only work outside the shell, and its links to other sites open inside the frame. Because the frame keeps its address, forms and links should use relative actions, and a form should be answered with the resulting page rather than a redirect: the host passes back the body and its content type, not `Location`.
 
 ### 3.2 Token format
 

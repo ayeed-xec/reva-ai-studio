@@ -57,7 +57,7 @@ export default function AddonFramePage() {
       <iframe
         ref={frame}
         title={title}
-        sandbox="allow-scripts allow-forms"
+        sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
         src={`/api/ext/${extensionId}/${rest}`}
         className="min-h-[70vh] w-full flex-1 rounded-box border border-line bg-bg"
       />

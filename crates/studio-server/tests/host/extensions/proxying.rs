@@ -304,7 +304,7 @@ async fn shows_pages_sandboxed_and_lists_them_for_people_who_may_open_them() -> 
         page.headers
             .get(header::CONTENT_SECURITY_POLICY)
             .and_then(|value| value.to_str().ok()),
-        Some("sandbox allow-scripts allow-forms")
+        Some("sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox")
     );
     assert!(navigation.to_string().contains("\"path\":\"/addons\""));
     assert!(!navigation.to_string().contains("/admin/addons"));
