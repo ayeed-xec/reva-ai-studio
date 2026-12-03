@@ -304,7 +304,10 @@ async fn tells_the_browser_to_show_the_local_sign_in_form(pool: PgPool) -> TestR
     assert_eq!(response.status(), StatusCode::OK);
     let body: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await?)?;
-    assert_eq!(body, serde_json::json!({ "method": "local" }));
+    assert_eq!(
+        body,
+        serde_json::json!({ "method": "local", "emergency": false })
+    );
     Ok(())
 }
 

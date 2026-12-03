@@ -592,6 +592,41 @@ Check: sign in as a student, open **Fine-tune**, upload a small `.jsonl` dataset
 
 Rollback: remove `[finetune.student_pool]` and the `mig-1g.24gb` entry, restart the service, and delete the runners with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/class-gpu`. To give GPU 0 back whole, in the one-off pod run `nvidia-smi mig -i 0 -dci`, `nvidia-smi mig -i 0 -dgi`, `nvidia-smi -i 0 -mig 0` and `nvidia-smi --gpu-reset -i 0`, take GPU 0 out of the reboot configuration, and restart the device plugin on `worker-2`.
 
-## 10. Contacts
+## 10. Model API keys
+
+Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.
+
+- Who reaches what: everyone reaches the student router's models. People with `gateway.use_research_models` (the Researcher role) also reach the researcher router's models, with their key, in the Playground or signed in. Lab tokens stay on the student router.
+- A researcher sees only student models: check that `[inference.researcher]` is in `studio.toml`, and that the person holds the Researcher role on the studio's roles page. Then run `studio-server --check-config` and restart.
+- Researcher models answer 503 or the list lacks them while student models work: the router user behind `[inference.researcher] token_file` has lost Inference Researcher on the Inference project, or its key expired. Check with `curl -sS -H "Authorization: Bearer $(cat <token_file>)" https://gpu.reva.edu.in/researcher/v1/models`: 401 or 403 means the key or the role (MiPhi); a list means the studio side.
+- A person's key stops working when they lose `gateway.use` or the key expires; they make a new one on the same page.
+
+## 11. Settings and secrets
+
+Sign-in and the cluster connections are set in the studio, under **Administration, Sign-in** and **Administration, Connections**, by an Admin. `studio.toml` keeps only what the server needs to start; anything it still names is used until a value is saved in the studio, which then wins. Each screen shows where every value comes from (**From studio.toml**, **Saved in the studio**, **Not set**).
+
+### 11.1 Change sign-in
+
+1. **Administration, Sign-in**. Enter the values from the Entra app registration and **Save draft**. A saved client secret is never shown again, only when and by whom it was set.
+2. **Test sign-in**, then **Open the test sign-in in a new tab** and sign in with your own Microsoft account. The screen turns to **Passed** or says why it failed.
+3. **Turn on**. It takes effect for the next sign-in; no restart.
+
+If single sign-on breaks, sign in as the emergency administrator (the sign-in page offers **Emergency administrator sign-in**) and fix it the same way. The account's name and password file are in `[emergency_admin]`. Switching back to studio passwords is the same three steps with **Studio passwords** chosen.
+
+### 11.2 Change a connection
+
+1. **Administration, Connections**. Enter the address (the class model router and the researcher model router each have their own card) and paste a new token if it changed, then **Save**.
+2. **Check connection** makes one harmless read and says, in one sentence, whether it worked.
+3. A saved connection is used after a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
+
+### 11.3 The key file
+
+`[secret_store] key_file` (default `~/reva-studio/config/secret_store.key`) opens every secret saved in the studio. Never edit or regenerate it.
+
+- `studio-backup` copies it into each archive as `config/secret_store.key`, checks before writing the archive that it opens every saved secret, and restores it into `--config-dir` next to `studio.toml`. A restore checks again after loading the database and fails with a plain message if the key does not open the secrets.
+- When making a restored copy live (section 4.2), copy `secret_store.key` back with `studio.toml`. If the server stops with "the secret-store key ... does not open the secrets in the database", the key and the database come from different backups: put back the key from the same archive as the database.
+- If the key is truly lost, the saved secrets cannot be recovered. Delete them (`DELETE FROM studio_secrets;` in `psql`), start the server (it writes a new key), and type the secrets in again on the two screens.
+
+## 12. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.

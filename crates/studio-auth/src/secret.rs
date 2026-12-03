@@ -4,9 +4,58 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Deserializer};
+use async_trait::async_trait;
+use serde::{Deserialize, Deserializer, Serialize};
+use time::OffsetDateTime;
+
+use crate::sealed::SecretStoreError;
+use crate::user::UserId;
 
 pub struct SecretString(Box<str>);
+
+#[derive(Debug, Deserialize)]
+#[serde(from = "PathBuf")]
+pub enum Credential {
+    File(PathBuf),
+    Stored(SecretString),
+}
+
+impl Credential {
+    pub fn read(&self) -> Result<SecretString, SecretFileError> {
+        match self {
+            Self::File(path) => SecretString::from_file(path),
+            Self::Stored(secret) => Ok(SecretString::new(secret.expose())),
+        }
+    }
+}
+
+impl From<PathBuf> for Credential {
+    fn from(path: PathBuf) -> Self {
+        Self::File(path)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SecretStamp {
+    #[serde(with = "time::serde::rfc3339")]
+    pub set_at: OffsetDateTime,
+    pub set_by: String,
+}
+
+#[async_trait]
+pub trait SecretSource: Send + Sync {
+    async fn read(&self, name: &str) -> Result<Option<SecretString>, SecretStoreError>;
+
+    async fn stamp(&self, name: &str) -> Result<Option<SecretStamp>, SecretStoreError>;
+
+    async fn write(
+        &self,
+        name: &str,
+        value: &SecretString,
+        by: UserId,
+        now: OffsetDateTime,
+    ) -> Result<(), SecretStoreError>;
+}
 
 impl SecretString {
     pub fn new(value: impl Into<Box<str>>) -> Self {

@@ -17,6 +17,7 @@ use tracing::{Level, Span};
 use crate::error::ServerError;
 use crate::registry::Registry;
 use crate::session::Sessions;
+use crate::settings;
 use crate::shell::{self, Navigation};
 use crate::{HostState, access, audit, browser, health, session, telemetry};
 
@@ -32,6 +33,9 @@ pub fn build(
     if host.extensions.is_some() {
         navigation.extend(studio_extensions::NAV.map(|entry| ("extensions", entry)));
     }
+    if host.settings.is_some() {
+        navigation.extend(settings::NAV.map(|entry| (settings::ID, entry)));
+    }
     let shell = mount(shell::routes()).with_state(Navigation::new(navigation));
     let api = registry.routes().fold(
         Router::new().nest(&format!("/{}", shell::ID), shell),
@@ -42,6 +46,13 @@ pub fn build(
             )
         },
     );
+    let api = match host.settings.clone() {
+        Some(settings) => api.nest(
+            &format!("/{}", settings::ID),
+            mount(settings::routes()).with_state(settings),
+        ),
+        None => api,
+    };
     let api = match host.extensions.clone() {
         Some(extensions) => api
             .nest("/extensions", extension_routes(extensions.clone()))

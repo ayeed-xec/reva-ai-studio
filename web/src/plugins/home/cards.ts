@@ -13,10 +13,10 @@ export const cardGroups: readonly CardGroupTitle[] = ['Administration', 'Teachin
 export const cards: readonly Card[] = [
   {
     group: 'Administration',
-    permission: 'roles.view',
-    path: '/admin/access',
+    permission: 'people.list_users',
+    path: '/admin/users',
     title: 'Check who can do what',
-    detail: 'See every role, give one to a person, and read what changed.',
+    detail: 'See everyone, give each person a role, and turn cluster access on or off.',
   },
   {
     group: 'Administration',

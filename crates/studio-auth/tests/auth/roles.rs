@@ -192,6 +192,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "releases.view",
                 "roles.manage",
                 "roles.view",
+                "settings.manage",
                 "shell.navigate",
             ][..],
         ),
@@ -246,6 +247,8 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "booking.queue_job",
                 "finetune.run",
                 "finetune.run_research",
+                "gateway.use",
+                "gateway.use_research_models",
                 "notifications.set_preferences",
                 "people.request_compute",
                 "queue.submit",
@@ -361,10 +364,12 @@ async fn person_in_two_mapped_groups_signs_in_with_both_roles(pool: PgPool) -> T
     let admission = Admission::new(config.groups, config.access_contact);
     let user = directory_person(&pool, "Fixture Both").await?;
 
-    let keys = admission.roles_for(&GroupClaim::Listed(vec![
-        "fixture-group-faculty".to_owned(),
-        "fixture-group-researchers".to_owned(),
-    ]))?;
+    let keys = admission
+        .roles_for(&GroupClaim::Listed(vec![
+            "fixture-group-faculty".to_owned(),
+            "fixture-group-researchers".to_owned(),
+        ]))?
+        .ok_or("the group map was not read")?;
     let mut transaction = pool.begin().await?;
     roles::sync_directory(&mut transaction, user, &keys, REQUEST, now()).await?;
     transaction.commit().await?;

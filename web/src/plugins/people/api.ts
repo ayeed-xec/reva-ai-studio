@@ -141,3 +141,73 @@ export function declineGrantRequest(request: string, note: string | null): Promi
     studioApi.POST('/api/people/grants/requests/{request}/decline', { params: { path: { request } }, body: { note } }),
   );
 }
+
+export type StudioRole = Schemas['AccessRole'];
+export type ClusterAccount = Schemas['ClusterAccount'];
+export type ClusterActionRecord = Schemas['ClusterActionRecord'];
+export type WindowRequest = Schemas['QueueWindowRequest'];
+
+export const studioRolesQuery = queryOptions({
+  queryKey: ['people', 'roles'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/access/roles'))).roles,
+  staleTime: 60 * 1000,
+});
+
+export const roleAssignmentsQuery = queryOptions({
+  queryKey: ['people', 'assignments'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/access/assignments'))).people,
+});
+
+export const keyHoldersQuery = queryOptions({
+  queryKey: ['people', 'key-holders'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/gateway/access-keys/holders'))).users,
+});
+
+export const clusterAccountsQuery = queryOptions({
+  queryKey: ['people', 'cluster-accounts'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/access/accounts'))).accounts,
+  retry: false,
+});
+
+export async function addPerson(person: Schemas['NewPerson']): Promise<string> {
+  return (await answerOf(studioApi.POST('/api/people/users', { body: person }))).id;
+}
+
+export function setDisabled(user: string, disabled: boolean): Promise<void> {
+  return completed(
+    studioApi.PUT('/api/people/users/{user}/disabled', { params: { path: { user } }, body: { disabled } }),
+  );
+}
+
+export async function setClusterAccess(user: string, on: boolean): Promise<ClusterActionRecord> {
+  const record = await answerOf(
+    studioApi.PUT('/api/clusterops/access/accounts/{user}', { params: { path: { user } }, body: { on } }),
+  );
+  if (record.outcome === 'failed') {
+    throw new Error(record.detail);
+  }
+  return record;
+}
+
+export async function changeRole(user: string, role: string, replaced: readonly string[]): Promise<void> {
+  await answerOf(studioApi.POST('/api/access/assignments', { body: { user, role } }));
+  for (const assignment of replaced) {
+    await completed(studioApi.DELETE('/api/access/assignments/{assignment}', { params: { path: { assignment } } }));
+  }
+}
+
+export const windowRequestsKey = ['people', 'window-requests'] as const;
+
+export const windowRequestsQuery = queryOptions({
+  queryKey: windowRequestsKey,
+  queryFn: () => answerOf(studioApi.GET('/api/queue/window-requests')),
+});
+
+export function decideWindow(id: string, approve: boolean): Promise<void> {
+  const params = { params: { path: { id } } };
+  return completed(
+    approve
+      ? studioApi.POST('/api/queue/window-requests/{id}/approve', params)
+      : studioApi.POST('/api/queue/window-requests/{id}/decline', params),
+  );
+}

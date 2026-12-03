@@ -49,6 +49,7 @@ pub(crate) enum Call {
     AddUser {
         username: String,
         display_name: String,
+        roles: Vec<RoleBinding>,
     },
     BindProjectRole {
         project_id: String,
@@ -61,6 +62,15 @@ pub(crate) enum Call {
     Deactivate {
         user_id: String,
     },
+    Activate {
+        user_id: String,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct RoleBinding {
+    pub(crate) project_id: String,
+    pub(crate) role_template_id: String,
 }
 
 pub(crate) async fn run(console: &Console, calls: &[Call], summary: &str) -> (Outcome, String) {
@@ -120,13 +130,20 @@ pub(crate) async fn send(console: &Console, call: &Call) -> Result<(), ClusterEr
         Call::AddUser {
             username,
             display_name,
+            roles,
         } => {
             let user = console.rancher.create_user(username, display_name).await?;
             console
                 .rancher
                 .create_global_role_binding(&user.id, USER_BASE)
-                .await
-                .map(|_| ())
+                .await?;
+            for role in roles {
+                console
+                    .rancher
+                    .create_project_role_binding(&role.project_id, &user.id, &role.role_template_id)
+                    .await?;
+            }
+            Ok(())
         }
         Call::BindProjectRole {
             project_id,
@@ -146,6 +163,10 @@ pub(crate) async fn send(console: &Console, call: &Call) -> Result<(), ClusterEr
         }
         Call::Deactivate { user_id } => {
             let changed = console.rancher.set_user_enabled(user_id, false).await?;
+            found(changed, "Rancher no longer has this person")
+        }
+        Call::Activate { user_id } => {
+            let changed = console.rancher.set_user_enabled(user_id, true).await?;
             found(changed, "Rancher no longer has this person")
         }
     }

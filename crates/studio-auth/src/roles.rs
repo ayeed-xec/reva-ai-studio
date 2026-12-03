@@ -15,8 +15,8 @@ use tracing::warn;
 pub use error::RoleError;
 pub use model::{
     Actor, Assignment, AssignmentId, ChangeAction, HeldRole, Holders, InvalidRoleKey,
-    NewAssignment, PersonRef, Role, RoleChange, RoleDraft, RoleEdit, RoleId, RoleKey, RoleScope,
-    RoleSource,
+    NewAssignment, NewPerson, PersonRef, Role, RoleChange, RoleDraft, RoleEdit, RoleId, RoleKey,
+    RoleScope, RoleSource,
 };
 
 use crate::persona::Persona;
@@ -25,6 +25,7 @@ use model::scope_id;
 use store::{AssignmentRow, ChangeRow, NewAssignmentRow};
 
 const SYSTEM_REQUEST: &str = "system";
+const LONGEST_PERSON_NAME: usize = 100;
 
 pub async fn roles(pool: &PgPool) -> Result<Vec<Role>, RoleError> {
     Ok(store::roles(pool).await?)
@@ -240,9 +241,79 @@ pub async fn assign(
         now,
     )
     .await?;
-    let id = AssignmentId::generate();
+    let id = grant(&mut transaction, actor, &role, &assignment, now).await?;
+    let created = store::assignments(&mut *transaction, None, None, Some(id))
+        .await?
+        .pop()
+        .ok_or(RoleError::AssignmentNotFound)?;
+    finish(transaction).await?;
+    Ok(Assignment::from(created))
+}
+
+pub async fn add_person(
+    pool: &PgPool,
+    actor: &Actor<'_>,
+    catalogue: &Catalogue,
+    person: NewPerson,
+    now: OffsetDateTime,
+) -> Result<UserId, RoleError> {
+    let display_name = person.display_name.trim();
+    if display_name.is_empty() || display_name.chars().count() > LONGEST_PERSON_NAME {
+        return Err(RoleError::PersonNameMissing);
+    }
+    let email = person.email.trim();
+    if !email.contains('@') || email.chars().any(char::is_whitespace) {
+        return Err(RoleError::EmailMissing);
+    }
+    let mut transaction = begin(pool).await?;
+    let role = store::role(&mut *transaction, person.role)
+        .await?
+        .ok_or(RoleError::RoleNotFound)?;
+    if role.scope != RoleScope::Global {
+        return Err(RoleError::GlobalOnly(role.name));
+    }
+    authorize(
+        &mut transaction,
+        actor,
+        catalogue,
+        &role.permissions,
+        None,
+        now,
+    )
+    .await?;
+    if crate::store::email_in_use(&mut *transaction, email).await? {
+        return Err(RoleError::EmailTaken(email.to_owned()));
+    }
+    let user = UserId::generate();
+    crate::store::insert_user(
+        &mut *transaction,
+        user,
+        &crate::store::UserProfile {
+            display_name,
+            email: Some(email),
+        },
+    )
+    .await?;
+    let assignment = NewAssignment {
+        user,
+        role: role.id,
+        scope: None,
+        expires_at: None,
+    };
+    grant(&mut transaction, actor, &role, &assignment, now).await?;
+    finish(transaction).await?;
+    Ok(user)
+}
+
+async fn grant(
+    connection: &mut PgConnection,
+    actor: &Actor<'_>,
+    role: &Role,
+    assignment: &NewAssignment,
+    now: OffsetDateTime,
+) -> Result<AssignmentId, RoleError> {
     let row = NewAssignmentRow {
-        id,
+        id: AssignmentId::generate(),
         user: assignment.user,
         role: role.id,
         scope: role.scope,
@@ -252,7 +323,7 @@ pub async fn assign(
         expires_at: assignment.expires_at,
         now,
     };
-    let inserted = store::insert_assignment(&mut transaction, &row)
+    let inserted = store::insert_assignment(connection, &row)
         .await
         .map_err(|error| {
             if error
@@ -265,12 +336,12 @@ pub async fn assign(
             }
         })?;
     if !inserted {
-        return Err(RoleError::AlreadyHolds(role.name));
+        return Err(RoleError::AlreadyHolds(role.name.clone()));
     }
     let detail =
         json!({ "source": RoleSource::Admin, "expires_at": moment(assignment.expires_at) });
     record_assignment(
-        &mut transaction,
+        connection,
         Some(actor),
         ChangeAction::Assigned,
         &row,
@@ -278,12 +349,7 @@ pub async fn assign(
         detail,
     )
     .await?;
-    let created = store::assignments(&mut *transaction, None, None, Some(id))
-        .await?
-        .pop()
-        .ok_or(RoleError::AssignmentNotFound)?;
-    finish(transaction).await?;
-    Ok(Assignment::from(created))
+    Ok(row.id)
 }
 
 pub async fn unassign(
@@ -435,6 +501,10 @@ pub(crate) async fn give_system_role(
         .await?;
     }
     Ok(given)
+}
+
+pub async fn release_directory_roles(pool: &PgPool, now: OffsetDateTime) -> Result<u64, RoleError> {
+    Ok(store::release_directory_roles(pool, now).await?)
 }
 
 pub async fn sync_directory(

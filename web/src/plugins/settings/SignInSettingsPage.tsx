@@ -1,0 +1,81 @@
+import { useQuery } from "@tanstack/react-query";
+import { QueryStatus } from "../../shell/QueryStatus";
+import { PageHead } from "../../ui/PageHead";
+import { Panel } from "../../ui/Panel";
+import { Pill } from "../../ui/Pill";
+import { formatMoment, signInQuery, type SignInSettingsView } from "./api";
+import { SignInForm } from "./SignInForm";
+import { SignInSteps } from "./SignInSteps";
+
+const sourceLabels = {
+  file: "From studio.toml",
+  studio: "Saved in the studio",
+  default: "Built-in default",
+} as const;
+
+function InForce({ view }: { view: SignInSettingsView }) {
+  const { now } = view;
+  return (
+    <Panel
+      title="In force now"
+      actions={<Pill tone="info">{sourceLabels[now.source]}</Pill>}
+    >
+      <div className="flex flex-col gap-2 text-sm text-text">
+        <p>
+          {now.method === "oidc"
+            ? "People sign in with their Microsoft account through single sign-on."
+            : "People sign in with a username and password kept by the studio."}
+          {now.turned_on === null
+            ? null
+            : ` Turned on by ${now.turned_on.saved_by} on ${formatMoment(now.turned_on.saved_at)}.`}
+        </p>
+        {now.failed_to_start ? (
+          <p role="alert" className="font-medium text-err">
+            The saved single sign-on could not start, so the studio fell back to
+            passwords. Check the settings, test them and turn them on again.
+          </p>
+        ) : null}
+        <p className="text-muted">
+          {view.emergency_admin === null
+            ? "No emergency administrator is named in studio.toml. Add one so that someone can still sign in if single sign-on stops working."
+            : `The emergency administrator ${view.emergency_admin} can always sign in with a password, even while single sign-on is on.`}
+        </p>
+      </div>
+    </Panel>
+  );
+}
+
+export default function SignInSettingsPage() {
+  const view = useQuery({
+    ...signInQuery,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) =>
+      query.state.data?.draft?.test_waiting === true ? 2000 : false,
+  });
+  return (
+    <>
+      <PageHead
+        title="Sign-in"
+        subtitle="Choose how people sign in. Nothing changes for them until you test the new settings and turn them on."
+      />
+      <QueryStatus
+        query={view}
+        loading="Loading the sign-in settings"
+        failure="The sign-in settings could not be loaded"
+      >
+        {(loaded) => (
+          <div className="flex flex-col gap-4">
+            <InForce view={loaded} />
+            <SignInForm
+              key={loaded.draft?.saved.saved_at ?? "new"}
+              view={loaded}
+            />
+            {loaded.draft === null ? null : (
+              <SignInSteps draft={loaded.draft} />
+            )}
+          </div>
+        )}
+      </QueryStatus>
+    </>
+  );
+}

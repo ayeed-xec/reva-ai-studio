@@ -1,4 +1,24 @@
-use studio_releases::{ReleaseState, Releases};
+use studio_releases::{ReleasePlan, ReleaseState, Releases};
+
+#[test]
+fn every_bundled_release_lists_its_features() -> Result<(), toml::de::Error> {
+    let releases = Releases::bundled()?;
+
+    for release in &releases.plan().releases {
+        assert_ne!(release.features.len(), 0, "{}", release.id);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_plan_without_features_still_loads() -> Result<(), toml::de::Error> {
+    let plan: ReleasePlan = toml::from_str(
+        "[[releases]]\nid = \"R9\"\ntag = \"v9.0.0\"\ntheme = \"t\"\nwork_packages = \"w\"\ndemo = \"d\"\nstate = \"planned\"\n",
+    )?;
+
+    assert_eq!(plan.releases[0].features.len(), 0);
+    Ok(())
+}
 
 const RELEASE_PLAN: &str = include_str!("../../../../docs/RELEASES.md");
 

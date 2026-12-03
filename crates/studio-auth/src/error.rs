@@ -6,6 +6,10 @@ use crate::roles::RoleError;
 pub enum AuthError {
     #[error(transparent)]
     AccessRefused(#[from] AccessRefused),
+    #[error(
+        "Your REVA AI Studio account is disabled. Ask the AI Lab administrators to enable it again."
+    )]
+    Disabled,
     #[error("The username or password is not correct.")]
     WrongCredentials,
     #[error(
@@ -22,6 +26,14 @@ pub enum AuthError {
     SignInMismatch,
     #[error("The identity provider did not complete the sign-in ({0}). Start signing in again.")]
     ProviderDeclined(String),
+    #[error(
+        "Single sign-on is not turned on. Sign in with your REVA AI Studio username and password."
+    )]
+    SingleSignOnOff,
+    #[error(
+        "There is no sign-in test waiting for you. Press Test sign-in on the Sign-in settings page again."
+    )]
+    NoTrial,
     #[error("Sign-in could not be completed: {0}")]
     Provider(#[from] OidcError),
     #[error("The password must be at least {0} characters long.")]

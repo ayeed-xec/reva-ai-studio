@@ -6,7 +6,9 @@ use url::Url;
 use crate::error::AuthError;
 use crate::groups::Admission;
 use crate::local::{self, MIN_PASSWORD_CHARS, NewLocalAccount};
+use crate::oidc::id_token::VerifiedIdentity;
 use crate::oidc::{AuthorizationRequest, OidcClient};
+use crate::persona::Persona;
 use crate::pkce::PkceVerifier;
 use crate::roles;
 use crate::secret::SecretString;
@@ -54,12 +56,12 @@ pub async fn begin_oidc_sign_in(
     Ok(SignInRedirect { state, url })
 }
 
-pub async fn finish_oidc_sign_in(
+pub async fn verify_callback(
     pool: &PgPool,
     sign_in: &OidcSignIn,
-    callback: ProviderCallback<'_>,
+    callback: &ProviderCallback<'_>,
     now: OffsetDateTime,
-) -> Result<NewSession, AuthError> {
+) -> Result<VerifiedIdentity, AuthError> {
     if callback.browser_state != Some(callback.returned_state) {
         return Err(AuthError::SignInMismatch);
     }
@@ -72,34 +74,91 @@ pub async fn finish_oidc_sign_in(
         .client
         .exchange_code(callback.code, &verifier)
         .await?;
-    let identity = sign_in
+    Ok(sign_in
         .client
         .verify(&id_token, &attempt.nonce, now)
-        .await?;
-    let roles = sign_in
-        .admission
+        .await?)
+}
+
+pub async fn finish_oidc_sign_in(
+    pool: &PgPool,
+    sign_in: &OidcSignIn,
+    callback: ProviderCallback<'_>,
+    now: OffsetDateTime,
+) -> Result<NewSession, AuthError> {
+    let identity = verify_callback(pool, sign_in, &callback, now).await?;
+    admit(
+        pool,
+        &sign_in.admission,
+        sign_in.client.issuer().as_str(),
+        &identity,
+        callback.request_id,
+        now,
+    )
+    .await
+}
+
+pub async fn admit(
+    pool: &PgPool,
+    admission: &Admission,
+    issuer: &str,
+    identity: &VerifiedIdentity,
+    request_id: &str,
+    now: OffsetDateTime,
+) -> Result<NewSession, AuthError> {
+    let roles = admission
         .roles_for(&identity.groups)
         .inspect_err(|refused| warn!(reason = %refused.reason, "sign-in refused"))?;
     let profile = UserProfile {
         display_name: &identity.display_name,
         email: identity.email.as_deref(),
     };
-    let issuer = sign_in.client.issuer().as_str();
     let mut transaction = pool.begin().await?;
     let known_user = store::find_oidc_user(&mut *transaction, issuer, &identity.subject).await?;
-    let user_id = if let Some(user_id) = known_user {
+    let added_user = match (known_user, identity.email.as_deref()) {
+        (None, Some(email)) => store::find_added_user(&mut *transaction, email).await?,
+        _ => None,
+    };
+    let (user_id, first_sign_in) = if let Some(user_id) = known_user.or(added_user) {
         store::update_user(&mut *transaction, user_id, &profile).await?;
-        user_id
+        (user_id, false)
     } else {
         let user_id = UserId::generate();
         store::insert_user(&mut *transaction, user_id, &profile).await?;
-        store::insert_oidc_identity(&mut *transaction, issuer, &identity.subject, user_id).await?;
-        user_id
+        (user_id, true)
     };
-    roles::sync_directory(&mut transaction, user_id, &roles, callback.request_id, now).await?;
+    if known_user.is_none() {
+        store::insert_oidc_identity(&mut *transaction, issuer, &identity.subject, user_id).await?;
+    }
+    if store::is_disabled(&mut *transaction, user_id).await? {
+        return Err(AuthError::Disabled);
+    }
+    match roles {
+        Some(keys) => {
+            roles::sync_directory(&mut transaction, user_id, &keys, request_id, now).await?;
+        }
+        None if first_sign_in => {
+            roles::give_system_role(&mut transaction, user_id, Persona::Student, now).await?;
+        }
+        None => {}
+    }
     let session = start_session(&mut transaction, user_id, now).await?;
     transaction.commit().await?;
     Ok(session)
+}
+
+pub async fn set_local_password(
+    pool: &PgPool,
+    username: &str,
+    password: SecretString,
+) -> Result<bool, AuthError> {
+    if password.expose().chars().count() < MIN_PASSWORD_CHARS {
+        return Err(AuthError::PasswordTooShort(MIN_PASSWORD_CHARS));
+    }
+    let password_hash = tokio::task::spawn_blocking(move || local::hash_password(&password))
+        .await?
+        .map_err(AuthError::PasswordHash)?;
+    Ok(store::set_password_hash(pool, username, &password_hash).await?)
 }
 
 pub async fn sign_in_local(
@@ -120,6 +179,9 @@ pub async fn sign_in_local(
     let account = account
         .filter(|_| matches)
         .ok_or(AuthError::WrongCredentials)?;
+    if account.disabled {
+        return Err(AuthError::Disabled);
+    }
     let mut connection = pool.acquire().await?;
     start_session(&mut connection, account.user_id, now).await
 }
@@ -194,6 +256,21 @@ pub async fn users(pool: &PgPool) -> Result<Vec<UserSummary>, AuthError> {
     Ok(store::list_users(pool).await?)
 }
 
+pub async fn set_disabled(
+    pool: &PgPool,
+    user_id: UserId,
+    disabled: bool,
+    now: OffsetDateTime,
+) -> Result<bool, AuthError> {
+    let mut transaction = pool.begin().await?;
+    let found = store::set_disabled(&mut *transaction, user_id, disabled.then_some(now)).await?;
+    if disabled {
+        store::delete_sessions_of(&mut *transaction, user_id).await?;
+    }
+    transaction.commit().await?;
+    Ok(found)
+}
+
 pub async fn sign_out(pool: &PgPool, token: &SessionToken) -> Result<(), AuthError> {
     Ok(store::delete_session(pool, &token.hash()).await?)
 }
@@ -205,6 +282,6 @@ async fn start_session(
 ) -> Result<NewSession, AuthError> {
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_LIFETIME;
-    store::insert_session(connection, &token.hash(), user_id, expires_at).await?;
+    store::insert_session(connection, &token.hash(), user_id, expires_at, now).await?;
     Ok(NewSession { token, expires_at })
 }

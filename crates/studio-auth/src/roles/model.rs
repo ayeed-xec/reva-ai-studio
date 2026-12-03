@@ -240,6 +240,13 @@ pub struct NewAssignment {
     pub expires_at: Option<OffsetDateTime>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct NewPerson {
+    pub display_name: String,
+    pub email: String,
+    pub role: RoleId,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holders {
     OfRole(RoleId),

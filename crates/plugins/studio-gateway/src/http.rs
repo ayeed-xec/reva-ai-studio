@@ -123,6 +123,18 @@ pub async fn revoke_token(
     )
 }
 
+#[derive(Serialize)]
+pub struct AccessKeyHolders {
+    users: Vec<Uuid>,
+}
+
+pub async fn access_key_holders(
+    State(state): State<PluginState>,
+) -> Result<Json<AccessKeyHolders>, Problem> {
+    let users = store::access_key_holders(state.db.pool(), state.clock.now()).await?;
+    Ok(Json(AccessKeyHolders { users }))
+}
+
 pub async fn access_keys(
     State(state): State<PluginState>,
     caller: Caller,

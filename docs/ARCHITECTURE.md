@@ -57,7 +57,7 @@ The browser talks only to REVA AI Studio. REVA AI Studio talks to four things on
 | `studio-server` | systemd unit, one binary | Serves the built React app, the API, the inference gateway, the notebook proxy, and the background workers. |
 | PostgreSQL 16 | Local service | State, audit log and job queue. Nightly `studio-backup` dump. |
 | File store | Local directory | Lab bundles, submissions, executed notebooks. Behind the `BlobStore` trait so it can become S3-compatible storage later. |
-| Secrets | Files, mode 0600, owned by the service user | Rancher service token, router keys, OIDC client secret, JWT signing key. Read through `SecretSource` in `studio-auth`. |
+| Secrets | Files, mode 0600, owned by the service user; or sealed in Postgres when an administrator saves them from the admin screens | Rancher service token, router keys, OIDC client secret, JWT signing key. The sealed store sits behind the `SecretSource` port in `studio-auth` (section 8.1). |
 | JupyterHub (stage 1) | systemd unit, DockerSpawner | Hub on `127.0.0.1`, reached only through `studio-server` at `/jupyter`. One container per student on a Docker network of its own (section 6.3). |
 
 There is no Redis, no message broker and no separate worker deployment. The job queue is a Postgres table read with `FOR UPDATE SKIP LOCKED`; that is enough for the booking clock and grading jobs at this scale and removes a moving part.
@@ -71,7 +71,7 @@ REVA AI Studio makes outbound HTTPS on 443 to `gpu.reva.edu.in` and to the ident
 These are requests to MiPhi / IT, not things REVA AI Studio does by itself:
 
 1. A Rancher **service account** for REVA AI Studio with a role limited to the namespaces `reva-inference`, `reva-finetune`, `reva-notebooks` and read access to nodes and metrics.
-2. One long-lived router key per tier for REVA AI Studio, separate from any person's key.
+2. One long-lived router key for REVA AI Studio, separate from any person's key, whose Rancher user passes `inference-auth`'s access review on both `student-router` and `researcher-router` (Inference Student and Inference Researcher on the Inference project). People never need a Rancher key of their own to call a model.
 3. For stage 2 only: JupyterHub installed in a new namespace `reva-notebooks`, CPU-only, exposed at `/jupyter`. The stage 1 pilot runs on rivo and needs nothing from the cluster.
 4. Student GPU 0 on `worker-2` reconfigured as 4 × 24 GB MIG (`nvidia.com/mig-1g.24gb`) for class fine-tuning (RUNBOOK 9.8).
 5. Kueue installed for the queued and lent workloads.
@@ -249,6 +249,8 @@ The rules for who gets which unit, the weekly supply arithmetic and the lab-to-r
 
 Lab code calls `https://rivo.race.reva.edu.in/api/gateway/v1/...`, which has the same shape as the OpenAI API. The token it uses is minted by REVA AI Studio for one person and one lab, lasts as long as the notebook session, and is worthless against the cluster. A student or faculty member can also make a personal access key on the Access keys screen (under AI in the nav): a name, an expiry of 30, 90 (default) or 180 days, at most five active keys, the secret shown once. The key works only under `/api/gateway/v1/`, runs with that person's own caps and queue priority, stops working when the person loses the right to use the model, and can be revoked on the same screen. It is the way to use the class model from code outside a notebook.
 
+The router has two tiers, `/student/v1` and `/researcher/v1`, configured as `[inference]` and the optional `[inference.researcher]`. The gateway decides per call which tiers the caller reaches: everyone reaches the student tier, and a caller holding `gateway.use_research_models` (the built-in Researcher role) reaches the researcher tier as well, unless the call carries a lab token, which always stays on the student tier. The same rule holds for a signed-in session, an access key (whose permissions are read again on every call) and a lab token. `/api/gateway/v1/models` lists the chat models of the reachable tiers, student tier first, and a chat request goes to the first reachable tier that lists the model; a model on no reachable tier is refused with 404 and "choose one from the model list". Caps, the fairness queue, usage rows and the audit stay per person, whatever the tier. The Chat page keeps to the student tier: it is the class model's page and has no caps, so researcher models are reached through the Playground and access keys, which are metered.
+
 The gateway applies, in order: identity, the caps for that lab (512 tokens in, 128 out by default; 2,048 in for retrieval labs), one request in flight per student, then a priority queue (live class, graded work, tutor, playground). It clamps `max_tokens` before forwarding, streams the answer back without buffering, and writes one usage row. If the queue wait would exceed the lab's budget it answers 429 with a `Retry-After` and the queue position, which the notebook helper shows to the student as "you are number 7".
 
 Fifteen minutes before a reserved class slot, a job sends a warm-up request so the first student does not pay the load time.
@@ -339,10 +341,22 @@ Each user has one `Persona` (`Student`, `Faculty`, `Researcher`, `Admin`), carri
 |---|---|
 | Student | `labs.open`, `grading.submit`, `gateway.use`, `finetune.run`, `people.request_compute` |
 | Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request`, `finetune.open_lab_window` |
-| Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run` |
+| Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run`, `gateway.use`, `gateway.use_research_models` |
 | Admin | `booking.manage`, `people.approve_request`, `monitoring.view`, `gateway.configure` |
 
-The persona comes from a group claim mapped in configuration. Cohort membership, not the persona alone, decides which labs and which students a faculty member can see.
+The studio decides roles; Entra only proves identity. A first sign-in creates the account as a Student. An admin changes roles on Administration, People, and can add a person by REVA email with a role before their first sign-in; the first Entra sign-in with that email is matched to the added person. Roles set in the studio are kept at every later sign-in. `[identity.groups]` is optional: when it is set, Entra groups decide the roles at each sign-in instead, and a person in no mapped group is refused. When the map is removed, roles that came from it become studio roles at the next start, so nobody loses access. Cohort membership, not the persona alone, decides which labs and which students a faculty member can see.
+
+People (Administration, People) is the one place an admin manages a person: role, classes, last sign-in, whether they hold an access key, cluster access, and Disable. Disable sets `users.disabled_at`: the person's sessions are ended, the session and access-key lookups refuse them, and their keys work again when they are enabled. Cluster access is off for everyone until an admin switches it on for a person; the switch runs the cluster console's own Add a person, Turn back on or Deactivate change (recorded in its history), naming the Rancher user after the email before the `@` and binding the project roles that match the studio role. The role permissions behind each role are an advanced page (Settings, Advanced), read-only until an admin allows changes.
+
+### 8.1 Settings and the secret store
+
+`studio.toml` keeps what the server needs before it can reach its own database: `[server]`, `[database]`, `[blobs]`, `[secret_store]` (where the key file is) and `[emergency_admin]`. Sign-in and the five connections (cluster, class model router, researcher model router, Prometheus, Alertmanager) can be set by an administrator in **Administration, Sign-in** and **Administration, Connections**. Every other section still loads from the file. For a setting that exists in both places, the value saved in the studio wins; each screen says which one is in use.
+
+- **Where values live.** Plain values in `studio_settings` (one JSON row per setting, with who saved it and when). Secrets in `studio_secrets`, sealed with AES-256-GCM from `ring`: a random 96-bit nonce per write and the secret's name as additional data, so a sealed value cannot be moved to another name. The 32-byte key is one file on the host (`[secret_store] key_file`, mode 0600), created on first start. At start the server opens every sealed secret; a different key stops it with a plain message, and a missing key while secrets exist is never silently replaced. `SecretString` has no `Serialize` and a redacted `Debug`, so a secret cannot reach a response body or a log line by accident; the audit log records the method and path of each save, test and turn-on, never a body.
+- **The seam.** `SecretSource` (`read`, `stamp`, `write`) is the only way the settings screens touch secrets. `SealedSecrets` is the one adapter today. An OpenBao (or Vault) adapter can implement the same trait later, reading a KV v2 mount with the host's AppRole, without changing the screens or the store layout above it. It is not built.
+- **Live and restart.** Sign-in is held in a watch channel inside `AuthState`, so **Turn on** swaps the identity provider for the next sign-in without a restart. A single sign-on draft must first pass **Test sign-in**: discovery against the issuer, then a real authorisation round-trip in a new tab by the administrator who asked for it, recorded without starting a session. Connections build adapters once at start, so a saved connection waits for a restart; the admin-only restart button makes the server stop with exit status 75, which systemd's `Restart=on-failure` turns into a restart.
+- **No lock-out.** The emergency administrator named in `studio.toml` is created at start and is the only account allowed a password sign-in while single sign-on is on. If a saved single sign-on cannot start (the provider is unreachable at boot), the server logs it and falls back to passwords, and the Sign-in screen says so.
+- **Permission.** One permission, `settings.manage`, guards every settings route. Only Admin holds it, and the startup check gives Admin any permission no role holds.
 
 ## 9. Security
 

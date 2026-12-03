@@ -6,9 +6,13 @@ use axum::http::{Method, StatusCode};
 use serde_json::json;
 use studio_auth::config::IdentityConfig;
 use studio_auth::http::LOCAL_SIGN_IN_PATH;
+use studio_auth::persona::Persona;
+use studio_auth::secret::SecretString;
 use studio_auth::service;
 use studio_sample::Sample;
-use studio_server::identity;
+use studio_server::config::EmergencyAdminConfig;
+use studio_server::identity::{self, SignInSources};
+use studio_server::settings::sign_in::{ActiveSignIn, SignInMode, SignInSettings};
 use url::Url;
 use uuid::Uuid;
 
@@ -71,6 +75,81 @@ async fn creates_the_first_admin_from_the_operators_password_file_once() -> Test
         )
         .await?;
     assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_emergency_administrator_takes_the_password_in_its_file_at_every_start() -> TestResult {
+    let host = host(vec![Box::new(Sample)]).await?;
+    let public_url = Url::parse("https://studio.example.org")?;
+    for password in ["first emergency password", "replaced emergency password"] {
+        identity::start(
+            SignInSources {
+                file: None,
+                emergency_admin: Some(EmergencyAdminConfig {
+                    username: "studio.emergency".to_owned(),
+                    password_file: private_file(password)?,
+                }),
+                saved: None,
+            },
+            &public_url,
+            host.pool().clone(),
+            &host.registry.catalogue(),
+        )
+        .await?;
+    }
+
+    let mut answers = Vec::new();
+    for password in ["first emergency password", "replaced emergency password"] {
+        let body = json!({ "username": "studio.emergency", "password": password });
+        answers.push(
+            host.send(Method::POST, LOCAL_SIGN_IN_PATH, None, Some(&body))
+                .await?
+                .status,
+        );
+    }
+
+    assert_eq!(answers, [StatusCode::UNAUTHORIZED, StatusCode::NO_CONTENT]);
+    let users = service::users(host.pool()).await?;
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].roles[0].name, "Admin");
+    Ok(())
+}
+
+#[tokio::test]
+async fn single_sign_on_turned_on_in_the_studio_hands_directory_roles_to_the_studio() -> TestResult
+{
+    let host = host(vec![Box::new(Sample)]).await?;
+    host.sign_in(Persona::Faculty).await?;
+    sqlx::query("UPDATE role_assignments SET source = 'directory'")
+        .execute(host.pool())
+        .await?;
+    let saved = ActiveSignIn {
+        settings: SignInSettings {
+            mode: SignInMode::Entra,
+            issuer: Some("https://127.0.0.1:1/fixture-tenant/v2.0".to_owned()),
+            client_id: Some("fixture-client-id".to_owned()),
+            access_contact: Some("the RACE lab office".to_owned()),
+        },
+        client_secret: Some(SecretString::new("fixture-client-secret")),
+    };
+
+    identity::start(
+        SignInSources {
+            file: None,
+            emergency_admin: None,
+            saved: Some(saved),
+        },
+        &Url::parse("https://studio.example.org")?,
+        host.pool().clone(),
+        &host.registry.catalogue(),
+    )
+    .await?;
+
+    let sources: Vec<(String,)> = sqlx::query_as("SELECT source::text FROM role_assignments")
+        .fetch_all(host.pool())
+        .await?;
+    assert_eq!(sources, [("system".to_owned(),)]);
     Ok(())
 }
 

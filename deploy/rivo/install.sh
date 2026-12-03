@@ -76,6 +76,11 @@ fi
 if [ ! -f "$config_dir/studio.toml" ]; then
   sed "s#__HOME__#$HOME#g" "$release/deploy/studio.toml.example" > "$config_dir/studio.toml"
   chmod 0600 "$config_dir/studio.toml"
+  if [ ! -f "$base/secrets/emergency_admin_password" ]; then
+    command -v openssl >/dev/null 2>&1 || { echo "openssl is needed to create the emergency administrator password." >&2; exit 1; }
+    (umask 0177; openssl rand -base64 24 > "$base/secrets/emergency_admin_password")
+    echo "The emergency administrator is studio.emergency; its password is in $base/secrets/emergency_admin_password. Keep a copy somewhere safe."
+  fi
 fi
 
 if [ -n "${tarball:-}" ] && ! "$release/bin/studio-server" --check-config "$config_dir/studio.toml"; then

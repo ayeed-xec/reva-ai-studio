@@ -120,6 +120,8 @@ export const users: Schemas["UserSummary"][] = [
     email: "aarav.sharma@example.edu",
     username: null,
     created_at: "2026-11-20T08:15:00Z",
+    signed_in_at: "2026-12-01T09:00:00Z",
+    disabled_at: null,
     cohorts: ["Year 3 Batch 1"],
   },
   {
@@ -129,6 +131,8 @@ export const users: Schemas["UserSummary"][] = [
     email: null,
     username: "lab.admin",
     created_at: "2026-11-18T10:00:00Z",
+    signed_in_at: null,
+    disabled_at: null,
     cohorts: [],
   },
 ];
@@ -141,7 +145,11 @@ export const releasePlan: Schemas["ReleasePlan"] = {
       theme: "Sign in, chat and GPU monitoring",
       work_packages: "WP-16",
       demo: "Sign in, chat with the student model, watch four GPUs",
-      state: "in_progress",
+      state: "released",
+      features: [
+        "Everyone signs in and lands on a home page made for their role.",
+        "Students and teachers chat with the class model.",
+      ],
     },
     {
       id: "R1",

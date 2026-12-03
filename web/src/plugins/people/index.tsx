@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { Navigate } from 'react-router';
 import type { StudioPlugin } from '../../shell/plugin';
 
 const UsersPage = lazy(() => import('./UsersPage'));
@@ -8,7 +9,7 @@ const MyBatchesPage = lazy(() => import('./MyBatchesPage'));
 const MyBatchPage = lazy(() => import('./MyBatchPage'));
 const GpuHoursPage = lazy(() => import('./GpuHoursPage'));
 const EndorseHoursPage = lazy(() => import('./EndorseHoursPage'));
-const GpuHourApprovalsPage = lazy(() => import('./GpuHourApprovalsPage'));
+const RequestsPage = lazy(() => import('./RequestsPage'));
 
 export const peoplePlugin: StudioPlugin = {
   id: 'people',
@@ -20,7 +21,8 @@ export const peoplePlugin: StudioPlugin = {
     { path: 'batches/:cohortId', element: <MyBatchPage /> },
     { path: 'gpu-hours', element: <GpuHoursPage /> },
     { path: 'endorse-hours', element: <EndorseHoursPage /> },
-    { path: 'admin/gpu-hours', element: <GpuHourApprovalsPage /> },
+    { path: 'admin/requests', element: <RequestsPage /> },
+    { path: 'admin/gpu-hours', element: <Navigate to="/admin/requests" replace /> },
   ],
   nav: [
     { path: '/admin/users', icon: 'users' },
@@ -28,6 +30,6 @@ export const peoplePlugin: StudioPlugin = {
     { path: '/batches', icon: 'users' },
     { path: '/gpu-hours', icon: 'gpu' },
     { path: '/endorse-hours', icon: 'gpu' },
-    { path: '/admin/gpu-hours', icon: 'gpu' },
+    { path: '/admin/requests', icon: 'gpu' },
   ],
 };

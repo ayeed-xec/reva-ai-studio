@@ -151,7 +151,9 @@ async fn draft(
         Action::AddUser {
             username,
             display_name,
-        } => access::add_user(console, username, display_name).await?,
+            roles,
+        } => access::add_user(console, username, display_name, roles).await?,
+        Action::ActivateUser { username } => access::activate_user(console, username).await?,
         Action::AssignRole { username, role } => {
             access::assign_role(console, username, *role).await?
         }

@@ -3,7 +3,7 @@ use studio_cluster::rancher::User;
 
 use super::directory::{Directory, display_name, is_active};
 use super::role::ProjectRole;
-use crate::actions::{Call, Draft, Refusal, valid_group};
+use crate::actions::{Call, Draft, Refusal, RoleBinding, valid_group};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 
@@ -13,7 +13,7 @@ const ADMINISTRATOR: &str = "admin";
 fn existing<'a>(directory: &'a Directory, username: &str) -> Result<&'a User, ConsoleFailure> {
     directory.user(username).ok_or_else(|| {
         ConsoleFailure::Missing(format!(
-            "Rancher has no person with the username {username}. Reload People and access to see the current list."
+            "Rancher has no person with the username {username}. Reload People to see the current list."
         ))
     })
 }
@@ -30,6 +30,7 @@ pub(crate) async fn add_user(
     console: &Console,
     username: &str,
     display_name: &str,
+    roles: &[ProjectRole],
 ) -> Result<Draft, ConsoleFailure> {
     let display_name = display_name.trim();
     if !valid_group(username) {
@@ -50,16 +51,32 @@ pub(crate) async fn add_user(
     let directory = Directory::load(console).await?;
     if directory.user(username).is_some() {
         return Err(Refusal::NothingToChange(format!(
-            "{username} already has a Rancher account. Give them a role from People and access."
+            "{username} already has a Rancher account. Turn their cluster access on from People."
         ))
         .into());
     }
+    let bindings = roles
+        .iter()
+        .map(|&role| {
+            Ok(RoleBinding {
+                project_id: directory.project(role)?.id.clone(),
+                role_template_id: directory.template(role)?.id.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>, ConsoleFailure>>()?;
+    let names: Vec<&str> = roles.iter().map(|role| role.rancher_name()).collect();
+    let reach = if names.is_empty() {
+        "basic sign-in only (User-Base). They can sign in but cannot use any model until you give them a project role.".to_owned()
+    } else {
+        format!(
+            "basic sign-in (User-Base) and these roles: {}.",
+            names.join(", ")
+        )
+    };
     Ok(Draft::guarded(
         format!("Add {username} to Rancher"),
         vec![
-            format!(
-                "Creates the account {username} for {display_name} with basic sign-in only (User-Base). They can sign in but cannot use any model until you give them a project role."
-            ),
+            format!("Creates the account {username} for {display_name} with {reach}"),
             "No password is set here and none is shown. Rancher asks the person to choose their own password at first sign-in.".to_owned(),
             "Set the first password in Rancher and share it only through an approved secure channel. The runbook Give a new person their first sign-in password lists the steps.".to_owned(),
         ],
@@ -69,10 +86,39 @@ pub(crate) async fn add_user(
             "name": display_name,
             "enabled": true,
             "global_role": "User-Base",
+            "project_roles": names,
         } }),
         vec![Call::AddUser {
             username: username.to_owned(),
             display_name: display_name.to_owned(),
+            roles: bindings,
+        }],
+    ))
+}
+
+pub(crate) async fn activate_user(
+    console: &Console,
+    username: &str,
+) -> Result<Draft, ConsoleFailure> {
+    let directory = Directory::load(console).await?;
+    let user = existing(&directory, username)?;
+    if is_active(user) {
+        return Err(Refusal::NothingToChange(format!("{username} can already sign in.")).into());
+    }
+    let words = role_words(&directory, user);
+    Ok(Draft::guarded(
+        format!("Turn {username} back on"),
+        vec![
+            format!(
+                "{} can sign in to Rancher again with the roles they had before.",
+                display_name(user)
+            ),
+            "Their password is not changed or shown here.".to_owned(),
+        ],
+        json!({ "user": username, "active": false, "can": words }),
+        json!({ "user": username, "active": true, "can": words }),
+        vec![Call::Activate {
+            user_id: user.id.clone(),
         }],
     ))
 }
@@ -214,7 +260,7 @@ pub(crate) async fn deactivate_user(
                 "{} can no longer sign in to Rancher or reach any model or fine-tuning session.",
                 display_name(user)
             ),
-            "Their roles and files are kept, so the account can be turned on again in Rancher.".to_owned(),
+            "Their roles and files are kept, so cluster access can be turned on again from People.".to_owned(),
             "A fine-tuning session that is running is not stopped by this. Stop it on Fine-tuning sessions.".to_owned(),
         ],
         json!({ "user": username, "active": true, "can": words }),

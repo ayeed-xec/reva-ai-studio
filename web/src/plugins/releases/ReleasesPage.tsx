@@ -49,6 +49,17 @@ export default function ReleasesPage() {
                   header: 'Status',
                   cell: (release) => <Pill tone={states[release.state].tone}>{states[release.state].label}</Pill>,
                 },
+                {
+                  header: 'What you can do',
+                  cell: (release) =>
+                    release.features && release.features.length > 0 ? (
+                      <ul aria-label={`Features in ${release.id}`} className="list-disc space-y-1 pl-4">
+                        {release.features.map((feature) => (
+                          <li key={feature}>{feature}</li>
+                        ))}
+                      </ul>
+                    ) : null,
+                },
                 { header: 'Work packages', cell: (release) => release.work_packages },
                 { header: 'Demo', cell: (release) => release.demo },
               ]}

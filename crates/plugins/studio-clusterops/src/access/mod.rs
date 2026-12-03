@@ -4,159 +4,146 @@ mod role;
 
 use std::sync::Arc;
 
+use axum::extract::{Path, State};
 use axum::{Extension, Json};
-use serde::Serialize;
-use studio_cluster::rancher::TokenMetadata;
+use serde::{Deserialize, Serialize};
+use studio_auth::persona::Persona;
+use studio_auth::service as people;
+use studio_auth::user::UserSummary;
+use studio_cluster::rancher::User;
+use studio_plugin::{Caller, PluginState};
+use uuid::Uuid;
 
-pub(crate) use actions::{add_user, assign_role, deactivate_user, remove_role};
+pub(crate) use actions::{activate_user, add_user, assign_role, deactivate_user, remove_role};
 pub(crate) use role::ProjectRole;
 
+use crate::actions::{Action, Refusal, valid_group};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
-use directory::{Directory, display_name, is_active};
-use role::global_role_words;
+use crate::service::{self, ActionRecord};
+use directory::is_active;
 
-const BASIC_SIGN_IN: &str = "user-base";
-const BROWSER_SESSION: &str = "UI Session";
-const ROLE_WARNING: &str = "Roles are defined in the studio's role files and changed there. Editing a role in Rancher's own role editor empties it and can lock everyone out. Follow the runbook Change a role definition.";
+const TURNED_ON: &str = "Cluster access turned on from People";
+const TURNED_OFF: &str = "Cluster access turned off from People";
 
 #[derive(Debug, Serialize)]
-pub(crate) struct RoleHeld {
-    role: ProjectRole,
-    plain: &'static str,
-    project: &'static str,
+pub(crate) struct ClusterAccount {
+    user: Uuid,
+    username: Option<String>,
+    on: bool,
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct AccessKey {
-    present: bool,
-    last_used: Option<String>,
+pub(crate) struct ClusterAccounts {
+    accounts: Vec<ClusterAccount>,
 }
 
-#[derive(Debug, Serialize)]
-pub(crate) struct Person {
-    id: String,
-    username: String,
-    display_name: String,
-    active: bool,
-    basic_sign_in_only: bool,
-    extra_access: Vec<String>,
-    roles: Vec<RoleHeld>,
-    other_roles: Vec<String>,
-    key: AccessKey,
+#[derive(Debug, Deserialize)]
+pub(crate) struct ClusterAccessSwitch {
+    on: bool,
 }
 
-#[derive(Debug, Serialize)]
-pub(crate) struct RoleChoice {
-    role: ProjectRole,
-    name: &'static str,
-    plain: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct PeopleList {
-    people: Vec<Person>,
-    roles: Vec<RoleChoice>,
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct RoleDefinition {
-    id: String,
-    name: String,
-    plain: Option<&'static str>,
-    built_in: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct RoleDefinitions {
-    roles: Vec<RoleDefinition>,
-    warning: &'static str,
-}
-
-pub(crate) async fn people(
+pub(crate) async fn accounts(
+    State(state): State<PluginState>,
     Extension(console): Extension<Arc<Console>>,
-) -> Result<Json<PeopleList>, ConsoleFailure> {
-    let directory = Directory::load(&console).await?;
-    let tokens = console.rancher.tokens().await?;
-    let people = directory
-        .users
+) -> Result<Json<ClusterAccounts>, ConsoleFailure> {
+    let studio = people::users(state.db.pool()).await?;
+    let rancher = console.rancher.users(None).await?;
+    let accounts = studio
         .iter()
-        .map(|user| {
-            let extra: Vec<String> = directory
-                .global_roles(user)
-                .into_iter()
-                .filter(|role| *role != BASIC_SIGN_IN)
-                .map(global_role_words)
-                .collect();
-            Person {
-                id: user.id.clone(),
-                username: user.username.clone().unwrap_or_default(),
-                display_name: display_name(user),
-                active: is_active(user),
-                basic_sign_in_only: extra.is_empty(),
-                extra_access: extra,
-                roles: directory
-                    .held(user)
-                    .iter()
-                    .map(|held| RoleHeld {
-                        role: held.role,
-                        plain: held.role.plain(),
-                        project: held.role.project_name(),
-                    })
-                    .collect(),
-                other_roles: directory.other_roles(user),
-                key: key_of(&tokens, &user.id),
+        .map(|person| {
+            let username = cluster_username(person);
+            ClusterAccount {
+                user: person.id.as_uuid(),
+                on: username
+                    .as_deref()
+                    .and_then(|name| account(&rancher, name))
+                    .is_some_and(is_active),
+                username,
             }
         })
         .collect();
-    Ok(Json(PeopleList {
-        people,
-        roles: ProjectRole::ALL
-            .into_iter()
-            .map(|role| RoleChoice {
-                role,
-                name: role.rancher_name(),
-                plain: role.plain(),
-            })
-            .collect(),
-    }))
+    Ok(Json(ClusterAccounts { accounts }))
 }
 
-pub(crate) async fn role_definitions(
+pub(crate) async fn switch(
+    State(state): State<PluginState>,
     Extension(console): Extension<Arc<Console>>,
-) -> Result<Json<RoleDefinitions>, ConsoleFailure> {
-    let templates = console.rancher.role_templates("project").await?;
-    Ok(Json(RoleDefinitions {
-        roles: templates
-            .into_iter()
-            .map(|template| RoleDefinition {
-                plain: ProjectRole::ALL
-                    .into_iter()
-                    .find(|role| role.matches(&template.name))
-                    .map(ProjectRole::plain),
-                built_in: template.builtin,
-                id: template.id,
-                name: template.name,
-            })
-            .collect(),
-        warning: ROLE_WARNING,
-    }))
+    caller: Caller,
+    Path(user): Path<Uuid>,
+    Json(switch): Json<ClusterAccessSwitch>,
+) -> Result<Json<ActionRecord>, ConsoleFailure> {
+    let person = people::users(state.db.pool())
+        .await?
+        .into_iter()
+        .find(|person| person.id.as_uuid() == user)
+        .ok_or_else(|| {
+            ConsoleFailure::Missing(
+                "This person is no longer on the People list. Reload the page.".to_owned(),
+            )
+        })?;
+    let username = cluster_username(&person).ok_or_else(|| {
+        Refusal::Invalid(format!(
+            "{} has no email address that can be used as a cluster username, so cluster access cannot be turned on.",
+            person.display_name
+        ))
+    })?;
+    let rancher = console.rancher.users(None).await?;
+    let action = match (switch.on, account(&rancher, &username)) {
+        (true, None) => Action::AddUser {
+            display_name: person.display_name.clone(),
+            roles: project_roles(&person),
+            username,
+        },
+        (true, Some(existing)) if !is_active(existing) => Action::ActivateUser { username },
+        (false, Some(existing)) if is_active(existing) => Action::DeactivateUser { username },
+        (true, Some(_)) => {
+            return Err(Refusal::NothingToChange(format!(
+                "{} already has cluster access.",
+                person.display_name
+            ))
+            .into());
+        }
+        (false, _) => {
+            return Err(Refusal::NothingToChange(format!(
+                "{} has no cluster access to turn off.",
+                person.display_name
+            ))
+            .into());
+        }
+    };
+    let reason = if switch.on { TURNED_ON } else { TURNED_OFF };
+    Ok(Json(
+        service::apply_now(&state, &console, &caller, action, reason).await?,
+    ))
 }
 
-fn key_of(tokens: &[TokenMetadata], user_id: &str) -> AccessKey {
-    let live: Vec<&TokenMetadata> = tokens
+fn account<'a>(rancher: &'a [User], username: &str) -> Option<&'a User> {
+    rancher
         .iter()
-        .filter(|token| {
-            token.user_id.as_deref() == Some(user_id)
-                && !token.expired
-                && token.description.as_deref() != Some(BROWSER_SESSION)
-        })
-        .collect();
-    AccessKey {
-        present: !live.is_empty(),
-        last_used: live
-            .iter()
-            .filter_map(|token| token.last_used_at.clone())
-            .max(),
+        .find(|user| user.username.as_deref() == Some(username))
+}
+
+fn cluster_username(person: &UserSummary) -> Option<String> {
+    let name = person.username.clone().or_else(|| {
+        person
+            .email
+            .as_deref()
+            .and_then(|email| email.split_once('@'))
+            .map(|(local, _)| local.to_lowercase())
+    })?;
+    valid_group(&name).then_some(name)
+}
+
+fn project_roles(person: &UserSummary) -> Vec<ProjectRole> {
+    if person.holds(Persona::Researcher) {
+        vec![
+            ProjectRole::InferenceResearcher,
+            ProjectRole::FinetuneResearcher,
+        ]
+    } else if person.holds(Persona::Faculty) || person.holds(Persona::Admin) {
+        vec![ProjectRole::InferenceResearcher]
+    } else {
+        vec![ProjectRole::InferenceStudent]
     }
 }

@@ -59,15 +59,6 @@ impl ProjectRole {
     }
 }
 
-pub(crate) fn global_role_words(id: &str) -> String {
-    match id {
-        "admin" => "Administrator".to_owned(),
-        "user" => "Standard User".to_owned(),
-        "user-base" => "User-Base (basic sign-in only)".to_owned(),
-        other => other.to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

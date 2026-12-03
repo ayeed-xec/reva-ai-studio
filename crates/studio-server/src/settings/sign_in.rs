@@ -1,0 +1,367 @@
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::State;
+use serde::{Deserialize, Serialize};
+use studio_auth::config::{IssuerUrl, OidcConfig};
+use studio_auth::groups::Admission;
+use studio_auth::http::SignInMethod;
+use studio_auth::oidc::{CALLBACK_PATH, OidcClient};
+use studio_auth::roles;
+use studio_auth::secret::{Credential, SecretSource, SecretStamp, SecretString};
+use studio_auth::service::OidcSignIn;
+use studio_auth::trial::{TRIAL_PATH, TrialOutcome};
+use studio_auth::user::UserId;
+use studio_plugin::Caller;
+use time::OffsetDateTime;
+
+use super::store::{self, Saved};
+use super::{Settings, SettingsError};
+
+const DRAFT: &str = "sign_in.draft";
+const ACTIVE: &str = "sign_in";
+const DRAFT_SECRET: &str = "sign_in.draft.client_secret";
+const ACTIVE_SECRET: &str = "sign_in.client_secret";
+const LONGEST_FIELD: usize = 200;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignInMode {
+    Local,
+    Entra,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignInSettings {
+    pub mode: SignInMode,
+    pub issuer: Option<String>,
+    pub client_id: Option<String>,
+    pub access_contact: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SignInForm {
+    mode: SignInMode,
+    #[serde(default)]
+    issuer: String,
+    #[serde(default)]
+    tenant_id: String,
+    #[serde(default)]
+    client_id: String,
+    #[serde(default)]
+    client_secret: Option<SecretString>,
+    #[serde(default)]
+    access_contact: String,
+}
+
+pub struct ActiveSignIn {
+    pub settings: SignInSettings,
+    pub client_secret: Option<SecretString>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SignInView {
+    redirect_uri: String,
+    emergency_admin: Option<String>,
+    now: NowView,
+    file: Option<SignInSettings>,
+    draft: Option<DraftView>,
+}
+
+#[derive(Serialize)]
+struct NowView {
+    method: &'static str,
+    source: Source,
+    turned_on: Option<Saved>,
+    failed_to_start: bool,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Source {
+    File,
+    Studio,
+    Default,
+}
+
+#[derive(Serialize)]
+struct DraftView {
+    #[serde(flatten)]
+    settings: SignInSettings,
+    saved: Saved,
+    client_secret: Option<SecretStamp>,
+    test: Option<TrialOutcome>,
+    test_waiting: bool,
+}
+
+#[derive(Serialize)]
+pub(crate) struct TestStarted {
+    open: &'static str,
+}
+
+pub async fn active(
+    pool: &sqlx::PgPool,
+    secrets: &dyn SecretSource,
+) -> Result<Option<ActiveSignIn>, SettingsError> {
+    let Some((value, _)) = store::saved(pool, ACTIVE).await? else {
+        return Ok(None);
+    };
+    Ok(Some(ActiveSignIn {
+        settings: serde_json::from_value(value)?,
+        client_secret: secrets.read(ACTIVE_SECRET).await?,
+    }))
+}
+
+impl ActiveSignIn {
+    pub fn into_oidc(self) -> Result<Option<OidcConfig>, SettingsError> {
+        match (self.settings.mode, self.client_secret) {
+            (SignInMode::Local, _) => Ok(None),
+            (SignInMode::Entra, secret) => oidc_config(&self.settings, secret).map(Some),
+        }
+    }
+}
+
+fn oidc_config(
+    settings: &SignInSettings,
+    secret: Option<SecretString>,
+) -> Result<OidcConfig, SettingsError> {
+    let missing = |what: &str| {
+        SettingsError::Invalid(format!(
+            "The saved sign-in settings have no {what}. Enter it and save again."
+        ))
+    };
+    let issuer = settings.issuer.clone().ok_or_else(|| missing("issuer"))?;
+    Ok(OidcConfig {
+        issuer: IssuerUrl::try_from(issuer)
+            .map_err(|error| SettingsError::Invalid(error.to_string()))?,
+        client_id: settings
+            .client_id
+            .clone()
+            .ok_or_else(|| missing("client ID"))?,
+        client_secret_file: Credential::Stored(secret.ok_or_else(|| missing("client secret"))?),
+        access_contact: settings.access_contact.clone().unwrap_or_default(),
+        groups: None,
+    })
+}
+
+fn field(text: &str, empty: &str) -> Result<String, SettingsError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(SettingsError::Invalid(empty.to_owned()));
+    }
+    if text.chars().count() > LONGEST_FIELD {
+        return Err(SettingsError::Invalid(format!(
+            "One of the values is longer than {LONGEST_FIELD} characters. Check what was pasted and save again."
+        )));
+    }
+    Ok(text.to_owned())
+}
+
+impl TryFrom<&SignInForm> for SignInSettings {
+    type Error = SettingsError;
+
+    fn try_from(form: &SignInForm) -> Result<Self, SettingsError> {
+        if form.mode == SignInMode::Local {
+            return Ok(Self {
+                mode: SignInMode::Local,
+                issuer: None,
+                client_id: None,
+                access_contact: None,
+            });
+        }
+        let invalid = |error: studio_auth::config::IssuerUrlError| {
+            SettingsError::Invalid(format!("{error}."))
+        };
+        let issuer = if form.tenant_id.trim().is_empty() {
+            let issuer = field(
+                &form.issuer,
+                "Enter the tenant ID from the app registration, or the issuer address.",
+            )?;
+            IssuerUrl::try_from(issuer).map_err(invalid)?
+        } else {
+            IssuerUrl::of_entra_tenant(&form.tenant_id).map_err(invalid)?
+        };
+        Ok(Self {
+            mode: SignInMode::Entra,
+            issuer: Some(issuer.as_str().to_owned()),
+            client_id: Some(field(
+                &form.client_id,
+                "Enter the application (client) ID from the app registration.",
+            )?),
+            access_contact: Some(field(
+                &form.access_contact,
+                "Say whom people should contact to be given access, such as an email address.",
+            )?),
+        })
+    }
+}
+
+fn actor(caller: &Caller) -> UserId {
+    UserId::from_uuid(caller.user().as_uuid())
+}
+
+fn revision(saved: &Saved) -> String {
+    saved.saved_at.unix_timestamp_nanos().to_string()
+}
+
+async fn draft(settings: &Settings) -> Result<Option<(SignInSettings, Saved)>, SettingsError> {
+    store::saved(&settings.pool, DRAFT)
+        .await?
+        .map(|(value, saved)| Ok((serde_json::from_value(value)?, saved)))
+        .transpose()
+}
+
+pub(crate) async fn view(
+    State(settings): State<Settings>,
+) -> Result<Json<SignInView>, SettingsError> {
+    let running = settings.auth.method();
+    let active = store::saved(&settings.pool, ACTIVE).await?;
+    let active_mode = active
+        .as_ref()
+        .map(|(value, _)| serde_json::from_value::<SignInSettings>(value.clone()))
+        .transpose()?
+        .map(|active| active.mode);
+    let draft = match draft(&settings).await? {
+        Some((draft, saved)) => {
+            let trial = settings
+                .auth
+                .trial_status()
+                .filter(|trial| trial.revision == revision(&saved));
+            Some(DraftView {
+                client_secret: settings.secrets.stamp(DRAFT_SECRET).await?,
+                test_waiting: trial.as_ref().is_some_and(|trial| trial.outcome.is_none()),
+                test: trial.and_then(|trial| trial.outcome),
+                settings: draft,
+                saved,
+            })
+        }
+        None => None,
+    };
+    let source = match (&active, &settings.from_file.sign_in) {
+        (Some(_), _) => Source::Studio,
+        (None, Some(_)) => Source::File,
+        (None, None) => Source::Default,
+    };
+    Ok(Json(SignInView {
+        redirect_uri: settings
+            .public_url
+            .join(CALLBACK_PATH)
+            .map_or_else(|_| CALLBACK_PATH.to_owned(), String::from),
+        emergency_admin: settings.emergency_admin.clone(),
+        now: NowView {
+            method: match running {
+                SignInMethod::Oidc(_) => "oidc",
+                SignInMethod::Local => "local",
+            },
+            source,
+            failed_to_start: active_mode == Some(SignInMode::Entra)
+                && matches!(running, SignInMethod::Local),
+            turned_on: active.map(|(_, saved)| saved),
+        },
+        file: settings.from_file.sign_in.clone(),
+        draft,
+    }))
+}
+
+pub(crate) async fn save(
+    State(settings): State<Settings>,
+    caller: Caller,
+    Json(form): Json<SignInForm>,
+) -> Result<Json<SignInView>, SettingsError> {
+    let saving = SignInSettings::try_from(&form)?;
+    let secret = form
+        .client_secret
+        .filter(|secret| !secret.expose().trim().is_empty());
+    let now = settings.clock.now();
+    if saving.mode == SignInMode::Entra {
+        match &secret {
+            Some(secret) => {
+                settings
+                    .secrets
+                    .write(DRAFT_SECRET, secret, actor(&caller), now)
+                    .await?;
+            }
+            None if settings.secrets.stamp(DRAFT_SECRET).await?.is_none() => {
+                return Err(SettingsError::Invalid(
+                    "Paste the client secret from the app registration.".to_owned(),
+                ));
+            }
+            None => {}
+        }
+    }
+    store::save(
+        &settings.pool,
+        DRAFT,
+        &serde_json::to_value(&saving)?,
+        caller.user().as_uuid(),
+        now,
+    )
+    .await?;
+    view(State(settings)).await
+}
+
+pub(crate) async fn test(
+    State(settings): State<Settings>,
+    caller: Caller,
+) -> Result<Json<TestStarted>, SettingsError> {
+    let (draft, saved) = draft(&settings)
+        .await?
+        .filter(|(draft, _)| draft.mode == SignInMode::Entra)
+        .ok_or(SettingsError::NoDraft)?;
+    let config = oidc_config(&draft, settings.secrets.read(DRAFT_SECRET).await?)?;
+    let client = OidcClient::discover(&config, &settings.public_url, settings.http.clone())
+        .await
+        .map_err(SettingsError::Discovery)?;
+    settings.auth.prepare_trial(
+        Arc::new(OidcSignIn {
+            client,
+            admission: Admission::new(None, config.access_contact),
+        }),
+        revision(&saved),
+        actor(&caller),
+    );
+    Ok(Json(TestStarted { open: TRIAL_PATH }))
+}
+
+pub(crate) async fn turn_on(
+    State(settings): State<Settings>,
+    caller: Caller,
+) -> Result<Json<SignInView>, SettingsError> {
+    let (draft, saved) = draft(&settings).await?.ok_or(SettingsError::NoDraft)?;
+    let method = match draft.mode {
+        SignInMode::Local => SignInMethod::Local,
+        SignInMode::Entra => SignInMethod::Oidc(
+            settings
+                .auth
+                .passed_trial(&revision(&saved))
+                .ok_or(SettingsError::NotTested)?,
+        ),
+    };
+    let now: OffsetDateTime = settings.clock.now();
+    if draft.mode == SignInMode::Entra {
+        let secret = settings
+            .secrets
+            .read(DRAFT_SECRET)
+            .await?
+            .ok_or(SettingsError::NoDraft)?;
+        settings
+            .secrets
+            .write(ACTIVE_SECRET, &secret, actor(&caller), now)
+            .await?;
+    }
+    store::save(
+        &settings.pool,
+        ACTIVE,
+        &serde_json::to_value(&draft)?,
+        caller.user().as_uuid(),
+        now,
+    )
+    .await?;
+    if draft.mode == SignInMode::Entra {
+        roles::release_directory_roles(&settings.pool, now).await?;
+    }
+    settings.auth.switch_to(method);
+    tracing::info!(mode = ?draft.mode, "an administrator turned on new sign-in settings");
+    view(State(settings)).await
+}

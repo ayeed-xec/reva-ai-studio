@@ -86,6 +86,23 @@ pub(crate) async fn apply(
     }
 }
 
+pub(crate) async fn apply_now(
+    state: &PluginState,
+    console: &Console,
+    caller: &Caller,
+    action: Action,
+    reason: &str,
+) -> Result<ActionRecord, ConsoleFailure> {
+    let plan = actions::prepare(console, &action, state.clock.now()).await?;
+    let confirmation = Confirmation {
+        fingerprint: plan.fingerprint,
+        typed_name: plan.confirm_by_typing,
+        reason: reason.to_owned(),
+        action,
+    };
+    apply(state, console, caller, confirmation).await
+}
+
 async fn apply_locked(
     state: &PluginState,
     console: &Console,

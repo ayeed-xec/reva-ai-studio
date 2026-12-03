@@ -65,7 +65,7 @@ gpus = [{ node = "gpu-node-a", index = 0 }, { node = "gpu-node-a", index = 1 }]
 enabled = []
 ```
 
-`[identity]` chooses how people sign in. `adapter = "local"` creates each listed account on first start, reading its password from `password_file`, which must be readable only by the studio's user (mode 0600); an account that already exists is left alone. `adapter = "oidc"` signs people in with Microsoft Entra ID (`issuer`, `client_id`, `client_secret_file`, `access_contact` and the `[identity.groups]` map). `[inference]` and `[metrics]` each choose a real adapter or `"fake"`; inference has only the fake until the vLLM adapter lands. `web_dir` is optional: when set, the host serves the built web app from it.
+`[identity]` chooses how people sign in. `adapter = "local"` creates each listed account on first start, reading its password from `password_file`, which must be readable only by the studio's user (mode 0600); an account that already exists is left alone. `adapter = "oidc"` signs people in with Microsoft Entra ID (`issuer`, `client_id`, `client_secret_file`, `access_contact`, and the optional `[identity.groups]` map; without it the studio decides roles and a first sign-in makes a Student). `[inference]` and `[metrics]` each choose a real adapter or `"fake"`; inference has only the fake until the vLLM adapter lands. `web_dir` is optional: when set, the host serves the built web app from it.
 
 `/healthz` and `/readyz` answer on `listen`; Prometheus scrapes `/metrics` on `metrics_listen`.
 

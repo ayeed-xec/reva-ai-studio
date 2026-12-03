@@ -34,6 +34,7 @@ pub struct Host {
 
 pub struct Session {
     pub user_id: Uuid,
+    username: String,
     cookie: String,
 }
 
@@ -78,6 +79,14 @@ impl Host {
         self.database.db().pool()
     }
 
+    pub async fn role_id(&self, key: &str) -> Result<String, Box<dyn Error>> {
+        let id: Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE key = $1")
+            .bind(key)
+            .fetch_one(self.pool())
+            .await?;
+        Ok(id.to_string())
+    }
+
     pub async fn sign_in(
         &self,
         persona: Persona,
@@ -95,6 +104,14 @@ impl Host {
             self.clock.now(),
         )
         .await?;
+        self.log_in(user_id.as_uuid(), username).await
+    }
+
+    pub async fn sign_in_again(&self, session: &Session) -> Result<Session, Box<dyn Error>> {
+        self.log_in(session.user_id, session.username.clone()).await
+    }
+
+    async fn log_in(&self, user_id: Uuid, username: String) -> Result<Session, Box<dyn Error>> {
         let response = self
             .app
             .clone()
@@ -116,7 +133,8 @@ impl Host {
             .ok_or("the session cookie is empty")?
             .to_owned();
         Ok(Session {
-            user_id: user_id.as_uuid(),
+            user_id,
+            username,
             cookie,
         })
     }

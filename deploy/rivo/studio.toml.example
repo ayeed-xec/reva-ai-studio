@@ -1,11 +1,23 @@
 [server]
 listen = "127.0.0.1:8787"
 metrics_listen = "127.0.0.1:9464"
+public_url = "https://studio.example.org"
 web_dir = "__HOME__/reva-studio/current/web"
 
 [database]
 url_file = "__HOME__/reva-studio/config/database_url"
 max_connections = 10
+
+[secret_store]
+key_file = "__HOME__/reva-studio/config/secret_store.key"
+
+[emergency_admin]
+username = "studio.emergency"
+password_file = "__HOME__/reva-studio/secrets/emergency_admin_password"
+
+[blobs]
+adapter = "directory"
+root = "__HOME__/reva-studio/data/blobs"
 
 [inference]
 adapter = "vllm_router"

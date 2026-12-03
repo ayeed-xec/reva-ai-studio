@@ -22,7 +22,7 @@ pub enum UnmappedAccount {
 }
 
 pub struct Admission {
-    groups: GroupMap,
+    groups: Option<GroupMap>,
     contact: String,
 }
 
@@ -35,21 +35,23 @@ pub struct AccessRefused {
 
 impl Admission {
     #[must_use]
-    pub fn new(groups: GroupMap, contact: String) -> Self {
+    pub fn new(groups: Option<GroupMap>, contact: String) -> Self {
         Self { groups, contact }
     }
 
-    pub fn roles_for(&self, claim: &GroupClaim) -> Result<BTreeSet<RoleKey>, AccessRefused> {
+    pub fn roles_for(
+        &self,
+        claim: &GroupClaim,
+    ) -> Result<Option<BTreeSet<RoleKey>>, AccessRefused> {
         self.groups
-            .roles_for(claim)
-            .map_err(|reason| AccessRefused {
-                reason,
-                contact: self.contact.clone(),
+            .as_ref()
+            .map(|groups| {
+                groups.roles_for(claim).map_err(|reason| AccessRefused {
+                    reason,
+                    contact: self.contact.clone(),
+                })
             })
-    }
-
-    pub fn groups(&self) -> &GroupMap {
-        &self.groups
+            .transpose()
     }
 }
 

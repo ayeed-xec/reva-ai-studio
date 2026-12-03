@@ -1,0 +1,328 @@
+import { screen, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
+import { r0FacultyNav } from "../../mocks/navigation";
+import { server } from "../../mocks/server";
+import { renderStudio } from "../../test/renderStudio";
+import { plugins } from "..";
+import type {
+  ConnectionForm,
+  SignInSettingsForm,
+  SignInSettingsView,
+} from "./api";
+import {
+  cards,
+  entraDraft,
+  fromFile,
+  settingsHandlers,
+  settingsNav,
+} from "./settings.fixtures";
+
+const signIn = "/admin/settings/sign-in";
+const connections = "/admin/settings/connections";
+
+beforeEach(() => {
+  server.use(...settingsHandlers);
+});
+
+function serveSignIn(view: SignInSettingsView) {
+  server.use(http.get("*/api/settings/sign-in", () => HttpResponse.json(view)));
+}
+
+describe("sign-in settings", () => {
+  it("shows_what_is_in_force_and_where_it_comes_from", async () => {
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(await screen.findByText("From studio.toml")).toBeInTheDocument();
+    expect(screen.getByText(/password kept by the studio/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /The emergency administrator studio.emergency can always sign in/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign-in" })).toBeInTheDocument();
+  });
+
+  it("saves_a_single_sign_on_draft_with_a_write_only_secret", async () => {
+    const sent: SignInSettingsForm[] = [];
+    server.use(
+      http.put("*/api/settings/sign-in", async ({ request }) => {
+        sent.push((await request.json()) as SignInSettingsForm);
+        return HttpResponse.json({ ...fromFile, draft: entraDraft });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    await user.click(
+      await screen.findByRole("radio", { name: "Microsoft Entra" }),
+    );
+    expect(
+      screen.getByText("New people start as Student; change roles on People."),
+    ).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText("Directory (tenant) ID"),
+      "00000000-0000-0000-0000-000000000000",
+    );
+    await user.type(
+      screen.getByLabelText("Application (client) ID"),
+      "fixture-client-id",
+    );
+    await user.type(screen.getByLabelText("Client secret"), "fixture-secret");
+    await user.type(
+      screen.getByLabelText("Who gives people access"),
+      "the AI Lab office",
+    );
+    expect(screen.getByLabelText("Redirect URI")).toHaveValue(
+      "https://studio.example.edu/api/auth/oidc/callback",
+    );
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+
+    expect(
+      await screen.findByText(
+        "Draft saved. Nobody is affected until you turn it on.",
+      ),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        mode: "entra",
+        tenant_id: "00000000-0000-0000-0000-000000000000",
+        issuer: "",
+        client_id: "fixture-client-id",
+        client_secret: "fixture-secret",
+        access_contact: "the AI Lab office",
+      },
+    ]);
+    expect(screen.getByLabelText("Client secret")).toHaveValue("");
+    expect(screen.getByText(/Leave empty to keep it/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeDisabled();
+  });
+
+  it("opens_the_test_in_a_new_tab_and_turns_on_after_it_passes", async () => {
+    let view: SignInSettingsView = { ...fromFile, draft: entraDraft };
+    server.use(
+      http.get("*/api/settings/sign-in", () => HttpResponse.json(view)),
+      http.post("*/api/settings/sign-in/test", () => {
+        view = { ...view, draft: { ...entraDraft, test_waiting: true } };
+        return HttpResponse.json({ open: "/api/auth/oidc/trial" });
+      }),
+      http.post("*/api/settings/sign-in/turn-on", () =>
+        HttpResponse.json({
+          ...view,
+          now: {
+            method: "oidc",
+            source: "studio",
+            turned_on: entraDraft.saved,
+            failed_to_start: false,
+          },
+        }),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Test sign-in" }),
+    );
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Open the test sign-in in a new tab",
+      }),
+    ).toHaveAttribute("target", "_blank");
+    expect(
+      await screen.findByText(/Waiting for the test in the other tab/),
+    ).toBeInTheDocument();
+
+    view = {
+      ...view,
+      draft: {
+        ...entraDraft,
+        test: {
+          result: "passed",
+          at: "2026-12-01T09:10:00Z",
+          account: "Lakshmi Anand",
+        },
+      },
+    };
+    serveSignIn(view);
+    expect(
+      await screen.findByText(/Passed. Lakshmi Anand signed in/, undefined, {
+        timeout: 4000,
+      }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+
+    expect(
+      await screen.findByText(
+        "The new sign-in settings are on. People already signed in stay signed in.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/People sign in with their Microsoft account/),
+    ).toBeInTheDocument();
+  });
+
+  it("explains_a_failed_test_in_one_sentence", async () => {
+    serveSignIn({
+      ...fromFile,
+      draft: {
+        ...entraDraft,
+        test: {
+          result: "failed",
+          at: "2026-12-01T09:10:00Z",
+          reason: "Microsoft refused the client secret.",
+        },
+      },
+    });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Failed. Microsoft refused the client secret.",
+    );
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeDisabled();
+  });
+
+  it("warns_when_saved_single_sign_on_could_not_start", async () => {
+    serveSignIn({
+      ...fromFile,
+      now: { ...fromFile.now, source: "studio", failed_to_start: true },
+    });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "could not start, so the studio fell back to passwords",
+    );
+  });
+
+  it("denies_a_faculty_member", async () => {
+    renderStudio({ plugins, nav: r0FacultyNav, path: signIn });
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "You do not have access to this page",
+      }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("connections", () => {
+  it("shows_each_connection_and_where_its_values_come_from", async () => {
+    renderStudio({ plugins, nav: settingsNav, path: connections });
+
+    const cluster = await screen.findByRole("form", {
+      name: "Cluster connection",
+    });
+    expect(within(cluster).getByLabelText("Rancher address")).toHaveValue(
+      "https://rancher.example.edu",
+    );
+    expect(
+      within(cluster).getByText(/Read from a file named in studio.toml/),
+    ).toBeInTheDocument();
+    const router = screen.getByRole("form", {
+      name: "Class model router connection",
+    });
+    expect(
+      within(router).getByRole("button", { name: "Check connection" }),
+    ).toBeDisabled();
+    expect(screen.getByText("Not set")).toBeInTheDocument();
+    const researcher = screen.getByRole("form", {
+      name: "Researcher model router connection",
+    });
+    expect(within(researcher).getByLabelText("Router address")).toHaveValue(
+      "https://models.example.edu/researcher/v1",
+    );
+    expect(within(researcher).getByLabelText("Router API key")).toHaveValue("");
+    expect(
+      within(researcher).getByRole("button", { name: "Check connection" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByLabelText("Alertmanager token"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Saved changes wait for a restart"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("saves_a_token_without_showing_it_and_offers_a_restart", async () => {
+    const sent: ConnectionForm[] = [];
+    let current = cards;
+    server.use(
+      http.get("*/api/settings/connections", () =>
+        HttpResponse.json({ cards: current }),
+      ),
+      http.put("*/api/settings/connections/prometheus", async ({ request }) => {
+        sent.push((await request.json()) as ConnectionForm);
+        current = cards.map((card) =>
+          card.connection === "prometheus"
+            ? { ...card, waiting_for_restart: true }
+            : card,
+        );
+        return HttpResponse.json(current[2]);
+      }),
+      http.post(
+        "*/api/settings/restart",
+        () => new HttpResponse(null, { status: 202 }),
+      ),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: settingsNav,
+      path: connections,
+    });
+
+    const prometheus = await screen.findByRole("form", {
+      name: "Prometheus connection",
+    });
+    await user.type(
+      within(prometheus).getByLabelText("Prometheus token"),
+      "fixture-token",
+    );
+    await user.click(within(prometheus).getByRole("button", { name: "Save" }));
+
+    expect(
+      await screen.findByText("Saved changes wait for a restart"),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([
+      { address: "https://prometheus.example.edu", token: "fixture-token" },
+    ]);
+    expect(
+      within(
+        screen.getByRole("form", { name: "Prometheus connection" }),
+      ).getByLabelText("Prometheus token"),
+    ).toHaveValue("");
+    await user.click(
+      screen.getByRole("button", { name: "Restart the studio" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Restart now" }));
+    expect(
+      await screen.findByText(/The studio is restarting/),
+    ).toBeInTheDocument();
+  });
+
+  it("reports_a_check_in_plain_words", async () => {
+    server.use(
+      http.post("*/api/settings/connections/cluster/check", () =>
+        HttpResponse.json({
+          connected: false,
+          message:
+            "rancher.example.edu answered but did not accept the token. Paste a fresh token and save, then check again.",
+        }),
+      ),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: settingsNav,
+      path: connections,
+    });
+
+    const cluster = await screen.findByRole("form", {
+      name: "Cluster connection",
+    });
+    await user.click(
+      within(cluster).getByRole("button", { name: "Check connection" }),
+    );
+
+    expect(await within(cluster).findByRole("status")).toHaveTextContent(
+      "did not accept the token",
+    );
+  });
+});

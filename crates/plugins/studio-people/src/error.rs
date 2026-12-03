@@ -26,6 +26,8 @@ pub(crate) enum PeopleError {
     RosterHasErrors(usize),
     #[error("no user has the id {0}")]
     PersonNotFound(Uuid),
+    #[error("the caller tried to disable their own account")]
+    DisablingYourself,
     #[error("{0} is not a faculty member")]
     NotFaculty(String),
     #[error("no request has this id")]
@@ -93,6 +95,11 @@ impl From<PeopleError> for Problem {
                 StatusCode::NOT_FOUND,
                 "person_not_found",
                 "No one with this id has signed in. Faculty appear once they have signed in at least once.",
+            ),
+            PeopleError::DisablingYourself => Self::new(
+                StatusCode::CONFLICT,
+                "disabling_yourself",
+                "You cannot disable your own account. Ask another administrator to do it.",
             ),
             PeopleError::NotFaculty(name) => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,

@@ -1,10 +1,9 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use studio_clusterops::READ;
 
-use crate::support::{Studio, TestResult, administrator, holding, operator};
+use crate::support::{Studio, TestResult, administrator, operator};
 
-fn rancher(studio: &Studio) {
+pub fn rancher(studio: &Studio) {
     let cluster = &studio.cluster;
     cluster.answer_rancher(
         Method::GET,
@@ -66,90 +65,6 @@ fn add_meera() -> Value {
 
 fn give(username: &str, role: &str) -> Value {
     json!({ "kind": "assign_role", "username": username, "role": role })
-}
-
-#[tokio::test]
-async fn lists_people_with_their_access_in_plain_words_and_key_metadata_only() -> TestResult {
-    let studio = Studio::start().await?;
-    rancher(&studio);
-    studio.cluster.answer_rancher(
-        Method::GET,
-        "/tokens",
-        StatusCode::OK,
-        json!({ "data": [
-            { "name": "token-a", "userId": "u-asha01", "token": "never-shown-value", "description": "laptop", "expired": false, "lastUsedAt": "2026-12-01T09:00:00Z" },
-            { "name": "token-b", "userId": "u-asha01", "description": "UI Session", "expired": false, "lastUsedAt": "2026-12-02T09:00:00Z" },
-            { "name": "token-c", "userId": "u-diya01", "expired": true },
-        ] }),
-    );
-    let user = studio.person("Ravi Kumar").await?;
-
-    let (status, body) = studio
-        .send(
-            false,
-            &holding(user, &[READ]),
-            Method::GET,
-            "/access/people",
-            None,
-        )
-        .await?;
-
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(!body.to_string().contains("never-shown-value"));
-    let asha = &body["people"][0];
-    assert_eq!(asha["roles"][0]["plain"], "Can use the student model");
-    assert_eq!(asha["basic_sign_in_only"], true);
-    assert_eq!(
-        asha["key"],
-        json!({ "present": true, "last_used": "2026-12-01T09:00:00Z" })
-    );
-    assert_eq!(body["people"][1]["key"]["present"], false);
-    assert_eq!(body["people"][1]["other_roles"], json!(["Project Member"]));
-    assert_eq!(body["people"][2]["extra_access"], json!(["Administrator"]));
-    assert_eq!(body["people"][3]["active"], false);
-    assert_eq!(body["roles"][3]["plain"], "Can fine-tune");
-    Ok(())
-}
-
-#[tokio::test]
-async fn shows_role_definitions_read_only_with_the_warning_about_rancher_s_role_editor()
--> TestResult {
-    let studio = Studio::start().await?;
-    rancher(&studio);
-    let user = studio.person("Ravi Kumar").await?;
-
-    let (status, body) = studio
-        .send(
-            false,
-            &holding(user, &[READ]),
-            Method::GET,
-            "/access/roles",
-            None,
-        )
-        .await?;
-
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        body["roles"][2]["plain"],
-        "Can use both the student and the researcher models"
-    );
-    assert!(
-        body["warning"]
-            .as_str()
-            .is_some_and(|text| text.contains("empties it"))
-    );
-    let (denied, _) = studio
-        .send(
-            false,
-            &administrator(user),
-            Method::PUT,
-            "/access/roles",
-            Some(json!({})),
-        )
-        .await?;
-    assert_eq!(denied, StatusCode::METHOD_NOT_ALLOWED);
-    assert_eq!(studio.cluster.writes().len(), 0);
-    Ok(())
 }
 
 #[tokio::test]

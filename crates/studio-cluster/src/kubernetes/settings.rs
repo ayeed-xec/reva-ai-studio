@@ -1,7 +1,5 @@
-use std::path::PathBuf;
-
 use serde::Deserialize;
-use studio_auth::secret::{SecretFileError, SecretString};
+use studio_auth::secret::{Credential, SecretFileError, SecretString};
 use studio_compute::names::{Namespace, ResourceName};
 use studio_ports::value::InvalidValue;
 use thiserror::Error;
@@ -15,7 +13,7 @@ use super::provider::KubernetesProvider;
 pub struct KubernetesSettings {
     pub base_url: Url,
     pub kubernetes_path: String,
-    pub token_file: PathBuf,
+    pub token_file: Credential,
     pub namespaces: Vec<String>,
     pub gpu_resources: Vec<String>,
 }
@@ -48,7 +46,7 @@ pub enum SettingsError {
 
 impl KubernetesSettings {
     pub fn connect(&self) -> Result<KubernetesProvider, SettingsError> {
-        self.connect_with(SecretString::from_file(&self.token_file)?)
+        self.connect_with(self.token_file.read()?)
     }
 
     pub fn connect_with(&self, token: SecretString) -> Result<KubernetesProvider, SettingsError> {
