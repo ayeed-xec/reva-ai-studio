@@ -2,7 +2,7 @@ use studio_plugin::Permission;
 
 pub(crate) const PEOPLE_LIST_USERS: &str = "people.list_users";
 
-const CATALOGUE: [(&str, &str); 29] = [
+const CATALOGUE: [(&str, &str); 28] = [
     ("admin.configure", "Change the platform's settings"),
     (
         "admin.view_audit",
@@ -11,10 +11,6 @@ const CATALOGUE: [(&str, &str); 29] = [
     (
         "booking.book_researcher_slice",
         "Book GPU time for research on a person's behalf",
-    ),
-    (
-        "booking.book_student_slice",
-        "Book GPU time for coursework on a person's behalf",
     ),
     (
         "booking.manage",

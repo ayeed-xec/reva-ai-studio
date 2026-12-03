@@ -204,6 +204,7 @@ pub fn optional_plugins(
                 Arc::clone(&compute),
                 Arc::new(bookings),
                 Arc::clone(&ports.metrics),
+                Arc::clone(&ports.roster),
             )));
         }
         if queue {

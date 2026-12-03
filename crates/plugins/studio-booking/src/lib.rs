@@ -23,7 +23,6 @@ use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 
 use crate::desk::Desk;
 
-pub const BOOK_STUDENT_SLICE: Permission = Permission::new("booking.book_student_slice");
 pub const BOOK_RESEARCHER_SLICE: Permission = Permission::new("booking.book_researcher_slice");
 pub const MANAGE: Permission = Permission::new("booking.manage");
 
@@ -45,7 +44,7 @@ impl Plugin for Booking {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[BOOK_STUDENT_SLICE, BOOK_RESEARCHER_SLICE, MANAGE]
+        &[BOOK_RESEARCHER_SLICE, MANAGE]
     }
 
     fn routes(&self) -> Routes {
@@ -54,12 +53,6 @@ impl Plugin for Booking {
 
     fn nav(&self) -> &'static [NavEntry] {
         &[
-            NavEntry {
-                section: "Compute",
-                label: "Book GPU",
-                path: "/booking",
-                permission: BOOK_STUDENT_SLICE,
-            },
             NavEntry {
                 section: "Compute",
                 label: "Research home",

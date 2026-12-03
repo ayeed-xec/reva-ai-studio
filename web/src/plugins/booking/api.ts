@@ -26,15 +26,9 @@ interface HolderDeskApi {
   act: (id: string, action: BookingAction) => Promise<Booking>;
 }
 
-export const holderDeskApi: Record<BookingPool, HolderDeskApi> = {
-  student: {
-    board: () => answerOf(studioApi.GET('/api/booking/student/board')),
-    book: (startsAt) =>
-      answerOf(studioApi.POST('/api/booking/student/bookings', { body: { starts_at: startsAt } })),
-    joinStandby: () => answerOf(studioApi.POST('/api/booking/student/standby')),
-    act: (id, action) =>
-      answerOf(studioApi.POST('/api/booking/student/bookings/{id}/{action}', { params: { path: { id, action } } })),
-  },
+export type HolderPool = Extract<BookingPool, 'researcher'>;
+
+export const holderDeskApi: Record<HolderPool, HolderDeskApi> = {
   researcher: {
     board: () => answerOf(studioApi.GET('/api/booking/researcher/board')),
     book: (startsAt) =>
@@ -45,7 +39,7 @@ export const holderDeskApi: Record<BookingPool, HolderDeskApi> = {
   },
 };
 
-export function boardQuery(pool: BookingPool) {
+export function boardQuery(pool: HolderPool) {
   return queryOptions({
     queryKey: ['booking', pool, 'board'],
     queryFn: holderDeskApi[pool].board,

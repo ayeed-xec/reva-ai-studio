@@ -5,20 +5,34 @@ import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
-import { runOptionsQuery, runsKey, startRun, type NewRun } from './api';
+import { optionsKey, runOptionsQuery, runsKey, startRun, submitClassRun, type ClassRun, type NewRun } from './api';
+import { ClassRunForm } from './ClassRunForm';
 import { NewRunForm } from './NewRunForm';
+
+const back = <ButtonLink to="/finetune">Back to your runs</ButtonLink>;
 
 export default function NewRunPage() {
   const options = useQuery(runOptionsQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const show = useToasts((state) => state.show);
+  const opened = async (id: string) => {
+    await queryClient.invalidateQueries({ queryKey: runsKey });
+    await queryClient.invalidateQueries({ queryKey: optionsKey });
+    await navigate(`/finetune/runs/${id}`);
+  };
   const start = useMutation({
     mutationFn: startRun,
     onSuccess: async (id, run: NewRun) => {
       show(`Started ${run.name}. It runs until it finishes or the booking ends.`, 'ok');
-      await queryClient.invalidateQueries({ queryKey: runsKey });
-      await navigate(`/finetune/runs/${id}`);
+      await opened(id);
+    },
+  });
+  const join = useMutation({
+    mutationFn: submitClassRun,
+    onSuccess: async (id, run: ClassRun) => {
+      show(`${run.name} joined the class queue. Its page shows when it should start.`, 'ok');
+      await opened(id);
     },
   });
 
@@ -26,25 +40,45 @@ export default function NewRunPage() {
     <>
       <PageHead
         title="New fine-tune run"
-        subtitle="Choose a booking, a template and a base model. The run starts on the booked slice straight away."
+        subtitle={
+          options.data?.scope === 'research'
+            ? 'Choose a booking, a template and a base model. The run starts on the booked slice straight away.'
+            : 'Choose a model and one of your datasets. The run joins the class queue and starts when a share of the class GPU is free.'
+        }
       />
-      <QueryStatus query={options} loading="Loading your bookings and models" failure="Your bookings could not be loaded">
+      <QueryStatus query={options} loading="Loading your fine-tune choices" failure="Your fine-tune choices could not be loaded">
         {(choices) => {
-          const bookings = choices.bookings.filter((booking) => booking.allowed);
-          return bookings.length === 0 ? (
+          if (choices.class !== null) {
+            return (
+              <ClassRunForm
+                options={choices.class}
+                starting={join.isPending}
+                failure={join.error?.message}
+                onStart={(run) => {
+                  join.mutate(run);
+                }}
+              />
+            );
+          }
+          if (choices.scope === 'student') {
+            return (
+              <EmptyState
+                title="Class fine-tuning is not set up yet"
+                detail="The class GPU is not open for fine-tuning on this server. Ask the AI Lab administrators to turn it on."
+                action={back}
+              />
+            );
+          }
+          return choices.bookings.length === 0 ? (
             <EmptyState
               title="You have no booking to run in"
-              detail={
-                choices.scope === 'student'
-                  ? `Fine-tune runs start only inside a GPU booking you hold. Book a ${String(choices.student_limits.slice_memory_gib)} GB slice, then start the run once the booking begins.`
-                  : 'Fine-tune runs start only inside a GPU booking you hold. Book a slice, then start the run once the booking begins.'
-              }
-              action={<ButtonLink to="/finetune">Back to your runs</ButtonLink>}
+              detail="Research fine-tune runs start only inside a GPU booking you hold. Book a slice, then start the run once the booking begins."
+              action={back}
             />
           ) : (
             <NewRunForm
               options={choices}
-              bookings={bookings}
+              bookings={choices.bookings}
               starting={start.isPending}
               failure={start.error?.message}
               onStart={(run) => {

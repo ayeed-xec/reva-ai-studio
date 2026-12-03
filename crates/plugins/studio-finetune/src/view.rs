@@ -2,7 +2,9 @@ use serde::Serialize;
 use time::OffsetDateTime;
 
 use crate::booking::{Booking, BookingId};
-use crate::domain::{self, RunScope, STUDENT_MAX_PARAMETERS_MILLIONS, STUDENT_SLICE_MEMORY_GIB};
+use crate::class::admission::QueuePlace;
+use crate::class::view::ClassOptions;
+use crate::domain::RunScope;
 use crate::run::RunId;
 use crate::store::{Artefact, MetricSample, RunRecord, RunSummary};
 use crate::template::{BaseModel, Template};
@@ -10,16 +12,11 @@ use crate::template::{BaseModel, Template};
 #[derive(Serialize)]
 pub(crate) struct RunOptions {
     pub(crate) scope: RunScope,
-    pub(crate) student_limits: StudentLimits,
     pub(crate) templates: Vec<TemplateOption>,
     pub(crate) models: Vec<ModelOption>,
     pub(crate) bookings: Vec<BookingOption>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct StudentLimits {
-    slice_memory_gib: u32,
-    max_parameters_millions: u32,
+    pub(crate) class: Option<ClassOptions>,
+    pub(crate) can_open_lab_windows: bool,
 }
 
 #[derive(Serialize)]
@@ -34,7 +31,6 @@ pub(crate) struct ModelOption {
     id: String,
     label: String,
     parameters_millions: u32,
-    allowed: bool,
 }
 
 #[derive(Serialize)]
@@ -46,7 +42,6 @@ pub(crate) struct BookingOption {
     starts_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     ends_at: OffsetDateTime,
-    allowed: bool,
 }
 
 #[derive(Serialize)]
@@ -67,17 +62,17 @@ pub(crate) struct RunDetail {
     pub(crate) metrics: Vec<MetricSample>,
     pub(crate) artefacts: Vec<Artefact>,
     pub(crate) cluster_reachable: bool,
+    pub(crate) queue: Option<QueuePlace>,
 }
 
 impl RunOptions {
-    pub(crate) fn new(scope: RunScope, models: &[BaseModel], bookings: &[Booking]) -> Self {
-        let research = scope == RunScope::Research;
+    pub(crate) fn research(
+        models: &[BaseModel],
+        bookings: &[Booking],
+        can_open_lab_windows: bool,
+    ) -> Self {
         Self {
-            scope,
-            student_limits: StudentLimits {
-                slice_memory_gib: STUDENT_SLICE_MEMORY_GIB,
-                max_parameters_millions: STUDENT_MAX_PARAMETERS_MILLIONS,
-            },
+            scope: RunScope::Research,
             templates: Template::ALL
                 .into_iter()
                 .map(|template| TemplateOption {
@@ -92,7 +87,6 @@ impl RunOptions {
                     id: model.name.to_string(),
                     label: model.label.clone(),
                     parameters_millions: model.parameters_millions.get(),
-                    allowed: research || domain::student_may_train(model),
                 })
                 .collect(),
             bookings: bookings
@@ -103,9 +97,21 @@ impl RunOptions {
                     memory_gib: booking.slice.memory_gib.get(),
                     starts_at: booking.starts_at,
                     ends_at: booking.ends_at,
-                    allowed: research || domain::student_may_use(booking),
                 })
                 .collect(),
+            class: None,
+            can_open_lab_windows,
+        }
+    }
+
+    pub(crate) fn class(class: Option<ClassOptions>, can_open_lab_windows: bool) -> Self {
+        Self {
+            scope: RunScope::Student,
+            templates: Vec::new(),
+            models: Vec::new(),
+            bookings: Vec::new(),
+            class,
+            can_open_lab_windows,
         }
     }
 }

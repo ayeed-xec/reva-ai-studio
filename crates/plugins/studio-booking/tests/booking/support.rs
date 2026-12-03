@@ -11,7 +11,7 @@ use studio_booking::desk::Desk;
 use studio_booking::domain::names::{BookingId, Minutes, Pool};
 use studio_booking::reconcile;
 use studio_booking::settings::{BookingConfig, GridConfig, SessionConfig, Settings, SliceConfig};
-use studio_booking::{BOOK_RESEARCHER_SLICE, BOOK_STUDENT_SLICE, Booking, MANAGE};
+use studio_booking::{BOOK_RESEARCHER_SLICE, Booking, MANAGE};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::{Namespace, ResourceName};
 use studio_compute::node::{GpuNode, GpuResource};
@@ -173,10 +173,6 @@ impl Studio {
     }
 }
 
-pub fn student(user: UserId) -> Caller {
-    Caller::new(user, [BOOK_STUDENT_SLICE])
-}
-
 pub fn researcher(user: UserId) -> Caller {
     Caller::new(user, [BOOK_RESEARCHER_SLICE])
 }
@@ -244,11 +240,11 @@ fn config(student_slices: &[&str]) -> BookingConfig {
     BookingConfig {
         utc_offset: "+05:30".to_owned(),
         days_ahead: NonZeroU8::MIN.saturating_add(2),
-        student: GridConfig {
+        student: Some(GridConfig {
             opens_hour: 8,
             closes_hour: 22,
             slot_hours: NonZeroU8::MIN.saturating_add(1),
-        },
+        }),
         researcher: GridConfig {
             opens_hour: 8,
             closes_hour: 20,

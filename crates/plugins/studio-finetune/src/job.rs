@@ -14,8 +14,8 @@ use crate::run::RunId;
 use crate::template::{BaseModel, DatasetName, Epochs, LoraRank, Template};
 
 const BOOKING_LABEL: &str = "studio.reva.edu.in/booking";
-const USER_LABEL: &str = "studio.reva.edu.in/user";
-const RUN_LABEL: &str = "studio.reva.edu.in/finetune-run";
+pub(crate) const USER_LABEL: &str = "studio.reva.edu.in/user";
+pub(crate) const RUN_LABEL: &str = "studio.reva.edu.in/finetune-run";
 const CONTAINER: &str = "trainer";
 const NODE_NAME_FIELD: &str = "metadata.name";
 const MEMORY: &str = "memory";
@@ -91,105 +91,108 @@ impl TrainingJob {
     }
 
     pub(crate) fn manifest(&self) -> JobManifest {
-        let spec = &self.workload;
-        let labels: BTreeMap<String, String> = spec
-            .labels
-            .iter()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect();
-        let memory = format!("{}Mi", spec.memory_mib);
-        let mut limits = BTreeMap::from([(MEMORY.to_owned(), memory.clone())]);
-        if let Some(gpu) = &spec.gpu {
-            limits.insert(gpu.resource.to_string(), gpu.count.to_string());
-        }
-        JobManifest {
-            api_version: "batch/v1",
-            kind: "Job",
-            metadata: Metadata {
-                name: Some(spec.name.to_string()),
-                namespace: Some(spec.namespace.to_string()),
-                labels: labels.clone(),
-            },
-            spec: JobSpec {
-                backoff_limit: 0,
-                template: PodTemplate {
-                    metadata: Metadata {
-                        name: None,
-                        namespace: None,
-                        labels,
-                    },
-                    spec: PodSpec {
-                        restart_policy: "Never",
-                        automount_service_account_token: false,
-                        security_context: PodSecurityContext {
-                            run_as_non_root: true,
-                            seccomp_profile: SeccompProfile {
-                                kind: "RuntimeDefault",
-                            },
-                            fs_group: IMAGE_GROUP,
-                            fs_group_change_policy: "OnRootMismatch",
+        manifest_of(&self.workload)
+    }
+}
+
+pub(crate) fn manifest_of(spec: &WorkloadSpec) -> JobManifest {
+    let labels: BTreeMap<String, String> = spec
+        .labels
+        .iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    let memory = format!("{}Mi", spec.memory_mib);
+    let mut limits = BTreeMap::from([(MEMORY.to_owned(), memory.clone())]);
+    if let Some(gpu) = &spec.gpu {
+        limits.insert(gpu.resource.to_string(), gpu.count.to_string());
+    }
+    JobManifest {
+        api_version: "batch/v1",
+        kind: "Job",
+        metadata: Metadata {
+            name: Some(spec.name.to_string()),
+            namespace: Some(spec.namespace.to_string()),
+            labels: labels.clone(),
+        },
+        spec: JobSpec {
+            backoff_limit: 0,
+            template: PodTemplate {
+                metadata: Metadata {
+                    name: None,
+                    namespace: None,
+                    labels,
+                },
+                spec: PodSpec {
+                    restart_policy: "Never",
+                    automount_service_account_token: false,
+                    security_context: PodSecurityContext {
+                        run_as_non_root: true,
+                        seccomp_profile: SeccompProfile {
+                            kind: "RuntimeDefault",
                         },
-                        volumes: spec
+                        fs_group: IMAGE_GROUP,
+                        fs_group_change_policy: "OnRootMismatch",
+                    },
+                    volumes: spec
+                        .volumes
+                        .iter()
+                        .enumerate()
+                        .map(|(index, mount)| Volume {
+                            name: format!("{VOLUME_PREFIX}{index}"),
+                            persistent_volume_claim: ClaimSource {
+                                claim_name: mount.claim.to_string(),
+                                read_only: mount.read_only,
+                            },
+                        })
+                        .collect(),
+                    affinity: spec.pinned_node.as_ref().map(|node| Affinity {
+                        node_affinity: NodeAffinity {
+                            required_during_scheduling_ignored_during_execution: NodeSelector {
+                                node_selector_terms: vec![NodeSelectorTerm {
+                                    match_fields: vec![SelectorRequirement {
+                                        key: NODE_NAME_FIELD,
+                                        operator: "In",
+                                        values: vec![node.to_string()],
+                                    }],
+                                }],
+                            },
+                        },
+                    }),
+                    containers: vec![Container {
+                        name: CONTAINER,
+                        image: spec.image.to_string(),
+                        command: spec.command.clone(),
+                        env: spec
+                            .env
+                            .iter()
+                            .map(|(name, value)| EnvVar {
+                                name: name.clone(),
+                                value: value.clone(),
+                            })
+                            .collect(),
+                        volume_mounts: spec
                             .volumes
                             .iter()
                             .enumerate()
-                            .map(|(index, mount)| Volume {
+                            .map(|(index, mount)| VolumeMount {
                                 name: format!("{VOLUME_PREFIX}{index}"),
-                                persistent_volume_claim: ClaimSource {
-                                    claim_name: mount.claim.to_string(),
-                                    read_only: mount.read_only,
-                                },
+                                mount_path: mount.mount_path.clone(),
+                                read_only: mount.read_only,
                             })
                             .collect(),
-                        affinity: spec.pinned_node.as_ref().map(|node| Affinity {
-                            node_affinity: NodeAffinity {
-                                required_during_scheduling_ignored_during_execution: NodeSelector {
-                                    node_selector_terms: vec![NodeSelectorTerm {
-                                        match_fields: vec![SelectorRequirement {
-                                            key: NODE_NAME_FIELD,
-                                            operator: "In",
-                                            values: vec![node.to_string()],
-                                        }],
-                                    }],
-                                },
-                            },
-                        }),
-                        containers: vec![Container {
-                            name: CONTAINER,
-                            image: spec.image.to_string(),
-                            command: spec.command.clone(),
-                            env: spec
-                                .env
-                                .iter()
-                                .map(|(name, value)| EnvVar {
-                                    name: name.clone(),
-                                    value: value.clone(),
-                                })
-                                .collect(),
-                            volume_mounts: spec
-                                .volumes
-                                .iter()
-                                .enumerate()
-                                .map(|(index, mount)| VolumeMount {
-                                    name: format!("{VOLUME_PREFIX}{index}"),
-                                    mount_path: mount.mount_path.clone(),
-                                    read_only: mount.read_only,
-                                })
-                                .collect(),
-                            resources: Resources {
-                                limits,
-                                requests: BTreeMap::from([(MEMORY.to_owned(), memory)]),
-                            },
-                            security_context: ContainerSecurityContext {
-                                privileged: false,
-                                allow_privilege_escalation: false,
-                                capabilities: Capabilities { drop: ["ALL"] },
-                            },
-                        }],
-                    },
+                        resources: Resources {
+                            limits,
+                            requests: BTreeMap::from([(MEMORY.to_owned(), memory)]),
+                        },
+                        security_context: ContainerSecurityContext {
+                            privileged: false,
+                            allow_privilege_escalation: false,
+                            capabilities: Capabilities { drop: ["ALL"] },
+                        },
+                    }],
                 },
             },
-        }
+        },
     }
 }
 

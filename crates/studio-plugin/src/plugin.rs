@@ -114,7 +114,7 @@ pub trait Plugin: Send + Sync + 'static {
 ///     section: "Compute",
 ///     label: "Book GPU",
 ///     path: "/booking",
-///     permission: Permission::new("booking.book_student_slice"),
+///     permission: Permission::new("booking.book_researcher_slice"),
 /// };
 ///
 /// assert_eq!(BOOK_GPU.path, "/booking");

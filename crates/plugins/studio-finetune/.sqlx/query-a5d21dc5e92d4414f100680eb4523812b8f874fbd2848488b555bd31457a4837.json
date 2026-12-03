@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE finetune_runs\n         SET state = 'starting', class_slice = $2, time_limit_minutes = $3, job_spec = $4,\n             admitted_at = $5, updated_at = $5\n         WHERE id = $1 AND state = 'waiting'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Int4",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a5d21dc5e92d4414f100680eb4523812b8f874fbd2848488b555bd31457a4837"
+}

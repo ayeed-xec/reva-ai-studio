@@ -37,7 +37,7 @@ base_url = "https://cluster.example.org"
 kubernetes_path = "/k8s/clusters/local/"
 token_file = "__HOME__/reva-studio/config/cluster_token"
 namespaces = ["reva-finetune"]
-gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb"]
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb", "nvidia.com/mig-1g.24gb"]
 
 [grading]
 adapter = "docker"
@@ -54,13 +54,7 @@ slices = [
     { id = "R1", node = "worker-1", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
     { id = "R2", node = "worker-1", gpu = 0, mig_instance = 2, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
     { id = "R3", node = "worker-1", gpu = 1, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
-    { id = "S1", node = "worker-2", gpu = 1, size_gb = 96, pool = "student", resource = "nvidia.com/gpu", purpose = "Student bookings", bookable = true },
 ]
-
-[booking.student]
-opens_hour = 8
-closes_hour = 22
-slot_hours = 2
 
 [booking.researcher]
 opens_hour = 8
@@ -87,6 +81,22 @@ memory_mib = 32768
 models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
 ]
+
+[finetune.student_pool]
+node = "worker-2"
+slice_resource = "nvidia.com/mig-1g.24gb"
+slices = 4
+slice_memory_gib = 24
+budget_gib = 22
+runs_per_slice = 4
+run_minutes = 30
+max_steps = 200
+daily_minutes = 90
+runner_command = ["python", "-m", "reva_train.pool"]
+runner_memory_mib = 65536
+dataset_max_kib = 256
+utc_offset = "+05:30"
+models = ["Qwen/Qwen2.5-0.5B"]
 
 [queue]
 namespace = "reva-finetune"

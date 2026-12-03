@@ -215,7 +215,7 @@ Gate 3: a booking survives no-show, idle reclaim and lending in an automated sce
 
 **WP-43 Live class.** Faculty view of a running class: who is in, progress per student, queue depth, raise or lower caps for this slot. Accept: figures match the usage and submission tables.
 
-**WP-44 Fine-tune** (`studio-finetune`). Job specs from templates (LoRA, QLoRA), runs inside a booking or the queue, metrics and artefacts through run tables of its own. Students: small models on a booked 24 GB slice only. Accept: no student path can start a privileged pod; a run outside a booking is refused.
+**WP-44 Fine-tune** (`studio-finetune`). Job specs from templates (LoRA, QLoRA), runs inside a booking or the queue, metrics and artefacts through run tables of its own. Students: small models in the class pool, four 24 GB MIG instances on `worker-2` GPU 0, packed by a memory estimate in a fair queue with lab windows, no booking. Accept: no student path can start a privileged pod; a research run outside a booking is refused; a class run that does not fit the memory budget is refused with the reason.
 
 **WP-45 Notebooks in the cluster (stage 2).** Install the hub in `reva-notebooks` with KubeSpawner from `deploy/cluster/jupyterhub-values.yaml`: CPU-only profiles on the GPU workers' CPUs, idle culler, no service account token, NetworkPolicy, Longhorn home volumes. Copy home folders from rivo. Switch `hub_url` in `studio.toml`. Accept: no REVA AI Studio code changes; every home folder arrives intact; the Gate 2 class of 60 passes again, then 300 simulated students with WP-50.
 

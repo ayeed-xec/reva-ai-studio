@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT admitted_at AS \"admitted_at!\", finished_at FROM finetune_runs\n           WHERE owner_id = $1 AND booking_id IS NULL AND admitted_at IS NOT NULL\n             AND (finished_at IS NULL OR finished_at > $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admitted_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "a24dbc951367ab24bffe81d50e31f25aee440de4f35de2bdb294b24788737939"
+}

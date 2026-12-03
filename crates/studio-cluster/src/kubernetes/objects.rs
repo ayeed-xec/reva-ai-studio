@@ -181,9 +181,28 @@ pub struct SelectorRequirement {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PodStatus {
     pub phase: Option<String>,
     pub reason: Option<String>,
+    pub message: Option<String>,
+    #[serde(default)]
+    pub container_statuses: Vec<ContainerStatus>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct ContainerStatus {
+    #[serde(default)]
+    pub state: ContainerState,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct ContainerState {
+    pub terminated: Option<Terminated>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Terminated {
     pub message: Option<String>,
 }
 

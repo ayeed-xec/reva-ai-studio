@@ -15,11 +15,11 @@ use studio_compute::names::{Namespace, ResourceName};
 use studio_db::TestDb;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId};
 use studio_finetune::config::{FinetuneConfig, Settings};
-use studio_finetune::{Finetune, RUN, RUN_RESEARCH};
+use studio_finetune::{Finetune, OPEN_LAB_WINDOW, RUN, RUN_RESEARCH};
 use studio_plugin::{
-    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
+    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, Scope, UserId,
 };
-use studio_ports::fakes::RecordedMetrics;
+use studio_ports::fakes::{InMemoryRoster, RecordedMetrics};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
@@ -48,11 +48,44 @@ pub const CONFIG: &str = r#"
     ]
 "#;
 
+pub const CLASS_CONFIG: &str = r#"
+    namespace = "reva-finetune"
+    trainer_image = "registry.example.org/reva/trainer:2026.11"
+    trainer_command = ["python", "-m", "reva_train"]
+    artefact_root = "/artefacts/finetune/"
+    artefact_claim = "finetune-artefacts"
+    memory_mib = 16384
+    models = [
+        { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
+        { id = "meta-llama/Llama-3.2-1B", label = "Llama 3.2 1B", parameters_millions = 1236 },
+        { id = "meta-llama/Llama-3.1-8B", label = "Llama 3.1 8B", parameters_millions = 8030 },
+    ]
+
+    [student_pool]
+    node = "worker-2"
+    slice_resource = "nvidia.com/mig-1g.24gb"
+    slices = 2
+    slice_memory_gib = 24
+    budget_gib = 22
+    runs_per_slice = 4
+    run_minutes = 30
+    max_steps = 200
+    daily_minutes = 90
+    runner_command = ["python", "-m", "reva_train.pool"]
+    runner_memory_mib = 65536
+    dataset_max_kib = 256
+    utc_offset = "+05:30"
+    models = ["Qwen/Qwen2.5-0.5B"]
+"#;
+
 pub struct Lab {
     pub compute: Arc<InMemoryCompute>,
     pub bookings: Arc<InMemoryBookings>,
     pub metrics: Arc<RecordedMetrics>,
+    pub roster: Arc<InMemoryRoster>,
     pub clock: Arc<ManualClock>,
+    pub plugin: Arc<Finetune>,
+    pub state: PluginState,
     app: Router,
     database: TestDb,
 }
@@ -83,12 +116,14 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
     let compute = Arc::new(InMemoryCompute::new([Namespace::new(NAMESPACE)?]));
     let bookings = Arc::new(InMemoryBookings::new());
     let metrics = Arc::new(RecordedMetrics::new());
-    let plugin = Finetune::new(
+    let roster = Arc::new(InMemoryRoster::new());
+    let plugin = Arc::new(Finetune::new(
         settings(config)?,
         compute.clone(),
         bookings.clone(),
         metrics.clone(),
-    );
+        roster.clone(),
+    ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
     let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
     let routes = plugin
@@ -105,12 +140,15 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
                     })),
             )
         });
-    let app = Router::new().nest("/api/finetune", routes.with_state(state));
+    let app = Router::new().nest("/api/finetune", routes.with_state(state.clone()));
     Ok(Lab {
         compute,
         bookings,
         metrics,
+        roster,
         clock,
+        plugin,
+        state,
         app,
         database,
     })
@@ -143,6 +181,15 @@ impl Lab {
 
     pub async fn researcher(&self) -> Result<Person, Box<dyn Error>> {
         self.person("researcher", &[RUN, RUN_RESEARCH]).await
+    }
+
+    pub async fn teacher(&self, batch: Uuid) -> Result<Person, Box<dyn Error>> {
+        let mut person = self.person("teacher", &[RUN]).await?;
+        person.caller = person
+            .caller
+            .clone()
+            .granted_on(OPEN_LAB_WINDOW, Scope::Batch(batch));
+        Ok(person)
     }
 
     async fn person(
@@ -245,21 +292,21 @@ impl Lab {
 
 #[derive(Clone, Copy)]
 pub enum Slice {
-    Student,
+    Share,
     WholeGpu,
 }
 
 impl Slice {
     pub fn device(self) -> Result<GpuDevice, Box<dyn Error>> {
         Ok(match self {
-            Self::Student => GpuDevice::mig(NodeName::new("gpu-node-b")?, 1, 2),
+            Self::Share => GpuDevice::mig(NodeName::new("gpu-node-b")?, 1, 2),
             Self::WholeGpu => GpuDevice::whole(NodeName::new("gpu-node-a")?, 0),
         })
     }
 
     fn booked(self) -> Result<BookedSlice, Box<dyn Error>> {
         let (label, resource, memory) = match self {
-            Self::Student => ("S3", "nvidia.com/mig-2g.24gb", 24),
+            Self::Share => ("S3", "nvidia.com/mig-2g.24gb", 24),
             Self::WholeGpu => ("G1", "nvidia.com/gpu", 80),
         };
         Ok(BookedSlice {

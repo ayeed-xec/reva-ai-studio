@@ -1,0 +1,230 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Button } from '../../ui/Button';
+import { Field, Select, TextInput } from '../../ui/Field';
+import { optionsKey, gigabytes, uploadDataset, type ClassOptions, type ClassRun } from './api';
+
+interface ClassRunFormProps {
+  options: ClassOptions;
+  starting: boolean;
+  failure: string | undefined;
+  onStart: (run: ClassRun) => void;
+}
+
+const KIB = 1024;
+const RANKS: readonly ClassRun['lora_rank'][] = [8, 16];
+const SEQ_LENS: readonly ClassRun['seq_len'][] = [256, 512, 1024];
+
+function pick<T extends number>(choices: readonly T[], value: string, fallback: T): T {
+  return choices.find((choice) => String(choice) === value) ?? fallback;
+}
+
+function numbers(values: readonly number[], unit: string) {
+  return values.map((value) => ({ value: String(value), label: `${String(value)}${unit}` }));
+}
+
+function range(last: number) {
+  return Array.from({ length: last }, (_, index) => index + 1);
+}
+
+function DatasetUpload({ maxKib, onUploaded }: { maxKib: number; onUploaded: (id: string) => void }) {
+  const queryClient = useQueryClient();
+  const upload = useMutation({
+    mutationFn: (file: { name: string; content: string }) => uploadDataset(file.name, file.content),
+    onSuccess: async (id) => {
+      await queryClient.invalidateQueries({ queryKey: optionsKey });
+      onUploaded(id);
+    },
+  });
+  const [tooLarge, setTooLarge] = useState<string>();
+
+  async function chosen(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file === undefined) {
+      return;
+    }
+    if (file.size > maxKib * KIB) {
+      setTooLarge(`${file.name} is ${String(Math.ceil(file.size / KIB))} KB; class datasets may be up to ${String(maxKib)} KB.`);
+      return;
+    }
+    setTooLarge(undefined);
+    upload.mutate({ name: file.name.replace(/\.jsonl$/, ''), content: await file.text() });
+  }
+
+  const problem = tooLarge ?? upload.error?.message;
+  return (
+    <Field
+      label="Upload a dataset"
+      hint={`A .jsonl file of up to ${String(maxKib)} KB with one example per line, such as {"text": "Question: ... Answer: ..."}.`}
+      error={problem}
+    >
+      {(control) => (
+        <input
+          {...control}
+          type="file"
+          accept=".jsonl,application/jsonl,text/plain"
+          disabled={upload.isPending}
+          className="text-sm"
+          onChange={(event) => {
+            void chosen(event);
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
+export function ClassRunForm({ options, starting, failure, onStart }: ClassRunFormProps) {
+  const [name, setName] = useState('');
+  const [model, setModel] = useState(options.models.at(0)?.id ?? '');
+  const [dataset, setDataset] = useState(options.datasets.at(0)?.id ?? '');
+  const [rank, setRank] = useState(String(options.defaults.lora_rank));
+  const [microBatch, setMicroBatch] = useState(String(options.defaults.micro_batch));
+  const [seqLen, setSeqLen] = useState(String(options.defaults.seq_len));
+  const [epochs, setEpochs] = useState(String(options.defaults.epochs));
+  const needs = options.models.find((option) => option.id === model)?.needs_mib;
+  const noMinutes = options.minutes_left === 0;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onStart({
+      name: name.trim(),
+      base_model: model,
+      dataset_id: dataset,
+      lora_rank: pick(RANKS, rank, 16),
+      micro_batch: Number(microBatch),
+      seq_len: pick(SEQ_LENS, seqLen, 512),
+      epochs: Number(epochs),
+    });
+  }
+
+  return (
+    <div className="flex max-w-xl flex-col gap-4">
+      <DatasetUpload maxKib={options.dataset_max_kib} onUploaded={setDataset} />
+      <form aria-label="New class fine-tune run" onSubmit={submit} className="flex flex-col gap-4">
+        <Field label="Run name" hint="A short name you will recognise, such as quiz-answers-1.">
+          {(control) => (
+            <TextInput
+              {...control}
+              required
+              maxLength={80}
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field
+          label="Base model"
+          hint={
+            needs === undefined
+              ? 'Choose a model.'
+              : `Needs about ${gigabytes(needs)} of the ${gigabytes(options.budget_mib)} a class run may use, with the usual settings.`
+          }
+        >
+          {(control) => (
+            <Select
+              {...control}
+              value={model}
+              options={options.models.map((option) => ({ value: option.id, label: option.label }))}
+              onChange={(event) => {
+                setModel(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field
+          label="Dataset"
+          hint={options.datasets.length === 0 ? 'Upload a dataset above first.' : 'One of the datasets you uploaded.'}
+        >
+          {(control) => (
+            <Select
+              {...control}
+              value={dataset}
+              options={options.datasets.map((option) => ({
+                value: option.id,
+                label: `${option.name} · ${String(option.examples)} examples`,
+              }))}
+              onChange={(event) => {
+                setDataset(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <details className="rounded-box border border-line px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
+          <p className="mt-2 text-sm text-muted">
+            The usual settings suit most datasets. Longer sequences and bigger batches need more memory; a run that
+            needs more than {gigabytes(options.budget_mib)} is refused.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-4">
+            <Field label="LoRA rank">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={rank}
+                  options={numbers(RANKS, '')}
+                  onChange={(event) => {
+                    setRank(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <Field label="Examples per step">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={microBatch}
+                  options={numbers(range(options.max_micro_batch), '')}
+                  onChange={(event) => {
+                    setMicroBatch(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <Field label="Sequence length">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={seqLen}
+                  options={numbers(SEQ_LENS, ' tokens')}
+                  onChange={(event) => {
+                    setSeqLen(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <Field label="Passes over the dataset">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={epochs}
+                  options={numbers(range(options.max_epochs), '')}
+                  onChange={(event) => {
+                    setEpochs(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+        </details>
+        {failure === undefined ? null : (
+          <p role="alert" className="text-sm font-medium text-err">
+            {failure}
+          </p>
+        )}
+        <p className="text-sm text-muted">
+          {noMinutes
+            ? 'You have used all of today’s fine-tune minutes. They come back at midnight.'
+            : `Your run joins the class queue and trains for up to ${String(Math.min(options.run_minutes, options.minutes_left))} minutes. You have ${String(options.minutes_left)} minutes left today.`}
+        </p>
+        <div>
+          <Button type="submit" variant="primary" disabled={starting || noMinutes || dataset === ''}>
+            {starting ? 'Joining the queue' : 'Start run'}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}

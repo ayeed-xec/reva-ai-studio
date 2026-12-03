@@ -13,13 +13,21 @@ export type NewRun = Schemas['FinetuneNewRun'];
 export type LoraRank = NewRun['lora_rank'];
 export type MetricSample = Schemas['FinetuneMetricSample'];
 export type Artefact = Schemas['FinetuneArtefact'];
+export type ClassOptions = Schemas['FinetuneClassOptions'];
+export type ClassRun = Schemas['FinetuneClassRun'];
+export type Dataset = Schemas['FinetuneDataset'];
+export type LabWindow = Schemas['FinetuneLabWindow'];
+export type RunReport = Schemas['FinetuneRunReport'];
+export type QueuePlace = Schemas['FinetuneQueuePlace'];
 
 const LIVE_REFRESH = 15 * 1000;
 
 export const runsKey = ['finetune', 'runs'] as const;
+export const optionsKey = ['finetune', 'run-options'] as const;
+export const labWindowsKey = ['finetune', 'lab-windows'] as const;
 
 export function isLive(state: RunState) {
-  return state === 'starting' || state === 'running';
+  return state === 'waiting' || state === 'starting' || state === 'running';
 }
 
 export const runsQuery = queryOptions({
@@ -29,7 +37,7 @@ export const runsQuery = queryOptions({
 });
 
 export const runOptionsQuery = queryOptions({
-  queryKey: ['finetune', 'run-options'],
+  queryKey: optionsKey,
   queryFn: () => answerOf(studioApi.GET('/api/finetune/run-options')),
 });
 
@@ -44,10 +52,44 @@ export function runQuery(id: string) {
   });
 }
 
+export const labWindowsQuery = queryOptions({
+  queryKey: labWindowsKey,
+  queryFn: () => answerOf(studioApi.GET('/api/finetune/lab-windows')),
+});
+
+export const taughtBatchesQuery = queryOptions({
+  queryKey: ['finetune', 'taught-batches'],
+  queryFn: () => answerOf(studioApi.GET('/api/people/teaching/cohorts')),
+});
+
 export async function startRun(run: NewRun): Promise<string> {
   return (await answerOf(studioApi.POST('/api/finetune/runs', { body: run }))).id;
 }
 
+export async function submitClassRun(run: ClassRun): Promise<string> {
+  return (await answerOf(studioApi.POST('/api/finetune/class-runs', { body: run }))).id;
+}
+
+export async function uploadDataset(name: string, content: string): Promise<string> {
+  return (await answerOf(studioApi.POST('/api/finetune/datasets', { body: { name, content } }))).id;
+}
+
+export async function openLabWindow(batchId: string, minutes: number): Promise<string> {
+  return (await answerOf(studioApi.POST('/api/finetune/lab-windows', { body: { batch_id: batchId, minutes } }))).id;
+}
+
+export function closeLabWindow(id: string): Promise<void> {
+  return completed(studioApi.POST('/api/finetune/lab-windows/{id}/close', { params: { path: { id } } }));
+}
+
 export function stopRun(id: string): Promise<void> {
   return completed(studioApi.POST('/api/finetune/runs/{id}/stop', { params: { path: { id } } }));
+}
+
+export function gigabytes(mib: number) {
+  return `${(mib / 1024).toFixed(1)} GB`;
+}
+
+export function clockTime(timestamp: string) {
+  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }

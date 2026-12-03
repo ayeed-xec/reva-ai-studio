@@ -62,6 +62,7 @@ impl Reader<'_> {
             spec,
             phase: pod_phase(pod),
             scheduled_on: node_of(pod),
+            report: report_of(pod),
         })
     }
 
@@ -74,19 +75,19 @@ impl Reader<'_> {
                 job.spec.active_deadline_seconds,
             )
             .map_err(|reason| self.unreadable("job", &job.metadata.name, &reason))?;
-        let scheduled_on = pods
-            .iter()
-            .filter(|pod| {
+        let own_pods = || {
+            pods.iter().filter(|pod| {
                 pod.metadata
                     .labels
                     .get(JOB_NAME)
                     .is_some_and(|name| *name == job.metadata.name)
             })
-            .find_map(node_of);
+        };
         Ok(Workload {
             spec,
             phase: job_phase(job),
-            scheduled_on,
+            scheduled_on: own_pods().find_map(node_of),
+            report: own_pods().find_map(report_of),
         })
     }
 
@@ -209,6 +210,15 @@ fn node_of(pod: &Pod) -> Option<NodeName> {
         .node_name
         .as_ref()
         .and_then(|node| NodeName::new(node.clone()).ok())
+}
+
+fn report_of(pod: &Pod) -> Option<String> {
+    pod.status
+        .container_statuses
+        .iter()
+        .filter_map(|status| status.state.terminated.as_ref())
+        .find_map(|terminated| terminated.message.clone())
+        .filter(|message| !message.is_empty())
 }
 
 fn pod_phase(pod: &Pod) -> WorkloadPhase {

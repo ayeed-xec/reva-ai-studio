@@ -18,7 +18,8 @@ use crate::sessions::SessionTemplate;
 pub struct BookingConfig {
     pub utc_offset: String,
     pub days_ahead: NonZeroU8,
-    pub student: GridConfig,
+    #[serde(default)]
+    pub student: Option<GridConfig>,
     pub researcher: GridConfig,
     pub slices: Vec<SliceConfig>,
     pub sessions: SessionConfig,
@@ -115,7 +116,10 @@ impl TryFrom<BookingConfig> for Settings {
             .map_err(|source| SettingsError::Grid { pool, source })
         };
         Ok(Self {
-            student: grid("student", &config.student)?,
+            student: grid(
+                "student",
+                config.student.as_ref().unwrap_or(&config.researcher),
+            )?,
             researcher: grid("researcher", &config.researcher)?,
             slices: slices(config.slices)?,
             sessions: SessionTemplate {

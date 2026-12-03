@@ -41,7 +41,7 @@ export function RunFacts({ run }: { run: RunDetail }) {
     <div className="flex flex-col gap-2">
       <KpiRow>
         <Kpi label="State" value={stateLabels[run.state]} />
-        <Kpi label="Started" value={when(run.started_at)} />
+        <Kpi label={run.booking_id === null ? 'Queued' : 'Started'} value={when(run.started_at)} />
         <Kpi label="Finished" value={run.finished_at === null ? 'Not yet' : when(run.finished_at)} />
         <Kpi label="LoRA rank" value={String(run.lora_rank)} />
         <Kpi label="Epochs" value={String(run.epochs)} />

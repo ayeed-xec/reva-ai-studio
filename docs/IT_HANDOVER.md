@@ -372,14 +372,8 @@ utc_offset = "+05:30"
 days_ahead = 3
 reconcile_namespaces = ["reva-sessions"]
 slices = [
-    { id = "S1", node = "worker-2", gpu = 1, mig_instance = 1, size_gb = 24, pool = "student", resource = "<24GB_MIG_RESOURCE>", purpose = "Student bookings", bookable = true },
     { id = "R1", node = "worker-1", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher sessions", bookable = true },
 ]
-
-[booking.student]
-opens_hour = 8
-closes_hour = 22
-slot_hours = 2
 
 [booking.researcher]
 opens_hour = 8
@@ -527,7 +521,7 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 | `clusterops` | `[clusterops]` | on, `dry_run_only = true` | A scoped Rancher key and a decision on what Studio may change (4.3) |
 | `notebooks` | `[notebooks]` | on, browser mode | For server notebooks: `[notebooks.hub]` and `server_origin`, a host name from IT, a hub |
 | `grading` | `[grading]` | off | The grader image exists and Docker is available to the service user. Finding H2 in [SECURITY_REVIEW.md](SECURITY_REVIEW.md) (a notebook forging its own report) was fixed by a later change that runs the checks outside the student's kernel; that document still lists it as open, so confirm the fix in the release notes before enabling |
-| `booking` | `[booking]`, `[grants]`, `[compute]` | off | The 24 GB slice resource name and MIG instance ids; the session image |
+| `booking` | `[booking]`, `[grants]`, `[compute]` | off | The MIG instance ids of the researcher slices; the session image |
 | `finetune` | `[finetune]`, `[compute]` | off | A non-root trainer image and a place for artefacts |
 | `queue` | `[queue]`, `[compute]` | off | Kueue installed on the cluster, the allowed images, a checkpoint volume |
 
@@ -553,12 +547,12 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 |---|---|
 | `utc_offset` | Time zone for opening hours, such as `+05:30` |
 | `days_ahead` | How far ahead people can book |
-| `[booking.student]`, `[booking.researcher]` | `opens_hour`, `closes_hour` (local hours) and `slot_hours` for each pool |
+| `[booking.researcher]` | `opens_hour`, `closes_hour` (local hours) and `slot_hours`. Only researchers book; students fine-tune in the class pool |
 | `slices` | The bookable units: `id`, `node`, `gpu`, `mig_instance`, `size_gb`, `pool`, `resource` (the Kubernetes resource name the device plugin advertises), `purpose`, `bookable`. A unit the cluster does not advertise shows as drift |
 | `[booking.sessions]` | What a booking starts: `namespace`, `image`, `command`, `memory_mib`, `stop_grace_seconds` (time to save work before a stop) |
 | `reconcile_namespaces` | Where Studio looks for workloads that hold a slice without a booking |
 
-**`[finetune]`**: `namespace`, `trainer_image` and `trainer_command` (must run as a non-root user, no added capabilities), `artefact_root` (where runs write adapters and checkpoints), `memory_mib`, and `models`, the base models people can choose.
+**`[finetune]`**: `namespace`, `trainer_image` and `trainer_command` (must run as a non-root user, no added capabilities), `artefact_root` (where runs write adapters and checkpoints), `memory_mib`, and `models`, the base models people can choose. `[finetune.student_pool]` turns on class fine-tuning for students: `node`, `slice_resource` and `slices` (the MIG instances), `slice_memory_gib`, `budget_gib` (the most one run may need), `runs_per_slice`, `run_minutes`, `max_steps`, `daily_minutes`, `runner_command`, `runner_memory_mib`, `dataset_max_kib`, `utc_offset` and `models` (ids from `models`). It needs `artefact_claim`. Setup and rollback are in RUNBOOK 9.8.
 
 **`[queue]`**: `namespace`, `local_queue` (a Kueue queue), `gpu_resource`, `pool_shares` (how many shares the pool holds), `memory_mib`, `checkpoint_root` (where the checkpoint claim appears inside each job), `checkpoint_claim` (the volume claim in the queue namespace that holds checkpoints; each job sees only its own researcher's folder), `max_run_hours` (enforced as the Job deadline), `utc_offset`, `images` (the only images researchers may run).
 
@@ -739,7 +733,7 @@ MiPhi:
 16. Can the Rancher user for Studio list pods in all namespaces (OPEN_QUESTIONS WP-10)?
 17. Studio now calls `/researcher/v1` with its own router user (section 4.3). Has that user been given Inference Researcher on the Inference project?
 18. Do router, engine and cache logs store prompt text, and for how long?
-19. The resource name and MIG instance ids of the 24 GB student slices; the MIG instance ids behind `[monitoring] gpus`.
+19. How `worker-1` keeps its MIG instances after a reboot, so `worker-2` GPU 0 can do the same (RUNBOOK 9.8); the MIG instance ids behind `[monitoring] gpus`.
 20. Is Kueue installed; which images may researchers run; where do checkpoints live?
 21. Which registry holds the grader, session, trainer and helper images, and is a pull secret needed?
 

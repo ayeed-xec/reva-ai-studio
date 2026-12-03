@@ -200,6 +200,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             "batch_teacher",
             RoleScope::Batch,
             &[
+                "finetune.open_lab_window",
                 "grading.extend",
                 "grading.release",
                 "grading.review",
@@ -213,8 +214,9 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             "faculty",
             RoleScope::Global,
             &[
-                "booking.book_student_slice",
                 "chat.use",
+                "finetune.open_lab_window",
+                "finetune.run",
                 "labs.create",
                 "notifications.set_preferences",
                 "people.endorse_request",
@@ -257,8 +259,8 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             "student",
             RoleScope::Global,
             &[
-                "booking.book_student_slice",
                 "chat.use",
+                "finetune.run",
                 "gateway.use",
                 "grading.submit",
                 "labs.open",

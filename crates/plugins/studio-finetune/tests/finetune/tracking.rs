@@ -12,9 +12,9 @@ use uuid::Uuid;
 
 use crate::support::{Lab, NAMESPACE, Person, SMALL_MODEL, Slice, TestResult, lab, run_request};
 
-async fn started_run(lab: &Lab, student: &Person) -> Result<String, Box<dyn std::error::Error>> {
-    let booking = lab.book_now(student, Slice::Student)?;
-    lab.started(student, &run_request(booking, "lora", SMALL_MODEL))
+async fn started_run(lab: &Lab, holder: &Person) -> Result<String, Box<dyn std::error::Error>> {
+    let booking = lab.book_now(holder, Slice::Share)?;
+    lab.started(holder, &run_request(booking, "lora", SMALL_MODEL))
         .await
 }
 
@@ -33,7 +33,7 @@ fn set_phase(lab: &Lab, run: &str, phase: WorkloadPhase) -> TestResult {
 
 fn record_gpu(lab: &Lab, metric: GpuMetric, value: f64) -> TestResult {
     lab.metrics.record_gpu(
-        &Slice::Student.device()?,
+        &Slice::Share.device()?,
         metric,
         [Point {
             at: lab.now(),
@@ -57,16 +57,16 @@ fn kinds(list: &Value, key: &str) -> Vec<String> {
 #[tokio::test]
 async fn follows_the_job_to_success_and_records_metrics_and_artefacts() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let run = started_run(&lab, &student).await?;
+    let holder = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
     set_phase(&lab, &run, WorkloadPhase::Running)?;
     record_gpu(&lab, GpuMetric::MemoryUsed, 21.6e9)?;
     record_gpu(&lab, GpuMetric::Utilisation, 87.0)?;
 
-    let running = lab.detail(&student, &run).await?.body;
+    let running = lab.detail(&holder, &run).await?.body;
     set_phase(&lab, &run, WorkloadPhase::Succeeded)?;
     lab.clock.advance(Duration::minutes(40));
-    let finished = lab.detail(&student, &run).await?.body;
+    let finished = lab.detail(&holder, &run).await?.body;
 
     assert_eq!(running["state"], "running");
     assert_eq!(
@@ -90,15 +90,15 @@ async fn follows_the_job_to_success_and_records_metrics_and_artefacts() -> TestR
 #[tokio::test]
 async fn reports_a_failed_job_with_its_reason() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let run = started_run(&lab, &student).await?;
+    let holder = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
     set_phase(
         &lab,
         &run,
         WorkloadPhase::Failed("the container ran out of memory (OOMKilled)".to_owned()),
     )?;
 
-    let detail = lab.detail(&student, &run).await?.body;
+    let detail = lab.detail(&holder, &run).await?.body;
 
     assert_eq!(detail["state"], "failed");
     assert_eq!(
@@ -112,13 +112,13 @@ async fn reports_a_failed_job_with_its_reason() -> TestResult {
 #[tokio::test]
 async fn stops_the_run_when_its_booking_ends() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let run = started_run(&lab, &student).await?;
+    let holder = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
     set_phase(&lab, &run, WorkloadPhase::Running)?;
     lab.clock.advance(Duration::minutes(91));
 
-    let list = lab.send(&student, Method::GET, "/runs", None).await?.body;
-    let detail = lab.detail(&student, &run).await?.body;
+    let list = lab.send(&holder, Method::GET, "/runs", None).await?.body;
+    let detail = lab.detail(&holder, &run).await?.body;
     let (namespace, name) = workload(&run)?;
 
     assert_eq!(list["runs"][0]["state"], "stopped");
@@ -141,13 +141,13 @@ async fn stops_the_run_when_its_booking_ends() -> TestResult {
 #[tokio::test]
 async fn stopping_a_run_removes_its_job_with_time_to_checkpoint() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let run = started_run(&lab, &student).await?;
+    let holder = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
     let stop = format!("/runs/{run}/stop");
 
-    let stopped = lab.send(&student, Method::POST, &stop, None).await?;
-    let again = lab.send(&student, Method::POST, &stop, None).await?;
-    let detail = lab.detail(&student, &run).await?.body;
+    let stopped = lab.send(&holder, Method::POST, &stop, None).await?;
+    let again = lab.send(&holder, Method::POST, &stop, None).await?;
+    let detail = lab.detail(&holder, &run).await?.body;
 
     assert_eq!(stopped.status, StatusCode::NO_CONTENT);
     assert_eq!(lab.compute.deletions().len(), 1);
@@ -168,15 +168,15 @@ async fn stopping_a_run_removes_its_job_with_time_to_checkpoint() -> TestResult 
 #[tokio::test]
 async fn shows_the_last_known_state_while_the_cluster_is_unreachable() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let run = started_run(&lab, &student).await?;
+    let holder = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
     set_phase(&lab, &run, WorkloadPhase::Succeeded)?;
     lab.compute
         .faults()
         .fail_every_call(ComputeError::Unavailable("connection refused".to_owned()));
 
-    let list = lab.send(&student, Method::GET, "/runs", None).await?;
-    let detail = lab.detail(&student, &run).await?;
+    let list = lab.send(&holder, Method::GET, "/runs", None).await?;
+    let detail = lab.detail(&holder, &run).await?;
 
     assert_eq!(list.status, StatusCode::OK);
     assert_eq!(list.body["cluster_reachable"], false);
@@ -188,9 +188,9 @@ async fn shows_the_last_known_state_while_the_cluster_is_unreachable() -> TestRe
 #[tokio::test]
 async fn shows_a_person_only_their_own_runs() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let other = lab.student().await?;
-    let run = started_run(&lab, &student).await?;
+    let holder = lab.researcher().await?;
+    let other = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
 
     let detail = lab.detail(&other, &run).await?;
     let stop = lab
@@ -208,9 +208,9 @@ async fn shows_a_person_only_their_own_runs() -> TestResult {
 #[tokio::test]
 async fn answers_not_found_for_an_id_that_is_not_a_run() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
+    let holder = lab.researcher().await?;
 
-    let answer = lab.detail(&student, "not-a-run").await?;
+    let answer = lab.detail(&holder, "not-a-run").await?;
 
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
     assert_eq!(answer.body["code"], "run_not_found");

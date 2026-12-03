@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name FROM finetune_runs\n         WHERE owner_id = $1 AND booking_id IS NULL AND state IN ('waiting', 'starting', 'running')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d48ff3359a5b766befaa109801dccf452eb7d7af13057b27350f820dcaac91c0"
+}

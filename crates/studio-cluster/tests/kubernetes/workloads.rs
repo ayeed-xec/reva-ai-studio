@@ -218,6 +218,29 @@ async fn running_session_reads_back_its_spec_phase_and_node() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_finished_container_hands_back_its_termination_message() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    let mut pod = fixture("session-running.json")?;
+    pod["status"]["phase"] = "Succeeded".into();
+    pod["status"]["containerStatuses"] = serde_json::json!([
+        { "name": "workload", "state": { "terminated": { "exitCode": 0, "message": "{\"loss\":[[1,2.5]]}" } } }
+    ]);
+    fake.insert(Kind::Pod, pod);
+
+    let read = provider(&fake)?
+        .workload(
+            &Namespace::new(NAMESPACE)?,
+            &WorkloadName::new("session-b-2288")?,
+        )
+        .await?
+        .ok_or("the session was not found")?;
+
+    assert_eq!(read.phase, WorkloadPhase::Succeeded);
+    assert_eq!(read.report.as_deref(), Some("{\"loss\":[[1,2.5]]}"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn failed_job_reports_why_it_failed() -> TestResult {
     let fake = FakeKubernetes::start().await?;
     fake.insert(Kind::Job, fixture("job-failed.json")?);

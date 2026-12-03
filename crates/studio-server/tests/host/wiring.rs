@@ -57,13 +57,8 @@ const SECTIONS: &str = r#"
     days_ahead = 3
     reconcile_namespaces = ["reva-sessions"]
     slices = [
-        { id = "S1", node = "gpu-node-b", gpu = 1, mig_instance = 1, size_gb = 24, pool = "student", resource = "nvidia.com/mig-2g.24gb", purpose = "Student bookings", bookable = true },
+        { id = "R1", node = "gpu-node-a", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher sessions", bookable = true },
     ]
-
-    [booking.student]
-    opens_hour = 8
-    closes_hour = 22
-    slot_hours = 2
 
     [booking.researcher]
     opens_hour = 8
@@ -125,8 +120,8 @@ async fn enables_grading_booking_and_finetune_against_fakes() -> TestResult {
     let booking = host
         .send(
             Method::GET,
-            "/api/booking/student/board",
-            Some(caller(&[studio_booking::BOOK_STUDENT_SLICE])),
+            "/api/booking/researcher/board",
+            Some(caller(&[studio_booking::BOOK_RESEARCHER_SLICE])),
             None,
         )
         .await?;

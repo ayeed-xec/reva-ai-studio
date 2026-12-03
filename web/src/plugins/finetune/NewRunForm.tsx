@@ -24,8 +24,7 @@ function billions(millions: number) {
 }
 
 export function NewRunForm({ options, bookings, starting, failure, onStart }: NewRunFormProps) {
-  const models = options.models.filter((model) => model.allowed);
-  const student = options.scope === 'student';
+  const models = options.models;
   const [name, setName] = useState('');
   const [bookingId, setBookingId] = useState(bookings.at(0)?.id ?? '');
   const [template, setTemplate] = useState<Template>('lora');
@@ -64,14 +63,7 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
           />
         )}
       </Field>
-      <Field
-        label="Booking"
-        hint={
-          student
-            ? `Students fine-tune on a ${String(options.student_limits.slice_memory_gib)} GB slice, so only those bookings are listed.`
-            : 'The run stops when the booking ends; checkpoints are kept.'
-        }
-      >
+      <Field label="Booking" hint="The run stops when the booking ends; checkpoints are kept.">
         {(control) => (
           <Select
             {...control}
@@ -98,14 +90,7 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
           />
         )}
       </Field>
-      <Field
-        label="Base model"
-        hint={
-          student
-            ? `Students fine-tune models of up to ${billions(options.student_limits.max_parameters_millions)} parameters.`
-            : 'Every model in the catalogue is open to you.'
-        }
-      >
+      <Field label="Base model" hint="Every model in the catalogue is open to you.">
         {(control) => (
           <Select
             {...control}
