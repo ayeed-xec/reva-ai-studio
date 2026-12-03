@@ -251,3 +251,42 @@ async fn deleting_a_dataset_removes_its_files() -> TestResult {
     assert_eq!(studio.visible_names(&owner).await?, Vec::<String>::new());
     Ok(())
 }
+
+#[tokio::test]
+async fn students_keep_datasets_private_while_sharing_is_off() -> TestResult {
+    let studio = studio().await?;
+    let student = studio.student().await?;
+    let researcher = studio.researcher().await?;
+    studio
+        .state
+        .features
+        .set(&studio_datasets::STUDENTS_SHARE, &json!(false))?;
+
+    let refused = studio
+        .add(&student, &[("marks.csv", ROWS)], &shared("Quiz marks"))
+        .await?;
+    let (id, _) = studio
+        .added(&student, &[("marks.csv", ROWS)], &private("Quiz marks"))
+        .await?;
+    let share_later = studio
+        .send(
+            &student,
+            Method::PUT,
+            &format!("/datasets/{id}"),
+            Some(&shared("Quiz marks")),
+        )
+        .await?;
+    let by_researcher = studio
+        .add(&researcher, &[("marks.csv", ROWS)], &shared("Lab marks"))
+        .await?;
+
+    expect(&refused, StatusCode::FORBIDDEN)?;
+    assert!(
+        refused.body["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("turned off sharing"))
+    );
+    expect(&share_later, StatusCode::FORBIDDEN)?;
+    expect(&by_researcher, StatusCode::CREATED)?;
+    Ok(())
+}

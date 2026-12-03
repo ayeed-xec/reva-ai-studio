@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use sqlx::{PgConnection, Postgres, Transaction};
-use studio_plugin::{Caller, PluginState};
+use studio_plugin::{Caller, PluginState, Policy, PolicyField};
 use studio_ports::roster::{BatchId, PersonId, Roster};
 use time::Duration;
 use uuid::Uuid;
@@ -24,7 +24,7 @@ use crate::view::{
     PersonUsageView, RequestView, Storage, StorageDraft, UploadStarted, UsageList, VersionView,
     YourRights,
 };
-use crate::{PUBLISH, STORE_MORE};
+use crate::{PUBLISH, STORE_MORE, STUDENTS_SHARE};
 
 pub(crate) type Outcome<T> = Result<T, DatasetsError>;
 
@@ -41,6 +41,8 @@ pub(crate) struct Desk {
     pub(crate) shelf: Shelf,
     pub(crate) roster: Arc<dyn Roster>,
     pub(crate) onedrive: Option<Linked>,
+    pub(crate) student_quota: PolicyField,
+    pub(crate) researcher_quota: PolicyField,
 }
 
 pub(crate) struct Details {
@@ -99,12 +101,13 @@ fn int(value: u32) -> i32 {
 }
 
 impl Desk {
-    pub(crate) fn base_gib(&self, caller: &Caller) -> u32 {
-        if caller.holds(STORE_MORE) {
-            self.settings.researcher_gib
+    pub(crate) fn base_gib(&self, policy: &Policy, caller: &Caller) -> u32 {
+        let field = if caller.holds(STORE_MORE) {
+            &self.researcher_quota
         } else {
-            self.settings.student_gib
-        }
+            &self.student_quota
+        };
+        u32::try_from(policy.number(field)).unwrap_or(u32::MAX)
     }
 
     pub(crate) async fn viewer(&self, caller: &Caller) -> Outcome<Viewer> {
@@ -140,7 +143,7 @@ pub(crate) async fn space_of(
 
 async fn caller_space(state: &PluginState, desk: &Desk, caller: &Caller) -> Outcome<Space> {
     let owner = caller.user().as_uuid();
-    let base = desk.base_gib(caller);
+    let base = desk.base_gib(&state.policy(), caller);
     let mut connection = state.db.pool().acquire().await?;
     store::remember_person(&mut *connection, owner, int(base), state.clock.now()).await?;
     space_of(&mut connection, owner, base).await
@@ -411,7 +414,7 @@ pub(crate) async fn image(
     }
 }
 
-pub(crate) fn checked(draft: DetailsDraft, caller: &Caller) -> Outcome<Details> {
+pub(crate) fn checked(draft: DetailsDraft, caller: &Caller, policy: &Policy) -> Outcome<Details> {
     let invalid = DatasetsError::Invalid;
     let name = domain::bounded(
         &domain::clean_text(&draft.name),
@@ -440,6 +443,12 @@ pub(crate) fn checked(draft: DetailsDraft, caller: &Caller) -> Outcome<Details> 
     if draft.kind == Kind::Reva && !caller.holds(PUBLISH) {
         return Err(DatasetsError::NotAllowed(
             "Only faculty and admins can add Shared (REVA) datasets. Choose Mine: private or Mine: shared instead."
+                .to_owned(),
+        ));
+    }
+    if draft.kind == Kind::Shared && !caller.holds(STORE_MORE) && !policy.flag(&STUDENTS_SHARE) {
+        return Err(DatasetsError::NotAllowed(
+            "Your administrator has turned off sharing for students. Choose Mine: private instead."
                 .to_owned(),
         ));
     }
@@ -589,7 +598,7 @@ pub(crate) async fn update(
     id: Uuid,
     draft: DetailsDraft,
 ) -> Outcome<()> {
-    let details = checked(draft, caller)?;
+    let details = checked(draft, caller, &state.policy())?;
     let mut transaction = state.db.pool().begin().await?;
     owned(&mut transaction, id, caller).await?;
     store::update_entry(

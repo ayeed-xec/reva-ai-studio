@@ -18,7 +18,7 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{delete, get, post, put};
 use studio_auth::secret::SecretSource;
-use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PolicyField, Routes};
 use studio_ports::roster::Roster;
 use url::Url;
 
@@ -38,8 +38,30 @@ pub const OVERSEE: Permission = Permission::new("datasets.oversee");
 
 pub const CALLBACK_PATH: &str = "/api/datasets/onedrive/callback";
 
+pub const STUDENTS_SHARE: PolicyField = PolicyField::flag(
+    "datasets.students_share",
+    "Students can share datasets",
+    "When this is off, students can keep new datasets only as Mine: private. Datasets they already shared stay shared.",
+    true,
+);
+
+pub const ONEDRIVE: PolicyField = PolicyField::flag(
+    "datasets.onedrive",
+    "People can import from OneDrive",
+    "When this is off, nobody can connect OneDrive or start a copy from it. Copies already running finish.",
+    true,
+);
+
+const MAX_QUOTA_GIB: i64 = 10_240;
+
+fn quota(key: &'static str, label: &'static str, help: &'static str, gib: u32) -> PolicyField {
+    let gib = i64::from(gib);
+    PolicyField::number(key, label, help, (1, gib.max(MAX_QUOTA_GIB)), gib, "GiB")
+}
+
 pub struct Datasets {
     desk: Arc<Desk>,
+    policies: &'static [PolicyField],
 }
 
 pub struct OneDriveAccess {
@@ -66,13 +88,33 @@ impl Datasets {
             }),
             _ => None,
         };
+        let student_quota = quota(
+            "datasets.student_quota_gib",
+            "Storage for each student",
+            "What each student may keep before asking for more. Starts at student_quota_gib in studio.toml.",
+            settings.student_gib,
+        );
+        let researcher_quota = quota(
+            "datasets.researcher_quota_gib",
+            "Storage for each researcher, faculty member and admin",
+            "What each person with the larger allowance may keep before asking for more. Starts at researcher_quota_gib in studio.toml.",
+            settings.researcher_gib,
+        );
         Ok(Self {
             desk: Arc::new(Desk {
                 shelf: Shelf::new(&settings.root),
                 settings,
                 roster,
                 onedrive,
+                student_quota,
+                researcher_quota,
             }),
+            policies: Box::leak(Box::new([
+                STUDENTS_SHARE,
+                ONEDRIVE,
+                student_quota,
+                researcher_quota,
+            ])),
         })
     }
 }
@@ -80,6 +122,18 @@ impl Datasets {
 impl Plugin for Datasets {
     fn id(&self) -> &'static str {
         "datasets"
+    }
+
+    fn title(&self) -> &'static str {
+        "Datasets"
+    }
+
+    fn summary(&self) -> &'static str {
+        "People keep datasets, share them, use them in notebooks and jobs, and copy them from OneDrive."
+    }
+
+    fn policies(&self) -> &'static [PolicyField] {
+        self.policies
     }
 
     fn permissions(&self) -> &'static [Permission] {
