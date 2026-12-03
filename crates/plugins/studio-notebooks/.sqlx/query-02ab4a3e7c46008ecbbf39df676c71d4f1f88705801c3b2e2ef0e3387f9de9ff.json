@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM notebook_versions WHERE id = ANY($1) RETURNING blob_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "blob_key",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "02ab4a3e7c46008ecbbf39df676c71d4f1f88705801c3b2e2ef0e3387f9de9ff"
+}

@@ -9162,10 +9162,627 @@
         ],
         "responses": {
           "204": {
-            "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked."
+            "description": "The caller's notebook for the lab is stopped: its server, if it has one, is stopped with the home folder kept, and the caller's lab tokens for the lab are revoked. The notebook is first kept as an automatic version when it changed since the last version: read from the notebook server, or taken from the body for a notebook that runs in the browser."
           },
           "404": {
             "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeavingNotebook"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/versions": {
+      "get": {
+        "operationId": "listNotebookVersions",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's saved versions of the lab's notebook, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookVersionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The versions or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveNotebookVersion",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveNotebookVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The notebook is kept as a manual version. Past 20 versions the oldest automatic one is removed, then the oldest manual one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The notebook is not running, its file is missing, or the lab has no notebook file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The notebook is bigger than 20 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The note is longer than 200 characters, or the file is not a Jupyter notebook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The versions or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/versions/compare": {
+      "get": {
+        "operationId": "compareNotebookVersions",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "older",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "newer",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Two of the caller's versions compared cell by cell: source and text outputs, line by line.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookVersionComparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment, or a version is not the caller's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The versions or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/versions/{version}": {
+      "get": {
+        "operationId": "getNotebookVersion",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One of the caller's versions, read only, as cells with their outputs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookVersionPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment, or the version is not the caller's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The versions or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/versions/{version}/restore": {
+      "post": {
+        "operationId": "restoreNotebookVersion",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreNotebookVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The current notebook is kept as a version first, then the chosen version becomes the working notebook: written to the notebook server, or returned for the browser to write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoredNotebookVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment, or the version is not the caller's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The notebook is not running, or the lab has no notebook file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The current notebook is bigger than 20 MB, so it cannot be kept before restoring.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The versions or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/students/{student}/versions": {
+      "get": {
+        "operationId": "listStudentNotebookVersions",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A student's versions of the lab's notebook, for a teacher of a batch the student is in and the lab is published to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookVersionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment, or the student is not in a batch the caller teaches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The versions or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/students/{student}/versions/{version}": {
+      "get": {
+        "operationId": "getStudentNotebookVersion",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "student",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One of a student's versions, read only, for a teacher of the student's batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookVersionPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment, the student is not in a batch the caller teaches, or the version is not the student's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The versions or the notebook service could not be reached.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19359,6 +19976,7 @@
           "server",
           "browser_ready",
           "address",
+          "notebook_file",
           "grading_assignment"
         ],
         "properties": {
@@ -19393,6 +20011,13 @@
             "description": "Where the notebook opens, on this origin.",
             "type": "string"
           },
+          "notebook_file": {
+            "description": "The lab's notebook file, as the notebook names it; null when the lab has no notebook file.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "grading_assignment": {
             "description": "The grading assignment of the lab's open assignment, when grading is set up.",
             "type": [
@@ -19400,6 +20025,367 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "NotebookVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "automatic",
+          "note",
+          "file_name",
+          "bytes",
+          "saved_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "description": "How the version was made: saved by the student, on submitting, when the notebook stopped, or before a restore.",
+            "type": "string",
+            "enum": [
+              "manual",
+              "submitted",
+              "session_ended",
+              "before_restore"
+            ]
+          },
+          "automatic": {
+            "description": "Whether the studio saved it on its own.",
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotebookVersionList": {
+        "type": "object",
+        "required": [
+          "lab_title",
+          "student_name",
+          "keeps",
+          "largest_bytes",
+          "versions"
+        ],
+        "properties": {
+          "lab_title": {
+            "type": "string"
+          },
+          "student_name": {
+            "description": "The student's name from the class list, for a teacher; null for the student's own list.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keeps": {
+            "description": "How many versions are kept per student and lab.",
+            "type": "integer"
+          },
+          "largest_bytes": {
+            "description": "The largest notebook that can be kept as a version.",
+            "type": "integer"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookVersion"
+            }
+          }
+        }
+      },
+      "NotebookOutput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "text",
+          "media_type",
+          "data"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "error",
+              "image",
+              "other"
+            ]
+          },
+          "text": {
+            "description": "Printed text or the error, without terminal colours; for other outputs, a sentence saying they show only in the notebook.",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "The image type, for images.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "description": "The image as base64, for images.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "NotebookCell": {
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "execution_count",
+          "outputs"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "code",
+              "markdown",
+              "raw"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "execution_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookOutput"
+            }
+          }
+        }
+      },
+      "NotebookVersionPage": {
+        "type": "object",
+        "required": [
+          "lab_title",
+          "student_name",
+          "version",
+          "cells"
+        ],
+        "properties": {
+          "lab_title": {
+            "type": "string"
+          },
+          "student_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/NotebookVersion"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookCell"
+            }
+          }
+        }
+      },
+      "NotebookDiffLine": {
+        "type": "object",
+        "required": [
+          "change",
+          "text"
+        ],
+        "properties": {
+          "change": {
+            "type": "string",
+            "enum": [
+              "same",
+              "added",
+              "removed"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "NotebookCellChange": {
+        "type": "object",
+        "required": [
+          "change",
+          "kind",
+          "before",
+          "after",
+          "source",
+          "outputs"
+        ],
+        "properties": {
+          "change": {
+            "type": "string",
+            "enum": [
+              "same",
+              "changed",
+              "added",
+              "removed"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "code",
+              "markdown",
+              "raw"
+            ]
+          },
+          "before": {
+            "description": "The cell's number in the older version; null for an added cell.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "after": {
+            "description": "The cell's number in the newer version; null for a removed cell.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookDiffLine"
+            }
+          },
+          "outputs": {
+            "description": "The cell's text outputs, line by line.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookDiffLine"
+            }
+          }
+        }
+      },
+      "NotebookVersionComparison": {
+        "type": "object",
+        "required": [
+          "lab_title",
+          "older",
+          "newer",
+          "cells"
+        ],
+        "properties": {
+          "lab_title": {
+            "type": "string"
+          },
+          "older": {
+            "$ref": "#/components/schemas/NotebookVersion"
+          },
+          "newer": {
+            "$ref": "#/components/schemas/NotebookVersion"
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookCellChange"
+            }
+          }
+        }
+      },
+      "SaveNotebookVersion": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "description": "Up to 200 characters.",
+            "type": "string"
+          },
+          "notebook": {
+            "description": "The notebook's text, for a notebook that runs in the browser; a server notebook is read from its server.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RestoreNotebookVersion": {
+        "type": "object",
+        "properties": {
+          "notebook": {
+            "description": "The current notebook's text, for a notebook that runs in the browser, so it can be kept first.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RestoredNotebookVersion": {
+        "type": "object",
+        "required": [
+          "version",
+          "saved_current",
+          "file_name",
+          "notebook"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/NotebookVersion"
+          },
+          "saved_current": {
+            "description": "The version the current notebook was kept as; null when it matched the newest version already.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotebookVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "notebook": {
+            "description": "The restored notebook's text for the browser to write into its notebook; null when it was written to the notebook server.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LeavingNotebook": {
+        "type": "object",
+        "properties": {
+          "notebook": {
+            "description": "The notebook's text, for a notebook that runs in the browser, to keep as a version.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

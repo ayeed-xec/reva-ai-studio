@@ -15,6 +15,8 @@ pub trait LabShelf: Send + Sync {
         lab: Uuid,
         now: OffsetDateTime,
     ) -> Result<Option<LabNotebook>, ShelfError>;
+
+    async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,13 +76,21 @@ pub struct ShelfError(pub String);
 
 pub struct StockedShelf {
     labs: HashMap<Uuid, LabNotebook>,
+    batches: HashMap<Uuid, Vec<Uuid>>,
 }
 
 impl StockedShelf {
     pub fn new(labs: impl IntoIterator<Item = (Uuid, LabNotebook)>) -> Self {
         Self {
             labs: labs.into_iter().collect(),
+            batches: HashMap::new(),
         }
+    }
+
+    #[must_use]
+    pub fn taken_by(mut self, lab: Uuid, batches: impl IntoIterator<Item = Uuid>) -> Self {
+        self.batches.entry(lab).or_default().extend(batches);
+        self
     }
 }
 
@@ -92,5 +102,9 @@ impl LabShelf for StockedShelf {
         _now: OffsetDateTime,
     ) -> Result<Option<LabNotebook>, ShelfError> {
         Ok(self.labs.get(&lab).cloned())
+    }
+
+    async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError> {
+        Ok(self.batches.get(&lab).cloned().unwrap_or_default())
     }
 }

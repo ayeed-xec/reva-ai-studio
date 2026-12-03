@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, kind AS \"kind: Kind\", note, file_name, blob_key, bytes, created_at\n           FROM notebook_versions\n           WHERE id = $1 AND student_id = $2 AND lab_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: Kind",
+        "type_info": {
+          "Custom": {
+            "name": "notebook_version_kind",
+            "kind": {
+              "Enum": [
+                "manual",
+                "submitted",
+                "session_ended",
+                "before_restore"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "file_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "blob_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "bytes",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e970b7658ad4113dde2fe3165db37e7f9f47154d47109cfe186f20c9bab5d43c"
+}

@@ -1,3 +1,5 @@
+use uuid::Uuid;
+
 use crate::{Event, UserId};
 
 /// A person's notebook for a lab stopped: they stopped it, it was stopped for being idle, or
@@ -28,4 +30,15 @@ pub struct NotebookStopped {
 
 impl Event for NotebookStopped {
     const NAME: &'static str = "notebooks.stopped";
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotebookSubmitted {
+    pub student: UserId,
+    pub lab: Uuid,
+    pub notebook_key: String,
+}
+
+impl Event for NotebookSubmitted {
+    const NAME: &'static str = "grading.notebook_submitted";
 }

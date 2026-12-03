@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, kind AS \"kind: Kind\" FROM notebook_versions\n           WHERE student_id = $1 AND lab_id = $2\n           ORDER BY created_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: Kind",
+        "type_info": {
+          "Custom": {
+            "name": "notebook_version_kind",
+            "kind": {
+              "Enum": [
+                "manual",
+                "submitted",
+                "session_ended",
+                "before_restore"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e01beb307bb9ca312f36b22f7e28a1a6a568a04a3219010c055882567c4b1e47"
+}

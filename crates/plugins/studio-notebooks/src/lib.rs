@@ -7,14 +7,20 @@ mod lite;
 mod paths;
 mod proxy;
 mod shelf;
+mod versions;
+mod working;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Extension;
+use axum::extract::DefaultBodyLimit;
+use axum::handler::Handler;
 use axum::routing::{get, on, post};
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_plugin::events::NotebookSubmitted;
+use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::blobs::BlobStore;
+use studio_ports::roster::Roster;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -23,8 +29,10 @@ pub use shelf::{LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf
 
 use crate::error::NotebookError;
 use crate::hub::Hub;
+use crate::lite::{file_names, is_notebook};
 
 pub const OPEN: Permission = Permission::new("notebooks.open");
+pub const VIEW_STUDENT_VERSIONS: Permission = Permission::new("notebooks.view_student_versions");
 
 pub struct Notebooks {
     shared: Arc<Shared>,
@@ -33,6 +41,7 @@ pub struct Notebooks {
 pub(crate) struct Shared {
     shelf: Arc<dyn LabShelf>,
     files: Arc<dyn BlobStore>,
+    roster: Arc<dyn Roster>,
     browser: PathBuf,
     hub: Option<Hub>,
 }
@@ -44,12 +53,36 @@ impl Shared {
             .await?
             .ok_or(NotebookError::LabNotFound)
     }
+
+    fn server_for(&self, notebook: &LabNotebook) -> Option<&Hub> {
+        match (notebook.runs_on, self.hub.as_ref()) {
+            (RunsOn::Server { .. }, Some(hub)) => Some(hub),
+            _ => None,
+        }
+    }
+
+    async fn notebook_file(&self, notebook: &LabNotebook) -> Result<String, NotebookError> {
+        file_names(self.files.as_ref(), &notebook.files)
+            .await?
+            .into_iter()
+            .find(|name| is_notebook(name))
+            .ok_or(NotebookError::NoNotebookFile)
+    }
+}
+
+pub(crate) fn lab_folder(notebook: &LabNotebook) -> &str {
+    notebook
+        .files
+        .as_str()
+        .rsplit_once('/')
+        .map_or("", |(folder, _)| folder)
 }
 
 impl Notebooks {
     pub fn new(
         shelf: Arc<dyn LabShelf>,
         files: Arc<dyn BlobStore>,
+        roster: Arc<dyn Roster>,
         browser_assets: PathBuf,
         hub: Option<HubConnection>,
     ) -> Result<Self, reqwest::Error> {
@@ -57,6 +90,7 @@ impl Notebooks {
             shared: Arc::new(Shared {
                 shelf,
                 files,
+                roster,
                 browser: browser_assets,
                 hub: hub.map(Hub::new).transpose()?,
             }),
@@ -70,7 +104,11 @@ impl Plugin for Notebooks {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[OPEN]
+        &[OPEN, VIEW_STUDENT_VERSIONS]
+    }
+
+    fn scoped_permissions(&self) -> &'static [Permission] {
+        &[VIEW_STUDENT_VERSIONS]
     }
 
     fn routes(&self) -> Routes {
@@ -85,7 +123,41 @@ impl Plugin for Notebooks {
             .route(
                 "/labs/{lab}/stop",
                 OPEN,
-                post(http::stop).layer(shared.clone()),
+                post(http::stop.layer(DefaultBodyLimit::max(versions::BODY_LIMIT)))
+                    .layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/versions",
+                OPEN,
+                get(versions::http::list)
+                    .post(versions::http::save.layer(DefaultBodyLimit::max(versions::BODY_LIMIT)))
+                    .layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/versions/compare",
+                OPEN,
+                get(versions::http::compare).layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/versions/{version}",
+                OPEN,
+                get(versions::http::view).layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/versions/{version}/restore",
+                OPEN,
+                post(versions::http::restore.layer(DefaultBodyLimit::max(versions::BODY_LIMIT)))
+                    .layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/students/{student}/versions",
+                VIEW_STUDENT_VERSIONS,
+                get(versions::http::student_list).layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/students/{student}/versions/{version}",
+                VIEW_STUDENT_VERSIONS,
+                get(versions::http::student_view).layer(shared.clone()),
             )
             .route(
                 "/lite/{lab}/{*path}",
@@ -100,11 +172,30 @@ impl Plugin for Notebooks {
     }
 
     fn nav(&self) -> &'static [NavEntry] {
-        &[NavEntry {
-            section: "Learn",
-            label: "Notebooks",
-            path: "/notebooks",
-            permission: OPEN,
-        }]
+        &[
+            NavEntry {
+                section: "Learn",
+                label: "Notebooks",
+                path: "/notebooks",
+                permission: OPEN,
+            },
+            NavEntry {
+                section: "Teaching",
+                label: "Student notebooks",
+                path: "/notebooks/students",
+                permission: VIEW_STUDENT_VERSIONS,
+            },
+        ]
+    }
+
+    fn subscriptions(&self) -> Vec<Subscription> {
+        let shared = Arc::clone(&self.shared);
+        vec![Subscription::new(
+            "notebooks.keep_submitted_version",
+            move |submitted: NotebookSubmitted, state: PluginState| {
+                let shared = Arc::clone(&shared);
+                async move { versions::keep_submitted(&shared, &state, submitted).await }
+            },
+        )]
     }
 }
