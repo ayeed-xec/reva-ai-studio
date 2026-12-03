@@ -1,5 +1,7 @@
 use axum::response::Html;
 
+pub const BRIDGE: &str = include_str!("bridge.js");
+
 const STYLE: &str = "
 :root{--ink:#161922;--text:#1F2430;--muted:#5B6472;--line:#E3E5EA;--line-strong:#D0D4DB;--bg:#FFFFFF;--side:#F7F7F8;--action:#C2410C;--action-hover:#9A3412;--ok:#1F7A45;--ok-bg:#E5F4EA;--err:#B42318;--err-bg:#FDECEB;--info:#1E4F9C;--info-bg:#E8EFFB}
 *{box-sizing:border-box}
@@ -55,7 +57,7 @@ pub fn escape(text: &str) -> String {
 
 pub fn document(title: &str, body: &str) -> Html<String> {
     Html(format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title><style>{STYLE}</style></head><body><main>{body}</main></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{}</title><style>{STYLE}</style><script>{BRIDGE}</script></head><body><main>{body}</main></body></html>",
         escape(title)
     ))
 }
@@ -81,7 +83,7 @@ pub fn message(tone: Tone, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tone, document, escape, message};
+    use super::{BRIDGE, Tone, document, escape, message};
 
     #[test]
     fn escapes_markup_and_quotes() {
@@ -97,6 +99,14 @@ mod tests {
         assert!(page.starts_with("<!doctype html><html lang=\"en\">"));
         assert!(page.contains("<title>Notes &amp; news</title>"));
         assert!(page.contains("<main><h1>Hi</h1></main>"));
+    }
+
+    #[test]
+    fn carries_the_frame_bridge_so_forms_work_inside_the_shell() {
+        let page = document("Notes", "").0;
+        assert!(page.contains(&format!("<script>{BRIDGE}</script></head>")));
+        assert!(BRIDGE.contains("studio-ext-request"));
+        assert!(!BRIDGE.contains("</script"));
     }
 
     #[test]

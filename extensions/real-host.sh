@@ -190,9 +190,16 @@ check_labfeedback() {
   as first-student 403 "$page/results"
   as first-student 200 "$page/feedback"
   says "CI lab"
+  says "studio-ext-request"
 
-  as first-student 200 --data-urlencode "lab=$lab" --data-urlencode rating=4 \
-    --data-urlencode "comment=Clear steps" "$page/feedback"
+  as first-student 403 -H 'Sec-Fetch-Site: cross-site' -H 'Origin: null' --data-urlencode "lab=$lab" \
+    --data-urlencode rating=4 "$page/feedback"
+  says "cross_site_request"
+  as first-student 403 -H 'Origin: https://elsewhere.example' --data-urlencode "lab=$lab" \
+    --data-urlencode rating=4 "$page/feedback"
+  says "cross_site_request"
+  as first-student 200 -H 'Sec-Fetch-Site: same-origin' -H "Origin: $host" --data-urlencode "lab=$lab" \
+    --data-urlencode rating=4 --data-urlencode "comment=Clear steps" "$page/feedback"
   says "Your feedback on CI lab is saved."
   as second-student 200 --data-urlencode "lab=$lab" --data-urlencode rating=5 "$page/feedback"
   as second-student 200 --data-urlencode "lab=$lab" "$page/feedback"

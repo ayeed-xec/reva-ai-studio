@@ -16,7 +16,8 @@ use studio_auth::service;
 use studio_chat::Chat;
 use studio_db::TestDb;
 use studio_extensions::{
-    Extensions, InstallationSecrets, Setup, SigningKeys, forward_lab_published,
+    Extensions, InstallationSecrets, Setup, SigningKeys, forward_grades_released,
+    forward_lab_published,
 };
 use studio_labs::Labs;
 use studio_monitoring::Monitoring;
@@ -114,7 +115,8 @@ async fn host_built(
     let subscriptions = registry
         .subscriptions()
         .into_iter()
-        .chain(extensions.clone().map(forward_lab_published));
+        .chain(extensions.clone().map(forward_lab_published))
+        .chain(extensions.clone().map(forward_grades_released));
     let state = PluginState::new(
         database.db().clone(),
         EventBus::new(subscriptions),

@@ -1,11 +1,14 @@
-use axum::http::{Method, StatusCode, header};
+use std::error::Error;
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
 use serde_json::json;
 use studio_auth::persona::Persona;
 use studio_extension::token::{Persona as TokenPersona, TokenVerifier};
 use tokio::net::TcpListener;
 
 use super::{expect, installed, manifest};
-use crate::support::{HOST_URL, TestResult, host_with_extensions};
+use crate::support::{HOST_URL, TestResult, answer, host_with_extensions, request};
 
 #[tokio::test]
 async fn forwards_with_a_request_token_the_sdk_accepts_and_without_the_session() -> TestResult {
@@ -305,5 +308,52 @@ async fn shows_pages_sandboxed_and_lists_them_for_people_who_may_open_them() -> 
     );
     assert!(navigation.to_string().contains("\"path\":\"/addons\""));
     assert!(!navigation.to_string().contains("/admin/addons"));
+    Ok(())
+}
+
+fn form_post(cookie: &str, site: &str, origin: &str) -> Result<Request<Body>, Box<dyn Error>> {
+    let mut post = request(
+        Method::POST,
+        "/api/ext/hello/notes/n1",
+        None,
+        Some(&json!({})),
+    )?;
+    let headers = post.headers_mut();
+    headers.insert(header::COOKIE, cookie.parse()?);
+    headers.insert(header::HOST, "studio.example.org".parse()?);
+    headers.insert("sec-fetch-site", site.parse()?);
+    headers.insert(header::ORIGIN, origin.parse()?);
+    Ok(post)
+}
+
+#[tokio::test]
+async fn takes_a_form_the_shell_relays_but_not_one_the_frame_or_another_site_posts() -> TestResult {
+    let installed = installed(&["shell.navigate", "people.list_users", "labs.author"]).await?;
+    let student = installed.host.sign_in(Persona::Student).await?;
+
+    for origin in ["null", "https://elsewhere.example.net"] {
+        let refused = answer(
+            &installed.host.app,
+            form_post(&student, "cross-site", origin)?,
+        )
+        .await?;
+
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{origin}");
+        assert_eq!(refused.json()?["code"], "cross_site_request");
+    }
+    assert_eq!(installed.running.fixture.take("/notes/n1").len(), 0);
+
+    let relayed = answer(
+        &installed.host.app,
+        form_post(&student, "same-origin", "https://studio.example.org")?,
+    )
+    .await?;
+
+    assert_eq!(relayed.status, StatusCode::OK);
+    assert_eq!(
+        relayed.json()?,
+        json!({ "method": "POST", "path": "/notes/n1" })
+    );
+    assert_eq!(installed.running.fixture.take("/notes/n1").len(), 1);
     Ok(())
 }

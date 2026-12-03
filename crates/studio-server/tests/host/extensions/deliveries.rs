@@ -1,22 +1,38 @@
 use std::error::Error;
 use std::time::Duration;
 
+use serde_json::json;
 use studio_extension::webhook::{
     SIGNATURE_HEADER, TIMESTAMP_HEADER, WebhookReceiver, WebhookRejection,
 };
-use studio_plugin::events::LabPublished;
+use studio_plugin::UserId;
+use studio_plugin::events::teaching::{GradesReleased, LabPublished};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Installed, Seen, installed};
 use crate::support::TestResult;
 
 const PATH: &str = "/events/labs-published";
+const ASSIGNMENT: Uuid = Uuid::from_u128(0xa1);
+const BATCH: Uuid = Uuid::from_u128(0xb1);
 
 async fn publish_lab(installed: &Installed) -> Result<(), Box<dyn Error>> {
     installed.host.state.publish(&LabPublished {
-        lab_id: Uuid::nil(),
+        assignment: ASSIGNMENT,
+        lab: Uuid::nil(),
+        batch: BATCH,
+        version: 1,
         title: "Tokenisers".to_owned(),
+        checks_key: "labs/tokenisers/v1/checks.py".to_owned(),
+        opens_at: OffsetDateTime::UNIX_EPOCH,
+        due_at: OffsetDateTime::UNIX_EPOCH,
+        published_by: UserId::from_uuid(Uuid::nil()),
     });
+    queued(installed).await
+}
+
+async fn queued(installed: &Installed) -> Result<(), Box<dyn Error>> {
     for _ in 0..100 {
         let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM extension_deliveries")
             .fetch_one(installed.host.pool())
@@ -26,7 +42,7 @@ async fn publish_lab(installed: &Installed) -> Result<(), Box<dyn Error>> {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    Err("the published lab never reached the outbox".into())
+    Err("the event never reached the outbox".into())
 }
 
 fn header<'a>(seen: &'a Seen, name: &str) -> Option<&'a str> {
@@ -55,6 +71,9 @@ async fn a_published_lab_arrives_signed_and_the_sdk_rejects_a_forged_or_old_copy
     assert_eq!(delivery.event_type, "labs.published");
     assert_eq!(delivery.installation_id, installed.installation_id);
     assert_eq!(delivery.data["title"], "Tokenisers");
+    assert_eq!(delivery.data["lab_id"], Uuid::nil().to_string());
+    assert_eq!(delivery.data["assignment_id"], ASSIGNMENT.to_string());
+    assert_eq!(delivery.data["batch_id"], BATCH.to_string());
     assert_eq!(
         receiver
             .verify(timestamp, signature, &forged, installed.now())
@@ -72,6 +91,35 @@ async fn a_published_lab_arrives_signed_and_the_sdk_rejects_a_forged_or_old_copy
             .verify(timestamp, signature, &webhook.body, installed.now())
             .err(),
         Some(WebhookRejection::BadSignature)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn released_grades_arrive_with_the_publication_and_its_batch() -> TestResult {
+    let installed = installed(&["shell.navigate"]).await?;
+    installed.host.state.publish(&GradesReleased {
+        assignment: ASSIGNMENT,
+        batch: BATCH,
+        released_by: UserId::from_uuid(Uuid::nil()),
+    });
+    queued(&installed).await?;
+
+    let delivered = installed.extensions.deliver_due().await?;
+    let seen = installed.running.fixture.take("/events/grades-released");
+    let webhook = seen.first().ok_or("the extension received no webhook")?;
+    let delivery = WebhookReceiver::new(&installed.webhook_secret).verify(
+        header(webhook, TIMESTAMP_HEADER),
+        header(webhook, SIGNATURE_HEADER),
+        &webhook.body,
+        installed.now(),
+    )?;
+
+    assert_eq!(delivered, 1);
+    assert_eq!(delivery.event_type, "grading.released");
+    assert_eq!(
+        serde_json::Value::Object(delivery.data),
+        json!({ "assignment_id": ASSIGNMENT, "batch_id": BATCH })
     );
     Ok(())
 }

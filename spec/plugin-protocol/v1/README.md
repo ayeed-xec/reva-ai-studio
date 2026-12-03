@@ -107,7 +107,20 @@ A request to `/api/ext/<id>/<rest>` on the host is handled in this order:
 
 The host builds the upstream URL only from `base_url` and the validated path; it never forwards to a host taken from the request.
 
-A page is shown inside the shell at `/ext/<id><path>`, in an `<iframe sandbox="allow-scripts allow-forms">` whose source is `/api/ext/<id><path>`. Without `allow-same-origin`, script in the page cannot use the person's session, so in v1 a page is a server-rendered view; it reaches data through the extension's own back end, not through the browser.
+A page is shown inside the shell at `/addons/<id><path>`, in an `<iframe sandbox="allow-scripts allow-forms">` whose source is `/api/ext/<id><path>`. Without `allow-same-origin`, script in the page cannot use the person's session, so in v1 a page is a server-rendered view; it reaches data through the extension's own back end, not through the browser.
+
+#### 3.1.1 Frame bridge (additive in v1)
+
+The frame has an opaque origin. A form it submits itself reaches the host as a cross-site request: the host refuses every cross-site write (`403`, code `cross_site_request`), and the browser does not send the `SameSite=Lax` session cookie on it. So the shell carries the page's requests for it:
+
+1. The page posts a message to its parent: `{"kind": "studio-ext-request", "method": "GET" | "POST", "path": "/api/ext/<id>/<rest>[?query]", "body": "<form-urlencoded fields>", "contentType": "application/x-www-form-urlencoded"}`. `body` is empty for `GET`.
+2. The shell accepts the message only when all of these hold, and otherwise sends nothing and tells the person: the message's `source` is the window of the frame the shell opened for this extension; `method` is `GET` or `POST` (what an HTML form can send); `path` starts with `/api/ext/<id>/` for this frame's extension, and no path segment is `.` or `..` or contains `/` or `\`, also after percent-decoding; `contentType` is form-urlencoded; a `GET` carries no body.
+3. The shell sends the request itself, from the studio's origin with the person's session, so section 3.1 applies unchanged: sign-in, the route match against the manifest, the route's permission, the audit record and the forwarding all happen exactly as for any other request.
+4. If the answer is HTML (any status), the shell posts `{"kind": "studio-ext-response", "html": "<the answer body>"}` to the frame, and the page replaces its document with it (`document.open`, `write`, `close`), keeping its own address, sandbox and the host's page policy. Any other answer is the host's error shape (section 6); the shell shows its `message` above the frame and leaves the page as it was.
+
+Script in the page still never sees the session, the cookie or any studio data: it can only ask the shell to call its own extension's routes, which it could already reach through the host. A page on another website cannot use the bridge, because the shell checks the sender is its own frame, and it cannot post to `/api/ext/` directly, because cross-site writes are refused.
+
+The page is responsible for step 1 and for applying step 4. The Rust SDK's `studio_extension::page::document` includes the script (`page::BRIDGE`, about 40 lines, also usable on its own); an extension in another language copies [`sdk/rust/src/bridge.js`](../../../sdk/rust/src/bridge.js) into a `<script>` in each page. It turns every `GET` or `POST` form submit, and every click on a same-origin link, into a request message, and leaves links to other sites alone. A page without the script still works for reading; its forms only work outside the shell. Because the frame keeps its address, forms and links should use relative actions, and a form should be answered with the resulting page rather than a redirect: the host passes back the body and its content type, not `Location`.
 
 ### 3.2 Token format
 
@@ -176,11 +189,18 @@ For each subscribed event the host sends `POST <base_url><path>` with `Content-T
   "type": "labs.published",
   "occurred_at": "2027-01-01T00:00:00Z",
   "installation_id": "0193f7a2-0000-7000-8000-000000000001",
-  "data": { "lab_id": "0193f7a2-1111-7000-8000-000000000002", "title": "Tokenisers" }
+  "data": { "lab_id": "0193f7a2-1111-7000-8000-000000000002", "title": "Tokenisers", "assignment_id": "0193f7a2-2222-7000-8000-000000000003", "batch_id": "0193f7a2-3333-7000-8000-000000000004" }
 }
 ```
 
-`id` is the event id, the same on every retry. `data` is the event's JSON form as the host documents it for each event type. Deliveries come from the host's outbox, at least once: any answer other than `2xx` within 10 seconds is retried with exponential backoff (30 s, doubling, up to 6 hours between attempts) for 3 days. Each attempt is signed afresh with the current timestamp.
+`id` is the event id, the same on every retry. `data` is the event's JSON form as the host documents it for each event type:
+
+| Event | When | `data` |
+|---|---|---|
+| `labs.published` | A lab version was published to a class (one event per class) | `lab_id`, `title`, `assignment_id` (this publication), `batch_id` (the class it was published to) |
+| `grading.released` | The grades of one publication were released to its class | `assignment_id`, `batch_id` |
+
+New fields may be added to `data`; a receiver ignores fields it does not know. Deliveries come from the host's outbox, at least once: any answer other than `2xx` within 10 seconds is retried with exponential backoff (30 s, doubling, up to 6 hours between attempts) for 3 days. Each attempt is signed afresh with the current timestamp.
 
 ### 4.2 Signature
 
