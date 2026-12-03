@@ -330,7 +330,7 @@ Five images carry the work that runs outside `studio-server`. Their Dockerfiles 
 | `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh` and `du`. Downloads models and reports folder sizes. |
 | `ghcr.io/ayeed-xec/reva-pytorch` | `[queue] images` | Cluster, namespace `reva-finetune` | The official PyTorch image with a non-root user added; the queue starts every job with `runAsNonRoot`, which the official image alone fails. |
 
-Change the tag in `studio.toml` to the tag you published, then restart `studio-server`. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
+A tag is published once: the workflow stops if the tag already exists, so publish a new tag for every change. Each run's summary lists every image as `name@sha256:<digest>`. Put the tag and that digest in `studio.toml` (`ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:...`), and the same for the helper in `deploy/cluster/storage/prepare-claims.yaml`, then restart `studio-server`. The digest is what the cluster pulls, so a re-pushed tag cannot change what runs. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
 
 ### 8.1 How the cluster pulls them
 
@@ -489,14 +489,14 @@ slot_hours = 4
 
 [booking.sessions]
 namespace = "reva-finetune"
-image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0"
+image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0@sha256:7a756937550ab7a59b1c42ef2e39e252d5ab8052e45ca2aade2ad8d21a65a394"
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
 [finetune]
 namespace = "reva-finetune"
-trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0"
+trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0@sha256:7fa20aedaf3a90f3fffacf04a5e6a78a315ded7de52a4467d8eedb34a53f8543"
 trainer_command = ["python", "-m", "reva_train"]
 artefact_root = "/artefacts/finetune"
 artefact_claim = "finetune-artefacts"
@@ -534,7 +534,7 @@ checkpoint_root = "/checkpoints"
 checkpoint_claim = "researcher-checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
-images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0"]
+images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0@sha256:eb29911ebc15e99fcbf87c8dfac241be95df97ae80d49aba97455d8038f52617"]
 ```
 
 Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. Leave out `[finetune.student_pool]` and `nvidia.com/mig-1g.24gb` until section 9.8 is done. `[grants] approved` has no other setting: researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
@@ -592,7 +592,18 @@ Check: sign in as a student, open **Fine-tune**, upload a small `.jsonl` dataset
 
 Rollback: remove `[finetune.student_pool]` and the `mig-1g.24gb` entry, restart the service, and delete the runners with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/class-gpu`. To give GPU 0 back whole, in the one-off pod run `nvidia-smi mig -i 0 -dci`, `nvidia-smi mig -i 0 -dgi`, `nvidia-smi -i 0 -mig 0` and `nvidia-smi --gpu-reset -i 0`, take GPU 0 out of the reboot configuration, and restart the device plugin on `worker-2`.
 
-### 9.9 Datasets
+### 9.9 Limit the network of reva-finetune
+
+Booking sessions, fine-tune runs, class runners and queue jobs all run in `reva-finetune`. Without a policy, code in one person's session can reach every other pod there (other people's Jupyter servers), the inference engines directly, and Prometheus. `deploy/cluster/finetune-networkpolicy.yaml` denies all traffic in the namespace by default, then allows: DNS for every pod; from pods the studio started (`app.kubernetes.io/managed-by=reva-ai-studio`), HTTPS to the studio host, the inference routers on port 8000 and HTTPS to public addresses (Hugging Face and PyPI), never to a private address; and into a booking session, port 8888 only from the ingress controller and the studio host. Sessions and runs cannot reach each other. Do this in a change window, after 9.6.
+
+1. Check the placeholders against the cluster. `192.0.2.10/32` is the address the cluster sees for the studio host (the same one as in `networkpolicy.yaml`). `kubectl -n reva-inference get pods --show-labels` shows the label the router pods carry (`environment=router` in the vLLM production stack) and `kubectl -n reva-inference get svc -o wide` its container port (8000). `kubectl get ns --show-labels` shows the ingress controller's namespace (`ingress-nginx`; `kube-system` on some Rancher setups) and `kubectl -n kube-system get pods -l k8s-app=kube-dns` lists the DNS pods. Change the file where the cluster differs. If the cluster reaches the internet through a proxy, replace the `0.0.0.0/0` block with the proxy's address and port and set `HTTPS_PROXY` in the images.
+2. Check that the network plugin enforces policies: `kubectl -n kube-system get pods | grep -e canal -e calico -e cilium` lists its pods. Flannel alone does not enforce them.
+3. Apply: `kubectl apply -f deploy/cluster/finetune-networkpolicy.yaml`, then `kubectl -n reva-finetune get networkpolicy` lists `default-deny`, `allow-dns`, `studio-workloads-egress` and `sessions-from-the-proxy-only`.
+
+Check: in a running booking session, `curl -sS -o /dev/null -w '%{http_code}' https://huggingface.co` answers `200`, `curl -sS https://<studio host>/healthz` answers, and `curl -sS --max-time 5 http://<another session's pod IP>:8888` and `curl -sS --max-time 5 http://rancher-monitoring-prometheus.cattle-monitoring-system:9090` time out. Start a fine-tune run and a class run as in 9.7 and 9.8: both still download their base model and finish.
+
+Rollback: `kubectl delete -f deploy/cluster/finetune-networkpolicy.yaml`.
+### 9.10 Datasets
 
 The Datasets page keeps everyone's datasets on one ReadWriteMany claim, `studio-datasets` in `reva-finetune` (2 TiB, `longhorn`). The studio writes the files through a folder on rivo, `[datasets] root`; notebooks on rivo see the same folder, and queued jobs and class runs mount the claim read-only with a `subPath`, so all three must be the same storage. Without `claim` the studio still works on the rivo folder alone (uploads and notebooks), but a job that names a dataset is refused with a plain message.
 

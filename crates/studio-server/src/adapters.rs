@@ -319,6 +319,7 @@ fn notebooks(
     Ok(Notebooks::new(
         Arc::new(PgLabShelf::new(pool.clone())),
         Arc::clone(&ports.blobs),
+        Arc::clone(&ports.roster),
         config.browser_assets,
         hub,
         library,

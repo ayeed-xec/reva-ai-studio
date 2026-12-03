@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT requests.id,\n                  (COALESCE(requests.granted_minutes, 0) - COALESCE(\n                      (SELECT sum(parts.minutes) FROM people_compute_charge_parts parts\n                        WHERE parts.request_id = requests.id), 0))::integer AS \"free!\"\n             FROM people_compute_requests requests\n            WHERE requests.student_id = $1 AND requests.status = 'approved'\n              AND requests.expires_at > $2\n            ORDER BY requests.expires_at, requests.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "free!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "baf8b75503c5eda15e61b61b72450989a4a3bef5ed8ab099c00c59922ce3e9c2"
+}

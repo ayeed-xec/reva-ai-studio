@@ -80,7 +80,12 @@ export class WebhookReceiver {
     if (this.handled.has(delivery.id)) {
       throw new WebhookRejected("replayed");
     }
+    this.handled.set(delivery.id, timestamp + TOLERANCE_SECONDS);
     return delivery;
+  }
+
+  release(delivery: Delivery): void {
+    this.handled.delete(delivery.id);
   }
 
   markHandled(delivery: Delivery): void {

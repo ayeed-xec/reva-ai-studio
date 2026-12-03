@@ -61,7 +61,12 @@ class WebhookReceiver:
             self._handled = {key: expiry for key, expiry in self._handled.items() if expiry >= now}
             if delivery.id in self._handled:
                 raise WebhookRejected("replayed")
+            self._handled[delivery.id] = timestamp + TOLERANCE_SECONDS
         return delivery
+
+    def release(self, delivery: Delivery) -> None:
+        with self._lock:
+            self._handled.pop(delivery.id, None)
 
     def mark_handled(self, delivery: Delivery) -> None:
         with self._lock:

@@ -44,6 +44,8 @@ pub enum AuthError {
     UsernameTaken(String),
     #[error("the database could not complete the request: {0}")]
     Database(#[from] sqlx::Error),
+    #[error("the sign-in could not be written to the audit log: {0}")]
+    Audit(#[from] studio_db::DbError),
     #[error("the account's role could not be given: {0}")]
     Roles(#[from] RoleError),
     #[error("the operating system's random number source failed: {0}")]

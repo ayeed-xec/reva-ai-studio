@@ -100,6 +100,7 @@ async fn a_stopped_job_resumes_from_its_checkpoint() -> TestResult {
     let first = workload_name(&id, 1)?;
     lab.compute
         .set_phase(&namespace, &first, WorkloadPhase::Running);
+    lab.admit().await?;
     assert_eq!(
         lab.job_on_board(&researcher, &id).await?["state"],
         "running"
@@ -198,6 +199,7 @@ async fn a_share_held_for_a_due_booking_is_not_given_to_the_queue() -> TestResul
     );
 
     lab.bookings.set(0);
+    lab.admit().await?;
     let shown = lab.job_on_board(&researcher, &id).await?;
 
     assert_eq!(lab.workloads().await?.len(), 1);
@@ -205,6 +207,57 @@ async fn a_share_held_for_a_due_booking_is_not_given_to_the_queue() -> TestResul
         shown["waiting_reason"],
         "A GPU share is free, so it should start within a few minutes."
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn opening_the_board_only_reads_and_leaves_admission_to_the_background_job() -> TestResult {
+    let lab = lab(3).await?;
+    lab.bookings.set(1);
+    let researcher = lab.researcher().await?;
+    let admin = lab.admin().await?;
+    let id = lab
+        .submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+    lab.bookings.set(0);
+    let queued_before = lab.admission_jobs_waiting().await?;
+
+    let shown = lab.job_on_board(&researcher, &id).await?;
+    let waiting = lab.send(&admin, Method::GET, "/waiting", None).await?;
+
+    assert_eq!(waiting.status, StatusCode::OK);
+    assert_eq!(shown["state"], "waiting");
+    assert_eq!(lab.workloads().await?.len(), 0);
+    assert_eq!(lab.admission_jobs_waiting().await?, queued_before + 1);
+
+    lab.admit().await?;
+
+    assert_eq!(lab.workloads().await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_second_admission_pass_waits_for_the_one_that_holds_the_lease() -> TestResult {
+    let lab = lab(3).await?;
+    lab.bookings.set(1);
+    let researcher = lab.researcher().await?;
+    lab.submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+    lab.bookings.set(0);
+    sqlx::query(
+        "INSERT INTO queue_admission_lease (name, holder, held_until) VALUES ('admission', $1, $2)",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(lab.now() + time::Duration::minutes(2))
+    .execute(lab.pool())
+    .await?;
+
+    lab.admit().await?;
+    assert_eq!(lab.workloads().await?.len(), 0);
+
+    lab.clock.advance(time::Duration::minutes(3));
+    lab.admit().await?;
+    assert_eq!(lab.workloads().await?.len(), 1);
     Ok(())
 }
 
@@ -261,10 +314,11 @@ async fn a_job_paused_for_a_booking_says_it_continues_from_its_checkpoint() -> T
     let name = workload_name(&id, 1)?;
     lab.compute
         .set_phase(&namespace, &name, WorkloadPhase::Running);
-    lab.board(&researcher).await?;
+    lab.admit().await?;
 
     lab.compute
         .set_phase(&namespace, &name, WorkloadPhase::Pending);
+    lab.admit().await?;
 
     let shown = lab.job_on_board(&researcher, &id).await?;
     assert_eq!(shown["state"], "waiting");

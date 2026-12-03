@@ -13,6 +13,7 @@ A web platform for REVA University's GPU cluster: students run assigned AI labs 
 - [IT handover](docs/IT_HANDOVER.md): ports, accounts, data held, production config, cut-over and roll-back
 - [Design tokens](docs/DESIGN.md)
 - [Extensions guide](docs/EXTENSIONS_GUIDE.md): how to build a studio plugin, using the three first-party extensions as worked examples
+- [Student guide](docs/guides/STUDENTS.md) and [faculty guide](docs/guides/FACULTY.md): how to use the studio, starting with notebook versions
 - [Clickable prototype](docs/prototype/REVA_AI_Lab_Portal.html)
 
 ## Development

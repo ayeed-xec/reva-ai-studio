@@ -119,7 +119,7 @@ pub async fn host_with_settings(
 
 pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>> {
     let plugins: Vec<Box<dyn Plugin>> = vec![
-        Box::new(People),
+        Box::new(People::new()),
         Box::new(Admin::new(Arc::new(ScriptedInference::new()))),
         Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
@@ -363,7 +363,7 @@ pub async fn r0_host() -> Result<R0, Box<dyn Error>> {
             inference.clone(),
             gpus.clone(),
         )),
-        Box::new(People),
+        Box::new(People::new()),
         Box::new(Releases::bundled()?),
     ];
     Ok(R0 {

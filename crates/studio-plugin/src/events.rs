@@ -14,7 +14,7 @@ mod notebook;
 mod notification;
 pub mod teaching;
 
-pub use self::notebook::NotebookStopped;
+pub use self::notebook::{NotebookStopped, NotebookSubmitted};
 pub use self::notification::NotificationRequested;
 
 use crate::{Event, UserId};

@@ -142,9 +142,9 @@ Migrations stay in the single ordered set in `crates/studio-db/migrations`, each
 |---|---|---|---|
 | `studio-people` | cohorts, enrolments, access requests, compute grants | `GrantApproved`, `GrantExhausted` | `BookingCompleted` (charge hours) |
 | `studio-labs` | labs, versions, assignments, class slots | `LabPublished`, `ClassSlotReserved` | — |
-| `studio-grading` | submissions, grading runs, scores | `SubmissionGraded` | `LabPublished` |
+| `studio-grading` | submissions, grading runs, scores | `SubmissionGraded`, `NotebookSubmitted` | `LabPublished` |
 | `studio-gateway` | usage rows, caps, priority classes | `LatencyBudgetExceeded` | `ClassSlotReserved` (warm model, raise class priority) |
-| `studio-notebooks` | notebook sessions | `NotebookStarted`, `NotebookStopped` | — |
+| `studio-notebooks` | notebook sessions, notebook versions | `NotebookStarted`, `NotebookStopped` | `NotebookSubmitted` (keep a version) |
 | `studio-booking` | slices, bookings, standby queue, queued jobs, lending | `BookingConfirmed`, `BookingCompleted`, `SliceReclaimed` | `GrantApproved`, `ClassSlotReserved` |
 | `studio-finetune` | fine-tune job specs, run records, class datasets, lab windows and the class queue | `RunFinished` | `BookingConfirmed` |
 | `studio-monitoring` | alert acknowledgements | `AlertFiring` | — |
@@ -281,6 +281,22 @@ The hub cannot stay on rivo while servers run in the cluster: JupyterHub must re
 
 REVA AI Studio is registered in JupyterHub as a service with an API token. When a student opens a server lab the notebooks plugin asks the hub to start that user's server with the lab bundle mounted, then proxies `/jupyter/user/<name>/...` to the hub with the user's hub token added on the server side. The browser stays on the rivo origin and never holds a hub credential. Servers stop after 30 minutes idle; the home folder is kept.
 
+**Notebook versions.** Each student can keep up to 20 versions of their notebook per lab, with outputs, and open, compare or restore any of them. A version is a row in `notebooks_versions` (kind, optional note, size, a SHA-256 digest, time) and the `.ipynb` file in the blob store under `notebooks/versions/<student>/<lab>/<version>.ipynb`.
+
+| How a version is made | When | Kind |
+|---|---|---|
+| The student presses Save version, with an optional note of up to 200 characters | Any time the notebook is open | `manual` |
+| Grading publishes `NotebookSubmitted` after a submission commits; notebooks keeps the submitted file | Every submit | `submitted` |
+| The student presses Stop notebook, or leaves a browser lab | End of a session | `session_ended` |
+| Restore keeps the working notebook first | Every restore | `before_restore` |
+
+- **Where the working notebook is read.** A browser lab's notebook lives in the browser (IndexedDB), so the page reads it through JupyterLite's contents service and sends it with Save version, Restore and Stop. A server lab's notebook lives in the student's home folder; the studio reads and writes `labs/<lab>/<file>.ipynb` through the Jupyter contents API with the student's hub token, server side.
+- **Limits.** At most 20 versions per student and lab. Saving the 21st drops automatic versions oldest first, then the oldest saved by the student; the version just made is never dropped. The insert and the trim run in one transaction under an advisory lock on the student and lab. A notebook over 20 MB is refused with a plain message to clear large outputs. Automatic versions on stop and before a restore are skipped when the notebook has not changed since the newest version.
+- **Restore** keeps the working notebook as a `before_restore` version, then writes the chosen version back: to the home folder for a server lab, or into JupyterLite for a browser lab, which then reopens.
+- **Compare** is a cell-by-cell diff of source and text outputs (longest common subsequence, no extra dependency). Images and rich outputs show as a short sentence.
+- **Teachers** hold `notebooks.view_student_versions` through the `batch_teacher` role, scoped to their batches. A teacher sees a student's versions only when the student is in a batch they teach and the lab is published to that batch; they can open versions read only and cannot restore. The link is next to each student in Grading.
+- **Gaps.** A server stopped by the hub for idleness is not snapshotted, because the studio is not told; the next Stop, submit or Save version covers it. A browser lab closed abruptly sends its last copy (read every minute) only when it fits a beacon (about 60 KB).
+
 **Isolation on rivo.** In stage 1 student code runs on the same machine as REVA AI Studio, its database and the cluster keys, so the container rules in section 9 are required before the first student signs in, not hardening for later.
 
 ### 6.4 Labs and grading
@@ -351,7 +367,7 @@ Each user has one `Persona` (`Student`, `Faculty`, `Researcher`, `Admin`), carri
 | Persona | Example permissions |
 |---|---|
 | Student | `labs.open`, `grading.submit`, `gateway.use`, `finetune.run`, `people.request_compute` |
-| Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request`, `finetune.open_lab_window` |
+| Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request`, `finetune.open_lab_window`, `notebooks.view_student_versions` (batch teachers, scoped to their batches) |
 | Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run`, `gateway.use`, `gateway.use_research_models` |
 | Admin | `booking.manage`, `people.approve_request`, `monitoring.view`, `gateway.configure` |
 

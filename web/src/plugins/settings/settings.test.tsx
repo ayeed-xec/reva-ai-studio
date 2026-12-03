@@ -184,13 +184,21 @@ describe("sign-in settings", () => {
   it("warns_when_saved_single_sign_on_could_not_start", async () => {
     serveSignIn({
       ...fromFile,
-      now: { ...fromFile.now, source: "studio", failed_to_start: true },
+      now: {
+        ...fromFile.now,
+        method: "emergency_only",
+        source: "studio",
+        failed_to_start: true,
+      },
     });
     renderStudio({ plugins, nav: settingsNav, path: signIn });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "could not start, so the studio fell back to passwords",
+      "could not start, so only the emergency administrator can sign in",
     );
+    expect(
+      screen.getByText("Only the emergency administrator can sign in."),
+    ).toBeInTheDocument();
   });
 
   it("denies_a_faculty_member", async () => {

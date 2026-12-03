@@ -116,6 +116,8 @@ pub(crate) async fn start(
             dataset: &dataset,
             rank,
             epochs,
+            now,
+            stop_grace: STOP_GRACE,
         },
         &trainer.settings,
     )

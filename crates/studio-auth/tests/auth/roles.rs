@@ -209,6 +209,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "grading.release",
                 "grading.review",
                 "labs.publish",
+                "notebooks.view_student_versions",
                 "people.import_roster",
                 "people.view_own_cohorts",
                 "people.view_roster",

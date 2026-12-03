@@ -48,6 +48,65 @@ fn every_image_the_example_config_names_has_a_dockerfile() -> TestResult {
     Ok(())
 }
 
+fn image_references(text: &str) -> Vec<String> {
+    text.split(['"', ' ', '\n'])
+        .filter(|word| word.starts_with("ghcr.io/"))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn pinned_by_digest(reference: &str) -> bool {
+    reference.split_once("@sha256:").is_some_and(|(_, digest)| {
+        digest.len() == 64
+            && digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    })
+}
+
+#[test]
+fn every_studio_image_in_the_example_config_and_the_prepare_job_is_pinned_by_digest() -> TestResult
+{
+    let prepare =
+        fs::read_to_string(repository_root()?.join("deploy/cluster/storage/prepare-claims.yaml"))?;
+    let config = image_references(&example()?);
+    let job = image_references(&prepare);
+    assert_eq!(config.len(), 5);
+    assert_eq!(job.len(), 1);
+    for reference in config.iter().chain(&job) {
+        assert!(
+            pinned_by_digest(reference),
+            "{reference} is not pinned by digest"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn every_github_action_is_pinned_to_a_commit() -> TestResult {
+    let workflows = repository_root()?.join(".github/workflows");
+    let mut checked = 0;
+    for entry in fs::read_dir(workflows)? {
+        let text = fs::read_to_string(entry?.path())?;
+        for line in text.lines() {
+            let Some(action) = line.trim().trim_start_matches("- ").strip_prefix("uses: ") else {
+                continue;
+            };
+            let commit = action.split_once('@').map(|(_, commit)| commit);
+            assert!(
+                commit.is_some_and(|commit| commit.len() == 40
+                    && commit
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))),
+                "{action} is not pinned to a commit"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+    Ok(())
+}
+
 #[test]
 fn the_example_clusterops_section_is_a_valid_clusterops_config() -> TestResult {
     let table: toml::Table = example()?.parse()?;
@@ -91,5 +150,90 @@ fn the_example_datasets_section_is_a_valid_datasets_config() -> TestResult {
     assert_eq!(config.researcher_quota_gib.get(), 50);
     assert!(config.onedrive.is_some());
     DatasetsSettings::try_from(config)?;
+    Ok(())
+}
+
+fn workload_namespaces(table: &toml::Table) -> Vec<String> {
+    let text = |value: Option<&toml::Value>| value.and_then(toml::Value::as_str).map(str::to_owned);
+    let mut namespaces: Vec<String> = table
+        .get("compute")
+        .and_then(|compute| compute.get("namespaces"))
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    namespaces.extend(text(
+        table
+            .get("booking")
+            .and_then(|booking| booking.get("sessions"))
+            .and_then(|sessions| sessions.get("namespace")),
+    ));
+    for section in ["finetune", "queue"] {
+        namespaces.extend(text(
+            table
+                .get(section)
+                .and_then(|section| section.get("namespace")),
+        ));
+    }
+    namespaces.sort();
+    namespaces.dedup();
+    namespaces
+}
+
+fn denies_everything_by_default(document: &str, namespace: &str) -> bool {
+    let lines: Vec<&str> = document.lines().map(str::trim).collect();
+    lines.contains(&"kind: NetworkPolicy")
+        && lines.contains(&format!("namespace: {namespace}").as_str())
+        && lines.contains(&"podSelector: {}")
+        && lines.contains(&"- Ingress")
+        && lines.contains(&"- Egress")
+        && !lines
+            .iter()
+            .any(|line| *line == "ingress:" || *line == "egress:")
+}
+
+#[test]
+fn every_namespace_the_example_config_runs_code_in_denies_traffic_by_default() -> TestResult {
+    let table: toml::Table = example()?.parse()?;
+    let namespaces = workload_namespaces(&table);
+    assert_ne!(namespaces.len(), 0);
+    let mut documents = Vec::new();
+    for entry in fs::read_dir(repository_root()?.join("deploy/cluster"))? {
+        let path = entry?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "yaml")
+        {
+            let text = fs::read_to_string(&path)?;
+            documents.extend(text.split("\n---\n").map(str::to_owned));
+        }
+    }
+    for namespace in namespaces {
+        assert!(
+            documents
+                .iter()
+                .any(|document| denies_everything_by_default(document, &namespace)),
+            "deploy/cluster has no default-deny NetworkPolicy for {namespace}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_finetune_policy_lets_sessions_in_only_from_the_proxy() -> TestResult {
+    let text =
+        fs::read_to_string(repository_root()?.join("deploy/cluster/finetune-networkpolicy.yaml"))?;
+    let sessions = text
+        .split("\n---\n")
+        .find(|document| document.contains("name: sessions-from-the-proxy-only"))
+        .ok_or("the session ingress policy is missing")?;
+    assert!(sessions.contains("operator: DoesNotExist"));
+    assert!(!sessions.contains("podSelector: {}"));
+    let froms = sessions.matches("- from:").count();
+    assert_eq!(froms, 1);
+    assert!(!text.contains("cidr: 0.0.0.0/0\n      ports"));
+    assert!(text.contains("- 10.0.0.0/8"));
     Ok(())
 }

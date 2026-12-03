@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
+studio-db = { path = "../studio-db" }
 studio-plugin = { path = "../studio-plugin" }
 thiserror.workspace = true
 time.workspace = true
@@ -28,7 +29,6 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-studio-db = { path = "../studio-db" }
 toml.workspace = true
 tower.workspace = true
 

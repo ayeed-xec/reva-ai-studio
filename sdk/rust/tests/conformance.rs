@@ -6,9 +6,10 @@ use ring::signature::Ed25519KeyPair;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use studio_extension::token::{
-    Claims, KeySet, Persona, TokenVerifier, public_jwk, sign_request_token,
+    Claims, KeySet, Persona, SeenTokens, TokenRejection, TokenVerifier, public_jwk,
+    sign_request_token,
 };
-use studio_extension::webhook::{WebhookReceiver, webhook_signature};
+use studio_extension::webhook::{WebhookReceiver, WebhookRejection, webhook_signature};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -130,6 +131,75 @@ fn tokens_this_sdk_signs_verify_with_its_published_key() -> TestResult {
     };
     let context = verifier.verify(&sign_request_token(&key, "k1", &claims)?, now)?;
     assert_eq!(context.persona, Persona::Faculty);
+    Ok(())
+}
+
+#[test]
+fn a_request_token_is_accepted_once_until_it_expires() -> TestResult {
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+        .map_err(|_| "could not generate a key")?;
+    let key = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| "could not read the key")?;
+    let now = 1_798_761_600;
+    let key_set = KeySet {
+        keys: vec![public_jwk(&key, "k1")],
+    };
+    let verifier = TokenVerifier::new("https://studio.test", "hello", ["shell.navigate"], &key_set);
+    let token = sign_request_token(
+        &key,
+        "k1",
+        &Claims {
+            iss: "https://studio.test".to_owned(),
+            aud: "hello".to_owned(),
+            sub: "u1".to_owned(),
+            installation_id: "i1".to_owned(),
+            persona: Persona::Faculty,
+            permissions: vec!["shell.navigate".to_owned()],
+            jti: "r1".to_owned(),
+            iat: now,
+            exp: now + 60,
+        },
+    )?;
+    let seen = SeenTokens::new();
+
+    let first = verifier.verify(&token, now)?;
+    seen.claim(&first, now)?;
+    let again = verifier.verify(&token, now + 30)?;
+
+    assert_eq!(seen.claim(&again, now + 30), Err(TokenRejection::Replayed));
+    assert_eq!(TokenRejection::Replayed.code(), "replayed");
+    Ok(())
+}
+
+#[test]
+fn a_delivery_in_flight_is_not_accepted_twice_and_is_accepted_again_once_released() -> TestResult {
+    let secret = "whsec_fixture";
+    let now = 1_798_761_600;
+    let body = json!({
+        "id": "d1",
+        "type": "labs.published",
+        "occurred_at": "2026-12-01T00:00:00Z",
+        "installation_id": "i1",
+        "data": {}
+    })
+    .to_string();
+    let signature = webhook_signature(secret, now, body.as_bytes());
+    let timestamp = now.to_string();
+    let receiver = WebhookReceiver::new(secret);
+    let deliver = || {
+        receiver.verify(
+            Some(timestamp.as_str()),
+            Some(signature.as_str()),
+            body.as_bytes(),
+            now,
+        )
+    };
+
+    let first = deliver()?;
+    assert_eq!(deliver(), Err(WebhookRejection::Replayed));
+    receiver.release(&first);
+    let retried = deliver()?;
+    receiver.mark_handled(&retried);
+    assert_eq!(deliver(), Err(WebhookRejection::Replayed));
     Ok(())
 }
 

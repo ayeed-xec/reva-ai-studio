@@ -55,7 +55,7 @@ A handler returns an object (sent as JSON), a string (sent as HTML) or a `Reply`
 `extension.handle(request, response)` works with any Node HTTP server, including Express. To use the checks directly:
 
 - `new TokenVerifier(hostUrl, extensionId, approvedPermissions, jwks).verify(token, now)` returns a `RequestContext` or throws `TokenRejected` with a `code`.
-- `new WebhookReceiver(secret).verify(headers, body, now)` returns a `Delivery` or throws `WebhookRejected`; call `markHandled(delivery)` after your handler succeeds.
+- `new WebhookReceiver(secret).verify(headers, body, now)` returns a `Delivery` or throws `WebhookRejected`; `verify` claims the delivery id at once, so a second copy in flight throws `replayed`; call `markHandled(delivery)` after your handler succeeds and `release(delivery)` if it fails. Ids are kept in memory, so make handlers safe to run twice for one delivery id. `new SeenTokens().claim(context, now)` refuses a request token used twice; `Extension` does this for you.
 
 ## Fake host
 

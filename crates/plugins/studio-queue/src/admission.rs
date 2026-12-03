@@ -6,6 +6,7 @@ use studio_compute::workload::WorkloadSpec;
 use studio_db::jobs::{JobId as RunnerJobId, NewJob};
 use studio_plugin::{Job, JobHandler, PluginState, UserId};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::domain::{self, Change, JobState, PoolUse};
 use crate::error::QueueError;
@@ -14,6 +15,7 @@ use crate::spec::{self, Experiment};
 use crate::store::{self, TrackedJob};
 
 const RETRY_AFTER: time::Duration = time::Duration::MINUTE;
+const LEASE: time::Duration = time::Duration::minutes(2);
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct AdmitJobs {}
@@ -37,49 +39,82 @@ pub(crate) fn handler(desk: Arc<Experiments>) -> JobHandler {
 pub(crate) async fn run(state: &PluginState, desk: &Experiments) -> Result<Pass, QueueError> {
     let db = state.db.pool();
     let now = state.clock.now();
-    let mut guard = db.begin().await?;
-    let admitting = store::try_admission_lock(&mut *guard).await?;
     let mut cluster_reachable = true;
     for job in store::admitted_live_jobs(db).await? {
         cluster_reachable &= service::observe_reporting(state, desk, &job).await?;
     }
-    let mut pool = match pool_use(state, desk, now).await {
-        Ok(pool) => Some(pool),
+    let mut look = look(state, desk).await?;
+    look.cluster_reachable &= cluster_reachable;
+    let held = store::held_jobs(db).await?;
+    if held.is_empty() {
+        return Ok(look);
+    }
+    let holder = Uuid::now_v7();
+    if !store::take_admission_lease(db, holder, now, now + LEASE).await? {
+        schedule(db, now + RETRY_AFTER).await?;
+        return Ok(look);
+    }
+    let admitted = admit_held(state, desk, holder, &held, &mut look).await;
+    store::release_admission_lease(db, holder).await?;
+    if admitted? > 0 {
+        schedule(db, now + RETRY_AFTER).await?;
+    }
+    Ok(look)
+}
+
+pub(crate) async fn look(state: &PluginState, desk: &Experiments) -> Result<Pass, QueueError> {
+    match pool_use(state, desk, state.clock.now()).await {
+        Ok(pool) => Ok(Pass {
+            pool: Some(pool),
+            cluster_reachable: true,
+        }),
         Err(error) if error.is_upstream() => {
             tracing::warn!(%error, "GPU shares free for the queue could not be counted");
-            cluster_reachable = false;
-            None
+            Ok(Pass {
+                pool: None,
+                cluster_reachable: false,
+            })
         }
-        Err(error) => return Err(error),
-    };
-    if admitting {
-        let mut held = 0;
-        for job in store::held_jobs(db).await? {
-            let needs = u32::try_from(job.gpu_shares).unwrap_or(u32::MAX);
-            let Some(room) = pool.as_mut().filter(|room| held == 0 && needs <= room.free) else {
+        Err(error) => Err(error),
+    }
+}
+
+async fn admit_held(
+    state: &PluginState,
+    desk: &Experiments,
+    holder: Uuid,
+    jobs: &[TrackedJob],
+    pass: &mut Pass,
+) -> Result<usize, QueueError> {
+    let db = state.db.pool();
+    let mut held = 0;
+    for job in jobs {
+        let now = state.clock.now();
+        let needs = u32::try_from(job.gpu_shares).unwrap_or(u32::MAX);
+        let Some(room) = pass
+            .pool
+            .as_mut()
+            .filter(|room| held == 0 && needs <= room.free)
+        else {
+            held += 1;
+            continue;
+        };
+        if !store::renew_admission_lease(db, holder, now + LEASE).await? {
+            held += 1;
+            continue;
+        }
+        match send(state, desk, job, now).await {
+            Ok(true) => room.free -= needs,
+            Ok(false) => {}
+            Err(error) if error.is_upstream() => {
+                tracing::warn!(job = %job.id, %error, "a queued job could not be handed to the cluster");
+                pass.cluster_reachable = false;
                 held += 1;
-                continue;
-            };
-            match send(state, desk, &job, now).await {
-                Ok(true) => room.free -= needs,
-                Ok(false) => {}
-                Err(error) if error.is_upstream() => {
-                    tracing::warn!(job = %job.id, %error, "a queued job could not be handed to the cluster");
-                    cluster_reachable = false;
-                    held += 1;
-                }
-                Err(error) => return Err(error),
             }
-        }
-        if held > 0 {
-            schedule(&mut *guard, now + RETRY_AFTER).await?;
+            Err(error) => return Err(error),
         }
     }
-    guard.commit().await?;
-    Ok(Pass {
-        pool,
-        cluster_reachable,
-    })
+    Ok(held)
 }
 
 async fn pool_use(
