@@ -6,3 +6,4 @@ mod roles;
 mod secret_file;
 mod sessions;
 mod support;
+mod switching;
