@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.id AS \"id: UserId\" FROM users\n           WHERE lower(users.email) = lower($1)\n             AND NOT EXISTS (SELECT 1 FROM oidc_identities WHERE oidc_identities.user_id = users.id)\n             AND NOT EXISTS (SELECT 1 FROM local_accounts WHERE local_accounts.user_id = users.id)\n           ORDER BY users.created_at, users.id\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: UserId",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "131280ccbcdcfe1558ec5a3bff5ffa0a7afe4737e205ac7fdf77ce78c84566f4"
+}

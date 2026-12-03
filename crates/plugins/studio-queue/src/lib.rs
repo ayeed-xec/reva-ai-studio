@@ -103,12 +103,6 @@ impl Plugin for Queue {
             },
             NavEntry {
                 section: "Administration",
-                label: "Whole-GPU requests",
-                path: "/admin/whole-gpu",
-                permission: APPROVE_WINDOW,
-            },
-            NavEntry {
-                section: "Administration",
                 label: "Waiting training jobs",
                 path: "/admin/training-queue",
                 permission: APPROVE_WINDOW,

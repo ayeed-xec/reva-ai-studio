@@ -22,7 +22,7 @@ mod troubleshoot;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
 use crate::config::Console;
@@ -98,14 +98,14 @@ impl Plugin for Clusterops {
                 get(troubleshoot::log).layer(console.clone()),
             )
             .route(
-                "/access/people",
+                "/access/accounts",
                 READ,
-                get(access::people).layer(console.clone()),
+                get(access::accounts).layer(console.clone()),
             )
             .route(
-                "/access/roles",
-                READ,
-                get(access::role_definitions).layer(console.clone()),
+                "/access/accounts/{user}",
+                WRITE,
+                put(access::switch).layer(console.clone()),
             )
             .route(
                 "/sessions",

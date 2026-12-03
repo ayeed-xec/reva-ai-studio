@@ -60,6 +60,12 @@ impl Plugin for People {
     fn routes(&self) -> Routes {
         Routes::new()
             .route("/users", LIST_USERS, get(http::users))
+            .route("/users", Permission::ROLES_MANAGE, post(http::add))
+            .route(
+                "/users/{user}/disabled",
+                Permission::ROLES_MANAGE,
+                put(http::set_disabled),
+            )
             .route("/faculty", LIST_FACULTY, get(cohorts::faculty))
             .route(
                 "/cohorts",
@@ -135,7 +141,7 @@ impl Plugin for People {
         &[
             NavEntry {
                 section: "Administration",
-                label: "Users",
+                label: "People",
                 path: "/admin/users",
                 permission: LIST_USERS,
             },
@@ -159,8 +165,8 @@ impl Plugin for People {
             },
             NavEntry {
                 section: "Administration",
-                label: "GPU hour requests",
-                path: "/admin/gpu-hours",
+                label: "Requests",
+                path: "/admin/requests",
                 permission: APPROVE_REQUEST,
             },
             NavEntry {

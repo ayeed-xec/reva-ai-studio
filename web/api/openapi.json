@@ -582,6 +582,71 @@
             }
           }
         }
+      },
+      "post": {
+        "operationId": "addPerson",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPerson"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The person is on the list with the role; their first sign-in with this email uses it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedPerson"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone with this email address is already on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name or email address is missing or not usable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/people/faculty": {
@@ -8396,120 +8461,6 @@
         }
       }
     },
-    "/api/clusterops/access/people": {
-      "get": {
-        "operationId": "getClusterPeople",
-        "responses": {
-          "200": {
-            "description": "Every Rancher person with their access in plain words and whether an access key exists. No key value is ever returned.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClusterPeopleList"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "The cluster refused REVA AI Studio's access key or the request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The cluster could not be reached; the message says what to check.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/clusterops/access/roles": {
-      "get": {
-        "operationId": "getClusterRoleDefinitions",
-        "responses": {
-          "200": {
-            "description": "The project roles Rancher has, read only, with the warning about editing them.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ClusterRoleDefinitions"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "The cluster refused REVA AI Studio's access key or the request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The cluster could not be reached; the message says what to check.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/clusterops/sessions": {
       "get": {
         "operationId": "getClusterSessions",
@@ -10230,6 +10181,279 @@
           }
         }
       }
+    },
+    "/api/people/users/{user}/disabled": {
+      "put": {
+        "operationId": "setPersonDisabled",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Disabling signs the person out and stops their access keys; enabling lets them back in."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nobody on the list has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An administrator cannot disable their own account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/access-keys/holders": {
+      "get": {
+        "operationId": "getAccessKeyHolders",
+        "responses": {
+          "200": {
+            "description": "Everyone holding at least one access key that is neither expired nor revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessKeyHolders"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/access/accounts": {
+      "get": {
+        "operationId": "getClusterAccounts",
+        "responses": {
+          "200": {
+            "description": "Every studio person and whether they have cluster access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterAccountList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/access/accounts/{user}": {
+      "put": {
+        "operationId": "switchClusterAccess",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterAccessSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The Rancher account was created, turned back on or turned off, and recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterActionRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nobody on the list has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person already has, or already lacks, cluster access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The person has no email address or username to name a Rancher account after.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10964,7 +11188,9 @@
           "email",
           "username",
           "created_at",
-          "cohorts"
+          "cohorts",
+          "signed_in_at",
+          "disabled_at"
         ],
         "additionalProperties": false,
         "properties": {
@@ -11003,6 +11229,22 @@
             "items": {
               "type": "string"
             }
+          },
+          "signed_in_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the person last signed in; null if they never have."
+          },
+          "disabled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When an administrator disabled the person; null while they may sign in."
           }
         }
       },
@@ -16548,6 +16790,12 @@
               },
               "display_name": {
                 "type": "string"
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ClusterProjectRole"
+                }
               }
             }
           },
@@ -16609,6 +16857,25 @@
                 "type": "string",
                 "enum": [
                   "deactivate_user"
+                ]
+              },
+              "username": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "username"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "activate_user"
                 ]
               },
               "username": {
@@ -17356,186 +17623,6 @@
           "inference_all_tiers",
           "finetune_researcher"
         ]
-      },
-      "ClusterAccessKey": {
-        "type": "object",
-        "required": [
-          "present",
-          "last_used"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "present": {
-            "type": "boolean"
-          },
-          "last_used": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "ClusterRoleHeld": {
-        "type": "object",
-        "required": [
-          "role",
-          "plain",
-          "project"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "role": {
-            "$ref": "#/components/schemas/ClusterProjectRole"
-          },
-          "plain": {
-            "type": "string"
-          },
-          "project": {
-            "type": "string"
-          }
-        }
-      },
-      "ClusterAccessPerson": {
-        "type": "object",
-        "required": [
-          "id",
-          "username",
-          "display_name",
-          "active",
-          "basic_sign_in_only",
-          "extra_access",
-          "roles",
-          "other_roles",
-          "key"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          },
-          "display_name": {
-            "type": "string"
-          },
-          "active": {
-            "type": "boolean"
-          },
-          "basic_sign_in_only": {
-            "type": "boolean"
-          },
-          "extra_access": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClusterRoleHeld"
-            }
-          },
-          "other_roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "key": {
-            "$ref": "#/components/schemas/ClusterAccessKey"
-          }
-        }
-      },
-      "ClusterRoleChoice": {
-        "type": "object",
-        "required": [
-          "role",
-          "name",
-          "plain"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "role": {
-            "$ref": "#/components/schemas/ClusterProjectRole"
-          },
-          "name": {
-            "type": "string"
-          },
-          "plain": {
-            "type": "string"
-          }
-        }
-      },
-      "ClusterPeopleList": {
-        "type": "object",
-        "required": [
-          "people",
-          "roles"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "people": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClusterAccessPerson"
-            }
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClusterRoleChoice"
-            }
-          }
-        }
-      },
-      "ClusterRoleDefinition": {
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "plain",
-          "built_in"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "plain": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "built_in": {
-            "type": "boolean"
-          }
-        }
-      },
-      "ClusterRoleDefinitions": {
-        "type": "object",
-        "required": [
-          "roles",
-          "warning"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ClusterRoleDefinition"
-            }
-          },
-          "warning": {
-            "type": "string"
-          }
-        }
       },
       "ClusterSession": {
         "type": "object",
@@ -19683,6 +19770,123 @@
             "items": {
               "$ref": "#/components/schemas/ComputeRequest"
             }
+          }
+        }
+      },
+      "NewPerson": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "The REVA email address the person will sign in with."
+          },
+          "role": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A studio-wide role."
+          }
+        }
+      },
+      "AddedPerson": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SignInSwitch": {
+        "type": "object",
+        "required": [
+          "disabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccessKeyHolders": {
+        "type": "object",
+        "required": [
+          "users"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ClusterAccount": {
+        "type": "object",
+        "required": [
+          "user",
+          "username",
+          "on"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Rancher username; null when the person has no email address or username to use."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Whether the person has an active Rancher account."
+          }
+        }
+      },
+      "ClusterAccountList": {
+        "type": "object",
+        "required": [
+          "accounts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAccount"
+            }
+          }
+        }
+      },
+      "ClusterAccessSwitch": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
           }
         }
       }

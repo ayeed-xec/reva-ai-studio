@@ -325,7 +325,9 @@ Each user has one `Persona` (`Student`, `Faculty`, `Researcher`, `Admin`), carri
 | Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run` |
 | Admin | `booking.manage`, `people.approve_request`, `monitoring.view`, `gateway.configure` |
 
-The persona comes from a group claim mapped in configuration. Cohort membership, not the persona alone, decides which labs and which students a faculty member can see.
+The studio decides roles; Entra only proves identity. A first sign-in creates the account as a Student. An admin changes roles on Administration, People, and can add a person by REVA email with a role before their first sign-in; the first Entra sign-in with that email is matched to the added person. Roles set in the studio are kept at every later sign-in. `[identity.groups]` is optional: when it is set, Entra groups decide the roles at each sign-in instead, and a person in no mapped group is refused. When the map is removed, roles that came from it become studio roles at the next start, so nobody loses access. Cohort membership, not the persona alone, decides which labs and which students a faculty member can see.
+
+People (Administration, People) is the one place an admin manages a person: role, classes, last sign-in, whether they hold an access key, cluster access, and Disable. Disable sets `users.disabled_at`: the person's sessions are ended, the session and access-key lookups refuse them, and their keys work again when they are enabled. Cluster access is off for everyone until an admin switches it on for a person; the switch runs the cluster console's own Add a person, Turn back on or Deactivate change (recorded in its history), naming the Rancher user after the email before the `@` and binding the project roles that match the studio role. The role permissions behind each role are an advanced page (Settings, Advanced), read-only until an admin allows changes.
 
 ## 9. Security
 

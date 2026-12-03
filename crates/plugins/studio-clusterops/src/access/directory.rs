@@ -82,23 +82,6 @@ impl Directory {
             .collect()
     }
 
-    pub(crate) fn other_roles(&self, user: &User) -> Vec<String> {
-        self.bindings_of(user)
-            .filter(|binding| {
-                !self
-                    .held(user)
-                    .iter()
-                    .any(|held| held.binding.id == binding.id)
-            })
-            .map(|binding| {
-                self.templates
-                    .iter()
-                    .find(|template| template.id == binding.role_template_id)
-                    .map_or_else(|| binding.role_template_id.clone(), |t| t.name.clone())
-            })
-            .collect()
-    }
-
     pub(crate) fn global_roles(&self, user: &User) -> Vec<&str> {
         self.globals
             .iter()

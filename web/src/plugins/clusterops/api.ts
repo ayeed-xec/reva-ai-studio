@@ -23,9 +23,6 @@ export type ClusterRunRequest = Schemas['ClusterRunRequest'];
 export type ProgramHealth = Schemas['ProgramHealth'];
 export type ClusterOutcome = Schemas['ClusterOutcome'];
 export type ClusterProjectRole = Schemas['ClusterProjectRole'];
-export type ClusterAccessPerson = Schemas['ClusterAccessPerson'];
-export type ClusterRoleChoice = Schemas['ClusterRoleChoice'];
-export type ClusterRoleDefinition = Schemas['ClusterRoleDefinition'];
 export type ClusterSession = Schemas['ClusterSession'];
 export type ClusterSessionList = Schemas['ClusterSessionList'];
 export type ClusterSetting = Schemas['ClusterSetting'];
@@ -114,17 +111,6 @@ export const logQuery = (namespace: string, name: string) =>
         )
       ).log,
   });
-
-export const peopleQuery = queryOptions({
-  queryKey: [...consoleKey, 'people'],
-  queryFn: () => answerOf(studioApi.GET('/api/clusterops/access/people')),
-  refetchInterval: refreshEvery,
-});
-
-export const roleDefinitionsQuery = queryOptions({
-  queryKey: [...consoleKey, 'role-definitions'],
-  queryFn: () => answerOf(studioApi.GET('/api/clusterops/access/roles')),
-});
 
 export const sessionsQuery = queryOptions({
   queryKey: [...consoleKey, 'sessions'],
@@ -237,6 +223,7 @@ export const changeWords: Record<string, string> = {
   assign_role: 'Give a role to',
   remove_role: 'Remove a role from',
   deactivate_user: 'Deactivate',
+  activate_user: 'Turn back on',
   stop_session: 'Stop the session of',
   restart_session: 'Restart the session of',
   edit_session_settings: 'Change the session settings',
@@ -261,7 +248,7 @@ export const areaPages: Partial<Record<ClusterArea['id'], string>> = {
   namespaces: '/clusterops/spaces',
   monitoring: '/clusterops/alerts',
   troubleshoot: '/clusterops/problems',
-  access: '/clusterops/access',
+  access: '/admin/users',
   sessions: '/clusterops/sessions',
   storage: '/clusterops/storage',
   models: '/clusterops/models',

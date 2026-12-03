@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH signed_in AS (UPDATE users SET signed_in_at = $4 WHERE id = $2)\n         INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a5c3859374c7e742e67eaac53519bdc2cb75d7d1ca62bf1c5e4036a96f77f20a"
+}

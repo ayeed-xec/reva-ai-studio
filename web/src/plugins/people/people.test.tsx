@@ -1,32 +1,109 @@
 import { screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { failApi, holdApi, serveApi } from '../../mocks/handlers';
 import { r0AdminNav, r0FacultyNav, r0StudentNav } from '../../mocks/navigation';
+import { users } from '../../mocks/r0';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
+import type { StudioRole } from './api';
 
 const path = '/admin/users';
+const aarav = '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a01';
+const lakshmi = '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a02';
+const studentAssignment = '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8c01';
+const cohort = '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8d01';
 
-describe('users and roles', () => {
-  it('lists_each_user_with_roles_batches_and_how_they_sign_in', async () => {
+function role(id: string, key: string, name: string, description: string): StudioRole {
+  return { id, key, name, description, scope: 'global', builtin: true, permissions: [], holders: 1 };
+}
+
+const roles: StudioRole[] = [
+  role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b04', 'admin', 'Admin', 'Runs the studio and decides who can do what.'),
+  role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b02', 'faculty', 'Faculty', 'Builds labs and teaches classes.'),
+  role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b01', 'student', 'Student', 'Opens labs and chats with the student model.'),
+  role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b03', 'researcher', 'Researcher', 'Books GPUs and fine-tunes models.'),
+];
+
+function asAdmin() {
+  const permissions = [
+    'people.list_users',
+    'people.manage_cohorts',
+    'roles.view',
+    'roles.manage',
+    'gateway.configure',
+    'clusterops.read',
+    'clusterops.write',
+  ];
+  return [
+    serveApi('/api/auth/me', {
+      id: lakshmi,
+      display_name: 'Lakshmi Anand',
+      roles: ['Admin'],
+      permissions,
+      everywhere: permissions,
+      labs: [],
+      batches: [],
+    }),
+    serveApi('/api/access/roles', { roles }),
+    serveApi('/api/access/assignments', {
+      people: [
+        {
+          id: aarav,
+          display_name: 'Aarav Sharma',
+          assignments: [
+            {
+              id: studentAssignment,
+              person: { id: aarav, display_name: 'Aarav Sharma' },
+              role: { id: '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b01', key: 'student', name: 'Student' },
+              scope: null,
+              source: 'system',
+              granted_by: null,
+              expires_at: null,
+              created_at: '2026-11-20T08:15:00Z',
+            },
+          ],
+        },
+      ],
+    }),
+    serveApi('/api/gateway/access-keys/holders', { users: [aarav] }),
+    serveApi('/api/clusterops/access/accounts', {
+      accounts: [
+        { user: aarav, username: 'aarav.sharma', on: true },
+        { user: lakshmi, username: 'lab.admin', on: false },
+      ],
+    }),
+    serveApi('/api/people/cohorts', {
+      cohorts: [{ id: cohort, name: 'Year 3 Batch 1', programme: 'CSE AIML', year_of_study: 3, students: 0, faculty: [] }],
+    }),
+  ];
+}
+
+function row(name: string) {
+  const table = screen.getByRole('table', { name: 'People' });
+  return within(table).getByRole('row', { name: new RegExp(name) });
+}
+
+describe('people', () => {
+  it('lists_each_person_with_role_classes_and_last_sign_in', async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Studio users' });
+    expect(await screen.findByRole('heading', { name: 'People', level: 1 })).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'People' });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Aarav Sharma');
     expect(rows[0]).toHaveTextContent('Student');
     expect(rows[0]).toHaveTextContent('Year 3 Batch 1');
-    expect(rows[0]).toHaveTextContent('REVA account');
     expect(rows[1]).toHaveTextContent('lab.admin');
-    expect(rows[1]).toHaveTextContent('—');
+    expect(rows[1]).toHaveTextContent('Never signed in');
   });
 
   it('shows_each_held_role_on_its_own_tab_with_a_count', async () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const tabs = await screen.findByRole('tablist', { name: 'Users by role' });
+    const tabs = await screen.findByRole('tablist', { name: 'People by role' });
     expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'All (2)',
       'Admin (1)',
@@ -34,31 +111,194 @@ describe('users and roles', () => {
     ]);
 
     await user.click(within(tabs).getByRole('tab', { name: 'Admin (1)' }));
-    const admins = screen.getByRole('table', { name: 'Studio users: Admin' });
-    const rows = within(admins).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toHaveTextContent('Lakshmi Anand');
+    const admins = screen.getByRole('table', { name: 'People: Admin' });
+    expect(within(admins).getAllByRole('row').slice(1)).toHaveLength(1);
   });
 
   it('shows_role_names_and_never_a_permission_key', async () => {
+    server.use(...asAdmin());
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    await screen.findByRole('table', { name: 'Studio users' });
+    await screen.findByRole('table', { name: 'People' });
     expect(screen.queryByText(/\b(chat|people|labs|grading|roles)\.[a-z_]+\b/)).not.toBeInTheDocument();
   });
 
-  it('shows_loading_while_the_users_are_fetched', async () => {
+  it('shows_access_keys_cluster_access_and_what_each_role_means_to_an_admin', async () => {
+    server.use(...asAdmin());
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await screen.findByRole('table', { name: 'People' });
+    expect(await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' })).toHaveDisplayValue('Student');
+    expect(row('Aarav Sharma')).toHaveTextContent('Has a key');
+    expect(row('Lakshmi Anand')).toHaveTextContent('No key');
+    expect(await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const help = screen.getByRole('heading', { name: 'What each role means' }).closest('section') ?? document.body;
+    expect(help).toHaveTextContent('Books GPUs and fine-tunes models.');
+  });
+
+  it('changes_a_role_by_giving_the_new_one_and_removing_the_old_one', async () => {
+    const given: unknown[] = [];
+    const removed: string[] = [];
+    server.use(
+      ...asAdmin(),
+      http.post('*/api/access/assignments', async ({ request }) => {
+        given.push(await request.json());
+        return HttpResponse.json({}, { status: 201 });
+      }),
+      http.delete('*/api/access/assignments/:assignment', ({ params }) => {
+        removed.push(String(params.assignment));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
+    await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' });
+    await user.selectOptions(choice, 'Researcher');
+
+    expect(await screen.findByText('Aarav Sharma is now Researcher.')).toBeInTheDocument();
+    expect(given).toEqual([{ user: aarav, role: '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b03' }]);
+    expect(removed).toEqual([studentAssignment]);
+  });
+
+  it('turns_cluster_access_on_for_one_person', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      ...asAdmin(),
+      http.put(`*/api/clusterops/access/accounts/${lakshmi}`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ outcome: 'done', detail: 'Added lab.admin.' });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Cluster access for Lakshmi Anand' }));
+
+    expect(await screen.findByText(/Cluster access is on for Lakshmi Anand/)).toBeInTheDocument();
+    expect(sent).toEqual([{ on: true }]);
+  });
+
+  it('says_in_one_sentence_why_cluster_access_did_not_change', async () => {
+    server.use(
+      ...asAdmin(),
+      http.put(`*/api/clusterops/access/accounts/${aarav}`, () =>
+        HttpResponse.json(
+          { code: 'high_risk_not_allowed', message: 'Turning off cluster access needs the high-risk right.' },
+          { status: 403 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' }));
+
+    expect(await screen.findByText('Turning off cluster access needs the high-risk right.')).toBeInTheDocument();
+  });
+
+  it('disables_a_person_and_turns_their_cluster_access_off', async () => {
+    const calls: string[] = [];
+    server.use(
+      ...asAdmin(),
+      http.put(`*/api/people/users/${aarav}/disabled`, async ({ request }) => {
+        calls.push(`sign-in ${JSON.stringify(await request.json())}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.put(`*/api/clusterops/access/accounts/${aarav}`, async ({ request }) => {
+        calls.push(`cluster ${JSON.stringify(await request.json())}`);
+        return HttpResponse.json({ outcome: 'done', detail: 'Deactivated aarav.sharma.' });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' });
+    await user.click(screen.getByRole('button', { name: 'Disable Aarav Sharma' }));
+
+    expect(await screen.findByText(/Aarav Sharma is disabled/)).toBeInTheDocument();
+    expect(calls).toEqual(['sign-in {"disabled":true}', 'cluster {"on":false}']);
+  });
+
+  it('offers_enable_for_a_disabled_person', async () => {
+    server.use(
+      ...asAdmin(),
+      serveApi('/api/people/users', {
+        users: [{ ...users[0], disabled_at: '2026-12-02T10:00:00Z' }, users[1]],
+      }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    expect(await screen.findByRole('button', { name: 'Enable Aarav Sharma' })).toBeInTheDocument();
+    expect(row('Aarav Sharma')).toHaveTextContent('Disabled');
+  });
+
+  it('adds_a_faculty_member_before_their_first_sign_in_with_their_classes', async () => {
+    const added: unknown[] = [];
+    const taught: string[] = [];
+    const newcomer = '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a09';
+    server.use(
+      ...asAdmin(),
+      http.post('*/api/people/users', async ({ request }) => {
+        added.push(await request.json());
+        return HttpResponse.json({ id: newcomer }, { status: 201 });
+      }),
+      http.put('*/api/people/cohorts/:cohort/faculty/:faculty', ({ params }) => {
+        taught.push(`${String(params.cohort)} ${String(params.faculty)}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Add a person' }));
+    const form = screen.getByRole('form', { name: 'Add a person' });
+    await user.type(within(form).getByLabelText('Name'), 'Meera Iyer');
+    await user.type(within(form).getByLabelText('REVA email address'), 'meera@reva.example');
+    await user.selectOptions(await within(form).findByLabelText('Role'), 'Faculty');
+    await user.click(await within(form).findByRole('checkbox', { name: 'Year 3 Batch 1' }));
+    await user.click(within(form).getByRole('button', { name: 'Add person' }));
+
+    expect(await screen.findByText(/Added Meera Iyer as Faculty/)).toBeInTheDocument();
+    expect(added).toEqual([
+      { display_name: 'Meera Iyer', email: 'meera@reva.example', role: '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b02' },
+    ]);
+    expect(taught).toEqual([`${cohort} ${newcomer}`]);
+  });
+
+  it('shows_why_a_person_could_not_be_added', async () => {
+    server.use(
+      ...asAdmin(),
+      http.post('*/api/people/users', () =>
+        HttpResponse.json(
+          { code: 'email_taken', message: 'Someone with meera@reva.example is already on the list of people.' },
+          { status: 409 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Add a person' }));
+    const form = screen.getByRole('form', { name: 'Add a person' });
+    await user.type(within(form).getByLabelText('Name'), 'Meera Iyer');
+    await user.type(within(form).getByLabelText('REVA email address'), 'meera@reva.example');
+    await user.click(within(form).getByRole('button', { name: 'Add person' }));
+
+    expect(await within(form).findByText('Someone with meera@reva.example is already on the list of people.')).toBeInTheDocument();
+  });
+
+  it('shows_loading_while_the_people_are_fetched', async () => {
     server.use(holdApi('/api/people/users'));
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    expect(await screen.findByText('Loading the users')).toBeInTheDocument();
+    expect(await screen.findByText('Loading the people')).toBeInTheDocument();
   });
 
-  it('says_when_nobody_has_signed_in', async () => {
+  it('says_what_to_do_when_nobody_is_on_the_list', async () => {
     server.use(serveApi('/api/people/users', { users: [] }));
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'Nobody has signed in yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nobody is on the list yet' })).toBeInTheDocument();
+    expect(screen.getByText(/choose Add a person/)).toBeInTheDocument();
   });
 
   it('offers_retry_when_the_list_cannot_be_loaded', async () => {

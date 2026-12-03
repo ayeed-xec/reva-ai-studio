@@ -12,7 +12,7 @@ import { RoleForm } from './RoleForm';
 
 type Form = { kind: 'closed' } | { kind: 'new' } | { kind: 'edit'; role: AccessRole };
 
-export function RolesTab() {
+export function RolesTab({ editable }: { editable: boolean }) {
   const roles = useQuery(rolesQuery);
   const catalogue = useQuery(catalogueQuery);
   const [form, setForm] = useState<Form>({ kind: 'closed' });
@@ -27,14 +27,16 @@ export function RolesTab() {
             title="Roles"
             flush
             actions={
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setForm({ kind: 'new' });
-                }}
-              >
-                New role
-              </Button>
+              editable ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setForm({ kind: 'new' });
+                  }}
+                >
+                  New role
+                </Button>
+              ) : null
             }
           >
             {all.length === 0 ? (
@@ -65,6 +67,8 @@ export function RolesTab() {
                     cell: (role) =>
                       role.builtin ? (
                         'Locked'
+                      ) : !editable ? (
+                        '—'
                       ) : (
                         <Button
                           aria-label={`Edit ${role.name}`}

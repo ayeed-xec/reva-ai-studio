@@ -40,7 +40,10 @@ pub async fn sign_in(
     settle_permissions(&pool, catalogue, now).await?;
     let method = match config {
         IdentityConfig::Oidc(oidc) => {
-            check_groups(&pool, &oidc.groups).await?;
+            match &oidc.groups {
+                Some(groups) => check_groups(&pool, groups).await?,
+                None => release_directory_roles(&pool, now).await?,
+            }
             let client = OidcClient::discover(&oidc, public_url, reqwest::Client::new()).await?;
             SignInMethod::Oidc(Arc::new(OidcSignIn {
                 client,
@@ -88,6 +91,17 @@ async fn check_groups(pool: &PgPool, groups: &GroupMap) -> Result<(), IdentityEr
         }),
         None => Ok(()),
     }
+}
+
+async fn release_directory_roles(pool: &PgPool, now: OffsetDateTime) -> Result<(), IdentityError> {
+    let released = roles::release_directory_roles(pool, now).await?;
+    if released > 0 {
+        tracing::info!(
+            released,
+            "identity.groups is not set, so roles once given by directory groups are now managed in the studio"
+        );
+    }
+    Ok(())
 }
 
 async fn ensure_account(

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE role_assignments SET source = 'system', updated_at = $1\n         WHERE source = 'directory'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "431f09eb4c10979ca50286b9da48b846560c0e86cafb4ef770ebcf7701d448bc"
+}
