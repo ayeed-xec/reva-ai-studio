@@ -11514,17 +11514,17 @@
       "ClassAnswerLength": {
         "type": "object",
         "required": [
-          "usual_tokens",
-          "class_tokens",
-          "current_tokens"
+          "usual",
+          "for_class",
+          "current"
         ],
         "additionalProperties": false,
         "properties": {
-          "usual_tokens": {
+          "usual": {
             "type": "integer",
             "minimum": 1
           },
-          "class_tokens": {
+          "for_class": {
             "oneOf": [
               {
                 "type": "integer",
@@ -11535,7 +11535,7 @@
               }
             ]
           },
-          "current_tokens": {
+          "current": {
             "type": "integer",
             "minimum": 1
           }

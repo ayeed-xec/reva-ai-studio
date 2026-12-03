@@ -115,7 +115,7 @@ export function StudentsPanel({ live }: { live: LiveClass }) {
 export function AnswerLengthPanel({ session, live }: { session: string; live: LiveClass }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
-  const { usual_tokens: usual, class_tokens: raised, current_tokens: current } = live.answer_length;
+  const { usual, for_class: raised, current } = live.answer_length;
   const [chosen, setChosen] = useState<number | null>(null);
   const selected = chosen ?? current;
   const choices = [...new Set([...answerLengthTokens, usual, current])].sort((left, right) => left - right);

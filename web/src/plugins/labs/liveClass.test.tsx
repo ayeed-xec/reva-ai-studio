@@ -46,7 +46,7 @@ function classOf(overrides: Partial<LiveClass> = {}): LiveClass {
     working: 1,
     stuck: 1,
     waiting_for_model: 3,
-    answer_length: { usual_tokens: 128, class_tokens: null, current_tokens: 128 },
+    answer_length: { usual: 128, for_class: null, current: 128 },
     students: [
       { roll_number: 'R002', name: 'Kabir Shah', here: true, model_requests: 11, progress: 'stuck', graded_labs: 1, labs: 2 },
       { roll_number: 'R003', name: 'Meera Nair', here: false, model_requests: 0, progress: 'working', graded_labs: 0, labs: 2 },
@@ -128,7 +128,7 @@ describe('live class view', () => {
   it('offers_to_go_back_to_the_usual_length_once_it_was_changed', async () => {
     let restored = false;
     server.use(
-      serveApi(livePath, classOf({ answer_length: { usual_tokens: 128, class_tokens: 512, current_tokens: 512 } })),
+      serveApi(livePath, classOf({ answer_length: { usual: 128, for_class: 512, current: 512 } })),
       http.delete(`*/api/labs/class-slots/${session}/answer-length`, () => {
         restored = true;
         return new HttpResponse(null, { status: 204 });
@@ -165,7 +165,9 @@ describe('class sessions on the labs page', () => {
     server.use(
       serveApi('/api/labs/labs', { labs: [] }),
       serveApi('/api/labs/class-slots', { class_slots: [running, later] }),
-      serveApi('/api/people/teaching/cohorts', { cohorts: [] }),
+      serveApi('/api/people/teaching/cohorts', {
+        cohorts: [{ id: batch, name: 'Year 3 Batch 1', programme: null, year_of_study: 3, enrolled: 40, faculty: [] }],
+      }),
     );
     renderStudio({ plugins, nav: facultyNav, path: '/teaching/labs' });
 

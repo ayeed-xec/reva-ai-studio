@@ -15,7 +15,7 @@ use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::support::{TestResult, host_over};
+use crate::support::{Host, TestResult, host_over};
 
 async fn usage(
     pool: &PgPool,
@@ -98,8 +98,14 @@ async fn publication(
     Ok(assignment)
 }
 
-#[tokio::test]
-async fn the_live_view_counts_what_the_usage_and_submission_tables_hold() -> TestResult {
+struct Class {
+    host: Host,
+    cookie: String,
+    batch: Uuid,
+    students: [Uuid; 3],
+}
+
+async fn class_host() -> Result<Class, Box<dyn std::error::Error>> {
     let database = TestDb::new().await?;
     let pool = database.db().pool().clone();
     let roster = Arc::new(InMemoryRoster::new());
@@ -110,38 +116,44 @@ async fn the_live_view_counts_what_the_usage_and_submission_tables_hold() -> Tes
         Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
             roster.clone(),
-            Arc::new(SubmissionStandings::new(pool.clone())),
+            Arc::new(SubmissionStandings::new(pool)),
             model_use,
         )),
         Box::new(gateway),
     ];
-    let host = host_over(database, plugins).await?;
+    let host = host_over(database, plugins)?;
     let cookie = host.sign_in(Persona::Admin).await?;
-    let now = host.clock.now();
-    let (batch, diya, kabir, meera) = (
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-    );
-    for (person, name) in [(diya, "Diya"), (kabir, "Kabir"), (meera, "Meera")] {
+    let batch = Uuid::now_v7();
+    let students = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+    for (person, name) in students.iter().zip(["Diya", "Kabir", "Meera"]) {
         roster.enrol(
             BatchId::from_uuid(batch),
             RosterEntry {
                 roll_number: format!("R{}", person.simple()),
                 display_name: name.to_owned(),
                 email: format!("{}@example.edu", person.simple()),
-                person: Some(PersonId::from_uuid(person)),
+                person: Some(PersonId::from_uuid(*person)),
             },
         );
     }
-    let created = host
+    Ok(Class {
+        host,
+        cookie,
+        batch,
+        students,
+    })
+}
+
+async fn running_session(class: &Class) -> Result<String, Box<dyn std::error::Error>> {
+    let now = class.host.clock.now();
+    let created = class
+        .host
         .send_as(
-            &cookie,
+            &class.cookie,
             Method::POST,
             "/api/labs/class-slots",
             Some(&json!({
-                "cohort_id": batch,
+                "cohort_id": class.batch,
                 "name": "Y3 Batch 1, Thursday lab",
                 "starts_at": (now - Duration::minutes(30)).format(&Rfc3339)?,
                 "ends_at": (now + Duration::minutes(90)).format(&Rfc3339)?,
@@ -149,49 +161,48 @@ async fn the_live_view_counts_what_the_usage_and_submission_tables_hold() -> Tes
         )
         .await?;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
-    let session = created.json()?["id"]
+    Ok(created.json()?["id"]
         .as_str()
         .unwrap_or_default()
-        .to_owned();
-    let assignment = publication(host.pool(), batch, now - Duration::days(1)).await?;
-    for minutes in [2, 5, 20] {
+        .to_owned())
+}
+
+async fn fill_tables(class: &Class) -> Result<(), sqlx::Error> {
+    let pool = class.host.pool();
+    let now = class.host.clock.now();
+    let [diya, kabir, meera] = class.students;
+    let assignment = publication(pool, class.batch, now - Duration::days(1)).await?;
+    for (student, minutes) in [
+        (diya, 2),
+        (diya, 5),
+        (diya, 20),
+        (kabir, 8),
+        (kabir, 25),
+        (meera, 25),
+    ] {
         usage(
-            host.pool(),
-            diya,
+            pool,
+            student,
             now - Duration::minutes(minutes),
             "live_class",
         )
         .await?;
     }
-    usage(host.pool(), diya, now - Duration::hours(2), "live_class").await?;
-    usage(host.pool(), kabir, now - Duration::minutes(8), "live_class").await?;
-    usage(
-        host.pool(),
-        kabir,
-        now - Duration::minutes(25),
-        "live_class",
-    )
-    .await?;
-    usage(
-        host.pool(),
-        meera,
-        now - Duration::minutes(25),
-        "live_class",
-    )
-    .await?;
-    submission(host.pool(), assignment, diya, 4, now - Duration::minutes(3)).await?;
-    submission(
-        host.pool(),
-        assignment,
-        kabir,
-        0,
-        now - Duration::minutes(6),
-    )
-    .await?;
+    usage(pool, diya, now - Duration::hours(2), "live_class").await?;
+    submission(pool, assignment, diya, 4, now - Duration::minutes(3)).await?;
+    submission(pool, assignment, kabir, 0, now - Duration::minutes(6)).await
+}
 
-    let live = host
+#[tokio::test]
+async fn the_live_view_counts_what_the_usage_and_submission_tables_hold() -> TestResult {
+    let class = class_host().await?;
+    let session = running_session(&class).await?;
+    fill_tables(&class).await?;
+
+    let live = class
+        .host
         .send_as(
-            &cookie,
+            &class.cookie,
             Method::GET,
             &format!("/api/labs/class-slots/{session}/live"),
             None,
@@ -206,7 +217,7 @@ async fn the_live_view_counts_what_the_usage_and_submission_tables_hold() -> Tes
     assert_eq!(body["stuck"], 1);
     assert_eq!(body["working"], 1);
     assert_eq!(body["waiting_for_model"], 0);
-    assert_eq!(body["answer_length"]["usual_tokens"], 128);
+    assert_eq!(body["answer_length"]["usual"], 128);
     let requests: Vec<(&str, i64)> = body["students"]
         .as_array()
         .into_iter()

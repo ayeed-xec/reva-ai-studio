@@ -38,9 +38,9 @@ pub(crate) struct LiveStudentBody {
 
 #[derive(Serialize)]
 pub(crate) struct AnswerLength {
-    usual_tokens: u32,
-    class_tokens: Option<u32>,
-    current_tokens: u32,
+    usual: u32,
+    for_class: Option<u32>,
+    current: u32,
 }
 
 #[derive(Serialize)]
@@ -77,9 +77,9 @@ impl LiveClassBody {
             stuck: tally.stuck,
             waiting_for_model: class.waiting,
             answer_length: AnswerLength {
-                usual_tokens: class.usual_answer_tokens.get(),
-                class_tokens: class.class_answer_tokens.map(NonZeroU32::get),
-                current_tokens: class.current_answer_tokens().get(),
+                usual: class.usual_answer_tokens.get(),
+                for_class: class.class_answer_tokens.map(NonZeroU32::get),
+                current: class.current_answer_tokens().get(),
             },
             students: class
                 .students

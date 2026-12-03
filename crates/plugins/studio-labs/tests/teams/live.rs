@@ -199,12 +199,12 @@ async fn the_teacher_gives_the_class_longer_answers_and_takes_it_back() -> TestR
         .await?;
 
     assert_eq!(raised.status, StatusCode::NO_CONTENT, "{}", raised.body);
-    assert_eq!(after_raising.body["answer_length"]["current_tokens"], 512);
-    assert_eq!(after_raising.body["answer_length"]["class_tokens"], 512);
+    assert_eq!(after_raising.body["answer_length"]["current"], 512);
+    assert_eq!(after_raising.body["answer_length"]["for_class"], 512);
     assert_eq!(restored.status, StatusCode::NO_CONTENT, "{}", restored.body);
-    assert_eq!(after_restoring.body["answer_length"]["current_tokens"], 1);
+    assert_eq!(after_restoring.body["answer_length"]["current"], 1);
     assert_eq!(
-        after_restoring.body["answer_length"]["class_tokens"],
+        after_restoring.body["answer_length"]["for_class"],
         serde_json::Value::Null
     );
     Ok(())

@@ -2652,9 +2652,9 @@ export interface components {
             labs: number;
         };
         ClassAnswerLength: {
-            usual_tokens: number;
-            class_tokens: number | null;
-            current_tokens: number;
+            usual: number;
+            for_class: number | null;
+            current: number;
         };
         LiveClass: {
             class_session: components["schemas"]["ClassSlot"];

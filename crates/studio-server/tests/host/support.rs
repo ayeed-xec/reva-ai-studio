@@ -71,14 +71,11 @@ pub async fn host_serving(
     web_dir: Option<&Path>,
 ) -> Result<Host, Box<dyn Error>> {
     let database = TestDb::new().await?;
-    Ok(host_built(database, plugins, web_dir, false).await?.0)
+    Ok(host_built(database, plugins, web_dir, false)?.0)
 }
 
-pub async fn host_over(
-    database: TestDb,
-    plugins: Vec<Box<dyn Plugin>>,
-) -> Result<Host, Box<dyn Error>> {
-    Ok(host_built(database, plugins, None, false).await?.0)
+pub fn host_over(database: TestDb, plugins: Vec<Box<dyn Plugin>>) -> Result<Host, Box<dyn Error>> {
+    Ok(host_built(database, plugins, None, false)?.0)
 }
 
 pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>> {
@@ -93,14 +90,14 @@ pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>
         )),
     ];
     let database = TestDb::new().await?;
-    let (host, extensions) = host_built(database, plugins, None, true).await?;
+    let (host, extensions) = host_built(database, plugins, None, true)?;
     Ok((
         host,
         extensions.ok_or("the host was built without extensions")?,
     ))
 }
 
-async fn host_built(
+fn host_built(
     database: TestDb,
     plugins: Vec<Box<dyn Plugin>>,
     web_dir: Option<&Path>,
