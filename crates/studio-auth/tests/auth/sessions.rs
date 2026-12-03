@@ -311,8 +311,8 @@ async fn tells_the_browser_to_show_the_local_sign_in_form(pool: PgPool) -> TestR
 async fn removes_expired_sessions_in_batches_and_keeps_live_ones(pool: PgPool) -> TestResult {
     create_faculty(&pool).await?;
     let now = OffsetDateTime::now_utc();
-    let live = service::sign_in_local(&pool, "fixture.faculty", SecretString::new(PASSWORD), now)
-        .await?;
+    let live =
+        service::sign_in_local(&pool, "fixture.faculty", SecretString::new(PASSWORD), now).await?;
     sqlx::query(
         "INSERT INTO sessions (token_hash, user_id, expires_at)
          SELECT sha256(convert_to(n::text, 'UTF8')), (SELECT id FROM users LIMIT 1), $1 - interval '1 hour'

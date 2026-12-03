@@ -1,6 +1,6 @@
 mod actions;
-mod directory;
 pub(crate) mod changes;
+mod directory;
 mod role;
 
 use std::sync::Arc;

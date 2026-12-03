@@ -224,11 +224,10 @@ async fn turn_cluster_off(
     let Some(username) = cluster_username(person) else {
         return Ok(());
     };
-    let rancher = console
-        .rancher
-        .users(None)
-        .await
-        .map_err(|error| PeopleFailure::ClusterStillOn(ConsoleFailure::from(error).to_string()))?;
+    let rancher =
+        console.rancher.users(None).await.map_err(|error| {
+            PeopleFailure::ClusterStillOn(ConsoleFailure::from(error).to_string())
+        })?;
     if !account(&rancher, &username).is_some_and(is_active) {
         return Ok(());
     }

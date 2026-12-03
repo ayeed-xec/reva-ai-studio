@@ -116,8 +116,7 @@ async fn a_role_change_swaps_the_studio_role_and_leaves_rancher_alone_when_clust
     let admin = studio_person(&studio, "Lakshmi Anand", None, "admin").await?;
     let meera = studio_person(&studio, "Meera Iyer", Some("meera@reva.example"), "faculty").await?;
 
-    let (status, body) =
-        change_role(&studio, &manager(admin, false), meera, "researcher").await?;
+    let (status, body) = change_role(&studio, &manager(admin, false), meera, "researcher").await?;
 
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["cluster"], "not_on");
