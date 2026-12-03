@@ -135,7 +135,11 @@ describe('add-on pages', () => {
 
     const frame = await screen.findByTitle('Hello');
     expect(frame).toHaveAttribute('src', '/api/ext/hellopy/hello');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
-    expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    expect(frame.getAttribute('sandbox')?.split(' ')).toEqual([
+      'allow-scripts',
+      'allow-forms',
+      'allow-popups',
+      'allow-popups-to-escape-sandbox',
+    ]);
   });
 });

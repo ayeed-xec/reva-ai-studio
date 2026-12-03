@@ -61,7 +61,7 @@ async fn main() -> anyhow::Result<()> {
 - The `Caller` extractor verifies the request token (fetching the host's keys, and fetching them again at most once a minute when a token names a new key), then refuses the request unless the token holds the permission `plugin.json` declares for that method and path.
 - `extension.receive(path, &headers, &body, handler)` verifies a webhook or schedule delivery, answers a repeat delivery without running the handler, runs the handler, and marks the delivery handled only when the handler succeeds.
 - `routes(&manifest, Some(router))` adds `/healthz` and `/plugin.json` to a router, for tests that serve on a free port with `FakeHost`.
-- `studio_extension::page` has `document` (a page with the studio's colours, type and focus styles, no external assets), `escape` and `message` (a status or alert line).
+- `studio_extension::page` has `document` (a page with the studio's colours, type and focus styles, no external assets, and the frame bridge that lets its forms and links work inside the shell), `escape` and `message` (a status or alert line). `page::BRIDGE` is the bridge script on its own, for pages you render without `document`.
 
 ### Any other framework
 

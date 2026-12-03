@@ -99,16 +99,18 @@ async fn board(State(app): State<App>, Caller(caller): Caller) -> Result<Html<St
 }
 ```
 
-The page runs without access to the studio's session, so it is server-rendered HTML with ordinary forms and no client script. Four habits make it work inside the shell:
+The page runs without access to the studio's session, so it is server-rendered HTML with ordinary forms. The frame has no origin of its own, so the browser would send its form posts as another website's: the studio refuses those, and the session cookie would not go with them. `document` therefore adds a small script, the **frame bridge** (protocol section 3.1.1): when the page is inside the shell, a form submit or a click on one of the add-on's own links becomes a message to the shell, the shell checks it came from this add-on's frame and asks only for this add-on's paths, sends it with the person's session (so sign-in, the route's permission and the audit record apply as usual), and hands the answer page back to the frame. Links that lead outside your add-on, such as a meeting link a teacher typed in, open in a new tab, never inside the frame, and a form whose action is outside your add-on is stopped and the shell tells the person nothing was sent. You write plain forms and links; there is nothing to call. If you render a page without `document`, put `page::BRIDGE` in a `<script>` yourself; other languages copy `sdk/rust/src/bridge.js`.
 
-- **Answer a form with a page, not a redirect.** The studio passes back the body and its content type only. Each form handler saves, then renders its page again with a message (`message(Tone::Done, ...)` or `Tone::Problem`).
+Four habits make a page work inside the shell:
+
+- **Answer a form with a page, not a redirect.** The studio passes back the body and its content type only, and the bridge shows that body in the frame. Each form handler saves, then renders its page again with a message (`message(Tone::Done, ...)` or `Tone::Problem`). If the studio refuses the request (no permission, add-on turned off), the shell shows its message above the frame and the page stays as it was.
 - **Use one-segment paths and relative actions.** A page at `/api/ext/officehours/myhours` posts to `action="publish"`, which resolves to `/api/ext/officehours/publish`; links and forms keep working whichever page the browser is on.
 - **Look like the studio.** `studio_extension::page::document` wraps the body with the studio's colours, type, spacing and focus styles, inline, with nothing loaded from elsewhere. Escape every value with `escape`.
 - **Follow the studio's plain-language rules.** The page title and the main button say what the person is here to do ("Book this time", "Post notice"); every empty state says what to do next; every error says what happened and what to do in one sentence; common choices are already filled in (one week for a notice, the next full hour for office hours). Fields have labels and hints, radio groups have a legend, tables have headers, and repeated buttons carry an `aria-label` naming what they act on.
 
 ## 6. Webhooks and schedules
 
-A subscribed event arrives as a signed `POST` to the path in `events`; a schedule arrives the same way at the path in `schedules`, typed `schedule.<name>`. Hand the raw request to the SDK:
+A subscribed event arrives as a signed `POST` to the path in `events`; a schedule arrives the same way at the path in `schedules`, typed `schedule.<name>`. The studio publishes `labs.published` (with `lab_id`, `title`, `assignment_id` and the class's `batch_id`) and `grading.released` (with `assignment_id` and `batch_id`); protocol section 4.1 lists the fields. Hand the raw request to the SDK:
 
 ```rust
 async fn lab_published(State(app): State<App>, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {

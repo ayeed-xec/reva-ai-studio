@@ -56,7 +56,7 @@ How the data sits in the key-value store: the key `labs` holds the list of publi
 
 ### `src/pages.rs`
 
-Server-rendered HTML. The page runs in a sandboxed frame without access to the studio's session, so everything is plain HTML with forms; there is no client script. `studio_extension::page::document` supplies the studio's colours, type and focus styles, so the page looks at home in the shell without loading anything from outside. Every value from a person goes through `escape`. Radio buttons sit in a `fieldset` with a `legend`, each field has a `label`, and messages carry `role="status"` or `role="alert"`.
+Server-rendered HTML. The page runs in a sandboxed frame without access to the studio's session, so everything is plain HTML with forms and no script of its own. `studio_extension::page::document` supplies the studio's colours, type and focus styles, so the page looks at home in the shell without loading anything from outside, and the SDK's frame bridge, which lets the shell carry the rating form for the page (see the guide, section 5). Every value from a person goes through `escape`. Radio buttons sit in a `fieldset` with a `legend`, each field has a `label`, and messages carry `role="status"` or `role="alert"`.
 
 ### `tests/fake_host.rs`
 

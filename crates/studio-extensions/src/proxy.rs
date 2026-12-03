@@ -18,7 +18,8 @@ const ANSWER_LIMIT: usize = 10 * 1024 * 1024;
 const REQUEST_LIMIT: usize = 2 * 1024 * 1024;
 const TOKEN_LIFETIME_SECONDS: i64 = 60;
 const REQUEST_ID: &str = "x-request-id";
-const PAGE_SANDBOX: &str = "sandbox allow-scripts allow-forms";
+const PAGE_SANDBOX: &str =
+    "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox";
 
 pub struct Proxied {
     extension_id: String,

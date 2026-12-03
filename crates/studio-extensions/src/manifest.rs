@@ -6,7 +6,7 @@ use studio_extension::manifest::Manifest;
 use crate::cron::Cron;
 use crate::permissions;
 
-pub const HOST_EVENTS: [&str; 1] = ["labs.published"];
+pub const HOST_EVENTS: [&str; 2] = ["grading.released", "labs.published"];
 
 const FIELDS: [&str; 10] = [
     "protocol",
@@ -449,7 +449,7 @@ mod tests {
             "base_url": "http://127.0.0.1:8801",
             "permissions": ["shell.navigate"],
             "pages": [{ "path": "/hello", "label": "Hello", "section": "Extensions", "permission": "labs.open" }],
-            "events": [{ "event": "grading.released", "path": "/events/released" }],
+            "events": [{ "event": "booking.cancelled", "path": "/events/cancelled" }],
             "schedules": [{ "name": "digest", "cron": "99 * * * *", "path": "/digest" }]
         }))
         .map_err(|problems| problems.join(" "))?;
@@ -458,7 +458,7 @@ mod tests {
 
         assert_eq!(problems.len(), 3, "{problems:?}");
         assert!(problems[0].contains("labs.open"));
-        assert!(problems[1].contains("grading.released"));
+        assert!(problems[1].contains("booking.cancelled"));
         assert!(problems[2].contains("99 * * * *"));
         Ok(())
     }
