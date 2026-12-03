@@ -88,10 +88,10 @@ pub(crate) fn tier_of<'a>(runtime: &'a Value, label: &str) -> Option<&'a str> {
             if let Some(tier) = fields.get(label).and_then(Value::as_str) {
                 return Some(tier);
             }
-            if fields.get("key").and_then(Value::as_str) == Some(label) {
-                if let Some(tier) = fields["values"].get(0).and_then(Value::as_str) {
-                    return Some(tier);
-                }
+            if fields.get("key").and_then(Value::as_str) == Some(label)
+                && let Some(tier) = fields["values"].get(0).and_then(Value::as_str)
+            {
+                return Some(tier);
             }
             fields.values().find_map(|value| tier_of(value, label))
         }

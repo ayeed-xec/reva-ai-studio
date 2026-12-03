@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::access::rancher;
 use crate::support::{Studio, TestResult, administrator, holding, operator};
 
-async fn studio_person(
+pub async fn studio_person(
     studio: &Studio,
     name: &str,
     email: Option<&str>,

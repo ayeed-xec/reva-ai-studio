@@ -11049,6 +11049,175 @@
           }
         }
       }
+    },
+    "/api/clusterops/access/accounts/{user}/role": {
+      "put": {
+        "operationId": "replacePersonRole",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterAccountRoleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The person now holds only the chosen built-in role. The answer says whether their cluster roles were updated to match.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterAccountRoleChanged"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "That role or person no longer exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change would leave nobody able to manage roles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The chosen role is not one of the four built-in roles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/access/accounts/{user}/sign-in": {
+      "put": {
+        "operationId": "setPersonSignIn",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sign-in was switched. Disabling also turned the person's cluster access off first."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nobody on the list has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An administrator cannot disable their own account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Cluster access could not be turned off, so nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21006,6 +21175,43 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "ClusterAccountRoleChange": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ClusterAccountRoleChanged": {
+        "type": "object",
+        "required": [
+          "cluster",
+          "detail"
+        ],
+        "properties": {
+          "cluster": {
+            "type": "string",
+            "enum": [
+              "not_on",
+              "updated",
+              "unchanged",
+              "failed"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

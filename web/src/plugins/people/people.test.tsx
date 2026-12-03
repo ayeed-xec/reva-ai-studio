@@ -139,29 +139,36 @@ describe('people', () => {
     expect(help).toHaveTextContent('Books GPUs and fine-tunes models.');
   });
 
-  it('changes_a_role_by_giving_the_new_one_and_removing_the_old_one', async () => {
-    const given: unknown[] = [];
-    const removed: string[] = [];
+  it('changes_a_role_with_one_call', async () => {
+    const sent: unknown[] = [];
     server.use(
       ...asAdmin(),
-      http.post('*/api/access/assignments', async ({ request }) => {
-        given.push(await request.json());
-        return HttpResponse.json({}, { status: 201 });
-      }),
-      http.delete('*/api/access/assignments/:assignment', ({ params }) => {
-        removed.push(String(params.assignment));
-        return new HttpResponse(null, { status: 204 });
+      http.put(`*/api/clusterops/access/accounts/${aarav}/role`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ cluster: 'updated', detail: null });
       }),
     );
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
     const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
-    await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' });
     await user.selectOptions(choice, 'Researcher');
 
     expect(await screen.findByText('Aarav Sharma is now Researcher.')).toBeInTheDocument();
-    expect(given).toEqual([{ user: aarav, role: '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b03' }]);
-    expect(removed).toEqual([studentAssignment]);
+    expect(sent).toEqual([{ role: '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b03' }]);
+  });
+
+  it('says_when_the_role_changed_but_the_cluster_roles_did_not', async () => {
+    server.use(
+      ...asAdmin(),
+      http.put(`*/api/clusterops/access/accounts/${aarav}/role`, () =>
+        HttpResponse.json({ cluster: 'failed', detail: 'The cluster did not answer.' }),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' }), 'Researcher');
+
+    expect(await screen.findByText(/now Researcher, but their cluster roles could not be updated/)).toBeInTheDocument();
   });
 
   it('turns_cluster_access_on_for_one_person', async () => {
@@ -198,26 +205,41 @@ describe('people', () => {
     expect(await screen.findByText('Turning off cluster access needs the high-risk right.')).toBeInTheDocument();
   });
 
-  it('disables_a_person_and_turns_their_cluster_access_off', async () => {
-    const calls: string[] = [];
+  it('disables_a_person_with_one_call', async () => {
+    const sent: unknown[] = [];
     server.use(
       ...asAdmin(),
-      http.put(`*/api/people/users/${aarav}/disabled`, async ({ request }) => {
-        calls.push(`sign-in ${JSON.stringify(await request.json())}`);
+      http.put(`*/api/clusterops/access/accounts/${aarav}/sign-in`, async ({ request }) => {
+        sent.push(await request.json());
         return new HttpResponse(null, { status: 204 });
-      }),
-      http.put(`*/api/clusterops/access/accounts/${aarav}`, async ({ request }) => {
-        calls.push(`cluster ${JSON.stringify(await request.json())}`);
-        return HttpResponse.json({ outcome: 'done', detail: 'Deactivated aarav.sharma.' });
       }),
     );
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
-    await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' });
-    await user.click(screen.getByRole('button', { name: 'Disable Aarav Sharma' }));
+    await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
 
     expect(await screen.findByText(/Aarav Sharma is disabled/)).toBeInTheDocument();
-    expect(calls).toEqual(['sign-in {"disabled":true}', 'cluster {"on":false}']);
+    expect(sent).toEqual([{ disabled: true }]);
+  });
+
+  it('says_so_when_disabling_could_not_turn_cluster_access_off', async () => {
+    server.use(
+      ...asAdmin(),
+      http.put(`*/api/clusterops/access/accounts/${aarav}/sign-in`, () =>
+        HttpResponse.json(
+          {
+            code: 'cluster_access_still_on',
+            message: 'Nothing was changed: their cluster account could not be turned off.',
+          },
+          { status: 502 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
+
+    expect(await screen.findByText(/Nothing was changed/)).toBeInTheDocument();
   });
 
   it('offers_enable_for_a_disabled_person', async () => {

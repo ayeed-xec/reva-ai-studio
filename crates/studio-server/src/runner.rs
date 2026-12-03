@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use studio_auth::service;
 use studio_db::jobs::{ClaimedJob, JobId};
 use studio_db::{DbError, store};
 use studio_observability::Metrics;
@@ -11,6 +12,8 @@ use tokio::sync::watch;
 const LEASE: Duration = Duration::minutes(5);
 const FIRST_RETRY: Duration = Duration::seconds(10);
 const LONGEST_RETRY: Duration = Duration::minutes(15);
+const SESSION_SWEEP_EVERY: Duration = Duration::hours(1);
+const SESSION_SWEEP_BATCH: u32 = 500;
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,8 +67,24 @@ impl JobRunner {
         Ok(Some(self.settle(&job, result).await?))
     }
 
+    pub async fn sweep_sessions(&self, last: Option<OffsetDateTime>) -> Option<OffsetDateTime> {
+        let now = self.state.clock.now();
+        if last.is_some_and(|last| now - last < SESSION_SWEEP_EVERY) {
+            return last;
+        }
+        match service::delete_expired_sessions(self.state.db.pool(), now, SESSION_SWEEP_BATCH).await
+        {
+            Ok(0) => {}
+            Ok(removed) => tracing::info!(removed, "expired sessions removed"),
+            Err(error) => tracing::warn!(%error, "expired sessions could not be removed"),
+        }
+        Some(now)
+    }
+
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
+        let mut swept = None;
         while !*shutdown.borrow() {
+            swept = self.sweep_sessions(swept).await;
             let worked = match self.tick().await {
                 Ok(outcome) => outcome.is_some(),
                 Err(error) => {

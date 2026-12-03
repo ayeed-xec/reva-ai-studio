@@ -312,6 +312,33 @@ async fn tells_the_browser_to_show_the_local_sign_in_form(pool: PgPool) -> TestR
 }
 
 #[sqlx::test(migrations = "../studio-db/migrations")]
+async fn removes_expired_sessions_in_batches_and_keeps_live_ones(pool: PgPool) -> TestResult {
+    create_faculty(&pool).await?;
+    let now = OffsetDateTime::now_utc();
+    let live =
+        service::sign_in_local(&pool, "fixture.faculty", SecretString::new(PASSWORD), now).await?;
+    sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, expires_at)
+         SELECT sha256(convert_to(n::text, 'UTF8')), (SELECT id FROM users LIMIT 1), $1 - interval '1 hour'
+         FROM generate_series(1, 5) AS n",
+    )
+    .bind(now)
+    .execute(&pool)
+    .await?;
+
+    let removed = service::delete_expired_sessions(&pool, now, 2).await?;
+
+    assert_eq!(removed, 5);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(left, 1);
+    assert!(service::principal(&pool, &live.token, now).await?.is_some());
+    assert_eq!(service::delete_expired_sessions(&pool, now, 2).await?, 0);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
 async fn lists_users_with_the_local_username_of_those_who_have_one(pool: PgPool) -> TestResult {
     create_faculty(&pool).await?;
 

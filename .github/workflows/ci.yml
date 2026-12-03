@@ -71,6 +71,13 @@ jobs:
       - name: Dependency policy
         run: cargo deny check
 
+      - uses: dtolnay/rust-toolchain@1.89
+
+      - name: Builds on the minimum Rust version
+        run: cargo check --workspace --locked --target-dir target/msrv
+        env:
+          SQLX_OFFLINE: "true"
+
   notebooks:
     name: Notebook pilot
     runs-on: ubuntu-24.04

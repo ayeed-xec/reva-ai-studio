@@ -275,6 +275,22 @@ pub async fn sign_out(pool: &PgPool, token: &SessionToken) -> Result<(), AuthErr
     Ok(store::delete_session(pool, &token.hash()).await?)
 }
 
+pub async fn delete_expired_sessions(
+    pool: &PgPool,
+    now: OffsetDateTime,
+    batch: u32,
+) -> Result<u64, AuthError> {
+    let limit = i64::from(batch.max(1));
+    let mut total = 0;
+    loop {
+        let deleted = store::delete_expired_sessions(pool, now, limit).await?;
+        total += deleted;
+        if deleted < limit.unsigned_abs() {
+            return Ok(total);
+        }
+    }
+}
+
 async fn start_session(
     connection: &mut PgConnection,
     user_id: UserId,

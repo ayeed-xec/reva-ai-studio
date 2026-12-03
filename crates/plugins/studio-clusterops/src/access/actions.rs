@@ -270,3 +270,74 @@ pub(crate) async fn deactivate_user(
         }],
     ))
 }
+
+pub(crate) async fn set_project_roles(
+    console: &Console,
+    username: &str,
+    roles: &[ProjectRole],
+) -> Result<Draft, ConsoleFailure> {
+    let directory = Directory::load(console).await?;
+    let user = existing(&directory, username)?;
+    if !is_active(user) {
+        return Err(Refusal::NotAllowed(format!(
+            "{username} is deactivated. A deactivated person cannot be given access."
+        ))
+        .into());
+    }
+    let held = directory.held(user);
+    let mut calls = Vec::new();
+    let mut gained = Vec::new();
+    for &role in roles {
+        if held.iter().all(|entry| entry.role != role) {
+            calls.push(Call::BindProjectRole {
+                project_id: directory.project(role)?.id.clone(),
+                user_id: user.id.clone(),
+                role_template_id: directory.template(role)?.id.clone(),
+            });
+            gained.push(role.rancher_name());
+        }
+    }
+    let mut lost = Vec::new();
+    for entry in &held {
+        if entry.role != ProjectRole::InferenceAllTiers && !roles.contains(&entry.role) {
+            calls.push(Call::UnbindProjectRole {
+                binding_id: entry.binding.id.clone(),
+            });
+            lost.push(entry.role.rancher_name());
+        }
+    }
+    if calls.is_empty() {
+        return Err(Refusal::NothingToChange(format!(
+            "{username} already has the cluster roles that match their role."
+        ))
+        .into());
+    }
+    let before = role_words(&directory, user);
+    let after: Vec<&str> = held
+        .iter()
+        .map(|entry| entry.role)
+        .filter(|role| !lost.contains(&role.rancher_name()))
+        .chain(roles.iter().copied())
+        .map(ProjectRole::plain)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    Ok(Draft::guarded(
+        format!("Match the cluster roles of {username} to their role"),
+        vec![
+            format!("{username} gains: {}.", list(&gained)),
+            format!("{username} loses: {}.", list(&lost)),
+        ],
+        json!({ "user": username, "can": before }),
+        json!({ "user": username, "can": after }),
+        calls,
+    ))
+}
+
+fn list(names: &[&str]) -> String {
+    if names.is_empty() {
+        "nothing".to_owned()
+    } else {
+        names.join(", ")
+    }
+}

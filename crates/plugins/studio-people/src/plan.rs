@@ -49,18 +49,19 @@ pub(crate) fn plan(roster: &Roster, enrolled: &[Enrolment]) -> RosterPlan {
     let mut unchanged = 0;
     for row in &roster.rows {
         let student = &row.enrolment;
-        if let Some(holder) = email_holders.get(student.email.as_str()) {
-            if *holder != student.roll_number && !in_file.contains(holder) {
-                errors.push(RowError {
-                    line: row.line,
-                    roll_number: Some(student.roll_number.clone()),
-                    message: format!(
-                        "The email address {} already belongs to {holder} in this batch.",
-                        student.email
-                    ),
-                });
-                continue;
-            }
+        if let Some(holder) = email_holders.get(student.email.as_str())
+            && *holder != student.roll_number
+            && !in_file.contains(holder)
+        {
+            errors.push(RowError {
+                line: row.line,
+                roll_number: Some(student.roll_number.clone()),
+                message: format!(
+                    "The email address {} already belongs to {holder} in this batch.",
+                    student.email
+                ),
+            });
+            continue;
         }
         match by_roll_number.get(student.roll_number.as_str()) {
             None => additions.push(student.clone()),

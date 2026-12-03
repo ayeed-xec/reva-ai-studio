@@ -16,9 +16,8 @@ import {
   changeRole,
   clusterAccountsQuery,
   keyHoldersQuery,
-  roleAssignmentsQuery,
   setClusterAccess,
-  setDisabled,
+  setSignIn,
   studioRolesQuery,
   usersQuery,
   type ClusterAccount,
@@ -38,19 +37,18 @@ function account(accounts: UseQueryResult<ClusterAccount[]>, user: UserSummary) 
 function RoleChoice({ user, roles }: { user: UserSummary; roles: readonly StudioRole[] }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
-  const assignments = useQuery(roleAssignmentsQuery);
   const current = user.roles.find((role) => isPersona(role.key));
   const change = useMutation({
-    mutationFn: (role: StudioRole) => {
-      const held = assignments.data?.find((person) => person.id === user.id)?.assignments ?? [];
-      const replaced = held
-        .filter((assignment) => assignment.scope === null && assignment.role.id !== role.id)
-        .filter((assignment) => isPersona(assignment.role.key))
-        .map((assignment) => assignment.id);
-      return changeRole(user.id, role.id, replaced);
-    },
-    onSuccess: async (_, role) => {
-      show(`${user.display_name} is now ${role.name}.`, 'ok');
+    mutationFn: (role: StudioRole) => changeRole(user.id, role.id),
+    onSuccess: async (changed, role) => {
+      if (changed.cluster === 'failed') {
+        show(
+          `${user.display_name} is now ${role.name}, but their cluster roles could not be updated: ${changed.detail ?? 'the cluster did not answer.'} Choose their role again to retry.`,
+          'err',
+        );
+      } else {
+        show(`${user.display_name} is now ${role.name}.`, 'ok');
+      }
       await queryClient.invalidateQueries({ queryKey: ['people'] });
     },
     onError: (error) => {
@@ -61,7 +59,7 @@ function RoleChoice({ user, roles }: { user: UserSummary; roles: readonly Studio
     <Select
       aria-label={`Role of ${user.display_name}`}
       value={current?.id ?? ''}
-      disabled={assignments.data === undefined || change.isPending || user.disabled_at !== null}
+      disabled={change.isPending || user.disabled_at !== null}
       options={[
         ...(current === undefined ? [{ value: '', label: 'No role yet' }] : []),
         ...roles.map((role) => ({ value: role.id, label: role.name })),
@@ -111,24 +109,12 @@ function ClusterSwitch({ user, entry }: { user: UserSummary; entry: ClusterAccou
   );
 }
 
-function SignInSwitch({ user, entry }: { user: UserSummary; entry: ClusterAccount | undefined }) {
+function SignInSwitch({ user }: { user: UserSummary }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const disabled = user.disabled_at !== null;
   const flip = useMutation({
-    mutationFn: async () => {
-      await setDisabled(user.id, !disabled);
-      if (!disabled && entry?.on === true) {
-        try {
-          await setClusterAccess(user.id, false);
-        } catch (error) {
-          throw new Error(
-            `${user.display_name} can no longer sign in, but their cluster account is still on: ${error instanceof Error ? error.message : 'the cluster did not answer.'}`,
-            { cause: error },
-          );
-        }
-      }
-    },
+    mutationFn: () => setSignIn(user.id, !disabled),
     onSuccess: () => {
       show(
         disabled
@@ -238,7 +224,7 @@ function PeopleTable({ caption, users }: { caption: string; users: readonly User
           cell: (user) => (
             <span className="flex items-center gap-2">
               {user.disabled_at === null ? null : <Pill tone="err">Disabled</Pill>}
-              {managesRoles ? <SignInSwitch user={user} entry={account(accounts, user)} /> : null}
+              {managesRoles ? <SignInSwitch user={user} /> : null}
             </span>
           ),
         },

@@ -1,6 +1,6 @@
 //! Who may use a lab, for plugins that do not own the labs.
 //!
-//! The gateway mints per-lab tokens and answers model calls made with them. It asks through
+//! The gateway mints per-lab access tokens and answers model calls made with them. It asks through
 //! [`LabAccess`] whether the lab exists and is open to the person, instead of reading the labs
 //! plugin's tables.
 
