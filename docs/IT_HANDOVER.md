@@ -82,6 +82,7 @@ All outbound traffic is made by `studio-server` unless the "From" column says ot
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
 | studio-server | `gpu.reva.edu.in` `/v3/...` (Rancher's management API) | 443 HTTPS | List and, when `dry_run_only = false`, create Rancher users, bind project roles, deactivate users | same key | `clusterops` enabled |
 | studio-server | `login.microsoftonline.com` (the issuer in `studio.toml`): discovery document, token endpoint, signing keys | 443 HTTPS | Sign-in with OpenID Connect and PKCE. Scopes `openid profile email`. The id token only proves who the person is; the studio decides their role. The `groups` claim is read only when `[identity.groups]` is set | Client id plus client secret (secret file) | `[identity] adapter = "oidc"` |
+| studio-server | `login.microsoftonline.com` token endpoint, `graph.microsoft.com`, and the OneDrive download hosts Graph redirects to (`<tenant>-my.sharepoint.com`) | 443 HTTPS | OneDrive import on the Datasets page: list a person's folders and copy the files they choose (section 4.6). Downloads follow Graph's short-lived download address without the person's token | The same Entra application; one sealed refresh token per person who connected | `[datasets.onedrive]` set and single sign-on is Entra |
 | studio-server | SMTP relay `<SMTP_HOST>` | 587 (STARTTLS), 465 (TLS) or 25 (plain, not recommended) | E-mail notifications | Optional user name plus password file | `[notifications.smtp]` set |
 | studio-server | The Teams webhook address in each webhook file (host chosen by Microsoft when the webhook is created) | 443 HTTPS | Teams channel notifications | The webhook address itself is the secret. Must be `https` | `[[notifications.teams]]` set |
 | studio-server | JupyterHub: `http://127.0.0.1:8000/jupyter/` on the pilot host, `https://notebooks.example.org/` in stage 2 | 8000 HTTP loopback, or 443 HTTPS | Start, stop and proxy student notebook servers | Hub service token (file). Scopes in section 4.2 | `[notebooks.hub]` and `server_origin` set |
@@ -206,6 +207,21 @@ Cluster accounts: nobody gets a Rancher account by signing in. An admin switches
 
 Every save, test and turn-on is in the audit log (Administration, Audit log) with the setting's path, never with the secret.
 
+### 4.6 OneDrive import: what IT adds to the Entra application
+
+The Datasets page can copy files from a person's own OneDrive. It uses the Entra application already registered for sign-in (4.5); no second application and no new secret. IT makes three changes to that application registration:
+
+1. **API permissions, Add a permission, Microsoft Graph, Delegated permissions: `Files.Read`.** Delegated means the studio reads only the files of the person who is signed in and connected, and only while their permission lasts. `offline_access` is asked for at the same time so the studio can copy a large folder after the person leaves the page; it needs no separate entry. Do not add `Files.Read.All`, `Sites.Read.All` or any application permission.
+2. **Authentication, Web, Redirect URIs: add `<public_url>/api/datasets/onedrive/callback`** (for rivo, `https://rivo.race.reva.edu.in/api/datasets/onedrive/callback`), next to the sign-in redirect URI that is already there.
+3. **API permissions: Grant admin consent for REVA.** Without it each person sees Microsoft's consent screen, or is refused if the tenant does not allow user consent.
+
+Then the operator turns it on (RUNBOOK 11.4). What the studio keeps and for how long:
+
+- Each person chooses **Connect OneDrive** themselves; nobody is connected by default. The sign-in uses PKCE and a one-time state bound to that person, valid for ten minutes.
+- The refresh token Microsoft returns is sealed in the secret store (`studio_secrets`, AES-256-GCM, section 8.1 of ARCHITECTURE) as `datasets.onedrive.<user id>`, replaced each time it is used, and deleted when the person presses **Disconnect OneDrive** or Microsoft refuses it. Access tokens are never stored.
+- Copies become private datasets in the person's own storage, within their limit. The studio never writes to OneDrive.
+- Revoking: removing the person's consent in Entra, a password reset, or 90 days without use ends the studio's access; removing `Files.Read` or the consent ends it for everyone.
+
 ## 5. Data held and retention
 
 ### 5.1 The database
@@ -224,6 +240,7 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | Notifications | `notifications_preferences`, `notifications_deliveries`, `notifications_templates`, `notifications_due_soon` | Recipient id and name, e-mail address or Teams channel, quiet hours, time zone, the message facts and subject, errors | Indefinitely. No clean-up job |
 | Booking | `booking_slices`, `booking_bookings`, `booking_transitions`, `booking_loans`, `booking_lending_switches`, `booking_drift`, `booking_reconciliations` | User id, when and which GPU slice, check-in and end times, minutes used | Indefinitely |
 | Fine-tune and queue | `finetune_runs`, `finetune_run_metrics`, `finetune_run_artefacts`, `queue_jobs`, `queue_windows` | Owner id, run and job names, base model, dataset names, commands and job specifications (`jsonb`), reasons for windows, decisions | Indefinitely |
+| Datasets | `datasets_entries`, `datasets_versions`, `datasets_batches`, `datasets_in_notebooks`, `datasets_audit`, `datasets_uploads`, `datasets_people`, `datasets_storage_requests`, `datasets_onedrive_links`, `datasets_onedrive_pending`, `datasets_onedrive_imports` (migration 0034) | Owner id, dataset names, descriptions, sources and licences, whether a dataset holds personal data, who hid a dataset and why, storage requests with their free-text reason and decision, the display name on a connected OneDrive, the names of OneDrive files copied. `queue_jobs.datasets` lists the datasets a job used | Indefinitely, until the owner deletes a dataset (its versions, notebook choices and audit rows go with it). Unfinished uploads are removed after a day; OneDrive sign-in attempts after ten minutes |
 | Cluster console | `clusterops_actions`, `clusterops_runbook_runs`, `clusterops_serving_changes` | Which admin did what on which target and why, with the state before and after | Indefinitely; this is the record of cluster changes made through Studio |
 | Audit | `audit_events` | Actor id, method, path, status, request id, time of every change made through the API. Request bodies are not stored | Indefinitely. No clean-up job |
 | Administration | `admin_settings`, `admin_model_switches`, `monitoring_alerts`, `monitoring_rule_checks`, `studio_settings`, `studio_secrets` | User ids of who changed a setting or acknowledged an alert. `studio_settings` holds the values saved from the settings screens. `studio_secrets` holds secrets saved from the screens, sealed (encrypted), with who set them and when (migration 0032) | Indefinitely |
@@ -235,6 +252,7 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | Where | What | Personal data | Kept for |
 |---|---|---|---|
 | File store (`[blobs] root`) | Lab bundles, submitted notebooks and the executed copies. A submitted notebook contains whatever the student wrote, including any prompts typed in it | Yes: student work | Indefinitely. Nothing deletes a file |
+| Dataset library (`[datasets] root`, the `studio-datasets` claim) | Every version of every dataset people add or copy from OneDrive | Yes, in datasets marked as personal data, which stay private to their owner; possibly in others | Until the owner deletes the dataset. Not in `studio-backup`; the Longhorn volume is backed up with the cluster's volumes **[verify with MiPhi]** |
 | Backups (`$base/backups`) | One `.tar` per night, mode 0600: the whole database, the whole file store, `studio.toml`, every file in the secrets directory, a manifest | Everything above, and every secret | The newest 14 archives, then the oldest is deleted (section 6). Copies made elsewhere by hand are kept as long as someone keeps them |
 | Notebook pilot (when installed) | One Docker volume per student for their home folder, the hub's own small database, and a cache of unpacked lab bundles | Student work and user names | Indefinitely. Not part of `studio-backup` |
 | Logs | `journalctl --user -u studio-server.service`: JSON lines, request id, method and path, errors. No secret or cookie reaches the log (tested). Retention is journald's, trimmed by hand with `journalctl --vacuum-size` | Paths; no bodies | Until journald's limit or an operator vacuums **[verify the host's limit]** |
@@ -333,7 +351,7 @@ enabled = [
     "access", "admin", "chat", "labs", "gateway", "monitoring",
     "notifications", "people", "releases",
     "clusterops", "notebooks",
-    "grading", "booking", "finetune", "queue",
+    "grading", "booking", "finetune", "queue", "datasets",
 ]
 
 [notifications.smtp]
@@ -428,6 +446,15 @@ session_port = 32222
 tiers = ["student", "researcher"]
 data_dir = "/mnt/reva-data"
 helper_image = "registry.example.org/reva/helper:<TAG>"
+
+[datasets]
+root = "/var/lib/reva-studio/datasets"
+claim = "studio-datasets"
+student_quota_gib = 2
+researcher_quota_gib = 50
+max_file_gib = 10
+
+[datasets.onedrive]
 
 [notebooks]
 browser_assets = "__BASE__/current/jupyterlite"
@@ -573,6 +600,8 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 | `[clusterops.serving]` | `tiers`, `data_dir` (absolute folder for models on the GPU servers), `helper_image` (a pod image that has the Hugging Face tool, used to download models) |
 
 **`[notebooks]`**: `browser_assets` is the folder with the in-browser notebook program that ships in the release. `server_origin` is the separate host name for notebook servers; without it, every lab runs in the browser even if a hub is configured (finding H1). `[notebooks.hub]`: `url` and `token_file` for the hub.
+
+**`[datasets]`**: `root` is the folder on the host that holds every dataset (the `studio-datasets` claim mounted there, RUNBOOK 9.9); `claim` is that claim's name in `reva-finetune`, mounted read-only into queued jobs (leave it out and jobs cannot use datasets). `student_quota_gib` (default 2) and `researcher_quota_gib` (default 50, for anyone with `datasets.store_more`) are each person's storage before extra is approved; `max_file_gib` (default 10) is the largest file. The nginx site allows uploads of up to 10 GB on `/api/datasets/uploads/`: raise both together. `[datasets.onedrive]` turns on OneDrive import (4.6); its optional `login_url` and `graph_url` are for tests only.
 
 **`[extensions]`**: absent means no extension can be installed and no extension routes exist. `secret_file` and `signing_keys` as in section 4.1; `schedule_utc_offset_minutes` is the offset used for extension schedules (330 for India).
 
@@ -726,19 +755,21 @@ IT:
 12. Contacts and the out-of-hours route for section 10.
 13. Which paths on the host layout for production: the no-root user layout (`$HOME/reva-studio`) or a root layout (`/etc/reva-studio`, `/var/lib/reva-studio`)?
 14. Is anything scraping the metrics port 9464, and should it be?
+15. OneDrive import: the three Entra changes in 4.6 (`Files.Read` delegated, the callback redirect URI, admin consent), and whether the host may reach `graph.microsoft.com` and `<tenant>-my.sharepoint.com`.
 
 MiPhi:
 
-15. Does a cluster-scoped Rancher key work for Studio's reads and writes (section 4.3), and can the global `/v3` calls be given to a separate key?
-16. Can the Rancher user for Studio list pods in all namespaces (OPEN_QUESTIONS WP-10)?
-17. Studio now calls `/researcher/v1` with its own router user (section 4.3). Has that user been given Inference Researcher on the Inference project?
-18. Do router, engine and cache logs store prompt text, and for how long?
-19. How `worker-1` keeps its MIG instances after a reboot, so `worker-2` GPU 0 can do the same (RUNBOOK 9.8); the MIG instance ids behind `[monitoring] gpus`.
-20. Is Kueue installed; which images may researchers run; where do checkpoints live?
-21. Which registry holds the grader, session, trainer and helper images, and is a pull secret needed?
+16. Does a cluster-scoped Rancher key work for Studio's reads and writes (section 4.3), and can the global `/v3` calls be given to a separate key?
+17. Can the Rancher user for Studio list pods in all namespaces (OPEN_QUESTIONS WP-10)?
+18. Studio now calls `/researcher/v1` with its own router user (section 4.3). Has that user been given Inference Researcher on the Inference project?
+19. Do router, engine and cache logs store prompt text, and for how long?
+20. How `worker-1` keeps its MIG instances after a reboot, so `worker-2` GPU 0 can do the same (RUNBOOK 9.8); the MIG instance ids behind `[monitoring] gpus`.
+21. Is Kueue installed; which images may researchers run; where do checkpoints live?
+22. Which registry holds the grader, session, trainer and helper images, and is a pull secret needed?
+23. How rivo mounts the `studio-datasets` ReadWriteMany claim at `/var/lib/reva-studio/datasets` (Longhorn's NFS share manager is inside the cluster), and whether that volume is in the cluster's backups (RUNBOOK 9.9).
 
 The platform owner (the university):
 
-22. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
-23. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
-24. Section 5.1 lists every table up to migration 0032. Migrations 0026 to 0028 and 0031 add no tables: a queue admission time, the teaching-rights permissions and an admin contact setting, the removal of the prompt retention setting, and the research-model permissions. A later migration must add its tables to 5.1.
+24. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
+25. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
+26. Section 5.1 lists every table up to migration 0032. Migrations 0026 to 0028 and 0031 add no tables: a queue admission time, the teaching-rights permissions and an admin contact setting, the removal of the prompt retention setting, and the research-model permissions. A later migration must add its tables to 5.1.

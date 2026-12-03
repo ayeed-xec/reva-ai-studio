@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use studio_booking::settings::BookingConfig;
 use studio_clusterops::config::ClusteropsConfig;
+use studio_datasets::{DatasetsConfig, Settings as DatasetsSettings};
 use studio_finetune::config::FinetuneConfig;
 use studio_queue::config::QueueConfig;
 
@@ -74,5 +75,21 @@ fn the_example_gpu_sections_are_valid_settings() -> TestResult {
     studio_booking::settings::Settings::try_from(booking)?;
     studio_finetune::config::Settings::try_from(finetune)?;
     studio_queue::config::Settings::try_from(queue)?;
+    Ok(())
+}
+
+#[test]
+fn the_example_datasets_section_is_a_valid_datasets_config() -> TestResult {
+    let table: toml::Table = example()?.parse()?;
+    let section = table
+        .get("datasets")
+        .ok_or("the example has no [datasets] section")?
+        .clone();
+    let config: DatasetsConfig = section.try_into()?;
+    assert_eq!(config.claim.as_deref(), Some("studio-datasets"));
+    assert_eq!(config.student_quota_gib.get(), 2);
+    assert_eq!(config.researcher_quota_gib.get(), 50);
+    assert!(config.onedrive.is_some());
+    DatasetsSettings::try_from(config)?;
     Ok(())
 }
