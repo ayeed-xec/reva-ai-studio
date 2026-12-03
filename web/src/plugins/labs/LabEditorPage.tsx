@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -8,6 +8,7 @@ import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { labQuery, type LabAssignment, type LabDetail } from './api';
 import { batchName, formatMoment, formatPeriod } from './labels';
+import { libraryComparePath, libraryLabPath } from './libraryLabels';
 import { PublishPanel } from './PublishPanel';
 import { Steps } from './Steps';
 import { TeamPanel } from './TeamPanel';
@@ -56,6 +57,31 @@ function Assignments({ assignments }: { assignments: readonly LabAssignment[] })
   );
 }
 
+function LibrarySource({ source }: { source: NonNullable<LabDetail['library']> }) {
+  return (
+    <section aria-label="From the lab library" className="flex flex-col gap-1 rounded-box border border-line bg-side px-3.5 py-3 text-sm text-text">
+      <p>
+        {'From the lab library: '}
+        <Link to={libraryLabPath(source.id, source.version)} className="font-semibold text-action">
+          {`${source.title} (${source.id})`}
+        </Link>
+        {`, library version ${String(source.version)}.`}
+      </p>
+      {source.latest_version > source.version ? (
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-ink">A newer library version is available</span>
+          <Link to={libraryComparePath(source.id, source.version, source.latest_version)} className="font-semibold text-action">
+            Compare
+          </Link>
+          <span className="text-muted">Your lab is not changed unless you choose to update it.</span>
+        </p>
+      ) : (
+        <p className="text-muted">Changes in the library never overwrite your lab.</p>
+      )}
+    </section>
+  );
+}
+
 function stepOf(detail: LabDetail) {
   if (detail.assignments.length > 0) {
     return 4;
@@ -84,6 +110,7 @@ function LabEditor({ detail }: { detail: LabDetail }) {
         {...(detail.summary === '' ? {} : { subtitle: detail.summary })}
         actions={<ButtonLink to="/teaching/labs">All labs</ButtonLink>}
       />
+      {detail.library === null ? null : <LibrarySource source={detail.library} />}
       <Steps current={stepOf(detail)} />
       <TeamPanel lab={detail} canManage={canManage} />
       {latest === undefined ? null : (

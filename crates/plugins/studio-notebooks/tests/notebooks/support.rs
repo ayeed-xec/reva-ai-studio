@@ -107,6 +107,18 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
     files
         .put(&folder.join("marks.csv")?, b"name,mark\nasha,9\n".to_vec())
         .await?;
+    files
+        .put(
+            &folder.join("checks.py")?,
+            b"def check_mark():\n    assert mark\n".to_vec(),
+        )
+        .await?;
+    files
+        .put(
+            &folder.join("solution.ipynb")?,
+            br#"{"cells": ["answer"]}"#.to_vec(),
+        )
+        .await?;
     let browser = std::env::temp_dir().join(format!("reva-lite-{}", Uuid::now_v7()));
     std::fs::create_dir_all(browser.join("lab"))?;
     if installed {

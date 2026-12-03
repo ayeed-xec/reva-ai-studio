@@ -4185,6 +4185,573 @@
         }
       }
     },
+    "/api/labs/library/labs": {
+      "get": {
+        "operationId": "listLibraryLabs",
+        "parameters": [
+          {
+            "name": "course",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryTrack"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest version of each library lab that matches the filters, with every value the filters can take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/versions/{version}": {
+      "get": {
+        "operationId": "getLibraryLab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version's manifest and its starter notebook, ready to read. The solution and the checks are never included.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLabVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/versions/{version}/use": {
+      "post": {
+        "operationId": "useLibraryLab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UseLibraryLab"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A new lab of the caller's, with this library version as its editable version 1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The library lab is planned and has no notebooks yet (library_lab_planned), or another lab uses the slug (slug_taken).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/compare": {
+      "get": {
+        "operationId": "compareLibraryVersions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed between two versions of a library lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryComparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/hidden": {
+      "put": {
+        "operationId": "setLibraryLabHidden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryHidden"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Faculty see the lab in the library again, or no longer see it."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id is in the library.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/bundles": {
+      "get": {
+        "operationId": "listLibraryUploads",
+        "responses": {
+          "200": {
+            "description": "Bundles uploaded to the library, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryUploads"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "uploadLibraryBundle",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Every lab in the bundle passed; new labs and new versions are in the library.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryUploadReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The bundle is larger than 100 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The bundle or some of its labs are not valid. Nothing was added; each problem names its lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryBundleRefused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/gateway/v1/models": {
       "get": {
         "operationId": "listGatewayModels",
@@ -12975,7 +13542,8 @@
           "summary",
           "versions",
           "assignments",
-          "team"
+          "team",
+          "library"
         ],
         "additionalProperties": false,
         "properties": {
@@ -13009,6 +13577,16 @@
             "items": {
               "$ref": "#/components/schemas/LabTeamMember"
             }
+          },
+          "library": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LabLibrarySource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -20353,6 +20931,661 @@
           "submitted",
           "graded"
         ]
+      },
+      "LibraryStatus": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "planned"
+        ]
+      },
+      "LibraryTrack": {
+        "type": "string",
+        "enum": [
+          "cpu",
+          "gpu"
+        ]
+      },
+      "LibraryDataset": {
+        "type": "object",
+        "required": [
+          "name",
+          "source_url",
+          "licence",
+          "library_slug"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "library_slug": {
+            "type": "string"
+          }
+        }
+      },
+      "LibraryCriterion": {
+        "type": "object",
+        "required": [
+          "criterion",
+          "points"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "LibraryManifest": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "version",
+          "status",
+          "track",
+          "domain",
+          "modality",
+          "year",
+          "level",
+          "time",
+          "courses",
+          "course_mapping",
+          "program",
+          "dataset",
+          "objective",
+          "steps",
+          "expected_output",
+          "assessment"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/LibraryStatus"
+          },
+          "track": {
+            "$ref": "#/components/schemas/LibraryTrack"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "modality": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "level": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "courses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "course_mapping": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "dataset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryDataset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "objective": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected_output": {
+            "type": "string"
+          },
+          "assessment": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryCriterion"
+            }
+          }
+        }
+      },
+      "LibraryLabSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "status",
+          "hidden",
+          "title",
+          "track",
+          "domain",
+          "modality",
+          "year",
+          "level",
+          "time",
+          "courses",
+          "program",
+          "objective",
+          "has_checks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/LibraryStatus"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "track": {
+            "$ref": "#/components/schemas/LibraryTrack"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "modality": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "level": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "courses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "program": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "has_checks": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LibraryFacets": {
+        "type": "object",
+        "required": [
+          "courses",
+          "years",
+          "tracks",
+          "domains",
+          "levels"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "courses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryTrack"
+            }
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LibraryList": {
+        "type": "object",
+        "required": [
+          "labs",
+          "facets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "labs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryLabSummary"
+            }
+          },
+          "facets": {
+            "$ref": "#/components/schemas/LibraryFacets"
+          }
+        }
+      },
+      "LibraryCell": {
+        "type": "object",
+        "required": [
+          "kind",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "code",
+              "raw"
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "LibraryNotebook": {
+        "type": "object",
+        "required": [
+          "cells"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryCell"
+            }
+          }
+        }
+      },
+      "LibraryLabVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "versions",
+          "latest_version",
+          "hidden",
+          "manifest",
+          "starter",
+          "has_solution",
+          "has_checks",
+          "uploaded_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "latest_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/LibraryManifest"
+          },
+          "starter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryNotebook"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_solution": {
+            "type": "boolean"
+          },
+          "has_checks": {
+            "type": "boolean"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UseLibraryLab": {
+        "type": "object",
+        "required": [
+          "slug",
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "LibraryChange": {
+        "type": "object",
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "LibraryComparison": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "from",
+          "to",
+          "changes",
+          "starter_changed",
+          "solution_changed",
+          "checks_changed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "to": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryChange"
+            }
+          },
+          "starter_changed": {
+            "type": "boolean"
+          },
+          "solution_changed": {
+            "type": "boolean"
+          },
+          "checks_changed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LibraryHidden": {
+        "type": "object",
+        "required": [
+          "hidden"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LibraryUploadedLab": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "title",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LibraryStatus"
+          }
+        }
+      },
+      "LibraryUploadReport": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "added",
+          "unchanged"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryUploadedLab"
+            }
+          },
+          "unchanged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryUploadedLab"
+            }
+          }
+        }
+      },
+      "LibraryBundleProblem": {
+        "type": "object",
+        "required": [
+          "lab",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lab": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "LibraryBundleRefused": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "problems"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryBundleProblem"
+            }
+          }
+        }
+      },
+      "LibraryUpload": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "uploaded_by",
+          "uploaded_at",
+          "added",
+          "unchanged"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "uploaded_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "LibraryUploads": {
+        "type": "object",
+        "required": [
+          "uploads"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "uploads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryUpload"
+            }
+          }
+        }
+      },
+      "LabLibrarySource": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "latest_version",
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "latest_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "AdminContact": {
         "type": "object",

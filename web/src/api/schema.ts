@@ -831,6 +831,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/labs/library/labs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLibraryLabs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/labs/{id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLibraryLab"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/labs/{id}/versions/{version}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["useLibraryLab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/labs/{id}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareLibraryVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/labs/{id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setLibraryLabHidden"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLibraryUploads"];
+        put?: never;
+        post: operations["uploadLibraryBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gateway/v1/models": {
         parameters: {
             query?: never;
@@ -2968,6 +3064,7 @@ export interface components {
             versions: components["schemas"]["LabVersion"][];
             assignments: components["schemas"]["LabAssignment"][];
             team: components["schemas"]["LabTeamMember"][];
+            library: components["schemas"]["LabLibrarySource"] | null;
         };
         LabVersion: {
             number: number;
@@ -4416,6 +4513,145 @@ export interface components {
             enrolled: number;
         };
         LabStatus: "not_started" | "submitted" | "graded";
+        LibraryStatus: "ready" | "planned";
+        LibraryTrack: "cpu" | "gpu";
+        LibraryDataset: {
+            name: string;
+            source_url: string;
+            licence: string;
+            library_slug: string;
+        };
+        LibraryCriterion: {
+            criterion: string;
+            points: number;
+        };
+        LibraryManifest: {
+            id: string;
+            title: string;
+            version: number;
+            status: components["schemas"]["LibraryStatus"];
+            track: components["schemas"]["LibraryTrack"];
+            domain: string;
+            modality: string;
+            year: number;
+            level: string;
+            time: string;
+            courses: string[];
+            course_mapping: string;
+            program: string;
+            dataset: components["schemas"]["LibraryDataset"] | null;
+            objective: string;
+            steps: string[];
+            expected_output: string;
+            assessment: components["schemas"]["LibraryCriterion"][];
+        };
+        LibraryLabSummary: {
+            id: string;
+            version: number;
+            status: components["schemas"]["LibraryStatus"];
+            hidden: boolean;
+            title: string;
+            track: components["schemas"]["LibraryTrack"];
+            domain: string;
+            modality: string;
+            year: number;
+            level: string;
+            time: string;
+            courses: string[];
+            program: string;
+            objective: string;
+            has_checks: boolean;
+        };
+        LibraryFacets: {
+            courses: string[];
+            years: number[];
+            tracks: components["schemas"]["LibraryTrack"][];
+            domains: string[];
+            levels: string[];
+        };
+        LibraryList: {
+            labs: components["schemas"]["LibraryLabSummary"][];
+            facets: components["schemas"]["LibraryFacets"];
+        };
+        LibraryCell: {
+            kind: "markdown" | "code" | "raw";
+            source: string;
+        };
+        LibraryNotebook: {
+            cells: components["schemas"]["LibraryCell"][];
+        };
+        LibraryLabVersion: {
+            id: string;
+            version: number;
+            versions: number[];
+            latest_version: number;
+            hidden: boolean;
+            manifest: components["schemas"]["LibraryManifest"];
+            starter: components["schemas"]["LibraryNotebook"] | null;
+            has_solution: boolean;
+            has_checks: boolean;
+            uploaded_at: string;
+        };
+        UseLibraryLab: {
+            slug: string;
+            title: string;
+        };
+        LibraryChange: {
+            field: string;
+            before: string;
+            after: string;
+        };
+        LibraryComparison: {
+            id: string;
+            title: string;
+            from: number;
+            to: number;
+            changes: components["schemas"]["LibraryChange"][];
+            starter_changed: boolean;
+            solution_changed: boolean;
+            checks_changed: boolean;
+        };
+        LibraryHidden: {
+            hidden: boolean;
+        };
+        LibraryUploadedLab: {
+            id: string;
+            version: number;
+            title: string;
+            status: components["schemas"]["LibraryStatus"];
+        };
+        LibraryUploadReport: {
+            id: string;
+            file_name: string;
+            added: components["schemas"]["LibraryUploadedLab"][];
+            unchanged: components["schemas"]["LibraryUploadedLab"][];
+        };
+        LibraryBundleProblem: {
+            lab: string | null;
+            message: string;
+        };
+        LibraryBundleRefused: {
+            code: string;
+            message: string;
+            problems: components["schemas"]["LibraryBundleProblem"][];
+        };
+        LibraryUpload: {
+            id: string;
+            file_name: string;
+            uploaded_by: string | null;
+            uploaded_at: string;
+            added: number;
+            unchanged: number;
+        };
+        LibraryUploads: {
+            uploads: components["schemas"]["LibraryUpload"][];
+        };
+        LabLibrarySource: {
+            id: string;
+            version: number;
+            latest_version: number;
+            title: string;
+        };
         AdminContact: {
             contact: string | null;
         };
@@ -7981,6 +8217,403 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listLibraryLabs: {
+        parameters: {
+            query?: {
+                course?: string;
+                year?: number;
+                track?: components["schemas"]["LibraryTrack"];
+                domain?: string;
+                level?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getLibraryLab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLabVersion"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    useLibraryLab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UseLibraryLab"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    compareLibraryVersions: {
+        parameters: {
+            query: {
+                from: number;
+                to: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryComparison"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setLibraryLabHidden: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryHidden"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listLibraryUploads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUploads"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    uploadLibraryBundle: {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUploadReport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBundleRefused"];
                 };
             };
             503: {

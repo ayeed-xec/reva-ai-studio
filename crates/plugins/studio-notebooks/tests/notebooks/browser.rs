@@ -90,6 +90,30 @@ async fn preloads_the_lab_files_and_the_model_helper_into_the_browser_notebook()
 }
 
 #[tokio::test]
+async fn never_hands_students_the_hidden_checks_or_the_solution() -> TestResult {
+    let studio = studio(None, true).await?;
+    let lite = format!("/api/notebooks/lite/{YEAR_ONE}");
+
+    let listing = studio
+        .call(Method::GET, &format!("{lite}/api/contents/all.json"), None)
+        .await?;
+    let checks = studio
+        .call(Method::GET, &format!("{lite}/files/checks.py"), None)
+        .await?;
+    let solution = studio
+        .call(Method::GET, &format!("{lite}/files/solution.ipynb"), None)
+        .await?;
+
+    assert!(!listing.text.contains("checks.py"), "{}", listing.text);
+    assert!(!listing.text.contains("solution"), "{}", listing.text);
+    assert_eq!(checks.status, StatusCode::NOT_FOUND);
+    assert!(!checks.text.contains("assert mark"));
+    assert_eq!(solution.status, StatusCode::NOT_FOUND);
+    assert!(!solution.text.contains("answer"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn explains_when_browser_notebooks_are_not_installed() -> TestResult {
     let studio = studio(None, false).await?;
 
