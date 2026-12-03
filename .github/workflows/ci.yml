@@ -379,6 +379,52 @@ jobs:
           path: ${{ runner.temp }}/extensions/*.log
           if-no-files-found: ignore
 
+  first-party-extensions:
+    name: First-party extensions against the real host
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: first-party-extensions
+
+      - name: Build the host and the extensions
+        run: cargo build -p studio-server --bin studio-server && cargo build -p labfeedback -p notices -p officehours
+
+      - name: Test the extensions against the fake host
+        run: cargo test -p studio-extension -p labfeedback -p notices -p officehours
+
+      - name: Install, approve and use all three through the host
+        run: bash extensions/real-host.sh target/debug/studio-server target/debug "$RUNNER_TEMP/first-party"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-party-extension-logs
+          path: ${{ runner.temp }}/first-party/*.log
+          if-no-files-found: ignore
+
   deploy:
     name: Deploy files
     runs-on: ubuntu-24.04
