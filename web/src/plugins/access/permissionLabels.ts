@@ -28,7 +28,10 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'grading.submit': { label: 'Submit your work for grading', group: 'Learning' },
   'notifications.set_preferences': { label: 'Choose which notifications you get', group: 'Learning' },
   'releases.view': { label: 'See what is new in the studio', group: 'Learning' },
+  'datasets.use': { label: 'Add datasets, use them in notebooks and import from OneDrive', group: 'Learning' },
+  'datasets.store_more': { label: 'Keep the larger researcher amount of dataset storage', group: 'Learning' },
   'labs.create': { label: 'Create labs', group: 'Teaching' },
+  'datasets.publish': { label: 'Add Shared (REVA) datasets and hide shared datasets', group: 'Teaching' },
   'labs.author': { label: 'Edit labs and make new versions', group: 'Teaching' },
   'labs.publish': { label: 'Publish labs to a batch', group: 'Teaching' },
   'labs.manage_team': { label: 'Choose who teaches a lab', group: 'Teaching' },
@@ -69,6 +72,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'gateway.configure': { label: 'Set the limits for the class model', group: 'Administration' },
   'monitoring.view': { label: 'Watch the health of the GPUs', group: 'Administration' },
   'monitoring.acknowledge': { label: 'Acknowledge GPU alerts', group: 'Administration' },
+  'datasets.oversee': { label: 'Decide dataset storage requests and see storage use', group: 'Administration' },
   'notifications.configure': { label: 'Edit notification wording and read the delivery log', group: 'Administration' },
   'roles.view': { label: 'See roles and who holds them', group: 'Administration' },
   'roles.manage': {

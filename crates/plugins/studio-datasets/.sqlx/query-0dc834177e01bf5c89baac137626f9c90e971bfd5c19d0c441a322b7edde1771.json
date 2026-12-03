@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO datasets_storage_requests (id, owner_id, requested_gib, reason, status,\n                                                created_at, updated_at)\n         VALUES ($1, $2, $3, $4, 'pending', $5, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0dc834177e01bf5c89baac137626f9c90e971bfd5c19d0c441a322b7edde1771"
+}

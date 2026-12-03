@@ -19,7 +19,7 @@ use studio_finetune::{Finetune, OPEN_LAB_WINDOW, RUN, RUN_RESEARCH};
 use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, Scope, UserId,
 };
-use studio_ports::fakes::{InMemoryRoster, RecordedMetrics};
+use studio_ports::fakes::{InMemoryDatasets, InMemoryRoster, RecordedMetrics};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
@@ -83,6 +83,7 @@ pub struct Lab {
     pub bookings: Arc<InMemoryBookings>,
     pub metrics: Arc<RecordedMetrics>,
     pub roster: Arc<InMemoryRoster>,
+    pub library: Arc<InMemoryDatasets>,
     pub clock: Arc<ManualClock>,
     pub plugin: Arc<Finetune>,
     pub state: PluginState,
@@ -117,12 +118,14 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
     let bookings = Arc::new(InMemoryBookings::new());
     let metrics = Arc::new(RecordedMetrics::new());
     let roster = Arc::new(InMemoryRoster::new());
+    let library = Arc::new(InMemoryDatasets::new());
     let plugin = Arc::new(Finetune::new(
         settings(config)?,
         compute.clone(),
         bookings.clone(),
         metrics.clone(),
         roster.clone(),
+        library.clone(),
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
     let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
@@ -146,6 +149,7 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
         bookings,
         metrics,
         roster,
+        library,
         clock,
         plugin,
         state,

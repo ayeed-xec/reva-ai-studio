@@ -31,6 +31,15 @@ enabled = []
 [notebooks]
 browser_assets = "__HOME__/reva-studio/current/jupyterlite"
 
+[datasets]
+root = "/var/lib/reva-studio/datasets"
+claim = "studio-datasets"
+student_quota_gib = 2
+researcher_quota_gib = 50
+max_file_gib = 10
+
+[datasets.onedrive]
+
 [compute]
 adapter = "kubernetes"
 base_url = "https://cluster.example.org"

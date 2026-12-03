@@ -14,6 +14,10 @@ NETWORK = "reva-notebooks"
 IMAGE = "reva-notebook:1"
 HOME = "/home/student"
 LAB_MOUNT = "/srv/lab"
+DATASET_MOUNT = f"{HOME}/datasets"
+DATASET_LIMIT = 32
+SLUG_LIMIT = 63
+SLUG_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 EDGE_NAME = "studio-edge"
 EDGE_PORT = 8100
 MIB = 1024 * 1024
@@ -33,6 +37,7 @@ blob_root = Path(os.environ["STUDIO_BLOB_ROOT"]).resolve()
 bundle_cache = state_dir / "bundles"
 service_token = Path(os.environ["STUDIO_HUB_SERVICE_TOKEN_FILE"]).read_text().strip()
 idle_timeout = int(os.environ["STUDIO_HUB_IDLE_TIMEOUT_SECONDS"])
+dataset_root = Path(os.environ["STUDIO_DATASET_ROOT"]).resolve() if os.environ.get("STUDIO_DATASET_ROOT") else None
 edge_address = docker.from_env().networks.get(NETWORK).attrs["IPAM"]["Config"][0]["Gateway"]
 
 
@@ -84,6 +89,30 @@ def unpacked_bundle(key, parts):
     return target
 
 
+def dataset_slug(slug):
+    if not isinstance(slug, str) or not 0 < len(slug) <= SLUG_LIMIT or slug[0] == "-" or not set(slug) <= SLUG_CHARACTERS:
+        raise refuse(f"dataset {slug!r} is not a dataset name")
+    return slug
+
+
+def dataset_volumes(entries):
+    if not isinstance(entries, list) or len(entries) > DATASET_LIMIT:
+        raise refuse(f"datasets must be a list of at most {DATASET_LIMIT} datasets")
+    if entries and dataset_root is None:
+        raise refuse("datasets were asked for, but STUDIO_DATASET_ROOT is not set for the hub")
+    volumes = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise refuse("each dataset must name its slug and folder")
+        slug = dataset_slug(entry.get("slug"))
+        parts = bundle_parts(entry.get("folder"))
+        directory = dataset_root.joinpath(*parts)
+        if not directory.is_dir():
+            raise refuse(f"dataset {slug} is not in the dataset folder")
+        volumes[str(directory)] = {"bind": f"{DATASET_MOUNT}/{slug}", "mode": "ro"}
+    return volumes
+
+
 async def apply_lab_options(spawner, options):
     spawner.mem_limit = requested_memory(options) * MIB
     volumes = {"reva-home-{username}": HOME}
@@ -93,6 +122,7 @@ async def apply_lab_options(spawner, options):
         directory = await asyncio.to_thread(unpacked_bundle, options["bundle"], parts)
         volumes[str(directory)] = {"bind": LAB_MOUNT, "mode": "ro"}
         environment["STUDIO_LAB_PATH"] = "/".join(parts[:-1]) or "lab"
+    volumes.update(dataset_volumes(options.get("datasets", [])))
     spawner.volumes = volumes
     spawner.environment = environment
 

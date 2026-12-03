@@ -98,3 +98,52 @@ describe('requests (admin)', () => {
     expect(router.state.location.pathname).toBe('/admin/requests');
   });
 });
+
+describe('dataset storage requests (admin)', () => {
+  it('approves_more_dataset_storage_from_the_requests_inbox', async () => {
+    const storageId = '0193a1c4-5b6e-7c00-8d00-000000000d51';
+    let approved: unknown;
+    server.use(
+      admin(['people.approve_request', 'datasets.oversee']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      serveApi('/api/datasets/requests', {
+        requests: [
+          {
+            id: storageId,
+            person: 'Diya Patel',
+            requested_gib: 20,
+            reason: 'Final-year project images',
+            status: 'pending',
+            granted_gib: null,
+            note: null,
+            used_bytes: 1932735283,
+            limit_bytes: 2147483648,
+            created_at: '2026-12-02T09:00:00Z',
+            decided_at: null,
+          },
+        ],
+      }),
+      http.post(`*/api/datasets/requests/${storageId}/approve`, async ({ request: sent }) => {
+        approved = await sent.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    const table = await screen.findByRole('table', { name: 'Dataset storage requests waiting for a decision' });
+    expect(table).toHaveTextContent('20 GB more');
+    expect(table).toHaveTextContent('1.8 GB of 2.0 GB');
+    await user.click(within(table).getByRole('button', { name: "Approve Diya Patel's storage request" }));
+
+    expect(await screen.findByText('Diya Patel now has 20 GB more dataset storage.')).toBeInTheDocument();
+    expect(approved).toEqual({});
+  });
+
+  it('leaves_storage_requests_out_for_someone_who_cannot_decide_them', async () => {
+    server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    expect(await screen.findByRole('heading', { name: 'GPU hours' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Dataset storage' })).not.toBeInTheDocument();
+  });
+});

@@ -77,7 +77,7 @@ function DatasetUpload({ maxKib, onUploaded }: { maxKib: number; onUploaded: (id
 export function ClassRunForm({ options, starting, failure, onStart }: ClassRunFormProps) {
   const [name, setName] = useState('');
   const [model, setModel] = useState(options.models.at(0)?.id ?? '');
-  const [dataset, setDataset] = useState(options.datasets.at(0)?.id ?? '');
+  const [dataset, setDataset] = useState(options.datasets.at(0)?.id ?? options.library.at(0)?.id ?? '');
   const [rank, setRank] = useState(String(options.defaults.lora_rank));
   const [microBatch, setMicroBatch] = useState(String(options.defaults.micro_batch));
   const [seqLen, setSeqLen] = useState(String(options.defaults.seq_len));
@@ -136,16 +136,26 @@ export function ClassRunForm({ options, starting, failure, onStart }: ClassRunFo
         </Field>
         <Field
           label="Dataset"
-          hint={options.datasets.length === 0 ? 'Upload a dataset above first.' : 'One of the datasets you uploaded.'}
+          hint={
+            options.datasets.length === 0 && options.library.length === 0
+              ? 'Upload a dataset above first, or add a small JSON Lines file on the Datasets page.'
+              : 'One you uploaded here, or one of your own datasets from the Datasets page that is small enough.'
+          }
         >
           {(control) => (
             <Select
               {...control}
               value={dataset}
-              options={options.datasets.map((option) => ({
-                value: option.id,
-                label: `${option.name} · ${String(option.examples)} examples`,
-              }))}
+              options={[
+                ...options.datasets.map((option) => ({
+                  value: option.id,
+                  label: `${option.name} · ${String(option.examples)} examples`,
+                })),
+                ...options.library.map((option) => ({
+                  value: option.id,
+                  label: `${option.name} · v${String(option.version)} from your datasets`,
+                })),
+              ]}
               onChange={(event) => {
                 setDataset(event.target.value);
               }}

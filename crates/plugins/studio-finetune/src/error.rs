@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use studio_compute::provider::ComputeError;
 use studio_plugin::Problem;
+use studio_ports::datasets::DatasetError;
 use studio_ports::roster::RosterError;
 use studio_ports::value::InvalidValue;
 
@@ -43,6 +44,8 @@ pub(crate) enum FinetuneError {
     Jobs(#[from] studio_db::DbError),
     #[error("the class queue pass could not be encoded: {0}")]
     Encode(serde_json::Error),
+    #[error(transparent)]
+    Library(#[from] DatasetError),
 }
 
 impl FinetuneError {
@@ -124,6 +127,11 @@ impl FinetuneError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 "queue_unavailable",
                 "The class queue could not be advanced. Your run is saved; it will start on the next pass. If it keeps failing, check the server log.",
+            ),
+            Self::Library(_) => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "datasets_unavailable",
+                "Your Datasets library could not be read just now. Try again in a minute, or upload the file here instead.",
             ),
         }
     }

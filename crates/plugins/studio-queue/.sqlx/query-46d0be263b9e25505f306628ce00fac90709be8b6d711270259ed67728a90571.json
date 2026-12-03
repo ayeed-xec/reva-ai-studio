@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT job.id AS \"id: JobId\", job.name, job.image, job.command, job.gpu_shares,\n                  job.max_run_hours, job.checkpoint_dir, job.attempt,\n                  job.state AS \"state: JobState\", job.outcome, job.queued_at, job.started_at,\n                  job.finished_at, job.admitted_at IS NOT NULL AS \"admitted!\",\n                  (SELECT count(*) FROM queue_jobs AS earlier\n                   WHERE earlier.state = 'waiting' AND earlier.admitted_at IS NULL\n                     AND earlier.queued_at < job.queued_at) AS ahead\n           FROM queue_jobs AS job WHERE job.owner_id = $1\n           ORDER BY job.queued_at DESC, job.id DESC LIMIT 100",
+  "query": "SELECT id AS \"id: JobId\", owner_id, image, command, gpu_shares, max_run_hours,\n                  checkpoint_dir, namespace, attempt, state AS \"state: JobState\",\n                  admitted_at IS NOT NULL AS \"admitted!\", datasets\n           FROM queue_jobs\n           WHERE state = 'waiting' AND admitted_at IS NULL\n           ORDER BY queued_at, id",
   "describe": {
     "columns": [
       {
@@ -10,8 +10,8 @@
       },
       {
         "ordinal": 1,
-        "name": "name",
-        "type_info": "Text"
+        "name": "owner_id",
+        "type_info": "Uuid"
       },
       {
         "ordinal": 2,
@@ -40,11 +40,16 @@
       },
       {
         "ordinal": 7,
+        "name": "namespace",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
         "name": "attempt",
         "type_info": "Int4"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "state: JobState",
         "type_info": {
           "Custom": {
@@ -62,40 +67,18 @@
         }
       },
       {
-        "ordinal": 9,
-        "name": "outcome",
-        "type_info": "Text"
-      },
-      {
         "ordinal": 10,
-        "name": "queued_at",
-        "type_info": "Timestamptz"
-      },
-      {
-        "ordinal": 11,
-        "name": "started_at",
-        "type_info": "Timestamptz"
-      },
-      {
-        "ordinal": 12,
-        "name": "finished_at",
-        "type_info": "Timestamptz"
-      },
-      {
-        "ordinal": 13,
         "name": "admitted!",
         "type_info": "Bool"
       },
       {
-        "ordinal": 14,
-        "name": "ahead",
-        "type_info": "Int8"
+        "ordinal": 11,
+        "name": "datasets",
+        "type_info": "TextArray"
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -107,13 +90,10 @@
       false,
       false,
       false,
-      true,
       false,
-      true,
-      true,
       null,
-      null
+      false
     ]
   },
-  "hash": "6ea239c6d969db3e5e7877651e3b4811352e93b295428e7d7d3a94748346d38c"
+  "hash": "46d0be263b9e25505f306628ce00fac90709be8b6d711270259ed67728a90571"
 }

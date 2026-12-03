@@ -170,6 +170,10 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "clusterops.high_risk",
                 "clusterops.read",
                 "clusterops.write",
+                "datasets.oversee",
+                "datasets.publish",
+                "datasets.store_more",
+                "datasets.use",
                 "gateway.configure",
                 "grading.extend",
                 "grading.release",
@@ -216,6 +220,9 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             RoleScope::Global,
             &[
                 "chat.use",
+                "datasets.publish",
+                "datasets.store_more",
+                "datasets.use",
                 "finetune.open_lab_window",
                 "finetune.run",
                 "labs.create",
@@ -246,6 +253,8 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             &[
                 "booking.book_researcher_slice",
                 "booking.queue_job",
+                "datasets.store_more",
+                "datasets.use",
                 "finetune.run",
                 "finetune.run_research",
                 "gateway.use",
@@ -261,6 +270,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             RoleScope::Global,
             &[
                 "chat.use",
+                "datasets.use",
                 "finetune.run",
                 "gateway.use",
                 "grading.submit",

@@ -61,6 +61,7 @@ pub(crate) struct Experiment<'a> {
     pub(crate) gpu_shares: NonZeroU32,
     pub(crate) max_run_hours: NonZeroU32,
     pub(crate) checkpoint_dir: &'a str,
+    pub(crate) datasets: &'a [ClaimMount],
 }
 
 pub(crate) fn checkpoint_dir(settings: &Settings, owner: UserId, folder: &str) -> String {
@@ -99,12 +100,14 @@ pub(crate) fn workload(
             CHECKPOINT_VARIABLE.to_owned(),
             experiment.checkpoint_dir.to_owned(),
         )]),
-        volumes: vec![ClaimMount {
+        volumes: std::iter::once(ClaimMount {
             claim: settings.checkpoint_claim.clone(),
             mount_path: format!("{}/{owner}", settings.checkpoint_root),
             sub_path: Some(owner),
             read_only: false,
-        }],
+        })
+        .chain(experiment.datasets.iter().cloned())
+        .collect(),
         deadline: Some(Duration::from_secs(limit)),
     })
 }

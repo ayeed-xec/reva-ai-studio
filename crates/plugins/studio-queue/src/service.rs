@@ -5,9 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
-use studio_compute::names::{ImageRef, Namespace, WorkloadName};
+use studio_compute::names::{ClaimName, ImageRef, Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
-use studio_plugin::{Caller, PluginState};
+use studio_compute::workload::ClaimMount;
+use studio_plugin::{Caller, PluginState, UserId};
+use studio_ports::datasets::{DatasetError, DatasetLibrary, DatasetSlug};
+use studio_ports::roster::PersonId;
 use uuid::Uuid;
 
 use crate::admission;
@@ -23,11 +26,14 @@ pub(crate) const OUTBOUND_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_NAME_CHARS: usize = 80;
 const MAX_FOLDER_CHARS: usize = 63;
 const MAX_COMMAND_CHARS: usize = 4096;
+const MAX_DATASETS: usize = 8;
+const DATASET_ROOT: &str = "/datasets";
 
 pub(crate) struct Experiments {
     pub(crate) settings: Settings,
     pub(crate) compute: Arc<dyn ComputeProvider>,
     pub(crate) bookings: Arc<dyn BookedShares>,
+    pub(crate) library: Arc<dyn DatasetLibrary>,
 }
 
 #[derive(Deserialize)]
@@ -39,6 +45,8 @@ pub(crate) struct JobRequest {
     gpu_shares: u32,
     max_run_hours: u32,
     checkpoint_folder: String,
+    #[serde(default)]
+    datasets: Vec<String>,
 }
 
 pub(crate) async fn board(
@@ -108,6 +116,8 @@ pub(crate) async fn submit(
     let gpu_shares = shares(settings, request.gpu_shares)?;
     let max_run_hours = run_hours(settings, request.max_run_hours)?;
     let owner = caller.user();
+    let datasets = chosen_datasets(&request.datasets)?;
+    let mounts = dataset_mounts(desk, owner, &datasets).await?;
     let now = state.clock.now();
     let windows = store::approved_windows(state.db.pool(), owner.as_uuid(), now).await?;
     domain::admit(
@@ -129,6 +139,7 @@ pub(crate) async fn submit(
             gpu_shares,
             max_run_hours,
             checkpoint_dir: &checkpoint_dir,
+            datasets: &mounts,
         },
         settings,
     )
@@ -146,6 +157,7 @@ pub(crate) async fn submit(
             checkpoint_dir: &checkpoint_dir,
             namespace: settings.namespace.as_str(),
             job_spec: &spec::manifest(&workload),
+            datasets: &datasets,
             queued_at: now,
         },
     )
@@ -221,6 +233,7 @@ pub(crate) async fn resume(
         .attempt
         .checked_add(1)
         .ok_or_else(|| QueueError::Invalid("This job has been resumed too many times.".into()))?;
+    let mounts = dataset_mounts(desk, owner, &job.datasets).await?;
     let workload = spec::workload(
         &Experiment {
             id,
@@ -231,6 +244,7 @@ pub(crate) async fn resume(
             gpu_shares,
             max_run_hours,
             checkpoint_dir: &job.checkpoint_dir,
+            datasets: &mounts,
         },
         settings,
     )
@@ -252,6 +266,76 @@ pub(crate) async fn resume(
     }
     admission::run(state, desk).await?;
     Ok(())
+}
+
+fn chosen_datasets(requested: &[String]) -> Result<Vec<String>, QueueError> {
+    let mut chosen: Vec<String> = Vec::new();
+    for slug in requested {
+        let slug = slug.trim();
+        if DatasetSlug::new(slug).is_err() {
+            return Err(QueueError::Invalid(format!(
+                "{slug} is not a dataset name. Copy the short name shown on the Datasets page, such as quiz-marks."
+            )));
+        }
+        if !chosen.iter().any(|known| known == slug) {
+            chosen.push(slug.to_owned());
+        }
+    }
+    if chosen.len() > MAX_DATASETS {
+        return Err(QueueError::Invalid(format!(
+            "Attach at most {MAX_DATASETS} datasets to one job."
+        )));
+    }
+    Ok(chosen)
+}
+
+pub(crate) async fn dataset_mounts(
+    desk: &Experiments,
+    owner: UserId,
+    slugs: &[String],
+) -> Result<Vec<ClaimMount>, QueueError> {
+    if slugs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let claim = desk.library.claim().ok_or_else(|| {
+        QueueError::Invalid(
+            "Datasets cannot be attached to jobs yet because the studio keeps them only on its own disk. Ask the studio admin to set the dataset claim."
+                .to_owned(),
+        )
+    })?;
+    let claim = ClaimName::new(claim).map_err(QueueError::Spec)?;
+    let slugs = slugs
+        .iter()
+        .map(|slug| DatasetSlug::new(slug.clone()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(QueueError::Spec)?;
+    let mounted = tokio::time::timeout(
+        OUTBOUND_TIMEOUT,
+        desk.library
+            .attachable(PersonId::from_uuid(owner.as_uuid()), &slugs),
+    )
+    .await
+    .map_err(|_| QueueError::Timeout)?
+    .map_err(|error| match error {
+        DatasetError::NotVisible(_) => QueueError::Invalid(capitalised(&error.to_string())),
+        DatasetError::Unavailable(reason) => QueueError::Library(reason),
+    })?;
+    Ok(mounted
+        .into_iter()
+        .map(|dataset| ClaimMount {
+            claim: claim.clone(),
+            mount_path: format!("{DATASET_ROOT}/{}", dataset.slug),
+            sub_path: Some(dataset.folder),
+            read_only: true,
+        })
+        .collect())
+}
+
+fn capitalised(text: &str) -> String {
+    let mut characters = text.chars();
+    characters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(characters).collect::<String>() + "."
+    })
 }
 
 pub(crate) fn checked_job<'a>(

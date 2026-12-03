@@ -20,6 +20,7 @@ use axum::routing::{get, on, post};
 use studio_plugin::events::NotebookSubmitted;
 use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::blobs::BlobStore;
+use studio_ports::datasets::DatasetLibrary;
 use studio_ports::roster::Roster;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -44,6 +45,7 @@ pub(crate) struct Shared {
     roster: Arc<dyn Roster>,
     browser: PathBuf,
     hub: Option<Hub>,
+    datasets: Arc<dyn DatasetLibrary>,
 }
 
 impl Shared {
@@ -85,6 +87,7 @@ impl Notebooks {
         roster: Arc<dyn Roster>,
         browser_assets: PathBuf,
         hub: Option<HubConnection>,
+        datasets: Arc<dyn DatasetLibrary>,
     ) -> Result<Self, reqwest::Error> {
         Ok(Self {
             shared: Arc::new(Shared {
@@ -93,6 +96,7 @@ impl Notebooks {
                 roster,
                 browser: browser_assets,
                 hub: hub.map(Hub::new).transpose()?,
+                datasets,
             }),
         })
     }

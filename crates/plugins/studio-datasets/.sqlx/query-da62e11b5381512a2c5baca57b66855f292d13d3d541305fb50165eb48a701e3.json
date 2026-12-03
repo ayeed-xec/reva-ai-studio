@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE datasets_entries\n         SET hidden_at = CASE WHEN $3::text IS NULL THEN NULL ELSE $4::timestamptz END,\n             hidden_by = CASE WHEN $3::text IS NULL THEN NULL ELSE $2::uuid END,\n             hidden_reason = $3, updated_at = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da62e11b5381512a2c5baca57b66855f292d13d3d541305fb50165eb48a701e3"
+}

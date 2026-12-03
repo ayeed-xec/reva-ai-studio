@@ -21,6 +21,7 @@ pub(crate) struct NewJob<'a> {
     pub(crate) checkpoint_dir: &'a str,
     pub(crate) namespace: &'a str,
     pub(crate) job_spec: &'a Value,
+    pub(crate) datasets: &'a [String],
     pub(crate) queued_at: OffsetDateTime,
 }
 
@@ -36,6 +37,7 @@ pub(crate) struct TrackedJob {
     pub(crate) attempt: i32,
     pub(crate) state: JobState,
     pub(crate) admitted: bool,
+    pub(crate) datasets: Vec<String>,
 }
 
 pub(crate) struct JobRow {
@@ -46,6 +48,7 @@ pub(crate) struct JobRow {
     pub(crate) gpu_shares: i32,
     pub(crate) max_run_hours: i32,
     pub(crate) checkpoint_dir: String,
+    pub(crate) datasets: Vec<String>,
     pub(crate) attempt: i32,
     pub(crate) state: JobState,
     pub(crate) outcome: Option<String>,
@@ -99,8 +102,9 @@ pub(crate) async fn insert_job(
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO queue_jobs (id, owner_id, name, image, command, gpu_shares, max_run_hours,
-                                 checkpoint_dir, namespace, attempt, job_spec, state, queued_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $10, 'waiting', $11)",
+                                 checkpoint_dir, namespace, attempt, job_spec, state, queued_at,
+                                 datasets)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $10, 'waiting', $11, $12)",
         job.id.as_uuid(),
         job.owner,
         job.name,
@@ -112,6 +116,7 @@ pub(crate) async fn insert_job(
         job.namespace,
         Json(job.job_spec) as _,
         job.queued_at,
+        job.datasets,
     )
     .execute(executor)
     .await
@@ -156,7 +161,7 @@ pub(crate) async fn tracked_job(
         TrackedJob,
         r#"SELECT id AS "id: JobId", owner_id, image, command, gpu_shares, max_run_hours,
                   checkpoint_dir, namespace, attempt, state AS "state: JobState",
-                  admitted_at IS NOT NULL AS "admitted!"
+                  admitted_at IS NOT NULL AS "admitted!", datasets
            FROM queue_jobs WHERE id = $1 AND owner_id = $2"#,
         id.as_uuid(),
         owner,
@@ -172,7 +177,7 @@ pub(crate) async fn admitted_live_jobs(
         TrackedJob,
         r#"SELECT id AS "id: JobId", owner_id, image, command, gpu_shares, max_run_hours,
                   checkpoint_dir, namespace, attempt, state AS "state: JobState",
-                  admitted_at IS NOT NULL AS "admitted!"
+                  admitted_at IS NOT NULL AS "admitted!", datasets
            FROM queue_jobs
            WHERE state IN ('waiting', 'running') AND admitted_at IS NOT NULL"#,
     )
@@ -187,7 +192,7 @@ pub(crate) async fn held_jobs(
         TrackedJob,
         r#"SELECT id AS "id: JobId", owner_id, image, command, gpu_shares, max_run_hours,
                   checkpoint_dir, namespace, attempt, state AS "state: JobState",
-                  admitted_at IS NOT NULL AS "admitted!"
+                  admitted_at IS NOT NULL AS "admitted!", datasets
            FROM queue_jobs
            WHERE state = 'waiting' AND admitted_at IS NULL
            ORDER BY queued_at, id"#,
@@ -297,7 +302,7 @@ pub(crate) async fn jobs_of(
     sqlx::query_as!(
         JobRow,
         r#"SELECT job.id AS "id: JobId", job.name, job.image, job.command, job.gpu_shares,
-                  job.max_run_hours, job.checkpoint_dir, job.attempt,
+                  job.max_run_hours, job.checkpoint_dir, job.datasets, job.attempt,
                   job.state AS "state: JobState", job.outcome, job.queued_at, job.started_at,
                   job.finished_at, job.admitted_at IS NOT NULL AS "admitted!",
                   (SELECT count(*) FROM queue_jobs AS earlier

@@ -1,6 +1,7 @@
 import { useRights } from '../../shell/useRights';
 import { PageHead } from '../../ui/PageHead';
 import { GpuHourRequests } from './GpuHourRequests';
+import { StorageRequests } from './StorageRequests';
 import { WholeGpuRequests } from './WholeGpuRequests';
 
 export default function RequestsPage() {
@@ -11,6 +12,7 @@ export default function RequestsPage() {
       <div className="mt-4 grid gap-8">
         <GpuHourRequests />
         {rights.everywhere('queue.approve_window') ? <WholeGpuRequests /> : null}
+        {rights.everywhere('datasets.oversee') ? <StorageRequests /> : null}
       </div>
     </>
   );
