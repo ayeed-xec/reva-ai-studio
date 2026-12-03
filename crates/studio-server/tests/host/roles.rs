@@ -146,6 +146,12 @@ fn ai() -> Value {
     ] })
 }
 
+fn compute() -> Value {
+    json!({ "title": "Compute", "entries": [
+        { "plugin": "people", "label": "Request GPU hours", "path": "/gpu-hours" },
+    ] })
+}
+
 fn about() -> Value {
     json!({ "title": "About", "entries": [
         { "plugin": "releases", "label": "What's built", "path": "/releases" },
@@ -174,11 +180,13 @@ async fn person_with_two_roles_sees_the_union_of_nav() -> TestResult {
             ai(),
             { "title": "Teaching", "entries": [
                 { "plugin": "people", "label": "My batches", "path": "/batches" },
+                { "plugin": "people", "label": "Endorse GPU hours", "path": "/endorse-hours" },
             ] },
             { "title": "Administration", "entries": [
                 gpu_monitoring(),
                 { "plugin": "people", "label": "Users", "path": "/admin/users" },
                 { "plugin": "people", "label": "Batches", "path": "/admin/batches" },
+                { "plugin": "people", "label": "GPU hour requests", "path": "/admin/gpu-hours" },
             ] },
             about(),
         ])
@@ -222,6 +230,7 @@ async fn custom_role_takes_effect_on_next_request() -> TestResult {
         json!([
             home(),
             ai(),
+            compute(),
             { "title": "Administration", "entries": [gpu_monitoring()] },
             about(),
         ])
@@ -251,7 +260,7 @@ async fn removed_assignment_stops_on_next_request() -> TestResult {
 
     let nav = nav(&r0.host, &cookie).await?;
     assert_eq!(nav["person"]["roles"], json!(["Student"]));
-    assert_eq!(nav["sections"], json!([home(), ai(), about()]));
+    assert_eq!(nav["sections"], json!([home(), ai(), compute(), about()]));
     Ok(())
 }
 
@@ -275,7 +284,7 @@ async fn expired_assignment_grants_nothing() -> TestResult {
 
     let nav = nav(&r0.host, &cookie).await?;
     assert_eq!(nav["person"]["roles"], json!(["Student"]));
-    assert_eq!(nav["sections"], json!([home(), ai(), about()]));
+    assert_eq!(nav["sections"], json!([home(), ai(), compute(), about()]));
     Ok(())
 }
 
@@ -344,7 +353,7 @@ async fn unknown_permission_in_database_is_ignored() -> TestResult {
 
     let nav = nav(&r0.host, &cookie).await?;
 
-    assert_eq!(nav["sections"], json!([home(), ai(), about()]));
+    assert_eq!(nav["sections"], json!([home(), ai(), compute(), about()]));
     Ok(())
 }
 

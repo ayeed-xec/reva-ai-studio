@@ -26,6 +26,7 @@ pub(crate) struct NewJob<'a> {
 
 pub(crate) struct TrackedJob {
     pub(crate) id: JobId,
+    pub(crate) owner_id: Uuid,
     pub(crate) image: String,
     pub(crate) command: Vec<String>,
     pub(crate) gpu_shares: i32,
@@ -34,6 +35,7 @@ pub(crate) struct TrackedJob {
     pub(crate) namespace: String,
     pub(crate) attempt: i32,
     pub(crate) state: JobState,
+    pub(crate) admitted: bool,
 }
 
 pub(crate) struct JobRow {
@@ -50,6 +52,18 @@ pub(crate) struct JobRow {
     pub(crate) queued_at: OffsetDateTime,
     pub(crate) started_at: Option<OffsetDateTime>,
     pub(crate) finished_at: Option<OffsetDateTime>,
+    pub(crate) admitted: bool,
+    pub(crate) ahead: Option<i64>,
+}
+
+pub(crate) struct WaitingRow {
+    pub(crate) id: JobId,
+    pub(crate) owner_id: Uuid,
+    pub(crate) name: String,
+    pub(crate) gpu_shares: i32,
+    pub(crate) queued_at: OffsetDateTime,
+    pub(crate) started_at: Option<OffsetDateTime>,
+    pub(crate) admitted: bool,
     pub(crate) ahead: Option<i64>,
 }
 
@@ -120,7 +134,8 @@ pub(crate) async fn requeue(
     let updated = sqlx::query!(
         "UPDATE queue_jobs
          SET state = 'waiting', attempt = attempt + 1, job_spec = $3, outcome = NULL,
-             queued_at = $4, started_at = NULL, finished_at = NULL, updated_at = $4
+             queued_at = $4, started_at = NULL, finished_at = NULL, admitted_at = NULL,
+             updated_at = $4
          WHERE id = $1 AND attempt = $2 AND state IN ('failed', 'stopped')",
         job.id.as_uuid(),
         job.attempt,
@@ -139,8 +154,9 @@ pub(crate) async fn tracked_job(
 ) -> Result<Option<TrackedJob>, sqlx::Error> {
     sqlx::query_as!(
         TrackedJob,
-        r#"SELECT id AS "id: JobId", image, command, gpu_shares, max_run_hours, checkpoint_dir,
-                  namespace, attempt, state AS "state: JobState"
+        r#"SELECT id AS "id: JobId", owner_id, image, command, gpu_shares, max_run_hours,
+                  checkpoint_dir, namespace, attempt, state AS "state: JobState",
+                  admitted_at IS NOT NULL AS "admitted!"
            FROM queue_jobs WHERE id = $1 AND owner_id = $2"#,
         id.as_uuid(),
         owner,
@@ -149,16 +165,83 @@ pub(crate) async fn tracked_job(
     .await
 }
 
-pub(crate) async fn live_jobs_of(
+pub(crate) async fn admitted_live_jobs(
     executor: impl PgExecutor<'_>,
-    owner: Uuid,
 ) -> Result<Vec<TrackedJob>, sqlx::Error> {
     sqlx::query_as!(
         TrackedJob,
-        r#"SELECT id AS "id: JobId", image, command, gpu_shares, max_run_hours, checkpoint_dir,
-                  namespace, attempt, state AS "state: JobState"
-           FROM queue_jobs WHERE owner_id = $1 AND state IN ('waiting', 'running')"#,
-        owner,
+        r#"SELECT id AS "id: JobId", owner_id, image, command, gpu_shares, max_run_hours,
+                  checkpoint_dir, namespace, attempt, state AS "state: JobState",
+                  admitted_at IS NOT NULL AS "admitted!"
+           FROM queue_jobs
+           WHERE state IN ('waiting', 'running') AND admitted_at IS NOT NULL"#,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn held_jobs(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<TrackedJob>, sqlx::Error> {
+    sqlx::query_as!(
+        TrackedJob,
+        r#"SELECT id AS "id: JobId", owner_id, image, command, gpu_shares, max_run_hours,
+                  checkpoint_dir, namespace, attempt, state AS "state: JobState",
+                  admitted_at IS NOT NULL AS "admitted!"
+           FROM queue_jobs
+           WHERE state = 'waiting' AND admitted_at IS NULL
+           ORDER BY queued_at, id"#,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn try_admission_lock(executor: impl PgExecutor<'_>) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT pg_try_advisory_xact_lock(hashtext('queue.admission')) AS "locked!""#
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn starting_shares(executor: impl PgExecutor<'_>) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT COALESCE(sum(gpu_shares), 0) AS "shares!" FROM queue_jobs
+           WHERE state = 'waiting' AND admitted_at IS NOT NULL"#,
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn mark_admitted(
+    executor: impl PgExecutor<'_>,
+    job: &TrackedJob,
+    now: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query!(
+        "UPDATE queue_jobs SET admitted_at = $3, updated_at = $3
+         WHERE id = $1 AND attempt = $2 AND state = 'waiting' AND admitted_at IS NULL",
+        job.id.as_uuid(),
+        job.attempt,
+        now,
+    )
+    .execute(executor)
+    .await?;
+    Ok(updated.rows_affected() == 1)
+}
+
+pub(crate) async fn waiting_jobs(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<WaitingRow>, sqlx::Error> {
+    sqlx::query_as!(
+        WaitingRow,
+        r#"SELECT job.id AS "id: JobId", job.owner_id, job.name, job.gpu_shares, job.queued_at,
+                  job.started_at, job.admitted_at IS NOT NULL AS "admitted!",
+                  (SELECT count(*) FROM queue_jobs AS earlier
+                   WHERE earlier.state = 'waiting' AND earlier.admitted_at IS NULL
+                     AND earlier.queued_at < job.queued_at) AS ahead
+           FROM queue_jobs AS job WHERE job.state = 'waiting'
+           ORDER BY job.queued_at, job.id"#,
     )
     .fetch_all(executor)
     .await
@@ -173,9 +256,10 @@ pub(crate) async fn jobs_of(
         r#"SELECT job.id AS "id: JobId", job.name, job.image, job.command, job.gpu_shares,
                   job.max_run_hours, job.checkpoint_dir, job.attempt,
                   job.state AS "state: JobState", job.outcome, job.queued_at, job.started_at,
-                  job.finished_at,
+                  job.finished_at, job.admitted_at IS NOT NULL AS "admitted!",
                   (SELECT count(*) FROM queue_jobs AS earlier
-                   WHERE earlier.state = 'waiting' AND earlier.queued_at < job.queued_at) AS ahead
+                   WHERE earlier.state = 'waiting' AND earlier.admitted_at IS NULL
+                     AND earlier.queued_at < job.queued_at) AS ahead
            FROM queue_jobs AS job WHERE job.owner_id = $1
            ORDER BY job.queued_at DESC, job.id DESC LIMIT 100"#,
         owner,

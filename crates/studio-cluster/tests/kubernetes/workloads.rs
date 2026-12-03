@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use studio_compute::names::{Namespace, WorkloadName};
+use studio_compute::names::{ClaimName, LabelKey, LabelValue, Namespace, WorkloadName};
 use studio_compute::provider::{ComputeError, ComputeProvider};
-use studio_compute::workload::{WorkloadKind, WorkloadPhase};
+use studio_compute::workload::{ClaimMount, WorkloadKind, WorkloadPhase};
 use studio_ports::gpu::NodeName;
 
 use crate::support::fake_api::{FakeKubernetes, Kind};
@@ -17,8 +18,18 @@ fn assert_locked_down(pod_spec: &Value) {
         pod_spec["securityContext"],
         json!({ "runAsNonRoot": true, "seccompProfile": { "type": "RuntimeDefault" } })
     );
-    for host_access in ["hostNetwork", "hostPID", "hostIPC", "volumes"] {
+    for host_access in ["hostNetwork", "hostPID", "hostIPC"] {
         assert_eq!(pod_spec[host_access], Value::Null, "{host_access} is set");
+    }
+    for volume in pod_spec["volumes"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+    {
+        let kinds: Vec<&String> = volume
+            .as_object()
+            .map(|fields| fields.keys().filter(|key| *key != "name").collect())
+            .unwrap_or_default();
+        assert_eq!(kinds, ["persistentVolumeClaim"], "{volume} is not a claim");
     }
     let containers = pod_spec["containers"]
         .as_array()
@@ -59,6 +70,52 @@ async fn every_session_and_job_runs_unprivileged_without_host_access() -> TestRe
         .object(Kind::Job, NAMESPACE, "finetune-b-2341")
         .ok_or("the job was not created")?;
     assert_locked_down(&job["spec"]["template"]["spec"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_queued_job_keeps_the_locked_down_pod_and_mounts_only_its_checkpoint_claim() -> TestResult
+{
+    let fake = FakeKubernetes::start().await?;
+    let mut spec = booked("experiment-0193-1", WorkloadKind::BatchJob, "b-2350")?;
+    spec.pinned_node = None;
+    spec.labels = spec.labels.with(
+        LabelKey::new("kueue.x-k8s.io/queue-name")?,
+        LabelValue::new("researcher-jobs")?,
+    );
+    spec.env = BTreeMap::from([(
+        "CHECKPOINT_DIR".to_owned(),
+        "/checkpoints/u-0418/resnet/".to_owned(),
+    )]);
+    spec.volumes = vec![ClaimMount {
+        claim: ClaimName::new("researcher-checkpoints")?,
+        mount_path: "/checkpoints/u-0418".to_owned(),
+        sub_path: Some("u-0418".to_owned()),
+    }];
+    spec.deadline = Some(Duration::from_secs(8 * 3600));
+
+    let created = provider(&fake)?.create_workload(&spec).await?;
+
+    assert_eq!(created.spec, spec);
+    let job = fake
+        .object(Kind::Job, NAMESPACE, "experiment-0193-1")
+        .ok_or("the job was not created")?;
+    let pod = &job["spec"]["template"]["spec"];
+    assert_locked_down(pod);
+    assert_eq!(job["spec"]["activeDeadlineSeconds"], 28_800);
+    assert_eq!(pod["activeDeadlineSeconds"], Value::Null);
+    assert_eq!(
+        pod["volumes"],
+        json!([{ "name": "volume-0", "persistentVolumeClaim": { "claimName": "researcher-checkpoints" } }])
+    );
+    assert_eq!(
+        pod["containers"][0]["volumeMounts"],
+        json!([{ "name": "volume-0", "mountPath": "/checkpoints/u-0418", "subPath": "u-0418" }])
+    );
+    assert_eq!(
+        pod["containers"][0]["env"],
+        json!([{ "name": "CHECKPOINT_DIR", "value": "/checkpoints/u-0418/resnet/" }])
+    );
     Ok(())
 }
 

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::num::NonZeroU32;
 
@@ -34,6 +35,9 @@ fn stray(name: &str, labels: Labels) -> Result<WorkloadSpec, Box<dyn Error>> {
         }),
         pinned_node: Some(NodeName::new(RESEARCH_NODE)?),
         memory_mib: NonZeroU32::MIN.saturating_add(8_191),
+        env: BTreeMap::new(),
+        volumes: Vec::new(),
+        deadline: None,
     })
 }
 
@@ -100,6 +104,30 @@ async fn a_pod_naming_a_booking_the_studio_never_made_is_drift() -> TestResult {
         [Drift::UnbookedWorkload { name, .. }] if name.as_str() == "copied-session"
     ));
     assert_eq!(studio.compute.deletions(), []);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_running_queued_experiment_on_a_slice_is_not_drift() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let labels = Labels::new().with(
+        LabelKey::new("studio.reva.edu.in/experiment")?,
+        LabelValue::new(Uuid::now_v7().to_string())?,
+    );
+    let mut queued = stray("experiment-0193-1", labels)?;
+    queued.pinned_node = None;
+    studio.compute.create_workload(&queued).await?;
+    studio
+        .compute
+        .create_workload(&stray("manual-train", Labels::new())?)
+        .await?;
+
+    let drift = reconcile::reconcile(&studio.desk(), studio.pool(), studio.now()).await?;
+
+    assert!(matches!(
+        drift.as_slice(),
+        [Drift::UnbookedWorkload { name, .. }] if name.as_str() == "manual-train"
+    ));
     Ok(())
 }
 

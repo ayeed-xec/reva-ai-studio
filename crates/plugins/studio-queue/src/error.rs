@@ -5,6 +5,7 @@ use studio_compute::provider::ComputeError;
 use studio_plugin::Problem;
 use studio_ports::value::InvalidValue;
 
+use crate::bookings::BookingsUnavailable;
 use crate::domain::Refusal;
 use crate::service::OUTBOUND_TIMEOUT;
 
@@ -28,11 +29,17 @@ pub(crate) enum QueueError {
     People(#[from] AuthError),
     #[error("the job could not be described for the cluster: {0}")]
     Spec(InvalidValue),
+    #[error(transparent)]
+    Bookings(#[from] BookingsUnavailable),
+    #[error("the next queue check could not be scheduled: {0}")]
+    Jobs(#[from] studio_db::DbError),
+    #[error("the next queue check could not be encoded: {0}")]
+    Encode(serde_json::Error),
 }
 
 impl QueueError {
     pub(crate) fn is_upstream(&self) -> bool {
-        matches!(self, Self::Compute(_) | Self::Timeout)
+        matches!(self, Self::Compute(_) | Self::Timeout | Self::Bookings(_))
     }
 
     fn problem(&self) -> Problem {
@@ -74,7 +81,12 @@ impl QueueError {
                     OUTBOUND_TIMEOUT.as_secs()
                 ),
             ),
-            Self::Database(_) | Self::People(_) => Problem::new(
+            Self::Bookings(_) => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "bookings_unavailable",
+                "The GPU bookings could not be read, so free GPU shares could not be counted. Try again in a minute.",
+            ),
+            Self::Database(_) | Self::People(_) | Self::Jobs(_) | Self::Encode(_) => Problem::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "queue_unavailable",
                 "Your experiments could not be read from the database. Try again in a minute; if it keeps failing, tell the AI Lab administrators.",
@@ -92,7 +104,12 @@ impl IntoResponse for QueueError {
     fn into_response(self) -> Response {
         if matches!(
             self,
-            Self::Database(_) | Self::People(_) | Self::Spec(_) | Self::Compute(_)
+            Self::Database(_)
+                | Self::People(_)
+                | Self::Spec(_)
+                | Self::Compute(_)
+                | Self::Jobs(_)
+                | Self::Encode(_)
         ) {
             tracing::error!(error = %self, "a queue request failed");
         }

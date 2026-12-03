@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO people_compute_requests\n             (id, student_id, requested_minutes, slice_gb, reason, status, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, 'pending', $6, $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int2",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd16b9440c18b21f045f49ad8e08d02ddc29349de84620070fb6087243dd5f79"
+}
