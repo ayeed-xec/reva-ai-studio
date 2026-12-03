@@ -2687,6 +2687,7 @@ export interface components {
             work_packages: string;
             demo: string;
             state: "planned" | "in_progress" | "released";
+            features?: string[];
         };
         AdminPerson: {
             id: string;

@@ -11576,6 +11576,12 @@
               "in_progress",
               "released"
             ]
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
