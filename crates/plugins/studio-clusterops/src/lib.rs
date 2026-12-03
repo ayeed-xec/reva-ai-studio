@@ -43,6 +43,20 @@ impl Clusterops {
     }
 }
 
+fn account_changes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes {
+    routes
+        .route(
+            "/access/accounts/{user}/role",
+            Permission::ROLES_MANAGE,
+            put(access::changes::replace_role).layer(console.clone()),
+        )
+        .route(
+            "/access/accounts/{user}/sign-in",
+            Permission::ROLES_MANAGE,
+            put(access::changes::set_sign_in).layer(console.clone()),
+        )
+}
+
 impl Plugin for Clusterops {
     fn id(&self) -> &'static str {
         "clusterops"
@@ -54,7 +68,7 @@ impl Plugin for Clusterops {
 
     fn routes(&self) -> Routes {
         let console = Extension(Arc::clone(&self.console));
-        Routes::new()
+        account_changes(&console, Routes::new())
             .route("/areas", READ, get(http::areas).layer(console.clone()))
             .route("/nodes", READ, get(nodes::servers).layer(console.clone()))
             .route(
@@ -106,16 +120,6 @@ impl Plugin for Clusterops {
                 "/access/accounts/{user}",
                 WRITE,
                 put(access::switch).layer(console.clone()),
-            )
-            .route(
-                "/access/accounts/{user}/role",
-                Permission::ROLES_MANAGE,
-                put(access::changes::replace_role).layer(console.clone()),
-            )
-            .route(
-                "/access/accounts/{user}/sign-in",
-                Permission::ROLES_MANAGE,
-                put(access::changes::set_sign_in).layer(console.clone()),
             )
             .route(
                 "/sessions",
