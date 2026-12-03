@@ -37,11 +37,11 @@ fn message(body: &Value) -> &str {
 #[tokio::test]
 async fn refuses_a_run_without_a_booking() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
+    let researcher = lab.researcher().await?;
     let unknown = BookingId::from_uuid(Uuid::now_v7());
 
     let answer = lab
-        .start(&student, &run_request(unknown, "lora", SMALL_MODEL))
+        .start(&researcher, &run_request(unknown, "lora", SMALL_MODEL))
         .await?;
 
     assert_eq!(answer.status, StatusCode::CONFLICT);
@@ -53,9 +53,9 @@ async fn refuses_a_run_without_a_booking() -> TestResult {
 #[tokio::test]
 async fn refuses_a_run_on_another_persons_booking() -> TestResult {
     let lab = lab().await?;
-    let holder = lab.student().await?;
-    let other = lab.student().await?;
-    let booking = lab.book_now(&holder, Slice::Student)?;
+    let holder = lab.researcher().await?;
+    let other = lab.researcher().await?;
+    let booking = lab.book_now(&holder, Slice::Share)?;
 
     let answer = lab
         .start(&other, &run_request(booking, "lora", SMALL_MODEL))
@@ -69,16 +69,16 @@ async fn refuses_a_run_on_another_persons_booking() -> TestResult {
 #[tokio::test]
 async fn refuses_a_run_before_the_booking_starts() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
+    let researcher = lab.researcher().await?;
     let booking = lab.book(
-        &student,
-        Slice::Student,
+        &researcher,
+        Slice::Share,
         Duration::hours(5),
         Duration::hours(7),
     )?;
 
     let answer = lab
-        .start(&student, &run_request(booking, "qlora", SMALL_MODEL))
+        .start(&researcher, &run_request(booking, "qlora", SMALL_MODEL))
         .await?;
 
     assert_eq!(answer.status, StatusCode::CONFLICT);
@@ -92,54 +92,20 @@ async fn refuses_a_run_before_the_booking_starts() -> TestResult {
 #[tokio::test]
 async fn refuses_a_run_after_the_booking_ends() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
+    let researcher = lab.researcher().await?;
     let booking = lab.book(
-        &student,
-        Slice::Student,
+        &researcher,
+        Slice::Share,
         Duration::hours(-2),
         Duration::hours(-1),
     )?;
 
     let answer = lab
-        .start(&student, &run_request(booking, "lora", SMALL_MODEL))
+        .start(&researcher, &run_request(booking, "lora", SMALL_MODEL))
         .await?;
 
     assert_eq!(answer.status, StatusCode::CONFLICT);
     assert!(message(&answer.body).contains("ended at 08:00 UTC on 2026-12-01"));
-    assert_nothing_started(&lab).await
-}
-
-#[tokio::test]
-async fn refuses_a_student_a_slice_larger_than_24_gb() -> TestResult {
-    let lab = lab().await?;
-    let student = lab.student().await?;
-    let booking = lab.book_now(&student, Slice::WholeGpu)?;
-
-    let answer = lab
-        .start(&student, &run_request(booking, "lora", SMALL_MODEL))
-        .await?;
-
-    assert_eq!(answer.status, StatusCode::FORBIDDEN);
-    assert_eq!(code(&answer.body), "student_limit");
-    assert!(message(&answer.body).contains("G1 is a 80 GB GPU share"));
-    assert_nothing_started(&lab).await
-}
-
-#[tokio::test]
-async fn refuses_a_student_a_model_above_the_student_limit() -> TestResult {
-    let lab = lab().await?;
-    let student = lab.student().await?;
-    let booking = lab.book_now(&student, Slice::Student)?;
-
-    let answer = lab
-        .start(&student, &run_request(booking, "qlora", LARGE_MODEL))
-        .await?;
-
-    assert_eq!(answer.status, StatusCode::FORBIDDEN);
-    assert_eq!(
-        message(&answer.body),
-        "Llama 3.1 8B has 8030 million parameters; students may fine-tune models of up to 1500 million. Choose a smaller base model."
-    );
     assert_nothing_started(&lab).await
 }
 
@@ -215,10 +181,7 @@ async fn mounts_of(
     slice: Slice,
     case: &str,
 ) -> Result<(Value, Value), Box<dyn std::error::Error>> {
-    let person = match slice {
-        Slice::Student => lab.student().await?,
-        Slice::WholeGpu => lab.researcher().await?,
-    };
+    let person = lab.researcher().await?;
     let booking = lab.book_now(&person, slice)?;
     let run = lab
         .started(&person, &run_request(booking, "lora", SMALL_MODEL))
@@ -287,7 +250,7 @@ async fn only_runs_on_the_data_node_mount_the_node_local_data_claims() -> TestRe
 
     let (on_node, _) = mounts_of(&lab_with(&config).await?, Slice::WholeGpu, "data node").await?;
     let (elsewhere, container) =
-        mounts_of(&lab_with(&config).await?, Slice::Student, "other node").await?;
+        mounts_of(&lab_with(&config).await?, Slice::Share, "other node").await?;
 
     assert_eq!(on_node.as_array().map(Vec::len), Some(3));
     assert_eq!(
@@ -336,8 +299,8 @@ async fn a_run_takes_over_the_gpu_from_its_bookings_session() -> TestResult {
 #[tokio::test]
 async fn refuses_settings_outside_the_template() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let booking = lab.book_now(&student, Slice::Student)?;
+    let researcher = lab.researcher().await?;
+    let booking = lab.book_now(&researcher, Slice::Share)?;
     let cases = [
         (
             "lora_rank",
@@ -370,7 +333,7 @@ async fn refuses_settings_outside_the_template() -> TestResult {
     for (field, value, expected) in cases {
         let mut request = run_request(booking, "lora", STUDENT_MODEL);
         request[field] = value;
-        let answer = lab.start(&student, &request).await?;
+        let answer = lab.start(&researcher, &request).await?;
 
         assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
         assert!(
@@ -385,13 +348,13 @@ async fn refuses_settings_outside_the_template() -> TestResult {
 #[tokio::test]
 async fn refuses_a_second_run_while_one_trains_in_the_booking() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let booking = lab.book_now(&student, Slice::Student)?;
-    lab.started(&student, &run_request(booking, "lora", SMALL_MODEL))
+    let researcher = lab.researcher().await?;
+    let booking = lab.book_now(&researcher, Slice::Share)?;
+    lab.started(&researcher, &run_request(booking, "lora", SMALL_MODEL))
         .await?;
 
     let answer = lab
-        .start(&student, &run_request(booking, "qlora", STUDENT_MODEL))
+        .start(&researcher, &run_request(booking, "qlora", STUDENT_MODEL))
         .await?;
 
     assert_eq!(answer.status, StatusCode::CONFLICT);
@@ -408,13 +371,13 @@ async fn refuses_a_second_run_while_one_trains_in_the_booking() -> TestResult {
 #[tokio::test]
 async fn starts_nothing_while_the_bookings_cannot_be_read() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let booking = lab.book_now(&student, Slice::Student)?;
+    let researcher = lab.researcher().await?;
+    let booking = lab.book_now(&researcher, Slice::Share)?;
     lab.bookings
         .fail_every_call("the booking database is not answering");
 
     let answer = lab
-        .start(&student, &run_request(booking, "lora", SMALL_MODEL))
+        .start(&researcher, &run_request(booking, "lora", SMALL_MODEL))
         .await?;
 
     assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
@@ -428,14 +391,14 @@ async fn starts_nothing_while_the_bookings_cannot_be_read() -> TestResult {
 #[tokio::test]
 async fn records_nothing_when_the_cluster_refuses_the_job() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let booking = lab.book_now(&student, Slice::Student)?;
+    let researcher = lab.researcher().await?;
+    let booking = lab.book_now(&researcher, Slice::Share)?;
     lab.compute
         .faults()
         .fail_next_call(ComputeError::Unavailable("connection refused".to_owned()));
 
     let answer = lab
-        .start(&student, &run_request(booking, "lora", SMALL_MODEL))
+        .start(&researcher, &run_request(booking, "lora", SMALL_MODEL))
         .await?;
 
     assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
@@ -444,56 +407,42 @@ async fn records_nothing_when_the_cluster_refuses_the_job() -> TestResult {
 }
 
 #[tokio::test]
-async fn offers_a_student_only_their_24_gb_bookings_and_small_models() -> TestResult {
+async fn offers_a_researcher_their_current_bookings_and_the_whole_catalogue() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
-    let other = lab.student().await?;
-    lab.book_now(&student, Slice::Student)?;
-    lab.book_now(&student, Slice::WholeGpu)?;
-    lab.book_now(&other, Slice::Student)?;
+    let researcher = lab.researcher().await?;
+    let other = lab.researcher().await?;
+    lab.book_now(&researcher, Slice::Share)?;
+    lab.book_now(&researcher, Slice::WholeGpu)?;
+    lab.book_now(&other, Slice::Share)?;
     lab.book(
-        &student,
-        Slice::Student,
+        &researcher,
+        Slice::Share,
         Duration::hours(3),
         Duration::hours(4),
     )?;
 
     let options = lab
-        .send(&student, Method::GET, "/run-options", None)
+        .send(&researcher, Method::GET, "/run-options", None)
         .await?
         .body;
 
-    let allowed = |list: &Value, key: &str| -> Vec<(String, bool)> {
-        list.as_array()
-            .map(|items| {
-                items
-                    .iter()
-                    .map(|item| {
-                        (
-                            item[key].as_str().unwrap_or_default().to_owned(),
-                            item["allowed"].as_bool().unwrap_or_default(),
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+    let ids = |list: &Value, key: &str| -> Vec<String> {
+        let mut ids: Vec<String> = list
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item[key].as_str().map(str::to_owned))
+            .collect();
+        ids.sort();
+        ids
     };
-    let mut bookings = allowed(&options["bookings"], "slice");
-    bookings.sort();
-
-    assert_eq!(options["scope"], "student");
+    assert_eq!(options["scope"], "research");
     assert_eq!(
-        allowed(&options["models"], "id"),
-        [
-            (SMALL_MODEL.to_owned(), true),
-            (STUDENT_MODEL.to_owned(), true),
-            (LARGE_MODEL.to_owned(), false),
-        ]
+        ids(&options["models"], "id"),
+        [SMALL_MODEL, LARGE_MODEL, STUDENT_MODEL]
     );
-    assert_eq!(
-        bookings,
-        [("G1".to_owned(), false), ("S3".to_owned(), true)]
-    );
+    assert_eq!(ids(&options["bookings"], "slice"), ["G1", "S3"]);
     assert_eq!(options["templates"][1]["label"], "QLoRA");
+    assert_eq!(options["class"], Value::Null);
     Ok(())
 }

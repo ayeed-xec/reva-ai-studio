@@ -1,5 +1,4 @@
 use axum::http::{Method, StatusCode};
-use serde_json::Value;
 use serde_json::json;
 use studio_booking::clock;
 use studio_booking::domain::lifecycle::Stage;
@@ -12,27 +11,8 @@ use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_plugin::UserId;
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
-use crate::support::{SESSIONS, Studio, TestResult, admin, at, student};
-
-fn slot_borrowable(
-    board: &Value,
-    starts_at: OffsetDateTime,
-) -> Result<bool, Box<dyn std::error::Error>> {
-    for slot in board["days"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|day| day["slots"].as_array().into_iter().flatten())
-    {
-        let begins = OffsetDateTime::parse(slot["starts_at"].as_str().ok_or("no time")?, &Rfc3339)?;
-        if begins == starts_at {
-            return Ok(slot["borrowable"].as_bool().unwrap_or_default());
-        }
-    }
-    Err("the board has no such slot".into())
-}
+use crate::support::{SESSIONS, Studio, TestResult, admin, at};
 
 async fn book(
     studio: &Studio,
@@ -287,13 +267,10 @@ async fn an_admin_switches_lending_and_sees_every_loan() -> TestResult {
     let studio = Studio::with_three_hour_research_slots(&["S3"]).await?;
     let operator = admin(studio.person("Operator", Pool::Student).await?);
     let karthik = studio.person("Karthik Nair", Pool::Student).await?;
-    let diya = student(studio.person("Diya Patel", Pool::Student).await?);
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
     book(&studio, karthik, Pool::Student, at(10, 0)).await?;
-    let slot = json!({ "starts_at": at(10, 0).format(&Rfc3339)? });
+    let refused = book(&studio, diya, Pool::Student, at(10, 0)).await;
 
-    let (_, before) = studio
-        .send(&diya, Method::GET, "/student/board", None)
-        .await?;
     let (switched, lending) = studio
         .send(
             &operator,
@@ -302,27 +279,24 @@ async fn an_admin_switches_lending_and_sees_every_loan() -> TestResult {
             Some(json!({ "enabled": true })),
         )
         .await?;
-    let (_, after) = studio
-        .send(&diya, Method::GET, "/student/board", None)
-        .await?;
-    let (booked, booking) = studio
-        .send(&diya, Method::POST, "/student/bookings", Some(slot))
-        .await?;
+    let borrowed = book(&studio, diya, Pool::Student, at(10, 0)).await?;
     let (_, board) = studio
         .send(&operator, Method::GET, "/allocation", None)
         .await?;
 
+    assert!(matches!(
+        refused,
+        Err(BookingError::NoFreeSlice(Pool::Student))
+    ));
     assert_eq!(switched, StatusCode::OK);
     assert_eq!(
         lending,
         json!({ "student_lends": false, "researcher_lends": true })
     );
-    assert_eq!(before["borrow_from"], json!(null));
-    assert_eq!(after["borrow_from"], "researcher");
-    assert!(slot_borrowable(&after, at(10, 0))?);
-    assert!(!slot_borrowable(&before, at(10, 0))?);
-    assert_eq!(booked, StatusCode::CREATED);
-    assert_eq!(booking["loan"]["lender_pool"], "researcher");
+    assert_eq!(
+        borrowed.slice.as_ref().map(ToString::to_string),
+        Some("R1".to_owned())
+    );
     assert_eq!(board["lending"], lending);
     assert_eq!(board["loans"][0]["borrower_name"], "Diya Patel");
     assert_eq!(board["loans"][0]["slice_id"], "R1");

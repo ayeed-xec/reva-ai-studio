@@ -93,7 +93,6 @@
         "admin.configure",
         "admin.view_audit",
         "booking.book_researcher_slice",
-        "booking.book_student_slice",
         "booking.manage",
         "booking.queue_job",
         "chat.use",

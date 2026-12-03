@@ -12,7 +12,7 @@ use crate::support::{
 
 const HOST_ACCESS: [&str; 3] = ["hostNetwork", "hostPID", "hostIPC"];
 
-fn escalations(value: &Value, path: &str, found: &mut Vec<String>) {
+pub fn escalations(value: &Value, path: &str, found: &mut Vec<String>) {
     match value {
         Value::Object(fields) => {
             for (key, inner) in fields {
@@ -78,17 +78,11 @@ async fn assert_unprivileged_runs(
 }
 
 #[tokio::test]
-async fn no_template_starts_a_privileged_pod_for_a_student() -> TestResult {
+async fn no_template_starts_a_privileged_pod_on_a_gpu_share() -> TestResult {
     let lab = lab().await?;
-    let student = lab.student().await?;
+    let holder = lab.researcher().await?;
 
-    assert_unprivileged_runs(
-        &lab,
-        &student,
-        Slice::Student,
-        &[SMALL_MODEL, STUDENT_MODEL],
-    )
-    .await?;
+    assert_unprivileged_runs(&lab, &holder, Slice::Share, &[SMALL_MODEL, STUDENT_MODEL]).await?;
 
     let workloads = lab
         .compute

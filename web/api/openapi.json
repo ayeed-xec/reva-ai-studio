@@ -5723,7 +5723,7 @@
         "operationId": "getFinetuneRunOptions",
         "responses": {
           "200": {
-            "description": "Templates, base models and the caller's active bookings, each marked as allowed or not for the caller.",
+            "description": "For researchers, templates, base models and their active bookings; for students, the class GPU options, their datasets, minutes left and the queue.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6001,7 +6001,7 @@
         ],
         "responses": {
           "204": {
-            "description": "The training job was told to stop, with two minutes to write a checkpoint."
+            "description": "A waiting run left the queue, or the training job was told to stop with two minutes to write a checkpoint."
           },
           "401": {
             "description": "No signed-in session.",
@@ -6056,16 +6056,27 @@
         }
       }
     },
-    "/api/booking/student/board": {
-      "get": {
-        "operationId": "getStudentBookingBoard",
+    "/api/finetune/class-runs": {
+      "post": {
+        "operationId": "submitFinetuneClassRun",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinetuneClassRun"
+              }
+            }
+          },
+          "description": "A class run on one of the caller's datasets, with the lean class recipe."
+        },
         "responses": {
-          "200": {
-            "description": "Bookable 24 GB slots, the slices now, the caller's bookings and GPU time left.",
+          "201": {
+            "description": "The run joined the class queue.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookingBoard"
+                  "$ref": "#/components/schemas/FinetuneRunStarted"
                 }
               }
             }
@@ -6081,7 +6092,27 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The permission is missing, or the run is too big for the class GPU (code class_limit).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Class fine-tuning is off, the caller already has a run waiting or training, no minutes are left today, or the caller is a researcher.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A setting is outside the class recipe, or the dataset is not the caller's.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6091,7 +6122,7 @@
             }
           },
           "503": {
-            "description": "The booking records or the hour balance could not be read.",
+            "description": "The database could not be reached.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6103,26 +6134,72 @@
         }
       }
     },
-    "/api/booking/student/bookings": {
+    "/api/finetune/datasets": {
+      "get": {
+        "operationId": "listFinetuneDatasets",
+        "responses": {
+          "200": {
+            "description": "The caller's uploaded datasets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneDatasetList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Class fine-tuning is off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
-        "operationId": "bookStudentSlot",
+        "operationId": "uploadFinetuneDataset",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BookRequest"
+                "$ref": "#/components/schemas/FinetuneDatasetUpload"
               }
             }
-          }
+          },
+          "description": "A JSONL file with one {\"text\": ...} example per line."
         },
         "responses": {
           "201": {
-            "description": "The slot is held on a free slice.",
+            "description": "The dataset was saved.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Booking"
+                  "$ref": "#/components/schemas/FinetuneCreated"
                 }
               }
             }
@@ -6148,7 +6225,7 @@
             }
           },
           "409": {
-            "description": "Every slice is booked for the slot, or the caller already has an upcoming booking or a place on standby.",
+            "description": "Class fine-tuning is off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6158,7 +6235,7 @@
             }
           },
           "422": {
-            "description": "The time is not a bookable slot start, or the caller's GPU time does not cover the slot.",
+            "description": "The file is too large, empty, or a line is not an example; the message names the line.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6170,16 +6247,82 @@
         }
       }
     },
-    "/api/booking/student/standby": {
+    "/api/finetune/lab-windows": {
+      "get": {
+        "operationId": "listFinetuneLabWindows",
+        "responses": {
+          "200": {
+            "description": "Lab windows not yet ended for the batches the caller teaches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneLabWindowList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Class fine-tuning is off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The class lists could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
-        "operationId": "joinStudentStandby",
+        "operationId": "openFinetuneLabWindow",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinetuneLabWindowRequest"
+              }
+            }
+          },
+          "description": "The batch and how long its runs go first."
+        },
         "responses": {
           "201": {
-            "description": "The caller waits for a released slot.",
+            "description": "The lab window is open from now.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Booking"
+                  "$ref": "#/components/schemas/FinetuneCreated"
                 }
               }
             }
@@ -6195,7 +6338,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The caller does not teach that batch (code not_batch_teacher).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6205,7 +6348,7 @@
             }
           },
           "409": {
-            "description": "The caller already has an upcoming booking or a place on standby.",
+            "description": "Class fine-tuning is off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6215,7 +6358,7 @@
             }
           },
           "422": {
-            "description": "The caller's GPU time does not cover a released slot.",
+            "description": "The length is outside 15 to 240 minutes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6227,9 +6370,9 @@
         }
       }
     },
-    "/api/booking/student/bookings/{id}/{action}": {
+    "/api/finetune/lab-windows/{id}/close": {
       "post": {
-        "operationId": "actOnStudentBooking",
+        "operationId": "closeFinetuneLabWindow",
         "parameters": [
           {
             "name": "id",
@@ -6239,26 +6382,11 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "action",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/BookingAction"
-            }
           }
         ],
         "responses": {
-          "200": {
-            "description": "The booking after the action.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Booking"
-                }
-              }
-            }
+          "204": {
+            "description": "The lab window ended now."
           },
           "401": {
             "description": "No signed-in session.",
@@ -6271,7 +6399,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The caller does not teach that batch.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6281,7 +6409,7 @@
             }
           },
           "404": {
-            "description": "The caller has no booking with that id.",
+            "description": "No lab window has this id.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6291,7 +6419,7 @@
             }
           },
           "409": {
-            "description": "The booking's state does not allow the action now.",
+            "description": "The lab window has already ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14506,6 +14634,7 @@
       "FinetuneRunState": {
         "type": "string",
         "enum": [
+          "waiting",
           "starting",
           "running",
           "succeeded",
@@ -14517,10 +14646,11 @@
         "type": "object",
         "required": [
           "scope",
-          "student_limits",
           "templates",
           "models",
-          "bookings"
+          "bookings",
+          "class",
+          "can_open_lab_windows"
         ],
         "additionalProperties": false,
         "properties": {
@@ -14530,9 +14660,6 @@
               "student",
               "research"
             ]
-          },
-          "student_limits": {
-            "$ref": "#/components/schemas/FinetuneStudentLimits"
           },
           "templates": {
             "type": "array",
@@ -14551,22 +14678,19 @@
             "items": {
               "$ref": "#/components/schemas/FinetuneBookingOption"
             }
-          }
-        }
-      },
-      "FinetuneStudentLimits": {
-        "type": "object",
-        "required": [
-          "slice_memory_gib",
-          "max_parameters_millions"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "slice_memory_gib": {
-            "type": "integer"
           },
-          "max_parameters_millions": {
-            "type": "integer"
+          "class": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneClassOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_open_lab_windows": {
+            "type": "boolean"
           }
         }
       },
@@ -14595,8 +14719,7 @@
         "required": [
           "id",
           "label",
-          "parameters_millions",
-          "allowed"
+          "parameters_millions"
         ],
         "additionalProperties": false,
         "properties": {
@@ -14608,9 +14731,6 @@
           },
           "parameters_millions": {
             "type": "integer"
-          },
-          "allowed": {
-            "type": "boolean"
           }
         }
       },
@@ -14621,8 +14741,7 @@
           "slice",
           "memory_gib",
           "starts_at",
-          "ends_at",
-          "allowed"
+          "ends_at"
         ],
         "additionalProperties": false,
         "properties": {
@@ -14643,9 +14762,6 @@
           "ends_at": {
             "type": "string",
             "format": "date-time"
-          },
-          "allowed": {
-            "type": "boolean"
           }
         }
       },
@@ -14786,9 +14902,16 @@
           "outcome",
           "started_at",
           "finished_at",
+          "reserved_mib",
+          "micro_batch",
+          "seq_len",
+          "admitted_at",
+          "time_limit_minutes",
+          "report",
           "metrics",
           "artefacts",
-          "cluster_reachable"
+          "cluster_reachable",
+          "queue"
         ],
         "additionalProperties": false,
         "properties": {
@@ -14797,7 +14920,10 @@
             "format": "uuid"
           },
           "booking_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "name": {
@@ -14822,7 +14948,10 @@
             "type": "string"
           },
           "job_spec": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": true
           },
           "state": {
@@ -14845,6 +14974,47 @@
             ],
             "format": "date-time"
           },
+          "reserved_mib": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "micro_batch": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seq_len": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "admitted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "time_limit_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneRunReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "metrics": {
             "type": "array",
             "items": {
@@ -14859,6 +15029,16 @@
           },
           "cluster_reachable": {
             "type": "boolean"
+          },
+          "queue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneQueuePlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -19683,6 +19863,440 @@
             "items": {
               "$ref": "#/components/schemas/ComputeRequest"
             }
+          }
+        }
+      },
+      "FinetuneRunReport": {
+        "type": "object",
+        "required": [
+          "summary",
+          "error",
+          "loss",
+          "sample"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "loss": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneLossPoint"
+            }
+          },
+          "sample": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneSampleAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FinetuneLossPoint": {
+        "type": "object",
+        "required": [
+          "step",
+          "loss"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "step": {
+            "type": "integer"
+          },
+          "loss": {
+            "type": "number"
+          }
+        }
+      },
+      "FinetuneSampleAnswer": {
+        "type": "object",
+        "required": [
+          "prompt",
+          "answer"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "prompt": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        }
+      },
+      "FinetuneQueuePlace": {
+        "type": "object",
+        "required": [
+          "ahead",
+          "expected_start"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ahead": {
+            "type": "integer"
+          },
+          "expected_start": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FinetuneClassModel": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "parameters_millions",
+          "needs_mib"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "parameters_millions": {
+            "type": "integer"
+          },
+          "needs_mib": {
+            "type": "integer"
+          }
+        }
+      },
+      "FinetuneClassRecipe": {
+        "type": "object",
+        "required": [
+          "lora_rank",
+          "micro_batch",
+          "seq_len",
+          "epochs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lora_rank": {
+            "type": "integer"
+          },
+          "micro_batch": {
+            "type": "integer"
+          },
+          "seq_len": {
+            "type": "integer"
+          },
+          "epochs": {
+            "type": "integer"
+          }
+        }
+      },
+      "FinetuneClassQueue": {
+        "type": "object",
+        "required": [
+          "waiting",
+          "training"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "waiting": {
+            "type": "integer"
+          },
+          "training": {
+            "type": "integer"
+          }
+        }
+      },
+      "FinetuneDataset": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "examples",
+          "bytes",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "examples": {
+            "type": "integer"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FinetuneDatasetList": {
+        "type": "object",
+        "required": [
+          "datasets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "datasets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneDataset"
+            }
+          }
+        }
+      },
+      "FinetuneDatasetUpload": {
+        "type": "object",
+        "required": [
+          "name",
+          "content"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "FinetuneCreated": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FinetuneLabWindow": {
+        "type": "object",
+        "required": [
+          "id",
+          "batch_id",
+          "batch",
+          "starts_at",
+          "ends_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FinetuneLabWindowList": {
+        "type": "object",
+        "required": [
+          "windows"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneLabWindow"
+            }
+          }
+        }
+      },
+      "FinetuneLabWindowRequest": {
+        "type": "object",
+        "required": [
+          "batch_id",
+          "minutes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 240
+          }
+        }
+      },
+      "FinetuneClassRun": {
+        "type": "object",
+        "required": [
+          "name",
+          "base_model",
+          "dataset_id",
+          "lora_rank",
+          "micro_batch",
+          "seq_len",
+          "epochs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "base_model": {
+            "type": "string"
+          },
+          "dataset_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lora_rank": {
+            "type": "integer",
+            "enum": [
+              8,
+              16
+            ]
+          },
+          "micro_batch": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "seq_len": {
+            "type": "integer",
+            "enum": [
+              256,
+              512,
+              1024
+            ]
+          },
+          "epochs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          }
+        }
+      },
+      "FinetuneClassOptions": {
+        "type": "object",
+        "required": [
+          "models",
+          "datasets",
+          "defaults",
+          "lora_ranks",
+          "seq_lens",
+          "max_micro_batch",
+          "max_epochs",
+          "budget_mib",
+          "slice_memory_gib",
+          "runs_per_share",
+          "gpu_shares",
+          "run_minutes",
+          "daily_minutes",
+          "minutes_left",
+          "dataset_max_kib",
+          "lab_windows",
+          "queue"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneClassModel"
+            }
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneDataset"
+            }
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/FinetuneClassRecipe"
+          },
+          "lora_ranks": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "seq_lens": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "max_micro_batch": {
+            "type": "integer"
+          },
+          "max_epochs": {
+            "type": "integer"
+          },
+          "budget_mib": {
+            "type": "integer"
+          },
+          "slice_memory_gib": {
+            "type": "integer"
+          },
+          "runs_per_share": {
+            "type": "integer"
+          },
+          "gpu_shares": {
+            "type": "integer"
+          },
+          "run_minutes": {
+            "type": "integer"
+          },
+          "daily_minutes": {
+            "type": "integer"
+          },
+          "minutes_left": {
+            "type": "integer"
+          },
+          "dataset_max_kib": {
+            "type": "integer"
+          },
+          "lab_windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneLabWindow"
+            }
+          },
+          "queue": {
+            "$ref": "#/components/schemas/FinetuneClassQueue"
           }
         }
       }

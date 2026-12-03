@@ -11,7 +11,7 @@ REVA AI Studio is one web platform for four kinds of people:
 
 | Person | What they do in REVA AI Studio |
 |---|---|
-| Student | Open an assigned lab, run it in a notebook, call the shared teaching model, submit, see the score. Request and book extra GPU time. |
+| Student | Open an assigned lab, run it in a notebook, call the shared teaching model, submit, see the score. Fine-tune a small model in the class GPU pool without booking. |
 | Faculty | Build a lab, declare what compute it needs, publish it to a cohort and a class slot, watch a live class, review and release grades. |
 | Researcher | Book a 48 GB slice for an interactive session, queue batch and fine-tuning jobs, run a shared endpoint. |
 | Admin | See all four GPUs, set the allocation policy, approve requests, manage models, people and quotas, read the audit log. |
@@ -73,7 +73,7 @@ These are requests to MiPhi / IT, not things REVA AI Studio does by itself:
 1. A Rancher **service account** for REVA AI Studio with a role limited to the namespaces `reva-inference`, `reva-finetune`, `reva-notebooks` and read access to nodes and metrics.
 2. One long-lived router key per tier for REVA AI Studio, separate from any person's key.
 3. For stage 2 only: JupyterHub installed in a new namespace `reva-notebooks`, CPU-only, exposed at `/jupyter`. The stage 1 pilot runs on rivo and needs nothing from the cluster.
-4. Student GPU 1 reconfigured as 4 × 24 GB MIG **[verify the profile exists on this GPU with `nvidia-smi mig -lgip`]**.
+4. Student GPU 0 on `worker-2` reconfigured as 4 × 24 GB MIG (`nvidia.com/mig-1g.24gb`) for class fine-tuning (RUNBOOK 9.8).
 5. Kueue installed for the queued and lent workloads.
 
 ## 4. Plugin architecture
@@ -146,7 +146,7 @@ Migrations stay in the single ordered set in `crates/studio-db/migrations`, each
 | `studio-gateway` | usage rows, caps, priority classes | `LatencyBudgetExceeded` | `ClassSlotReserved` (warm model, raise class priority) |
 | `studio-notebooks` | notebook sessions | `NotebookStarted`, `NotebookStopped` | — |
 | `studio-booking` | slices, bookings, standby queue, queued jobs, lending | `BookingConfirmed`, `BookingCompleted`, `SliceReclaimed` | `GrantApproved`, `ClassSlotReserved` |
-| `studio-finetune` | fine-tune job specs and run records | `RunFinished` | `BookingConfirmed` |
+| `studio-finetune` | fine-tune job specs, run records, class datasets, lab windows and the class queue | `RunFinished` | `BookingConfirmed` |
 | `studio-monitoring` | alert acknowledgements | `AlertFiring` | — |
 
 ### 4.4 Ports and adapters
@@ -298,6 +298,8 @@ A booking clock job runs every minute and applies the time rules: release at 15 
 
 Lending: when a pool has a free unit and the other pool has a queue, the booking plugin admits the queued job as a borrowed workload through Kueue. If the owner pool needs the unit, the borrower gets five minutes' notice and is stopped.
 
+Bookings are for researchers. Students fine-tune in the class pool (6.8) and do not book.
+
 ### 6.6 Requests and grants
 
 A student asks for extra compute with a reason. Faculty endorse, the admin approves a block of hours for a slice size with an expiry. The grant is the budget the booking plugin charges. The whole chain is visible to the student.
@@ -305,6 +307,21 @@ A student asks for extra compute with a reason. Faculty endorse, the admin appro
 ### 6.7 Monitoring
 
 `studio-monitoring` reads Prometheus through `MetricsSource` and shows all four GPUs by node and index, the nine units mapped onto them, the gateway's own latency and queue depth, and firing alerts. It links to Grafana for depth; it does not rebuild Grafana.
+
+### 6.8 Class fine-tuning
+
+Students fine-tune small models on `worker-2` GPU 0, split into four 24 GB MIG instances. Each instance runs one long-lived runner pod (`finetune-class-gpu-<k>`) that keeps the base models cached and trains several runs side by side. A student run is a small job with no GPU: it hands the dataset and settings to a runner through the artefacts volume, waits, and returns the report (loss curve, sample answer) as its termination message.
+
+Admission runs under one database lock, on every submit and stop and once a minute. It estimates each run's memory in MiB, with `P` the parameters in millions:
+
+```
+weights     = P × 717 / 1000   (QLoRA, 4-bit)   or   P × 2048 / 1000   (LoRA, 16-bit)
+adapters    = P × rank / 87
+activations = micro_batch × seq_len × (614 + P × 1229 / 1000) / 1024
+total       = (1024 + weights + adapters + activations) × 6 / 5
+```
+
+A run whose estimate exceeds `budget_gib` (22 of the 24 GB) is refused with the reason. Waiting runs are ordered with runs from a batch that has an open lab window first, then by the time they joined; the first run goes to the instance with the least free memory that still fits it and has fewer than `runs_per_slice` runs, and if it fits nowhere, nothing behind it starts. Each run trains for at most `run_minutes` and `max_steps`, and the runner passes it a memory cap. A student has `daily_minutes` of training a day and one run at a time. A teacher opens a lab window for a batch they teach.
 
 ## 7. Data model
 
@@ -320,8 +337,8 @@ Each user has one `Persona` (`Student`, `Faculty`, `Researcher`, `Admin`), carri
 
 | Persona | Example permissions |
 |---|---|
-| Student | `labs.open`, `grading.submit`, `gateway.use`, `booking.book_student_slice`, `people.request_compute` |
-| Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request` |
+| Student | `labs.open`, `grading.submit`, `gateway.use`, `finetune.run`, `people.request_compute` |
+| Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request`, `finetune.open_lab_window` |
 | Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run` |
 | Admin | `booking.manage`, `people.approve_request`, `monitoring.view`, `gateway.configure` |
 
@@ -435,7 +452,7 @@ Peak demand is under half of one GPU's throughput. At one request per student pe
 | T0, Student GPU 0 (whole) | Teaching model for all 2,000 | 86 GB reserved, about 60 needed |
 | S1 (24 GB) | Small model, embeddings, reranker, speech | about 20 GB |
 | S2 (24 GB) | Vision or speech model for the class in session | up to 24 GB |
-| S3, S4 (24 GB each) | Student bookings | 48 GB when booked |
+| S3, S4 (24 GB each) | Class fine-tuning pool (6.8) | up to 44 GB when busy |
 | R3 (48 GB) | Researcher shared endpoint | about 35 GB |
 | R1, R2, R4 (48 GB each) | Researcher sessions and queued jobs | 144 GB when busy |
 | **Total** | | **about 360 of 384 GB allocated** |
@@ -479,7 +496,7 @@ Only T0, S1 and S2, roughly 130 GB reserved, serve the 2,000 students. The rest 
 3. The Entra group claims that distinguish students, faculty and researchers (the provider itself is confirmed).
 4. MiPhi agreement to: a service account, JupyterHub in the cluster for stage 2, the 24 GB MIG layout, Kueue, router keys.
 5. The 24 GB MIG profile on the RTX PRO 6000 Blackwell (`nvidia-smi mig -lgip`).
-6. No GPU operator or MIG manager is installed (device plugin only), so changing Student GPU 1 to 4 × 24 GB is a manual change on the node.
+6. No GPU operator or MIG manager is installed (device plugin only), so changing `worker-2` GPU 0 to 4 × 24 GB is a manual change on the node, and keeping it after a reboot needs the same mechanism as `worker-1` (RUNBOOK 9.8).
 7. Add a ServiceMonitor for the vLLM engines and routers; Prometheus has no `vllm:*` series today, so latency panels have no source.
 8. `/v1/embeddings` is not in the published API although `student-embed` and `researcher-embed` (bge-small-en-v1.5) are running; confirm the route.
 9. Whether the path between rivo and `gpu.reva.edu.in` stays on campus or crosses the internet; it affects latency and what IT must allow.

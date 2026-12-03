@@ -31,15 +31,14 @@ const summary: RunSummary = {
 };
 
 const options: RunOptions = {
-  scope: 'student',
-  student_limits: { slice_memory_gib: 24, max_parameters_millions: 1500 },
+  scope: 'research',
   templates: [
     { id: 'lora', label: 'LoRA', summary: 'Trains low-rank adapters on a 16-bit copy of the base model.' },
     { id: 'qlora', label: 'QLoRA', summary: 'Trains low-rank adapters on a 4-bit quantised copy of the base model.' },
   ],
   models: [
-    { id: 'meta-llama/Llama-3.2-1B', label: 'Llama 3.2 1B', parameters_millions: 1236, allowed: true },
-    { id: 'meta-llama/Llama-3.1-8B', label: 'Llama 3.1 8B', parameters_millions: 8030, allowed: false },
+    { id: 'meta-llama/Llama-3.2-1B', label: 'Llama 3.2 1B', parameters_millions: 1236 },
+    { id: 'meta-llama/Llama-3.1-8B', label: 'Llama 3.1 8B', parameters_millions: 8030 },
   ],
   bookings: [
     {
@@ -48,17 +47,10 @@ const options: RunOptions = {
       memory_gib: 24,
       starts_at: '2026-12-01T08:30:00Z',
       ends_at: '2026-12-01T10:30:00Z',
-      allowed: true,
-    },
-    {
-      id: '0193a1c4-5b6e-7c00-8d00-0000000000c1',
-      slice: 'G1',
-      memory_gib: 80,
-      starts_at: '2026-12-01T08:30:00Z',
-      ends_at: '2026-12-01T10:30:00Z',
-      allowed: false,
     },
   ],
+  class: null,
+  can_open_lab_windows: false,
 };
 
 const detail: RunDetail = {
@@ -70,6 +62,13 @@ const detail: RunDetail = {
   namespace: 'reva-finetune',
   job_spec: { apiVersion: 'batch/v1', kind: 'Job' },
   outcome: null,
+  reserved_mib: null,
+  micro_batch: null,
+  seq_len: null,
+  admitted_at: null,
+  time_limit_minutes: null,
+  report: null,
+  queue: null,
   metrics: [
     { metric: 'gpu_memory_used_bytes', value: 21.5 * 1024 ** 3, recorded_at: '2026-12-01T09:20:00Z' },
     { metric: 'gpu_utilisation_percent', value: 87, recorded_at: '2026-12-01T09:20:00Z' },
@@ -78,8 +77,13 @@ const detail: RunDetail = {
   cluster_reachable: true,
 };
 
+function withOptions(choices: RunOptions = options) {
+  server.use(serveApi('/api/finetune/run-options', choices));
+}
+
 describe('fine-tune runs', () => {
   it('lists_each_run_with_its_state_in_words', async () => {
+    withOptions();
     server.use(serveApi('/api/finetune/runs', { runs: [summary], cluster_reachable: true }));
     renderStudio({ plugins, nav: studentNav, path: '/finetune' });
 
@@ -96,6 +100,7 @@ describe('fine-tune runs', () => {
   });
 
   it('shows_loading_while_the_runs_are_fetched', async () => {
+    withOptions();
     server.use(holdApi('/api/finetune/runs'));
     renderStudio({ plugins, nav: studentNav, path: '/finetune' });
 
@@ -103,6 +108,7 @@ describe('fine-tune runs', () => {
   });
 
   it('says_when_there_are_no_runs_yet', async () => {
+    withOptions();
     server.use(serveApi('/api/finetune/runs', { runs: [], cluster_reachable: true }));
     renderStudio({ plugins, nav: studentNav, path: '/finetune' });
 
@@ -111,6 +117,7 @@ describe('fine-tune runs', () => {
   });
 
   it('warns_when_the_cluster_did_not_answer', async () => {
+    withOptions();
     server.use(serveApi('/api/finetune/runs', { runs: [summary], cluster_reachable: false }));
     renderStudio({ plugins, nav: studentNav, path: '/finetune' });
 
@@ -118,6 +125,7 @@ describe('fine-tune runs', () => {
   });
 
   it('offers_retry_when_the_runs_cannot_be_loaded', async () => {
+    withOptions();
     server.use(failApi('/api/finetune/runs', 503, 'The fine-tune records could not be read from the database.'));
     renderStudio({ plugins, nav: studentNav, path: '/finetune' });
 
@@ -133,7 +141,7 @@ describe('fine-tune runs', () => {
 });
 
 describe('new fine-tune run', () => {
-  it('offers_only_allowed_bookings_and_models_and_starts_the_run', async () => {
+  it('offers_the_researchers_bookings_and_starts_the_run', async () => {
     let sent: NewRun | undefined;
     server.use(
       serveApi('/api/finetune/run-options', options),
@@ -147,8 +155,6 @@ describe('new fine-tune run', () => {
 
     const form = await screen.findByRole('form', { name: 'New fine-tune run' });
     expect(within(form).getByRole('combobox', { name: 'Booking' })).toHaveTextContent('S3 · 24 GB');
-    expect(within(form).queryByText(/G1/)).not.toBeInTheDocument();
-    expect(within(form).queryByText(/Llama 3.1 8B/)).not.toBeInTheDocument();
     expect(within(form).getByText(/Your session will close while the run uses the GPU/)).toBeInTheDocument();
     await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'headlines-lora-2');
     await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'y3/amazon_reviews_polarity');
@@ -193,7 +199,7 @@ describe('new fine-tune run', () => {
     renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
 
     expect(await screen.findByRole('heading', { name: 'You have no booking to run in' })).toBeInTheDocument();
-    expect(screen.getByText(/Book a 24 GB slice/)).toBeInTheDocument();
+    expect(screen.getByText(/Research fine-tune runs start only inside a GPU booking you hold/)).toBeInTheDocument();
   });
 });
 

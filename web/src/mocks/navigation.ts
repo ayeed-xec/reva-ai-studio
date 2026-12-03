@@ -13,7 +13,7 @@ export const studentNav: ShellNav = {
     },
     {
       title: "Compute",
-      entries: [{ plugin: "booking", path: "/booking", label: "Book GPU" }],
+      entries: [{ plugin: "finetune", path: "/finetune", label: "Fine-tune" }],
     },
   ],
 };

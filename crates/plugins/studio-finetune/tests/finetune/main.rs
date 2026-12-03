@@ -1,4 +1,5 @@
 mod bookings;
+mod class_runs;
 mod pod_security;
 mod settings;
 mod starting;

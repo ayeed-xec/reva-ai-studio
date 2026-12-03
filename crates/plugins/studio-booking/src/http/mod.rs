@@ -10,7 +10,7 @@ use studio_plugin::{Permission, Routes};
 
 use crate::desk::Desk;
 use crate::domain::names::Pool;
-use crate::{BOOK_RESEARCHER_SLICE, BOOK_STUDENT_SLICE, MANAGE};
+use crate::{BOOK_RESEARCHER_SLICE, MANAGE};
 
 struct HolderPaths {
     board: &'static str,
@@ -18,13 +18,6 @@ struct HolderPaths {
     standby: &'static str,
     action: &'static str,
 }
-
-const STUDENT: HolderPaths = HolderPaths {
-    board: "/student/board",
-    bookings: "/student/bookings",
-    standby: "/student/standby",
-    action: "/student/bookings/{id}/{action}",
-};
 
 const RESEARCHER: HolderPaths = HolderPaths {
     board: "/researcher/board",
@@ -36,13 +29,6 @@ const RESEARCHER: HolderPaths = HolderPaths {
 pub fn routes(desk: &Arc<Desk>) -> Routes {
     let routes = holder_routes(
         Routes::new(),
-        desk,
-        Pool::Student,
-        BOOK_STUDENT_SLICE,
-        &STUDENT,
-    );
-    let routes = holder_routes(
-        routes,
         desk,
         Pool::Researcher,
         BOOK_RESEARCHER_SLICE,

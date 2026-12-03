@@ -9,11 +9,12 @@ use studio_compute::workload::WorkloadPhase;
 use studio_plugin::{Caller, PluginState, UserId};
 use studio_ports::gpu::GpuDevice;
 use studio_ports::metrics::{GpuMetric, MetricsSource, Reading};
+use studio_ports::roster::Roster;
 use studio_ports::value::InvalidValue;
 use time::OffsetDateTime;
 
-use crate::RUN_RESEARCH;
 use crate::booking::{BookingId, Bookings};
+use crate::class::{admission, report, service as class};
 use crate::config::Settings;
 use crate::domain::{self, Metric, Refusal, RunScope, RunState};
 use crate::error::FinetuneError;
@@ -22,6 +23,7 @@ use crate::run::RunId;
 use crate::store::{self, NewRun, TrackedRun};
 use crate::template::{DatasetName, Epochs, LoraRank, Template};
 use crate::view::{RunDetail, RunList, RunOptions};
+use crate::{OPEN_LAB_WINDOW, RUN_RESEARCH};
 
 pub(crate) const OUTBOUND_TIMEOUT: Duration = Duration::from_secs(10);
 const STOP_GRACE: Duration = Duration::from_secs(120);
@@ -36,6 +38,7 @@ pub(crate) struct Trainer {
     pub(crate) compute: Arc<dyn ComputeProvider>,
     pub(crate) bookings: Arc<dyn Bookings>,
     pub(crate) metrics: Arc<dyn MetricsSource>,
+    pub(crate) roster: Arc<dyn Roster>,
 }
 
 pub(crate) struct RunRequest {
@@ -53,17 +56,23 @@ pub(crate) async fn options(
     trainer: &Trainer,
     caller: &Caller,
 ) -> Result<RunOptions, FinetuneError> {
-    let bookings = within(
-        trainer
-            .bookings
-            .active_for(caller.user(), state.clock.now()),
-    )
-    .await?;
-    Ok(RunOptions::new(
-        scope_of(caller),
-        &trainer.settings.models,
-        &bookings,
-    ))
+    let scope = scope_of(caller);
+    let can_open_lab_windows = caller.holds(OPEN_LAB_WINDOW);
+    if scope == RunScope::Research {
+        let bookings = within(
+            trainer
+                .bookings
+                .active_for(caller.user(), state.clock.now()),
+        )
+        .await?;
+        return Ok(RunOptions::research(
+            &trainer.settings.models,
+            &bookings,
+            can_open_lab_windows,
+        ));
+    }
+    let class = class::options(state, trainer, caller).await?;
+    Ok(RunOptions::class(class, can_open_lab_windows))
 }
 
 pub(crate) async fn start(
@@ -90,7 +99,7 @@ pub(crate) async fn start(
     let epochs = Epochs::new(request.epochs).map_err(invalid)?;
     let now = state.clock.now();
     let found = within(trainer.bookings.booking(request.booking)).await?;
-    let booking = domain::admit(caller.user(), scope_of(caller), found.as_ref(), model, now)?;
+    let booking = domain::admit(caller.user(), found.as_ref(), now)?;
     if let Some(run) = store::live_run_in_booking(state.db.pool(), booking.id.as_uuid()).await? {
         return Err(Refusal::BookingBusy { run }.into());
     }
@@ -152,8 +161,11 @@ pub(crate) async fn list(
     let owner = caller.user();
     let live = store::live_runs_of(state.db.pool(), owner.as_uuid()).await?;
     let mut cluster_reachable = true;
-    for run in &live {
-        cluster_reachable &= observe_reporting(state, trainer, owner, run).await?;
+    if live.iter().any(|run| run.booking_id.is_none()) {
+        cluster_reachable &= class::admit_now(state, trainer).await;
+    }
+    for run in live.iter().filter(|run| run.booking_id.is_some()) {
+        cluster_reachable &= observe_reporting(state, trainer, run).await?;
     }
     Ok(RunList {
         runs: store::runs_of(state.db.pool(), owner.as_uuid()).await?,
@@ -172,16 +184,29 @@ pub(crate) async fn detail(
     let tracked = store::tracked_run(pool, id, owner.as_uuid())
         .await?
         .ok_or(FinetuneError::NotFound)?;
-    let cluster_reachable =
-        !tracked.state.is_live() || observe_reporting(state, trainer, owner, &tracked).await?;
+    let cluster_reachable = match (tracked.state, tracked.booking_id) {
+        (RunState::Waiting, _) | (RunState::Starting | RunState::Running, None) => {
+            class::admit_now(state, trainer).await
+        }
+        (RunState::Starting | RunState::Running, Some(_)) => {
+            observe_reporting(state, trainer, &tracked).await?
+        }
+        (RunState::Succeeded | RunState::Failed | RunState::Stopped, _) => true,
+    };
     let run = store::run_of(pool, id, owner.as_uuid())
         .await?
         .ok_or(FinetuneError::NotFound)?;
+    let queue = if run.state == RunState::Waiting {
+        admission::place_of(state, trainer, id).await?
+    } else {
+        None
+    };
     Ok(RunDetail {
         run,
         metrics: store::metrics_of(pool, id).await?,
         artefacts: store::artefacts_of(pool, id).await?,
         cluster_reachable,
+        queue,
     })
 }
 
@@ -195,13 +220,15 @@ pub(crate) async fn stop(
         .await?
         .ok_or(FinetuneError::NotFound)?;
     let change = domain::stop(tracked.state).ok_or(FinetuneError::AlreadyFinished)?;
-    let (namespace, name) = workload_of(&tracked)?;
-    within(
-        trainer
-            .compute
-            .delete_workload(&namespace, &name, STOP_GRACE),
-    )
-    .await?;
+    if change.remove_workload {
+        let (namespace, name) = workload_of(&tracked)?;
+        within(
+            trainer
+                .compute
+                .delete_workload(&namespace, &name, STOP_GRACE),
+        )
+        .await?;
+    }
     let mut transaction = state.db.pool().begin().await?;
     if store::transition(
         &mut *transaction,
@@ -215,10 +242,13 @@ pub(crate) async fn stop(
         record_artefacts(&mut transaction, trainer, id, change.state).await?;
     }
     transaction.commit().await?;
+    if tracked.booking_id.is_none() {
+        class::admit_now(state, trainer).await;
+    }
     Ok(())
 }
 
-fn scope_of(caller: &Caller) -> RunScope {
+pub(crate) fn scope_of(caller: &Caller) -> RunScope {
     if caller.holds(RUN_RESEARCH) {
         RunScope::Research
     } else {
@@ -226,13 +256,12 @@ fn scope_of(caller: &Caller) -> RunScope {
     }
 }
 
-async fn observe_reporting(
+pub(crate) async fn observe_reporting(
     state: &PluginState,
     trainer: &Trainer,
-    owner: UserId,
     run: &TrackedRun,
 ) -> Result<bool, FinetuneError> {
-    match observe(state, trainer, owner, run).await {
+    match observe(state, trainer, run).await {
         Ok(()) => Ok(true),
         Err(error) if error.is_upstream() => {
             tracing::warn!(run = %run.id, %error, "the live state of a fine-tune run could not be read");
@@ -245,21 +274,20 @@ async fn observe_reporting(
 async fn observe(
     state: &PluginState,
     trainer: &Trainer,
-    owner: UserId,
     run: &TrackedRun,
 ) -> Result<(), FinetuneError> {
     let (namespace, name) = workload_of(run)?;
     let workload = within(trainer.compute.workload(&namespace, &name)).await?;
-    let booking = within(
-        trainer
-            .bookings
-            .booking(BookingId::from_uuid(run.booking_id)),
-    )
-    .await?;
     let now = state.clock.now();
-    let active = booking
-        .as_ref()
-        .is_some_and(|booking| domain::holds_now(booking, owner, now));
+    let owner = UserId::from_uuid(run.owner_id);
+    let booking = match run.booking_id {
+        Some(booking) => within(trainer.bookings.booking(BookingId::from_uuid(booking))).await?,
+        None => None,
+    };
+    let active = run.booking_id.is_none()
+        || booking
+            .as_ref()
+            .is_some_and(|booking| domain::holds_now(booking, owner, now));
     let phase = workload.as_ref().map(|workload| &workload.phase);
     let samples = match (&booking, phase) {
         (Some(booking), Some(WorkloadPhase::Running)) => {
@@ -267,11 +295,22 @@ async fn observe(
         }
         _ => Vec::new(),
     };
+    let finished = report::read(
+        workload
+            .as_ref()
+            .and_then(|workload| workload.report.as_deref()),
+    );
     let mut transaction = state.db.pool().begin().await?;
     let mut applied = None;
-    if let Some(change) = domain::observe(run.state, phase, active) {
+    if let Some(mut change) = domain::observe(run.state, phase, active) {
+        if let Some(finished) = &finished {
+            report::explain(&mut change, finished);
+        }
         if store::transition(&mut *transaction, run.id, run.state, &change, now).await? {
             record_artefacts(&mut transaction, trainer, run.id, change.state).await?;
+            if let Some(finished) = &finished {
+                report::record(&mut *transaction, run.id, finished).await?;
+            }
             applied = Some(change);
         }
     }
@@ -325,7 +364,7 @@ async fn sample(trainer: &Trainer, device: &GpuDevice) -> Vec<(Metric, f64)> {
     samples
 }
 
-async fn remove_workload(trainer: &Trainer, namespace: &Namespace, name: &WorkloadName) {
+pub(crate) async fn remove_workload(trainer: &Trainer, namespace: &Namespace, name: &WorkloadName) {
     if let Err(error) = within(trainer.compute.delete_workload(namespace, name, STOP_GRACE)).await {
         tracing::warn!(%namespace, %name, %error, "a fine-tune workload could not be removed; the booking reclaim will stop it");
     }
@@ -338,7 +377,7 @@ fn workload_of(run: &TrackedRun) -> Result<(Namespace, WorkloadName), FinetuneEr
     ))
 }
 
-async fn within<T, E: Into<FinetuneError>>(
+pub(crate) async fn within<T, E: Into<FinetuneError>>(
     call: impl Future<Output = Result<T, E>>,
 ) -> Result<T, FinetuneError> {
     tokio::time::timeout(OUTBOUND_TIMEOUT, call)
@@ -347,7 +386,7 @@ async fn within<T, E: Into<FinetuneError>>(
         .map_err(Into::into)
 }
 
-fn column_integer(value: u32) -> Result<i32, FinetuneError> {
+pub(crate) fn column_integer(value: u32) -> Result<i32, FinetuneError> {
     i32::try_from(value)
         .map_err(|_| FinetuneError::Invalid(format!("{value} is larger than a run can record")))
 }

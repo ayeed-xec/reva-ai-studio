@@ -1407,23 +1407,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/booking/student/board": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getStudentBookingBoard"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/booking/student/bookings": {
+    "/api/finetune/class-runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -1432,14 +1416,46 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["bookStudentSlot"];
+        post: operations["submitFinetuneClassRun"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/booking/student/standby": {
+    "/api/finetune/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinetuneDatasets"];
+        put?: never;
+        post: operations["uploadFinetuneDataset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finetune/lab-windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFinetuneLabWindows"];
+        put?: never;
+        post: operations["openFinetuneLabWindow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finetune/lab-windows/{id}/close": {
         parameters: {
             query?: never;
             header?: never;
@@ -1448,23 +1464,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["joinStudentStandby"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/booking/student/bookings/{id}/{action}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["actOnStudentBooking"];
+        post: operations["closeFinetuneLabWindow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3302,17 +3302,14 @@ export interface components {
             deliveries: components["schemas"]["NotificationDelivery"][];
         };
         FinetuneTemplate: "lora" | "qlora";
-        FinetuneRunState: "starting" | "running" | "succeeded" | "failed" | "stopped";
+        FinetuneRunState: "waiting" | "starting" | "running" | "succeeded" | "failed" | "stopped";
         FinetuneRunOptions: {
             scope: "student" | "research";
-            student_limits: components["schemas"]["FinetuneStudentLimits"];
             templates: components["schemas"]["FinetuneTemplateOption"][];
             models: components["schemas"]["FinetuneModelOption"][];
             bookings: components["schemas"]["FinetuneBookingOption"][];
-        };
-        FinetuneStudentLimits: {
-            slice_memory_gib: number;
-            max_parameters_millions: number;
+            class: components["schemas"]["FinetuneClassOptions"] | null;
+            can_open_lab_windows: boolean;
         };
         FinetuneTemplateOption: {
             id: components["schemas"]["FinetuneTemplate"];
@@ -3323,7 +3320,6 @@ export interface components {
             id: string;
             label: string;
             parameters_millions: number;
-            allowed: boolean;
         };
         FinetuneBookingOption: {
             id: string;
@@ -3331,7 +3327,6 @@ export interface components {
             memory_gib: number;
             starts_at: string;
             ends_at: string;
-            allowed: boolean;
         };
         FinetuneNewRun: {
             name: string;
@@ -3360,7 +3355,7 @@ export interface components {
         };
         FinetuneRunDetail: {
             id: string;
-            booking_id: string;
+            booking_id: string | null;
             name: string;
             template: components["schemas"]["FinetuneTemplate"];
             base_model: string;
@@ -3370,14 +3365,21 @@ export interface components {
             namespace: string;
             job_spec: {
                 [key: string]: unknown;
-            };
+            } | null;
             state: components["schemas"]["FinetuneRunState"];
             outcome: string | null;
             started_at: string;
             finished_at: string | null;
+            reserved_mib: number | null;
+            micro_batch: number | null;
+            seq_len: number | null;
+            admitted_at: string | null;
+            time_limit_minutes: number | null;
+            report: components["schemas"]["FinetuneRunReport"] | null;
             metrics: components["schemas"]["FinetuneMetricSample"][];
             artefacts: components["schemas"]["FinetuneArtefact"][];
             cluster_reachable: boolean;
+            queue: components["schemas"]["FinetuneQueuePlace"] | null;
         };
         FinetuneMetricSample: {
             metric: "gpu_memory_used_bytes" | "gpu_utilisation_percent";
@@ -4314,6 +4316,99 @@ export interface components {
         MyGrants: {
             balance: components["schemas"]["GrantBalance"];
             requests: components["schemas"]["ComputeRequest"][];
+        };
+        FinetuneRunReport: {
+            summary: string | null;
+            error: string | null;
+            loss: components["schemas"]["FinetuneLossPoint"][];
+            sample: components["schemas"]["FinetuneSampleAnswer"] | null;
+        };
+        FinetuneLossPoint: {
+            step: number;
+            loss: number;
+        };
+        FinetuneSampleAnswer: {
+            prompt: string;
+            answer: string;
+        };
+        FinetuneQueuePlace: {
+            ahead: number;
+            expected_start: string;
+        };
+        FinetuneClassModel: {
+            id: string;
+            label: string;
+            parameters_millions: number;
+            needs_mib: number;
+        };
+        FinetuneClassRecipe: {
+            lora_rank: number;
+            micro_batch: number;
+            seq_len: number;
+            epochs: number;
+        };
+        FinetuneClassQueue: {
+            waiting: number;
+            training: number;
+        };
+        FinetuneDataset: {
+            id: string;
+            name: string;
+            examples: number;
+            bytes: number;
+            created_at: string;
+        };
+        FinetuneDatasetList: {
+            datasets: components["schemas"]["FinetuneDataset"][];
+        };
+        FinetuneDatasetUpload: {
+            name: string;
+            content: string;
+        };
+        FinetuneCreated: {
+            id: string;
+        };
+        FinetuneLabWindow: {
+            id: string;
+            batch_id: string;
+            batch: string;
+            starts_at: string;
+            ends_at: string;
+        };
+        FinetuneLabWindowList: {
+            windows: components["schemas"]["FinetuneLabWindow"][];
+        };
+        FinetuneLabWindowRequest: {
+            batch_id: string;
+            minutes: number;
+        };
+        FinetuneClassRun: {
+            name: string;
+            base_model: string;
+            dataset_id: string;
+            lora_rank: 8 | 16;
+            micro_batch: number;
+            seq_len: 256 | 512 | 1024;
+            epochs: number;
+        };
+        FinetuneClassOptions: {
+            models: components["schemas"]["FinetuneClassModel"][];
+            datasets: components["schemas"]["FinetuneDataset"][];
+            defaults: components["schemas"]["FinetuneClassRecipe"];
+            lora_ranks: number[];
+            seq_lens: number[];
+            max_micro_batch: number;
+            max_epochs: number;
+            budget_mib: number;
+            slice_memory_gib: number;
+            runs_per_share: number;
+            gpu_shares: number;
+            run_minutes: number;
+            daily_minutes: number;
+            minutes_left: number;
+            dataset_max_kib: number;
+            lab_windows: components["schemas"]["FinetuneLabWindow"][];
+            queue: components["schemas"]["FinetuneClassQueue"];
         };
     };
     responses: never;
@@ -9204,21 +9299,25 @@ export interface operations {
             };
         };
     };
-    getStudentBookingBoard: {
+    submitFinetuneClassRun: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinetuneClassRun"];
+            };
+        };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookingBoard"];
+                    "application/json": components["schemas"]["FinetuneRunStarted"];
                 };
             };
             401: {
@@ -9230,6 +9329,22 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9247,120 +9362,11 @@ export interface operations {
             };
         };
     };
-    bookStudentSlot: {
+    listFinetuneDatasets: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BookRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Booking"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    joinStudentStandby: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Booking"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    actOnStudentBooking: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                action: components["schemas"]["BookingAction"];
-            };
             cookie?: never;
         };
         requestBody?: never;
@@ -9370,8 +9376,212 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Booking"];
+                    "application/json": components["schemas"]["FinetuneDatasetList"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    uploadFinetuneDataset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinetuneDatasetUpload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinetuneCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listFinetuneLabWindows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinetuneLabWindowList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    openFinetuneLabWindow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinetuneLabWindowRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinetuneCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    closeFinetuneLabWindow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {

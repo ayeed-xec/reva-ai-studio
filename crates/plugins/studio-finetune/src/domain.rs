@@ -4,12 +4,9 @@ use studio_plugin::UserId;
 use time::OffsetDateTime;
 
 use crate::booking::Booking;
-use crate::template::BaseModel;
-
-pub(crate) const STUDENT_SLICE_MEMORY_GIB: u32 = 24;
-pub(crate) const STUDENT_MAX_PARAMETERS_MILLIONS: u32 = 1_500;
 
 const STOPPED_BY_OWNER: &str = "Stopped at your request. Checkpoints written so far are kept.";
+const LEFT_THE_QUEUE: &str = "Taken out of the queue at your request before it started.";
 const STOPPED_AT_BOOKING_END: &str =
     "Stopped because the booking ended. Checkpoints written so far are kept.";
 const WORKLOAD_LOST: &str = "The training job is no longer on the cluster, so the run cannot finish. Start a new run to train again.";
@@ -44,31 +41,36 @@ pub(crate) enum Refusal {
         ended_at: OffsetDateTime,
     },
     #[error(
-        "Students fine-tune on a {limit} GB GPU share, and {slice} is a {memory_gib} GB GPU share. Book a {limit} GB GPU share and start the run there.",
-        limit = STUDENT_SLICE_MEMORY_GIB
-    )]
-    StudentSliceRequired { slice: String, memory_gib: u32 },
-    #[error(
         "{run} is already training in this booking. Stop it or wait for it to finish before starting another run."
     )]
     BookingBusy { run: String },
     #[error(
-        "{model} has {parameters_millions} million parameters; students may fine-tune models of up to {limit} million. Choose a smaller base model.",
-        limit = STUDENT_MAX_PARAMETERS_MILLIONS
+        "{model} is too big for the class GPU with these settings: it needs about {needs_gb} GB and a class run may use up to {budget_gb} GB. Choose a smaller model, a shorter sequence length or a smaller micro-batch."
     )]
-    ModelTooLarge {
+    TooBigForClassGpu {
         model: String,
-        parameters_millions: u32,
+        needs_gb: String,
+        budget_gb: String,
     },
+    #[error(
+        "{run} is still waiting or training. You can run one fine-tune at a time; stop it or wait for it to finish first."
+    )]
+    ClassRunActive { run: String },
+    #[error(
+        "You have used all {daily} of today's fine-tune minutes on the class GPU. They come back at midnight."
+    )]
+    NoMinutesLeft { daily: u32 },
+    #[error(
+        "Researchers fine-tune inside their GPU bookings. Choose one of your bookings to start the run."
+    )]
+    ResearchInBooking,
 }
 
-pub(crate) fn admit<'a>(
+pub(crate) fn admit(
     caller: UserId,
-    scope: RunScope,
-    booking: Option<&'a Booking>,
-    model: &BaseModel,
+    booking: Option<&Booking>,
     now: OffsetDateTime,
-) -> Result<&'a Booking, Refusal> {
+) -> Result<&Booking, Refusal> {
     let booking = booking
         .filter(|booking| booking.holder == caller)
         .ok_or(Refusal::NotYourBooking)?;
@@ -85,29 +87,7 @@ pub(crate) fn admit<'a>(
             ended_at: booking.ends_at,
         });
     }
-    if scope == RunScope::Student {
-        if !student_may_use(booking) {
-            return Err(Refusal::StudentSliceRequired {
-                slice: slice(),
-                memory_gib: booking.slice.memory_gib.get(),
-            });
-        }
-        if !student_may_train(model) {
-            return Err(Refusal::ModelTooLarge {
-                model: model.label.clone(),
-                parameters_millions: model.parameters_millions.get(),
-            });
-        }
-    }
     Ok(booking)
-}
-
-pub(crate) fn student_may_train(model: &BaseModel) -> bool {
-    model.parameters_millions.get() <= STUDENT_MAX_PARAMETERS_MILLIONS
-}
-
-pub(crate) fn student_may_use(booking: &Booking) -> bool {
-    booking.slice.memory_gib.get() == STUDENT_SLICE_MEMORY_GIB
 }
 
 pub(crate) fn holds_now(booking: &Booking, holder: UserId, now: OffsetDateTime) -> bool {
@@ -118,6 +98,7 @@ pub(crate) fn holds_now(booking: &Booking, holder: UserId, now: OffsetDateTime) 
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "finetune_run_state", rename_all = "lowercase")]
 pub(crate) enum RunState {
+    Waiting,
     Starting,
     Running,
     Succeeded,
@@ -186,9 +167,13 @@ pub(crate) fn observe(
 }
 
 pub(crate) fn stop(state: RunState) -> Option<Change> {
-    state
-        .is_live()
-        .then(|| Change::ending(RunState::Stopped, STOPPED_BY_OWNER, true))
+    match state {
+        RunState::Waiting => Some(Change::ending(RunState::Stopped, LEFT_THE_QUEUE, false)),
+        RunState::Starting | RunState::Running => {
+            Some(Change::ending(RunState::Stopped, STOPPED_BY_OWNER, true))
+        }
+        RunState::Succeeded | RunState::Failed | RunState::Stopped => None,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
@@ -212,7 +197,7 @@ pub(crate) fn artefacts(state: RunState) -> &'static [ArtefactKind] {
     match state {
         RunState::Succeeded => &[ArtefactKind::Adapter, ArtefactKind::Checkpoints],
         RunState::Failed | RunState::Stopped => &[ArtefactKind::Checkpoints],
-        RunState::Starting | RunState::Running => &[],
+        RunState::Waiting | RunState::Starting | RunState::Running => &[],
     }
 }
 

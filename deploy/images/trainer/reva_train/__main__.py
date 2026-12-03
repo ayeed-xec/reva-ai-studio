@@ -21,6 +21,14 @@ def parse(argv):
     parser.add_argument("--lora-rank", type=int, choices=(4, 8, 16, 32, 64), required=True)
     parser.add_argument("--epochs", type=int, choices=range(1, 11), required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--dataset-root", default=os.environ.get("REVA_DATASET_ROOT", "/data/datasets"))
+    parser.add_argument("--recipe", choices=("standard", "student"), default="standard")
+    parser.add_argument("--seq-len", type=int, choices=(256, 512, 1024), default=MAX_TOKENS)
+    parser.add_argument("--micro-batch", type=int, choices=range(1, 5), default=BATCH_SIZE)
+    parser.add_argument("--grad-accum", type=int, choices=range(1, 17), default=1)
+    parser.add_argument("--max-steps", type=int, default=0)
+    parser.add_argument("--minutes", type=int, default=0)
+    parser.add_argument("--memory-cap-mib", type=int, default=0)
     return parser.parse_args(argv)
 
 
@@ -32,8 +40,8 @@ def inside(root, relative):
     return path
 
 
-def dataset_file(name):
-    path = inside(os.environ.get("REVA_DATASET_ROOT", "/data/datasets"), name)
+def dataset_file(root, name):
+    path = inside(root, name)
     path = path / "train.jsonl" if path.is_dir() else path
     if not path.is_file():
         raise Refused(f"dataset {name} was not found at {path}; it must be a train.jsonl file or a folder holding one")
@@ -59,6 +67,11 @@ def train(arguments, rows):
 
     if not torch.cuda.is_available():
         raise Refused("no GPU is visible to the trainer")
+    student = arguments.recipe == "student"
+    if student:
+        from reva_train.student import cap_memory
+
+        cap_memory(torch, arguments.memory_cap_mib)
     source = model_source(arguments.base_model)
     tokenizer = AutoTokenizer.from_pretrained(source)
     tokenizer.pad_token = tokenizer.pad_token or tokenizer.eos_token
@@ -74,7 +87,9 @@ def train(arguments, rows):
         else None,
     )
     if quantised:
-        model = prepare_model_for_kbit_training(model)
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=student)
+    elif student:
+        model.gradient_checkpointing_enable()
     model = get_peft_model(
         model,
         LoraConfig(
@@ -85,6 +100,11 @@ def train(arguments, rows):
             task_type="CAUSAL_LM",
         ),
     )
+    if student:
+        from reva_train import student as recipe
+
+        recipe.train(arguments, rows, model, tokenizer)
+        return
     optimiser = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LEARNING_RATE)
     output = Path(arguments.output)
     model.train()
@@ -113,12 +133,29 @@ def train(arguments, rows):
 def main(argv):
     arguments = parse(argv)
     try:
-        rows = texts(dataset_file(arguments.dataset))
+        rows = texts(dataset_file(arguments.dataset_root, arguments.dataset))
         train(arguments, rows)
     except Refused as refusal:
         print(f"reva_train: {refusal}", file=sys.stderr)
+        explain(arguments, str(refusal))
         return 2
+    except Exception as error:
+        explain(arguments, failure(error))
+        raise
     return 0
+
+
+def failure(error):
+    if type(error).__name__ == "OutOfMemoryError":
+        return "it needed more GPU memory than its share of the class GPU; choose a shorter sequence length or a smaller micro-batch"
+    return f"{type(error).__name__}: {error}"[:400]
+
+
+def explain(arguments, error):
+    if arguments.recipe == "student":
+        from reva_train.student import write_report
+
+        write_report(arguments.output, {"error": error})
 
 
 sys.exit(main(sys.argv[1:]))

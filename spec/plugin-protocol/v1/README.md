@@ -88,7 +88,7 @@ Paths start with `/`, use the characters `A-Z a-z 0-9 . _ ~ - /`, and may contai
 
 The list is the host's own permission names, minus the internal `sample.*` set. The schema enumerates it; the host adds to it only in a new protocol version.
 
-`admin.configure`, `admin.view_audit`, `booking.book_researcher_slice`, `booking.book_student_slice`, `booking.manage`, `booking.queue_job`, `chat.use`, `finetune.run`, `finetune.run_research`, `gateway.configure`, `gateway.use`, `grading.release`, `grading.review`, `grading.submit`, `labs.author`, `labs.open`, `labs.publish`, `monitoring.acknowledge`, `monitoring.view`, `notifications.configure`, `notifications.set_preferences`, `people.approve_request`, `people.endorse_request`, `people.list_users`, `people.manage_cohorts`, `people.request_compute`, `people.view_own_cohorts`, `releases.view`, `shell.navigate`.
+`admin.configure`, `admin.view_audit`, `booking.book_researcher_slice`, `booking.manage`, `booking.queue_job`, `chat.use`, `finetune.run`, `finetune.run_research`, `gateway.configure`, `gateway.use`, `grading.release`, `grading.review`, `grading.submit`, `labs.author`, `labs.open`, `labs.publish`, `monitoring.acknowledge`, `monitoring.view`, `notifications.configure`, `notifications.set_preferences`, `people.approve_request`, `people.endorse_request`, `people.list_users`, `people.manage_cohorts`, `people.request_compute`, `people.view_own_cohorts`, `releases.view`, `shell.navigate`.
 
 A permission has two uses. On a page or route it is what the signed-in person must hold. In the approved set it is what the installation token may do on the host API. `shell.navigate` is held by every persona, so a page or route guarded by it is open to everyone signed in.
 

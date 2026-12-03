@@ -1,11 +1,11 @@
 import { QueryStatus } from '../../shell/QueryStatus';
 import { PageHead } from '../../ui/PageHead';
-import type { BookingPool } from './api';
+import type { HolderPool } from './api';
 import { HolderDesk } from './HolderDesk';
 import { useHolderDesk } from './useHolderDesk';
 
 interface HolderDeskScreenProps {
-  pool: BookingPool;
+  pool: HolderPool;
   title: string;
   subtitle: string;
   showSlices: boolean;

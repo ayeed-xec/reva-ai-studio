@@ -29,7 +29,8 @@ pub(crate) struct NewRun<'a> {
 
 pub(crate) struct TrackedRun {
     pub(crate) id: RunId,
-    pub(crate) booking_id: Uuid,
+    pub(crate) owner_id: Uuid,
+    pub(crate) booking_id: Option<Uuid>,
     pub(crate) namespace: String,
     pub(crate) state: RunState,
 }
@@ -50,7 +51,7 @@ pub(crate) struct RunSummary {
 #[derive(Serialize)]
 pub(crate) struct RunRecord {
     pub(crate) id: RunId,
-    pub(crate) booking_id: Uuid,
+    pub(crate) booking_id: Option<Uuid>,
     pub(crate) name: String,
     pub(crate) template: Template,
     pub(crate) base_model: String,
@@ -58,13 +59,20 @@ pub(crate) struct RunRecord {
     pub(crate) lora_rank: i32,
     pub(crate) epochs: i32,
     pub(crate) namespace: String,
-    pub(crate) job_spec: Value,
+    pub(crate) job_spec: Option<Value>,
     pub(crate) state: RunState,
     pub(crate) outcome: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub(crate) finished_at: Option<OffsetDateTime>,
+    pub(crate) reserved_mib: Option<i32>,
+    pub(crate) micro_batch: Option<i32>,
+    pub(crate) seq_len: Option<i32>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub(crate) admitted_at: Option<OffsetDateTime>,
+    pub(crate) time_limit_minutes: Option<i32>,
+    pub(crate) report: Option<Value>,
 }
 
 #[derive(Serialize)]
@@ -149,8 +157,8 @@ pub(crate) async fn live_runs_of(
 ) -> Result<Vec<TrackedRun>, sqlx::Error> {
     sqlx::query_as!(
         TrackedRun,
-        r#"SELECT id AS "id: RunId", booking_id, namespace, state AS "state: RunState"
-           FROM finetune_runs WHERE owner_id = $1 AND state IN ('starting', 'running')"#,
+        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState"
+           FROM finetune_runs WHERE owner_id = $1 AND state IN ('waiting', 'starting', 'running')"#,
         owner,
     )
     .fetch_all(executor)
@@ -164,7 +172,7 @@ pub(crate) async fn tracked_run(
 ) -> Result<Option<TrackedRun>, sqlx::Error> {
     sqlx::query_as!(
         TrackedRun,
-        r#"SELECT id AS "id: RunId", booking_id, namespace, state AS "state: RunState"
+        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState"
            FROM finetune_runs WHERE id = $1 AND owner_id = $2"#,
         id.as_uuid(),
         owner,
@@ -182,7 +190,8 @@ pub(crate) async fn run_of(
         RunRecord,
         r#"SELECT id AS "id: RunId", booking_id, name, template AS "template: Template",
                   base_model, dataset, lora_rank, epochs, namespace, job_spec,
-                  state AS "state: RunState", outcome, started_at, finished_at
+                  state AS "state: RunState", outcome, started_at, finished_at, reserved_mib,
+                  micro_batch, seq_len, admitted_at, time_limit_minutes, report
            FROM finetune_runs WHERE id = $1 AND owner_id = $2"#,
         id.as_uuid(),
         owner,

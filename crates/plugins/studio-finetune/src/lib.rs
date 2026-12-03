@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod booking;
+mod class;
 pub mod config;
 mod domain;
 mod error;
@@ -17,15 +18,18 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{get, post};
 use studio_compute::provider::ComputeProvider;
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 use studio_ports::metrics::MetricsSource;
+use studio_ports::roster::Roster;
 
 use crate::booking::Bookings;
+use crate::class::{admission, http as class_http};
 use crate::config::Settings;
 use crate::service::Trainer;
 
 pub const RUN: Permission = Permission::new("finetune.run");
 pub const RUN_RESEARCH: Permission = Permission::new("finetune.run_research");
+pub const OPEN_LAB_WINDOW: Permission = Permission::new("finetune.open_lab_window");
 
 pub struct Finetune {
     trainer: Arc<Trainer>,
@@ -37,6 +41,7 @@ impl Finetune {
         compute: Arc<dyn ComputeProvider>,
         bookings: Arc<dyn Bookings>,
         metrics: Arc<dyn MetricsSource>,
+        roster: Arc<dyn Roster>,
     ) -> Self {
         Self {
             trainer: Arc::new(Trainer {
@@ -44,6 +49,7 @@ impl Finetune {
                 compute,
                 bookings,
                 metrics,
+                roster,
             }),
         }
     }
@@ -55,7 +61,11 @@ impl Plugin for Finetune {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[RUN, RUN_RESEARCH]
+        &[RUN, RUN_RESEARCH, OPEN_LAB_WINDOW]
+    }
+
+    fn scoped_permissions(&self) -> &'static [Permission] {
+        &[OPEN_LAB_WINDOW]
     }
 
     fn routes(&self) -> Routes {
@@ -72,7 +82,35 @@ impl Plugin for Finetune {
                 get(http::list).post(http::start).layer(trainer.clone()),
             )
             .route("/runs/{id}", RUN, get(http::detail).layer(trainer.clone()))
-            .route("/runs/{id}/stop", RUN, post(http::stop).layer(trainer))
+            .route(
+                "/runs/{id}/stop",
+                RUN,
+                post(http::stop).layer(trainer.clone()),
+            )
+            .route(
+                "/class-runs",
+                RUN,
+                post(class_http::submit).layer(trainer.clone()),
+            )
+            .route(
+                "/datasets",
+                RUN,
+                get(class_http::datasets)
+                    .post(class_http::upload)
+                    .layer(trainer.clone()),
+            )
+            .route(
+                "/lab-windows",
+                OPEN_LAB_WINDOW,
+                get(class_http::lab_windows)
+                    .post(class_http::open_lab_window)
+                    .layer(trainer.clone()),
+            )
+            .route(
+                "/lab-windows/{id}/close",
+                OPEN_LAB_WINDOW,
+                post(class_http::close_lab_window).layer(trainer),
+            )
     }
 
     fn nav(&self) -> &'static [NavEntry] {
@@ -82,5 +120,9 @@ impl Plugin for Finetune {
             path: "/finetune",
             permission: RUN,
         }]
+    }
+
+    fn jobs(&self) -> Vec<JobHandler> {
+        vec![admission::handler(Arc::clone(&self.trainer))]
     }
 }

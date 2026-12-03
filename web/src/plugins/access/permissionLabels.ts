@@ -38,7 +38,6 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'grading.review': { label: 'Review submissions and change scores', group: 'Grading' },
   'grading.release': { label: 'Release grades to students', group: 'Grading' },
   'grading.extend': { label: 'Give a student more time', group: 'Grading' },
-  'booking.book_student_slice': { label: 'Book a GPU share for student work', group: 'GPU booking' },
   'booking.book_researcher_slice': { label: 'Book a GPU share for research', group: 'GPU booking' },
   'booking.queue_job': { label: 'Queue long research jobs', group: 'GPU booking' },
   'queue.submit': { label: 'Send experiments to the overnight and weekend queue', group: 'GPU booking' },

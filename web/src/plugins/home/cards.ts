@@ -82,13 +82,6 @@ export const cards: readonly Card[] = [
     detail: 'Ask a question about your course. Check important answers yourself.',
   },
   {
-    group: 'Learning',
-    permission: 'booking.book_student_slice',
-    path: '/booking',
-    title: 'Book a GPU',
-    detail: 'Pick a time for private GPU work on an approved project.',
-  },
-  {
     group: 'Research',
     permission: 'booking.book_researcher_slice',
     path: '/research',

@@ -61,6 +61,23 @@ impl InMemoryCompute {
             .is_some()
     }
 
+    pub fn finish(
+        &self,
+        namespace: &Namespace,
+        name: &WorkloadName,
+        phase: WorkloadPhase,
+        report: &str,
+    ) -> bool {
+        self.lock()
+            .workloads
+            .get_mut(&(namespace.clone(), name.clone()))
+            .map(|workload| {
+                workload.phase = phase;
+                workload.report = Some(report.to_owned());
+            })
+            .is_some()
+    }
+
     #[must_use]
     pub fn deletions(&self) -> Vec<Deletion> {
         self.lock().deletions.clone()
@@ -106,6 +123,7 @@ impl ComputeProvider for InMemoryCompute {
             spec: spec.clone(),
             phase: WorkloadPhase::Pending,
             scheduled_on: spec.pinned_node.clone(),
+            report: None,
         };
         cluster.workloads.insert(key, workload.clone());
         Ok(workload)

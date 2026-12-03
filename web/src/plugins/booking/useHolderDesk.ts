@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StudioApiError } from '../../api/client';
 import { useToasts } from '../../ui/toasts';
-import { boardQuery, holderDeskApi, type Booking, type BookingAction, type BookingBoard, type BookingPool } from './api';
+import { boardQuery, holderDeskApi, type Booking, type BookingAction, type BookingBoard, type HolderPool } from './api';
 import { borrowedNote, duration, shareName, sizesOf, slotSummary, type ShareSizes } from './format';
 
 export function refusalMessage(error: Error): string {
@@ -33,7 +33,7 @@ interface Act {
   action: BookingAction;
 }
 
-export function useHolderDesk(pool: BookingPool) {
+export function useHolderDesk(pool: HolderPool) {
   const query = boardQuery(pool);
   const board = useQuery(query);
   const queryClient = useQueryClient();

@@ -3,6 +3,7 @@ import { Pill } from '../../ui/Pill';
 import type { RunState, Template } from './api';
 
 export const stateLabels: Record<RunState, string> = {
+  waiting: 'Waiting',
   starting: 'Starting',
   running: 'Running',
   succeeded: 'Succeeded',
@@ -11,6 +12,7 @@ export const stateLabels: Record<RunState, string> = {
 };
 
 const stateTones: Record<RunState, PillTone> = {
+  waiting: 'neutral',
   starting: 'info',
   running: 'ok',
   succeeded: 'ok',

@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU32;
+use std::num::{NonZeroU16, NonZeroU32};
 
 use serde::Deserialize;
 use studio_compute::names::{ClaimName, ImageRef, Namespace};
@@ -7,6 +7,7 @@ use studio_compute::workload::ClaimMount;
 use studio_ports::gpu::NodeName;
 use studio_ports::value::InvalidValue;
 
+use crate::class::config::ClassPool;
 use crate::template::{BaseModel, ModelName};
 
 const DATASET_ROOT: &str = "/data/datasets";
@@ -29,6 +30,8 @@ pub struct FinetuneConfig {
     pub models_claim: Option<String>,
     #[serde(default)]
     pub data_node: Option<String>,
+    #[serde(default)]
+    pub student_pool: Option<StudentPoolConfig>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,6 +40,60 @@ pub struct ModelConfig {
     pub id: String,
     pub label: String,
     pub parameters_millions: NonZeroU32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudentPoolConfig {
+    pub node: String,
+    pub slice_resource: String,
+    pub slices: NonZeroU16,
+    pub slice_memory_gib: NonZeroU32,
+    pub budget_gib: NonZeroU32,
+    pub runs_per_slice: NonZeroU32,
+    pub run_minutes: NonZeroU32,
+    pub max_steps: NonZeroU32,
+    pub daily_minutes: NonZeroU32,
+    pub runner_command: Vec<String>,
+    pub runner_memory_mib: NonZeroU32,
+    pub dataset_max_kib: NonZeroU32,
+    pub utc_offset: String,
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ClassPoolError {
+    #[error("finetune.student_pool.{field}: {source}")]
+    Invalid {
+        field: &'static str,
+        source: InvalidValue,
+    },
+    #[error(
+        "finetune.student_pool needs finetune.artefact_claim, the shared folder class runs read and write"
+    )]
+    NoArtefactClaim,
+    #[error("finetune.student_pool.runner_command must name the program that runs class runs")]
+    EmptyRunnerCommand,
+    #[error(
+        "finetune.student_pool.budget_gib ({budget}) must fit inside slice_memory_gib ({slice})"
+    )]
+    BudgetAboveSlice { budget: u32, slice: u32 },
+    #[error("finetune.student_pool.dataset_max_kib must be at most {limit}")]
+    DatasetLimit { limit: u32 },
+    #[error("finetune.student_pool.utc_offset {0:?} must be written like +05:30")]
+    Offset(String),
+    #[error("finetune.student_pool.models must list at least one model from finetune.models")]
+    NoModels,
+    #[error("finetune.student_pool.models lists `{0}`, which finetune.models does not")]
+    UnknownModel(String),
+    #[error(
+        "finetune.student_pool.models lists `{model}` with {parameters_millions} million parameters; class runs take models of up to {limit} million"
+    )]
+    ModelTooLarge {
+        model: String,
+        parameters_millions: u32,
+        limit: u32,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -51,6 +108,7 @@ pub struct Settings {
     pub(crate) data: Vec<ClaimMount>,
     pub(crate) data_node: Option<NodeName>,
     pub(crate) data_env: BTreeMap<String, String>,
+    pub(crate) class: Option<ClassPool>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -72,6 +130,8 @@ pub enum SettingsError {
     NoModels,
     #[error("finetune.models lists `{0}` more than once")]
     DuplicateModel(String),
+    #[error(transparent)]
+    Class(#[from] ClassPoolError),
 }
 
 impl TryFrom<FinetuneConfig> for Settings {
@@ -92,7 +152,7 @@ impl TryFrom<FinetuneConfig> for Settings {
         let mount = |field, claim: Option<String>, mount_path: &str, read_only| {
             claim
                 .map(|claim| {
-                    Ok(ClaimMount {
+                    Ok::<_, SettingsError>(ClaimMount {
                         claim: ClaimName::new(claim).map_err(invalid(field))?,
                         mount_path: mount_path.to_owned(),
                         sub_path: None,
@@ -128,17 +188,23 @@ impl TryFrom<FinetuneConfig> for Settings {
             .map(NodeName::new)
             .transpose()
             .map_err(invalid("data_node"))?;
+        let models = catalogue(config.models)?;
+        let class = config
+            .student_pool
+            .map(|pool| ClassPool::new(pool, &models, artefacts.is_some()))
+            .transpose()?;
         Ok(Self {
             namespace: Namespace::new(config.namespace).map_err(invalid("namespace"))?,
             image: ImageRef::new(config.trainer_image).map_err(invalid("trainer_image"))?,
             command: config.trainer_command,
             artefact_root,
             memory_mib: config.memory_mib,
-            models: catalogue(config.models)?,
+            models,
             artefacts,
             data,
             data_node,
             data_env,
+            class,
         })
     }
 }

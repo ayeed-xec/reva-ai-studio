@@ -467,7 +467,7 @@ base_url = "https://gpu.reva.edu.in"
 kubernetes_path = "/k8s/clusters/local/"
 token_file = "__HOME__/reva-studio/config/cluster_token"
 namespaces = ["reva-finetune"]
-gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb"]
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb", "nvidia.com/mig-1g.24gb"]
 
 [grants]
 adapter = "approved"
@@ -480,13 +480,7 @@ slices = [
     { id = "R1", node = "worker-1", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
     { id = "R2", node = "worker-1", gpu = 0, mig_instance = 2, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
     { id = "R3", node = "worker-1", gpu = 1, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
-    { id = "S1", node = "worker-2", gpu = 1, size_gb = 96, pool = "student", resource = "nvidia.com/gpu", purpose = "Student bookings", bookable = true },
 ]
-
-[booking.student]
-opens_hour = 8
-closes_hour = 22
-slot_hours = 2
 
 [booking.researcher]
 opens_hour = 8
@@ -514,6 +508,22 @@ models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
 ]
 
+[finetune.student_pool]
+node = "worker-2"
+slice_resource = "nvidia.com/mig-1g.24gb"
+slices = 4
+slice_memory_gib = 24
+budget_gib = 22
+runs_per_slice = 4
+run_minutes = 30
+max_steps = 200
+daily_minutes = 90
+runner_command = ["python", "-m", "reva_train.pool"]
+runner_memory_mib = 65536
+dataset_max_kib = 256
+utc_offset = "+05:30"
+models = ["Qwen/Qwen2.5-0.5B"]
+
 [queue]
 namespace = "reva-finetune"
 local_queue = "researcher-jobs"
@@ -527,7 +537,7 @@ utc_offset = "+05:30"
 images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0"]
 ```
 
-Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. `[grants] approved` has no other setting: students and researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
+Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. Leave out `[finetune.student_pool]` and `nvidia.com/mig-1g.24gb` until section 9.8 is done. `[grants] approved` has no other setting: researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
 
 Then:
 
@@ -542,11 +552,45 @@ Rollback: take the three names out of `[plugins] enabled`, restart, and remove w
 
 ### 9.7 Check each feature once
 
-1. **Booking.** Book R1 for now as a researcher and check in. `kubectl -n reva-finetune get pods -l studio.reva.edu.in/booking -o wide` shows `booking-<id>` `Running` on `worker-1`. Do the same with S1 as a student; the pod runs on `worker-2`.
-2. **Fine-tune.** In the researcher's active R1 booking, start a LoRA run of `Qwen/Qwen2.5-0.5B` on a dataset from 9.1. The form warns that the session closes while the run uses the GPU; after starting, `booking-<id>` is gone and the run's pod is on `worker-1` with `/data/models` and `/data/datasets` mounted read-only. Students cannot fine-tune on S1: a student run needs a 24 GB share and S1 is a whole GPU, so the form does not offer S1 bookings to students. `kubectl -n reva-finetune get jobs -l studio.reva.edu.in/finetune-run` shows the job, and `kubectl -n reva-finetune logs -l studio.reva.edu.in/finetune-run --tail=20` prints one `epoch` line per epoch. When it succeeds, the run page lists the adapter under `/artefacts/finetune/<run id>/adapter`. The session does not come back by itself: press **Start session** on the booking and `booking-<id>` runs again until the booking ends.
+1. **Booking.** Book R1 for now as a researcher and check in. `kubectl -n reva-finetune get pods -l studio.reva.edu.in/booking -o wide` shows `booking-<id>` `Running` on `worker-1`. Students do not book; they fine-tune in the class pool (9.8).
+2. **Fine-tune.** In the researcher's active R1 booking, start a LoRA run of `Qwen/Qwen2.5-0.5B` on a dataset from 9.1. The form warns that the session closes while the run uses the GPU; after starting, `booking-<id>` is gone and the run's pod is on `worker-1` with `/data/models` and `/data/datasets` mounted read-only. `kubectl -n reva-finetune get jobs -l studio.reva.edu.in/finetune-run` shows the job, and `kubectl -n reva-finetune logs -l studio.reva.edu.in/finetune-run --tail=20` prints one `epoch` line per epoch. When it succeeds, the run page lists the adapter under `/artefacts/finetune/<run id>/adapter`. The session does not come back by itself: press **Start session** on the booking and `booking-<id>` runs again until the booking ends.
 3. **Queue.** Submit a 1-share job with the `reva-pytorch:0.2.0` image and a short command. `kubectl -n reva-finetune get workloads.kueue.x-k8s.io` shows it admitted, and its pod runs on `worker-1` with `CHECKPOINT_DIR` under `/checkpoints/<user id>/`.
 
 A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are taken: by a booking session (each active booking holds one share, used by its session pod or by a fine-tune run, which closes the session first), by a research model, or by queued jobs. A session started again while a run is still going waits for the run to end.
+
+### 9.8 Class fine-tuning on worker-2
+
+Students fine-tune small models without booking. `worker-2` GPU 0 is split into four 24 GB MIG instances (`nvidia.com/mig-1g.24gb`). The studio keeps one runner pod per instance, `finetune-class-gpu-0` to `finetune-class-gpu-3`, and packs up to four student runs into each by their estimated memory, in a fair queue: runs from a batch with an open lab window go first, then the oldest. GPU 1 keeps the student model and is not touched. Do this in a change window: it needs GPU 0 empty.
+
+1. Check that GPU 0 is free. `kubectl get pods -A -o wide --field-selector spec.nodeName=worker-2` lists no pod holding `nvidia.com/gpu` other than the student model on GPU 1. If one does, stop it first.
+2. Start a privileged one-off pod pinned to `worker-2` that can run `nvidia-smi` on the host:
+
+   ```bash
+   kubectl -n kube-system run mig-worker-2 --rm -it --restart=Never \
+     --image=nvcr.io/nvidia/cuda:12.8.0-base-ubuntu24.04 \
+     --overrides='{"spec":{"nodeName":"worker-2","hostPID":true,"containers":[{"name":"mig-worker-2","image":"nvcr.io/nvidia/cuda:12.8.0-base-ubuntu24.04","stdin":true,"tty":true,"command":["nsenter","-t","1","-m","-u","-i","-n","--","bash"],"securityContext":{"privileged":true}}]}}'
+   ```
+
+3. In that shell, turn MIG on for GPU 0, reset it, and create the four instances:
+
+   ```bash
+   nvidia-smi -i 0 -mig 1
+   nvidia-smi --gpu-reset -i 0
+   nvidia-smi mig -i 0 -cgi 1g.24gb,1g.24gb,1g.24gb,1g.24gb -C
+   ```
+
+   If the reset says the GPU is in use, a process still holds it; find it with `nvidia-smi -i 0` and stop it. `nvidia-smi mig -lgip -i 0` lists the profiles if `1g.24gb` is refused.
+4. Restart the device plugin on `worker-2` so it advertises the new instances: `kubectl -n kube-system delete pod -l app.kubernetes.io/name=nvidia-device-plugin --field-selector spec.nodeName=worker-2` (use the label the plugin's pods carry, `kubectl -n kube-system get pods --show-labels | grep device-plugin`).
+
+Check: `nvidia-smi -L` on the host shows four `MIG 1g.24gb` devices under GPU 0, and `kubectl describe node worker-2 | grep nvidia.com` shows `nvidia.com/mig-1g.24gb: 4` and `nvidia.com/gpu: 1`. The student model on GPU 1 still answers.
+
+Survive a reboot: MIG mode stays on across reboots, but the four instances do not. Do it the way `worker-1`'s 2g.48gb instances come back: in the one-off pod, `systemctl list-unit-files | grep -i -e mig -e nvidia` and `ls /etc/nvidia-mig-manager 2>/dev/null` show whether MiPhi uses `nvidia-mig-parted` or a unit of their own. Add GPU 0 of `worker-2` with four `1g.24gb` devices to that same configuration. If `worker-1` has nothing and MiPhi recreates its instances by hand, ask MiPhi to add a oneshot systemd unit on `worker-2` that runs the `nvidia-smi mig -i 0 -cgi ... -C` line above before `kubelet` starts. After the next reboot, repeat the check.
+
+Then in `studio.toml` add `"nvidia.com/mig-1g.24gb"` to `[compute] gpu_resources` and add `[finetune.student_pool]` as in 9.6, and restart the service. Within a minute `kubectl -n reva-finetune get pods -l studio.reva.edu.in/class-gpu -o wide` shows four runner pods `Running` on `worker-2`. Each loads the base models once into `/artefacts/finetune/hf-cache`; a gated model needs a Hugging Face token the image does not carry, so list only open models in `models`.
+
+Check: sign in as a student, open **Fine-tune**, upload a small `.jsonl` dataset and start a run with the usual settings. The run page shows its place in the class queue and then **Running**; when it ends it shows the loss curve and a sample answer. `kubectl -n reva-finetune get jobs` shows a `finetune-<id>` job with no GPU request: it hands the run to a runner and waits for the report.
+
+Rollback: remove `[finetune.student_pool]` and the `mig-1g.24gb` entry, restart the service, and delete the runners with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/class-gpu`. To give GPU 0 back whole, in the one-off pod run `nvidia-smi mig -i 0 -dci`, `nvidia-smi mig -i 0 -dgi`, `nvidia-smi -i 0 -mig 0` and `nvidia-smi --gpu-reset -i 0`, take GPU 0 out of the reboot configuration, and restart the device plugin on `worker-2`.
 
 ## 10. Contacts
 

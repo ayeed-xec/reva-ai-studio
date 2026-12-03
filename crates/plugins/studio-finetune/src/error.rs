@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use studio_compute::provider::ComputeError;
 use studio_plugin::Problem;
+use studio_ports::roster::RosterError;
 use studio_ports::value::InvalidValue;
 
 use crate::booking::BookingsError;
@@ -28,11 +29,28 @@ pub(crate) enum FinetuneError {
     Database(#[from] sqlx::Error),
     #[error("the training job could not be described: {0}")]
     Spec(InvalidValue),
+    #[error("class fine-tuning is not set up on this server")]
+    ClassOff,
+    #[error("the caller does not teach that batch")]
+    NotYourBatch,
+    #[error("no lab window with that id")]
+    WindowNotFound,
+    #[error("the lab window has already ended")]
+    WindowEnded,
+    #[error(transparent)]
+    Roster(#[from] RosterError),
+    #[error("the next class queue pass could not be scheduled: {0}")]
+    Jobs(#[from] studio_db::DbError),
+    #[error("the class queue pass could not be encoded: {0}")]
+    Encode(serde_json::Error),
 }
 
 impl FinetuneError {
     pub(crate) fn is_upstream(&self) -> bool {
-        matches!(self, Self::Bookings(_) | Self::Compute(_) | Self::Timeout)
+        matches!(
+            self,
+            Self::Bookings(_) | Self::Compute(_) | Self::Roster(_) | Self::Timeout
+        )
     }
 
     fn problem(&self) -> Problem {
@@ -77,6 +95,36 @@ impl FinetuneError {
                 "job_spec_invalid",
                 "The training job could not be described for the cluster. The server log names the value that was refused.",
             ),
+            Self::ClassOff => Problem::new(
+                StatusCode::CONFLICT,
+                "class_fine_tune_off",
+                "Class fine-tuning is not set up on this server yet. Ask the lab administrator to turn it on.",
+            ),
+            Self::NotYourBatch => Problem::new(
+                StatusCode::FORBIDDEN,
+                "not_batch_teacher",
+                "You can open lab windows only for the batches you teach.",
+            ),
+            Self::WindowNotFound => Problem::new(
+                StatusCode::NOT_FOUND,
+                "lab_window_not_found",
+                "No lab window has that id. Open the window from the list on the Fine-tune page.",
+            ),
+            Self::WindowEnded => Problem::new(
+                StatusCode::CONFLICT,
+                "lab_window_ended",
+                "This lab window has already ended, so there is nothing to close.",
+            ),
+            Self::Roster(error) => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "class_lists_unavailable",
+                format!("Nothing was changed because {error}."),
+            ),
+            Self::Jobs(_) | Self::Encode(_) => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "queue_unavailable",
+                "The class queue could not be advanced. Your run is saved; it will start on the next pass. If it keeps failing, check the server log.",
+            ),
         }
     }
 }
@@ -87,9 +135,10 @@ fn refused(refusal: &Refusal) -> Problem {
         | Refusal::BookingNotStarted { .. }
         | Refusal::BookingEnded { .. } => (StatusCode::CONFLICT, "outside_booking"),
         Refusal::BookingBusy { .. } => (StatusCode::CONFLICT, "booking_busy"),
-        Refusal::StudentSliceRequired { .. } | Refusal::ModelTooLarge { .. } => {
-            (StatusCode::FORBIDDEN, "student_limit")
-        }
+        Refusal::TooBigForClassGpu { .. } => (StatusCode::FORBIDDEN, "class_limit"),
+        Refusal::ClassRunActive { .. } => (StatusCode::CONFLICT, "class_run_active"),
+        Refusal::NoMinutesLeft { .. } => (StatusCode::CONFLICT, "no_minutes_left"),
+        Refusal::ResearchInBooking => (StatusCode::CONFLICT, "research_needs_booking"),
     };
     Problem::new(status, code, refusal.to_string())
 }
@@ -108,7 +157,10 @@ fn cluster(error: &ComputeError) -> Problem {
 
 impl IntoResponse for FinetuneError {
     fn into_response(self) -> Response {
-        if matches!(self, Self::Database(_) | Self::Spec(_) | Self::Compute(_)) {
+        if matches!(
+            self,
+            Self::Database(_) | Self::Spec(_) | Self::Compute(_) | Self::Jobs(_) | Self::Encode(_)
+        ) {
             tracing::error!(error = %self, "a fine-tune request failed");
         }
         self.problem().into_response()

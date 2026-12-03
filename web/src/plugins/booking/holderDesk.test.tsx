@@ -3,14 +3,14 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, holdApi, serveApi } from '../../mocks/handlers';
-import { r0StudentNav, studentNav } from '../../mocks/navigation';
+import { r0StudentNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type { Booking, BookingBoard, BookingDay, BookingSlot } from './api';
 import { sizesOf, slotSummary, span } from './format';
 
-const boardPath = '/api/booking/student/board';
+const boardPath = '/api/booking/researcher/board';
 const refusedHours =
   'You have 1 h 30 min of GPU time left and this needs 2 h. Ask your faculty member or the AI Lab administrators for more hours.';
 const utcHours = ['02', '04', '06', '08', '10', '12', '14'];
@@ -85,12 +85,12 @@ describe('book gpu', () => {
     let requested: unknown;
     server.use(
       serveApi(boardPath, studentBoard),
-      http.post('*/api/booking/student/bookings', async ({ request }) => {
+      http.post('*/api/booking/researcher/bookings', async ({ request }) => {
         requested = await request.json();
         return HttpResponse.json(confirmed, { status: 201 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     const slot = await screen.findByRole('button', { name: `${tomorrowAt(1)}: 2 free` });
     await user.click(slot);
@@ -126,12 +126,12 @@ describe('book gpu', () => {
     let requested: unknown;
     server.use(
       serveApi(boardPath, borrowing),
-      http.post('*/api/booking/student/bookings', async ({ request }) => {
+      http.post('*/api/booking/researcher/bookings', async ({ request }) => {
         requested = await request.json();
         return HttpResponse.json(borrowed, { status: 201 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: `${tomorrowAt(1)}: Borrow a GPU` }));
 
@@ -155,7 +155,7 @@ describe('book gpu', () => {
       loan: { lender_pool: 'researcher', notice_at: '2026-12-04T05:00:00Z', stops_at: '2026-12-04T05:05:00Z' },
     };
     server.use(serveApi(boardPath, { ...studentBoard, bookings: [noticed] }));
-    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     expect(
       await screen.findByText("Borrowed from the research pool, may be reclaimed with 5 minutes' notice"),
@@ -167,7 +167,7 @@ describe('book gpu', () => {
 
   it('offers_only_free_slots', async () => {
     server.use(serveApi(boardPath, studentBoard));
-    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     const table = await screen.findByRole('table', { name: 'Times you can book' });
     expect(within(table).getByRole('button', { name: /^Today .*: Past$/ })).toBeDisabled();
@@ -181,13 +181,13 @@ describe('book gpu', () => {
     server.use(
       serveApi(boardPath, studentBoard),
       failApi(
-        '/api/booking/student/bookings',
+        '/api/booking/researcher/bookings',
         409,
         'Every student GPU share is booked at that time. Pick another booking time, or join the waiting list to get a booking if someone cancels.',
         'post',
       ),
     );
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: `${tomorrowAt(0)}: 2 free` }));
     await user.click(screen.getByRole('button', { name: 'Book this time' }));
@@ -203,7 +203,7 @@ describe('book gpu', () => {
     let checkedIn = '';
     server.use(
       serveApi(boardPath, { ...studentBoard, bookings: [confirmed] }),
-      http.post('*/api/booking/student/bookings/:id/:action', ({ params }) => {
+      http.post('*/api/booking/researcher/bookings/:id/:action', ({ params }) => {
         checkedIn = `${String(params.id)}/${String(params.action)}`;
         return HttpResponse.json({
           ...confirmed,
@@ -214,7 +214,7 @@ describe('book gpu', () => {
         });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: `Check in: ${slotSummary(confirmed, sizes)}` }));
 
@@ -233,12 +233,12 @@ describe('book gpu', () => {
     let started = '';
     server.use(
       serveApi(boardPath, { ...studentBoard, bookings: [active] }),
-      http.post('*/api/booking/student/bookings/:id/:action', ({ params }) => {
+      http.post('*/api/booking/researcher/bookings/:id/:action', ({ params }) => {
         started = `${String(params.id)}/${String(params.action)}`;
         return HttpResponse.json(active);
       }),
     );
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: `Start session: ${slotSummary(active, sizes)}` }));
 
@@ -253,14 +253,14 @@ describe('book gpu', () => {
   it('joins_the_waiting_list_for_released_times', async () => {
     server.use(
       serveApi(boardPath, studentBoard),
-      http.post('*/api/booking/student/standby', () =>
+      http.post('*/api/booking/researcher/standby', () =>
         HttpResponse.json(
           { ...confirmed, state: 'standby', slice_id: null, starts_at: null, ends_at: null, check_in_closes_at: null },
           { status: 201 },
         ),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: 'Join waiting list' }));
 
@@ -273,7 +273,7 @@ describe('book gpu', () => {
 
   it('names_the_gpu_share_and_how_to_check_in_for_a_booking', async () => {
     server.use(serveApi(boardPath, { ...studentBoard, bookings: [confirmed] }));
-    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     const item = (await screen.findByRole('heading', { name: 'My bookings' })).closest('section');
     expect(item).toHaveTextContent('GPU share (24 GB)');
@@ -284,11 +284,11 @@ describe('book gpu', () => {
   it('cancels_a_booking_and_says_so_in_plain_words', async () => {
     server.use(
       serveApi(boardPath, { ...studentBoard, bookings: [confirmed] }),
-      http.post('*/api/booking/student/bookings/:id/cancel', () =>
+      http.post('*/api/booking/researcher/bookings/:id/cancel', () =>
         HttpResponse.json({ ...confirmed, state: 'cancelled' }),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: `Cancel: ${slotSummary(confirmed, sizes)}` }));
 
@@ -297,7 +297,7 @@ describe('book gpu', () => {
 
   it('tells_a_person_with_no_gpu_hours_who_to_ask', async () => {
     server.use(serveApi(boardPath, { ...studentBoard, available_minutes: 0 }));
-    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     expect(await screen.findByRole('heading', { name: 'You have no GPU hours yet' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Book this time' })).toBeNull();
@@ -305,8 +305,8 @@ describe('book gpu', () => {
   });
 
   it('never_sends_a_person_to_a_request_hours_form_that_does_not_exist', async () => {
-    server.use(serveApi(boardPath, studentBoard), failApi('/api/booking/student/bookings', 409, refusedHours, 'post'));
-    const { user } = renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    server.use(serveApi(boardPath, studentBoard), failApi('/api/booking/researcher/bookings', 409, refusedHours, 'post'));
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: `${tomorrowAt(0)}: 2 free` }));
     await user.click(screen.getByRole('button', { name: 'Book this time' }));
@@ -320,27 +320,27 @@ describe('book gpu', () => {
 
   it('says_when_no_slices_are_open_for_booking', async () => {
     server.use(serveApi(boardPath, { ...studentBoard, slices: studentBoard.slices.slice(0, 1) }));
-    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     expect(await screen.findByRole('heading', { name: 'No GPU times are open yet' })).toBeInTheDocument();
   });
 
   it('shows_loading_while_the_slots_are_fetched', async () => {
     server.use(holdApi(boardPath));
-    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     expect(await screen.findByText('Loading the GPU times')).toBeInTheDocument();
   });
 
   it('offers_retry_when_the_slots_cannot_be_loaded', async () => {
     server.use(failApi(boardPath, 503, 'The booking records could not be read or written. Try again in a minute.'));
-    renderStudio({ plugins, nav: studentNav, path: '/booking' });
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The booking records could not be read or written.');
   });
 
   it('denies_a_person_without_gpu_booking', async () => {
-    renderStudio({ plugins, nav: r0StudentNav, path: '/booking' });
+    renderStudio({ plugins, nav: r0StudentNav, path: '/research' });
 
     expect(await screen.findByRole('heading', { name: 'You do not have access to this page' })).toBeInTheDocument();
   });
