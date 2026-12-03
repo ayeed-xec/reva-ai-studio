@@ -5,4 +5,5 @@ mod oidc_routes;
 mod roles;
 mod secret_file;
 mod sessions;
+mod sign_in;
 mod support;

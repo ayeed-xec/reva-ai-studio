@@ -11,7 +11,7 @@ struct PeopleRoute {
     allowed: &'static [Persona],
 }
 
-fn people_routes(batch: &str, faculty: &Session) -> Vec<PeopleRoute> {
+fn people_routes(batch: &str, faculty: &Session, student_role: &str) -> Vec<PeopleRoute> {
     let route = |method, path: String, body, allowed| PeopleRoute {
         method,
         path,
@@ -26,6 +26,20 @@ fn people_routes(batch: &str, faculty: &Session) -> Vec<PeopleRoute> {
     let assignment = format!("/api/people/cohorts/{batch}/faculty/{}", faculty.user_id);
     vec![
         route(Method::GET, "/api/people/users".into(), None, &[Admin]),
+        route(
+            Method::POST,
+            "/api/people/users".into(),
+            Some(
+                json!({ "display_name": "Fixture Newcomer", "email": "newcomer@example.edu", "role": student_role }),
+            ),
+            &[Admin],
+        ),
+        route(
+            Method::PUT,
+            format!("/api/people/users/{}/disabled", faculty.user_id),
+            Some(json!({ "disabled": false })),
+            &[Admin],
+        ),
         route(Method::GET, "/api/people/faculty".into(), None, &[Admin]),
         route(Method::GET, "/api/people/cohorts".into(), None, &[Admin]),
         route(
@@ -96,6 +110,7 @@ async fn each_people_route_answers_only_the_personas_it_is_for() -> TestResult {
         (Admin, admin),
     ];
     let batch = host.create_batch(&sessions[3].1, "Year 3 Batch 1").await?;
+    let student_role = host.role_id("student").await?;
     let assign = format!(
         "/api/people/cohorts/{batch}/faculty/{}",
         sessions[2].1.user_id
@@ -104,7 +119,7 @@ async fn each_people_route_answers_only_the_personas_it_is_for() -> TestResult {
         .await?;
 
     for (persona, session) in &sessions {
-        for route in people_routes(&batch, &sessions[2].1) {
+        for route in people_routes(&batch, &sessions[2].1, &student_role) {
             let answer = host
                 .send(
                     Some(session),
@@ -145,8 +160,9 @@ async fn a_student_reaches_none_of_it_and_changes_nothing() -> TestResult {
     let faculty = host.sign_in(Faculty, "Fixture Faculty").await?;
     let student = host.sign_in(Student, "Fixture Student").await?;
     let batch = host.create_batch(&admin, "Year 3 Batch 1").await?;
+    let student_role = host.role_id("student").await?;
 
-    for route in people_routes(&batch, &faculty) {
+    for route in people_routes(&batch, &faculty, &student_role) {
         let answer = host
             .send(
                 Some(&student),
@@ -189,8 +205,9 @@ async fn a_visitor_without_a_session_is_asked_to_sign_in() -> TestResult {
     let admin = host.sign_in(Admin, "Fixture Admin").await?;
     let faculty = host.sign_in(Faculty, "Fixture Faculty").await?;
     let batch = host.create_batch(&admin, "Year 3 Batch 1").await?;
+    let student_role = host.role_id("student").await?;
 
-    for route in people_routes(&batch, &faculty) {
+    for route in people_routes(&batch, &faculty, &student_role) {
         let answer = host
             .send(None, route.method.clone(), &route.path, route.body.as_ref())
             .await?;

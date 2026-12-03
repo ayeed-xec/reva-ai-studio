@@ -35,8 +35,8 @@ impl Plugin for Access {
 
     fn nav(&self) -> &'static [NavEntry] {
         &[NavEntry {
-            section: "Administration",
-            label: "Roles and access",
+            section: "Advanced",
+            label: "Role permissions",
             path: "/admin/access",
             permission: Permission::ROLES_VIEW,
         }]

@@ -44,7 +44,7 @@ fn maps_each_configured_group_to_its_role() -> TestResult {
     for (group, persona) in cases {
         assert_eq!(
             admission.roles_for(&listed(&[group]))?,
-            keys(&[persona]),
+            Some(keys(&[persona])),
             "{group}"
         );
     }
@@ -60,7 +60,7 @@ fn ignores_directory_groups_that_are_not_configured() -> TestResult {
         "fixture-group-students",
     ]))?;
 
-    assert_eq!(roles, keys(&[Persona::Student]));
+    assert_eq!(roles, Some(keys(&[Persona::Student])));
     Ok(())
 }
 
@@ -108,7 +108,7 @@ fn an_account_in_two_mapped_groups_is_given_both_roles() -> TestResult {
         "fixture-group-students",
     ]))?;
 
-    assert_eq!(roles, keys(&[Persona::Student, Persona::Faculty]));
+    assert_eq!(roles, Some(keys(&[Persona::Student, Persona::Faculty])));
     Ok(())
 }
 
@@ -141,6 +141,27 @@ groups = {}
         .map(|error| error.to_string())
         .unwrap_or_default();
     assert!(error.contains("maps no group to a role"), "{error}");
+}
+
+#[test]
+fn without_a_group_map_every_directory_account_is_admitted_and_the_studio_decides() -> TestResult {
+    let config = toml::from_str::<IdentityConfig>(
+        r#"
+adapter = "oidc"
+issuer = "https://login.example.org/fixture-tenant/v2.0"
+client_id = "fixture-client-id"
+client_secret_file = "/run/secrets/oidc"
+access_contact = "the RACE lab office"
+"#,
+    )?;
+    let IdentityConfig::Oidc(oidc) = config else {
+        return Err("the configuration parsed as local accounts".into());
+    };
+    let admission = Admission::new(oidc.groups, oidc.access_contact);
+
+    assert_eq!(admission.roles_for(&listed(&[]))?, None);
+    assert_eq!(admission.roles_for(&GroupClaim::TooManyToList)?, None);
+    Ok(())
 }
 
 #[test]

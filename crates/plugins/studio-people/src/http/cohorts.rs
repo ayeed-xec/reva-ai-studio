@@ -128,7 +128,7 @@ pub(crate) async fn unassign(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn actor<'a>(caller: &'a Caller, headers: &'a HeaderMap) -> Actor<'a> {
+pub(crate) fn actor<'a>(caller: &'a Caller, headers: &'a HeaderMap) -> Actor<'a> {
     Actor {
         caller,
         request_id: headers

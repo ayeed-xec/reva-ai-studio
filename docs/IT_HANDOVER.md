@@ -81,7 +81,7 @@ All outbound traffic is made by `studio-server` unless the "From" column says ot
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` (Kubernetes API through Rancher) | 443 HTTPS | Read nodes and pods; create, get, list and delete pods and jobs in the listed namespaces (`reva-finetune`, `reva-sessions`) | Rancher API key (bearer). File: the compute token | `booking`, `finetune` or `queue` enabled |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
 | studio-server | `gpu.reva.edu.in` `/v3/...` (Rancher's management API) | 443 HTTPS | List and, when `dry_run_only = false`, create Rancher users, bind project roles, deactivate users | same key | `clusterops` enabled |
-| studio-server | `login.microsoftonline.com` (the issuer in `studio.toml`): discovery document, token endpoint, signing keys | 443 HTTPS | Sign-in with OpenID Connect and PKCE. Scopes `openid profile email`; the group list comes from the id token's `groups` claim | Client id plus client secret (secret file) | `[identity] adapter = "oidc"` |
+| studio-server | `login.microsoftonline.com` (the issuer in `studio.toml`): discovery document, token endpoint, signing keys | 443 HTTPS | Sign-in with OpenID Connect and PKCE. Scopes `openid profile email`. The id token only proves who the person is; the studio decides their role. The `groups` claim is read only when `[identity.groups]` is set | Client id plus client secret (secret file) | `[identity] adapter = "oidc"` |
 | studio-server | SMTP relay `<SMTP_HOST>` | 587 (STARTTLS), 465 (TLS) or 25 (plain, not recommended) | E-mail notifications | Optional user name plus password file | `[notifications.smtp]` set |
 | studio-server | The Teams webhook address in each webhook file (host chosen by Microsoft when the webhook is created) | 443 HTTPS | Teams channel notifications | The webhook address itself is the secret. Must be `https` | `[[notifications.teams]]` set |
 | studio-server | JupyterHub: `http://127.0.0.1:8000/jupyter/` on the pilot host, `https://notebooks.example.org/` in stage 2 | 8000 HTTP loopback, or 443 HTTPS | Start, stop and proxy student notebook servers | Hub service token (file). Scopes in section 4.2 | `[notebooks.hub]` and `server_origin` set |
@@ -131,8 +131,9 @@ Roles of the secret files, as they are referenced from `studio.toml`:
 | PostgreSQL role `reva_studio` | Owns database `reva_studio`: read and write every Studio table. The server's operating system user is also the PostgreSQL superuser through the local socket (initdb default) | Loopback and socket only | Operator: new password file, `postgres-setup.sh` rewrites `database_url`, restart both units. After a suspected leak, not otherwise on a schedule |
 | Rancher API key (one key, four files, today) | Everything the Rancher user that created it can do, on every cluster, because its scope is "No Scope". See 4.3 | `gpu.reva.edu.in` | MiPhi/IT (Rancher user). Section 4.4 for the procedure. The key has a 90 day life, created 2 December 2026, so it expires about 2 March 2027 **[verify in Rancher]** |
 | Rancher users Studio creates | When `clusterops.dry_run_only = false`: Studio can create users, bind project roles and deactivate users | Rancher | An admin through the console; recorded in the audit table |
-| Entra application registration | Lets Studio ask Entra to sign people in and read the groups claim. It cannot read the directory: Studio only reads the token Entra hands the browser | REVA's tenant | IT. Client secret: renew before its expiry, put the new one in the file, restart |
-| Entra groups | Decide who is Admin, Faculty, Student or Researcher at sign-in (`[identity.groups]`). A person in no mapped group is refused with the contact in `access_contact` | Entra | IT, by group membership. Group changes apply at the next sign-in |
+| Entra application registration | Lets Studio ask Entra to sign people in. It proves identity only and cannot read the directory: Studio only reads the token Entra hands the browser. No groups claim and no groups are needed | REVA's tenant | IT. Client secret: renew before its expiry, put the new one in the file, restart |
+| Studio roles | Decide who is Admin, Faculty, Student or Researcher. The studio decides (the default for rivo and production): a first sign-in makes a Student, and an admin changes the role on Administration, People, or adds the person with a role before their first sign-in. A role set in the studio stays at later sign-ins. Optional: `[identity.groups]` lets Entra groups decide instead; then the groups decide at every sign-in and a person in no mapped group is refused | Studio database (Entra groups only with a group map) | AI Lab administrators on People |
+| Disabled people | An admin presses Disable on People: the person is signed out, cannot sign in, and their access keys stop working; their Rancher account, if any, is turned off. Enable reverses it, keys included | Studio database | AI Lab administrators on People |
 | Local accounts | Sign in with a username and password, no Entra. Passwords are stored as Argon2id hashes. Five wrong passwords pause an account for 15 minutes | Development host. Production uses Entra only: `[identity]` has either adapter, not both | The account owner; an admin resets by replacing the password file and restarting |
 | JupyterHub service token | Studio's account in the hub with scopes `admin:users`, `servers`, `tokens`, `access:servers`: it can create users, start and stop anyone's notebook server and mint tokens for them. Treat it as hub admin | Hub only | Operator: write a new token to both files, restart both services |
 | `reva-hub` system user | Runs the hub. Member of group `docker`, which is root-equivalent on the host; may also join group `reva-studio` to read lab bundles | Host | IT |
@@ -170,6 +171,27 @@ What to use instead (advice, to be agreed with MiPhi, who own Rancher):
 4. `systemctl --user restart studio-server.service`, then `curl -fsS http://127.0.0.1:8787/readyz`.
 5. Open Chat as a test account and the admin monitoring page; both should answer. If they answer 401 or 403 the key is wrong; put the old file back.
 6. Delete the old key in Rancher. Record the new expiry date where the team looks for it.
+
+### 4.5 Sign-in with Entra, and who decides roles
+
+Entra proves who someone is. REVA AI Studio decides what they may do. This is the default, and the setting for rivo and production: leave `[identity.groups]` out of `studio.toml`.
+
+Steps for IT:
+
+1. In REVA's Entra tenant, register an application (single tenant). Add the web redirect `<public_url>/api/auth/oidc/callback`. Do not add a groups claim and do not create groups.
+2. Create a client secret. Put it in the secret file named by `client_secret_file` (mode 0600). Note its expiry.
+3. Put the tenant's v2 issuer and the application's client id in `[identity]` (section 7), with `adapter = "oidc"`. Run `--check-config`, then restart.
+
+What happens at sign-in:
+
+- A person's first sign-in creates their account as a Student.
+- An admin changes anyone's role on Administration, People. The role stays at every later sign-in.
+- An admin can add a person before their first sign-in (People, Add a person: name, REVA email and role, plus the classes a faculty member teaches). Their first Entra sign-in with that email picks up the role. The email is matched without regard to case, within the one tenant in `issuer`.
+- Disable on People signs a person out, refuses their sign-in and stops their access keys. Enable reverses it.
+
+The first admin on a new installation: nobody is an admin until someone makes one. Start once with `adapter = "local"` and one admin account (section 7.1), sign in, use People, Add a person to add the real admin's REVA email with the Admin role, then switch back to `adapter = "oidc"` and restart. The real admin signs in with Entra and is Admin. rivo already has admins, and they keep their roles.
+
+Cluster accounts: nobody gets a Rancher account by signing in. An admin switches Cluster access on for a person on People, and the studio creates a Rancher user named after the part of their email before the `@` (or their local user name), with basic sign-in and the project roles for their studio role: Inference Student for a Student, Inference Researcher and Finetune Researcher for a Researcher, Inference Researcher for Faculty and Admin. No password is set by the studio: an admin sets the first one in Rancher and shares it through an approved channel (cluster console runbook Give a new person their first sign-in password), and Rancher asks the person to change it. Switching it off turns the Rancher user off; it is not deleted. Both need `[clusterops]` with `dry_run_only = false` and a key that may call Rancher's `/v3` user endpoints (4.3); turning access off needs the console's high-risk right. Each switch is recorded in the console's change history.
 
 ## 5. Data held and retention
 
@@ -254,12 +276,6 @@ issuer = "https://login.microsoftonline.com/<TENANT_ID>/v2.0"
 client_id = "<APPLICATION_CLIENT_ID>"
 client_secret_file = "__BASE__/secrets/oidc_client_secret"
 access_contact = "<SUPPORT_CONTACT>"
-
-[identity.groups]
-"<ADMIN_GROUP_OBJECT_ID>" = "admin"
-"<FACULTY_GROUP_OBJECT_ID>" = "faculty"
-"<STUDENT_GROUP_OBJECT_ID>" = "student"
-"<RESEARCHER_GROUP_OBJECT_ID>" = "researcher"
 
 [inference]
 adapter = "vllm_router"
@@ -439,9 +455,9 @@ seed_file = "__BASE__/secrets/extension_signing_seed"
 |---|---|
 | `adapter = "oidc"` | Production sign-in through Entra ID. The alternative `"local"` (development host) lists `[[identity.accounts]]` with `username`, `display_name`, `persona`, `password_file` |
 | `issuer` | Must be `https`. Entra's v2 issuer for REVA's tenant |
-| `client_id`, `client_secret_file` | The application IT registers in the same Entra tenant Rancher uses. Redirect URI: `<public_url>/api/auth/oidc/callback`. The `groups` claim must be added to the application's token configuration |
-| `access_contact` | Shown to a person who signs in but is in no mapped group: "Contact ... to be given access" |
-| `[identity.groups]` | Entra group object id to role key (`admin`, `faculty`, `student`, `researcher`). A person in several groups gets every mapped role. If Entra lists too many groups in the token (overage) the person is refused; limit the application to groups it needs |
+| `client_id`, `client_secret_file` | The application IT registers in the same Entra tenant Rancher uses. Redirect URI: `<public_url>/api/auth/oidc/callback`. No `groups` claim is needed |
+| `access_contact` | Shown to a person who is refused sign-in: "Contact ... to be given access" |
+| `[identity.groups]` | Optional; leave it out on rivo and in production, and the studio decides roles (see 4.5). When set: Entra group object id to role key (`admin`, `faculty`, `student`, `researcher`), a person in several groups gets every mapped role, a person in no mapped group is refused, and too many groups in the token (overage) is refused too. Removing the map later keeps everyone's current roles: at the next start they become studio roles an admin can change |
 
 No local fallback exists in production: if Entra is unreachable no one can sign in. Recovery is a config change to `adapter = "local"` with one admin account, then back; see section 10.
 
@@ -540,7 +556,7 @@ The sequence below uses only commands that exist in the repository, but it has n
 
 1. IT provides the host: Linux with systemd, a deploy user with lingering enabled, `curl`, `tar`, `openssl`, a directory with PostgreSQL 16 programs (`postgres`, `initdb`, `psql`, `pg_isready`), nginx with a valid certificate for the production name, and Docker only if grading runs here.
 2. IT opens the outbound connections in section 3.2 from the host: `gpu.reva.edu.in:443`, Entra, the SMTP relay and Teams if used. Test each with `curl -sS -m 10 -o /dev/null -w '%{http_code}\n' <address>`.
-3. IT registers the Entra application with redirect `https://studio.example.org/api/auth/oidc/callback`, adds the groups claim, and creates the four groups. Keep both the development and production redirect addresses registered until the cut-over is over.
+3. IT registers the Entra application with redirect `https://studio.example.org/api/auth/oidc/callback`. No groups claim and no groups are needed. Keep both the development and production redirect addresses registered until the cut-over is over.
 4. MiPhi/IT creates the scoped Rancher user and keys (4.3), and a router key.
 5. Lower the production DNS record's TTL a day ahead.
 6. Pick the release: the one running on the development host (`readlink $base/current` there), unless a newer one has been through its smoke test.
@@ -595,7 +611,7 @@ Tell people when. The window is as long as one backup, copy and restore: plan fo
    ```
 
 6. Point DNS at the production host.
-7. Sign in as an admin, a faculty member and a student from the Entra groups. Check: the three navigations differ; Chat answers; the admin monitoring page shows GPUs; the cluster console shows nodes; an enrolled student sees their labs. Watch `journalctl --user -u studio-server.service -f` for `"level":"ERROR"`.
+7. Sign in as the first admin (section 4.5), set a faculty member's role on People, then sign in as that faculty member and as a student. Check: the three navigations differ; Chat answers; the admin monitoring page shows GPUs; the cluster console shows nodes; an enrolled student sees their labs. Watch `journalctl --user -u studio-server.service -f` for `"level":"ERROR"`.
 8. Install the backup timer (RUNBOOK 3.1), run `restore-rehearsal.sh` once, and set up the off-host copy.
 9. Retire the development host's Rancher key (rotation 4.4 applies to production: the production host already has its own scoped keys).
 
@@ -644,7 +660,8 @@ journalctl --user -u studio-server.service -n 50 --no-pager
 |---|---|---|---|
 | Nothing loads, browser error | nginx or TLS certificate (expired, wrong name) | `curl -I https://<site>` and `sudo nginx -t` | Certificate renewal: IT. Studio is not the cause if `/readyz` on loopback is 200 |
 | Pages load, nothing saves, sign-in fails, `/readyz` 503 | PostgreSQL down or disk full | `systemctl --user restart studio-pg.service`, then `studio-server.service`; `df -h ~` | RUNBOOK 2.4 and 2.5. Never delete files in the data directory |
-| "Sign-in refused ... contact" | The person is in no mapped Entra group | Add them to the right group; they sign in again | Group map in `[identity.groups]` |
+| "Your REVA AI Studio account is disabled" | An admin disabled the person on People | Enable them on People; they sign in again | `users.disabled_at` |
+| "Sign-in refused ... contact" | Only with a group map: the person is in no mapped Entra group | Add them to the right group, or remove the group map so the studio decides | Group map in `[identity.groups]` |
 | Nobody can sign in, Entra page errors | Client secret expired, wrong redirect address, Entra outage | Log lines with `identity`; check secret expiry and that `<public_url>/api/auth/oidc/callback` is registered | Emergency: set `[identity] adapter = "local"` with one admin account whose password is in a 0600 file, restart; revert after |
 | Chat and gateway say the model service is unavailable | Router down, or the router key expired (401 or 403) | RUNBOOK 2.1: `curl` the router's model list | Router down: MiPhi. Key: rotate as 4.4 |
 | Monitoring figures missing or old | Prometheus down, or the metrics key expired | RUNBOOK 2.2 | Rotate the key; Prometheus: MiPhi |
@@ -674,7 +691,7 @@ IT:
 7. nginx and journald log retention on the host, and whether client addresses in nginx logs are covered by the privacy notice.
 8. Off-host copy of the backups: where, how often, who.
 9. Date and result of the last restore rehearsal; whether a monthly timer is wanted.
-10. Entra: tenant, whether the `groups` claim can be added to the application, group object ids, client secret lifetime.
+10. Entra: tenant and client secret lifetime. Group object ids only if the university wants Entra groups, not the studio, to decide roles.
 11. SMTP relay host, port, security and whether it needs authentication; Teams webhooks.
 12. Contacts and the out-of-hours route for section 10.
 13. Which paths on the host layout for production: the no-root user layout (`$HOME/reva-studio`) or a root layout (`/etc/reva-studio`, `/var/lib/reva-studio`)?

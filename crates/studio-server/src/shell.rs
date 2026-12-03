@@ -9,7 +9,7 @@ use studio_plugin::{Caller, NavEntry, Permission, Routes};
 
 pub(crate) const ID: &str = "shell";
 
-const SECTION_ORDER: [&str; 8] = [
+const SECTION_ORDER: [&str; 9] = [
     "Learn",
     "AI",
     "Teaching",
@@ -17,6 +17,7 @@ const SECTION_ORDER: [&str; 8] = [
     "Compute",
     "Account",
     "Administration",
+    "Advanced",
     "About",
 ];
 

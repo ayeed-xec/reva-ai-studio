@@ -75,6 +75,8 @@ mod tests {
             email: email.map(str::to_owned),
             username: None,
             created_at: OffsetDateTime::UNIX_EPOCH,
+            signed_in_at: None,
+            disabled_at: None,
         })
     }
 

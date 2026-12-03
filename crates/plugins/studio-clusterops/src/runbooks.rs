@@ -55,7 +55,7 @@ pub(crate) const RUNBOOKS: [Runbook; 15] = [
             "Type a temporary password in Rancher's own password box and keep Change password on next login ticked. Do not write the password in this console, a ticket, a chat or an email.",
             "Send the password to the person only through the approved secure channel, such as a password manager share or a face-to-face handover.",
             "Ask the person to sign in and choose their own password.",
-            "Open People and access in this console and check the person shows basic sign-in and only the roles you gave them.",
+            "Open Administration, People and check the person's Cluster access shows On.",
         ],
     },
     Runbook {
@@ -64,11 +64,11 @@ pub(crate) const RUNBOOKS: [Runbook; 15] = [
         purpose: "An access key is the person's own password for the models and for fine-tuning. Administrators never create one for someone and never receive one.",
         subject: "Person",
         steps: &[
-            "On People and access, check the person has the role they need. The Access key column shows whether a key exists and when it was last used.",
+            "On Administration, People, check the person's Cluster access shows On. Turn it on there if it is off.",
             "Tell the person to sign in to Rancher, open the menu under their picture at the top right and choose Account & API Keys.",
             "They choose Create API Key, pick an expiry that suits the term, and copy the key straight away. Rancher shows it only once.",
             "They keep it private. It must never appear in a screenshot, a log, a chat or a command history, and nobody else needs it.",
-            "When the person says it works, reload People and access and check the Access key column shows a key and a last-used time.",
+            "When the person says it works, ask them to try one request to their model tier with the key.",
         ],
     },
     Runbook {
@@ -81,7 +81,7 @@ pub(crate) const RUNBOOKS: [Runbook; 15] = [
             "Open the cluster files on the control-plane server, copy the current file aside and write down what the role allows today.",
             "Change the role in the file and ask a second administrator to read the change.",
             "Apply the folder with kubectl apply -k rancher/auth/ and wait until it finishes without errors.",
-            "On People and access, open Role definitions and check the role looks as intended. Sign in as a test person and check what they can and cannot reach.",
+            "Sign in as a test person and check what they can and cannot reach.",
             "Save the change in the cluster files so the next apply does not undo it.",
         ],
     },
@@ -105,7 +105,7 @@ pub(crate) const RUNBOOKS: [Runbook; 15] = [
         purpose: "Starts the researcher's session and creates their home folder the first time. A new session is refused when every GPU share is in use.",
         subject: "Researcher",
         steps: &[
-            "On People and access, check the researcher has the Finetune Researcher role.",
+            "On Administration, People, check the researcher has the Researcher role and Cluster access on.",
             "On Servers, check a GPU share is free on the researcher server. Models and sessions share the same GPU shares.",
             "On Fine-tuning sessions, check the researcher has no session running already.",
             "Open a shell in the finetune-ssh program and run: finetune_ssh.py render followed by the researcher's username. Read the result: image, GPU shares and memory.",

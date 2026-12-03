@@ -43,7 +43,7 @@ const facultyNav: ShellNav = {
 };
 const adminNav: ShellNav = {
   person: { display_name: 'Lakshmi Anand', roles: ['Admin'] },
-  sections: [{ title: 'Administration', entries: [{ plugin: 'people', path: '/admin/gpu-hours', label: 'GPU hour requests' }] }],
+  sections: [{ title: 'Administration', entries: [{ plugin: 'people', path: '/admin/requests', label: 'Requests' }] }],
 };
 
 describe('request GPU hours (student)', () => {
@@ -158,7 +158,7 @@ describe('approve GPU hours (admin)', () => {
         return HttpResponse.json({ ...request, status: 'approved', granted_hours: 5 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/gpu-hours' });
+    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
     const form = await screen.findByRole('form', { name: "Decide on Diya Patel's request" });
     expect(screen.getByText('Endorsed by Priya Nair')).toBeInTheDocument();
@@ -180,7 +180,7 @@ describe('approve GPU hours (admin)', () => {
         return HttpResponse.json({ ...request, status: 'declined' });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/gpu-hours' });
+    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
     const form = await screen.findByRole('form', { name: "Decide on Diya Patel's request" });
     expect(screen.getByText('Not endorsed yet')).toBeInTheDocument();
@@ -205,7 +205,7 @@ describe('approve GPU hours (admin)', () => {
         ],
       }),
     );
-    renderStudio({ plugins, nav: adminNav, path: '/admin/gpu-hours' });
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
     expect(await screen.findByRole('heading', { name: 'Nothing is waiting' })).toBeInTheDocument();
     const table = screen.getByRole('table', { name: 'Recently decided requests for GPU hours' });

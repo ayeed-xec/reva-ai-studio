@@ -367,6 +367,20 @@ pub(crate) async fn global_role(
     .await
 }
 
+pub(crate) async fn release_directory_roles(
+    executor: impl PgExecutor<'_>,
+    now: OffsetDateTime,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE role_assignments SET source = 'system', updated_at = $1
+         WHERE source = 'directory'",
+        now,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected())
+}
+
 pub(crate) async fn directory_roles(
     connection: &mut PgConnection,
     user: UserId,

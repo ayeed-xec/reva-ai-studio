@@ -84,6 +84,11 @@ impl Plugin for Gateway {
             )
             .route("/access-keys/{id}", USE, delete(http::revoke_access_key))
             .route(
+                "/access-keys/holders",
+                CONFIGURE,
+                get(http::access_key_holders),
+            )
+            .route(
                 "/settings",
                 CONFIGURE,
                 get(http::settings)

@@ -42,9 +42,15 @@ pub enum RoleError {
     #[error("That person no longer holds this role there. Reload the page.")]
     AssignmentNotFound,
     #[error(
-        "That person has not signed in to REVA AI Studio yet. They can be given a role after their first sign-in."
+        "That person is not on the list of people. Add them on People first, then give them a role."
     )]
     PersonNotFound,
+    #[error("Write the person's full name, in up to 100 characters.")]
+    PersonNameMissing,
+    #[error("Write the email address the person signs in with, such as name@reva.edu.in.")]
+    EmailMissing,
+    #[error("{0} is already on the list of people. Change their role there instead.")]
+    EmailTaken(String),
     #[error("This person already holds {0} there.")]
     AlreadyHolds(String),
     #[error("{0} comes from REVA sign-in. Change it in REVA's directory.")]
@@ -83,6 +89,9 @@ impl RoleError {
             Self::RoleNotFound => (StatusCode::NOT_FOUND, "role_not_found"),
             Self::AssignmentNotFound => (StatusCode::NOT_FOUND, "assignment_not_found"),
             Self::PersonNotFound => (StatusCode::NOT_FOUND, "person_not_found"),
+            Self::PersonNameMissing => (StatusCode::UNPROCESSABLE_ENTITY, "person_name_missing"),
+            Self::EmailMissing => (StatusCode::UNPROCESSABLE_ENTITY, "email_missing"),
+            Self::EmailTaken(_) => (StatusCode::CONFLICT, "email_taken"),
             Self::AlreadyHolds(_) => (StatusCode::CONFLICT, "already_holds_role"),
             Self::DirectoryManaged(_) => (StatusCode::CONFLICT, "directory_role"),
             Self::NotAllowed => (StatusCode::FORBIDDEN, "roles_manage_required"),

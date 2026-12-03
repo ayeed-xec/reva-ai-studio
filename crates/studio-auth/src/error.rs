@@ -6,6 +6,10 @@ use crate::roles::RoleError;
 pub enum AuthError {
     #[error(transparent)]
     AccessRefused(#[from] AccessRefused),
+    #[error(
+        "Your REVA AI Studio account is disabled. Ask the AI Lab administrators to enable it again."
+    )]
+    Disabled,
     #[error("The username or password is not correct.")]
     WrongCredentials,
     #[error(
