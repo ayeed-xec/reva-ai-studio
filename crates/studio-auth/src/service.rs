@@ -6,6 +6,7 @@ use url::Url;
 use crate::error::AuthError;
 use crate::groups::Admission;
 use crate::local::{self, MIN_PASSWORD_CHARS, NewLocalAccount};
+use crate::oidc::id_token::VerifiedIdentity;
 use crate::oidc::{AuthorizationRequest, OidcClient};
 use crate::pkce::PkceVerifier;
 use crate::roles;
@@ -54,12 +55,12 @@ pub async fn begin_oidc_sign_in(
     Ok(SignInRedirect { state, url })
 }
 
-pub async fn finish_oidc_sign_in(
+pub async fn verify_callback(
     pool: &PgPool,
     sign_in: &OidcSignIn,
-    callback: ProviderCallback<'_>,
+    callback: &ProviderCallback<'_>,
     now: OffsetDateTime,
-) -> Result<NewSession, AuthError> {
+) -> Result<VerifiedIdentity, AuthError> {
     if callback.browser_state != Some(callback.returned_state) {
         return Err(AuthError::SignInMismatch);
     }
@@ -72,10 +73,19 @@ pub async fn finish_oidc_sign_in(
         .client
         .exchange_code(callback.code, &verifier)
         .await?;
-    let identity = sign_in
+    Ok(sign_in
         .client
         .verify(&id_token, &attempt.nonce, now)
-        .await?;
+        .await?)
+}
+
+pub async fn finish_oidc_sign_in(
+    pool: &PgPool,
+    sign_in: &OidcSignIn,
+    callback: ProviderCallback<'_>,
+    now: OffsetDateTime,
+) -> Result<NewSession, AuthError> {
+    let identity = verify_callback(pool, sign_in, &callback, now).await?;
     let roles = sign_in
         .admission
         .roles_for(&identity.groups)

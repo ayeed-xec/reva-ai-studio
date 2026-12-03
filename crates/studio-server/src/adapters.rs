@@ -47,6 +47,7 @@ use crate::config::{
     MetricsConfig, NotebooksConfig,
 };
 use crate::grants::{AllowanceGrants, ApprovedGrants};
+use crate::not_set_up::{PrometheusNotSetUp, RouterNotSetUp};
 use crate::notebooks::PgLabShelf;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -286,8 +287,8 @@ fn grant_balance(config: &GrantsConfig, pool: &PgPool) -> Arc<dyn GrantBalance> 
 
 impl Ports {
     pub fn from_config(
-        inference: &InferenceConfig,
-        metrics: &MetricsConfig,
+        inference: Option<&InferenceConfig>,
+        metrics: Option<&MetricsConfig>,
         blobs: &BlobsConfig,
         notifications: &MessagingConfig,
         pool: &PgPool,
@@ -332,18 +333,20 @@ pub fn gpu_devices(gpus: &[GpuConfig]) -> Result<Vec<GpuDevice>, AdapterError> {
 }
 
 fn inference_backend(
-    config: &InferenceConfig,
+    config: Option<&InferenceConfig>,
     http: reqwest::Client,
 ) -> Result<Arc<dyn InferenceBackend>, AdapterError> {
     match config {
-        InferenceConfig::VllmRouter {
+        None => Ok(Arc::new(RouterNotSetUp)),
+        Some(InferenceConfig::VllmRouter {
             endpoint,
             token_file,
             default_model,
             embedding_models,
-        } => {
+        }) => {
             let key = SecretText::new(
-                SecretString::from_file(token_file)
+                token_file
+                    .read()
                     .map_err(AdapterError::RouterToken)?
                     .expose(),
             );
@@ -368,7 +371,7 @@ fn inference_backend(
                 None => router,
             }))
         }
-        InferenceConfig::Fake => {
+        Some(InferenceConfig::Fake) => {
             let model = ModelId::new(FAKE_CHAT_MODEL).map_err(AdapterError::FakeModel)?;
             Ok(Arc::new(
                 ScriptedInference::new().with_chat_model(Tier::Student, model),
@@ -378,18 +381,19 @@ fn inference_backend(
 }
 
 fn metrics_source(
-    config: &MetricsConfig,
+    config: Option<&MetricsConfig>,
     http: reqwest::Client,
 ) -> Result<Arc<dyn MetricsSource>, AdapterError> {
     match config {
-        MetricsConfig::Prometheus {
+        None => Ok(Arc::new(PrometheusNotSetUp)),
+        Some(MetricsConfig::Prometheus {
             endpoint,
             token_file,
-        } => Ok(Arc::new(PrometheusSource::new(
+        }) => Ok(Arc::new(PrometheusSource::new(
             http,
             endpoint,
-            SecretString::from_file(token_file)?,
+            token_file.read()?,
         )?)),
-        MetricsConfig::Fake => Ok(Arc::new(RecordedMetrics::new())),
+        Some(MetricsConfig::Fake) => Ok(Arc::new(RecordedMetrics::new())),
     }
 }

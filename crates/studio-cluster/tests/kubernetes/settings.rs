@@ -46,7 +46,7 @@ async fn cluster_section_of_studio_toml_connects_with_the_token_file() -> TestRe
 async fn a_token_file_every_user_can_read_is_refused() -> TestResult {
     let fake = FakeKubernetes::start().await?;
     let mut settings = settings(&fake);
-    settings.token_file = token_file(TOKEN, 0o644)?;
+    settings.token_file = token_file(TOKEN, 0o644)?.into();
 
     let refused = settings.connect().err();
 

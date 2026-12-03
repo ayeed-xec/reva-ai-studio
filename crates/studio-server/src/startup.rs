@@ -1,20 +1,73 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::Context;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use studio_auth::config::IdentityConfig;
-use studio_auth::secret::SecretString;
+use studio_auth::http::AuthState;
+use studio_auth::sealed::SealedSecrets;
+use studio_auth::secret::{SecretSource, SecretString};
 use studio_extensions::{InstallationSecrets, SigningKeys};
+use studio_plugin::Clock;
 
 use crate::adapters::{self, Ports};
 use crate::config::Config;
+use crate::identity::{self, SignInSources};
 use crate::registry::{self, Registry};
+use crate::settings::{self, FromFile, Restart, Settings, Setup};
+
+pub async fn assemble(
+    config: &mut Config,
+    config_path: &Path,
+    pool: &PgPool,
+    clock: Arc<dyn Clock>,
+    restart: Restart,
+) -> anyhow::Result<(Registry, AuthState, Settings)> {
+    let secrets: Arc<dyn SecretSource> = Arc::new(
+        SealedSecrets::open(pool.clone(), &config.secret_store_key(config_path))
+            .await
+            .context("the secret store could not be opened")?,
+    );
+    let from_file = FromFile::of(config);
+    settings::overlay(
+        config,
+        settings::connections::saved(pool, secrets.as_ref()).await?,
+    );
+    let saved_sign_in = settings::sign_in::active(pool, secrets.as_ref()).await?;
+    let registry = registry(config, pool)?;
+    let emergency_admin = config
+        .emergency_admin
+        .as_ref()
+        .map(|admin| admin.username.clone());
+    let auth = identity::start(
+        SignInSources {
+            file: config.identity.take(),
+            emergency_admin: config.emergency_admin.take(),
+            saved: saved_sign_in,
+        },
+        &config.server.public_url,
+        pool.clone(),
+        &registry.catalogue(),
+    )
+    .await?;
+    let settings = Settings::new(Setup {
+        auth: auth.clone(),
+        secrets,
+        pool: pool.clone(),
+        clock,
+        public_url: config.server.public_url.clone(),
+        from_file,
+        emergency_admin,
+        restart,
+    })?;
+    Ok((registry, auth, settings))
+}
 
 pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> {
     let ports = Ports::from_config(
-        &config.inference,
-        &config.metrics,
+        config.inference.as_ref(),
+        config.metrics.as_ref(),
         &config.blobs,
         &config.notifications,
         pool,
@@ -29,7 +82,12 @@ pub fn registry(config: &mut Config, pool: &PgPool) -> anyhow::Result<Registry> 
 pub fn check_config(path: &Path) -> anyhow::Result<()> {
     let mut config = Config::load(path)?;
     let url = config.database.read_url()?;
-    identity_secrets(&config.identity)?;
+    if let Some(identity) = &config.identity {
+        identity_secrets(identity)?;
+    }
+    if let Some(admin) = &config.emergency_admin {
+        SecretString::from_file(&admin.password_file).context("emergency_admin.password_file")?;
+    }
     if let Some(extensions) = &config.extensions {
         SigningKeys::load(&extensions.signing_keys).context("extensions.signing_keys")?;
         InstallationSecrets::load(&extensions.secret_file).context("extensions.secret_file")?;
@@ -42,7 +100,8 @@ pub fn check_config(path: &Path) -> anyhow::Result<()> {
 fn identity_secrets(identity: &IdentityConfig) -> anyhow::Result<()> {
     match identity {
         IdentityConfig::Oidc(oidc) => {
-            SecretString::from_file(&oidc.client_secret_file)
+            oidc.client_secret_file
+                .read()
                 .context("identity.client_secret_file")?;
         }
         IdentityConfig::Local(local) => {

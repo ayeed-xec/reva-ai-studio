@@ -13,6 +13,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use studio_plugin::Scope;
 use time::{Duration, OffsetDateTime};
+use tokio::sync::watch;
 use tracing::error;
 use uuid::Uuid;
 
@@ -25,6 +26,7 @@ use crate::session::{
     SessionToken,
 };
 use crate::throttle::SignInThrottle;
+use crate::trial::{self, TRIAL_PATH, Trial};
 use crate::user::UserId;
 
 pub const OIDC_START_PATH: &str = "/api/auth/oidc/start";
@@ -36,8 +38,10 @@ const REQUEST_ID_HEADER: &str = "x-request-id";
 
 #[derive(Clone)]
 pub struct AuthState {
-    pool: PgPool,
-    method: SignInMethod,
+    pub(crate) pool: PgPool,
+    method: Arc<watch::Sender<SignInMethod>>,
+    pub(crate) trial: Arc<watch::Sender<Option<Trial>>>,
+    emergency_admin: Option<Arc<str>>,
     throttle: SignInThrottle,
 }
 
@@ -47,54 +51,63 @@ pub enum SignInMethod {
     Local,
 }
 
-#[derive(Clone)]
-struct OidcState {
-    pool: PgPool,
-    sign_in: Arc<OidcSignIn>,
-}
-
 impl AuthState {
     #[must_use]
     pub fn new(pool: PgPool, method: SignInMethod) -> Self {
         Self {
             pool,
-            method,
+            method: Arc::new(watch::channel(method).0),
+            trial: Arc::new(watch::channel(None).0),
+            emergency_admin: None,
             throttle: SignInThrottle::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_emergency_admin(mut self, username: &str) -> Self {
+        self.emergency_admin = Some(username.into());
+        self
+    }
+
+    pub fn method(&self) -> SignInMethod {
+        self.method.borrow().clone()
+    }
+
+    pub fn switch_to(&self, method: SignInMethod) {
+        self.method.send_replace(method);
+        self.trial.send_replace(None);
+    }
+
+    fn admits_local(&self, username: &str) -> bool {
+        match self.method() {
+            SignInMethod::Local => true,
+            SignInMethod::Oidc(_) => self.emergency_admin.as_deref() == Some(username),
         }
     }
 }
 
 pub fn routes(state: AuthState) -> Vec<(&'static str, MethodRouter)> {
-    let mut routes = match &state.method {
-        SignInMethod::Oidc(sign_in) => {
-            let oidc = OidcState {
-                pool: state.pool.clone(),
-                sign_in: Arc::clone(sign_in),
-            };
-            vec![
-                (
-                    OIDC_START_PATH,
-                    get(start_oidc_sign_in).with_state(oidc.clone()),
-                ),
-                (CALLBACK_PATH, get(finish_oidc_sign_in).with_state(oidc)),
-            ]
-        }
-        SignInMethod::Local => vec![(
+    vec![
+        (
+            OIDC_START_PATH,
+            get(start_oidc_sign_in).with_state(state.clone()),
+        ),
+        (
+            CALLBACK_PATH,
+            get(finish_oidc_sign_in).with_state(state.clone()),
+        ),
+        (TRIAL_PATH, get(trial::start).with_state(state.clone())),
+        (
             LOCAL_SIGN_IN_PATH,
             post(sign_in_local).with_state(state.clone()),
-        )],
-    };
-    let method = match state.method {
-        SignInMethod::Oidc(_) => MethodName::Oidc,
-        SignInMethod::Local => MethodName::Local,
-    };
-    routes.push((
-        SIGN_IN_METHOD_PATH,
-        get(move || async move { Json(SignInMethodResponse { method }) }),
-    ));
-    routes.push((SIGN_OUT_PATH, post(sign_out).with_state(state.clone())));
-    routes.push((CURRENT_USER_PATH, get(current_user).with_state(state)));
-    routes
+        ),
+        (
+            SIGN_IN_METHOD_PATH,
+            get(sign_in_method).with_state(state.clone()),
+        ),
+        (SIGN_OUT_PATH, post(sign_out).with_state(state.clone())),
+        (CURRENT_USER_PATH, get(current_user).with_state(state)),
+    ]
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -107,13 +120,25 @@ enum MethodName {
 #[derive(Serialize)]
 struct SignInMethodResponse {
     method: MethodName,
+    emergency: bool,
+}
+
+async fn sign_in_method(State(state): State<AuthState>) -> Json<SignInMethodResponse> {
+    let method = match state.method() {
+        SignInMethod::Oidc(_) => MethodName::Oidc,
+        SignInMethod::Local => MethodName::Local,
+    };
+    Json(SignInMethodResponse {
+        method,
+        emergency: matches!(method, MethodName::Oidc) && state.emergency_admin.is_some(),
+    })
 }
 
 #[derive(Deserialize)]
-struct CallbackQuery {
-    code: Option<String>,
-    state: Option<String>,
-    error: Option<String>,
+pub(crate) struct CallbackQuery {
+    pub(crate) code: Option<String>,
+    pub(crate) state: Option<String>,
+    pub(crate) error: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -140,28 +165,47 @@ struct PlaceRights {
 }
 
 async fn start_oidc_sign_in(
-    State(state): State<OidcState>,
+    State(state): State<AuthState>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Redirect), AuthError> {
+    let SignInMethod::Oidc(sign_in) = state.method() else {
+        return Err(AuthError::SingleSignOnOff);
+    };
     let redirect =
-        service::begin_oidc_sign_in(&state.pool, &state.sign_in, OffsetDateTime::now_utc()).await?;
-    let jar = jar.add(private_cookie(
-        SIGN_IN_COOKIE,
-        redirect.state,
-        SIGN_IN_LIFETIME,
-    ));
-    Ok((jar, Redirect::to(redirect.url.as_str())))
+        service::begin_oidc_sign_in(&state.pool, &sign_in, OffsetDateTime::now_utc()).await?;
+    Ok((
+        sign_in_cookie(jar, redirect.state),
+        Redirect::to(redirect.url.as_str()),
+    ))
+}
+
+pub(crate) fn sign_in_cookie(jar: CookieJar, state: String) -> CookieJar {
+    jar.add(private_cookie(SIGN_IN_COOKIE, state, SIGN_IN_LIFETIME))
+}
+
+pub(crate) fn without_sign_in_cookie(jar: CookieJar) -> CookieJar {
+    jar.remove(removal_cookie(SIGN_IN_COOKIE))
 }
 
 async fn finish_oidc_sign_in(
-    State(state): State<OidcState>,
+    State(state): State<AuthState>,
     jar: CookieJar,
     headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Result<(CookieJar, Redirect), AuthError> {
+    if let Some(trial) = query
+        .state
+        .as_deref()
+        .and_then(|returned| state.trial_for(returned))
+    {
+        return Ok(trial::finish(&state, trial, jar, query).await);
+    }
     if let Some(error) = query.error {
         return Err(AuthError::ProviderDeclined(error));
     }
+    let SignInMethod::Oidc(sign_in) = state.method() else {
+        return Err(AuthError::SingleSignOnOff);
+    };
     let (Some(code), Some(returned_state)) = (query.code, query.state) else {
         return Err(AuthError::SignInMismatch);
     };
@@ -174,17 +218,13 @@ async fn finish_oidc_sign_in(
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default(),
     };
-    let session = service::finish_oidc_sign_in(
-        &state.pool,
-        &state.sign_in,
-        callback,
-        OffsetDateTime::now_utc(),
-    )
-    .await?;
-    let jar = jar
-        .remove(removal_cookie(SIGN_IN_COOKIE))
-        .add(session_cookie(&session));
-    Ok((jar, Redirect::to("/")))
+    let session =
+        service::finish_oidc_sign_in(&state.pool, &sign_in, callback, OffsetDateTime::now_utc())
+            .await?;
+    Ok((
+        without_sign_in_cookie(jar).add(session_cookie(&session)),
+        Redirect::to("/"),
+    ))
 }
 
 async fn sign_in_local(
@@ -195,6 +235,10 @@ async fn sign_in_local(
     let now = OffsetDateTime::now_utc();
     if state.throttle.is_locked(&request.username, now) {
         return Err(AuthError::TooManyAttempts);
+    }
+    if !state.admits_local(&request.username) {
+        state.throttle.record_failure(&request.username, now);
+        return Err(AuthError::WrongCredentials);
     }
     let session =
         match service::sign_in_local(&state.pool, &request.username, request.password, now).await {
@@ -316,9 +360,11 @@ impl IntoResponse for AuthError {
         let status = match &self {
             Self::AccessRefused(_) => StatusCode::FORBIDDEN,
             Self::WrongCredentials | Self::NotSignedIn => StatusCode::UNAUTHORIZED,
-            Self::SignInExpired | Self::SignInMismatch | Self::ProviderDeclined(_) => {
-                StatusCode::BAD_REQUEST
-            }
+            Self::SignInExpired
+            | Self::SignInMismatch
+            | Self::ProviderDeclined(_)
+            | Self::SingleSignOnOff
+            | Self::NoTrial => StatusCode::BAD_REQUEST,
             Self::Provider(OidcError::IdToken(_) | OidcError::CodeRefused { .. }) => {
                 StatusCode::BAD_GATEWAY
             }

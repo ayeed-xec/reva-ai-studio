@@ -97,13 +97,13 @@ fn ports(
 ) -> Result<Ports, Box<dyn std::error::Error>> {
     let inference = InferenceConfig::VllmRouter {
         endpoint: Url::parse(endpoint)?,
-        token_file,
+        token_file: token_file.into(),
         default_model: default_model.map(str::to_owned),
         embedding_models: vec!["bge-small-en-v1.5".to_owned()],
     };
     Ok(Ports::from_config(
-        &inference,
-        &MetricsConfig::Fake,
+        Some(&inference),
+        Some(&MetricsConfig::Fake),
         &BlobsConfig::Fake,
         &MessagingConfig::default(),
         &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),

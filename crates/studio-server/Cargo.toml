@@ -11,6 +11,7 @@ async-trait.workspace = true
 axum.workspace = true
 reqwest.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 studio-access = { path = "../plugins/studio-access" }
 studio-admin = { path = "../plugins/studio-admin" }
@@ -47,7 +48,6 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 studio-extension = { path = "../../sdk/rust" }
 studio-sample = { path = "../plugins/studio-sample" }
 tower = { workspace = true, features = ["util"] }

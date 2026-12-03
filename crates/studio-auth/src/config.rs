@@ -3,9 +3,11 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use url::Url;
+use uuid::Uuid;
 
 use crate::groups::GroupMap;
 use crate::persona::Persona;
+use crate::secret::Credential;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "adapter", rename_all = "snake_case")]
@@ -35,9 +37,10 @@ pub struct LocalAccountConfig {
 pub struct OidcConfig {
     pub issuer: IssuerUrl,
     pub client_id: String,
-    pub client_secret_file: PathBuf,
+    pub client_secret_file: Credential,
     pub access_contact: String,
-    pub groups: GroupMap,
+    #[serde(default)]
+    pub groups: Option<GroupMap>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -48,6 +51,16 @@ impl IssuerUrl {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub fn of_entra_tenant(tenant: &str) -> Result<Self, IssuerUrlError> {
+        let tenant = Uuid::parse_str(tenant.trim()).map_err(|_| IssuerUrlError::NotATenant {
+            value: tenant.to_owned(),
+        })?;
+        Self::try_from(format!(
+            "https://login.microsoftonline.com/{}/v2.0",
+            tenant.hyphenated()
+        ))
     }
 
     pub(crate) fn discovery_url(&self) -> Result<Url, url::ParseError> {
@@ -93,4 +106,8 @@ pub enum IssuerUrlError {
     },
     #[error("the identity issuer `{value}` must use https")]
     NotHttps { value: String },
+    #[error(
+        "the tenant ID `{value}` is not a directory (tenant) ID; copy it from the Overview page of the app registration"
+    )]
+    NotATenant { value: String },
 }

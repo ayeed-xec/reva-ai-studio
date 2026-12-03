@@ -1,0 +1,49 @@
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use studio_auth::oidc::OidcError;
+use studio_auth::sealed::SecretStoreError;
+use studio_plugin::Problem;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SettingsError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("Save the sign-in settings before testing them.")]
+    NoDraft,
+    #[error("Test sign-in with these settings and finish the test sign-in before turning them on.")]
+    NotTested,
+    #[error(
+        "Microsoft did not answer as expected for these settings ({0}). Check the tenant ID, issuer and client secret, then test again."
+    )]
+    Discovery(OidcError),
+    #[error("the settings could not be read or saved: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Secrets(#[from] SecretStoreError),
+    #[error("a saved setting could not be read: {0}")]
+    Corrupt(#[from] serde_json::Error),
+    #[error("the HTTP client for connection checks could not be built: {0}")]
+    Http(#[from] reqwest::Error),
+}
+
+impl IntoResponse for SettingsError {
+    fn into_response(self) -> Response {
+        let (status, code) = match &self {
+            Self::Invalid(_) | Self::NoDraft => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "invalid_setting")
+            }
+            Self::Discovery(_) => (StatusCode::UNPROCESSABLE_ENTITY, "provider_unreachable"),
+            Self::NotTested => (StatusCode::CONFLICT, "not_tested"),
+            Self::Database(_) | Self::Secrets(_) | Self::Corrupt(_) | Self::Http(_) => {
+                tracing::error!(error = %self, "a settings request failed inside the server");
+                return Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "settings_unavailable",
+                    "The settings could not be read or saved just now. Nothing was changed. Try again in a minute; if it keeps failing, the server log has the cause.",
+                )
+                .into_response();
+            }
+        };
+        Problem::new(status, code, self.to_string()).into_response()
+    }
+}
