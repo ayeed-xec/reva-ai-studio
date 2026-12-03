@@ -40,6 +40,7 @@ describe('sign-in settings', () => {
     const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
 
     await user.click(await screen.findByRole('radio', { name: 'Microsoft Entra' }));
+    expect(screen.getByText('New people start as Student; change roles on People.')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Directory (tenant) ID'), '00000000-0000-0000-0000-000000000000');
     await user.type(screen.getByLabelText('Application (client) ID'), 'fixture-client-id');
     await user.type(screen.getByLabelText('Client secret'), 'fixture-secret');
