@@ -1,4 +1,5 @@
 mod actions;
+pub(crate) mod changes;
 mod directory;
 mod role;
 
@@ -14,7 +15,9 @@ use studio_cluster::rancher::User;
 use studio_plugin::{Caller, PluginState};
 use uuid::Uuid;
 
-pub(crate) use actions::{activate_user, add_user, assign_role, deactivate_user, remove_role};
+pub(crate) use actions::{
+    activate_user, add_user, assign_role, deactivate_user, remove_role, set_project_roles,
+};
 pub(crate) use role::ProjectRole;
 
 use crate::actions::{Action, Refusal, valid_group};

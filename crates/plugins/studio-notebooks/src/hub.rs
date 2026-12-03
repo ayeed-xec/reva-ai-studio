@@ -113,10 +113,10 @@ impl Hub {
                 renew_at: Instant::now() + RENEW_AFTER,
             },
         );
-        if let Some(old) = replaced {
-            if let Err(error) = self.runtime.revoke_token(user, &old.token.id).await {
-                tracing::warn!(%error, %user, "a replaced notebook token could not be revoked; it expires on its own");
-            }
+        if let Some(old) = replaced
+            && let Err(error) = self.runtime.revoke_token(user, &old.token.id).await
+        {
+            tracing::warn!(%error, %user, "a replaced notebook token could not be revoked; it expires on its own");
         }
         Ok(secret)
     }

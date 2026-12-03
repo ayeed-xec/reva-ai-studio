@@ -96,6 +96,57 @@ async fn a_job_that_fails_twice_succeeds_on_the_third_run_and_runs_once() -> Tes
 }
 
 #[tokio::test]
+async fn the_runner_removes_expired_sessions_at_most_once_an_hour() -> TestResult {
+    let host = host(vec![]).await?;
+    let runner = JobRunner::new(host.state.clone(), host.metrics.clone(), vec![]);
+    let user = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, 'Fixture Person')")
+        .bind(user)
+        .execute(host.pool())
+        .await?;
+    let insert = "INSERT INTO sessions (token_hash, user_id, expires_at)
+                  VALUES (sha256(convert_to($1, 'UTF8')), $2, $3)";
+    let now = host.state.clock.now();
+    for (name, at) in [
+        ("old", now - Duration::minutes(1)),
+        ("live", now + Duration::days(1)),
+    ] {
+        sqlx::query(insert)
+            .bind(name)
+            .bind(user)
+            .bind(at)
+            .execute(host.pool())
+            .await?;
+    }
+
+    let first = runner.sweep_sessions(None).await;
+
+    assert_eq!(first, Some(now));
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+        .fetch_one(host.pool())
+        .await?;
+    assert_eq!(left, 1);
+    sqlx::query(insert)
+        .bind("later")
+        .bind(user)
+        .bind(now - Duration::seconds(1))
+        .execute(host.pool())
+        .await?;
+    assert_eq!(runner.sweep_sessions(first).await, first);
+    let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+        .fetch_one(host.pool())
+        .await?;
+    assert_eq!(waiting, 2);
+    host.clock.advance(Duration::hours(1));
+    assert!(runner.sweep_sessions(first).await > first);
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+        .fetch_one(host.pool())
+        .await?;
+    assert_eq!(after, 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_job_is_recorded_as_failed_after_its_last_attempt() -> TestResult {
     let host = host(vec![]).await?;
     let runner = JobRunner::new(

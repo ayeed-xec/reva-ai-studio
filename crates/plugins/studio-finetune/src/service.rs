@@ -269,11 +269,11 @@ async fn observe(
     };
     let mut transaction = state.db.pool().begin().await?;
     let mut applied = None;
-    if let Some(change) = domain::observe(run.state, phase, active) {
-        if store::transition(&mut *transaction, run.id, run.state, &change, now).await? {
-            record_artefacts(&mut transaction, trainer, run.id, change.state).await?;
-            applied = Some(change);
-        }
+    if let Some(change) = domain::observe(run.state, phase, active)
+        && store::transition(&mut *transaction, run.id, run.state, &change, now).await?
+    {
+        record_artefacts(&mut transaction, trainer, run.id, change.state).await?;
+        applied = Some(change);
     }
     let minute = start_of_minute(now);
     for (metric, value) in samples {

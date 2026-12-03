@@ -3,7 +3,7 @@ use crate::{Event, UserId};
 /// A person's notebook for a lab stopped: they stopped it, it was stopped for being idle, or
 /// they left it.
 ///
-/// The gateway revokes that person's lab tokens for the lab, so a token copied out of a
+/// The gateway revokes that person's lab access tokens for the lab, so a token copied out of a
 /// notebook ends with the notebook instead of at its expiry.
 ///
 /// ```

@@ -153,11 +153,6 @@ export const studioRolesQuery = queryOptions({
   staleTime: 60 * 1000,
 });
 
-export const roleAssignmentsQuery = queryOptions({
-  queryKey: ['people', 'assignments'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/access/assignments'))).people,
-});
-
 export const keyHoldersQuery = queryOptions({
   queryKey: ['people', 'key-holders'],
   queryFn: async () => (await answerOf(studioApi.GET('/api/gateway/access-keys/holders'))).users,
@@ -173,9 +168,12 @@ export async function addPerson(person: Schemas['NewPerson']): Promise<string> {
   return (await answerOf(studioApi.POST('/api/people/users', { body: person }))).id;
 }
 
-export function setDisabled(user: string, disabled: boolean): Promise<void> {
+export function setSignIn(user: string, disabled: boolean): Promise<void> {
   return completed(
-    studioApi.PUT('/api/people/users/{user}/disabled', { params: { path: { user } }, body: { disabled } }),
+    studioApi.PUT('/api/clusterops/access/accounts/{user}/sign-in', {
+      params: { path: { user } },
+      body: { disabled },
+    }),
   );
 }
 
@@ -189,11 +187,12 @@ export async function setClusterAccess(user: string, on: boolean): Promise<Clust
   return record;
 }
 
-export async function changeRole(user: string, role: string, replaced: readonly string[]): Promise<void> {
-  await answerOf(studioApi.POST('/api/access/assignments', { body: { user, role } }));
-  for (const assignment of replaced) {
-    await completed(studioApi.DELETE('/api/access/assignments/{assignment}', { params: { path: { assignment } } }));
-  }
+export type RoleChanged = Schemas['ClusterAccountRoleChanged'];
+
+export function changeRole(user: string, role: string): Promise<RoleChanged> {
+  return answerOf(
+    studioApi.PUT('/api/clusterops/access/accounts/{user}/role', { params: { path: { user } }, body: { role } }),
+  );
 }
 
 export const windowRequestsKey = ['people', 'window-requests'] as const;

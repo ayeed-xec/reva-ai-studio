@@ -3,6 +3,7 @@ mod actions;
 mod cluster;
 mod cluster_access;
 mod models;
+mod people_changes;
 mod reads;
 mod serving;
 mod sessions;
