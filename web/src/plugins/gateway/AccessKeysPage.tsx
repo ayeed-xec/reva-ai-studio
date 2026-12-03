@@ -8,6 +8,7 @@ import { EmptyState } from '../../ui/states';
 import { AccessKeyForm } from './AccessKeyForm';
 import { AccessKeyTable } from './AccessKeyTable';
 import { accessKeysQuery, playgroundModelsQuery, type CreatedAccessKey } from './api';
+import { KeyReach } from './KeyReach';
 import { NewAccessKey } from './NewAccessKey';
 
 const MOST_KEYS = 5;
@@ -78,6 +79,9 @@ export default function AccessKeysPage() {
             </Panel>
           )
         }
+      </QueryStatus>
+      <QueryStatus query={models} loading="Loading the models your key can use" failure="The models your key can use could not be loaded">
+        {(served) => <KeyReach address={window.location.origin} models={served.map((card) => card.id)} />}
       </QueryStatus>
     </>
   );

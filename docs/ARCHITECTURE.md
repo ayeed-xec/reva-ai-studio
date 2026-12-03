@@ -71,7 +71,7 @@ REVA AI Studio makes outbound HTTPS on 443 to `gpu.reva.edu.in` and to the ident
 These are requests to MiPhi / IT, not things REVA AI Studio does by itself:
 
 1. A Rancher **service account** for REVA AI Studio with a role limited to the namespaces `reva-inference`, `reva-finetune`, `reva-notebooks` and read access to nodes and metrics.
-2. One long-lived router key per tier for REVA AI Studio, separate from any person's key.
+2. One long-lived router key for REVA AI Studio, separate from any person's key, whose Rancher user passes `inference-auth`'s access review on both `student-router` and `researcher-router` (Inference Student and Inference Researcher on the Inference project). People never need a Rancher key of their own to call a model.
 3. For stage 2 only: JupyterHub installed in a new namespace `reva-notebooks`, CPU-only, exposed at `/jupyter`. The stage 1 pilot runs on rivo and needs nothing from the cluster.
 4. Student GPU 1 reconfigured as 4 × 24 GB MIG **[verify the profile exists on this GPU with `nvidia-smi mig -lgip`]**.
 5. Kueue installed for the queued and lent workloads.
@@ -249,6 +249,8 @@ The rules for who gets which unit, the weekly supply arithmetic and the lab-to-r
 
 Lab code calls `https://rivo.race.reva.edu.in/api/gateway/v1/...`, which has the same shape as the OpenAI API. The token it uses is minted by REVA AI Studio for one person and one lab, lasts as long as the notebook session, and is worthless against the cluster. A student or faculty member can also make a personal access key on the Access keys screen (under AI in the nav): a name, an expiry of 30, 90 (default) or 180 days, at most five active keys, the secret shown once. The key works only under `/api/gateway/v1/`, runs with that person's own caps and queue priority, stops working when the person loses the right to use the model, and can be revoked on the same screen. It is the way to use the class model from code outside a notebook.
 
+The router has two tiers, `/student/v1` and `/researcher/v1`, configured as `[inference]` and the optional `[inference.researcher]`. The gateway decides per call which tiers the caller reaches: everyone reaches the student tier, and a caller holding `gateway.use_research_models` (the built-in Researcher role) reaches the researcher tier as well, unless the call carries a lab token, which always stays on the student tier. The same rule holds for a signed-in session, an access key (whose permissions are read again on every call) and a lab token. `/api/gateway/v1/models` lists the chat models of the reachable tiers, student tier first, and a chat request goes to the first reachable tier that lists the model; a model on no reachable tier is refused with 404 and "choose one from the model list". Caps, the fairness queue, usage rows and the audit stay per person, whatever the tier. The Chat page keeps to the student tier: it is the class model's page and has no caps, so researcher models are reached through the Playground and access keys, which are metered.
+
 The gateway applies, in order: identity, the caps for that lab (512 tokens in, 128 out by default; 2,048 in for retrieval labs), one request in flight per student, then a priority queue (live class, graded work, tutor, playground). It clamps `max_tokens` before forwarding, streams the answer back without buffering, and writes one usage row. If the queue wait would exceed the lab's budget it answers 429 with a `Retry-After` and the queue position, which the notebook helper shows to the student as "you are number 7".
 
 Fifteen minutes before a reserved class slot, a job sends a warm-up request so the first student does not pay the load time.
@@ -322,7 +324,7 @@ Each user has one `Persona` (`Student`, `Faculty`, `Researcher`, `Admin`), carri
 |---|---|
 | Student | `labs.open`, `grading.submit`, `gateway.use`, `booking.book_student_slice`, `people.request_compute` |
 | Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request` |
-| Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run` |
+| Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run`, `gateway.use`, `gateway.use_research_models` |
 | Admin | `booking.manage`, `people.approve_request`, `monitoring.view`, `gateway.configure` |
 
 The studio decides roles; Entra only proves identity. A first sign-in creates the account as a Student. An admin changes roles on Administration, People, and can add a person by REVA email with a role before their first sign-in; the first Entra sign-in with that email is matched to the added person. Roles set in the studio are kept at every later sign-in. `[identity.groups]` is optional: when it is set, Entra groups decide the roles at each sign-in instead, and a person in no mapped group is refused. When the map is removed, roles that came from it become studio roles at the next start, so nobody loses access. Cohort membership, not the persona alone, decides which labs and which students a faculty member can see.

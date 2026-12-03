@@ -5,3 +5,4 @@ mod fairness;
 mod lab_access;
 mod openai;
 mod support;
+mod tiers;

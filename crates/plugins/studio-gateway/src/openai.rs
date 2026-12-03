@@ -11,12 +11,13 @@ use futures::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState};
 use studio_ports::inference::{
-    ChatMessage, FinishReason, InferenceError, ModelId, ModelKind, Role, StreamEvent, Tier, Usage,
+    ChatMessage, FinishReason, InferenceError, ModelId, Role, StreamEvent, Usage,
 };
 
 use crate::error::{GatewayError, OpenAiDetail, OpenAiError};
 use crate::gateway::Gateway;
 use crate::service::{self, Answer, Question};
+use crate::tiers;
 
 const QUEUE_WAIT_HEADER: HeaderName = HeaderName::from_static("x-studio-queue-wait-ms");
 const GRANTED_HEADER: HeaderName = HeaderName::from_static("x-studio-max-tokens");
@@ -137,15 +138,17 @@ struct ErrorChunk {
 
 pub async fn models(
     Extension(gateway): Extension<Arc<Gateway>>,
+    caller: Caller,
+    headers: HeaderMap,
 ) -> Result<Json<ModelList>, OpenAiError> {
-    let served = gateway.inference.models(Tier::Student).await?;
+    let tiers = tiers::reachable(&caller, lab_token(&headers).is_some());
+    let served = tiers::chat_models(&*gateway.inference, tiers).await?;
     Ok(Json(ModelList {
         object: "list",
         data: served
             .into_iter()
-            .filter(|model| model.kind == ModelKind::Chat)
-            .map(|model| ModelCard {
-                id: model.id.as_str().to_owned(),
+            .map(|(_, model)| ModelCard {
+                id: model.as_str().to_owned(),
                 object: "model",
                 created: 0,
                 owned_by: OWNER,
@@ -164,11 +167,14 @@ pub async fn chat_completions(
     let Json(body) =
         body.map_err(|rejection| GatewayError::InvalidRequest(rejection.body_text()))?;
     let stream = body.stream;
-    let lab_token = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(service::lab_token_of);
-    let answer = service::answer(&gateway, &state, &caller, lab_token, question(body)?).await?;
+    let answer = service::answer(
+        &gateway,
+        &state,
+        &caller,
+        lab_token(&headers),
+        question(body)?,
+    )
+    .await?;
     let queue_wait = HeaderValue::from(
         u64::try_from(answer.tokens.queue_wait().as_millis()).unwrap_or(u64::MAX),
     );
@@ -181,6 +187,13 @@ pub async fn chat_completions(
     response.headers_mut().insert(QUEUE_WAIT_HEADER, queue_wait);
     response.headers_mut().insert(GRANTED_HEADER, granted);
     Ok(response)
+}
+
+fn lab_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(service::lab_token_of)
 }
 
 fn question(body: ChatCompletionBody) -> Result<Question, GatewayError> {

@@ -551,3 +551,12 @@ A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are
 ## 10. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.
+
+## 10. Model API keys
+
+Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.
+
+- Who reaches what: everyone reaches the student router's models. People with `gateway.use_research_models` (the Researcher role) also reach the researcher router's models, with their key, in the Playground or signed in. Lab tokens stay on the student router.
+- A researcher sees only student models: check that `[inference.researcher]` is in `studio.toml`, and that the person holds the Researcher role on the studio's roles page. Then run `studio-server --check-config` and restart.
+- Researcher models answer 503 or the list lacks them while student models work: the router user behind `[inference.researcher] token_file` has lost Inference Researcher on the Inference project, or its key expired. Check with `curl -sS -H "Authorization: Bearer $(cat <token_file>)" https://gpu.reva.edu.in/researcher/v1/models`: 401 or 403 means the key or the role (MiPhi); a list means the studio side.
+- A person's key stops working when they lose `gateway.use` or the key expires; they make a new one on the same page.
