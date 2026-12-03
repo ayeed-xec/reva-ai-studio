@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.id AS \"user_id: UserId\", users.display_name,\n                  coalesce(array_agg(DISTINCT roles.name ORDER BY roles.name)\n                           FILTER (WHERE roles.scope = 'global'), '{}') AS \"roles!\",\n                  coalesce(jsonb_agg(jsonb_build_object(\n                               'permission', role_permissions.permission,\n                               'scope', CASE WHEN role_assignments.scope = 'global' THEN NULL\n                                             ELSE jsonb_build_object('kind', role_assignments.scope,\n                                                                     'id', role_assignments.scope_id)\n                                        END))\n                           FILTER (WHERE role_permissions.permission IS NOT NULL),\n                           '[]') AS \"grants!: Json<Vec<Grant>>\"\n           FROM users\n           LEFT JOIN role_assignments ON role_assignments.user_id = users.id\n                AND (role_assignments.expires_at IS NULL OR role_assignments.expires_at > $3)\n           LEFT JOIN roles ON roles.id = role_assignments.role_id\n           LEFT JOIN role_permissions ON role_permissions.role_id = role_assignments.role_id\n           WHERE users.id = $1\n              OR users.id = (SELECT user_id FROM sessions WHERE token_hash = $2 AND expires_at > $3)\n           GROUP BY users.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id: UserId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "roles!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "grants!: Json<Vec<Grant>>",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "0209cb91bd9c879b0e539370247b5e1f7b5dc3c8bc37331f1731d7d2eb062c04"
+}

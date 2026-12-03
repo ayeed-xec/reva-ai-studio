@@ -182,6 +182,14 @@ pub async fn principal(
     Ok(store::find_principal(pool, &token.hash(), now).await?)
 }
 
+pub async fn principal_of_user(
+    pool: &PgPool,
+    user_id: UserId,
+    now: OffsetDateTime,
+) -> Result<Option<Principal>, AuthError> {
+    Ok(store::find_principal_of_user(pool, user_id, now).await?)
+}
+
 pub async fn users(pool: &PgPool) -> Result<Vec<UserSummary>, AuthError> {
     Ok(store::list_users(pool).await?)
 }

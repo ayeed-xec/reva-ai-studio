@@ -252,6 +252,66 @@ pub struct LabToken {
     pub expires_at: OffsetDateTime,
 }
 
+pub const MAX_ACTIVE_ACCESS_KEYS: usize = 5;
+const MAX_ACCESS_KEY_NAME_LENGTH: usize = 60;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "u32")]
+pub struct KeyLifetime(time::Duration);
+
+impl KeyLifetime {
+    pub const fn duration(self) -> time::Duration {
+        self.0
+    }
+}
+
+impl TryFrom<u32> for KeyLifetime {
+    type Error = String;
+
+    fn try_from(days: u32) -> Result<Self, Self::Error> {
+        match days {
+            30 | 90 | 180 => Ok(Self(time::Duration::days(i64::from(days)))),
+            _ => Err("An access key lasts 30, 90 or 180 days.".to_owned()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyName(String);
+
+impl KeyName {
+    pub fn new(value: &str) -> Result<Self, InvalidKeyName> {
+        let name = value.trim();
+        if name.is_empty() || name.chars().count() > MAX_ACCESS_KEY_NAME_LENGTH {
+            Err(InvalidKeyName)
+        } else {
+            Ok(Self(name.to_owned()))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "Give the access key a name of up to {MAX_ACCESS_KEY_NAME_LENGTH} letters, for example \"My laptop\"."
+)]
+pub struct InvalidKeyName;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AccessKey {
+    pub id: Uuid,
+    pub name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub last_used_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     pub lab: Option<LabId>,

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE queue_jobs SET admitted_at = $3, updated_at = $3\n         WHERE id = $1 AND attempt = $2 AND state = 'waiting' AND admitted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "beeb0dcd6a733710baec33416cae02330709b28a6e319b34cd022f2484def1ff"
+}

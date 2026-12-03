@@ -3612,6 +3612,99 @@
         }
       }
     },
+    "/api/gateway/access-keys": {
+      "get": {
+        "operationId": "listAccessKeys",
+        "responses": {
+          "200": {
+            "description": "The caller's access keys that are neither expired nor revoked, newest first. Secrets are never listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessKeyList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAccessKey",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessKeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A key for the caller; the secret is shown only here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccessKey"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The caller already holds five active access keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name is empty or too long, or the lifetime is not 30, 90 or 180 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/access-keys/{id}": {
+      "delete": {
+        "operationId": "revokeAccessKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The key is revoked and stops working at once."
+          },
+          "404": {
+            "description": "The caller has no active access key with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/gateway/settings": {
       "get": {
         "operationId": "getGatewaySettings",
@@ -6302,6 +6395,53 @@
                   "items": {
                     "$ref": "#/components/schemas/QueueWindowRequest"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The queue records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/queue/waiting": {
+      "get": {
+        "operationId": "listQueueWaitingJobs",
+        "responses": {
+          "200": {
+            "description": "Every queued job not yet running, first in line first, with the researcher, the place in line and why it waits, plus the GPU shares free for the queue and those held for bookings due now. Opening it also hands waiting jobs to the cluster when shares are free.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueWaitingList"
                 }
               }
             }
@@ -11926,6 +12066,116 @@
           }
         }
       },
+      "AccessKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_used_at",
+          "expires_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AccessKeyList": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessKey"
+            }
+          }
+        }
+      },
+      "AccessKeyRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "lifetime_days"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "lifetime_days": {
+            "type": "integer",
+            "enum": [
+              30,
+              90,
+              180
+            ]
+          }
+        }
+      },
+      "CreatedAccessKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "last_used_at",
+          "expires_at",
+          "secret"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "secret": {
+            "type": "string"
+          }
+        }
+      },
       "Priority": {
         "type": "string",
         "enum": [
@@ -14482,6 +14732,73 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "QueueWaitingList": {
+        "type": "object",
+        "required": [
+          "free_shares",
+          "booked_shares",
+          "jobs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "free_shares": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "booked_shares": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueWaitingJob"
+            }
+          }
+        }
+      },
+      "QueueWaitingJob": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "researcher",
+          "gpu_shares",
+          "queued_at",
+          "position",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "researcher": {
+            "type": "string"
+          },
+          "gpu_shares": {
+            "type": "integer"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },

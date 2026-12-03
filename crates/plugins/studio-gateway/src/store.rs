@@ -6,8 +6,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::{
-    Caps, ClassUsage, LabCaps, LabId, LabToken, NewUsage, Outcome, PerClass, PersonalCaps,
-    Priority, Settings,
+    AccessKey, Caps, ClassUsage, KeyName, LabCaps, LabId, LabToken, NewUsage, Outcome, PerClass,
+    PersonalCaps, Priority, Settings,
 };
 use crate::error::GatewayError;
 
@@ -16,6 +16,15 @@ pub struct NewLabToken<'a> {
     pub hash: &'a [u8; 32],
     pub user: UserId,
     pub lab: &'a LabId,
+    pub expires_at: OffsetDateTime,
+    pub at: OffsetDateTime,
+}
+
+pub struct NewAccessKey<'a> {
+    pub id: Uuid,
+    pub hash: &'a [u8; 32],
+    pub user: UserId,
+    pub name: &'a KeyName,
     pub expires_at: OffsetDateTime,
     pub at: OffsetDateTime,
 }
@@ -327,6 +336,90 @@ pub async fn token_grant(
         lab_caps,
         personal,
     }))
+}
+
+pub async fn lock_access_keys(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+) -> Result<(), GatewayError> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        user.as_uuid().to_string(),
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn insert_access_key(
+    executor: impl PgExecutor<'_>,
+    key: &NewAccessKey<'_>,
+) -> Result<(), GatewayError> {
+    sqlx::query!(
+        "INSERT INTO gateway_access_keys (id, token_hash, user_id, name, expires_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $6)",
+        key.id,
+        key.hash.as_slice(),
+        key.user.as_uuid(),
+        key.name.as_str(),
+        key.expires_at,
+        key.at,
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn active_access_keys(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    now: OffsetDateTime,
+) -> Result<Vec<AccessKey>, GatewayError> {
+    Ok(sqlx::query_as!(
+        AccessKey,
+        "SELECT id, name, created_at, last_used_at, expires_at FROM gateway_access_keys
+         WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
+         ORDER BY created_at DESC",
+        user.as_uuid(),
+        now,
+    )
+    .fetch_all(executor)
+    .await?)
+}
+
+pub async fn revoke_access_key(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    user: UserId,
+    at: OffsetDateTime,
+) -> Result<bool, GatewayError> {
+    let revoked = sqlx::query!(
+        "UPDATE gateway_access_keys SET revoked_at = $3, updated_at = $3
+         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        id,
+        user.as_uuid(),
+        at,
+    )
+    .execute(executor)
+    .await?;
+    Ok(revoked.rows_affected() > 0)
+}
+
+pub async fn use_access_key(
+    executor: impl PgExecutor<'_>,
+    hash: &[u8; 32],
+    at: OffsetDateTime,
+) -> Result<Option<UserId>, GatewayError> {
+    Ok(sqlx::query_scalar!(
+        "UPDATE gateway_access_keys SET last_used_at = $2
+         WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2
+         RETURNING user_id",
+        hash.as_slice(),
+        at,
+    )
+    .fetch_optional(executor)
+    .await?
+    .map(UserId::from_uuid))
 }
 
 pub async fn insert_usage(

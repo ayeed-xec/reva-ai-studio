@@ -1,5 +1,6 @@
 pub mod fake_api;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -60,6 +61,9 @@ pub fn booked(name: &str, kind: WorkloadKind, booking: &str) -> TestResult<Workl
         }),
         pinned_node: Some(NodeName::new("gpu-researcher-01")?),
         memory_mib: 16_384.try_into()?,
+        env: BTreeMap::new(),
+        volumes: Vec::new(),
+        deadline: None,
     })
 }
 

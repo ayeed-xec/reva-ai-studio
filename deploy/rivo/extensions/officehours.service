@@ -1,0 +1,20 @@
+[Unit]
+Description=REVA AI Studio extension: Office hours
+After=studio-server.service
+
+[Service]
+Type=exec
+EnvironmentFile=-%h/reva-studio/secrets/extensions/officehours.env
+Environment=OFFICEHOURS_UTC_OFFSET=+05:30
+ExecStart=%h/reva-studio/current/bin/officehours
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

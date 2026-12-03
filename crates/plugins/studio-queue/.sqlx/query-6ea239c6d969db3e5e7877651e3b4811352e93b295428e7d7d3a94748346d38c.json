@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT job.id AS \"id: JobId\", job.name, job.image, job.command, job.gpu_shares,\n                  job.max_run_hours, job.checkpoint_dir, job.attempt,\n                  job.state AS \"state: JobState\", job.outcome, job.queued_at, job.started_at,\n                  job.finished_at, job.admitted_at IS NOT NULL AS \"admitted!\",\n                  (SELECT count(*) FROM queue_jobs AS earlier\n                   WHERE earlier.state = 'waiting' AND earlier.admitted_at IS NULL\n                     AND earlier.queued_at < job.queued_at) AS ahead\n           FROM queue_jobs AS job WHERE job.owner_id = $1\n           ORDER BY job.queued_at DESC, job.id DESC LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: JobId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "image",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "command",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "gpu_shares",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "max_run_hours",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "checkpoint_dir",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "attempt",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "state: JobState",
+        "type_info": {
+          "Custom": {
+            "name": "queue_job_state",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "running",
+                "succeeded",
+                "failed",
+                "stopped"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "outcome",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "queued_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "admitted!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 14,
+        "name": "ahead",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "6ea239c6d969db3e5e7877651e3b4811352e93b295428e7d7d3a94748346d38c"
+}

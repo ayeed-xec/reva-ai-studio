@@ -139,6 +139,43 @@ describe('labs list', () => {
     expect(screen.getByRole('textbox', { name: 'Lab code' })).toHaveFocus();
   });
 
+  it('does_not_ask_for_class_sessions_when_the_faculty_teaches_no_batch', async () => {
+    let askedForSessions = false;
+    server.use(
+      serveApi('/api/labs/labs', { labs: [] }),
+      http.get('*/api/labs/class-slots', () => {
+        askedForSessions = true;
+        return HttpResponse.json({ title: 'Forbidden' }, { status: 403 });
+      }),
+      serveBatches(),
+    );
+    renderAs(facultyNav, '/teaching/labs');
+
+    expect(await screen.findByText(/You do not teach any batch yet/)).toBeInTheDocument();
+    expect(screen.queryByText('Class sessions could not be loaded')).not.toBeInTheDocument();
+    expect(askedForSessions).toBe(false);
+  });
+
+  it('offers_an_admin_every_batch_to_schedule_a_class_session_for', async () => {
+    const batchAdminNav: ShellNav = {
+      person: adminNav.person,
+      sections: [
+        ...adminNav.sections,
+        { title: 'Administration', entries: [{ plugin: 'people', path: '/admin/batches', label: 'Batches' }] },
+      ],
+    };
+    server.use(
+      serveApi('/api/labs/labs', { labs: [] }),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      http.get('*/api/people/teaching/cohorts', () => HttpResponse.json({ title: 'Forbidden' }, { status: 403 })),
+      serveApi('/api/people/cohorts', { cohorts: [taught] }),
+    );
+    renderAs(batchAdminNav, '/teaching/labs');
+
+    expect(await screen.findByRole('option', { name: 'Year 3 Batch 2' })).toBeInTheDocument();
+    expect(screen.queryByText('Your batches could not be loaded')).not.toBeInTheDocument();
+  });
+
   it('lets_an_admin_find_the_labs_that_have_no_lead', async () => {
     server.use(
       serveApi('/api/labs/labs', {

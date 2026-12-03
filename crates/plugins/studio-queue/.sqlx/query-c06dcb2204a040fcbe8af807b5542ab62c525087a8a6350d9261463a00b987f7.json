@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT job.id AS \"id: JobId\", job.name, job.image, job.command, job.gpu_shares,\n                  job.max_run_hours, job.checkpoint_dir, job.attempt,\n                  job.state AS \"state: JobState\", job.outcome, job.queued_at, job.started_at,\n                  job.finished_at,\n                  (SELECT count(*) FROM queue_jobs AS earlier\n                   WHERE earlier.state = 'waiting' AND earlier.queued_at < job.queued_at) AS ahead\n           FROM queue_jobs AS job WHERE job.owner_id = $1\n           ORDER BY job.queued_at DESC, job.id DESC LIMIT 100",
+  "query": "SELECT id AS \"id: JobId\", owner_id, image, command, gpu_shares, max_run_hours,\n                  checkpoint_dir, namespace, attempt, state AS \"state: JobState\",\n                  admitted_at IS NOT NULL AS \"admitted!\"\n           FROM queue_jobs WHERE id = $1 AND owner_id = $2",
   "describe": {
     "columns": [
       {
@@ -10,8 +10,8 @@
       },
       {
         "ordinal": 1,
-        "name": "name",
-        "type_info": "Text"
+        "name": "owner_id",
+        "type_info": "Uuid"
       },
       {
         "ordinal": 2,
@@ -40,11 +40,16 @@
       },
       {
         "ordinal": 7,
+        "name": "namespace",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
         "name": "attempt",
         "type_info": "Int4"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "state: JobState",
         "type_info": {
           "Custom": {
@@ -62,33 +67,14 @@
         }
       },
       {
-        "ordinal": 9,
-        "name": "outcome",
-        "type_info": "Text"
-      },
-      {
         "ordinal": 10,
-        "name": "queued_at",
-        "type_info": "Timestamptz"
-      },
-      {
-        "ordinal": 11,
-        "name": "started_at",
-        "type_info": "Timestamptz"
-      },
-      {
-        "ordinal": 12,
-        "name": "finished_at",
-        "type_info": "Timestamptz"
-      },
-      {
-        "ordinal": 13,
-        "name": "ahead",
-        "type_info": "Int8"
+        "name": "admitted!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -102,12 +88,9 @@
       false,
       false,
       false,
-      true,
       false,
-      true,
-      true,
       null
     ]
   },
-  "hash": "e8b2ca6464028af32555f224355894d3f14237e91922e7f65e12db53e8174e41"
+  "hash": "c06dcb2204a040fcbe8af807b5542ab62c525087a8a6350d9261463a00b987f7"
 }
