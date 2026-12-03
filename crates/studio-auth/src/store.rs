@@ -313,6 +313,22 @@ pub(crate) async fn delete_session(
         .map(drop)
 }
 
+pub(crate) async fn delete_expired_sessions(
+    executor: impl PgExecutor<'_>,
+    now: OffsetDateTime,
+    limit: i64,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM sessions WHERE token_hash IN
+         (SELECT token_hash FROM sessions WHERE expires_at <= $1 LIMIT $2)",
+        now,
+        limit,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected())
+}
+
 struct UserRow {
     id: UserId,
     display_name: String,
