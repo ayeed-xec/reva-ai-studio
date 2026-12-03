@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: JobId\", image, command, gpu_shares, max_run_hours, checkpoint_dir,\n                  namespace, attempt, state AS \"state: JobState\"\n           FROM queue_jobs WHERE owner_id = $1 AND state IN ('waiting', 'running')",
+  "query": "SELECT id AS \"id: JobId\", owner_id, image, command, gpu_shares, max_run_hours,\n                  checkpoint_dir, namespace, attempt, state AS \"state: JobState\",\n                  admitted_at IS NOT NULL AS \"admitted!\"\n           FROM queue_jobs\n           WHERE state = 'waiting' AND admitted_at IS NULL\n           ORDER BY queued_at, id",
   "describe": {
     "columns": [
       {
@@ -10,41 +10,46 @@
       },
       {
         "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
         "name": "image",
         "type_info": "Text"
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "command",
         "type_info": "TextArray"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "gpu_shares",
         "type_info": "Int4"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "max_run_hours",
         "type_info": "Int4"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "checkpoint_dir",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "namespace",
         "type_info": "Text"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "attempt",
         "type_info": "Int4"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "state: JobState",
         "type_info": {
           "Custom": {
@@ -60,12 +65,15 @@
             }
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "admitted!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -76,8 +84,10 @@
       false,
       false,
       false,
-      false
+      false,
+      false,
+      null
     ]
   },
-  "hash": "cafec27f684f492204e2ac456614ce8dbb9c98051cc467faabc86d716e1bbfe0"
+  "hash": "492d33aee9567a4fac8b384e42f4acbff982ec85d3f0ccad09296a6307d14438"
 }

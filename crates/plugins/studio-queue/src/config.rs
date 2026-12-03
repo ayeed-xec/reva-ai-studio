@@ -2,7 +2,7 @@ use std::num::NonZeroU32;
 
 use serde::Deserialize;
 use studio_compute::labels::Labels;
-use studio_compute::names::{ImageRef, LabelKey, LabelValue, Namespace, ResourceName};
+use studio_compute::names::{ClaimName, ImageRef, LabelKey, LabelValue, Namespace, ResourceName};
 use studio_ports::value::InvalidValue;
 use time::UtcOffset;
 
@@ -17,6 +17,7 @@ pub struct QueueConfig {
     pub pool_shares: NonZeroU32,
     pub memory_mib: NonZeroU32,
     pub checkpoint_root: String,
+    pub checkpoint_claim: String,
     pub max_run_hours: NonZeroU32,
     pub utc_offset: String,
     pub images: Vec<String>,
@@ -30,6 +31,7 @@ pub struct Settings {
     pub(crate) pool_shares: NonZeroU32,
     pub(crate) memory_mib: NonZeroU32,
     pub(crate) checkpoint_root: String,
+    pub(crate) checkpoint_claim: ClaimName,
     pub(crate) max_run_hours: NonZeroU32,
     pub(crate) offset: UtcOffset,
     pub(crate) images: Vec<ImageRef>,
@@ -73,6 +75,8 @@ impl TryFrom<QueueConfig> for Settings {
             pool_shares: config.pool_shares,
             memory_mib: config.memory_mib,
             checkpoint_root,
+            checkpoint_claim: ClaimName::new(config.checkpoint_claim)
+                .map_err(invalid("checkpoint_claim"))?,
             max_run_hours: config.max_run_hours,
             offset: parse_offset(&config.utc_offset)
                 .ok_or(SettingsError::Offset(config.utc_offset))?,

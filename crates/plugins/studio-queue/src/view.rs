@@ -6,9 +6,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::config::Settings;
-use crate::domain::{self, JobState};
+use crate::domain::{self, JobState, PoolUse};
 use crate::spec::JobId;
-use crate::store::{JobRow, WindowRow};
+use crate::store::{JobRow, WaitingRow, WindowRow};
 
 #[derive(Serialize)]
 pub(crate) struct Board {
@@ -42,6 +42,25 @@ pub(crate) struct JobView {
     finished_at: Option<OffsetDateTime>,
     position: Option<i64>,
     waiting_reason: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct WaitingList {
+    free_shares: Option<u32>,
+    booked_shares: Option<u32>,
+    jobs: Vec<WaitingJob>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct WaitingJob {
+    id: JobId,
+    name: String,
+    researcher: String,
+    gpu_shares: i32,
+    #[serde(with = "time::serde::rfc3339")]
+    queued_at: OffsetDateTime,
+    position: i64,
+    reason: String,
 }
 
 #[derive(Serialize)]
@@ -79,13 +98,19 @@ impl Board {
 }
 
 impl JobView {
-    pub(crate) fn new(row: JobRow, free_shares: Option<u32>) -> Self {
+    pub(crate) fn new(row: JobRow, pool: Option<PoolUse>) -> Self {
         let waiting = row.state == JobState::Waiting;
         let ahead = row.ahead.unwrap_or_default();
         Self {
             position: waiting.then(|| ahead.saturating_add(1)),
             waiting_reason: waiting.then(|| {
-                domain::why_waiting(ahead, row.gpu_shares, free_shares, row.started_at.is_some())
+                domain::why_waiting(
+                    ahead,
+                    row.gpu_shares,
+                    pool,
+                    row.started_at.is_some(),
+                    row.admitted,
+                )
             }),
             id: row.id,
             name: row.name,
@@ -104,14 +129,52 @@ impl JobView {
     }
 }
 
+impl WaitingList {
+    pub(crate) fn new(
+        names: &HashMap<Uuid, String>,
+        rows: Vec<WaitingRow>,
+        pool: Option<PoolUse>,
+    ) -> Self {
+        Self {
+            free_shares: pool.map(|pool| pool.free),
+            booked_shares: pool.map(|pool| pool.booked),
+            jobs: rows
+                .into_iter()
+                .map(|row| {
+                    let ahead = row.ahead.unwrap_or_default();
+                    WaitingJob {
+                        reason: domain::why_waiting(
+                            ahead,
+                            row.gpu_shares,
+                            pool,
+                            row.started_at.is_some(),
+                            row.admitted,
+                        ),
+                        position: ahead.saturating_add(1),
+                        researcher: researcher(names, row.owner_id),
+                        id: row.id,
+                        name: row.name,
+                        gpu_shares: row.gpu_shares,
+                        queued_at: row.queued_at,
+                    }
+                })
+                .collect(),
+        }
+    }
+}
+
 impl WindowDecisionRow {
     pub(crate) fn new(names: &HashMap<Uuid, String>, window: WindowRow) -> Self {
         Self {
-            requester: names
-                .get(&window.requester_id)
-                .cloned()
-                .unwrap_or_else(|| "A researcher".to_owned()),
+            requester: researcher(names, window.requester_id),
             window,
         }
     }
+}
+
+fn researcher(names: &HashMap<Uuid, String>, id: Uuid) -> String {
+    names
+        .get(&id)
+        .cloned()
+        .unwrap_or_else(|| "A researcher".to_owned())
 }

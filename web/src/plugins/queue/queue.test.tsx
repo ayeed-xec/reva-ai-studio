@@ -7,7 +7,7 @@ import { r0StudentNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
-import type { Board, Job, NewJob, WindowRequest } from './api';
+import type { Board, Job, NewJob, WaitingList, WindowRequest } from './api';
 import { folderFor } from './NewJobForm';
 import { tonight } from './WholeGpuRequestPage';
 
@@ -28,7 +28,13 @@ const adminNav: ShellNav = {
   person: { display_name: 'Lab Admin', roles: ['Admin'] },
   sections: [
     { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
-    { title: 'Administration', entries: [{ plugin: 'queue', path: '/admin/whole-gpu', label: 'Whole-GPU requests' }] },
+    {
+      title: 'Administration',
+      entries: [
+        { plugin: 'queue', path: '/admin/whole-gpu', label: 'Whole-GPU requests' },
+        { plugin: 'queue', path: '/admin/training-queue', label: 'Waiting training jobs' },
+      ],
+    },
   ],
 };
 
@@ -48,7 +54,7 @@ const waiting: Job = {
   finished_at: null,
   position: 2,
   waiting_reason:
-    '1 experiment is ahead of yours. All GPU shares are busy with other experiments, fine-tune sessions or research models.',
+    '1 experiment is ahead of it. All GPU shares are busy with other experiments, fine-tune sessions or research models.',
 };
 
 const board: Board = {
@@ -72,7 +78,7 @@ describe('my experiments', () => {
     expect(row).toHaveTextContent('resnet-baseline');
     expect(row).toHaveTextContent('Waiting');
     expect(row).toHaveTextContent('Number 2 in the queue');
-    expect(row).toHaveTextContent('1 experiment is ahead of yours.');
+    expect(row).toHaveTextContent('1 experiment is ahead of it.');
     expect(within(table).getByRole('button', { name: 'Stop resnet-baseline' })).toBeInTheDocument();
   });
 
@@ -214,6 +220,41 @@ describe('whole-GPU windows', () => {
 
     expect(await screen.findByText(/Approved Dr Meera Rao's window/)).toBeInTheDocument();
     expect(approved).toBe(true);
+  });
+
+  it('tells_the_administrator_why_each_job_waits', async () => {
+    const list: WaitingList = {
+      free_shares: 0,
+      booked_shares: 1,
+      jobs: [
+        {
+          id: jobId,
+          name: 'resnet-baseline',
+          researcher: 'Dr Meera Rao',
+          gpu_shares: 1,
+          queued_at: '2026-12-01T15:30:00Z',
+          position: 1,
+          reason:
+            'All GPU shares are busy with other experiments, fine-tune sessions or research models. 1 GPU share is held for a booked GPU session that is due now.',
+        },
+      ],
+    };
+    server.use(serveApi('/api/queue/waiting', list));
+    renderStudio({ plugins, nav: adminNav, path: '/admin/training-queue' });
+
+    const table = await screen.findByRole('table', { name: 'Training jobs waiting for GPU shares' });
+    const row = within(table).getAllByRole('row')[1];
+    expect(row).toHaveTextContent('Dr Meera Rao');
+    expect(row).toHaveTextContent('1 GPU share is held for a booked GPU session that is due now.');
+    expect(screen.getByText(/0 GPU shares free for training jobs. 1 GPU share is held/)).toBeInTheDocument();
+  });
+
+  it('says_when_no_training_jobs_are_waiting', async () => {
+    server.use(serveApi('/api/queue/waiting', { free_shares: 2, booked_shares: 0, jobs: [] }));
+    renderStudio({ plugins, nav: adminNav, path: '/admin/training-queue' });
+
+    expect(await screen.findByRole('heading', { name: 'No training jobs are waiting' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review whole-GPU requests' })).toHaveAttribute('href', '/admin/whole-gpu');
   });
 
   it('says_when_no_requests_are_waiting', async () => {

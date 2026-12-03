@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
+use async_trait::async_trait;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
@@ -20,6 +22,7 @@ use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
 };
 use studio_ports::gpu::NodeName;
+use studio_queue::bookings::{BookedShares, BookingsUnavailable};
 use studio_queue::config::{QueueConfig, Settings};
 use studio_queue::{APPROVE_WINDOW, Queue, SUBMIT};
 use time::OffsetDateTime;
@@ -39,13 +42,35 @@ const CONFIG: &str = r#"
     pool_shares = 4
     memory_mib = 65536
     checkpoint_root = "/checkpoints/"
+    checkpoint_claim = "researcher-checkpoints"
     max_run_hours = 72
     utc_offset = "+05:30"
     images = ["registry.example.org/reva/pytorch:2.5", "registry.example.org/reva/jax:0.4"]
 "#;
 
+#[derive(Default)]
+pub struct DueBookings(AtomicU32);
+
+impl DueBookings {
+    pub fn set(&self, shares: u32) {
+        self.0.store(shares, Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl BookedShares for DueBookings {
+    async fn due_without_session(
+        &self,
+        _resource: &ResourceName,
+        _now: OffsetDateTime,
+    ) -> Result<u32, BookingsUnavailable> {
+        Ok(self.0.load(Ordering::SeqCst))
+    }
+}
+
 pub struct Lab {
     pub compute: Arc<InMemoryCompute>,
+    pub bookings: Arc<DueBookings>,
     pub clock: Arc<ManualClock>,
     app: Router,
     database: TestDb,
@@ -88,7 +113,8 @@ pub async fn lab(shares_in_use: u32) -> Result<Lab, Box<dyn Error>> {
             }],
         }),
     );
-    let plugin = Queue::new(settings(CONFIG)?, compute.clone());
+    let bookings = Arc::new(DueBookings::default());
+    let plugin = Queue::new(settings(CONFIG)?, compute.clone(), bookings.clone());
     let shared_clock: Arc<dyn Clock> = clock.clone();
     let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
     let routes = plugin
@@ -107,6 +133,7 @@ pub async fn lab(shares_in_use: u32) -> Result<Lab, Box<dyn Error>> {
         });
     Ok(Lab {
         compute,
+        bookings,
         clock,
         app: Router::new().nest("/api/queue", routes.with_state(state)),
         database,
@@ -250,9 +277,5 @@ pub fn job(name: &str, shares: u32) -> Value {
 }
 
 pub fn checkpoint_argument(workload: &Workload) -> Option<&str> {
-    workload
-        .spec
-        .command
-        .iter()
-        .find_map(|part| part.strip_prefix("CHECKPOINT_DIR="))
+    workload.spec.env.get("CHECKPOINT_DIR").map(String::as_str)
 }

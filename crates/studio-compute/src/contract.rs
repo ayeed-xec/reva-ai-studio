@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ use crate::workload::{WorkloadKind, WorkloadPhase, WorkloadSpec};
 const RUN_LABEL: &str = "studio.reva.edu.in/contract-run";
 const MEMORY_MIB: NonZeroU32 = NonZeroU32::MIN.saturating_add(255);
 const GRACE: Duration = Duration::from_secs(30);
+const DEADLINE: Duration = Duration::from_secs(3600);
 
 #[derive(Debug, Clone)]
 pub struct ComputeFixture {
@@ -196,5 +198,8 @@ fn spec(
         gpu: None,
         pinned_node: None,
         memory_mib: MEMORY_MIB,
+        env: BTreeMap::from([("CONTRACT_RUN".to_owned(), run.to_owned())]),
+        volumes: Vec::new(),
+        deadline: Some(DEADLINE),
     })
 }

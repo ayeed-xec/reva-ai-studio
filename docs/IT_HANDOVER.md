@@ -368,6 +368,7 @@ gpu_resource = "nvidia.com/mig-2g.48gb"
 pool_shares = 4
 memory_mib = 65536
 checkpoint_root = "/checkpoints"
+checkpoint_claim = "researcher-checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
 images = ["registry.example.org/reva/pytorch:<TAG>"]
@@ -501,7 +502,7 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 
 **`[finetune]`**: `namespace`, `trainer_image` and `trainer_command` (must run as a non-root user, no added capabilities), `artefact_root` (where runs write adapters and checkpoints), `memory_mib`, and `models`, the base models people can choose.
 
-**`[queue]`**: `namespace`, `local_queue` (a Kueue queue), `gpu_resource`, `pool_shares` (how many shares the pool holds), `memory_mib`, `checkpoint_root`, `max_run_hours`, `utc_offset`, `images` (the only images researchers may run).
+**`[queue]`**: `namespace`, `local_queue` (a Kueue queue), `gpu_resource`, `pool_shares` (how many shares the pool holds), `memory_mib`, `checkpoint_root` (where the checkpoint claim appears inside each job), `checkpoint_claim` (the volume claim in the queue namespace that holds checkpoints; each job sees only its own researcher's folder), `max_run_hours` (enforced as the Job deadline), `utc_offset`, `images` (the only images researchers may run).
 
 **`[clusterops]`** (the cluster console)
 
