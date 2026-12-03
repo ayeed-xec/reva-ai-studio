@@ -8,7 +8,8 @@ use time::Duration;
 use uuid::Uuid;
 
 use crate::support::{
-    LARGE_MODEL, Lab, NAMESPACE, SMALL_MODEL, STUDENT_MODEL, Slice, TestResult, lab, run_request,
+    CONFIG, LARGE_MODEL, Lab, NAMESPACE, SMALL_MODEL, STUDENT_MODEL, Slice, TestResult, lab,
+    lab_with, run_request,
 };
 
 async fn workloads(lab: &Lab) -> Result<usize, Box<dyn std::error::Error>> {
@@ -206,6 +207,80 @@ async fn lets_a_researcher_fine_tune_a_large_model_on_a_whole_gpu() -> TestResul
             &format!("/artefacts/finetune/{run}"),
         ]
     );
+    Ok(())
+}
+
+async fn mounts_of(lab: &Lab, case: &str) -> Result<(Value, Value), Box<dyn std::error::Error>> {
+    let researcher = lab.researcher().await?;
+    let booking = lab.book_now(&researcher, Slice::WholeGpu)?;
+    let run = lab
+        .started(&researcher, &run_request(booking, "lora", SMALL_MODEL))
+        .await?;
+    let spec = lab.detail(&researcher, &run).await?.body["job_spec"].clone();
+    let pod = &spec["spec"]["template"]["spec"];
+    let workload = lab
+        .compute
+        .list_workloads(&Namespace::new(NAMESPACE)?, &Labels::new())
+        .await?
+        .pop()
+        .ok_or("no workload was created")?;
+    assert_eq!(
+        pod["volumes"].as_array().map(Vec::len),
+        Some(workload.spec.volumes.len()),
+        "{case}"
+    );
+    assert_eq!(
+        pod["containers"][0]["env"].as_array().map(Vec::len),
+        Some(workload.spec.env.len())
+    );
+    Ok((pod["volumes"].clone(), pod["containers"][0].clone()))
+}
+
+#[tokio::test]
+async fn a_run_keeps_its_artefacts_on_the_claim_and_reads_models_and_datasets_read_only()
+-> TestResult {
+    let config = format!(
+        "{CONFIG}\nartefact_claim = \"finetune-artefacts\"\ndatasets_claim = \"finetune-datasets\"\nmodels_claim = \"finetune-models\"\n"
+    );
+    let lab = lab_with(&config).await?;
+
+    let (volumes, container) = mounts_of(&lab, "claims").await?;
+
+    assert_eq!(
+        volumes,
+        json!([
+            { "name": "volume-0", "persistentVolumeClaim": { "claimName": "finetune-artefacts", "readOnly": false } },
+            { "name": "volume-1", "persistentVolumeClaim": { "claimName": "finetune-datasets", "readOnly": true } },
+            { "name": "volume-2", "persistentVolumeClaim": { "claimName": "finetune-models", "readOnly": true } },
+        ])
+    );
+    assert_eq!(
+        container["volumeMounts"],
+        json!([
+            { "name": "volume-0", "mountPath": "/artefacts/finetune", "readOnly": false },
+            { "name": "volume-1", "mountPath": "/data/datasets", "readOnly": true },
+            { "name": "volume-2", "mountPath": "/data/models", "readOnly": true },
+        ])
+    );
+    assert_eq!(
+        container["env"],
+        json!([
+            { "name": "HF_HUB_CACHE", "value": "/data/models" },
+            { "name": "HF_HUB_OFFLINE", "value": "1" },
+        ])
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_run_mounts_nothing_when_no_claim_is_configured() -> TestResult {
+    let lab = lab().await?;
+
+    let (volumes, container) = mounts_of(&lab, "no claims").await?;
+
+    assert_eq!(volumes, json!([]));
+    assert_eq!(container["volumeMounts"], json!([]));
+    assert_eq!(container["env"], json!([]));
     Ok(())
 }
 

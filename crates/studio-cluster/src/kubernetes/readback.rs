@@ -174,6 +174,7 @@ fn claim_mounts(pod: &PodSpec, container: &Container) -> Result<Vec<ClaimMount>,
                         claim: ClaimName::new(claim.claim_name.clone())?,
                         mount_path: mount.mount_path.clone(),
                         sub_path: mount.sub_path.clone(),
+                        read_only: mount.read_only,
                     })
                 })
         })

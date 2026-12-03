@@ -19,6 +19,8 @@ const RUN_LABEL: &str = "studio.reva.edu.in/finetune-run";
 const CONTAINER: &str = "trainer";
 const NODE_NAME_FIELD: &str = "metadata.name";
 const MEMORY: &str = "memory";
+const VOLUME_PREFIX: &str = "volume-";
+const IMAGE_GROUP: u32 = 10001;
 
 pub(crate) struct RunPlan<'a> {
     pub(crate) run: RunId,
@@ -76,8 +78,8 @@ impl TrainingJob {
                 }),
                 pinned_node: Some(plan.booking.slice.device.node.clone()),
                 memory_mib: settings.memory_mib,
-                env: BTreeMap::new(),
-                volumes: Vec::new(),
+                env: settings.env.clone(),
+                volumes: settings.volumes.clone(),
                 deadline: None,
             },
         })
@@ -123,7 +125,21 @@ impl TrainingJob {
                             seccomp_profile: SeccompProfile {
                                 kind: "RuntimeDefault",
                             },
+                            fs_group: IMAGE_GROUP,
+                            fs_group_change_policy: "OnRootMismatch",
                         },
+                        volumes: spec
+                            .volumes
+                            .iter()
+                            .enumerate()
+                            .map(|(index, mount)| Volume {
+                                name: format!("{VOLUME_PREFIX}{index}"),
+                                persistent_volume_claim: ClaimSource {
+                                    claim_name: mount.claim.to_string(),
+                                    read_only: mount.read_only,
+                                },
+                            })
+                            .collect(),
                         affinity: spec.pinned_node.as_ref().map(|node| Affinity {
                             node_affinity: NodeAffinity {
                                 required_during_scheduling_ignored_during_execution: NodeSelector {
@@ -141,6 +157,24 @@ impl TrainingJob {
                             name: CONTAINER,
                             image: spec.image.to_string(),
                             command: spec.command.clone(),
+                            env: spec
+                                .env
+                                .iter()
+                                .map(|(name, value)| EnvVar {
+                                    name: name.clone(),
+                                    value: value.clone(),
+                                })
+                                .collect(),
+                            volume_mounts: spec
+                                .volumes
+                                .iter()
+                                .enumerate()
+                                .map(|(index, mount)| VolumeMount {
+                                    name: format!("{VOLUME_PREFIX}{index}"),
+                                    mount_path: mount.mount_path.clone(),
+                                    read_only: mount.read_only,
+                                })
+                                .collect(),
                             resources: Resources {
                                 limits,
                                 requests: BTreeMap::from([(MEMORY.to_owned(), memory)]),
@@ -197,6 +231,7 @@ struct PodSpec {
     security_context: PodSecurityContext,
     #[serde(skip_serializing_if = "Option::is_none")]
     affinity: Option<Affinity>,
+    volumes: Vec<Volume>,
     containers: Vec<Container>,
 }
 
@@ -205,6 +240,36 @@ struct PodSpec {
 struct PodSecurityContext {
     run_as_non_root: bool,
     seccomp_profile: SeccompProfile,
+    fs_group: u32,
+    fs_group_change_policy: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Volume {
+    name: String,
+    persistent_volume_claim: ClaimSource,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClaimSource {
+    claim_name: String,
+    read_only: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VolumeMount {
+    name: String,
+    mount_path: String,
+    read_only: bool,
+}
+
+#[derive(Serialize)]
+struct EnvVar {
+    name: String,
+    value: String,
 }
 
 #[derive(Serialize)]
@@ -250,6 +315,8 @@ struct Container {
     name: &'static str,
     image: String,
     command: Vec<String>,
+    env: Vec<EnvVar>,
+    volume_mounts: Vec<VolumeMount>,
     resources: Resources,
     security_context: ContainerSecurityContext,
 }

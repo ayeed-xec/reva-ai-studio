@@ -16,8 +16,10 @@ pub const MANAGER: &str = "reva-ai-studio";
 pub const JOB_NAME: &str = "batch.kubernetes.io/job-name";
 pub const NODE_NAME_FIELD: &str = "metadata.name";
 pub const MEMORY: &str = "memory";
+const IMAGE_GROUP: u32 = 10001;
 const CONTAINER: &str = "workload";
 const VOLUME_PREFIX: &str = "volume-";
+const ON_ROOT_MISMATCH: &str = "OnRootMismatch";
 
 pub fn pod(spec: &WorkloadSpec) -> Pod {
     Pod {
@@ -85,6 +87,8 @@ fn pod_spec(spec: &WorkloadSpec) -> PodSpec {
             seccomp_profile: SeccompProfile {
                 kind: "RuntimeDefault".to_owned(),
             },
+            fs_group: Some(IMAGE_GROUP),
+            fs_group_change_policy: Some(ON_ROOT_MISMATCH.to_owned()),
         }),
         volumes: spec
             .volumes
@@ -94,6 +98,7 @@ fn pod_spec(spec: &WorkloadSpec) -> PodSpec {
                 name: format!("{VOLUME_PREFIX}{index}"),
                 persistent_volume_claim: Some(ClaimSource {
                     claim_name: mount.claim.to_string(),
+                    read_only: mount.read_only,
                 }),
             })
             .collect(),
@@ -135,6 +140,7 @@ fn container(spec: &WorkloadSpec) -> Container {
                 name: format!("{VOLUME_PREFIX}{index}"),
                 mount_path: mount.mount_path.clone(),
                 sub_path: mount.sub_path.clone(),
+                read_only: mount.read_only,
             })
             .collect(),
         security_context: Some(SecurityContext {

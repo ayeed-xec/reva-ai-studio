@@ -1,11 +1,15 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use serde::Deserialize;
-use studio_compute::names::{ImageRef, Namespace};
+use studio_compute::names::{ClaimName, ImageRef, Namespace};
+use studio_compute::workload::ClaimMount;
 use studio_ports::value::InvalidValue;
 
 use crate::template::{BaseModel, ModelName};
+
+const DATASET_ROOT: &str = "/data/datasets";
+const MODEL_ROOT: &str = "/data/models";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,6 +20,12 @@ pub struct FinetuneConfig {
     pub artefact_root: String,
     pub memory_mib: NonZeroU32,
     pub models: Vec<ModelConfig>,
+    #[serde(default)]
+    pub artefact_claim: Option<String>,
+    #[serde(default)]
+    pub datasets_claim: Option<String>,
+    #[serde(default)]
+    pub models_claim: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -34,6 +44,8 @@ pub struct Settings {
     pub(crate) artefact_root: String,
     pub(crate) memory_mib: NonZeroU32,
     pub(crate) models: Vec<BaseModel>,
+    pub(crate) volumes: Vec<ClaimMount>,
+    pub(crate) env: BTreeMap<String, String>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -47,6 +59,10 @@ pub enum SettingsError {
     EmptyCommand,
     #[error("finetune.artefact_root must name where runs write their adapters and checkpoints")]
     EmptyArtefactRoot,
+    #[error(
+        "finetune.artefact_root must be an absolute folder such as /artefacts/finetune when artefact_claim is set"
+    )]
+    RelativeArtefactRoot,
     #[error("finetune.models must list at least one base model")]
     NoModels,
     #[error("finetune.models lists `{0}` more than once")]
@@ -65,6 +81,43 @@ impl TryFrom<FinetuneConfig> for Settings {
         if artefact_root.is_empty() {
             return Err(SettingsError::EmptyArtefactRoot);
         }
+        if config.artefact_claim.is_some() && !artefact_root.starts_with('/') {
+            return Err(SettingsError::RelativeArtefactRoot);
+        }
+        let mount = |field, claim: Option<String>, mount_path: &str, read_only| {
+            claim
+                .map(|claim| {
+                    Ok(ClaimMount {
+                        claim: ClaimName::new(claim).map_err(invalid(field))?,
+                        mount_path: mount_path.to_owned(),
+                        sub_path: None,
+                        read_only,
+                    })
+                })
+                .transpose()
+        };
+        let models = mount("models_claim", config.models_claim, MODEL_ROOT, true)?;
+        let env = if models.is_some() {
+            BTreeMap::from([
+                ("HF_HUB_OFFLINE".to_owned(), "1".to_owned()),
+                ("HF_HUB_CACHE".to_owned(), MODEL_ROOT.to_owned()),
+            ])
+        } else {
+            BTreeMap::new()
+        };
+        let volumes = [
+            mount(
+                "artefact_claim",
+                config.artefact_claim,
+                &artefact_root,
+                false,
+            )?,
+            mount("datasets_claim", config.datasets_claim, DATASET_ROOT, true)?,
+            models,
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         Ok(Self {
             namespace: Namespace::new(config.namespace).map_err(invalid("namespace"))?,
             image: ImageRef::new(config.trainer_image).map_err(invalid("trainer_image"))?,
@@ -72,6 +125,8 @@ impl TryFrom<FinetuneConfig> for Settings {
             artefact_root,
             memory_mib: config.memory_mib,
             models: catalogue(config.models)?,
+            volumes,
+            env,
         })
     }
 }

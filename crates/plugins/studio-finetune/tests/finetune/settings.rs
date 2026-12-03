@@ -67,3 +67,27 @@ fn refuses_an_empty_model_catalogue() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn refuses_a_claim_name_that_kubernetes_would_refuse() -> TestResult {
+    let text = format!("{CONFIG}\nmodels_claim = \"Finetune_Models\"\n");
+
+    assert!(
+        refusal(&text)?.starts_with("finetune.models_claim: volume claim name `Finetune_Models`")
+    );
+    Ok(())
+}
+
+#[test]
+fn refuses_a_relative_artefact_root_when_a_claim_is_mounted_there() -> TestResult {
+    let text = format!(
+        "{}\nartefact_claim = \"finetune-artefacts\"\n",
+        CONFIG.replace("\"/artefacts/finetune/\"", "\"artefacts\"")
+    );
+
+    assert_eq!(
+        refusal(&text)?,
+        "finetune.artefact_root must be an absolute folder such as /artefacts/finetune when artefact_claim is set"
+    );
+    Ok(())
+}
