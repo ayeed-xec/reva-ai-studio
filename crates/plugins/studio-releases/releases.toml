@@ -40,7 +40,7 @@ tag = "v0.3.0"
 theme = "Operations: Admin and Faculty"
 work_packages = "WP-40 to WP-43"
 demo = "Admin monitoring with alerts, audit viewer, model catalogue, notifications; faculty live class view"
-state = "in_progress"
+state = "released"
 features = [
   "Admins see GPU alerts, running work and model serving in one place.",
   "Admins review a log of every change an admin made.",
@@ -56,7 +56,7 @@ tag = "v0.4.0"
 theme = "GPU allocation, research and extensions"
 work_packages = "WP-14, WP-30 to WP-34, WP-44, WP-45"
 demo = "Researcher books a GPU slice and runs a queued job; fine-tune; notebooks in the cluster; an extension installs"
-state = "in_progress"
+state = "released"
 features = [
   "Researchers book a GPU for a time slot.",
   "Researchers queue long jobs that carry on from where they stopped.",
@@ -65,8 +65,8 @@ features = [
   "Everyone asks for access or more GPU time in one Requests inbox, and admins answer there.",
   "Teachers add small first-party add-ons to a class: lab feedback, notices and office hours.",
   "Admins and teachers get ready-made container images for grading, class sessions, fine-tuning and the queue.",
-  "Researchers use models through their studio access keys (coming in this release)",
-  "Students fine-tune small models together on one shared GPU (coming in this release)",
+  "Researchers use models through their studio access keys.",
+  "Students fine-tune small models together on one shared GPU.",
 ]
 
 [[releases]]
@@ -79,7 +79,7 @@ state = "in_progress"
 features = [
   "Admins back up the studio and restore it, with a written step-by-step runbook.",
   "The college IT team gets a handover guide to run the studio without the builders.",
-  "Admins set up single sign-on and connections on Settings screens, with secrets kept encrypted (coming in this release)",
-  "Admins get a refreshed security review (coming in this release)",
+  "Admins set up single sign-on and connections on Settings screens, with secrets kept encrypted.",
+  "Admins get a refreshed security review.",
   "Admins see a load test with 300 students at once (coming in this release)",
 ]
