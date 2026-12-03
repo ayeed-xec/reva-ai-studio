@@ -653,7 +653,7 @@ journalctl --user -u studio-server.service -n 50 --no-pager
 
 Safe at any time: `systemctl --user restart studio-server.service` (people stay signed in; running grading and bookings continue afterwards). Never: delete anything under `$base/pgdata` or the file store, delete a Rancher volume or model folder by hand, or turn `dry_run_only` off to "see what happens".
 
-Contacts (fill in, as RUNBOOK section 7): model router, Prometheus, Rancher, GPU cluster: MiPhi. Host, disk, network, nginx and certificates, Entra, mail relay: REVA IT. Application and releases: the platform team. Add names, numbers and the out-of-hours route here: **[verify]**.
+Contacts (fill in, as RUNBOOK section 9): model router, Prometheus, Rancher, GPU cluster: MiPhi. Host, disk, network, nginx and certificates, Entra, mail relay: REVA IT. Application and releases: the platform team. Add names, numbers and the out-of-hours route here: **[verify]**.
 
 ## 11. What is not known, and who must answer
 
