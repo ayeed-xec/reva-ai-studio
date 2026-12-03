@@ -47,7 +47,7 @@ pub fn compiled_in(
     ])
 }
 
-const RESERVED_IDS: [&str; 3] = ["shell", "ext", "auth"];
+const RESERVED_IDS: [&str; 4] = ["shell", "ext", "auth", "settings"];
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RegistryError {

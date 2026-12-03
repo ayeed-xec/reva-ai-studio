@@ -74,13 +74,30 @@ describe('shell', () => {
   });
 
   it('sends_reva_accounts_to_the_university_sign_in', async () => {
-    server.use(failShellNav(401, 'no session'), serveApi('/api/auth/sign-in-method', { method: 'oidc' }));
+    server.use(
+      failShellNav(401, 'no session'),
+      serveApi('/api/auth/sign-in-method', { method: 'oidc', emergency: false }),
+    );
     renderStudio({ plugins: [homePlugin] });
 
     expect(await screen.findByRole('link', { name: 'Sign in with your REVA account' })).toHaveAttribute(
       'href',
       '/api/auth/oidc/start',
     );
+    expect(screen.queryByText('Emergency administrator sign-in')).not.toBeInTheDocument();
+  });
+
+  it('keeps_a_password_sign_in_for_the_emergency_administrator', async () => {
+    server.use(
+      failShellNav(401, 'no session'),
+      serveApi('/api/auth/sign-in-method', { method: 'oidc', emergency: true }),
+    );
+    const { user } = renderStudio({ plugins: [homePlugin] });
+
+    await user.click(await screen.findByText('Emergency administrator sign-in'));
+
+    expect(screen.getByRole('link', { name: 'Sign in with your REVA account' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Sign in' })).toBeVisible();
   });
 
   it('offers_retry_when_the_server_fails_and_recovers_on_retry', async () => {

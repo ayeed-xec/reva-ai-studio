@@ -34,8 +34,8 @@ const PERSONAS: [Persona; 4] = [
 
 fn production_plugins() -> Result<Vec<Box<dyn Plugin>>, Box<dyn Error>> {
     let ports = Ports::from_config(
-        &InferenceConfig::Fake,
-        &MetricsConfig::Fake,
+        Some(&InferenceConfig::Fake),
+        Some(&MetricsConfig::Fake),
         &BlobsConfig::Fake,
         &MessagingConfig::default(),
         &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO studio_secrets (name, nonce, sealed, set_at, set_by)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (name) DO UPDATE\n         SET nonce = EXCLUDED.nonce, sealed = EXCLUDED.sealed,\n             set_at = EXCLUDED.set_at, set_by = EXCLUDED.set_by",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5deeb3c377ea89b10eef0c9e6d893002e25076e40310e4df55566af081a0dbc7"
+}

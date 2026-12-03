@@ -19,7 +19,7 @@ fn live_cluster() -> TestResult<(KubernetesProvider, Namespace)> {
     let settings = KubernetesSettings {
         base_url: Url::parse(&variable("STUDIO_LIVE_BASE_URL")?)?,
         kubernetes_path: variable("STUDIO_LIVE_KUBERNETES_PATH")?,
-        token_file: PathBuf::new(),
+        token_file: PathBuf::new().into(),
         namespaces: vec![namespace.clone()],
         gpu_resources: variable("STUDIO_LIVE_GPU_RESOURCES")?
             .split(',')

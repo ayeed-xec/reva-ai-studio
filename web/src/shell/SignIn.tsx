@@ -80,7 +80,22 @@ export function SignIn() {
     <div className="mx-auto flex w-full max-w-sm flex-col gap-4 pt-8">
       <PageHead title="Sign in to REVA AI Studio" subtitle="Your session has ended or you have not signed in yet." />
       <QueryStatus query={method} loading="Checking how to sign in" failure="Sign-in is not available right now">
-        {(name) => (name === 'oidc' ? <ProviderSignIn /> : <LocalSignIn />)}
+        {({ method: name, emergency }) =>
+          name === 'oidc' ? (
+            <>
+              <ProviderSignIn />
+              {emergency ? (
+                <details className="text-sm text-muted">
+                  <summary className="cursor-pointer">Emergency administrator sign-in</summary>
+                  <p className="my-2">Only for the administrator named in studio.toml, when single sign-on is not working.</p>
+                  <LocalSignIn />
+                </details>
+              ) : null}
+            </>
+          ) : (
+            <LocalSignIn />
+          )
+        }
       </QueryStatus>
     </div>
   );

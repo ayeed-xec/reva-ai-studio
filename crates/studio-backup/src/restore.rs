@@ -4,12 +4,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
 use sqlx::PgConnection;
+use studio_auth::sealed::SealingKey;
 use uuid::Uuid;
 
 use crate::error::BackupError;
 use crate::manifest::{
-    BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, MANIFEST_NAME, Manifest, SECRETS_PREFIX, blob_files,
-    read_manifest, sha256_file,
+    BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, KEY_FILE_NAME, KEY_NAME, MANIFEST_NAME, Manifest,
+    SECRETS_PREFIX, blob_files, read_manifest, sha256_file,
 };
 use crate::{pg, store};
 
@@ -66,6 +67,10 @@ async fn run(
     staging: &Path,
     connection: &mut PgConnection,
 ) -> Result<String, BackupError> {
+    let key_file = targets
+        .config_dir
+        .as_ref()
+        .map(|config| config.join(KEY_FILE_NAME));
     let (archive_path, staging_path, targets) =
         (archive.to_owned(), staging.to_owned(), targets.clone());
     let manifest = tokio::task::spawn_blocking(move || {
@@ -78,6 +83,11 @@ async fn run(
 
     pg::restore(database_url, &staging.join(DUMP_NAME)).await?;
     compare_database(&manifest, connection).await?;
+    if let Some(key) = key_file.filter(|_| manifest.files.contains_key(KEY_NAME)) {
+        SealingKey::load(&key)?
+            .opens_every_secret(&mut *connection)
+            .await?;
+    }
     Ok(format!(
         "Restored {} tables and {} files from {}; row counts and checksums match the manifest.",
         manifest.tables.len(),
@@ -122,6 +132,9 @@ fn extract(archive: &Path, staging: &Path, targets: &Targets) -> Result<Manifest
         } else if name == CONFIG_NAME {
             private = true;
             held_by(&name, targets.config_dir.as_deref(), "--config-dir")?.join("studio.toml")
+        } else if name == KEY_NAME {
+            private = true;
+            held_by(&name, targets.config_dir.as_deref(), "--config-dir")?.join(KEY_FILE_NAME)
         } else if let Some(relative) = name.strip_prefix(SECRETS_PREFIX) {
             private = true;
             safe_join(
@@ -208,6 +221,10 @@ fn compare_files(
         .filter(|directory| directory.is_dir())
     {
         found.insert(CONFIG_NAME.to_owned(), config.join("studio.toml"));
+        let key = config.join(KEY_FILE_NAME);
+        if key.is_file() {
+            found.insert(KEY_NAME.to_owned(), key);
+        }
     }
     found.insert(DUMP_NAME.to_owned(), staging.join(DUMP_NAME));
     for (name, expected) in &manifest.files {

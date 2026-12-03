@@ -61,7 +61,7 @@ export const handlers = [
       : HttpResponse.json({ error: "not_signed_in" }, { status: 401 }),
   ),
   http.get("*/api/auth/sign-in-method", () =>
-    HttpResponse.json({ method: "local" }),
+    HttpResponse.json({ method: "local", emergency: false }),
   ),
   http.post("*/api/auth/local/sign-in", () => {
     signedIn = true;

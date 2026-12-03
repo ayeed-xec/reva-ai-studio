@@ -3,11 +3,19 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::error::BackupError;
+use crate::manifest::KEY_FILE_NAME;
 
 #[derive(Debug, Deserialize)]
 struct StudioToml {
     database: DatabaseSection,
     blobs: BlobsSection,
+    #[serde(default)]
+    secret_store: Option<SecretStoreSection>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SecretStoreSection {
+    key_file: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -28,6 +36,7 @@ pub struct BackupSource {
     pub secrets_root: Option<PathBuf>,
     pub database_url: String,
     pub blob_root: PathBuf,
+    pub key_file: Option<PathBuf>,
 }
 
 impl BackupSource {
@@ -54,7 +63,16 @@ impl BackupSource {
                 message: "is empty; write the Postgres connection URL into it".to_owned(),
             });
         }
+        let key_file = parsed.secret_store.map_or_else(
+            || {
+                path.parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .join(KEY_FILE_NAME)
+            },
+            |store| store.key_file,
+        );
         Ok(Self {
+            key_file: Some(key_file).filter(|key| key.is_file()),
             config_file: path.to_owned(),
             secrets_root: secrets_root.map(Path::to_owned),
             database_url,

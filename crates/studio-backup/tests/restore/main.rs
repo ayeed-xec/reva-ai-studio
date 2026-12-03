@@ -5,7 +5,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use studio_auth::local::NewLocalAccount;
+use studio_auth::persona::Persona;
+use studio_auth::sealed::{SealedSecrets, SealingKey};
+use studio_auth::secret::{SecretSource, SecretString};
+use studio_auth::service;
 use studio_db::TestDb;
+use time::OffsetDateTime;
 use url::Url;
 use uuid::Uuid;
 
@@ -18,6 +24,7 @@ struct Scene {
     work: PathBuf,
     config: PathBuf,
     secrets: PathBuf,
+    key: PathBuf,
 }
 
 impl Scene {
@@ -57,7 +64,10 @@ impl Scene {
             ),
         )?;
         store::seed(&source_url, 7, 3).await?;
+        let key = work.join("secret_store.key");
+        seal_a_secret(&test_db, &key).await?;
         Ok(Self {
+            key,
             _test_db: test_db,
             admin_url,
             source_url,
@@ -113,6 +123,32 @@ impl Drop for Scene {
     }
 }
 
+async fn seal_a_secret(test_db: &TestDb, key: &Path) -> TestResult {
+    let pool = test_db.db().pool();
+    let now = OffsetDateTime::now_utc();
+    let owner = service::create_local_account(
+        pool,
+        NewLocalAccount {
+            username: "fixture.admin".to_owned(),
+            password: SecretString::new("fixture password for backups"),
+            display_name: "Fixture Admin".to_owned(),
+            persona: Persona::Admin,
+        },
+        now,
+    )
+    .await?;
+    SealedSecrets::open(pool.clone(), key)
+        .await?
+        .write(
+            "cluster.token",
+            &SecretString::new("epsilon-secret-content"),
+            owner,
+            now,
+        )
+        .await?;
+    Ok(())
+}
+
 fn url_for(admin_url: &str, database: &str) -> Result<String, Box<dyn Error>> {
     let mut url = Url::parse(admin_url)?;
     url.set_path(database);
@@ -161,6 +197,9 @@ async fn restores_a_backup_into_a_second_database_with_identical_row_counts() ->
         std::fs::metadata(&secret)?.permissions().mode() & 0o777,
         0o600
     );
+    let key = scene.work.join("restored-config/secret_store.key");
+    assert_eq!(std::fs::read(&key)?, std::fs::read(&scene.key)?);
+    assert_eq!(std::fs::metadata(&key)?.permissions().mode() & 0o777, 0o600);
     let config = scene.work.join("restored-config/studio.toml");
     assert_eq!(std::fs::read(&config)?, std::fs::read(&scene.config)?);
     assert_eq!(
@@ -209,6 +248,30 @@ async fn reports_a_changed_file_and_leaves_the_database_empty() -> TestResult {
     );
     assert_eq!(store::counts(&target_url).await?.len(), 0);
     store::drop_database(&scene.admin_url, &target_name).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn refuses_to_back_up_with_a_key_that_does_not_open_the_secrets() -> TestResult {
+    let scene = Scene::new().await?;
+    std::fs::remove_file(&scene.key)?;
+    SealingKey::create(&scene.key)?;
+
+    let output = run(&[
+        "backup",
+        "--config",
+        path(&scene.config),
+        "--out",
+        path(&scene.work.join("backups")),
+    ])?;
+
+    assert!(!output.status.success());
+    let stderr = text(&output.stderr);
+    assert!(
+        stderr.contains("does not open the secrets in the database"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("epsilon-secret-content"));
     Ok(())
 }
 

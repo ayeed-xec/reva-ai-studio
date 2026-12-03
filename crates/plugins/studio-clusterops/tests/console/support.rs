@@ -44,7 +44,7 @@ impl Studio {
     pub fn console(&self, dry_run_only: bool) -> Result<Console, Box<dyn Error>> {
         Ok(Console::connect(ClusteropsConfig {
             api_url: self.cluster.root.clone(),
-            token_file: self.token_file.clone(),
+            token_file: self.token_file.clone().into(),
             dry_run_only,
             pool_label: "reva.miphi.ai/workload".to_owned(),
             gpu_resources: vec![

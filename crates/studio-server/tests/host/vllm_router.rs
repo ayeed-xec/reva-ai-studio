@@ -126,14 +126,14 @@ fn tiered_ports(
 ) -> Result<Ports, Box<dyn std::error::Error>> {
     let inference = InferenceConfig::VllmRouter {
         endpoint: Url::parse(endpoint)?,
-        token_file,
+        token_file: token_file.into(),
         default_model: default_model.map(str::to_owned),
         embedding_models: vec!["bge-small-en-v1.5".to_owned()],
         researcher: researcher.map(Box::new),
     };
     Ok(Ports::from_config(
-        &inference,
-        &MetricsConfig::Fake,
+        Some(&inference),
+        Some(&MetricsConfig::Fake),
         &BlobsConfig::Fake,
         &MessagingConfig::default(),
         &PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new()),
@@ -265,7 +265,7 @@ fn research_tier(
 ) -> Result<ResearcherRouterConfig, Box<dyn std::error::Error>> {
     Ok(ResearcherRouterConfig {
         endpoint: Url::parse(&format!("http://{address}/researcher/v1"))?,
-        token_file: secret_file(RESEARCH_TOKEN)?,
+        token_file: secret_file(RESEARCH_TOKEN)?.into(),
         embedding_models: Vec::new(),
     })
 }
@@ -394,7 +394,7 @@ async fn startup_names_the_researcher_token_file_when_it_is_missing() -> TestRes
         None,
         Some(ResearcherRouterConfig {
             endpoint: Url::parse("https://cluster.example.org/researcher/v1")?,
-            token_file: missing.clone(),
+            token_file: missing.clone().into(),
             embedding_models: Vec::new(),
         }),
     )

@@ -1,7 +1,5 @@
-use std::path::PathBuf;
-
 use serde::Deserialize;
-use studio_auth::secret::{SecretFileError, SecretString};
+use studio_auth::secret::{Credential, SecretFileError};
 use studio_cluster::kubernetes::{ClusterClient, ServiceRef};
 use studio_cluster::rancher::RancherClient;
 use url::Url;
@@ -12,7 +10,7 @@ use crate::serving;
 #[serde(deny_unknown_fields)]
 pub struct ClusteropsConfig {
     pub api_url: Url,
-    pub token_file: PathBuf,
+    pub token_file: Credential,
     pub dry_run_only: bool,
     pub pool_label: String,
     pub gpu_resources: Vec<String>,
@@ -79,7 +77,7 @@ pub struct Console {
 
 impl Console {
     pub fn connect(config: ClusteropsConfig) -> Result<Self, ConsoleError> {
-        let token = SecretString::from_file(&config.token_file)?;
+        let token = config.token_file.read()?;
         if config.pool_label.trim().is_empty() {
             return Err(ConsoleError::NoPoolLabel);
         }
@@ -105,10 +103,7 @@ impl Console {
         if !config.serving.data_dir.starts_with('/') {
             return Err(ConsoleError::DataDirNotAbsolute);
         }
-        let rancher = RancherClient::new(
-            &config.rancher_url,
-            SecretString::from_file(&config.token_file)?,
-        )?;
+        let rancher = RancherClient::new(&config.rancher_url, config.token_file.read()?)?;
         Ok(Self {
             rancher,
             rancher_cluster: config.rancher_cluster,

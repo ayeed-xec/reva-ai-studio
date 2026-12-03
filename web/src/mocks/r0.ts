@@ -145,7 +145,11 @@ export const releasePlan: Schemas["ReleasePlan"] = {
       theme: "Sign in, chat and GPU monitoring",
       work_packages: "WP-16",
       demo: "Sign in, chat with the student model, watch four GPUs",
-      state: "in_progress",
+      state: "released",
+      features: [
+        "Everyone signs in and lands on a home page made for their role.",
+        "Students and teachers chat with the class model.",
+      ],
     },
     {
       id: "R1",
