@@ -10,6 +10,7 @@ A web platform for REVA University's GPU cluster: students run assigned AI labs 
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Build plan](docs/BUILD_PLAN.md): work packages, waves and the quality bar
+- [IT handover](docs/IT_HANDOVER.md): ports, accounts, data held, production config, cut-over and roll-back
 - [Design tokens](docs/DESIGN.md)
 - [Clickable prototype](docs/prototype/REVA_AI_Lab_Portal.html)
 
