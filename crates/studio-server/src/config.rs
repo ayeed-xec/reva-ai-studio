@@ -410,6 +410,42 @@ mod tests {
     }
 
     #[test]
+    fn starts_from_the_bootstrap_sections_alone_with_the_key_beside_the_file()
+    -> Result<(), ConfigError> {
+        let text = r#"
+            [server]
+            listen = "127.0.0.1:8080"
+            metrics_listen = "127.0.0.1:9464"
+            public_url = "https://studio.example.org"
+
+            [database]
+            url_file = "/etc/reva-studio/database_url"
+
+            [emergency_admin]
+            username = "studio.emergency"
+            password_file = "/etc/reva-studio/emergency_admin_password"
+
+            [blobs]
+            adapter = "fake"
+        "#;
+
+        let config = Config::parse(text, Path::new("/etc/reva-studio/studio.toml"))?;
+
+        assert!(config.identity.is_none());
+        assert!(config.inference.is_none());
+        assert!(config.metrics.is_none());
+        assert_eq!(
+            config.emergency_admin.as_ref().map(|admin| admin.username.as_str()),
+            Some("studio.emergency")
+        );
+        assert_eq!(
+            config.secret_store_key(Path::new("/etc/reva-studio/studio.toml")),
+            Path::new("/etc/reva-studio/secret_store.key")
+        );
+        Ok(())
+    }
+
+    #[test]
     fn names_the_file_and_the_mistake_when_a_database_key_is_misspelt() {
         let text = MINIMAL.replace("url_file", "url_fiel");
 

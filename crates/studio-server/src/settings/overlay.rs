@@ -126,3 +126,99 @@ fn alertmanager(config: &mut Config, saved: &SavedConnection) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::Path;
+
+    use studio_auth::secret::{Credential, SecretString};
+
+    use super::overlay;
+    use crate::config::{Config, ConfigError, MetricsConfig};
+    use crate::settings::connections::{Connection, SavedConnection};
+
+    const FILE: &str = r#"
+        [server]
+        listen = "127.0.0.1:8080"
+        metrics_listen = "127.0.0.1:9464"
+        public_url = "https://studio.example.org"
+
+        [database]
+        url_file = "/etc/reva-studio/database_url"
+
+        [metrics]
+        adapter = "prometheus"
+        endpoint = "https://file.example.org/prometheus"
+        token_file = "/etc/reva-studio/prometheus_token"
+
+        [blobs]
+        adapter = "fake"
+    "#;
+
+    fn config() -> Result<Config, ConfigError> {
+        Config::parse(FILE, Path::new("studio.toml"))
+    }
+
+    #[test]
+    fn a_saved_address_and_token_win_over_the_file() -> Result<(), ConfigError> {
+        let mut config = config()?;
+
+        overlay(
+            &mut config,
+            BTreeMap::from([(
+                Connection::Prometheus,
+                SavedConnection {
+                    address: "https://saved.example.org/prometheus".to_owned(),
+                    token: Some(SecretString::new("fixture-saved-token")),
+                },
+            )]),
+        );
+
+        assert!(matches!(
+            config.metrics,
+            Some(MetricsConfig::Prometheus { ref endpoint, token_file: Credential::Stored(ref token) })
+                if endpoint.host_str() == Some("saved.example.org")
+                    && token.expose() == "fixture-saved-token"
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_saved_address_alone_keeps_the_token_file() -> Result<(), ConfigError> {
+        let mut config = config()?;
+
+        overlay(
+            &mut config,
+            BTreeMap::from([(
+                Connection::Prometheus,
+                SavedConnection {
+                    address: "https://saved.example.org/prometheus".to_owned(),
+                    token: None,
+                },
+            )]),
+        );
+
+        assert!(matches!(
+            config.metrics,
+            Some(MetricsConfig::Prometheus { ref endpoint, token_file: Credential::File(ref path) })
+                if endpoint.host_str() == Some("saved.example.org")
+                    && path == Path::new("/etc/reva-studio/prometheus_token")
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_saved_leaves_the_file_as_it_is() -> Result<(), ConfigError> {
+        let mut config = config()?;
+
+        overlay(&mut config, BTreeMap::new());
+
+        assert!(matches!(
+            config.metrics,
+            Some(MetricsConfig::Prometheus { ref endpoint, .. })
+                if endpoint.host_str() == Some("file.example.org")
+        ));
+        Ok(())
+    }
+}

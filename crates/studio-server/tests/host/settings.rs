@@ -1,0 +1,349 @@
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::http::{HeaderMap, Method, StatusCode, header};
+use axum::routing::get;
+use serde_json::{Value, json};
+use studio_admin::Admin;
+use studio_auth::persona::Persona;
+use studio_plugin::Plugin;
+use studio_ports::fakes::ScriptedInference;
+use studio_server::settings::sign_in::{SignInMode, SignInSettings};
+use studio_server::settings::{Connection, FileConnection, FromFile};
+use time::Duration;
+use tokio::net::TcpListener;
+
+use crate::support::{Answer, Host, Studio, TestResult, host_with_settings};
+
+const CLIENT_SECRET: &str = "fixture-client-secret-do-not-show";
+const TOKEN: &str = "fixture-prometheus-token-do-not-show";
+const UNREACHABLE_ISSUER: &str = "https://127.0.0.1:1/fixture-tenant/v2.0";
+
+struct Console {
+    host: Host,
+    studio: Studio,
+    admin: String,
+}
+
+async fn console(from_file: FromFile) -> Result<Console, Box<dyn Error>> {
+    let plugins: Vec<Box<dyn Plugin>> =
+        vec![Box::new(Admin::new(Arc::new(ScriptedInference::new())))];
+    let (host, studio) = host_with_settings(plugins, from_file).await?;
+    let admin = host.sign_in(Persona::Admin).await?;
+    Ok(Console {
+        host,
+        studio,
+        admin,
+    })
+}
+
+impl Console {
+    async fn admin(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+    ) -> Result<Answer, Box<dyn Error>> {
+        self.host.send_as(&self.admin, method, uri, body).await
+    }
+
+    async fn audit_trail(&self) -> Result<String, Box<dyn Error>> {
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT method, path FROM audit_events ORDER BY created_at")
+                .fetch_all(self.host.pool())
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(method, path)| format!("{method} {path}"))
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
+}
+
+fn entra(secret: Option<&str>) -> Value {
+    json!({
+        "mode": "entra",
+        "issuer": UNREACHABLE_ISSUER,
+        "client_id": "fixture-client-id",
+        "client_secret": secret,
+        "access_contact": "the RACE lab office",
+    })
+}
+
+fn file_with_entra() -> FromFile {
+    FromFile {
+        sign_in: Some(SignInSettings {
+            mode: SignInMode::Entra,
+            issuer: Some(UNREACHABLE_ISSUER.to_owned()),
+            client_id: Some("file-client-id".to_owned()),
+            access_contact: Some("the RACE lab office".to_owned()),
+        }),
+        connections: BTreeMap::from([(
+            Connection::Prometheus,
+            FileConnection {
+                address: "https://prometheus.example.org".to_owned(),
+                token_file: Some("/etc/reva-studio/prometheus_token".into()),
+            },
+        )]),
+        rancher_cluster: "local".to_owned(),
+    }
+}
+
+async fn prometheus() -> Result<String, Box<dyn Error>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
+    let app = Router::new().route(
+        "/api/v1/status/buildinfo",
+        get(|headers: HeaderMap| async move {
+            let expected = format!("Bearer {TOKEN}");
+            match headers.get(header::AUTHORIZATION) {
+                Some(value) if value.as_bytes() == expected.as_bytes() => StatusCode::OK,
+                _ => StatusCode::UNAUTHORIZED,
+            }
+        }),
+    );
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    Ok(address)
+}
+
+fn card<'a>(view: &'a Value, connection: &str) -> Result<&'a Value, Box<dyn Error>> {
+    view["cards"]
+        .as_array()
+        .and_then(|cards| cards.iter().find(|card| card["connection"] == connection))
+        .ok_or_else(|| format!("no {connection} card in {view}").into())
+}
+
+#[tokio::test]
+async fn only_administrators_open_the_settings() -> TestResult {
+    let console = console(FromFile::default()).await?;
+    let faculty = console.host.sign_in(Persona::Faculty).await?;
+
+    let refused = console
+        .host
+        .send_as(&faculty, Method::GET, "/api/settings/sign-in", None)
+        .await?;
+    let restart = console
+        .host
+        .send_as(&faculty, Method::POST, "/api/settings/restart", None)
+        .await?;
+    let faculty_nav = console
+        .host
+        .send_as(&faculty, Method::GET, "/api/shell/nav", None)
+        .await?;
+    let allowed = console
+        .admin(Method::GET, "/api/settings/sign-in", None)
+        .await?;
+    let admin_nav = console.admin(Method::GET, "/api/shell/nav", None).await?;
+
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(restart.status, StatusCode::FORBIDDEN);
+    assert!(!console.studio.restart.requested());
+    assert!(!faculty_nav.text.contains("/admin/settings/"));
+    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.text);
+    assert!(admin_nav.text.contains("/admin/settings/sign-in"));
+    assert!(admin_nav.text.contains("/admin/settings/connections"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_client_secret_is_never_shown_logged_or_audited() -> TestResult {
+    let console = console(FromFile::default()).await?;
+
+    let saved = console
+        .admin(
+            Method::PUT,
+            "/api/settings/sign-in",
+            Some(&entra(Some(CLIENT_SECRET))),
+        )
+        .await?;
+    let viewed = console
+        .admin(Method::GET, "/api/settings/sign-in", None)
+        .await?;
+    let tested = console
+        .admin(Method::POST, "/api/settings/sign-in/test", None)
+        .await?;
+    let turned_on = console
+        .admin(Method::POST, "/api/settings/sign-in/turn-on", None)
+        .await?;
+    let sealed: Vec<(Vec<u8>,)> = sqlx::query_as("SELECT sealed FROM studio_secrets")
+        .fetch_all(console.host.pool())
+        .await?;
+    let audit = console.audit_trail().await?;
+
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    assert_eq!(
+        saved.json()?["draft"]["client_secret"]["set_by"],
+        "Fixture Admin"
+    );
+    assert_eq!(tested.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(turned_on.status, StatusCode::CONFLICT);
+    for answer in [&saved, &viewed, &tested, &turned_on] {
+        assert!(!answer.text.contains(CLIENT_SECRET), "{}", answer.text);
+    }
+    assert_eq!(sealed.len(), 1);
+    assert!(
+        !sealed[0]
+            .0
+            .windows(CLIENT_SECRET.len())
+            .any(|window| window == CLIENT_SECRET.as_bytes())
+    );
+    assert!(audit.contains("PUT /api/settings/sign-in"));
+    assert!(audit.contains("POST /api/settings/sign-in/test"));
+    assert!(audit.contains("POST /api/settings/sign-in/turn-on"));
+    assert!(!audit.contains(CLIENT_SECRET));
+    Ok(())
+}
+
+#[tokio::test]
+async fn single_sign_on_needs_a_client_secret_the_first_time() -> TestResult {
+    let console = console(FromFile::default()).await?;
+
+    let without = console
+        .admin(Method::PUT, "/api/settings/sign-in", Some(&entra(None)))
+        .await?;
+    console
+        .admin(
+            Method::PUT,
+            "/api/settings/sign-in",
+            Some(&entra(Some(CLIENT_SECRET))),
+        )
+        .await?;
+    let kept = console
+        .admin(Method::PUT, "/api/settings/sign-in", Some(&entra(None)))
+        .await?;
+
+    assert_eq!(without.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(without.text.contains("client secret"), "{}", without.text);
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.text);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_value_saved_in_the_studio_wins_over_the_file() -> TestResult {
+    let console = console(file_with_entra()).await?;
+
+    let before = console
+        .admin(Method::GET, "/api/settings/sign-in", None)
+        .await?
+        .json()?;
+    console
+        .admin(
+            Method::PUT,
+            "/api/settings/sign-in",
+            Some(&json!({ "mode": "local" })),
+        )
+        .await?;
+    let turned_on = console
+        .admin(Method::POST, "/api/settings/sign-in/turn-on", None)
+        .await?;
+    let after = turned_on.json()?;
+
+    assert_eq!(before["now"]["source"], "file");
+    assert_eq!(before["file"]["client_id"], "file-client-id");
+    assert_eq!(turned_on.status, StatusCode::OK, "{}", turned_on.text);
+    assert_eq!(after["now"]["source"], "studio");
+    assert_eq!(after["now"]["method"], "local");
+    assert_eq!(after["now"]["turned_on"]["saved_by"], "Fixture Admin");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_connection_saved_in_the_studio_is_checked_and_waits_for_a_restart() -> TestResult {
+    let console = console(file_with_entra()).await?;
+    let address = prometheus().await?;
+
+    let listed = console
+        .admin(Method::GET, "/api/settings/connections", None)
+        .await?
+        .json()?;
+    console.host.clock.advance(Duration::minutes(1));
+    let saved = console
+        .admin(
+            Method::PUT,
+            "/api/settings/connections/prometheus",
+            Some(&json!({ "address": format!("{address}/"), "token": TOKEN })),
+        )
+        .await?;
+    let checked = console
+        .admin(Method::POST, "/api/settings/connections/prometheus/check", None)
+        .await?;
+    let restart = console
+        .admin(Method::POST, "/api/settings/restart", None)
+        .await?;
+    let audit = console.audit_trail().await?;
+
+    let from_file = card(&listed, "prometheus")?;
+    assert_eq!(from_file["address_from"], "file");
+    assert_eq!(from_file["token"]["from"], "file");
+    assert_eq!(card(&listed, "cluster")?["address_from"], "missing");
+    let from_studio = saved.json()?;
+    assert_eq!(from_studio["address"], address);
+    assert_eq!(from_studio["address_from"], "studio");
+    assert_eq!(from_studio["token"]["from"], "studio");
+    assert_eq!(from_studio["waiting_for_restart"], true);
+    assert_eq!(
+        checked.json()?,
+        json!({ "connected": true, "message": "Connected. Prometheus at 127.0.0.1 answered." })
+    );
+    assert_eq!(restart.status, StatusCode::ACCEPTED);
+    assert!(console.studio.restart.requested());
+    for text in [&saved.text, &checked.text, &audit] {
+        assert!(!text.contains(TOKEN), "{text}");
+    }
+    assert!(audit.contains("POST /api/settings/connections/prometheus/check"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_token_is_reported_in_plain_words() -> TestResult {
+    let console = console(FromFile::default()).await?;
+    let address = prometheus().await?;
+    console
+        .admin(
+            Method::PUT,
+            "/api/settings/connections/prometheus",
+            Some(&json!({ "address": address, "token": "fixture-wrong-token" })),
+        )
+        .await?;
+
+    let checked = console
+        .admin(Method::POST, "/api/settings/connections/prometheus/check", None)
+        .await?
+        .json()?;
+    let missing = console
+        .admin(Method::POST, "/api/settings/connections/cluster/check", None)
+        .await?;
+
+    assert_eq!(checked["connected"], false);
+    assert_eq!(
+        checked["message"],
+        "127.0.0.1 answered but did not accept the token. Paste a fresh token and save, then check again."
+    );
+    assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(missing.text.contains("No address is set for the Rancher server yet"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_malformed_address_is_refused_before_it_is_saved() -> TestResult {
+    let console = console(FromFile::default()).await?;
+
+    let answer = console
+        .admin(
+            Method::PUT,
+            "/api/settings/connections/cluster",
+            Some(&json!({ "address": "rancher.example.org" })),
+        )
+        .await?;
+    let listed = console
+        .admin(Method::GET, "/api/settings/connections", None)
+        .await?
+        .json()?;
+
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(answer.text.contains("starting with https://"));
+    assert_eq!(card(&listed, "cluster")?["address_from"], "missing");
+    Ok(())
+}

@@ -17,6 +17,7 @@ mod routes;
 mod sample;
 mod secrets;
 mod security;
+mod settings;
 mod startup;
 mod support;
 mod vllm_router;

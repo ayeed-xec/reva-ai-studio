@@ -12,3 +12,7 @@ CREATE TABLE studio_settings (
     saved_at timestamptz NOT NULL,
     saved_by uuid NOT NULL REFERENCES users (id)
 );
+
+INSERT INTO role_permissions (role_id, permission)
+SELECT id, 'settings.manage' FROM roles WHERE key = 'admin'
+ON CONFLICT DO NOTHING;
