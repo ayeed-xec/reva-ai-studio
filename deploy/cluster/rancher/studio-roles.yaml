@@ -1,0 +1,104 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: reva-studio-nodes-read
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: reva-studio-console-cluster-read
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "namespaces", "persistentvolumes", "pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: reva-studio-console-read
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events", "configmaps", "services", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["production-stack.vllm.ai"]
+    resources: ["vllmruntimes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["longhorn.io"]
+    resources: ["volumes", "snapshots"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: reva-studio-console-cluster-write
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["patch"]
+  - apiGroups: [""]
+    resources: ["pods/eviction"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: reva-studio-console-write
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["patch"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create"]
+  - apiGroups: ["production-stack.vllm.ai"]
+    resources: ["vllmruntimes"]
+    verbs: ["create", "patch", "delete"]
+  - apiGroups: ["longhorn.io"]
+    resources: ["snapshots"]
+    verbs: ["create"]
+---
+apiVersion: management.cattle.io/v3
+kind: GlobalRole
+metadata:
+  name: reva-studio-people
+displayName: REVA Studio cluster access
+description: Create, turn on and turn off Rancher users and give them the REVA project roles. Nothing else.
+rules:
+  - apiGroups: ["management.cattle.io"]
+    resources: ["users"]
+    verbs: ["get", "list", "create", "update"]
+  - apiGroups: ["management.cattle.io"]
+    resources: ["globalrolebindings"]
+    verbs: ["get", "list", "create"]
+  - apiGroups: ["management.cattle.io"]
+    resources: ["globalroles", "roletemplates", "projects", "clusters"]
+    verbs: ["get", "list"]
+  - apiGroups: ["management.cattle.io"]
+    resources: ["roletemplates"]
+    resourceNames: ["inference-student", "inference-researcher", "inference-all-tiers", "finetune-researcher"]
+    verbs: ["bind"]
+  - apiGroups: ["management.cattle.io"]
+    resources: ["projectroletemplatebindings"]
+    verbs: ["get", "list", "create", "delete"]

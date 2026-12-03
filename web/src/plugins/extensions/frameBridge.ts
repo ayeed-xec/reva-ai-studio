@@ -25,6 +25,15 @@ function isPlainSegment(segment: string) {
   }
 }
 
+function readsAsWritten(path: string) {
+  try {
+    const url = new URL(path, window.location.origin);
+    return url.origin === window.location.origin && url.pathname + url.search === path;
+  } catch {
+    return false;
+  }
+}
+
 export function checkedRequest(data: Record<string, unknown>, extensionId: string): FrameRequest | undefined {
   const { method, path, body = '', contentType = formType } = data;
   if ((method !== 'GET' && method !== 'POST') || typeof path !== 'string' || typeof body !== 'string') {
@@ -34,6 +43,7 @@ export function checkedRequest(data: Record<string, unknown>, extensionId: strin
   if (
     contentType !== formType ||
     (method === 'GET' && body !== '') ||
+    !readsAsWritten(path) ||
     !pathname.startsWith(`/api/ext/${extensionId}/`) ||
     !pathname.split('/').every(isPlainSegment)
   ) {
