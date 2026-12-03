@@ -127,8 +127,18 @@ pub enum InferenceConfig {
         default_model: Option<String>,
         #[serde(default)]
         embedding_models: Vec<String>,
+        researcher: Option<Box<ResearcherRouterConfig>>,
     },
     Fake,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResearcherRouterConfig {
+    pub endpoint: Url,
+    pub token_file: Credential,
+    #[serde(default)]
+    pub embedding_models: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -326,12 +336,60 @@ mod tests {
 
         assert!(matches!(
             config.inference,
-            Some(InferenceConfig::VllmRouter { ref endpoint, token_file: Credential::File(ref token_file), default_model: None, ref embedding_models })
+            Some(InferenceConfig::VllmRouter { ref endpoint, token_file: Credential::File(ref token_file), default_model: None, ref embedding_models, researcher: None })
                 if endpoint.path() == "/student/v1"
                     && embedding_models.is_empty()
                     && token_file == Path::new("/etc/reva-studio/router_token")
         ));
         Ok(())
+    }
+
+    #[test]
+    fn reads_the_researcher_router_beside_the_student_router() -> Result<(), ConfigError> {
+        let text = MINIMAL.replace(
+            "[inference]\n        adapter = \"fake\"",
+            r#"[inference]
+            adapter = "vllm_router"
+            endpoint = "https://cluster.example.org/student/v1"
+            token_file = "/etc/reva-studio/router_token"
+
+            [inference.researcher]
+            endpoint = "https://cluster.example.org/researcher/v1"
+            token_file = "/etc/reva-studio/researcher_router_token""#,
+        );
+
+        let config = Config::parse(&text, Path::new("studio.toml"))?;
+
+        assert!(matches!(
+            config.inference,
+            Some(InferenceConfig::VllmRouter { researcher: Some(ref researcher), .. })
+                if researcher.endpoint.path() == "/researcher/v1"
+                    && researcher.embedding_models.is_empty()
+                    && matches!(researcher.token_file, Credential::File(ref path) if path == Path::new("/etc/reva-studio/researcher_router_token"))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn names_a_misspelt_researcher_router_key() {
+        let text = MINIMAL.replace(
+            "[inference]\n        adapter = \"fake\"",
+            r#"[inference]
+            adapter = "vllm_router"
+            endpoint = "https://cluster.example.org/student/v1"
+            token_file = "/etc/reva-studio/router_token"
+
+            [inference.researcher]
+            endpoint = "https://cluster.example.org/researcher/v1"
+            token_fiel = "/etc/reva-studio/researcher_router_token""#,
+        );
+
+        let error = Config::parse(&text, Path::new("studio.toml"))
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+
+        assert!(error.contains("token_fiel"), "{error}");
     }
 
     #[test]

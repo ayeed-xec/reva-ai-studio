@@ -76,7 +76,7 @@ All outbound traffic is made by `studio-server` unless the "From" column says ot
 
 | From | To | Port, protocol | Why | Credential | On when |
 |---|---|---|---|---|---|
-| studio-server | `gpu.reva.edu.in` `/student/v1` (researcher tier `/researcher/v1` is not wired yet, see section 7) | 443 HTTPS | Chat, model list, embeddings, the gateway for lab code | Rancher API key sent as a bearer token to MiPhi's `inference-auth`. File: the router token | `[inference] adapter = "vllm_router"` |
+| studio-server | `gpu.reva.edu.in` `/student/v1`, and `/researcher/v1` when `[inference.researcher]` is set | 443 HTTPS | Chat, model list, embeddings, the gateway for lab code and access keys | Rancher API key sent as a bearer token to MiPhi's `inference-auth`. Files: the router token, and the researcher router token | `[inference] adapter = "vllm_router"` |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy` | 443 HTTPS | GPU memory, utilisation, temperature, power; idle detection for bookings; alerts | Rancher API key (bearer). File: the metrics token | `[metrics] adapter = "prometheus"` |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` (Kubernetes API through Rancher) | 443 HTTPS | Read nodes and pods; create, get, list and delete pods and jobs in the listed namespaces (`reva-finetune`, `reva-sessions`) | Rancher API key (bearer). File: the compute token | `booking`, `finetune` or `queue` enabled |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
@@ -111,6 +111,7 @@ Roles of the secret files, as they are referenced from `studio.toml`:
 |---|---|---|---|
 | Database password | file `db_password` and generated `database_url` (a connection URL that contains it) | PostgreSQL password of role `reva_studio` | Yes: run `postgres-setup.sh` with a new password file |
 | Router token | `[inference] token_file` | A Rancher API key | Yes, by a Rancher user |
+| Researcher router token | `[inference.researcher] token_file` | A Rancher API key (may be the same file as the router token) | Yes, by a Rancher user |
 | Metrics token | `[metrics] token_file` | A Rancher API key | Yes |
 | Compute token | `[compute] token_file` | A Rancher API key | Yes |
 | Console token | `[clusterops] token_file` | A Rancher API key (used for both Kubernetes and `/v3`) | Yes |
@@ -161,7 +162,7 @@ What that means:
 What to use instead (advice, to be agreed with MiPhi, who own Rancher):
 
 1. Create a Rancher user that is not a person, for example `reva-studio`, with global role User-Base only, so that it can do nothing outside the projects and clusters it is given.
-2. Give that user only the project roles Studio needs: for the router, the Inference tier roles it should serve (Student only, to start); for the Kubernetes API, namespaced roles in `reva-finetune`, `reva-sessions` (and `reva-notebooks` in stage 2), plus read of nodes, and read of pods in all namespaces (open question WP-10 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)); for metrics, read of Prometheus through the proxy.
+2. Give that user only the project roles Studio needs: for the router, the Inference tier roles it serves. `inference-auth` runs a Kubernetes access review for each tier's router (`student-router`, `researcher-router`, API group `production-stack.vllm.ai`, namespace `reva-inference`), so the user behind the router token needs Inference Student, and Inference Researcher too once `[inference.researcher]` is set, or Inference - All Tiers. People never need their own Rancher key to call a model: Studio access keys reach both tiers through this one user; for the Kubernetes API, namespaced roles in `reva-finetune`, `reva-sessions` (and `reva-notebooks` in stage 2), plus read of nodes, and read of pods in all namespaces (open question WP-10 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)); for metrics, read of Prometheus through the proxy.
 3. Create the API key for that user with a scope of cluster `local`, not "No Scope", and a short life you can manage (90 days is fine; calendar the renewal).
 4. Use separate keys, in separate files, for separate jobs, so that the console key is not also the router key: router key, metrics key, compute key (for booking, fine-tune and queue), console key. The console key is the only one that needs the cluster console's rights and, if `clusterops` user management is wanted, the right to call `/v3`; hold back every console right you do not intend to use. A cluster-scoped key may not be allowed to call Rancher's global `/v3` user endpoints: confirm on the Rancher version in use **[verify]**; if not, keep `dry_run_only = true` and manage users in Rancher.
 5. Leave `[clusterops] dry_run_only = true` until the key is scoped and MiPhi have agreed which changes Studio may make. Turn it off per decision, not by default.
@@ -302,6 +303,10 @@ endpoint = "https://gpu.reva.edu.in/student/v1"
 token_file = "__BASE__/secrets/router_token"
 default_model = "Llama-3.2-1B-Instruct"
 embedding_models = ["bge-small-en-v1.5"]
+
+[inference.researcher]
+endpoint = "https://gpu.reva.edu.in/researcher/v1"
+token_file = "__BASE__/secrets/router_token"
 
 [metrics]
 adapter = "prometheus"
@@ -496,10 +501,11 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 | Key | Meaning |
 |---|---|
 | `adapter` | `vllm_router` for MiPhi's router, `fake` for tests only |
-| `endpoint` | The router base URL for the tier Studio serves. One endpoint and one key serve both tiers today; a `/researcher/v1` endpoint is not configurable yet |
+| `endpoint` | The student router base URL (`/student/v1`). Everyone reaches its models |
 | `token_file` | The router key (a Rancher API key). Secret |
 | `default_model` | Model Chat selects first. Set it explicitly rather than rely on the router's list order |
 | `embedding_models` | Models that are embedders, so they are not offered for chat. The router does not report a model's task |
+| `[inference.researcher]` | Optional. `endpoint` (the researcher router base URL, `/researcher/v1`), `token_file` (its key; the same file as the student router's is fine when one Rancher user holds both tier roles) and `embedding_models`. People holding the permission `gateway.use_research_models` (the built-in Researcher role) reach these models too, through the Playground, signed-in calls and their access keys; lab tokens stay on the student tier. Without this table the researcher tier is the student router, so researchers see the student models only. `--check-config` reads both token files and refuses a plain `http` endpoint |
 
 **`[metrics]`**
 
@@ -705,7 +711,7 @@ journalctl --user -u studio-server.service -n 50 --no-pager
 
 Safe at any time: `systemctl --user restart studio-server.service` (people stay signed in; running grading and bookings continue afterwards). Never: delete anything under `$base/pgdata` or the file store, delete a Rancher volume or model folder by hand, or turn `dry_run_only` off to "see what happens".
 
-Contacts (fill in, as RUNBOOK section 10): model router, Prometheus, Rancher, GPU cluster: MiPhi. Host, disk, network, nginx and certificates, Entra, mail relay: REVA IT. Application and releases: the platform team. Add names, numbers and the out-of-hours route here: **[verify]**.
+Contacts (fill in, as RUNBOOK section 12): model router, Prometheus, Rancher, GPU cluster: MiPhi. Host, disk, network, nginx and certificates, Entra, mail relay: REVA IT. Application and releases: the platform team. Add names, numbers and the out-of-hours route here: **[verify]**.
 
 ## 11. What is not known, and who must answer
 
@@ -730,7 +736,7 @@ MiPhi:
 
 15. Does a cluster-scoped Rancher key work for Studio's reads and writes (section 4.3), and can the global `/v3` calls be given to a separate key?
 16. Can the Rancher user for Studio list pods in all namespaces (OPEN_QUESTIONS WP-10)?
-17. Is a `/researcher/v1` router key available and should Studio use it?
+17. Studio now calls `/researcher/v1` with its own router user (section 4.3). Has that user been given Inference Researcher on the Inference project?
 18. Do router, engine and cache logs store prompt text, and for how long?
 19. The resource name and MIG instance ids of the 24 GB student slices; the MIG instance ids behind `[monitoring] gpus`.
 20. Is Kueue installed; which images may researchers run; where do checkpoints live?

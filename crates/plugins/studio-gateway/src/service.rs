@@ -6,7 +6,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
-use studio_ports::inference::{ChatMessage, ChatRequest, ModelId, Tier};
+use studio_ports::inference::{ChatMessage, ChatRequest, ModelId};
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
 use time::OffsetDateTime;
@@ -22,6 +22,7 @@ use crate::gateway::Gateway;
 use crate::live;
 use crate::metering::{Draft, MeteredStream};
 use crate::store::{self, NewAccessKey, NewLabToken};
+use crate::tiers;
 
 const UPSTREAM_START_LIMIT: Duration = Duration::from_secs(30);
 const TOKEN_PREFIX: &str = "studio-lab-";
@@ -104,10 +105,11 @@ pub async fn answer(
         messages,
         max_tokens: granted,
     };
-    let started = tokio::time::timeout(
-        UPSTREAM_START_LIMIT,
-        gateway.inference.chat(Tier::Student, request),
-    )
+    let tiers = tiers::reachable(caller, lab_token.is_some());
+    let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
+        let tier = tiers::serving(&*gateway.inference, tiers, &request.model).await?;
+        gateway.inference.chat(tier, request).await
+    })
     .await;
     let tokens = match started {
         Ok(Ok(tokens)) => tokens,

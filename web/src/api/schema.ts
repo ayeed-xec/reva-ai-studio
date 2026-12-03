@@ -4509,7 +4509,7 @@ export interface components {
         SignInTestStarted: {
             open: string;
         };
-        ConnectionName: "cluster" | "student_router" | "prometheus" | "alertmanager";
+        ConnectionName: "cluster" | "student_router" | "researcher_router" | "prometheus" | "alertmanager";
         ConnectionToken: {
             from: "file" | "studio" | "missing";
             set: components["schemas"]["SecretStamp"] | null;

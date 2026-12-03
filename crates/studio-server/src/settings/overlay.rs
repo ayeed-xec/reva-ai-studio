@@ -5,13 +5,16 @@ use studio_cluster::kubernetes::ServiceRef;
 use url::Url;
 
 use super::connections::{Connection, SavedConnection};
-use crate::config::{ComputeConfig, Config, InferenceConfig, MetricsConfig};
+use crate::config::{
+    ComputeConfig, Config, InferenceConfig, MetricsConfig, ResearcherRouterConfig,
+};
 
 pub fn overlay(config: &mut Config, saved: BTreeMap<Connection, SavedConnection>) {
     for (connection, saved) in saved {
         let applied = match connection {
             Connection::Cluster => cluster(config, &saved),
             Connection::StudentRouter => router(config, saved),
+            Connection::ResearcherRouter => researcher_router(config, saved),
             Connection::Prometheus => prometheus(config, saved),
             Connection::Alertmanager => alertmanager(config, &saved),
         };
@@ -81,10 +84,38 @@ fn router(config: &mut Config, saved: SavedConnection) -> bool {
                 token_file: Credential::Stored(token),
                 default_model: None,
                 embedding_models: Vec::new(),
+                researcher: None,
             });
             true
         }
         (_, None) => false,
+    }
+}
+
+fn researcher_router(config: &mut Config, saved: SavedConnection) -> bool {
+    let Ok(address) = Url::parse(&saved.address) else {
+        return false;
+    };
+    let Some(InferenceConfig::VllmRouter { researcher, .. }) = &mut config.inference else {
+        return false;
+    };
+    match (researcher, saved.token) {
+        (Some(section), token) => {
+            section.endpoint = address;
+            if let Some(token) = token {
+                section.token_file = Credential::Stored(token);
+            }
+            true
+        }
+        (researcher, Some(token)) => {
+            *researcher = Some(Box::new(ResearcherRouterConfig {
+                endpoint: address,
+                token_file: Credential::Stored(token),
+                embedding_models: Vec::new(),
+            }));
+            true
+        }
+        (None, None) => false,
     }
 }
 
@@ -135,7 +166,7 @@ mod tests {
     use studio_auth::secret::{Credential, SecretString};
 
     use super::overlay;
-    use crate::config::{Config, ConfigError, MetricsConfig};
+    use crate::config::{Config, ConfigError, InferenceConfig, MetricsConfig};
     use crate::settings::connections::{Connection, SavedConnection};
 
     const FILE: &str = r#"
@@ -219,6 +250,50 @@ mod tests {
             Some(MetricsConfig::Prometheus { ref endpoint, .. })
                 if endpoint.host_str() == Some("file.example.org")
         ));
+        Ok(())
+    }
+
+    fn researcher(address: &str) -> BTreeMap<Connection, SavedConnection> {
+        BTreeMap::from([(
+            Connection::ResearcherRouter,
+            SavedConnection {
+                address: address.to_owned(),
+                token: Some(SecretString::new("fixture-researcher-token")),
+            },
+        )])
+    }
+
+    #[test]
+    fn a_saved_researcher_router_joins_the_class_router_from_the_file() -> Result<(), ConfigError> {
+        let text = format!(
+            "{FILE}\n[inference]\nadapter = \"vllm_router\"\nendpoint = \"https://file.example.org/student/v1\"\ntoken_file = \"/etc/reva-studio/router_token\"\n"
+        );
+        let mut config = Config::parse(&text, Path::new("studio.toml"))?;
+
+        overlay(
+            &mut config,
+            researcher("https://saved.example.org/researcher/v1"),
+        );
+
+        assert!(matches!(
+            config.inference,
+            Some(InferenceConfig::VllmRouter { researcher: Some(ref section), token_file: Credential::File(_), .. })
+                if section.endpoint.path() == "/researcher/v1"
+                    && matches!(section.token_file, Credential::Stored(ref token) if token.expose() == "fixture-researcher-token")
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_researcher_router_needs_the_class_router() -> Result<(), ConfigError> {
+        let mut config = config()?;
+
+        overlay(
+            &mut config,
+            researcher("https://saved.example.org/researcher/v1"),
+        );
+
+        assert!(config.inference.is_none());
         Ok(())
     }
 }

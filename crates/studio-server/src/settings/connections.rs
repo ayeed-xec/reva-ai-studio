@@ -18,6 +18,7 @@ use super::{Settings, SettingsError};
 pub enum Connection {
     Cluster,
     StudentRouter,
+    ResearcherRouter,
     Prometheus,
     Alertmanager,
 }
@@ -76,9 +77,10 @@ pub(crate) struct CheckResult {
 }
 
 impl Connection {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Cluster,
         Self::StudentRouter,
+        Self::ResearcherRouter,
         Self::Prometheus,
         Self::Alertmanager,
     ];
@@ -87,6 +89,7 @@ impl Connection {
         match self {
             Self::Cluster => "cluster",
             Self::StudentRouter => "router.student",
+            Self::ResearcherRouter => "router.researcher",
             Self::Prometheus => "prometheus",
             Self::Alertmanager => "alertmanager",
         }
@@ -96,6 +99,7 @@ impl Connection {
         match self {
             Self::Cluster => Some("cluster.token"),
             Self::StudentRouter => Some("router.student.token"),
+            Self::ResearcherRouter => Some("router.researcher.token"),
             Self::Prometheus => Some("prometheus.token"),
             Self::Alertmanager => None,
         }
@@ -104,7 +108,7 @@ impl Connection {
     fn check_path(self) -> &'static str {
         match self {
             Self::Cluster => "v3",
-            Self::StudentRouter => "models",
+            Self::StudentRouter | Self::ResearcherRouter => "models",
             Self::Prometheus => "api/v1/status/buildinfo",
             Self::Alertmanager => "api/v2/status",
         }
@@ -114,6 +118,7 @@ impl Connection {
         match self {
             Self::Cluster => "the Rancher server",
             Self::StudentRouter => "the class model router",
+            Self::ResearcherRouter => "the researcher model router",
             Self::Prometheus => "Prometheus",
             Self::Alertmanager => "Alertmanager",
         }

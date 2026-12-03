@@ -109,6 +109,35 @@ describe('access keys', () => {
     });
   });
 
+  it('shows_the_address_for_code_and_names_every_model_this_persons_keys_can_use', async () => {
+    server.use(
+      http.get('*/api/gateway/v1/models', () =>
+        HttpResponse.json({
+          object: 'list',
+          data: [model, 'researcher-llm'].map((id) => ({ id, object: 'model', created: 0, owned_by: 'reva-ai-studio' })),
+        }),
+      ),
+      ...serveKeys([laptop]).handlers,
+    );
+    const { user } = openPage();
+
+    const reach = await screen.findByRole('region', { name: 'Where your key works' });
+    expect(within(reach).getByText(`${window.location.origin}/api/gateway/v1`)).toBeInTheDocument();
+    expect(reach).toHaveTextContent(`Your keys can use ${model} and researcher-llm.`);
+    await user.click(within(reach).getByRole('button', { name: 'Copy the address for your code' }));
+    expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/api/gateway/v1`);
+  });
+
+  it('says_when_no_model_is_running_for_this_person', async () => {
+    server.use(
+      http.get('*/api/gateway/v1/models', () => HttpResponse.json({ object: 'list', data: [] })),
+      ...serveKeys([laptop]).handlers,
+    );
+    openPage();
+
+    expect(await screen.findByText(/No model is running for you right now/)).toBeInTheDocument();
+  });
+
   it('says_what_to_do_when_the_five_key_limit_is_reached', async () => {
     const five = ['a', 'b', 'c', 'd', 'e'].map((name, index) => ({ ...laptop, id: `0196a5c0-0000-7000-8000-00000000010${String(index)}`, name }));
     server.use(...serveKeys(five).handlers);

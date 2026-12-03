@@ -1,11 +1,15 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { QueryStatus } from '../../shell/QueryStatus';
-import { Button } from '../../ui/Button';
-import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
-import { connectionsQuery, restartStudio, type ConnectionCard as Card } from './api';
-import { ConnectionCard } from './ConnectionCard';
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { QueryStatus } from "../../shell/QueryStatus";
+import { Button } from "../../ui/Button";
+import { PageHead } from "../../ui/PageHead";
+import { Panel } from "../../ui/Panel";
+import {
+  connectionsQuery,
+  restartStudio,
+  type ConnectionCard as Card,
+} from "./api";
+import { ConnectionCard } from "./ConnectionCard";
 
 function RestartPanel() {
   const [asked, setAsked] = useState(false);
@@ -13,7 +17,8 @@ function RestartPanel() {
   if (restart.isSuccess) {
     return (
       <p role="status" className="text-sm font-medium text-text">
-        The studio is restarting. Reload this page in a minute to see the new connections in use.
+        The studio is restarting. Reload this page in a minute to see the new
+        connections in use.
       </p>
     );
   }
@@ -21,8 +26,8 @@ function RestartPanel() {
     <Panel title="Saved changes wait for a restart">
       <div className="flex flex-col gap-3 text-sm text-text">
         <p>
-          The studio reads connections when it starts. Restarting signs nobody out, but pages and chats in progress stop
-          for about a minute.
+          The studio reads connections when it starts. Restarting signs nobody
+          out, but pages and chats in progress stop for about a minute.
         </p>
         <div className="flex flex-wrap gap-2">
           {asked ? (
@@ -34,7 +39,7 @@ function RestartPanel() {
                   restart.mutate();
                 }}
               >
-                {restart.isPending ? 'Restarting' : 'Restart now'}
+                {restart.isPending ? "Restarting" : "Restart now"}
               </Button>
               <Button
                 onClick={() => {
@@ -70,7 +75,10 @@ function Cards({ cards }: { cards: readonly Card[] }) {
       {cards.some((card) => card.waiting_for_restart) ? <RestartPanel /> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         {cards.map((card) => (
-          <ConnectionCard key={`${card.connection} ${card.saved?.saved_at ?? 'file'}`} card={card} />
+          <ConnectionCard
+            key={`${card.connection} ${card.saved?.saved_at ?? "file"}`}
+            card={card}
+          />
         ))}
       </div>
     </div>
@@ -85,7 +93,11 @@ export default function ConnectionsPage() {
         title="Connections"
         subtitle="Where the studio finds the cluster, the class model router and the monitoring services. A value saved here wins over studio.toml."
       />
-      <QueryStatus query={cards} loading="Loading the connections" failure="The connections could not be loaded">
+      <QueryStatus
+        query={cards}
+        loading="Loading the connections"
+        failure="The connections could not be loaded"
+      >
         {(loaded) => <Cards cards={loaded} />}
       </QueryStatus>
     </>

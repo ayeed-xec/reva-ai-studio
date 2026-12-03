@@ -53,6 +53,7 @@ impl FromFile {
         if let Some(InferenceConfig::VllmRouter {
             endpoint,
             token_file: token,
+            researcher,
             ..
         }) = &config.inference
         {
@@ -63,6 +64,15 @@ impl FromFile {
                     token_file: token_file(token),
                 },
             );
+            if let Some(section) = researcher {
+                connections.insert(
+                    Connection::ResearcherRouter,
+                    FileConnection {
+                        address: section.endpoint.to_string(),
+                        token_file: token_file(&section.token_file),
+                    },
+                );
+            }
         }
         if let Some(MetricsConfig::Prometheus {
             endpoint,

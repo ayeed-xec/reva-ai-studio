@@ -12,7 +12,7 @@ use studio_auth::persona::Persona;
 use studio_auth::secret::SecretString;
 use studio_auth::service::create_local_account;
 use studio_db::TestDb;
-use studio_gateway::{CONFIGURE, ClassModelUsage, Gateway, USE};
+use studio_gateway::{CONFIGURE, ClassModelUsage, Gateway, USE, USE_RESEARCH_MODELS};
 use studio_observability::Metrics;
 use studio_plugin::{Caller, Clock, EventBus, JobHandler, ManualClock, PluginState, UserId};
 use studio_ports::fakes::{InMemoryLabAccess, ScriptedInference};
@@ -28,6 +28,7 @@ pub type Failure = Box<dyn Error + Send + Sync>;
 pub type TestResult = Result<(), Failure>;
 
 pub const MODEL: &str = "student-chat";
+pub const RESEARCH_MODEL: &str = "researcher-llm";
 const MONDAY_NINE_AM: i64 = 1_796_115_600;
 const USAGE_WAIT: Duration = Duration::from_secs(5);
 
@@ -68,12 +69,23 @@ pub fn backend() -> Result<ScriptedInference, Failure> {
     Ok(ScriptedInference::new().with_chat_model(Tier::Student, ModelId::new(MODEL)?))
 }
 
+pub fn both_tiers() -> Result<ScriptedInference, Failure> {
+    Ok(backend()?.with_chat_model(Tier::Researcher, ModelId::new(RESEARCH_MODEL)?))
+}
+
 pub fn words(count: usize) -> Vec<String> {
     (0..count).map(|index| format!(" w{index}")).collect()
 }
 
 pub fn student() -> Caller {
     Caller::new(UserId::from_uuid(Uuid::now_v7()), [USE])
+}
+
+pub fn researcher() -> Caller {
+    Caller::new(
+        UserId::from_uuid(Uuid::now_v7()),
+        [USE, USE_RESEARCH_MODELS],
+    )
 }
 
 pub fn admin() -> Caller {
@@ -171,14 +183,18 @@ pub fn chat(
 
 impl Lab {
     pub async fn enrolled_student(&self) -> Result<Caller, Failure> {
-        let name = format!("student-{}", Uuid::now_v7().simple());
+        self.enrolled(Persona::Student).await
+    }
+
+    pub async fn enrolled(&self, persona: Persona) -> Result<Caller, Failure> {
+        let name = format!("{}-{}", persona.key(), Uuid::now_v7().simple());
         let user = create_local_account(
             self.state.db.pool(),
             NewLocalAccount {
                 username: name.clone(),
                 password: SecretString::new("a long enough password for tests"),
                 display_name: name,
-                persona: Persona::Student,
+                persona,
             },
             self.clock.now(),
         )
