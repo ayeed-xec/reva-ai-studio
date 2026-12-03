@@ -11,6 +11,7 @@ mod http;
 mod jobs;
 mod learning;
 mod service;
+mod standings;
 mod store;
 
 use std::convert::Infallible;
@@ -26,6 +27,7 @@ use studio_ports::grading::GradingRunner;
 use studio_ports::roster::Roster;
 
 pub use docker::DockerRunner;
+pub use standings::SubmissionStandings;
 
 use crate::http::{LONGEST_NOTEBOOK, review, student};
 

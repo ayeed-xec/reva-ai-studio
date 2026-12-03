@@ -35,8 +35,9 @@ use crate::roster::PersonId;
 /// ```
 #[async_trait]
 pub trait LabAccess: Send + Sync {
-    /// The labs whose code is `code`, ignoring case, and whether one of them is open now to a
-    /// batch whose class list holds `person`. Empty for an unknown code.
+    /// The labs whose code is `code`, ignoring case, whether one of them is open now to a
+    /// batch whose class list holds `person`, and the class session that batch is in now.
+    /// Empty for an unknown code.
     async fn standing(
         &self,
         code: &str,
@@ -59,6 +60,8 @@ pub struct LabStanding {
     pub labs: Vec<Uuid>,
     /// Whether one of them is published, and already open, to a batch the person is in.
     pub open_to_person: bool,
+    /// The class session of a batch the person is in that is running now, when there is one.
+    pub class_session: Option<Uuid>,
 }
 
 /// Why the labs could not be read.

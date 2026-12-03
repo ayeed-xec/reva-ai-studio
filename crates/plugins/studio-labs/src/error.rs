@@ -1,6 +1,7 @@
 use studio_auth::error::AuthError;
 use studio_auth::roles::RoleError;
 use studio_ports::blobs::BlobError;
+use studio_ports::live_class::LiveClassError;
 use studio_ports::roster::RosterError;
 use studio_ports::value::InvalidValue;
 
@@ -63,6 +64,8 @@ pub enum LabError {
     Users(#[from] AuthError),
     #[error("the class lists could not be read: {0}")]
     Roster(#[from] RosterError),
+    #[error(transparent)]
+    LiveClass(#[from] LiveClassError),
     #[error("the labs database could not be used: {0}")]
     Database(#[from] sqlx::Error),
     #[error("column {0} holds a value the labs plugin does not accept")]

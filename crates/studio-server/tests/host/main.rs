@@ -4,6 +4,7 @@ mod events;
 mod extensions;
 mod health;
 mod jobs;
+mod live_class;
 mod monitoring;
 mod nav;
 mod notifications;

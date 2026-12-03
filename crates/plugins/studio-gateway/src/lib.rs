@@ -5,6 +5,7 @@ mod error;
 mod gateway;
 mod http;
 mod jobs;
+mod live;
 mod metering;
 mod openai;
 mod scheduler;
@@ -15,10 +16,13 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::routing::{delete, get, post, put};
+use sqlx::PgPool;
 use studio_plugin::events::NotebookStopped;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::inference::InferenceBackend;
 use studio_ports::labs::LabAccess;
+
+pub use live::ClassModelUsage;
 
 use crate::gateway::Gateway as Shared;
 
@@ -34,6 +38,12 @@ impl Gateway {
         Self {
             shared: Arc::new(Shared::new(inference, labs)),
         }
+    }
+}
+
+impl Gateway {
+    pub fn class_model_usage(&self, pool: PgPool) -> ClassModelUsage {
+        ClassModelUsage::new(pool, Arc::clone(&self.shared))
     }
 }
 

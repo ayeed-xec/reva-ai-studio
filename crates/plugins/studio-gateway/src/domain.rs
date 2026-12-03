@@ -257,6 +257,7 @@ pub struct Grant {
     pub lab: Option<LabId>,
     pub priority: Priority,
     pub caps: Caps,
+    pub personal: bool,
 }
 
 pub fn granted_completion_tokens(requested: Option<NonZeroU32>, cap: NonZeroU32) -> NonZeroU32 {

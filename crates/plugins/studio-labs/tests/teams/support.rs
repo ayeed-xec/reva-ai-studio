@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::Router;
@@ -20,7 +21,9 @@ use studio_plugin::events::teaching::LabPublished;
 use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, PluginState, Scope, Subscription, UserId,
 };
-use studio_ports::fakes::{InMemoryBlobStore, InMemoryRoster};
+use studio_ports::fakes::{
+    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemoryWorkProgress,
+};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
@@ -38,6 +41,8 @@ pub struct Host {
     app: Router,
     pub clock: Arc<ManualClock>,
     pub roster: Arc<InMemoryRoster>,
+    pub work: Arc<InMemoryWorkProgress>,
+    pub model: Arc<InMemoryModelUse>,
     pub announced: Arc<Mutex<Vec<LabPublished>>>,
     registry: Registry,
     database: TestDb,
@@ -63,9 +68,13 @@ impl Host {
     pub async fn start() -> Result<Self, Box<dyn Error>> {
         let database = TestDb::new().await?;
         let roster = Arc::new(InMemoryRoster::new());
+        let work = Arc::new(InMemoryWorkProgress::new());
+        let model = Arc::new(InMemoryModelUse::new(NonZeroU32::MIN));
         let registry = Registry::new(vec![Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
             roster.clone(),
+            work.clone(),
+            model.clone(),
         ))])?;
         let clock = Arc::new(ManualClock::starting_at(
             OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
@@ -112,6 +121,8 @@ impl Host {
             app,
             clock,
             roster,
+            work,
+            model,
             announced,
             registry,
             database,

@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { Button } from '../../ui/Button';
+import { Button, ButtonLink } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import { batchChoicesQuery, classSlotsQuery, createClassSlot, type BatchChoice } from './api';
-import { batchName, describeSlot, formatPeriod, fromLocalInput, nextFullHour, toLocalInput } from './labels';
+import { batchName, describeSlot, formatPeriod, fromLocalInput, isRunning, nextFullHour, toLocalInput } from './labels';
 
 const twoHours = 2 * 60 * 60 * 1000;
 
@@ -119,6 +119,7 @@ export function ClassSlotsPanel() {
   const slots = useQuery(classSlotsQuery);
   const batches = useQuery(batchChoicesQuery);
   const names = new Map((batches.data ?? []).map((batch) => [batch.id, batch.name]));
+  const now = new Date();
   return (
     <Panel title="Class sessions" flush>
       <div className="p-4">
@@ -137,6 +138,17 @@ export function ClassSlotsPanel() {
                   { header: 'Session', cell: (slot) => slot.name },
                   { header: 'When', cell: (slot) => formatPeriod(slot.starts_at, slot.ends_at) },
                   { header: 'Batch', cell: (slot) => batchName(names, slot.cohort_id) },
+                  {
+                    header: 'Live view',
+                    cell: (slot) =>
+                      isRunning(slot, now) ? (
+                        <ButtonLink to={`/teaching/class-sessions/${slot.id}/live`} aria-label={`Open live view of ${slot.name}`}>
+                          Open live view
+                        </ButtonLink>
+                      ) : (
+                        <span className="text-muted">Opens when the session starts</span>
+                      ),
+                  },
                 ]}
               />
             )

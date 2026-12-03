@@ -3228,6 +3228,214 @@
         }
       }
     },
+    "/api/labs/class-slots/{slot}/live": {
+      "get": {
+        "operationId": "getLiveClass",
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who is in the class session, how each student is doing, the model queue and the answer length.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveClass"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person does not teach this class session's batch (not_batch_teacher), or lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No class session with that id exists (class_slot_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The live figures or labs could not be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/class-slots/{slot}/answer-length": {
+      "put": {
+        "operationId": "setClassAnswerLength",
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewClassAnswerLength"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The class gets this answer length while the class session runs."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person does not teach this class session's batch (not_batch_teacher), or lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No class session with that id exists (class_slot_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The answer length is above what the studio allows (answer_length_refused).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The live figures or labs could not be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "restoreClassAnswerLength",
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The class is back to the usual answer length."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person does not teach this class session's batch (not_batch_teacher), or lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No class session with that id exists (class_slot_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The live figures or labs could not be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/labs/assigned": {
       "get": {
         "operationId": "listAssignedLabs",
@@ -11255,6 +11463,156 @@
             "items": {
               "$ref": "#/components/schemas/ClassSlot"
             }
+          }
+        }
+      },
+      "LiveStudent": {
+        "type": "object",
+        "required": [
+          "roll_number",
+          "name",
+          "here",
+          "model_requests",
+          "progress",
+          "graded_labs",
+          "labs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "roll_number": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "here": {
+            "type": "boolean"
+          },
+          "model_requests": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "progress": {
+            "type": "string",
+            "enum": [
+              "done",
+              "working",
+              "stuck",
+              "not_signed_in"
+            ]
+          },
+          "graded_labs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "labs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClassAnswerLength": {
+        "type": "object",
+        "required": [
+          "usual_tokens",
+          "class_tokens",
+          "current_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "usual_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "class_tokens": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_tokens": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "LiveClass": {
+        "type": "object",
+        "required": [
+          "class_session",
+          "running",
+          "on_class_list",
+          "here_now",
+          "not_signed_in",
+          "done",
+          "working",
+          "stuck",
+          "waiting_for_model",
+          "answer_length",
+          "students"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "class_session": {
+            "$ref": "#/components/schemas/ClassSlot"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "on_class_list": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "here_now": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_signed_in": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "working": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stuck": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waiting_for_model": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "answer_length": {
+            "$ref": "#/components/schemas/ClassAnswerLength"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveStudent"
+            }
+          }
+        }
+      },
+      "NewClassAnswerLength": {
+        "type": "object",
+        "required": [
+          "answer_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "answer_tokens": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       },
