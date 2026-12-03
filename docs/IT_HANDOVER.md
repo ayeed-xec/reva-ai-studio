@@ -197,16 +197,17 @@ Cluster accounts: nobody gets a Rancher account by signing in. An admin switches
 
 ### 5.1 The database
 
-All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the owning plugin's prefix. Tables on `main` (migrations 0001 to 0022) in groups:
+All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the owning plugin's prefix. Tables on `main` (migrations 0001 to 0031) in groups:
 
 | Group | Tables | Personal data | Kept for |
 |---|---|---|---|
-| People and sign-in | `users`, `oidc_identities`, `local_accounts`, `sessions`, `sign_in_attempts` | Display name, e-mail, the provider's subject identifier, local user name and password hash. Sessions hold a hash of the cookie. Sign-in attempts hold a one-time nonce and PKCE verifier | Users, identities, accounts: no deletion exists in the software, so indefinitely. Sessions: 12 hour life, but an expired row is only removed at sign-out, so expired rows accumulate. Sign-in attempts: removed when used |
+| People and sign-in | `users`, `oidc_identities`, `local_accounts`, `sessions`, `sign_in_attempts` | Display name, e-mail, the provider's subject identifier, local user name and password hash, the time of the last sign-in and the time a person was disabled (`users.signed_in_at`, `users.disabled_at`, migration 0030). Sessions hold a hash of the cookie. Sign-in attempts hold a one-time nonce and PKCE verifier | Users, identities, accounts: no deletion exists in the software, so indefinitely. Sessions: 12 hour life; the job runner deletes expired rows every hour, in batches of 500. Sign-in attempts: removed when used |
 | Roles | `roles`, `role_permissions`, `role_assignments`, `role_changes` | Who holds which role and who changed it, when (user ids) | Indefinitely, by design: `role_changes` is a history |
 | Class lists | `people_cohorts`, `people_enrolments` | **Roll number, name and e-mail address of every enrolled student**, per batch | Indefinitely. Enrolments are deleted with their batch, but no code path that deletes a batch was found **[verify]**. No expiry |
 | Labs | `labs_labs`, `labs_versions`, `labs_class_slots`, `labs_assignments` | Creator's user id; lab text. Published versions are immutable | Indefinitely |
 | Grading and results | `grading_assignments`, `grading_submissions`, `grading_checks`, `grading_overrides`, `grading_extensions` | Student id, scores, per-check results, the reviewer who changed a score and why, free-text reasons for extensions | Indefinitely. These are assessment records; the university's rule decides the period **[verify]** |
-| Model gateway | `gateway_usage`, `gateway_lab_tokens`, `gateway_user_caps`, `gateway_labs`, `gateway_settings` | Per request: user id, lab, model, outcome, token counts, timings. **No prompt or answer text.** Tokens are hashes with an expiry | Indefinitely. No clean-up job |
+| Model gateway | `gateway_usage`, `gateway_lab_tokens`, `gateway_access_keys`, `gateway_class_answer_lengths`, `gateway_user_caps`, `gateway_labs`, `gateway_settings` | Per request: user id, lab, model, outcome, token counts, timings. **No prompt or answer text.** Lab tokens and personal access keys (migration 0023: name, expiry, last use) are stored as hashes with an expiry. The answer length of a live class session | Indefinitely. No clean-up job |
+| GPU hour requests | `people_compute_requests`, `people_compute_charges` | Student id, the minutes and GPU size asked for, the **free-text reason**, who endorsed and who decided, the decision note, minutes charged per booking (migrations 0024 and 0029) | Indefinitely. No clean-up job |
 | Notifications | `notifications_preferences`, `notifications_deliveries`, `notifications_templates`, `notifications_due_soon` | Recipient id and name, e-mail address or Teams channel, quiet hours, time zone, the message facts and subject, errors | Indefinitely. No clean-up job |
 | Booking | `booking_slices`, `booking_bookings`, `booking_transitions`, `booking_loans`, `booking_lending_switches`, `booking_drift`, `booking_reconciliations` | User id, when and which GPU slice, check-in and end times, minutes used | Indefinitely |
 | Fine-tune and queue | `finetune_runs`, `finetune_run_metrics`, `finetune_run_artefacts`, `queue_jobs`, `queue_windows` | Owner id, run and job names, base model, dataset names, commands and job specifications (`jsonb`), reasons for windows, decisions | Indefinitely |
@@ -711,4 +712,4 @@ The platform owner (the university):
 
 22. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
 23. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
-24. Migrations 0023 and later (access keys, requests and grants, live class, queue follow-ups, teaching API) are not on `main` yet. Section 5.1 must gain their tables when they merge.
+24. Section 5.1 lists every table up to migration 0031. Migration 0032 (settings screens and the secret store, PR #69) is not on `main` yet; add its tables to 5.1 when it merges. Migrations 0026 to 0028 and 0031 add no tables: a queue admission time, the teaching-rights permissions and an admin contact setting, the removal of the prompt retention setting, and the research-model permissions.
