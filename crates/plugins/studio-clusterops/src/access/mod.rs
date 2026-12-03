@@ -73,26 +73,35 @@ pub(crate) async fn switch(
     Path(user): Path<Uuid>,
     Json(switch): Json<ClusterAccessSwitch>,
 ) -> Result<Json<ActionRecord>, ConsoleFailure> {
-    let person = people::users(state.db.pool())
-        .await?
-        .into_iter()
+    let everyone = people::users(state.db.pool()).await?;
+    let person = everyone
+        .iter()
         .find(|person| person.id.as_uuid() == user)
         .ok_or_else(|| {
             ConsoleFailure::Missing(
                 "This person is no longer on the People list. Reload the page.".to_owned(),
             )
         })?;
-    let username = cluster_username(&person).ok_or_else(|| {
+    let username = cluster_username(person).ok_or_else(|| {
         Refusal::Invalid(format!(
             "{} has no email address that can be used as a cluster username, so cluster access cannot be turned on.",
             person.display_name
         ))
     })?;
+    if everyone.iter().any(|other| {
+        other.id != person.id && cluster_username(other).as_deref() == Some(username.as_str())
+    }) {
+        return Err(Refusal::NotAllowed(format!(
+            "Another person on the People list would get the same cluster username {username}, so cluster access for {} must be changed in Rancher.",
+            person.display_name
+        ))
+        .into());
+    }
     let rancher = console.rancher.users(None).await?;
     let action = match (switch.on, account(&rancher, &username)) {
         (true, None) => Action::AddUser {
             display_name: person.display_name.clone(),
-            roles: project_roles(&person),
+            roles: project_roles(person),
             username,
         },
         (true, Some(existing)) if !is_active(existing) => Action::ActivateUser { username },

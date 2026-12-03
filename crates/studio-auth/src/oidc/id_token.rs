@@ -31,6 +31,8 @@ struct Claims {
     nonce: Option<String>,
     name: Option<String>,
     email: Option<String>,
+    email_verified: Option<serde_json::Value>,
+    xms_edov: Option<serde_json::Value>,
     groups: Option<Vec<String>>,
     #[serde(rename = "_claim_names")]
     claim_names: Option<ClaimNames>,
@@ -90,7 +92,10 @@ impl IdTokenVerifier {
         Ok(VerifiedIdentity {
             subject: claims.sub,
             display_name,
-            email: claims.email,
+            email: claims.email.filter(|_| {
+                !said_unverified(claims.email_verified.as_ref())
+                    && !said_unverified(claims.xms_edov.as_ref())
+            }),
             groups,
         })
     }
@@ -114,6 +119,14 @@ impl IdTokenVerifier {
         decode::<Claims>(token, &key, &validation)
             .map(|data| data.claims)
             .map_err(|error| IdTokenError::from_jwt(&error))
+    }
+}
+
+fn said_unverified(claim: Option<&serde_json::Value>) -> bool {
+    match claim {
+        Some(serde_json::Value::Bool(verified)) => !verified,
+        Some(serde_json::Value::String(verified)) => verified.eq_ignore_ascii_case("false"),
+        _ => false,
     }
 }
 
@@ -156,5 +169,21 @@ impl IdTokenError {
             ErrorKind::MissingRequiredClaim(claim) => Self::MissingClaim(claim.clone()),
             _ => Self::Malformed,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::said_unverified;
+
+    #[test]
+    fn an_email_the_provider_marks_unverified_is_not_used_to_find_a_person() {
+        assert!(said_unverified(Some(&json!(false))));
+        assert!(said_unverified(Some(&json!("False"))));
+        assert!(!said_unverified(Some(&json!(true))));
+        assert!(!said_unverified(Some(&json!("true"))));
+        assert!(!said_unverified(None));
     }
 }

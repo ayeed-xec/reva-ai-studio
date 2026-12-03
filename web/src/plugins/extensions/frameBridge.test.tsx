@@ -127,6 +127,8 @@ describe('the add-on frame bridge in the shell', () => {
     ['an encoded step up', { path: '/api/ext/hellopy/%2e%2e/%2E%2E/admin' }],
     ['an encoded slash', { path: '/api/ext/hellopy/a%2f..%2f..%2fadmin' }],
     ['a backslash', { path: '/api/ext/hellopy/..\\notices' }],
+    ['a step up split by a tab', { path: '/api/ext/hellopy/.\t./.\t./extensions/installations' }],
+    ['a step up split by a newline', { path: '/api/ext/hellopy/.\n./.\n./extensions/installations' }],
     ['a full address', { path: 'https://elsewhere.example/api/ext/hellopy/feedback' }],
     ['a method forms cannot send', { method: 'DELETE' }],
     ['a body on a read', { method: 'GET' }],
