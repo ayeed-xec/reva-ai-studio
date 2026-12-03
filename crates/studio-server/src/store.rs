@@ -90,6 +90,14 @@ pub async fn open_notebook(
         .map_err(|error| ShelfError(error.to_string()))
 }
 
+pub async fn batches_taking(pool: &PgPool, lab: Uuid) -> Result<Vec<Uuid>, ShelfError> {
+    sqlx::query_scalar("SELECT DISTINCT cohort_id FROM labs_assignments WHERE lab_id = $1")
+        .bind(lab)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| ShelfError(error.to_string()))
+}
+
 fn decode_notebook(lab: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>> {
     let version: i32 = row.try_get("number")?;
     let runs_on = match (

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use studio_plugin::events::NotebookSubmitted;
 use studio_plugin::{PluginState, UserId};
 use studio_ports::blobs::BlobKey;
 use studio_ports::roster::{BatchId, PersonId};
@@ -51,6 +52,11 @@ pub async fn submit(
     .await?;
     jobs::enqueue(&mut transaction, submission, now).await?;
     transaction.commit().await?;
+    state.publish(&NotebookSubmitted {
+        student,
+        lab: assignment.lab.as_uuid(),
+        notebook_key: notebook_key.as_str().to_owned(),
+    });
     Ok(submission)
 }
 

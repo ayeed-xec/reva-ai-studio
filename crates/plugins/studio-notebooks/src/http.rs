@@ -1,20 +1,22 @@
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use studio_plugin::events::NotebookStopped;
 use studio_plugin::{Caller, PluginState, Problem};
 use studio_ports::notebooks::{ServerSpec, ServerState};
 use url::form_urlencoded::byte_serialize;
 use uuid::Uuid;
 
-use crate::Shared;
 use crate::error::NotebookError;
 use crate::hub::{Hub, hub_name};
 use crate::lite::{file_names, is_installed, is_notebook};
 use crate::shelf::{LabNotebook, RunsOn};
+use crate::versions;
+use crate::{Shared, lab_folder};
 
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,7 +40,13 @@ pub struct NotebookPage {
     server: Option<ServerStatus>,
     browser_ready: bool,
     address: String,
+    notebook_file: Option<String>,
     grading_assignment: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+struct Leaving {
+    notebook: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,8 +82,13 @@ pub(crate) async fn stop(
     State(state): State<PluginState>,
     caller: Caller,
     Path(lab): Path<Uuid>,
+    body: Bytes,
 ) -> Result<StatusCode, Problem> {
     let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let sent = serde_json::from_slice::<Leaving>(&body)
+        .ok()
+        .and_then(|leaving| leaving.notebook);
+    versions::keep_at_session_end(&shared, &state, &caller, lab, &notebook, sent).await;
     if let (RunsOn::Server { .. }, Some(hub)) = (notebook.runs_on, shared.hub.as_ref()) {
         let user = hub_name(caller.user()).map_err(NotebookError::from)?;
         hub.stop(&user).await.map_err(NotebookError::from)?;
@@ -117,6 +130,11 @@ async fn open(
     if server == Some(ServerState::Stopped) {
         stopped(state, caller, &notebook);
     }
+    let notebook_file = match shared.notebook_file(&notebook).await {
+        Ok(name) => Some(name),
+        Err(NotebookError::NoNotebookFile) => None,
+        Err(error) => return Err(error),
+    };
     let address = match (server, shared.hub.as_ref()) {
         (Some(_), Some(hub)) => server_address(hub, caller, &notebook)?,
         _ => browser_address(shared, lab, &notebook).await?,
@@ -135,6 +153,7 @@ async fn open(
         }),
         browser_ready: is_installed(&shared.browser).await,
         address,
+        notebook_file,
         grading_assignment: notebook.grading_assignment,
     })
 }
@@ -144,11 +163,7 @@ fn server_address(
     caller: &Caller,
     notebook: &LabNotebook,
 ) -> Result<String, NotebookError> {
-    let folder = notebook
-        .files
-        .as_str()
-        .rsplit_once('/')
-        .map_or("", |(folder, _)| folder);
+    let folder = lab_folder(notebook);
     let path = format!(
         "jupyter/user/{}/lab/tree/{folder}",
         hub_name(caller.user())?

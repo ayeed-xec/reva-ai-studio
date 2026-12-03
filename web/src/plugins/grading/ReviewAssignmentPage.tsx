@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
+import { useRights } from '../../shell/useRights';
 import { Button, ButtonLink } from '../../ui/Button';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { PageHead } from '../../ui/PageHead';
@@ -17,7 +18,7 @@ import {
   type GradingAssignment,
   type GradingReview,
 } from './api';
-import { Dialog } from './Dialog';
+import { Dialog } from '../../ui/Dialog';
 import { ExtensionDialog } from './ExtensionDialog';
 import { LateBadge, StatePill, pointsText, submittedText, when } from './display';
 import { SubmissionReview } from './SubmissionReview';
@@ -172,6 +173,7 @@ function Review({ review }: { review: GradingReview }) {
   const panel = useRef<HTMLDivElement>(null);
   const classes = useQuery(classNamesQuery);
   const { can_release: canRelease, can_extend: canExtend } = assignment;
+  const canSeeVersions = useRights().onBatch('notebooks.view_student_versions', assignment.batch_id);
   const className = classes.data?.get(assignment.batch_id);
   const position = submissions.findIndex((row) => row.id === selected);
   const next = submissions.at(position + 1);
@@ -254,6 +256,11 @@ function Review({ review }: { review: GradingReview }) {
                   >
                     Review<span className="sr-only"> {row.student_name}</span>
                   </Button>
+                  {canSeeVersions ? (
+                    <ButtonLink to={`/notebooks/${assignment.lab_id}/students/${row.student_id}`}>
+                      Versions<span className="sr-only">{` of ${row.student_name}'s notebook`}</span>
+                    </ButtonLink>
+                  ) : null}
                   {canExtend ? (
                     <Button
                       onClick={() => {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { StudioApiError } from '../../api/client';
 import { QueryStatus } from '../../shell/QueryStatus';
@@ -8,24 +8,23 @@ import { PageHead } from '../../ui/PageHead';
 import { EmptyState, ErrorState, LoadingState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { AskModelPanel } from './AskModelPanel';
-import { notebookQuery, useStartNotebook, useStopNotebook, type NotebookPage as Notebook } from './api';
+import {
+  notebookQuery,
+  stopWithNotebook,
+  useStartNotebook,
+  useStopNotebook,
+  type NotebookPage as Notebook,
+  type RestoredNotebookVersion,
+} from './api';
+import { byteSize, readNotebook, saveAll, writeNotebook } from './jupyter';
+import { SaveVersionDialog } from './SaveVersionDialog';
+import { VersionsPanel } from './VersionsPanel';
 
 const STARTING_SERVER = 'Starting your notebook. This takes up to a minute the first time.';
 const PREPARING_BROWSER = 'Preparing your notebook. The first open downloads about 10 to 20 MB.';
 const COULD_NOT_START = 'Your notebook could not start. Try again; if it keeps failing, tell your faculty.';
-
-interface JupyterWindow {
-  jupyterapp?: { commands: { execute: (command: string) => Promise<unknown> } };
-}
-
-async function saveAll(frame: HTMLIFrameElement | null): Promise<boolean> {
-  const app = (frame?.contentWindow as JupyterWindow | null | undefined)?.jupyterapp;
-  if (app === undefined) {
-    return false;
-  }
-  await app.commands.execute('docmanager:save-all');
-  return true;
-}
+const COPY_EVERY_MS = 60_000;
+const BEACON_LIMIT = 60_000;
 
 export default function NotebookPage() {
   const { labId = '' } = useParams();
@@ -50,7 +49,11 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const [opened, setOpened] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [sawRunning, setSawRunning] = useState(false);
+  const [savingVersion, setSavingVersion] = useState(false);
+  const [frameKey, setFrameKey] = useState(0);
+  const latest = useRef<string | null>(null);
   const onServer = notebook.runs_in === 'server';
+  const file = notebook.notebook_file;
 
   if (notebook.server === 'running' && !sawRunning) {
     setSawRunning(true);
@@ -60,20 +63,75 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const showing = opened && ready;
   const stoppedByUs = stop.isSuccess && notebook.server === 'stopped';
   const stoppedIdle = onServer && sawRunning && notebook.server === 'stopped' && !stop.isSuccess;
+  const versionReady = file !== null && (onServer ? showing : showing && loaded);
+
+  const current = useCallback(async (): Promise<string | null> => {
+    if (onServer || file === null) {
+      return null;
+    }
+    const text = await readNotebook(frame.current, file, true);
+    if (text !== null) {
+      latest.current = text;
+    }
+    return text;
+  }, [onServer, file]);
+
+  const putBack = useCallback(async (restored: RestoredNotebookVersion) => {
+    if (restored.notebook === null) {
+      return;
+    }
+    const written = await writeNotebook(frame.current, restored.file_name, restored.notebook);
+    if (!written) {
+      throw new Error('the notebook is not open');
+    }
+    latest.current = restored.notebook;
+    setLoaded(false);
+    setFrameKey((key) => key + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!showing || onServer || file === null) {
+      return undefined;
+    }
+    const copy = window.setInterval(() => {
+      readNotebook(frame.current, file, false).then(
+        (text) => {
+          if (text !== null) {
+            latest.current = text;
+          }
+        },
+        () => undefined,
+      );
+    }, COPY_EVERY_MS);
+    return () => {
+      window.clearInterval(copy);
+    };
+  }, [showing, onServer, file]);
 
   useEffect(() => {
     if (!showing || onServer) {
       return undefined;
     }
     const leave = () => {
-      if ('sendBeacon' in navigator) {
+      if (!('sendBeacon' in navigator)) {
+        return;
+      }
+      const text = latest.current;
+      const body = JSON.stringify({ notebook: text });
+      if (text !== null && byteSize(body) <= BEACON_LIMIT) {
+        navigator.sendBeacon(`/api/notebooks/labs/${lab}/stop`, new Blob([body], { type: 'application/json' }));
+      } else {
         navigator.sendBeacon(`/api/notebooks/labs/${lab}/stop`);
       }
     };
     window.addEventListener('pagehide', leave);
     return () => {
       window.removeEventListener('pagehide', leave);
-      leave();
+      if (latest.current === null) {
+        leave();
+      } else {
+        stopWithNotebook(lab, latest.current).catch(leave);
+      }
     };
   }, [showing, onServer, lab]);
 
@@ -90,6 +148,9 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const save = () => {
     saveAll(frame.current).then(
       (saved) => {
+        if (saved) {
+          void current().catch(() => null);
+        }
         show(
           saved ? 'Saved your notebook.' : 'Your notebook is still opening. Try Save again in a moment.',
           saved ? 'ok' : 'info',
@@ -129,6 +190,15 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
             {showing && !onServer ? (
               <Button variant="primary" onClick={save}>
                 Save
+              </Button>
+            ) : null}
+            {versionReady ? (
+              <Button
+                onClick={() => {
+                  setSavingVersion(true);
+                }}
+              >
+                Save version
               </Button>
             ) : null}
             {showing ? null : (
@@ -181,6 +251,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
         <>
           {loaded ? null : <LoadingState label={PREPARING_BROWSER} />}
           <iframe
+            key={frameKey}
             ref={frame}
             title={`Notebook for ${notebook.title}`}
             src={notebook.address}
@@ -190,6 +261,19 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
             className="h-[75vh] w-full rounded-box border border-line bg-bg"
           />
         </>
+      ) : null}
+      {file === null ? null : (
+        <VersionsPanel lab={lab} ready={versionReady} onServer={onServer} current={current} onRestored={putBack} />
+      )}
+      {savingVersion ? (
+        <SaveVersionDialog
+          lab={lab}
+          current={current}
+          needsCopy={!onServer}
+          onClose={() => {
+            setSavingVersion(false);
+          }}
+        />
       ) : null}
       {onServer ? null : <AskModelPanel />}
     </div>
