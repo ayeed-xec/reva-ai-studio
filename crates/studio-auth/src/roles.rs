@@ -352,6 +352,84 @@ async fn grant(
     Ok(row.id)
 }
 
+pub async fn replace_builtin_role(
+    pool: &PgPool,
+    actor: &Actor<'_>,
+    catalogue: &Catalogue,
+    user: UserId,
+    new_role: RoleId,
+    now: OffsetDateTime,
+) -> Result<(), RoleError> {
+    let mut transaction = begin(pool).await?;
+    let role = store::role(&mut *transaction, new_role)
+        .await?
+        .ok_or(RoleError::RoleNotFound)?;
+    if role.scope != RoleScope::Global || !is_builtin_key(role.key.as_str()) {
+        return Err(RoleError::NotBuiltinRole(role.name));
+    }
+    authorize(
+        &mut transaction,
+        actor,
+        catalogue,
+        &role.permissions,
+        None,
+        now,
+    )
+    .await?;
+    let held = store::assignments(&mut *transaction, None, Some(user), None).await?;
+    let mut already = false;
+    for entry in held {
+        if entry.scope != RoleScope::Global
+            || entry.source != RoleSource::Admin
+            || !is_builtin_key(entry.role_key.as_str())
+        {
+            continue;
+        }
+        if entry.role_id == role.id {
+            already = true;
+            continue;
+        }
+        store::delete_assignment(&mut transaction, entry.id).await?;
+        store::insert_change(
+            &mut transaction,
+            ChangeRow {
+                actor: Some(actor.user()),
+                request_id: actor.request_id,
+                action: ChangeAction::Unassigned,
+                role_id: Some(entry.role_id),
+                role_name: &entry.role_name,
+                user_id: Some(entry.user_id),
+                scope: Some(entry.scope),
+                scope_id: entry.scope_id,
+                detail: json!({ "source": entry.source, "expires_at": moment(entry.expires_at) }),
+                at: now,
+            },
+        )
+        .await?;
+    }
+    if !already {
+        let assignment = NewAssignment {
+            user,
+            role: role.id,
+            scope: None,
+            expires_at: None,
+        };
+        grant(&mut transaction, actor, &role, &assignment, now).await?;
+    }
+    finish(transaction).await
+}
+
+fn is_builtin_key(key: &str) -> bool {
+    [
+        Persona::Student,
+        Persona::Faculty,
+        Persona::Researcher,
+        Persona::Admin,
+    ]
+    .iter()
+    .any(|persona| persona.key() == key)
+}
+
 pub async fn unassign(
     pool: &PgPool,
     actor: &Actor<'_>,

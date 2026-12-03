@@ -12,7 +12,7 @@ use studio_clusterops::config::{ClusteropsConfig, Console, ServingConfig};
 use studio_clusterops::{Clusterops, HIGH_RISK, READ, WRITE};
 use studio_db::TestDb;
 use studio_plugin::{
-    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
+    Caller, Catalogue, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
 };
 use time::OffsetDateTime;
 use tower::ServiceExt;
@@ -139,6 +139,7 @@ impl Studio {
         ));
         let router = router
             .layer(Extension(caller.clone()))
+            .layer(Extension(Catalogue::new([READ, WRITE, HIGH_RISK], [])))
             .with_state(PluginState::new(
                 self.db.db().clone(),
                 EventBus::new([]),

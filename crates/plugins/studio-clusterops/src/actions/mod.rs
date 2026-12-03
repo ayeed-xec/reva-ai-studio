@@ -55,6 +55,10 @@ pub(crate) enum Action {
     DeactivateUser {
         username: String,
     },
+    SetProjectRoles {
+        username: String,
+        roles: Vec<ProjectRole>,
+    },
     StopSession {
         user: String,
         force: bool,
@@ -205,6 +209,7 @@ impl Action {
             | Self::ActivateUser { .. }
             | Self::AssignRole { .. }
             | Self::RemoveRole { .. }
+            | Self::SetProjectRoles { .. }
             | Self::RestartSession { .. }
             | Self::ExpandVolume { .. }
             | Self::SnapshotVolume { .. }
@@ -252,6 +257,7 @@ impl Action {
             Self::AssignRole { .. } => "assign_role",
             Self::RemoveRole { .. } => "remove_role",
             Self::DeactivateUser { .. } => "deactivate_user",
+            Self::SetProjectRoles { .. } => "set_project_roles",
             Self::StopSession { .. } => "stop_session",
             Self::RestartSession { .. } => "restart_session",
             Self::EditSessionSettings { .. } => "edit_session_settings",
@@ -283,6 +289,7 @@ impl Action {
             | Self::ActivateUser { username }
             | Self::AssignRole { username, .. }
             | Self::RemoveRole { username, .. }
+            | Self::SetProjectRoles { username, .. }
             | Self::DeactivateUser { username } => username,
             Self::StopSession { user, .. } | Self::RestartSession { user } => user,
             Self::EditSessionSettings { .. } => SETTINGS_MAP,

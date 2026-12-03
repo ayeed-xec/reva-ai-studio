@@ -1,69 +1,83 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { useState } from 'react';
-import { QueryStatus } from '../../shell/QueryStatus';
-import { useRights } from '../../shell/useRights';
-import { Button } from '../../ui/Button';
-import { Select } from '../../ui/Field';
-import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
-import { Pill } from '../../ui/Pill';
-import { Table } from '../../ui/Table';
-import { Tabs } from '../../ui/Tabs';
-import { EmptyState } from '../../ui/states';
-import { useToasts } from '../../ui/toasts';
-import { AddPersonForm } from './AddPersonForm';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
+import { useState } from "react";
+import { QueryStatus } from "../../shell/QueryStatus";
+import { useRights } from "../../shell/useRights";
+import { Button } from "../../ui/Button";
+import { Select } from "../../ui/Field";
+import { PageHead } from "../../ui/PageHead";
+import { Panel } from "../../ui/Panel";
+import { Pill } from "../../ui/Pill";
+import { Table } from "../../ui/Table";
+import { Tabs } from "../../ui/Tabs";
+import { EmptyState } from "../../ui/states";
+import { useToasts } from "../../ui/toasts";
+import { AddPersonForm } from "./AddPersonForm";
 import {
   changeRole,
   clusterAccountsQuery,
   keyHoldersQuery,
-  roleAssignmentsQuery,
   setClusterAccess,
-  setDisabled,
+  setSignIn,
   studioRolesQuery,
   usersQuery,
   type ClusterAccount,
   type StudioRole,
   type UserSummary,
-} from './api';
-import { isPersona, personaRoles } from './personas';
+} from "./api";
+import { isPersona, personaRoles } from "./personas";
 
 function lastSignIn(user: UserSummary) {
-  return user.signed_in_at === null ? 'Never signed in' : new Date(user.signed_in_at).toLocaleDateString();
+  return user.signed_in_at === null
+    ? "Never signed in"
+    : new Date(user.signed_in_at).toLocaleDateString();
 }
 
-function account(accounts: UseQueryResult<ClusterAccount[]>, user: UserSummary) {
+function account(
+  accounts: UseQueryResult<ClusterAccount[]>,
+  user: UserSummary,
+) {
   return accounts.data?.find((entry) => entry.user === user.id);
 }
 
-function RoleChoice({ user, roles }: { user: UserSummary; roles: readonly StudioRole[] }) {
+function RoleChoice({
+  user,
+  roles,
+}: {
+  user: UserSummary;
+  roles: readonly StudioRole[];
+}) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
-  const assignments = useQuery(roleAssignmentsQuery);
   const current = user.roles.find((role) => isPersona(role.key));
   const change = useMutation({
-    mutationFn: (role: StudioRole) => {
-      const held = assignments.data?.find((person) => person.id === user.id)?.assignments ?? [];
-      const replaced = held
-        .filter((assignment) => assignment.scope === null && assignment.role.id !== role.id)
-        .filter((assignment) => isPersona(assignment.role.key))
-        .map((assignment) => assignment.id);
-      return changeRole(user.id, role.id, replaced);
-    },
-    onSuccess: async (_, role) => {
-      show(`${user.display_name} is now ${role.name}.`, 'ok');
-      await queryClient.invalidateQueries({ queryKey: ['people'] });
+    mutationFn: (role: StudioRole) => changeRole(user.id, role.id),
+    onSuccess: async (changed, role) => {
+      if (changed.cluster === "failed") {
+        show(
+          `${user.display_name} is now ${role.name}, but their cluster roles could not be updated: ${changed.detail ?? "the cluster did not answer."} Choose their role again to retry.`,
+          "err",
+        );
+      } else {
+        show(`${user.display_name} is now ${role.name}.`, "ok");
+      }
+      await queryClient.invalidateQueries({ queryKey: ["people"] });
     },
     onError: (error) => {
-      show(error.message, 'err');
+      show(error.message, "err");
     },
   });
   return (
     <Select
       aria-label={`Role of ${user.display_name}`}
-      value={current?.id ?? ''}
-      disabled={assignments.data === undefined || change.isPending || user.disabled_at !== null}
+      value={current?.id ?? ""}
+      disabled={change.isPending || user.disabled_at !== null}
       options={[
-        ...(current === undefined ? [{ value: '', label: 'No role yet' }] : []),
+        ...(current === undefined ? [{ value: "", label: "No role yet" }] : []),
         ...roles.map((role) => ({ value: role.id, label: role.name })),
       ]}
       onChange={(event) => {
@@ -76,7 +90,13 @@ function RoleChoice({ user, roles }: { user: UserSummary; roles: readonly Studio
   );
 }
 
-function ClusterSwitch({ user, entry }: { user: UserSummary; entry: ClusterAccount }) {
+function ClusterSwitch({
+  user,
+  entry,
+}: {
+  user: UserSummary;
+  entry: ClusterAccount;
+}) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const flip = useMutation({
@@ -85,17 +105,19 @@ function ClusterSwitch({ user, entry }: { user: UserSummary; entry: ClusterAccou
       show(
         entry.on
           ? `Cluster access is off for ${user.display_name}.`
-          : `Cluster access is on for ${user.display_name}. Their Rancher username is ${entry.username ?? ''}.`,
-        'ok',
+          : `Cluster access is on for ${user.display_name}. Their Rancher username is ${entry.username ?? ""}.`,
+        "ok",
       );
-      await queryClient.invalidateQueries({ queryKey: clusterAccountsQuery.queryKey });
+      await queryClient.invalidateQueries({
+        queryKey: clusterAccountsQuery.queryKey,
+      });
     },
     onError: (error) => {
-      show(error.message, 'err');
+      show(error.message, "err");
     },
   });
   if (entry.username === null) {
-    return 'Needs an email address';
+    return "Needs an email address";
   }
   return (
     <Button
@@ -106,68 +128,67 @@ function ClusterSwitch({ user, entry }: { user: UserSummary; entry: ClusterAccou
         flip.mutate();
       }}
     >
-      {flip.isPending ? 'Changing' : entry.on ? 'On' : 'Off'}
+      {flip.isPending ? "Changing" : entry.on ? "On" : "Off"}
     </Button>
   );
 }
 
-function SignInSwitch({ user, entry }: { user: UserSummary; entry: ClusterAccount | undefined }) {
+function SignInSwitch({ user }: { user: UserSummary }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const disabled = user.disabled_at !== null;
   const flip = useMutation({
-    mutationFn: async () => {
-      await setDisabled(user.id, !disabled);
-      if (!disabled && entry?.on === true) {
-        try {
-          await setClusterAccess(user.id, false);
-        } catch (error) {
-          throw new Error(
-            `${user.display_name} can no longer sign in, but their cluster account is still on: ${error instanceof Error ? error.message : 'the cluster did not answer.'}`,
-            { cause: error },
-          );
-        }
-      }
-    },
+    mutationFn: () => setSignIn(user.id, !disabled),
     onSuccess: () => {
       show(
         disabled
           ? `${user.display_name} can sign in again. Their access keys work again.`
           : `${user.display_name} is disabled. They are signed out and their access keys stop working.`,
-        'ok',
+        "ok",
       );
     },
     onError: (error) => {
-      show(error.message, 'err');
+      show(error.message, "err");
     },
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['people'] });
+      await queryClient.invalidateQueries({ queryKey: ["people"] });
     },
   });
   return (
     <Button
-      aria-label={`${disabled ? 'Enable' : 'Disable'} ${user.display_name}`}
+      aria-label={`${disabled ? "Enable" : "Disable"} ${user.display_name}`}
       disabled={flip.isPending}
       onClick={() => {
         flip.mutate();
       }}
     >
-      {disabled ? 'Enable' : 'Disable'}
+      {disabled ? "Enable" : "Disable"}
     </Button>
   );
 }
 
-function PeopleTable({ caption, users }: { caption: string; users: readonly UserSummary[] }) {
+function PeopleTable({
+  caption,
+  users,
+}: {
+  caption: string;
+  users: readonly UserSummary[];
+}) {
   const rights = useRights();
-  const managesRoles = rights.everywhere('roles.manage');
-  const seesKeys = rights.everywhere('gateway.configure');
-  const seesCluster = rights.everywhere('clusterops.read');
+  const managesRoles = rights.everywhere("roles.manage");
+  const seesKeys = rights.everywhere("gateway.configure");
+  const seesCluster = rights.everywhere("clusterops.read");
   const roles = useQuery({ ...studioRolesQuery, enabled: managesRoles });
   const holders = useQuery({ ...keyHoldersQuery, enabled: seesKeys });
   const accounts = useQuery({ ...clusterAccountsQuery, enabled: seesCluster });
   const choices = personaRoles(roles.data ?? []);
   if (users.length === 0) {
-    return <EmptyState title="Nobody has this role" detail="Give someone this role from the All tab." />;
+    return (
+      <EmptyState
+        title="Nobody has this role"
+        detail="Give someone this role from the All tab."
+      />
+    );
   }
   return (
     <Table
@@ -176,21 +197,23 @@ function PeopleTable({ caption, users }: { caption: string; users: readonly User
       rowKey={(user) => user.id}
       columns={[
         {
-          header: 'Name',
+          header: "Name",
           cell: (user) => (
             <span className="grid">
               <span>{user.display_name}</span>
-              <span className="text-xs text-muted">{user.email ?? user.username ?? ''}</span>
+              <span className="text-xs text-muted">
+                {user.email ?? user.username ?? ""}
+              </span>
             </span>
           ),
         },
         {
-          header: 'Role',
+          header: "Role",
           cell: (user) =>
             managesRoles && choices.length > 0 ? (
               <RoleChoice user={user} roles={choices} />
             ) : user.roles.length === 0 ? (
-              '—'
+              "—"
             ) : (
               <span className="flex flex-wrap gap-1">
                 {user.roles.map((role) => (
@@ -199,46 +222,56 @@ function PeopleTable({ caption, users }: { caption: string; users: readonly User
               </span>
             ),
         },
-        { header: 'Classes', cell: (user) => (user.cohorts.length === 0 ? '—' : user.cohorts.join(', ')) },
-        { header: 'Last sign-in', cell: lastSignIn },
+        {
+          header: "Classes",
+          cell: (user) =>
+            user.cohorts.length === 0 ? "—" : user.cohorts.join(", "),
+        },
+        { header: "Last sign-in", cell: lastSignIn },
         ...(seesKeys
           ? [
               {
-                header: 'Access key',
+                header: "Access key",
                 cell: (user: UserSummary) =>
-                  holders.data === undefined ? '—' : holders.data.includes(user.id) ? 'Has a key' : 'No key',
+                  holders.data === undefined
+                    ? "—"
+                    : holders.data.includes(user.id)
+                      ? "Has a key"
+                      : "No key",
               },
             ]
           : []),
         ...(seesCluster
           ? [
               {
-                header: 'Cluster access',
+                header: "Cluster access",
                 cell: (user: UserSummary) => {
                   const entry = account(accounts, user);
                   if (accounts.isError) {
-                    return 'Cluster not reachable';
+                    return "Cluster not reachable";
                   }
                   if (entry === undefined) {
-                    return '—';
+                    return "—";
                   }
-                  return rights.everywhere('clusterops.write') ? (
+                  return rights.everywhere("clusterops.write") ? (
                     <ClusterSwitch user={user} entry={entry} />
                   ) : entry.on ? (
-                    'On'
+                    "On"
                   ) : (
-                    'Off'
+                    "Off"
                   );
                 },
               },
             ]
           : []),
         {
-          header: 'Sign-in',
+          header: "Sign-in",
           cell: (user) => (
             <span className="flex items-center gap-2">
-              {user.disabled_at === null ? null : <Pill tone="err">Disabled</Pill>}
-              {managesRoles ? <SignInSwitch user={user} entry={account(accounts, user)} /> : null}
+              {user.disabled_at === null ? null : (
+                <Pill tone="err">Disabled</Pill>
+              )}
+              {managesRoles ? <SignInSwitch user={user} /> : null}
             </span>
           ),
         },
@@ -248,19 +281,27 @@ function PeopleTable({ caption, users }: { caption: string; users: readonly User
 }
 
 function PeopleByRole({ users }: { users: readonly UserSummary[] }) {
-  const roles = new Map(users.flatMap((user) => user.roles.map((role) => [role.id, role.name] as const)));
-  const byName = [...roles].sort(([, left], [, right]) => left.localeCompare(right));
+  const roles = new Map(
+    users.flatMap((user) =>
+      user.roles.map((role) => [role.id, role.name] as const),
+    ),
+  );
+  const byName = [...roles].sort(([, left], [, right]) =>
+    left.localeCompare(right),
+  );
   return (
     <Tabs
       label="People by role"
       tabs={[
         {
-          id: 'all',
+          id: "all",
           label: `All (${String(users.length)})`,
           panel: <PeopleTable caption="People" users={users} />,
         },
         ...byName.map(([id, name]) => {
-          const holders = users.filter((user) => user.roles.some((role) => role.id === id));
+          const holders = users.filter((user) =>
+            user.roles.some((role) => role.id === id),
+          );
           return {
             id,
             label: `${name} (${String(holders.length)})`,
@@ -296,7 +337,7 @@ export default function UsersPage() {
   const users = useQuery(usersQuery);
   const rights = useRights();
   const [adding, setAdding] = useState(false);
-  const managesRoles = rights.everywhere('roles.manage');
+  const managesRoles = rights.everywhere("roles.manage");
   return (
     <>
       <PageHead
@@ -323,7 +364,11 @@ export default function UsersPage() {
             }}
           />
         ) : null}
-        <QueryStatus query={users} loading="Loading the people" failure="The list of people could not be loaded">
+        <QueryStatus
+          query={users}
+          loading="Loading the people"
+          failure="The list of people could not be loaded"
+        >
           {(list) =>
             list.length === 0 ? (
               <EmptyState

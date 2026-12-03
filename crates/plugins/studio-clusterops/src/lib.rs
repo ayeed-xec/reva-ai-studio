@@ -108,6 +108,16 @@ impl Plugin for Clusterops {
                 put(access::switch).layer(console.clone()),
             )
             .route(
+                "/access/accounts/{user}/role",
+                Permission::ROLES_MANAGE,
+                put(access::changes::replace_role).layer(console.clone()),
+            )
+            .route(
+                "/access/accounts/{user}/sign-in",
+                Permission::ROLES_MANAGE,
+                put(access::changes::set_sign_in).layer(console.clone()),
+            )
+            .route(
                 "/sessions",
                 READ,
                 get(sessions::list).layer(console.clone()),

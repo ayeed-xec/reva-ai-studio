@@ -51,8 +51,8 @@ pub(crate) struct ActionRecord {
     target: String,
     reason: String,
     risk: Risk,
-    outcome: Outcome,
-    detail: String,
+    pub(crate) outcome: Outcome,
+    pub(crate) detail: String,
     before: Value,
     after: Value,
     #[serde(with = "time::serde::rfc3339")]

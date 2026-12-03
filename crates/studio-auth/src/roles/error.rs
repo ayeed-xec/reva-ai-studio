@@ -55,6 +55,8 @@ pub enum RoleError {
     AlreadyHolds(String),
     #[error("{0} comes from REVA sign-in. Change it in REVA's directory.")]
     DirectoryManaged(String),
+    #[error("{0} is not one of the four built-in roles. Choose Student, Faculty, Researcher or Admin.")]
+    NotBuiltinRole(String),
     #[error("Only people who manage roles can change them. Ask the AI Lab administrators.")]
     NotAllowed,
     #[error(
@@ -94,6 +96,7 @@ impl RoleError {
             Self::EmailTaken(_) => (StatusCode::CONFLICT, "email_taken"),
             Self::AlreadyHolds(_) => (StatusCode::CONFLICT, "already_holds_role"),
             Self::DirectoryManaged(_) => (StatusCode::CONFLICT, "directory_role"),
+            Self::NotBuiltinRole(_) => (StatusCode::UNPROCESSABLE_ENTITY, "not_builtin_role"),
             Self::NotAllowed => (StatusCode::FORBIDDEN, "roles_manage_required"),
             Self::Escalation => (StatusCode::FORBIDDEN, "permission_not_held"),
             Self::LastAdmin => (StatusCode::CONFLICT, "last_admin"),

@@ -160,6 +160,9 @@ async fn draft(
         Action::RemoveRole { username, role } => {
             access::remove_role(console, username, *role).await?
         }
+        Action::SetProjectRoles { username, roles } => {
+            access::set_project_roles(console, username, roles).await?
+        }
         Action::DeactivateUser { username } => access::deactivate_user(console, username).await?,
         Action::StopSession { user, force } => sessions::stop(console, user, *force).await?,
         Action::RestartSession { user } => sessions::restart(console, user).await?,
