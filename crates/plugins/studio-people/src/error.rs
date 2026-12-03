@@ -5,6 +5,7 @@ use studio_plugin::Problem;
 use uuid::Uuid;
 
 use crate::cohort::{CohortId, InvalidCohort};
+use crate::requests::InvalidRequest;
 use crate::roster::RosterRefused;
 
 #[derive(Debug, thiserror::Error)]
@@ -27,6 +28,16 @@ pub(crate) enum PeopleError {
     PersonNotFound(Uuid),
     #[error("{0} is not a faculty member")]
     NotFaculty(String),
+    #[error("no request has this id")]
+    RequestNotFound,
+    #[error("the student already has an open request")]
+    RequestAlreadyOpen,
+    #[error("the request was already {0}")]
+    RequestAlreadyDecided(String),
+    #[error("{0} is not in a batch the caller teaches")]
+    NotYourStudent(String),
+    #[error(transparent)]
+    InvalidRequest(#[from] InvalidRequest),
     #[error("the database could not complete the request: {0}")]
     Database(#[from] sqlx::Error),
     #[error("the user list could not be read: {0}")]
@@ -87,6 +98,31 @@ impl From<PeopleError> for Problem {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "not_faculty",
                 format!("{name} is not a faculty member, so cannot be assigned to a batch."),
+            ),
+            PeopleError::RequestNotFound => Self::new(
+                StatusCode::NOT_FOUND,
+                "request_not_found",
+                "This request does not exist any more. Go back to the list and refresh it.",
+            ),
+            PeopleError::RequestAlreadyOpen => Self::new(
+                StatusCode::CONFLICT,
+                "request_already_open",
+                "You already have a request waiting for an answer. Wait for the decision before sending another.",
+            ),
+            PeopleError::RequestAlreadyDecided(status) => Self::new(
+                StatusCode::CONFLICT,
+                "request_already_decided",
+                format!("This request was already {status}. Refresh the list to see the latest."),
+            ),
+            PeopleError::NotYourStudent(name) => Self::new(
+                StatusCode::FORBIDDEN,
+                "not_your_student",
+                format!("{name} is not in a class you teach, so you cannot endorse this request."),
+            ),
+            PeopleError::InvalidRequest(invalid) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_request",
+                invalid.to_string(),
             ),
             PeopleError::Database(_) | PeopleError::Users(_) => {
                 tracing::error!(%error, "a people request failed");

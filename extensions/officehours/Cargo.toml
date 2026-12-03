@@ -1,0 +1,24 @@
+[package]
+name = "officehours"
+description = "Office hours: faculty publish times and students book 15-minute spots."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+studio-extension = { path = "../../sdk/rust" }
+thiserror.workspace = true
+time = { workspace = true, features = ["macros"] }
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+
+[lints]
+workspace = true

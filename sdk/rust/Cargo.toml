@@ -12,6 +12,7 @@ path = "src/bin/studio-fake-host.rs"
 
 [dependencies]
 anyhow.workspace = true
+axum.workspace = true
 base64.workspace = true
 hex.workspace = true
 http-body-util.workspace = true

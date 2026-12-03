@@ -1,0 +1,19 @@
+[Unit]
+Description=REVA AI Studio extension: Lab feedback
+After=studio-server.service
+
+[Service]
+Type=exec
+EnvironmentFile=-%h/reva-studio/secrets/extensions/labfeedback.env
+ExecStart=%h/reva-studio/current/bin/labfeedback
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target
