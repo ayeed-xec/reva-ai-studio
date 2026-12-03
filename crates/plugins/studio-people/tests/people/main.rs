@@ -2,6 +2,7 @@ mod access;
 mod batch_teams;
 mod batches;
 mod class_lists;
+mod grants;
 mod migration;
 mod roster;
 mod support;

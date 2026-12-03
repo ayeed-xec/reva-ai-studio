@@ -44,6 +44,19 @@ impl WorkloadName {
 text_value!(WorkloadName);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ClaimName(String);
+
+impl ClaimName {
+    pub fn new(value: impl Into<String>) -> Result<Self, InvalidValue> {
+        let value = value.into();
+        require_dns_subdomain("volume claim name", &value)?;
+        Ok(Self(value))
+    }
+}
+
+text_value!(ClaimName);
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ResourceName(String);
 
 impl ResourceName {

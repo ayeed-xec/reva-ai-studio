@@ -6,7 +6,7 @@ import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
-import { batchChoicesQuery, labQuery, type LabAssignment, type LabDetail } from './api';
+import { useBatchChoices, labQuery, type LabAssignment, type LabDetail } from './api';
 import { batchName, formatMoment, formatPeriod } from './labels';
 import { PublishPanel } from './PublishPanel';
 import { Steps } from './Steps';
@@ -15,7 +15,7 @@ import { useLabRights } from './useLabRights';
 import { VersionPanel } from './VersionPanel';
 
 function Assignments({ assignments }: { assignments: readonly LabAssignment[] }) {
-  const batches = useQuery(batchChoicesQuery);
+  const batches = useBatchChoices();
   const names = new Map((batches.data ?? []).map((batch) => [batch.id, batch.name]));
   return (
     <Panel

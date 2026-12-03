@@ -9,7 +9,9 @@ use studio_plugin::Problem;
 use studio_ports::inference::InferenceError;
 use studio_ports::labs::LabAccessError;
 
-use crate::domain::{InvalidLabId, InvalidSettings, PromptOverCap};
+use crate::domain::{
+    InvalidKeyName, InvalidLabId, InvalidSettings, MAX_ACTIVE_ACCESS_KEYS, PromptOverCap,
+};
 use crate::scheduler::Refusal;
 
 #[derive(Debug, thiserror::Error)]
@@ -26,6 +28,12 @@ pub enum GatewayError {
     InvalidRequest(String),
     #[error(transparent)]
     InvalidLab(#[from] InvalidLabId),
+    #[error(transparent)]
+    InvalidKeyName(#[from] InvalidKeyName),
+    #[error(
+        "You already have {MAX_ACTIVE_ACCESS_KEYS} access keys. Revoke one you no longer use, then create the new one."
+    )]
+    TooManyAccessKeys,
     #[error(
         "This lab token is not valid: it has expired, was revoked, or belongs to someone else. Reopen the lab to get a new one."
     )]
@@ -106,6 +114,8 @@ impl GatewayError {
             }
             Self::InvalidRequest(_) => (StatusCode::BAD_REQUEST, "invalid_request"),
             Self::InvalidLab(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_lab"),
+            Self::InvalidKeyName(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_key_name"),
+            Self::TooManyAccessKeys => (StatusCode::CONFLICT, "too_many_access_keys"),
             Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
             Self::LabNotOpen => (StatusCode::FORBIDDEN, "lab_not_open"),
             Self::Labs(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),

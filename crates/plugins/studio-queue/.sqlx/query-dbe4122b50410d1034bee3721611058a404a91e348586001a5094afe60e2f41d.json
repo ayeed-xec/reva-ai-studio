@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT job.id AS \"id: JobId\", job.owner_id, job.name, job.gpu_shares, job.queued_at,\n                  job.started_at, job.admitted_at IS NOT NULL AS \"admitted!\",\n                  (SELECT count(*) FROM queue_jobs AS earlier\n                   WHERE earlier.state = 'waiting' AND earlier.admitted_at IS NULL\n                     AND earlier.queued_at < job.queued_at) AS ahead\n           FROM queue_jobs AS job WHERE job.state = 'waiting'\n           ORDER BY job.queued_at, job.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: JobId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "gpu_shares",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "queued_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "admitted!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "ahead",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "dbe4122b50410d1034bee3721611058a404a91e348586001a5094afe60e2f41d"
+}

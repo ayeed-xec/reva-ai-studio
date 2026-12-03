@@ -1,19 +1,23 @@
+use std::collections::HashMap;
 use std::future::Future;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
-use studio_compute::names::{Namespace, WorkloadName};
+use studio_compute::names::{ImageRef, Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
 use studio_plugin::{Caller, PluginState};
+use uuid::Uuid;
 
+use crate::admission;
+use crate::bookings::BookedShares;
 use crate::config::Settings;
 use crate::domain::{self, Change, JobState, Refusal};
 use crate::error::QueueError;
 use crate::spec::{self, Experiment, JobId, STOP_GRACE};
 use crate::store::{self, NewJob, TrackedJob};
-use crate::view::{Board, JobView};
+use crate::view::{Board, JobView, WaitingList};
 
 pub(crate) const OUTBOUND_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_NAME_CHARS: usize = 80;
@@ -23,6 +27,7 @@ const MAX_COMMAND_CHARS: usize = 4096;
 pub(crate) struct Experiments {
     pub(crate) settings: Settings,
     pub(crate) compute: Arc<dyn ComputeProvider>,
+    pub(crate) bookings: Arc<dyn BookedShares>,
 }
 
 #[derive(Deserialize)]
@@ -43,32 +48,37 @@ pub(crate) async fn board(
 ) -> Result<Board, QueueError> {
     let owner = caller.user().as_uuid();
     let pool = state.db.pool();
-    let now = state.clock.now();
-    let mut cluster_reachable = true;
-    for job in store::live_jobs_of(pool, owner).await? {
-        cluster_reachable &= observe_reporting(state, desk, &job).await?;
-    }
-    let free_shares = match free_shares(desk).await {
-        Ok(free) => Some(free),
-        Err(error) if error.is_upstream() => {
-            tracing::warn!(%error, "free GPU shares could not be counted");
-            cluster_reachable = false;
-            None
-        }
-        Err(error) => return Err(error),
-    };
+    let pass = admission::run(state, desk).await?;
     let jobs = store::jobs_of(pool, owner)
         .await?
         .into_iter()
-        .map(|row| JobView::new(row, free_shares))
+        .map(|row| JobView::new(row, pass.pool))
         .collect();
     Ok(Board::new(
         &desk.settings,
         caller.user(),
         jobs,
-        store::windows_of(pool, owner, now).await?,
-        free_shares,
-        cluster_reachable,
+        store::windows_of(pool, owner, state.clock.now()).await?,
+        pass.pool.map(|pool| pool.free),
+        pass.cluster_reachable,
+    ))
+}
+
+pub(crate) async fn waiting(
+    state: &PluginState,
+    desk: &Experiments,
+) -> Result<WaitingList, QueueError> {
+    let pool = state.db.pool();
+    let pass = admission::run(state, desk).await?;
+    let names: HashMap<Uuid, String> = studio_auth::service::users(pool)
+        .await?
+        .into_iter()
+        .map(|user| (user.id.as_uuid(), user.display_name))
+        .collect();
+    Ok(WaitingList::new(
+        &names,
+        store::waiting_jobs(pool).await?,
+        pass.pool,
     ))
 }
 
@@ -121,8 +131,6 @@ pub(crate) async fn submit(
         settings,
     )
     .map_err(QueueError::Spec)?;
-    let manifest = spec::manifest(&workload);
-    within(desk.compute.create_workload(&workload)).await?;
     let recorded = store::insert_job(
         state.db.pool(),
         &NewJob {
@@ -135,13 +143,12 @@ pub(crate) async fn submit(
             max_run_hours: column_integer(max_run_hours.get())?,
             checkpoint_dir: &checkpoint_dir,
             namespace: settings.namespace.as_str(),
-            job_spec: &manifest,
+            job_spec: &spec::manifest(&workload),
             queued_at: now,
         },
     )
     .await;
     if let Err(error) = recorded {
-        remove_workload(desk, &workload.namespace, &workload.name).await;
         return Err(if store::is_folder_in_use(&error) {
             Refusal::FolderBusy {
                 folder: checkpoint_dir,
@@ -151,6 +158,7 @@ pub(crate) async fn submit(
             error.into()
         });
     }
+    admission::run(state, desk).await?;
     Ok(id)
 }
 
@@ -168,8 +176,10 @@ pub(crate) async fn stop(
             "This job has already ended, so there is nothing to stop.",
         ));
     }
-    let (namespace, name) = workload_of(&job)?;
-    within(desk.compute.delete_workload(&namespace, &name, STOP_GRACE)).await?;
+    if job.admitted {
+        let (namespace, name) = workload_of(&job)?;
+        within(desk.compute.delete_workload(&namespace, &name, STOP_GRACE)).await?;
+    }
     let change = Change {
         state: JobState::Stopped,
         outcome: Some("Stopped by you. Resume it to continue from its last checkpoint.".to_owned()),
@@ -195,14 +205,7 @@ pub(crate) async fn resume(
             "Only a stopped or failed job can be resumed. This one is still queued, running or finished.",
         ));
     }
-    let image = settings.image(&job.image).ok_or_else(|| {
-        QueueError::Invalid(format!(
-            "{} is no longer an allowed container image. Submit the job again with one from the list.",
-            job.image
-        ))
-    })?;
-    let gpu_shares = shares(settings, positive(job.gpu_shares)?)?;
-    let max_run_hours = run_hours(settings, positive(job.max_run_hours)?)?;
+    let (image, gpu_shares, max_run_hours) = checked_job(settings, &job)?;
     let now = state.clock.now();
     let windows = store::approved_windows(pool, owner.as_uuid(), now).await?;
     domain::admit(
@@ -230,31 +233,43 @@ pub(crate) async fn resume(
         settings,
     )
     .map_err(QueueError::Spec)?;
-    within(desk.compute.create_workload(&workload)).await?;
-    let requeued = store::requeue(pool, &job, &spec::manifest(&workload), now).await;
-    match requeued {
-        Ok(true) => Ok(()),
+    match store::requeue(pool, &job, &spec::manifest(&workload), now).await {
+        Ok(true) => {}
         Ok(false) => {
-            remove_workload(desk, &workload.namespace, &workload.name).await;
-            Err(QueueError::WrongState(
+            return Err(QueueError::WrongState(
                 "This job changed while it was being resumed. Reload the page and try again.",
-            ))
+            ));
         }
-        Err(error) => {
-            remove_workload(desk, &workload.namespace, &workload.name).await;
-            Err(if store::is_folder_in_use(&error) {
-                Refusal::FolderBusy {
-                    folder: job.checkpoint_dir,
-                }
-                .into()
-            } else {
-                error.into()
-            })
+        Err(error) if store::is_folder_in_use(&error) => {
+            return Err(Refusal::FolderBusy {
+                folder: job.checkpoint_dir,
+            }
+            .into());
         }
+        Err(error) => return Err(error.into()),
     }
+    admission::run(state, desk).await?;
+    Ok(())
 }
 
-async fn observe_reporting(
+pub(crate) fn checked_job<'a>(
+    settings: &'a Settings,
+    job: &TrackedJob,
+) -> Result<(&'a ImageRef, NonZeroU32, NonZeroU32), QueueError> {
+    let image = settings.image(&job.image).ok_or_else(|| {
+        QueueError::Invalid(format!(
+            "{} is no longer an allowed container image. Submit the job again with one from the list.",
+            job.image
+        ))
+    })?;
+    Ok((
+        image,
+        shares(settings, positive(job.gpu_shares)?)?,
+        run_hours(settings, positive(job.max_run_hours)?)?,
+    ))
+}
+
+pub(crate) async fn observe_reporting(
     state: &PluginState,
     desk: &Experiments,
     job: &TrackedJob,
@@ -289,7 +304,7 @@ async fn observe(
     Ok(())
 }
 
-async fn free_shares(desk: &Experiments) -> Result<u32, QueueError> {
+pub(crate) async fn free_shares(desk: &Experiments) -> Result<u32, QueueError> {
     let nodes = within(desk.compute.gpu_nodes()).await?;
     Ok(nodes
         .iter()
@@ -300,9 +315,13 @@ async fn free_shares(desk: &Experiments) -> Result<u32, QueueError> {
         .fold(0, u32::saturating_add))
 }
 
-async fn remove_workload(desk: &Experiments, namespace: &Namespace, name: &WorkloadName) {
+pub(crate) async fn remove_workload(
+    desk: &Experiments,
+    namespace: &Namespace,
+    name: &WorkloadName,
+) {
     if let Err(error) = within(desk.compute.delete_workload(namespace, name, STOP_GRACE)).await {
-        tracing::warn!(%namespace, %name, %error, "a queued job could not be removed after its record failed");
+        tracing::warn!(%namespace, %name, %error, "a queued job could not be removed after its record changed");
     }
 }
 
@@ -362,7 +381,7 @@ fn run_hours(settings: &Settings, requested: u32) -> Result<NonZeroU32, QueueErr
         })
 }
 
-fn hours(count: NonZeroU32) -> time::Duration {
+pub(crate) fn hours(count: NonZeroU32) -> time::Duration {
     time::Duration::hours(i64::from(count.get()))
 }
 
@@ -376,7 +395,7 @@ pub(crate) fn column_integer(value: u32) -> Result<i32, QueueError> {
         .map_err(|_| QueueError::Invalid(format!("{value} is larger than a job can record")))
 }
 
-async fn within<T, E: Into<QueueError>>(
+pub(crate) async fn within<T, E: Into<QueueError>>(
     call: impl Future<Output = Result<T, E>>,
 ) -> Result<T, QueueError> {
     tokio::time::timeout(OUTBOUND_TIMEOUT, call)

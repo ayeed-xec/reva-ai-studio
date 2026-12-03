@@ -101,3 +101,43 @@ export function unassignFaculty(cohort: string, faculty: string): Promise<void> 
     studioApi.DELETE('/api/people/cohorts/{cohort}/faculty/{faculty}', { params: { path: { cohort, faculty } } }),
   );
 }
+
+export type ComputeRequest = Schemas['ComputeRequest'];
+export type MyGrants = Schemas['MyGrants'];
+export type ComputeRequestDraft = Schemas['ComputeRequestDraft'];
+export type ComputeApproval = Schemas['ComputeApproval'];
+
+export const myGrantsQuery = queryOptions({
+  queryKey: ['people', 'grants', 'mine'],
+  queryFn: () => answerOf(studioApi.GET('/api/people/grants/mine')),
+});
+
+export const endorsementsQuery = queryOptions({
+  queryKey: ['people', 'grants', 'endorsements'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/people/grants/endorsements'))).requests,
+});
+
+export const approvalsQuery = queryOptions({
+  queryKey: ['people', 'grants', 'approvals'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/people/grants/approvals'))).requests,
+});
+
+export function submitGrantRequest(draft: ComputeRequestDraft): Promise<ComputeRequest> {
+  return answerOf(studioApi.POST('/api/people/grants/requests', { body: draft }));
+}
+
+export function endorseGrantRequest(request: string): Promise<ComputeRequest> {
+  return answerOf(studioApi.POST('/api/people/grants/requests/{request}/endorse', { params: { path: { request } } }));
+}
+
+export function approveGrantRequest(request: string, approval: ComputeApproval): Promise<ComputeRequest> {
+  return answerOf(
+    studioApi.POST('/api/people/grants/requests/{request}/approve', { params: { path: { request } }, body: approval }),
+  );
+}
+
+export function declineGrantRequest(request: string, note: string | null): Promise<ComputeRequest> {
+  return answerOf(
+    studioApi.POST('/api/people/grants/requests/{request}/decline', { params: { path: { request } }, body: { note } }),
+  );
+}

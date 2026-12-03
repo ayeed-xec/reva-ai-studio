@@ -1,0 +1,18 @@
+{
+  "protocol": "v1",
+  "id": "labfeedback",
+  "name": "Lab feedback",
+  "version": "1.0.0",
+  "base_url": "http://127.0.0.1:8811",
+  "permissions": ["labs.open", "labs.publish", "people.list_users"],
+  "pages": [
+    { "path": "/feedback", "label": "Lab feedback", "section": "Teaching", "permission": "labs.open" },
+    { "path": "/results", "label": "Lab feedback results", "section": "Teaching", "permission": "labs.publish" }
+  ],
+  "routes": [
+    { "method": "POST", "path": "/feedback", "permission": "labs.open" }
+  ],
+  "events": [
+    { "event": "labs.published", "path": "/events/labs-published" }
+  ]
+}

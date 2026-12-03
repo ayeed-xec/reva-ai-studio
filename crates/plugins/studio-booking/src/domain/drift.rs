@@ -10,6 +10,8 @@ use uuid::Uuid;
 use super::names::{BookingId, SliceId};
 use super::slice::{BOOKING_LABEL, Slice};
 
+const EXPERIMENT_LABEL: &str = "studio.reva.edu.in/experiment";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "booking_drift_kind", rename_all = "snake_case")]
@@ -138,6 +140,9 @@ fn advertised(nodes: &[GpuNode], node: &NodeName, resource: &ResourceName) -> u3
 }
 
 fn unbooked(slices: &[Slice], workload: &Workload, known: &BTreeSet<BookingId>) -> Option<Drift> {
+    if queued(workload) {
+        return None;
+    }
     let gpu = workload.spec.gpu.as_ref()?;
     let node = workload
         .scheduled_on
@@ -160,6 +165,14 @@ fn unbooked(slices: &[Slice], workload: &Workload, known: &BTreeSet<BookingId>) 
         resource: gpu.resource.clone(),
         slices: held,
     })
+}
+
+fn queued(workload: &Workload) -> bool {
+    workload
+        .spec
+        .labels
+        .iter()
+        .any(|(key, value)| key.as_str() == EXPERIMENT_LABEL && !value.as_str().is_empty())
 }
 
 pub fn booked(workload: &Workload) -> Option<BookingId> {

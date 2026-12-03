@@ -53,7 +53,20 @@ async fn queues_a_one_share_job_without_a_booking() -> TestResult {
     assert_eq!(shown["position"], 1);
     assert_eq!(
         shown["waiting_reason"],
-        "A GPU share is free, so your job should start within a few minutes."
+        "A GPU share is free, so it should start within a few minutes."
+    );
+    let spec = &workloads[0].spec;
+    assert_eq!(spec.deadline, Some(Duration::from_secs(8 * 3600)));
+    assert_eq!(spec.command, ["python", "train.py", "--epochs", "10"]);
+    assert_eq!(spec.volumes.len(), 1);
+    assert_eq!(spec.volumes[0].claim.as_str(), "researcher-checkpoints");
+    assert_eq!(
+        spec.volumes[0].mount_path,
+        format!("/checkpoints/{}", researcher.caller.user().as_uuid())
+    );
+    assert_eq!(
+        spec.volumes[0].sub_path,
+        Some(researcher.caller.user().as_uuid().to_string())
     );
     Ok(())
 }
@@ -158,14 +171,86 @@ async fn explains_why_a_job_is_waiting_and_where_it_is_in_the_queue() -> TestRes
     assert_eq!(shown["position"], 2);
     assert_eq!(
         shown["waiting_reason"],
-        "1 experiment is ahead of yours. All GPU shares are busy with other experiments, fine-tune sessions or research models."
+        "1 experiment is ahead of it. All GPU shares are busy with other experiments, fine-tune sessions or research models."
+    );
+    assert_eq!(lab.workloads().await?.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_share_held_for_a_due_booking_is_not_given_to_the_queue() -> TestResult {
+    let lab = lab(3).await?;
+    lab.bookings.set(1);
+    let researcher = lab.researcher().await?;
+
+    let id = lab
+        .submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+
+    assert_eq!(lab.workloads().await?.len(), 0);
+    let shown = lab.job_on_board(&researcher, &id).await?;
+    assert_eq!(shown["state"], "waiting");
+    assert_eq!(
+        shown["waiting_reason"],
+        "All GPU shares are busy with other experiments, fine-tune sessions or research models. 1 GPU share is held for a booked GPU session that is due now."
+    );
+
+    lab.bookings.set(0);
+    let shown = lab.job_on_board(&researcher, &id).await?;
+
+    assert_eq!(lab.workloads().await?.len(), 1);
+    assert_eq!(
+        shown["waiting_reason"],
+        "A GPU share is free, so it should start within a few minutes."
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_job_already_given_shares_counts_against_the_next_one() -> TestResult {
+    let lab = lab(3).await?;
+    let first = lab.researcher().await?;
+    let second = lab.researcher().await?;
+    lab.submitted(&first, &job("first-run", 1)).await?;
+    lab.clock.advance(time::Duration::minutes(1));
+
+    let id = lab.submitted(&second, &job("second-run", 1)).await?;
+
+    assert_eq!(lab.workloads().await?.len(), 1);
+    assert_eq!(lab.job_on_board(&second, &id).await?["position"], 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_administrator_sees_every_waiting_job_and_why_it_waits() -> TestResult {
+    let lab = lab(4).await?;
+    lab.bookings.set(1);
+    let researcher = lab.researcher().await?;
+    let admin = lab.admin().await?;
+    lab.submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+
+    let answer = lab.send(&admin, Method::GET, "/waiting", None).await?;
+    let refused = lab.send(&researcher, Method::GET, "/waiting", None).await?;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(answer.body["free_shares"], 0);
+    assert_eq!(answer.body["booked_shares"], 1);
+    let waiting = &answer.body["jobs"][0];
+    assert_eq!(waiting["name"], "resnet-baseline");
+    assert_eq!(waiting["researcher"], "Fixture researcher");
+    assert_eq!(waiting["position"], 1);
+    assert_eq!(
+        waiting["reason"],
+        "All GPU shares are busy with other experiments, fine-tune sessions or research models. 1 GPU share is held for a booked GPU session that is due now."
     );
     Ok(())
 }
 
 #[tokio::test]
 async fn a_job_paused_for_a_booking_says_it_continues_from_its_checkpoint() -> TestResult {
-    let lab = lab(4).await?;
+    let lab = lab(3).await?;
     let researcher = lab.researcher().await?;
     let id = lab
         .submitted(&researcher, &job("resnet-baseline", 1))

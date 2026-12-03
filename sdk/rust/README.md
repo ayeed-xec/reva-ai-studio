@@ -20,6 +20,51 @@ curl http://127.0.0.1:8790/api/ext/hellopy/greeting
 studio-extension = { path = "../reva-ai-studio/sdk/rust" }
 ```
 
+### With axum
+
+`studio_extension::extension` does the protocol work for an [axum](https://docs.rs/axum) service, which is how the first-party extensions in [`extensions/`](../../extensions) are built:
+
+```rust
+use std::sync::Arc;
+
+use axum::extract::{FromRef, State};
+use axum::routing::get;
+use axum::Router;
+use studio_extension::extension::{Caller, Extension, run};
+use studio_extension::page::{document, escape};
+
+#[derive(Clone)]
+struct App {
+    extension: Arc<Extension>,
+}
+
+impl FromRef<App> for Arc<Extension> {
+    fn from_ref(app: &App) -> Self {
+        Arc::clone(&app.extension)
+    }
+}
+
+async fn hello(State(app): State<App>, Caller(caller): Caller) -> axum::response::Html<String> {
+    let name = app.extension.host().get_user(&caller.user_id).await.map(|user| user.display_name).unwrap_or_default();
+    document("Hello", &format!("<h1>Hello, {}</h1>", escape(&name)))
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let manifest = serde_json::from_str(include_str!("../plugin.json"))?;
+    run(manifest, |extension| Router::new().route("/hello", get(hello)).with_state(App { extension })).await?;
+    Ok(())
+}
+```
+
+- `run` reads `STUDIO_HOST_URL`, `STUDIO_INSTALLATION_TOKEN` and `STUDIO_WEBHOOK_SECRET`, adds `/healthz` and `/plugin.json`, and listens on `127.0.0.1` at the port in `base_url`. Without the credentials it serves only `/plugin.json`, so an administrator can install it by address before it is approved.
+- The `Caller` extractor verifies the request token (fetching the host's keys, and fetching them again at most once a minute when a token names a new key), then refuses the request unless the token holds the permission `plugin.json` declares for that method and path.
+- `extension.receive(path, &headers, &body, handler)` verifies a webhook or schedule delivery, answers a repeat delivery without running the handler, runs the handler, and marks the delivery handled only when the handler succeeds.
+- `routes(&manifest, Some(router))` adds `/healthz` and `/plugin.json` to a router, for tests that serve on a free port with `FakeHost`.
+- `studio_extension::page` has `document` (a page with the studio's colours, type and focus styles, no external assets), `escape` and `message` (a status or alert line).
+
+### Any other framework
+
 Check each proxied request:
 
 ```rust

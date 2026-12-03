@@ -85,6 +85,9 @@ pub enum GrantsConfig {
         student_minutes: u32,
         researcher_minutes: u32,
     },
+    Approved {
+        researcher_minutes: u32,
+    },
 }
 
 #[derive(Debug, Deserialize)]

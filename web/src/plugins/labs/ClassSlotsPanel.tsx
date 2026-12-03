@@ -6,7 +6,7 @@ import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
-import { batchChoicesQuery, classSlotsQuery, createClassSlot, type BatchChoice } from './api';
+import { useBatchChoices, classSlotsQuery, createClassSlot, type BatchChoice } from './api';
 import { batchName, describeSlot, formatPeriod, fromLocalInput, nextFullHour, toLocalInput } from './labels';
 
 const twoHours = 2 * 60 * 60 * 1000;
@@ -115,43 +115,51 @@ function NewClassSessionForm({ batches }: { batches: readonly BatchChoice[] }) {
   );
 }
 
-export function ClassSlotsPanel() {
+function UpcomingSessions({ batches }: { batches: BatchChoice[] }) {
   const slots = useQuery(classSlotsQuery);
-  const batches = useQuery(batchChoicesQuery);
-  const names = new Map((batches.data ?? []).map((batch) => [batch.id, batch.name]));
+  const names = new Map(batches.map((batch) => [batch.id, batch.name]));
+  return (
+    <div className="p-4">
+      <QueryStatus query={slots} loading="Loading class sessions" failure="Class sessions could not be loaded">
+        {(list) =>
+          list.length === 0 ? (
+            <p className="text-sm text-muted">
+              No class sessions are coming up. Add one below if students will run a lab together in class.
+            </p>
+          ) : (
+            <Table
+              caption="Upcoming class sessions"
+              rows={list}
+              rowKey={(slot) => slot.id}
+              columns={[
+                { header: 'Session', cell: (slot) => slot.name },
+                { header: 'When', cell: (slot) => formatPeriod(slot.starts_at, slot.ends_at) },
+                { header: 'Batch', cell: (slot) => batchName(names, slot.cohort_id) },
+              ]}
+            />
+          )
+        }
+      </QueryStatus>
+    </div>
+  );
+}
+
+export function ClassSlotsPanel() {
+  const batches = useBatchChoices();
   return (
     <Panel title="Class sessions" flush>
-      <div className="p-4">
-        <QueryStatus query={slots} loading="Loading class sessions" failure="Class sessions could not be loaded">
-          {(list) =>
-            list.length === 0 ? (
-              <p className="text-sm text-muted">
-                No class sessions are coming up. Add one below if students will run a lab together in class.
-              </p>
-            ) : (
-              <Table
-                caption="Upcoming class sessions"
-                rows={list}
-                rowKey={(slot) => slot.id}
-                columns={[
-                  { header: 'Session', cell: (slot) => slot.name },
-                  { header: 'When', cell: (slot) => formatPeriod(slot.starts_at, slot.ends_at) },
-                  { header: 'Batch', cell: (slot) => batchName(names, slot.cohort_id) },
-                ]}
-              />
-            )
-          }
-        </QueryStatus>
-      </div>
       <QueryStatus query={batches} loading="Loading your batches" failure="Your batches could not be loaded">
         {(list) =>
           list.length === 0 ? (
-            <p className="border-t border-line p-4 text-sm text-muted">
+            <p className="p-4 text-sm text-muted">
               You do not teach any batch yet, so there is nothing to schedule. The AI Lab administrators add you to
               your batches.
             </p>
           ) : (
-            <NewClassSessionForm batches={list} />
+            <>
+              <UpcomingSessions batches={list} />
+              <NewClassSessionForm batches={list} />
+            </>
           )
         }
       </QueryStatus>

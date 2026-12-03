@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(sum(gpu_shares), 0) AS \"shares!\" FROM queue_jobs\n           WHERE state = 'waiting' AND admitted_at IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shares!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f7a6391d013fbae9593d66416a3160190789ced19d16cc81a200e69a37c842d0"
+}
