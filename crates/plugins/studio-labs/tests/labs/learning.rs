@@ -153,8 +153,18 @@ async fn the_lab_page_shows_the_manifest_and_serves_the_bundle() -> TestResult {
     assert_eq!(page.body["lab"]["class_slot"]["name"], "Y3 Batch 1");
     assert_eq!(page.body["manifest"]["runtime"], "server");
     assert_eq!(page.body["manifest"]["memory_mb"], 1024);
-    assert_eq!(page.body["files"], json!(["checks.py", "notebook.ipynb"]));
+    assert_eq!(page.body["files"], json!(["notebook.ipynb"]));
     assert_eq!(notebook, b"notebook.ipynb of version 1");
+    let checks = studio
+        .send(
+            &learner,
+            Method::GET,
+            &format!("/assigned/{assignment}/files/checks.py"),
+            None,
+        )
+        .await?;
+    assert_eq!(checks.status, StatusCode::NOT_FOUND);
+    assert!(!checks.body.to_string().contains("checks.py of version"));
     Ok(())
 }
 

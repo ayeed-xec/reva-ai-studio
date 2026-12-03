@@ -8,7 +8,11 @@ publish = false
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+hex.workspace = true
+miniz_oxide.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-db = { path = "../../studio-db" }
@@ -21,7 +25,6 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes", "contract"] }
 studio-server = { path = "../../studio-server" }

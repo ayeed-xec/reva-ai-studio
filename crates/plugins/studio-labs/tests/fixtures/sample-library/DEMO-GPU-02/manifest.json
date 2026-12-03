@@ -1,0 +1,11 @@
+{
+  "id": "DEMO-GPU-02",
+  "title": "Fine-tuning a toy language model",
+  "version": 1,
+  "status": "planned",
+  "track": "GPU",
+  "domain": "Language",
+  "year": 3,
+  "level": "Advanced",
+  "courses": ["DEMO301"]
+}

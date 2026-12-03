@@ -128,6 +128,18 @@ pub async fn studio_with(
         .await?;
     files
         .put(
+            &folder.join("checks.py")?,
+            b"def check_mark():\n    assert mark\n".to_vec(),
+        )
+        .await?;
+    files
+        .put(
+            &folder.join("solution.ipynb")?,
+            br#"{"cells": ["answer"]}"#.to_vec(),
+        )
+        .await?;
+    files
+        .put(
             &transformers_files()?.join(SERVER_NOTEBOOK)?,
             br#"{"cells": []}"#.to_vec(),
         )

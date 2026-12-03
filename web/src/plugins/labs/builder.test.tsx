@@ -87,6 +87,7 @@ function trainingLab(publishedAt: string | null, team: LabDetail['team'] = [priy
     ],
     assignments: [],
     team,
+    library: null,
   };
 }
 

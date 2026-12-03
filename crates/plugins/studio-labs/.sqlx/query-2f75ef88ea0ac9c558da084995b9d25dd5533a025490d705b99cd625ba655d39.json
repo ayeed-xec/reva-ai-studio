@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (v.library_id)\n                  v.library_id, v.version, v.status AS \"status: Status\",\n                  v.manifest AS \"manifest: Json<LibraryManifest>\", l.hidden,\n                  v.starter_sha256, v.solution_sha256, v.checks_sha256, v.created_at\n           FROM labs_library_versions v\n           JOIN labs_library_labs l ON l.id = v.library_id\n           ORDER BY v.library_id, v.version DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "library_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "status: Status",
+        "type_info": {
+          "Custom": {
+            "name": "labs_library_status",
+            "kind": {
+              "Enum": [
+                "ready",
+                "planned"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "manifest: Json<LibraryManifest>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "hidden",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "starter_sha256",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "solution_sha256",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "checks_sha256",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "2f75ef88ea0ac9c558da084995b9d25dd5533a025490d705b99cd625ba655d39"
+}

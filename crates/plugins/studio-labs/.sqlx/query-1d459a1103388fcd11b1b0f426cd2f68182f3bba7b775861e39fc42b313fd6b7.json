@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO labs_library_versions\n             (library_id, version, status, title, manifest, starter_sha256, solution_sha256,\n              checks_sha256, content_sha256, upload_id, created_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        {
+          "Custom": {
+            "name": "labs_library_status",
+            "kind": {
+              "Enum": [
+                "ready",
+                "planned"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1d459a1103388fcd11b1b0f426cd2f68182f3bba7b775861e39fc42b313fd6b7"
+}
