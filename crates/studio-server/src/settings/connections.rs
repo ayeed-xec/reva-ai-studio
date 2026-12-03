@@ -8,7 +8,7 @@ use studio_auth::secret::{SecretSource, SecretStamp, SecretString};
 use studio_auth::user::UserId;
 use studio_cluster::kubernetes::ServiceRef;
 use studio_plugin::Caller;
-use url::Url;
+use url::{Host, Url};
 
 use super::store::{self, Saved};
 use super::{Settings, SettingsError};
@@ -135,7 +135,13 @@ impl Connection {
         }
         Url::parse(text)
             .ok()
-            .filter(|url| matches!(url.scheme(), "https" | "http") && url.host().is_some())
+            .filter(|url| match (url.scheme(), url.host()) {
+                ("https", Some(_)) => true,
+                ("http", Some(Host::Domain(name))) => name == "localhost",
+                ("http", Some(Host::Ipv4(address))) => address.is_loopback(),
+                ("http", Some(Host::Ipv6(address))) => address.is_loopback(),
+                _ => false,
+            })
             .map(|url| url.as_str().trim_end_matches('/').to_owned())
             .ok_or_else(|| {
                 SettingsError::Invalid("Enter the full address, starting with https://.".to_owned())
@@ -226,6 +232,15 @@ pub(crate) async fn save(
     let address = connection.address(&form.address)?;
     let now = settings.clock.now();
     let token = form.token.filter(|token| !token.expose().trim().is_empty());
+    if connection.token_name().is_some() && token.is_none() {
+        let before = effective_address(&settings, connection).await.ok();
+        if before.as_deref().and_then(origin) != origin(&address) {
+            return Err(SettingsError::Invalid(format!(
+                "Paste the token for {} again. A saved token is only sent to the address it was saved with.",
+                connection.what()
+            )));
+        }
+    }
     if let (Some(name), Some(token)) = (connection.token_name(), &token) {
         let by = UserId::from_uuid(caller.user().as_uuid());
         settings.secrets.write(name, token, by, now).await?;
@@ -268,6 +283,10 @@ pub(crate) async fn check(
     Ok(Json(
         probe(&settings.http, connection, &url, token.as_ref()).await,
     ))
+}
+
+fn origin(address: &str) -> Option<url::Origin> {
+    Url::parse(address).ok().map(|url| url.origin())
 }
 
 async fn effective_address(

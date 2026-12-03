@@ -225,6 +225,35 @@ async fn turning_access_off_deactivates_the_rancher_user_and_needs_the_high_risk
 }
 
 #[tokio::test]
+async fn never_switches_a_cluster_account_two_people_would_share() -> TestResult {
+    let studio = Studio::start().await?;
+    rancher(&studio);
+    studio_person(&studio, "Asha Rao", Some("asha@reva.example"), "student").await?;
+    let namesake = studio_person(
+        &studio,
+        "Asha Menon",
+        Some("asha@elsewhere.example"),
+        "student",
+    )
+    .await?;
+    let user = admin(&studio).await?;
+
+    let (off, body) = switch(&studio, &administrator(user), namesake, false).await?;
+    let (on, _) = switch(&studio, &administrator(user), namesake, true).await?;
+
+    assert_eq!(off, StatusCode::CONFLICT, "{body}");
+    assert_eq!(on, StatusCode::CONFLICT);
+    assert!(
+        body["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("same cluster username asha"))
+    );
+    assert_eq!(studio.cluster.writes().len(), 0);
+    assert_eq!(studio.recorded().await?.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
 async fn says_so_when_there_is_nothing_to_switch() -> TestResult {
     let studio = Studio::start().await?;
     rancher(&studio);

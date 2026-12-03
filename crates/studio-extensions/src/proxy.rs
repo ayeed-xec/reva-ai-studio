@@ -276,10 +276,13 @@ fn no_such_page() -> Response {
 fn is_forwardable(rest: &str) -> bool {
     rest.strip_prefix('/').is_some_and(|path| {
         path.split('/').all(|segment| {
-            let dots = segment.to_ascii_lowercase().replace("%2e", ".");
+            let lowered = segment.to_ascii_lowercase();
+            let dots = lowered.replace("%2e", ".");
             !segment.is_empty()
                 && dots != "."
                 && dots != ".."
+                && !lowered.contains("%2f")
+                && !lowered.contains("%5c")
                 && segment
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || b"._~-%".contains(&byte))
@@ -298,6 +301,8 @@ mod tests {
         assert!(!is_forwardable("/items/../admin"));
         assert!(!is_forwardable("/items/%2E%2e/admin"));
         assert!(!is_forwardable("/items//notes"));
+        assert!(!is_forwardable("/items/a%2F..%2Fadmin"));
+        assert!(!is_forwardable("/items/a%5c..%5Cadmin"));
         assert!(!is_forwardable("/@evil.example/"));
         assert!(!is_forwardable("greeting"));
     }
