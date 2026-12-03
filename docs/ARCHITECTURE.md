@@ -280,7 +280,7 @@ The hub cannot stay on rivo while servers run in the cluster: JupyterHub must re
 
 REVA AI Studio is registered in JupyterHub as a service with an API token. When a student opens a server lab the notebooks plugin asks the hub to start that user's server with the lab bundle mounted, then proxies `/jupyter/user/<name>/...` to the hub with the user's hub token added on the server side. The browser stays on the rivo origin and never holds a hub credential. Servers stop after 30 minutes idle; the home folder is kept.
 
-**Notebook versions.** Each student can keep up to 20 versions of their notebook per lab, with outputs, and open, compare or restore any of them. A version is a row in `notebook_versions` (kind, optional note, size, a SHA-256 digest, time) and the `.ipynb` file in the blob store under `notebooks/versions/<student>/<lab>/<version>.ipynb`.
+**Notebook versions.** Each student can keep up to 20 versions of their notebook per lab, with outputs, and open, compare or restore any of them. A version is a row in `notebooks_versions` (kind, optional note, size, a SHA-256 digest, time) and the `.ipynb` file in the blob store under `notebooks/versions/<student>/<lab>/<version>.ipynb`.
 
 | How a version is made | When | Kind |
 |---|---|---|

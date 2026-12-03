@@ -25,7 +25,7 @@ const MAX_NOTE_CHARS: usize = 200;
 const SUBMITTED_FILE: &str = "submitted.ipynb";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
-#[sqlx(type_name = "notebook_version_kind", rename_all = "snake_case")]
+#[sqlx(type_name = "notebooks_version_kind", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
     Manual,

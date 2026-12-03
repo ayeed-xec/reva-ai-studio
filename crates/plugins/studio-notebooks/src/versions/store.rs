@@ -30,7 +30,7 @@ pub(crate) async fn list(pool: &PgPool, owner: Owner) -> Result<Vec<Version>, sq
     sqlx::query_as!(
         Version,
         r#"SELECT id, kind AS "kind: Kind", note, file_name, blob_key, bytes, created_at
-           FROM notebook_versions
+           FROM notebooks_versions
            WHERE student_id = $1 AND lab_id = $2
            ORDER BY created_at DESC, id DESC"#,
         owner.student.as_uuid(),
@@ -48,7 +48,7 @@ pub(crate) async fn find(
     sqlx::query_as!(
         Version,
         r#"SELECT id, kind AS "kind: Kind", note, file_name, blob_key, bytes, created_at
-           FROM notebook_versions
+           FROM notebooks_versions
            WHERE id = $1 AND student_id = $2 AND lab_id = $3"#,
         id,
         owner.student.as_uuid(),
@@ -63,7 +63,7 @@ pub(crate) async fn latest_digest(
     owner: Owner,
 ) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar!(
-        "SELECT digest FROM notebook_versions
+        "SELECT digest FROM notebooks_versions
          WHERE student_id = $1 AND lab_id = $2
          ORDER BY created_at DESC, id DESC
          LIMIT 1",
@@ -90,7 +90,7 @@ pub(crate) async fn insert_and_trim(
         .await?;
     let version = sqlx::query_as!(
         Version,
-        r#"INSERT INTO notebook_versions
+        r#"INSERT INTO notebooks_versions
                (id, lab_id, student_id, kind, note, file_name, blob_key, bytes, digest, created_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING id, kind AS "kind: Kind", note, file_name, blob_key, bytes, created_at"#,
@@ -108,7 +108,7 @@ pub(crate) async fn insert_and_trim(
     .fetch_one(&mut *transaction)
     .await?;
     let kept: Vec<(Uuid, Kind)> = sqlx::query!(
-        r#"SELECT id, kind AS "kind: Kind" FROM notebook_versions
+        r#"SELECT id, kind AS "kind: Kind" FROM notebooks_versions
            WHERE student_id = $1 AND lab_id = $2
            ORDER BY created_at, id"#,
         new.owner.student.as_uuid(),
@@ -121,7 +121,7 @@ pub(crate) async fn insert_and_trim(
     .collect();
     let dropping = to_drop(&kept, version.id, keep);
     let dropped = sqlx::query_scalar!(
-        "DELETE FROM notebook_versions WHERE id = ANY($1) RETURNING blob_key",
+        "DELETE FROM notebooks_versions WHERE id = ANY($1) RETURNING blob_key",
         &dropping,
     )
     .fetch_all(&mut *transaction)

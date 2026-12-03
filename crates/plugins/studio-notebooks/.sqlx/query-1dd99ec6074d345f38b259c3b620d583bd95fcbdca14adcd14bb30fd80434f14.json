@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM notebook_versions WHERE id = ANY($1) RETURNING blob_key",
+  "query": "DELETE FROM notebooks_versions WHERE id = ANY($1) RETURNING blob_key",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       false
     ]
   },
-  "hash": "02ab4a3e7c46008ecbbf39df676c71d4f1f88705801c3b2e2ef0e3387f9de9ff"
+  "hash": "1dd99ec6074d345f38b259c3b620d583bd95fcbdca14adcd14bb30fd80434f14"
 }
