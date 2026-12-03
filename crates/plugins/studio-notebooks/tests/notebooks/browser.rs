@@ -167,7 +167,7 @@ async fn starts_a_server_lab_on_the_hub_with_its_files_and_memory() -> TestResul
         Some(format!("labs/{TRANSFORMERS}/v2"))
     );
     assert_eq!(spec.memory_mib.get(), 2048);
-    assert!(spec.datasets.is_empty());
+    assert_eq!(spec.datasets, Vec::new());
     Ok(())
 }
 

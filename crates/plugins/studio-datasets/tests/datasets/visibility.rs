@@ -17,8 +17,11 @@ async fn a_private_dataset_is_seen_only_by_its_owner() -> TestResult {
         .await?;
 
     assert_eq!(studio.visible_names(&owner).await?, ["My marks"]);
-    assert!(studio.visible_names(&classmate).await?.is_empty());
-    assert!(studio.visible_names(&admin).await?.is_empty());
+    assert_eq!(
+        studio.visible_names(&classmate).await?,
+        Vec::<String>::new()
+    );
+    assert_eq!(studio.visible_names(&admin).await?, Vec::<String>::new());
     let detail = studio
         .send(&classmate, Method::GET, &format!("/datasets/{id}"), None)
         .await?;
@@ -115,7 +118,10 @@ async fn hiding_a_shared_dataset_removes_it_for_others_and_writes_an_audit_row()
         .await?;
 
     expect(&hidden, StatusCode::NO_CONTENT)?;
-    assert!(studio.visible_names(&classmate).await?.is_empty());
+    assert_eq!(
+        studio.visible_names(&classmate).await?,
+        Vec::<String>::new()
+    );
     assert_eq!(studio.visible_names(&owner).await?, ["Quiz marks"]);
     assert_eq!(studio.visible_names(&faculty).await?, ["Quiz marks"]);
     let audit: Vec<(String, String, Uuid)> = sqlx::query_as(

@@ -58,12 +58,12 @@ async fn a_dataset_added_to_the_notebook_is_mounted_at_its_newest_version() -> T
         )
         .await?;
     expect(&removed, StatusCode::NO_CONTENT)?;
-    assert!(
+    assert_eq!(
         studio
             .library
             .notebook_datasets(PersonId::from_uuid(owner.id))
-            .await?
-            .is_empty()
+            .await?,
+        Vec::new()
     );
     Ok(())
 }
@@ -105,7 +105,7 @@ async fn a_hidden_dataset_leaves_other_peoples_notebooks() -> TestResult {
         .library
         .notebook_datasets(PersonId::from_uuid(owner.id))
         .await?;
-    assert!(for_classmate.is_empty());
+    assert_eq!(for_classmate, Vec::new());
     assert_eq!(for_owner.len(), 1);
     Ok(())
 }

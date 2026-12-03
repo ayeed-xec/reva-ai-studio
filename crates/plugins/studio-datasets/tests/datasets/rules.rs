@@ -248,6 +248,6 @@ async fn deleting_a_dataset_removes_its_files() -> TestResult {
     expect(&by_classmate, StatusCode::FORBIDDEN)?;
     expect(&by_owner, StatusCode::NO_CONTENT)?;
     assert!(!studio.file(&id, 1, "marks.csv").exists());
-    assert!(studio.visible_names(&owner).await?.is_empty());
+    assert_eq!(studio.visible_names(&owner).await?, Vec::<String>::new());
     Ok(())
 }

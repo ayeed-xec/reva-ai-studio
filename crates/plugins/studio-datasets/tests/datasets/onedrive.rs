@@ -156,7 +156,7 @@ async fn a_sign_in_started_by_someone_else_or_refused_does_not_connect() -> Test
     );
     assert_eq!(status(&studio, &person).await?["state"], "not_connected");
     assert_eq!(status(&studio, &intruder).await?["state"], "not_connected");
-    assert!(graph.verifiers().is_empty());
+    assert_eq!(graph.verifiers(), Vec::<String>::new());
     Ok(())
 }
 
@@ -220,7 +220,10 @@ async fn importing_a_folder_copies_its_files_into_a_private_dataset() -> TestRes
         b"{\"text\":\"two\"}\n".to_vec()
     );
     assert!(!studio.file(&dataset, 1, ".DS_Store").exists());
-    assert!(studio.visible_names(&classmate).await?.is_empty());
+    assert_eq!(
+        studio.visible_names(&classmate).await?,
+        Vec::<String>::new()
+    );
     Ok(())
 }
 
@@ -267,7 +270,7 @@ async fn an_import_larger_than_the_space_left_fails_in_plain_words() -> TestResu
             .is_some_and(|message| message.contains("more space than you have left")),
         "{failed}"
     );
-    assert!(studio.visible_names(&person).await?.is_empty());
+    assert_eq!(studio.visible_names(&person).await?, Vec::<String>::new());
     let staged: i64 = sqlx::query_scalar("SELECT count(*) FROM datasets_uploads")
         .fetch_one(studio.pool())
         .await?;
