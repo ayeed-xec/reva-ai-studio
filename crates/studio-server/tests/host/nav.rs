@@ -27,6 +27,12 @@ fn ai() -> Value {
     ] })
 }
 
+fn compute() -> Value {
+    json!({ "title": "Compute", "entries": [
+        { "plugin": "people", "label": "Request GPU hours", "path": "/gpu-hours" },
+    ] })
+}
+
 fn about() -> Value {
     json!({ "title": "About", "entries": [
         { "plugin": "releases", "label": "What's built", "path": "/releases" },
@@ -41,7 +47,7 @@ async fn a_student_sees_chat_models_and_releases_but_no_administration() -> Test
         nav,
         json!({
             "person": { "display_name": "Fixture Student", "roles": ["Student"] },
-            "sections": [home(), ai(), about()],
+            "sections": [home(), ai(), compute(), about()],
         })
     );
     Ok(())
@@ -59,6 +65,7 @@ async fn a_faculty_member_also_sees_their_batches_under_teaching() -> TestResult
             ai(),
             { "title": "Teaching", "entries": [
                 { "plugin": "people", "label": "My batches", "path": "/batches" },
+                { "plugin": "people", "label": "Endorse GPU hours", "path": "/endorse-hours" },
             ] },
             about(),
         ])
@@ -79,6 +86,7 @@ async fn an_admin_also_sees_monitoring_users_and_batches_under_administration() 
                 { "plugin": "monitoring", "label": "GPU monitoring", "path": "/admin/monitoring" },
                 { "plugin": "people", "label": "Users", "path": "/admin/users" },
                 { "plugin": "people", "label": "Batches", "path": "/admin/batches" },
+                { "plugin": "people", "label": "GPU hour requests", "path": "/admin/gpu-hours" },
             ] },
             about(),
         ])
