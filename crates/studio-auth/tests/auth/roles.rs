@@ -358,10 +358,12 @@ async fn person_in_two_mapped_groups_signs_in_with_both_roles(pool: PgPool) -> T
     let admission = Admission::new(config.groups, config.access_contact);
     let user = directory_person(&pool, "Fixture Both").await?;
 
-    let keys = admission.roles_for(&GroupClaim::Listed(vec![
-        "fixture-group-faculty".to_owned(),
-        "fixture-group-researchers".to_owned(),
-    ]))?;
+    let keys = admission
+        .roles_for(&GroupClaim::Listed(vec![
+            "fixture-group-faculty".to_owned(),
+            "fixture-group-researchers".to_owned(),
+        ]))?
+        .ok_or("the group map was not read")?;
     let mut transaction = pool.begin().await?;
     roles::sync_directory(&mut transaction, user, &keys, REQUEST, now()).await?;
     transaction.commit().await?;

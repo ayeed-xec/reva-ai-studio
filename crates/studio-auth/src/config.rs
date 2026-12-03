@@ -37,7 +37,8 @@ pub struct OidcConfig {
     pub client_id: String,
     pub client_secret_file: PathBuf,
     pub access_contact: String,
-    pub groups: GroupMap,
+    #[serde(default)]
+    pub groups: Option<GroupMap>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

@@ -314,7 +314,7 @@ fn removal_cookie(name: &'static str) -> Cookie<'static> {
 impl IntoResponse for AuthError {
     fn into_response(self) -> Response {
         let status = match &self {
-            Self::AccessRefused(_) => StatusCode::FORBIDDEN,
+            Self::AccessRefused(_) | Self::Disabled => StatusCode::FORBIDDEN,
             Self::WrongCredentials | Self::NotSignedIn => StatusCode::UNAUTHORIZED,
             Self::SignInExpired | Self::SignInMismatch | Self::ProviderDeclined(_) => {
                 StatusCode::BAD_REQUEST

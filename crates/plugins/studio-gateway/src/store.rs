@@ -370,6 +370,20 @@ pub async fn insert_access_key(
     Ok(())
 }
 
+pub async fn access_key_holders(
+    executor: impl PgExecutor<'_>,
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, GatewayError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT DISTINCT user_id FROM gateway_access_keys
+         WHERE revoked_at IS NULL AND expires_at > $1
+         ORDER BY user_id",
+        now,
+    )
+    .fetch_all(executor)
+    .await?)
+}
+
 pub async fn active_access_keys(
     executor: impl PgExecutor<'_>,
     user: UserId,

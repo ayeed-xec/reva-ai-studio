@@ -74,7 +74,7 @@ async fn a_faculty_member_also_sees_their_batches_under_teaching() -> TestResult
 }
 
 #[tokio::test]
-async fn an_admin_also_sees_monitoring_users_and_batches_under_administration() -> TestResult {
+async fn an_admin_also_sees_monitoring_people_and_batches_under_administration() -> TestResult {
     let nav = navigation_of(Persona::Admin).await?;
 
     assert_eq!(
@@ -84,9 +84,9 @@ async fn an_admin_also_sees_monitoring_users_and_batches_under_administration() 
             ai(),
             { "title": "Administration", "entries": [
                 { "plugin": "monitoring", "label": "GPU monitoring", "path": "/admin/monitoring" },
-                { "plugin": "people", "label": "Users", "path": "/admin/users" },
+                { "plugin": "people", "label": "People", "path": "/admin/users" },
                 { "plugin": "people", "label": "Batches", "path": "/admin/batches" },
-                { "plugin": "people", "label": "GPU hour requests", "path": "/admin/gpu-hours" },
+                { "plugin": "people", "label": "Requests", "path": "/admin/requests" },
             ] },
             about(),
         ])

@@ -39,6 +39,23 @@ pub(crate) async fn people(
     Ok(person::people(users, enrolled, taught))
 }
 
+pub(crate) async fn set_disabled(
+    pool: &PgPool,
+    caller: &Caller,
+    user: UserId,
+    disabled: bool,
+    now: OffsetDateTime,
+) -> Result<(), PeopleError> {
+    if disabled && caller.user().as_uuid() == user.as_uuid() {
+        return Err(PeopleError::DisablingYourself);
+    }
+    if accounts::set_disabled(pool, user, disabled, now).await? {
+        Ok(())
+    } else {
+        Err(PeopleError::PersonNotFound(user.as_uuid()))
+    }
+}
+
 pub(crate) async fn faculty(pool: &PgPool) -> Result<Vec<FacultyMember>, PeopleError> {
     Ok(accounts::users(pool)
         .await?

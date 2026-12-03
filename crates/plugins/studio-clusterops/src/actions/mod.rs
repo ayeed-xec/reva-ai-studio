@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use calls::{Call, Object, send};
+pub(crate) use calls::{Call, Object, RoleBinding, send};
 pub(crate) use plan::{Draft, Plan, execute, prepare};
 
 use crate::access::ProjectRole;
@@ -38,6 +38,11 @@ pub(crate) enum Action {
     AddUser {
         username: String,
         display_name: String,
+        #[serde(default)]
+        roles: Vec<ProjectRole>,
+    },
+    ActivateUser {
+        username: String,
     },
     AssignRole {
         username: String,
@@ -197,6 +202,7 @@ impl Action {
             Self::Cordon { .. }
             | Self::Uncordon { .. }
             | Self::AddUser { .. }
+            | Self::ActivateUser { .. }
             | Self::AssignRole { .. }
             | Self::RemoveRole { .. }
             | Self::RestartSession { .. }
@@ -242,6 +248,7 @@ impl Action {
             Self::SetGroup { .. } => "set_group",
             Self::RestartService { .. } => "restart_service",
             Self::AddUser { .. } => "add_user",
+            Self::ActivateUser { .. } => "activate_user",
             Self::AssignRole { .. } => "assign_role",
             Self::RemoveRole { .. } => "remove_role",
             Self::DeactivateUser { .. } => "deactivate_user",
@@ -273,6 +280,7 @@ impl Action {
             | Self::ScanModelFolders { server } => server,
             Self::RestartService { service, .. } => service,
             Self::AddUser { username, .. }
+            | Self::ActivateUser { username }
             | Self::AssignRole { username, .. }
             | Self::RemoveRole { username, .. }
             | Self::DeactivateUser { username } => username,

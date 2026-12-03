@@ -184,9 +184,9 @@ async fn person_with_two_roles_sees_the_union_of_nav() -> TestResult {
             ] },
             { "title": "Administration", "entries": [
                 gpu_monitoring(),
-                { "plugin": "people", "label": "Users", "path": "/admin/users" },
+                { "plugin": "people", "label": "People", "path": "/admin/users" },
                 { "plugin": "people", "label": "Batches", "path": "/admin/batches" },
-                { "plugin": "people", "label": "GPU hour requests", "path": "/admin/gpu-hours" },
+                { "plugin": "people", "label": "Requests", "path": "/admin/requests" },
             ] },
             about(),
         ])
