@@ -12,6 +12,7 @@ const iconPaths = {
   audit: 'M8 4h8v3H8zM6 5H5v16h14V5h-1M9 12h6M9 16h4',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
+  key: 'M8 15a4 4 0 1 1 3.9-5H21v3h-2v2h-3v-2h-4.1A4 4 0 0 1 8 15z',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

@@ -7,6 +7,10 @@ use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, Response, StatusCode, header};
 use serde_json::{Value, json};
 use studio_auth::http::{AuthState, SignInMethod};
+use studio_auth::local::NewLocalAccount;
+use studio_auth::persona::Persona;
+use studio_auth::secret::SecretString;
+use studio_auth::service::create_local_account;
 use studio_db::TestDb;
 use studio_gateway::{CONFIGURE, ClassModelUsage, Gateway, USE};
 use studio_observability::Metrics;
@@ -166,6 +170,65 @@ pub fn chat(
 }
 
 impl Lab {
+    pub async fn enrolled_student(&self) -> Result<Caller, Failure> {
+        let name = format!("student-{}", Uuid::now_v7().simple());
+        let user = create_local_account(
+            self.state.db.pool(),
+            NewLocalAccount {
+                username: name.clone(),
+                password: SecretString::new("a long enough password for tests"),
+                display_name: name,
+                persona: Persona::Student,
+            },
+            self.clock.now(),
+        )
+        .await?;
+        Ok(Caller::new(UserId::from_uuid(user.as_uuid()), [USE]))
+    }
+
+    pub async fn create_key(
+        &self,
+        caller: &Caller,
+        name: &str,
+        days: u32,
+    ) -> Result<Reply, Failure> {
+        self.call(
+            caller,
+            Method::POST,
+            "/api/gateway/access-keys",
+            Some(&json!({ "name": name, "lifetime_days": days })),
+        )
+        .await
+    }
+
+    pub async fn key_secret(&self, caller: &Caller) -> Result<String, Failure> {
+        let created = self.create_key(caller, "My laptop", 90).await?;
+        created.json()?["secret"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| format!("no key was created: {}", created.text).into())
+    }
+
+    pub async fn with_key(
+        &self,
+        secret: &str,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+    ) -> Result<Reply, Failure> {
+        let builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {secret}"));
+        let request = match body {
+            Some(body) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(body)?))?,
+            None => builder.body(Body::empty())?,
+        };
+        self.send(request).await
+    }
+
     pub async fn open(&self, request: Request<Body>) -> Result<Response<Body>, Failure> {
         Ok(self.app.clone().oneshot(request).await?)
     }

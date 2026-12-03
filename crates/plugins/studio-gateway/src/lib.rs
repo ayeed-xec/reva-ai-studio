@@ -26,6 +26,8 @@ pub use live::ClassModelUsage;
 
 use crate::gateway::Gateway as Shared;
 
+pub use crate::service::access_key_owner;
+
 pub const USE: Permission = Permission::new("gateway.use");
 pub const CONFIGURE: Permission = Permission::new("gateway.configure");
 
@@ -74,6 +76,12 @@ impl Plugin for Gateway {
             )
             .route("/tokens/{id}", USE, delete(http::revoke_token))
             .route(
+                "/access-keys",
+                USE,
+                get(http::access_keys).post(http::mint_access_key),
+            )
+            .route("/access-keys/{id}", USE, delete(http::revoke_access_key))
+            .route(
                 "/settings",
                 CONFIGURE,
                 get(http::settings)
@@ -108,6 +116,12 @@ impl Plugin for Gateway {
                 section: "AI",
                 label: "Playground",
                 path: "/playground",
+                permission: USE,
+            },
+            NavEntry {
+                section: "AI",
+                label: "Access keys",
+                path: "/access-keys",
                 permission: USE,
             },
             NavEntry {

@@ -80,7 +80,7 @@ pub fn build(
         .layer(from_fn(browser::refuse_cross_site_writes))
         .layer(from_fn(browser::protect_pages))
         .layer(from_fn_with_state(
-            Sessions::new(auth, registry.catalogue()),
+            Sessions::new(auth, registry.catalogue(), host.plugin.clone()),
             session::identify,
         ))
         .layer(from_fn_with_state(host, telemetry::observe))
