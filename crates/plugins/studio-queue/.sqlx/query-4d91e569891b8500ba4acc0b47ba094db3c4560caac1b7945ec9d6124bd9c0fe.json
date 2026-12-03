@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO queue_admission_lease (name, holder, held_until)\n         VALUES ('admission', $1, $3)\n         ON CONFLICT (name) DO UPDATE\n            SET holder = EXCLUDED.holder, held_until = EXCLUDED.held_until\n          WHERE queue_admission_lease.held_until <= $2\n         RETURNING holder",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "holder",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4d91e569891b8500ba4acc0b47ba094db3c4560caac1b7945ec9d6124bd9c0fe"
+}

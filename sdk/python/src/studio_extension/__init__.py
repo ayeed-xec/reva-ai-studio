@@ -1,7 +1,7 @@
 from .client import Entry, Health, HostClient, HostError, User
 from .extension import Extension, Request, Response
 from .fake_host import FakeHost
-from .token import RequestContext, TokenRejected, TokenVerifier
+from .token import RequestContext, SeenTokens, TokenRejected, TokenVerifier
 from .webhook import Delivery, WebhookReceiver, WebhookRejected, webhook_signature
 
 __all__ = [
@@ -15,6 +15,7 @@ __all__ = [
     "Request",
     "RequestContext",
     "Response",
+    "SeenTokens",
     "TokenRejected",
     "TokenVerifier",
     "User",

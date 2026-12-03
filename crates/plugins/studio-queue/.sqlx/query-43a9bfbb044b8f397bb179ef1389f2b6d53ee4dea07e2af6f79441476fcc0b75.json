@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE queue_admission_lease SET held_until = $2\n          WHERE name = 'admission' AND holder = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "43a9bfbb044b8f397bb179ef1389f2b6d53ee4dea07e2af6f79441476fcc0b75"
+}

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use studio_booking::clock;
@@ -6,8 +8,12 @@ use studio_booking::domain::names::{BookingId, Minutes, Pool};
 use studio_booking::service::{self, HolderAction};
 use studio_booking::sessions::workload_name;
 use studio_compute::fakes::Deletion;
-use studio_compute::names::{Namespace, ResourceName};
+use studio_compute::labels::Labels;
+use studio_compute::names::{
+    ImageRef, LabelKey, LabelValue, Namespace, ResourceName, WorkloadName,
+};
 use studio_compute::provider::{ComputeError, ComputeProvider};
+use studio_compute::workload::{WorkloadKind, WorkloadSpec};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::metrics::{GpuMetric, Point};
 use time::OffsetDateTime;
@@ -199,6 +205,64 @@ async fn completes_at_the_slot_boundary_and_charges_every_minute_held() -> TestR
     assert_eq!(ended.sessions_stopped, 1);
     assert_eq!(studio.state_of(booking.id).await?, "completed");
     assert_eq!(studio.grants.charged(booking.id), Some(Minutes::new(117)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_ended_booking_stops_every_workload_labelled_with_it() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let desk = studio.desk();
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
+    let booking = service::book(
+        &desk,
+        studio.pool(),
+        diya,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+    studio.move_to(at(10, 3));
+    check_in(&studio, diya, booking.id).await?;
+    let run = WorkloadName::new("finetune-0190d1a0")?;
+    studio
+        .compute
+        .create_workload(&WorkloadSpec {
+            namespace: Namespace::new(SESSIONS)?,
+            name: run.clone(),
+            kind: WorkloadKind::BatchJob,
+            image: ImageRef::new("registry.example/reva-train:1")?,
+            command: Vec::new(),
+            labels: Labels::new().with(
+                LabelKey::new("studio.reva.edu.in/booking")?,
+                LabelValue::new(booking.id.as_uuid().to_string())?,
+            ),
+            gpu: None,
+            pinned_node: None,
+            memory_mib: NonZeroU32::MIN,
+            env: BTreeMap::new(),
+            volumes: Vec::new(),
+            deadline: None,
+        })
+        .await?;
+
+    studio.move_to(at(12, 0));
+    clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+
+    assert!(
+        studio
+            .compute
+            .deletions()
+            .iter()
+            .any(|deletion| deletion.name == run)
+    );
+    assert!(
+        studio
+            .compute
+            .workload(&Namespace::new(SESSIONS)?, &run)
+            .await?
+            .is_none()
+    );
     Ok(())
 }
 

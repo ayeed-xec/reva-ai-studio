@@ -218,6 +218,31 @@ pub(crate) async fn insert_local_account(
     .map(drop)
 }
 
+pub(crate) async fn mark_emergency_account(
+    executor: impl PgExecutor<'_>,
+    user_id: UserId,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE local_accounts SET emergency = true WHERE user_id = $1",
+        user_id.as_uuid(),
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn is_emergency_account(
+    executor: impl PgExecutor<'_>,
+    username: &str,
+) -> Result<Option<bool>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT emergency FROM local_accounts WHERE username = $1",
+        username,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
 pub(crate) async fn find_local_account(
     executor: impl PgExecutor<'_>,
     username: &str,

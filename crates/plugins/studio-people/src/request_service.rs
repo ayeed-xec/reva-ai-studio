@@ -204,7 +204,7 @@ pub(crate) async fn approve(
 ) -> Result<RequestView, PeopleError> {
     let approval = draft.check(now)?;
     if !store::approve_request(pool, id, admin.as_uuid(), &approval, now).await? {
-        return Err(refusal(pool, id).await);
+        return Err(refusal(pool, id, admin).await);
     }
     one(pool, id).await
 }
@@ -218,7 +218,7 @@ pub(crate) async fn decline(
 ) -> Result<RequestView, PeopleError> {
     let note = draft.check()?;
     if !store::decline_request(pool, id, admin.as_uuid(), note.as_deref(), now).await? {
-        return Err(refusal(pool, id).await);
+        return Err(refusal(pool, id, admin).await);
     }
     one(pool, id).await
 }
@@ -283,11 +283,12 @@ async fn one(pool: &PgPool, id: Uuid) -> Result<RequestView, PeopleError> {
     Ok(Directory::load(pool).await?.list(pool, row).await?.view)
 }
 
-async fn refusal(pool: &PgPool, id: Uuid) -> PeopleError {
+async fn refusal(pool: &PgPool, id: Uuid, admin: UserId) -> PeopleError {
     match store::find_request(pool, id).await {
         Ok(Some(row)) if row.status != PENDING && row.status != ENDORSED => {
             PeopleError::RequestAlreadyDecided(row.status)
         }
+        Ok(Some(row)) if row.student_id == admin.as_uuid() => PeopleError::OwnRequest,
         Ok(Some(_) | None) => PeopleError::RequestNotFound,
         Err(error) => PeopleError::Database(error),
     }

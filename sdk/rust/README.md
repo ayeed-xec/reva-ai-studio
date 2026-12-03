@@ -78,15 +78,20 @@ let context = verifier.verify(bearer_token, now)?;
 
 `context` holds `user_id`, `persona`, `permissions`, `installation_id` and `request_id`. A rejection's `code()` is the code from the specification.
 
-Check each webhook, then mark it handled once your handler succeeds:
+Check each webhook. `verify` claims the delivery id at once, so a second copy in flight is refused as `replayed`; if your handler fails, `release` it so the host's retry is accepted:
 
 ```rust
 use studio_extension::webhook::WebhookReceiver;
 
 let receiver = WebhookReceiver::new(&webhook_secret);
 let delivery = receiver.verify(timestamp_header, signature_header, &body, now)?;
-receiver.mark_handled(&delivery);
+match handle(&delivery) {
+    Ok(()) => receiver.mark_handled(&delivery),
+    Err(_) => receiver.release(&delivery),
+}
 ```
+
+Ids are kept in memory for five minutes, so a restart forgets them: make a handler safe to run twice for the same delivery id, for example by storing the id with its result. `Extension` also refuses a request token it has already accepted (`replayed`) until the token expires.
 
 `HostClient` covers every host endpoint: `get_value`, `put_value`, `delete_value`, `publish_event`, `get_user`, `get_health`, `get_signing_keys`.
 

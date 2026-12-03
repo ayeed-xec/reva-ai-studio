@@ -115,7 +115,18 @@ impl WebhookReceiver {
         if handled.contains_key(&delivery.id) {
             return Err(WebhookRejection::Replayed);
         }
+        handled.insert(
+            delivery.id.clone(),
+            timestamp.saturating_add(TOLERANCE_SECONDS),
+        );
         Ok(delivery)
+    }
+
+    pub fn release(&self, delivery: &Delivery) {
+        self.handled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&delivery.id);
     }
 
     pub fn mark_handled(&self, delivery: &Delivery) {

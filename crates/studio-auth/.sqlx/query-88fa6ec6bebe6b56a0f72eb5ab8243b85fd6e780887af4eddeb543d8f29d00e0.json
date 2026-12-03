@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE local_accounts SET emergency = true WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "88fa6ec6bebe6b56a0f72eb5ab8243b85fd6e780887af4eddeb543d8f29d00e0"
+}

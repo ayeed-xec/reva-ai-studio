@@ -56,7 +56,7 @@ A handler returns a `dict` or `list` (sent as JSON), a `str` (sent as HTML) or a
 `Extension` is a WSGI application, so any WSGI server runs it. If you prefer Flask, FastAPI or another framework, use the checks directly:
 
 - `TokenVerifier.from_jwks(host_url, extension_id, approved_permissions, jwks).verify(token, now)` returns a `RequestContext` or raises `TokenRejected` with a `code`.
-- `WebhookReceiver(secret).verify(headers, body, now)` returns a `Delivery` or raises `WebhookRejected`; call `mark_handled(delivery)` after your handler succeeds.
+- `WebhookReceiver(secret).verify(headers, body, now)` returns a `Delivery` or raises `WebhookRejected`; `verify` claims the delivery id at once, so a second copy in flight raises `replayed`; call `mark_handled(delivery)` after your handler succeeds and `release(delivery)` if it fails. Ids are kept in memory, so make handlers safe to run twice for one delivery id. `SeenTokens().claim(context, now)` refuses a request token used twice; `Extension` does this for you.
 
 ## Fake host
 

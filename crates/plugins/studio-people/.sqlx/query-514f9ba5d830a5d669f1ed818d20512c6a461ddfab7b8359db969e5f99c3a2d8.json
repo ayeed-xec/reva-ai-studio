@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO people_compute_charge_parts (booking_id, request_id, minutes)\n         VALUES ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "514f9ba5d830a5d669f1ed818d20512c6a461ddfab7b8359db969e5f99c3a2d8"
+}

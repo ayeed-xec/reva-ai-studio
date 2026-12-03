@@ -24,15 +24,18 @@ function InForce({ view }: { view: SignInSettingsView }) {
         <p>
           {now.method === "oidc"
             ? "People sign in with their Microsoft account through single sign-on."
-            : "People sign in with a username and password kept by the studio."}
+            : now.method === "emergency_only"
+              ? "Only the emergency administrator can sign in."
+              : "People sign in with a username and password kept by the studio."}
           {now.turned_on === null
             ? null
             : ` Turned on by ${now.turned_on.saved_by} on ${formatMoment(now.turned_on.saved_at)}.`}
         </p>
         {now.failed_to_start ? (
           <p role="alert" className="font-medium text-err">
-            The saved single sign-on could not start, so the studio fell back to
-            passwords. Check the settings, test them and turn them on again.
+            The saved single sign-on could not start, so only the emergency
+            administrator can sign in. Check the settings, test them and turn them
+            on again.
           </p>
         ) : null}
         <p className="text-muted">
