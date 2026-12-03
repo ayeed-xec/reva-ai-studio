@@ -33,6 +33,7 @@ use crate::roster::PersonId;
 /// ```
 pub struct InMemoryLabAccess {
     labs: Mutex<BTreeMap<String, Opening>>,
+    session: Mutex<Option<Uuid>>,
     faults: Faults<LabAccessError>,
 }
 
@@ -49,6 +50,7 @@ impl InMemoryLabAccess {
     pub fn new() -> Self {
         Self {
             labs: Mutex::new(BTreeMap::new()),
+            session: Mutex::new(None),
             faults: Faults::new(),
         }
     }
@@ -63,6 +65,11 @@ impl InMemoryLabAccess {
     /// Opens the lab `lab`, known by `code`, to every person.
     pub fn open_to_everyone(&self, code: &str, lab: Uuid) {
         self.open(code, lab, |opening| opening.everyone = true);
+    }
+
+    /// Reports `session` as the class session running now for every person asked about.
+    pub fn run_session(&self, session: Uuid) {
+        *lock(&self.session) = Some(session);
     }
 
     /// The latency and failures applied to each call.
@@ -96,11 +103,13 @@ impl LabAccess for InMemoryLabAccess {
         _now: OffsetDateTime,
     ) -> Result<LabStanding, LabAccessError> {
         self.faults.admit().await?;
+        let class_session = *lock(&self.session);
         Ok(lock(&self.labs)
             .get(&code.to_lowercase())
             .map(|opening| LabStanding {
                 labs: vec![opening.lab],
                 open_to_person: opening.everyone || opening.people.contains(&person),
+                class_session,
             })
             .unwrap_or_default())
     }

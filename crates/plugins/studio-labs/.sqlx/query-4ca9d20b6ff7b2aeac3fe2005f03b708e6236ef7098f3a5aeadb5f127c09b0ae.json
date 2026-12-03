@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM labs_assignments\n         WHERE cohort_id = $1 AND (class_slot_id = $2 OR (opens_at < $4 AND due_at > $3))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4ca9d20b6ff7b2aeac3fe2005f03b708e6236ef7098f3a5aeadb5f127c09b0ae"
+}

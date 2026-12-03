@@ -9,6 +9,8 @@ mod domain;
 mod error;
 mod http;
 mod learning;
+mod live;
+mod live_http;
 mod publishing;
 mod service;
 mod store;
@@ -23,6 +25,7 @@ use axum::handler::Handler;
 use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 use studio_ports::blobs::BlobStore;
+use studio_ports::live_class::{ModelUse, WorkProgress};
 use studio_ports::roster::Roster;
 
 pub use access::LabStandings;
@@ -39,11 +42,23 @@ pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 pub struct Labs {
     files: Arc<dyn BlobStore>,
     roster: Arc<dyn Roster>,
+    work: Arc<dyn WorkProgress>,
+    model: Arc<dyn ModelUse>,
 }
 
 impl Labs {
-    pub fn new(files: Arc<dyn BlobStore>, roster: Arc<dyn Roster>) -> Self {
-        Self { files, roster }
+    pub fn new(
+        files: Arc<dyn BlobStore>,
+        roster: Arc<dyn Roster>,
+        work: Arc<dyn WorkProgress>,
+        model: Arc<dyn ModelUse>,
+    ) -> Self {
+        Self {
+            files,
+            roster,
+            work,
+            model,
+        }
     }
 }
 
@@ -63,6 +78,8 @@ impl Plugin for Labs {
     fn routes(&self) -> Routes {
         let files = Extension(Arc::clone(&self.files));
         let roster = Extension(Arc::clone(&self.roster));
+        let work = Extension(Arc::clone(&self.work));
+        let model = Extension(Arc::clone(&self.model));
         Routes::new()
             .route(
                 "/labs",
@@ -111,6 +128,21 @@ impl Plugin for Labs {
                 "/class-slots",
                 PUBLISH,
                 get(publishing::class_slots).post(publishing::add_class_slot),
+            )
+            .route(
+                "/class-slots/{slot}/live",
+                PUBLISH,
+                get(live_http::live_class)
+                    .layer::<_, Infallible>(roster.clone())
+                    .layer::<_, Infallible>(work)
+                    .layer::<_, Infallible>(model.clone()),
+            )
+            .route(
+                "/class-slots/{slot}/answer-length",
+                PUBLISH,
+                put(live_http::set_answer_length)
+                    .delete(live_http::restore_answer_length)
+                    .layer::<_, Infallible>(model),
             )
             .route("/assigned", OPEN, get(learning::list).layer(roster.clone()))
             .route(
