@@ -268,7 +268,7 @@ async fn a_local_sign_in_with_single_sign_on_off_is_not_an_emergency(pool: PgPoo
     let signed_in = local_sign_in(&auth_app(auth), EMERGENCY).await?;
 
     assert_eq!(signed_in.status(), StatusCode::NO_CONTENT);
-    assert!(audited(&pool, EMERGENCY_SIGN_IN).await?.is_empty());
+    assert_eq!(audited(&pool, EMERGENCY_SIGN_IN).await?, Vec::new());
     Ok(())
 }
 

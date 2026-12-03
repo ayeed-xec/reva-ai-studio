@@ -181,7 +181,7 @@ fn denies_everything_by_default(document: &str, namespace: &str) -> bool {
 fn every_namespace_the_example_config_runs_code_in_denies_traffic_by_default() -> TestResult {
     let table: toml::Table = example()?.parse()?;
     let namespaces = workload_namespaces(&table);
-    assert!(!namespaces.is_empty());
+    assert_ne!(namespaces.len(), 0);
     let mut documents = Vec::new();
     for entry in fs::read_dir(repository_root()?.join("deploy/cluster"))? {
         let path = entry?.path();

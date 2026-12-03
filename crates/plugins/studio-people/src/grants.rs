@@ -101,7 +101,7 @@ mod tests {
         assert_eq!(allocate(90, &open), vec![(first, 30), (second, 60)]);
         assert_eq!(allocate(20, &open), vec![(first, 20)]);
         assert_eq!(allocate(500, &open), vec![(first, 30), (second, 120)]);
-        assert!(allocate(0, &open).is_empty());
+        assert_eq!(allocate(0, &open), Vec::new());
     }
 
     #[test]

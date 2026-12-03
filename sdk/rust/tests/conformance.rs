@@ -9,9 +9,7 @@ use studio_extension::token::{
     Claims, KeySet, Persona, SeenTokens, TokenRejection, TokenVerifier, public_jwk,
     sign_request_token,
 };
-use studio_extension::webhook::{
-    SIGNATURE_HEADER, TIMESTAMP_HEADER, WebhookReceiver, WebhookRejection, webhook_signature,
-};
+use studio_extension::webhook::{WebhookReceiver, WebhookRejection, webhook_signature};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -202,7 +200,6 @@ fn a_delivery_in_flight_is_not_accepted_twice_and_is_accepted_again_once_release
     let retried = deliver()?;
     receiver.mark_handled(&retried);
     assert_eq!(deliver(), Err(WebhookRejection::Replayed));
-    assert!(!TIMESTAMP_HEADER.is_empty() && !SIGNATURE_HEADER.is_empty());
     Ok(())
 }
 
