@@ -9,6 +9,9 @@ export type GatewaySettings = Schemas['GatewaySettings'];
 export type LabCaps = Schemas['LabCaps'];
 export type PersonalCaps = Schemas['PersonalCaps'];
 export type ClassUsage = Schemas['ClassUsage'];
+export type AccessKey = Schemas['AccessKey'];
+export type CreatedAccessKey = Schemas['CreatedAccessKey'];
+export type KeyLifetimeDays = Schemas['AccessKeyRequest']['lifetime_days'];
 export type GatewayQueue = Schemas['GatewayQueue'];
 type ChatCompletionChunk = Schemas['ChatCompletionChunk'];
 type GatewayFailure = Schemas['GatewayFailure'];
@@ -83,6 +86,19 @@ export const usageQuery = queryOptions({
   queryFn: () => answerOf(studioApi.GET('/api/gateway/usage')),
   refetchInterval: 30 * 1000,
 });
+
+export const accessKeysQuery = queryOptions({
+  queryKey: ['gateway', 'access-keys'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/gateway/access-keys'))).keys,
+});
+
+export function createAccessKey(name: string, lifetimeDays: KeyLifetimeDays) {
+  return answerOf(studioApi.POST('/api/gateway/access-keys', { body: { name, lifetime_days: lifetimeDays } }));
+}
+
+export function revokeAccessKey(id: string) {
+  return completed(studioApi.DELETE('/api/gateway/access-keys/{id}', { params: { path: { id } } }));
+}
 
 export function saveSettings(settings: GatewaySettings) {
   return answerOf(studioApi.PUT('/api/gateway/settings', { body: settings }));

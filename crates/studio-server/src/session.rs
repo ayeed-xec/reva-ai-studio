@@ -1,20 +1,39 @@
 use axum::extract::{FromRef, Request, State};
+use axum::http::header::AUTHORIZATION;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use studio_auth::error::AuthError;
 use studio_auth::http::AuthState;
+use studio_auth::service;
 use studio_auth::session::Principal;
-use studio_plugin::{Caller, Catalogue, UserId};
+use studio_plugin::{Caller, Catalogue, PluginState, UserId};
+
+const KEY_PATH: &str = "/api/gateway/v1/";
 
 #[derive(Clone)]
 pub(crate) struct Sessions {
     auth: AuthState,
     catalogue: Catalogue,
+    plugin: PluginState,
 }
 
 impl Sessions {
-    pub(crate) fn new(auth: AuthState, catalogue: Catalogue) -> Self {
-        Self { auth, catalogue }
+    pub(crate) fn new(auth: AuthState, catalogue: Catalogue, plugin: PluginState) -> Self {
+        Self {
+            auth,
+            catalogue,
+            plugin,
+        }
+    }
+
+    async fn key_principal(&self, secret: &str) -> Option<Principal> {
+        let now = self.plugin.clock.now();
+        let pool = self.plugin.db.pool();
+        let user = studio_gateway::access_key_owner(pool, secret, now)
+            .await
+            .ok()??;
+        let user = studio_auth::user::UserId::from_uuid(user.as_uuid());
+        service::principal_of_user(pool, user, now).await.ok()?
     }
 }
 
@@ -22,6 +41,14 @@ impl FromRef<Sessions> for AuthState {
     fn from_ref(sessions: &Sessions) -> Self {
         sessions.auth.clone()
     }
+}
+
+fn key_secret(request: &Request) -> Option<String> {
+    if !request.uri().path().starts_with(KEY_PATH) {
+        return None;
+    }
+    let authorization = request.headers().get(AUTHORIZATION)?.to_str().ok()?;
+    Some(authorization.strip_prefix("Bearer ")?.trim().to_owned())
 }
 
 pub(crate) async fn identify(
@@ -37,7 +64,15 @@ pub(crate) async fn identify(
                 .insert(caller(&principal, &sessions.catalogue));
             request.extensions_mut().insert(principal);
         }
-        Err(AuthError::NotSignedIn) => {}
+        Err(AuthError::NotSignedIn) => {
+            if let Some(secret) = key_secret(&request)
+                && let Some(principal) = sessions.key_principal(&secret).await
+            {
+                request
+                    .extensions_mut()
+                    .insert(caller(&principal, &sessions.catalogue));
+            }
+        }
         Err(error) => return error.into_response(),
     }
     request.extensions_mut().insert(sessions.catalogue);
