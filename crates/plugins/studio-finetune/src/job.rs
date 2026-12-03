@@ -76,6 +76,9 @@ impl TrainingJob {
                 }),
                 pinned_node: Some(plan.booking.slice.device.node.clone()),
                 memory_mib: settings.memory_mib,
+                env: BTreeMap::new(),
+                volumes: Vec::new(),
+                deadline: None,
             },
         })
     }

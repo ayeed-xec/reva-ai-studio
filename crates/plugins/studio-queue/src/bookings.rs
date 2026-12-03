@@ -1,0 +1,16 @@
+use async_trait::async_trait;
+use studio_compute::names::ResourceName;
+use time::OffsetDateTime;
+
+#[async_trait]
+pub trait BookedShares: Send + Sync {
+    async fn due_without_session(
+        &self,
+        resource: &ResourceName,
+        now: OffsetDateTime,
+    ) -> Result<u32, BookingsUnavailable>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the GPU bookings could not be read ({0})")]
+pub struct BookingsUnavailable(pub String);

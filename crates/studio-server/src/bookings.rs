@@ -1,7 +1,9 @@
 use async_trait::async_trait;
 use sqlx::PgPool;
+use studio_compute::names::ResourceName;
 use studio_finetune::booking::{Booking, BookingId, Bookings, BookingsError};
 use studio_plugin::UserId;
+use studio_queue::bookings::{BookedShares, BookingsUnavailable};
 use time::OffsetDateTime;
 
 use crate::store;
@@ -28,5 +30,16 @@ impl Bookings for PgBookings {
         now: OffsetDateTime,
     ) -> Result<Vec<Booking>, BookingsError> {
         store::active_for(&self.pool, holder, now).await
+    }
+}
+
+#[async_trait]
+impl BookedShares for PgBookings {
+    async fn due_without_session(
+        &self,
+        resource: &ResourceName,
+        now: OffsetDateTime,
+    ) -> Result<u32, BookingsUnavailable> {
+        store::due_without_session(&self.pool, resource, now).await
     }
 }

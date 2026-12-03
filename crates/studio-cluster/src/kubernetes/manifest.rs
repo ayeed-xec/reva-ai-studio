@@ -5,9 +5,10 @@ use studio_compute::workload::WorkloadSpec;
 use studio_ports::gpu::NodeName;
 
 use super::objects::{
-    Affinity, Capabilities, Container, Job, JobSpec, JobStatus, NodeAffinity, NodeSelector,
-    NodeSelectorTerm, ObjectMeta, Pod, PodSecurityContext, PodSpec, PodStatus, PodTemplate,
-    Quantities, Resources, SeccompProfile, SecurityContext, SelectorRequirement,
+    Affinity, Capabilities, ClaimSource, Container, EnvVar, Job, JobSpec, JobStatus, NodeAffinity,
+    NodeSelector, NodeSelectorTerm, ObjectMeta, Pod, PodSecurityContext, PodSpec, PodStatus,
+    PodTemplate, Quantities, Resources, SeccompProfile, SecurityContext, SelectorRequirement,
+    Volume, VolumeMount,
 };
 
 pub const MANAGED_BY: &str = "app.kubernetes.io/managed-by";
@@ -16,13 +17,17 @@ pub const JOB_NAME: &str = "batch.kubernetes.io/job-name";
 pub const NODE_NAME_FIELD: &str = "metadata.name";
 pub const MEMORY: &str = "memory";
 const CONTAINER: &str = "workload";
+const VOLUME_PREFIX: &str = "volume-";
 
 pub fn pod(spec: &WorkloadSpec) -> Pod {
     Pod {
         api_version: "v1".to_owned(),
         kind: "Pod".to_owned(),
         metadata: metadata(spec, spec.name.as_str()),
-        spec: pod_spec(spec),
+        spec: PodSpec {
+            active_deadline_seconds: deadline_seconds(spec),
+            ..pod_spec(spec)
+        },
         status: PodStatus::default(),
     }
 }
@@ -34,6 +39,7 @@ pub fn job(spec: &WorkloadSpec) -> Job {
         metadata: metadata(spec, spec.name.as_str()),
         spec: JobSpec {
             backoff_limit: 0,
+            active_deadline_seconds: deadline_seconds(spec),
             template: PodTemplate {
                 metadata: metadata(spec, ""),
                 spec: pod_spec(spec),
@@ -80,8 +86,23 @@ fn pod_spec(spec: &WorkloadSpec) -> PodSpec {
                 kind: "RuntimeDefault".to_owned(),
             },
         }),
+        volumes: spec
+            .volumes
+            .iter()
+            .enumerate()
+            .map(|(index, mount)| Volume {
+                name: format!("{VOLUME_PREFIX}{index}"),
+                persistent_volume_claim: Some(ClaimSource {
+                    claim_name: mount.claim.to_string(),
+                }),
+            })
+            .collect(),
         ..PodSpec::default()
     }
+}
+
+fn deadline_seconds(spec: &WorkloadSpec) -> Option<u64> {
+    spec.deadline.map(|deadline| deadline.as_secs())
 }
 
 fn container(spec: &WorkloadSpec) -> Container {
@@ -94,10 +115,28 @@ fn container(spec: &WorkloadSpec) -> Container {
         name: CONTAINER.to_owned(),
         image: spec.image.to_string(),
         command: spec.command.clone(),
+        env: spec
+            .env
+            .iter()
+            .map(|(name, value)| EnvVar {
+                name: name.clone(),
+                value: Some(value.clone()),
+            })
+            .collect(),
         resources: Resources {
             limits,
             requests: Quantities::from([(MEMORY.to_owned(), memory)]),
         },
+        volume_mounts: spec
+            .volumes
+            .iter()
+            .enumerate()
+            .map(|(index, mount)| VolumeMount {
+                name: format!("{VOLUME_PREFIX}{index}"),
+                mount_path: mount.mount_path.clone(),
+                sub_path: mount.sub_path.clone(),
+            })
+            .collect(),
         security_context: Some(SecurityContext {
             privileged: false,
             allow_privilege_escalation: false,

@@ -196,31 +196,54 @@ pub(crate) fn observe(state: JobState, phase: Option<&WorkloadPhase>) -> Option<
     (change.state != state).then_some(change)
 }
 
-pub(crate) fn why_waiting(ahead: i64, needs: i32, free: Option<u32>, paused: bool) -> String {
-    let mut reasons = Vec::with_capacity(3);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PoolUse {
+    pub(crate) free: u32,
+    pub(crate) booked: u32,
+}
+
+pub(crate) fn why_waiting(
+    ahead: i64,
+    needs: i32,
+    pool: Option<PoolUse>,
+    paused: bool,
+    sent: bool,
+) -> String {
+    let mut reasons = Vec::with_capacity(4);
     if paused {
         reasons.push("It was paused to make room for a booked GPU session and is back in the queue. It continues from its last checkpoint.".to_owned());
+    } else if sent {
+        return "A GPU share is free, so it should start within a few minutes.".to_owned();
     }
     match ahead {
         0 => {}
-        1 => reasons.push("1 experiment is ahead of yours.".to_owned()),
-        many => reasons.push(format!("{many} experiments are ahead of yours.")),
+        1 => reasons.push("1 experiment is ahead of it.".to_owned()),
+        many => reasons.push(format!("{many} experiments are ahead of it.")),
     }
-    match free.map(i64::from) {
-        Some(0) => reasons.push(
-            "All GPU shares are busy with other experiments, fine-tune sessions or research models."
-                .to_owned(),
-        ),
-        Some(free) if free < i64::from(needs) => reasons.push(format!(
-            "Your job needs {needs} GPU shares and only {free} is free right now."
-        )),
-        Some(_) if ahead == 0 => reasons.push(
-            "A GPU share is free, so your job should start within a few minutes.".to_owned(),
-        ),
-        Some(_) => {}
+    match pool {
         None => reasons.push(
             "The cluster did not answer, so free GPU shares could not be counted.".to_owned(),
         ),
+        Some(PoolUse { free, booked }) if i64::from(free) < i64::from(needs) => {
+            reasons.push(if free == 0 {
+                "All GPU shares are busy with other experiments, fine-tune sessions or research models.".to_owned()
+            } else {
+                format!("It needs {needs} GPU shares and only {free} is free right now.")
+            });
+            match booked {
+                0 => {}
+                1 => reasons.push(
+                    "1 GPU share is held for a booked GPU session that is due now.".to_owned(),
+                ),
+                many => reasons.push(format!(
+                    "{many} GPU shares are held for booked GPU sessions that are due now."
+                )),
+            }
+        }
+        Some(_) if ahead == 0 && !paused => reasons.push(
+            "A GPU share is free, but the cluster has not taken the job yet. It is offered again every minute.".to_owned(),
+        ),
+        Some(_) => {}
     }
     reasons.join(" ")
 }
@@ -242,7 +265,8 @@ mod tests {
     use time::{Duration, OffsetDateTime, UtcOffset};
 
     use super::{
-        ApprovedWindow, JobState, Refusal, admit, check_window, observe, off_hours_end, why_waiting,
+        ApprovedWindow, JobState, PoolUse, Refusal, admit, check_window, observe, off_hours_end,
+        why_waiting,
     };
 
     const MONDAY_NINE_PM_IST: i64 = 1_796_052_600;
@@ -468,18 +492,24 @@ mod tests {
 
     #[test]
     fn explains_waiting_in_plain_words() {
+        let pool = |free, booked| Some(PoolUse { free, booked });
+
         assert_eq!(
-            why_waiting(2, 1, Some(0), false),
-            "2 experiments are ahead of yours. All GPU shares are busy with other experiments, fine-tune sessions or research models."
+            why_waiting(2, 1, pool(0, 0), false, false),
+            "2 experiments are ahead of it. All GPU shares are busy with other experiments, fine-tune sessions or research models."
         );
         assert_eq!(
-            why_waiting(0, 2, Some(1), false),
-            "Your job needs 2 GPU shares and only 1 is free right now."
+            why_waiting(0, 2, pool(1, 0), false, false),
+            "It needs 2 GPU shares and only 1 is free right now."
         );
         assert_eq!(
-            why_waiting(0, 1, Some(1), false),
-            "A GPU share is free, so your job should start within a few minutes."
+            why_waiting(0, 1, pool(0, 2), false, false),
+            "All GPU shares are busy with other experiments, fine-tune sessions or research models. 2 GPU shares are held for booked GPU sessions that are due now."
         );
-        assert!(why_waiting(1, 1, None, true).starts_with("It was paused to make room"));
+        assert_eq!(
+            why_waiting(0, 1, pool(1, 0), false, true),
+            "A GPU share is free, so it should start within a few minutes."
+        );
+        assert!(why_waiting(1, 1, None, true, true).starts_with("It was paused to make room"));
     }
 }

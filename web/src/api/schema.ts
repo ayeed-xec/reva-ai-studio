@@ -1551,6 +1551,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/queue/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listQueueWaitingJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/queue/window-requests/{id}/approve": {
         parameters: {
             query?: never;
@@ -3297,6 +3313,20 @@ export interface components {
             reason: string;
             state: components["schemas"]["QueueWindowState"];
             decided_at: string | null;
+        };
+        QueueWaitingList: {
+            free_shares: number | null;
+            booked_shares: number | null;
+            jobs: components["schemas"]["QueueWaitingJob"][];
+        };
+        QueueWaitingJob: {
+            id: string;
+            name: string;
+            researcher: string;
+            gpu_shares: number;
+            queued_at: string;
+            position: number;
+            reason: string;
         };
         QueueWindowRequest: {
             requester: string;
@@ -9227,6 +9257,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueWindowRequest"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listQueueWaitingJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueWaitingList"];
                 };
             };
             401: {

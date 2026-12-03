@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod admission;
+pub mod bookings;
 pub mod config;
 mod domain;
 mod error;
@@ -15,8 +17,9 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{get, post};
 use studio_compute::provider::ComputeProvider;
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 
+use crate::bookings::BookedShares;
 use crate::config::Settings;
 use crate::service::Experiments;
 
@@ -28,9 +31,17 @@ pub struct Queue {
 }
 
 impl Queue {
-    pub fn new(settings: Settings, compute: Arc<dyn ComputeProvider>) -> Self {
+    pub fn new(
+        settings: Settings,
+        compute: Arc<dyn ComputeProvider>,
+        bookings: Arc<dyn BookedShares>,
+    ) -> Self {
         Self {
-            desk: Arc::new(Experiments { settings, compute }),
+            desk: Arc::new(Experiments {
+                settings,
+                compute,
+                bookings,
+            }),
         }
     }
 }
@@ -59,7 +70,12 @@ impl Plugin for Queue {
                 SUBMIT,
                 post(http::resume).layer(desk.clone()),
             )
-            .route("/windows", SUBMIT, post(http::request_window).layer(desk))
+            .route(
+                "/windows",
+                SUBMIT,
+                post(http::request_window).layer(desk.clone()),
+            )
+            .route("/waiting", APPROVE_WINDOW, get(http::waiting).layer(desk))
             .route(
                 "/window-requests",
                 APPROVE_WINDOW,
@@ -91,6 +107,16 @@ impl Plugin for Queue {
                 path: "/admin/whole-gpu",
                 permission: APPROVE_WINDOW,
             },
+            NavEntry {
+                section: "Administration",
+                label: "Waiting training jobs",
+                path: "/admin/training-queue",
+                permission: APPROVE_WINDOW,
+            },
         ]
+    }
+
+    fn jobs(&self) -> Vec<JobHandler> {
+        vec![admission::handler(Arc::clone(&self.desk))]
     }
 }

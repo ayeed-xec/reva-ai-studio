@@ -78,6 +78,7 @@ gpu_resource = "nvidia.com/mig-2g.48gb"
 pool_shares = 4
 memory_mib = 65536
 checkpoint_root = "/checkpoints"
+checkpoint_claim = "researcher-checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
 images = ["registry.example.org/reva/pytorch:2026.11"]

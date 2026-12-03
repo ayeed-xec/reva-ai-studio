@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::num::NonZeroU32;
 use std::time::Duration;
@@ -5,7 +6,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{Value, json};
 use studio_compute::names::{ImageRef, LabelKey, LabelValue, WorkloadName};
-use studio_compute::workload::{GpuRequest, WorkloadKind, WorkloadSpec};
+use studio_compute::workload::{ClaimMount, GpuRequest, WorkloadKind, WorkloadSpec};
 use studio_plugin::UserId;
 use studio_ports::value::InvalidValue;
 use uuid::Uuid;
@@ -18,6 +19,7 @@ const EXPERIMENT_LABEL: &str = "studio.reva.edu.in/experiment";
 const WORKLOAD_PREFIX: &str = "experiment-";
 const CHECKPOINT_VARIABLE: &str = "CHECKPOINT_DIR";
 const CONTAINER: &str = "experiment";
+const CHECKPOINT_VOLUME: &str = "checkpoints";
 const SECONDS_PER_HOUR: u64 = 3600;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
@@ -78,25 +80,13 @@ pub(crate) fn workload(
         labels.with(key, value)
     });
     let limit = u64::from(experiment.max_run_hours.get()).saturating_mul(SECONDS_PER_HOUR);
-    let command = [
-        "timeout".to_owned(),
-        "-s".to_owned(),
-        "TERM".to_owned(),
-        "-k".to_owned(),
-        STOP_GRACE.as_secs().to_string(),
-        limit.to_string(),
-        "env".to_owned(),
-        format!("{CHECKPOINT_VARIABLE}={}", experiment.checkpoint_dir),
-    ]
-    .into_iter()
-    .chain(experiment.command.iter().cloned())
-    .collect();
+    let owner = experiment.owner.as_uuid().to_string();
     Ok(WorkloadSpec {
         namespace: settings.namespace.clone(),
         name: experiment.id.workload_name(experiment.attempt)?,
         kind: WorkloadKind::BatchJob,
         image: experiment.image.clone(),
-        command,
+        command: experiment.command.to_vec(),
         labels,
         gpu: Some(GpuRequest {
             resource: settings.gpu_resource.clone(),
@@ -104,6 +94,16 @@ pub(crate) fn workload(
         }),
         pinned_node: None,
         memory_mib: settings.memory_mib,
+        env: BTreeMap::from([(
+            CHECKPOINT_VARIABLE.to_owned(),
+            experiment.checkpoint_dir.to_owned(),
+        )]),
+        volumes: vec![ClaimMount {
+            claim: settings.checkpoint_claim.clone(),
+            mount_path: format!("{}/{owner}", settings.checkpoint_root),
+            sub_path: Some(owner),
+        }],
+        deadline: Some(Duration::from_secs(limit)),
     })
 }
 
@@ -114,6 +114,21 @@ pub(crate) fn manifest(spec: &WorkloadSpec) -> Value {
         .map(|(key, value)| (key.to_string(), Value::String(value.to_string())))
         .collect();
     let memory = format!("{}Mi", spec.memory_mib);
+    let env: Vec<Value> = spec
+        .env
+        .iter()
+        .map(|(name, value)| json!({ "name": name, "value": value }))
+        .collect();
+    let volumes: Vec<Value> = spec
+        .volumes
+        .iter()
+        .map(|mount| json!({ "name": CHECKPOINT_VOLUME, "persistentVolumeClaim": { "claimName": mount.claim.as_str() } }))
+        .collect();
+    let mounts: Vec<Value> = spec
+        .volumes
+        .iter()
+        .map(|mount| json!({ "name": CHECKPOINT_VOLUME, "mountPath": mount.mount_path, "subPath": mount.sub_path }))
+        .collect();
     let mut limits = serde_json::Map::from_iter([("memory".to_owned(), json!(memory))]);
     if let Some(gpu) = &spec.gpu {
         limits.insert(gpu.resource.to_string(), json!(gpu.count.to_string()));
@@ -124,6 +139,7 @@ pub(crate) fn manifest(spec: &WorkloadSpec) -> Value {
         "metadata": { "name": spec.name.as_str(), "namespace": spec.namespace.as_str(), "labels": labels },
         "spec": {
             "backoffLimit": 0,
+            "activeDeadlineSeconds": spec.deadline.map(|deadline| deadline.as_secs()),
             "template": {
                 "metadata": { "labels": labels },
                 "spec": {
@@ -136,11 +152,14 @@ pub(crate) fn manifest(spec: &WorkloadSpec) -> Value {
                         "runAsNonRoot": true,
                         "seccompProfile": { "type": "RuntimeDefault" },
                     },
+                    "volumes": volumes,
                     "containers": [{
                         "name": CONTAINER,
                         "image": spec.image.as_str(),
                         "command": spec.command,
+                        "env": env,
                         "resources": { "limits": limits, "requests": { "memory": memory } },
+                        "volumeMounts": mounts,
                         "securityContext": {
                             "privileged": false,
                             "allowPrivilegeEscalation": false,
