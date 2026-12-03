@@ -11,6 +11,7 @@ mod openai;
 mod scheduler;
 mod service;
 mod store;
+mod tiers;
 
 use std::sync::Arc;
 
@@ -30,6 +31,7 @@ pub use crate::service::access_key_owner;
 
 pub const USE: Permission = Permission::new("gateway.use");
 pub const CONFIGURE: Permission = Permission::new("gateway.configure");
+pub const USE_RESEARCH_MODELS: Permission = Permission::new("gateway.use_research_models");
 
 pub struct Gateway {
     shared: Arc<Shared>,
@@ -55,7 +57,7 @@ impl Plugin for Gateway {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[USE, CONFIGURE]
+        &[USE, CONFIGURE, USE_RESEARCH_MODELS]
     }
 
     fn routes(&self) -> Routes {

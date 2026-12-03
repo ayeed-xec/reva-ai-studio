@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -40,6 +41,7 @@ use studio_ports::submissions::Submissions;
 use studio_ports::value::{InvalidValue, SecretText};
 use studio_queue::Queue;
 use studio_queue::config::Settings as QueueSettings;
+use url::Url;
 
 use crate::bookings::PgBookings;
 use crate::config::{
@@ -73,9 +75,17 @@ pub enum AdapterError {
     ClusterToken(#[from] SecretFileError),
     #[error("metrics.endpoint: {0}")]
     PrometheusEndpoint(#[from] InvalidEndpoint),
-    #[error("inference.token_file: {0}")]
-    RouterToken(SecretFileError),
-    #[error("inference.endpoint: {0}")]
+    #[error("{section}.token_file: {source}")]
+    RouterToken {
+        section: &'static str,
+        source: SecretFileError,
+    },
+    #[error("{section}.embedding_models: {source}")]
+    RouterEmbedding {
+        section: &'static str,
+        source: InvalidValue,
+    },
+    #[error("inference: {0}")]
     RouterEndpoint(#[from] RouterSetupError),
     #[error("inference.default_model: {0}")]
     RouterModel(InvalidValue),
@@ -341,23 +351,21 @@ fn inference_backend(
             token_file,
             default_model,
             embedding_models,
+            researcher,
         } => {
-            let key = SecretText::new(
-                SecretString::from_file(token_file)
-                    .map_err(AdapterError::RouterToken)?
-                    .expose(),
-            );
-            let route = TierRoute {
-                base_url: endpoint.clone(),
-                key,
-                embedding_models: embedding_models
-                    .iter()
-                    .map(|name| ModelId::new(name.clone()).map_err(AdapterError::RouterModel))
-                    .collect::<Result<_, _>>()?,
+            let student = tier_route("inference", endpoint, token_file, embedding_models)?;
+            let researcher = match researcher {
+                Some(section) => tier_route(
+                    "inference.researcher",
+                    &section.endpoint,
+                    &section.token_file,
+                    &section.embedding_models,
+                )?,
+                None => student.clone(),
             };
             let config = RouterConfig {
-                student: route.clone(),
-                researcher: route,
+                student,
+                researcher,
                 timeouts: RouterTimeouts::default(),
             };
             let router = VllmRouter::new(http, config)?;
@@ -375,6 +383,27 @@ fn inference_backend(
             ))
         }
     }
+}
+
+fn tier_route(
+    section: &'static str,
+    endpoint: &Url,
+    token_file: &Path,
+    embedding_models: &[String],
+) -> Result<TierRoute, AdapterError> {
+    let token = SecretString::from_file(token_file)
+        .map_err(|source| AdapterError::RouterToken { section, source })?;
+    Ok(TierRoute {
+        base_url: endpoint.clone(),
+        key: SecretText::new(token.expose()),
+        embedding_models: embedding_models
+            .iter()
+            .map(|name| {
+                ModelId::new(name.clone())
+                    .map_err(|source| AdapterError::RouterEmbedding { section, source })
+            })
+            .collect::<Result<_, _>>()?,
+    })
 }
 
 fn metrics_source(
