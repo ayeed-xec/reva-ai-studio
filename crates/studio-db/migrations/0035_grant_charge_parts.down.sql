@@ -1,0 +1,1 @@
+DROP TABLE people_compute_charge_parts;

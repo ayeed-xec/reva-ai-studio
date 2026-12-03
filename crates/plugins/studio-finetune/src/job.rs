@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 use serde::Serialize;
 use studio_compute::labels::Labels;
@@ -7,6 +8,7 @@ use studio_compute::names::{LabelKey, LabelValue};
 use studio_compute::workload::{GpuRequest, WorkloadKind, WorkloadSpec};
 use studio_plugin::UserId;
 use studio_ports::value::InvalidValue;
+use time::OffsetDateTime;
 
 use crate::booking::Booking;
 use crate::config::Settings;
@@ -31,6 +33,8 @@ pub(crate) struct RunPlan<'a> {
     pub(crate) dataset: &'a DatasetName,
     pub(crate) rank: LoraRank,
     pub(crate) epochs: Epochs,
+    pub(crate) now: OffsetDateTime,
+    pub(crate) stop_grace: Duration,
 }
 
 pub(crate) struct TrainingJob {
@@ -81,7 +85,7 @@ impl TrainingJob {
                 memory_mib: settings.memory_mib,
                 env,
                 volumes,
-                deadline: None,
+                deadline: Some(booked_deadline(plan)),
             },
         })
     }
@@ -93,6 +97,11 @@ impl TrainingJob {
     pub(crate) fn manifest(&self) -> JobManifest {
         manifest_of(&self.workload)
     }
+}
+
+fn booked_deadline(plan: &RunPlan<'_>) -> Duration {
+    let left = (plan.booking.ends_at - plan.now).whole_seconds();
+    Duration::from_secs(u64::try_from(left).unwrap_or(0)) + plan.stop_grace
 }
 
 pub(crate) fn manifest_of(spec: &WorkloadSpec) -> JobManifest {
@@ -116,6 +125,7 @@ pub(crate) fn manifest_of(spec: &WorkloadSpec) -> JobManifest {
         },
         spec: JobSpec {
             backoff_limit: 0,
+            active_deadline_seconds: spec.deadline.map(|deadline| deadline.as_secs()),
             template: PodTemplate {
                 metadata: Metadata {
                     name: None,
@@ -218,6 +228,8 @@ struct Metadata {
 #[serde(rename_all = "camelCase")]
 struct JobSpec {
     backoff_limit: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active_deadline_seconds: Option<u64>,
     template: PodTemplate,
 }
 

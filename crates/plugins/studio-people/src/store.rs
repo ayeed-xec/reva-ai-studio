@@ -3,6 +3,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::cohort::{CohortId, NewCohort};
+use crate::grants::OpenGrant;
 use crate::requests::{Approval, NewRequest};
 use crate::roster::Enrolment;
 
@@ -314,7 +315,7 @@ pub(crate) async fn approve_request(
         "UPDATE people_compute_requests
          SET status = 'approved', decided_by = $2, decided_at = $3, updated_at = $3,
              granted_minutes = $4, expires_at = $5, decision_note = $6
-         WHERE id = $1 AND status IN ('pending', 'endorsed')",
+         WHERE id = $1 AND status IN ('pending', 'endorsed') AND student_id <> $2",
         id,
         admin,
         now,
@@ -338,7 +339,7 @@ pub(crate) async fn decline_request(
         "UPDATE people_compute_requests
          SET status = 'declined', decided_by = $2, decided_at = $3, updated_at = $3,
              decision_note = $4
-         WHERE id = $1 AND status IN ('pending', 'endorsed')",
+         WHERE id = $1 AND status IN ('pending', 'endorsed') AND student_id <> $2",
         id,
         admin,
         now,
@@ -360,8 +361,11 @@ pub(crate) async fn compute_totals(
                COALESCE((SELECT sum(granted_minutes) FROM people_compute_requests
                          WHERE student_id = $1 AND status = 'approved' AND expires_at > $2), 0)
                    AS "granted!",
-               COALESCE((SELECT sum(minutes) FROM people_compute_charges
-                         WHERE student_id = $1), 0) AS "used!",
+               COALESCE((SELECT sum(parts.minutes)
+                           FROM people_compute_charge_parts parts
+                           JOIN people_compute_requests requests ON requests.id = parts.request_id
+                          WHERE requests.student_id = $1 AND requests.status = 'approved'
+                            AND requests.expires_at > $2), 0) AS "used!",
                (SELECT min(expires_at) FROM people_compute_requests
                 WHERE student_id = $1 AND status = 'approved' AND expires_at > $2) AS next_expiry"#,
         student,
@@ -377,7 +381,7 @@ pub(crate) async fn insert_charge(
     student: Uuid,
     minutes: i32,
     now: OffsetDateTime,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
     sqlx::query!(
         "INSERT INTO people_compute_charges (booking_id, student_id, minutes, created_at)
          VALUES ($1, $2, $3, $4)
@@ -386,6 +390,64 @@ pub(crate) async fn insert_charge(
         student,
         minutes,
         now,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+pub(crate) async fn lock_grants(
+    executor: impl PgExecutor<'_>,
+    student: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "SELECT id FROM people_compute_requests
+          WHERE student_id = $1 AND status = 'approved' AND expires_at > $2
+          ORDER BY id
+            FOR UPDATE",
+        student,
+        now,
+    )
+    .fetch_all(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn open_grants(
+    executor: impl PgExecutor<'_>,
+    student: Uuid,
+    now: OffsetDateTime,
+) -> Result<Vec<OpenGrant>, sqlx::Error> {
+    sqlx::query_as!(
+        OpenGrant,
+        r#"SELECT requests.id,
+                  (COALESCE(requests.granted_minutes, 0) - COALESCE(
+                      (SELECT sum(parts.minutes) FROM people_compute_charge_parts parts
+                        WHERE parts.request_id = requests.id), 0))::integer AS "free!"
+             FROM people_compute_requests requests
+            WHERE requests.student_id = $1 AND requests.status = 'approved'
+              AND requests.expires_at > $2
+            ORDER BY requests.expires_at, requests.id"#,
+        student,
+        now,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn insert_charge_part(
+    executor: impl PgExecutor<'_>,
+    booking: Uuid,
+    request: Uuid,
+    minutes: i32,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO people_compute_charge_parts (booking_id, request_id, minutes)
+         VALUES ($1, $2, $3)",
+        booking,
+        request,
+        minutes,
     )
     .execute(executor)
     .await

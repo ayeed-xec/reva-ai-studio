@@ -11981,12 +11981,14 @@
             "type": "string",
             "enum": [
               "local",
-              "oidc"
-            ]
+              "oidc",
+              "emergency_only"
+            ],
+            "description": "emergency_only: single sign-on was saved but could not start, so only the emergency administrator can sign in."
           },
           "emergency": {
             "type": "boolean",
-            "description": "True while single sign-on is on and the emergency administrator may still sign in with a password."
+            "description": "True while single sign-on is on, or has failed to start, and the emergency administrator may still sign in with a password."
           }
         }
       },
@@ -21904,7 +21906,8 @@
             "type": "string",
             "enum": [
               "local",
-              "oidc"
+              "oidc",
+              "emergency_only"
             ]
           },
           "source": {

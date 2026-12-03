@@ -182,7 +182,7 @@ Entra proves who someone is. REVA AI Studio decides what they may do. This is th
 
 Single sign-on is set up in the studio. An administrator signed in as the emergency administrator (or any Admin) opens **Administration, Sign-in**:
 
-1. IT registers an application (single tenant) in REVA's Entra tenant and adds the **Redirect URI** the screen shows (`<public_url>/api/auth/oidc/callback`) as a Web redirect URI. Do not add a groups claim and do not create groups.
+1. IT registers an application (single tenant) in REVA's Entra tenant and adds the **Redirect URI** the screen shows (`<public_url>/api/auth/oidc/callback`) as a Web redirect URI. Do not add a groups claim and do not create groups. In **Token configuration**, **Add optional claim**, token type **ID**, tick **xms_edov** (email domain owner verified) and save. Without it Entra does not say whether a person's email is verified, so nobody is matched to a person an admin added before their first sign-in (see below).
 2. On the screen, choose **Microsoft Entra**, paste the directory (tenant) ID, the application (client) ID, the client secret and who gives people access, then **Save draft**. Nothing changes for anyone yet.
 3. **Test sign-in** checks that Entra answers, then opens a sign-in in a new tab. Sign in with your own Microsoft account. The screen shows **Passed** or the reason it failed. No session is started by the test.
 4. **Turn on**. Everyone who signs in from then on uses Entra. People already signed in stay signed in. The switch needs no restart.
@@ -195,8 +195,9 @@ What happens at sign-in, whether single sign-on was turned on from the screen or
 
 - A person's first sign-in creates their account as a Student.
 - An admin changes anyone's role on Administration, People. The role stays at every later sign-in.
-- An admin can add a person before their first sign-in (People, Add a person: name, REVA email and role, plus the classes a faculty member teaches). Their first Entra sign-in with that email picks up the role. The email is matched without regard to case, within the one tenant in `issuer`.
-- Disable on People signs a person out, refuses their sign-in and stops their access keys. Enable reverses it.
+- An admin can add a person before their first sign-in (People, Add a person: name, REVA email and role, plus the classes a faculty member teaches). Their first Entra sign-in with that email picks up the role. The email is matched without regard to case, within the one tenant in `issuer`, and only when the token says the email is verified (`xms_edov` or `email_verified` is `true`). A token without that claim, or with it `false` (a guest account whose mail was set to someone else's address, for example), never picks up the added person's role: the person becomes a new Student and the journal shows a warning that names the claim. If a pre-added teacher signs in as a Student, check the optional claim in step 1, then disable the duplicate on People and ask the teacher to sign in again.
+- Disable on People signs a person out, refuses their sign-in and stops their access keys. With `[clusterops]` on, it first turns their Rancher account off, and nothing changes if that fails. Enable lets them sign in again but leaves cluster access off: switch it back on in the Cluster access column if they still need it.
+- If single sign-on was turned on from the screen and Entra cannot be reached when the studio starts, only the emergency administrator can sign in, and the sign-in page says so. Other local accounts stay shut out until single sign-on works again. Every emergency administrator sign-in while single sign-on is on or broken, and every single sign-on test, is written to the audit log and the journal.
 
 Ask IT to set the application to "assignment required" so that only REVA people the application is assigned to can sign in at all. If IT wants Entra groups to decide roles, keep `[identity]` with its `[identity.groups]` in `studio.toml` and do not turn on single sign-on from the screen: the screen never uses a group map.
 
@@ -474,7 +475,7 @@ seed_file = "__BASE__/secrets/extension_signing_seed"
 
 | Key | Meaning |
 |---|---|
-| `username` | A local Admin account the server creates if it is missing. It can sign in with a password even while single sign-on is on |
+| `username` | A local Admin account the server creates if it is missing. It can sign in with a password even while single sign-on is on. Choose a name no other account uses: the server refuses to start if the name belongs to an account it did not create as the emergency administrator. Wrong passwords pause it for 15 minutes only for the address that sent them (nginx passes the address in `X-Real-IP`) |
 | `password_file` | Its password, at least 12 characters, mode 0600 |
 
 Only `[server]`, `[database]`, `[blobs]`, `[secret_store]` and `[emergency_admin]` are needed to start. `[identity]`, `[inference]`, `[metrics]` and the cluster addresses and tokens may be left out and set in **Administration, Sign-in** and **Administration, Connections**. Every section below still loads from the file as before; for sign-in and the four connections, a value saved in the studio wins over the file.

@@ -92,6 +92,14 @@ export function SignIn() {
                 </details>
               ) : null}
             </>
+          ) : name === 'emergency_only' ? (
+            <>
+              <div role="alert" className="rounded-box border border-line bg-bg p-4 text-sm text-text">
+                Single sign-on is not working right now, so REVA accounts cannot sign in. Only the emergency
+                administrator can sign in until an administrator fixes it in Administration, Sign-in.
+              </div>
+              <LocalSignIn />
+            </>
           ) : (
             <LocalSignIn />
           )

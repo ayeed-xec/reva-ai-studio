@@ -196,12 +196,55 @@ pub(crate) async fn held_jobs(
     .await
 }
 
-pub(crate) async fn try_admission_lock(executor: impl PgExecutor<'_>) -> Result<bool, sqlx::Error> {
+pub(crate) async fn take_admission_lease(
+    executor: impl PgExecutor<'_>,
+    holder: Uuid,
+    now: OffsetDateTime,
+    until: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
-        r#"SELECT pg_try_advisory_xact_lock(hashtext('queue.admission')) AS "locked!""#
+        "INSERT INTO queue_admission_lease (name, holder, held_until)
+         VALUES ('admission', $1, $3)
+         ON CONFLICT (name) DO UPDATE
+            SET holder = EXCLUDED.holder, held_until = EXCLUDED.held_until
+          WHERE queue_admission_lease.held_until <= $2
+         RETURNING holder",
+        holder,
+        now,
+        until,
     )
-    .fetch_one(executor)
+    .fetch_optional(executor)
     .await
+    .map(|taken| taken.is_some())
+}
+
+pub(crate) async fn renew_admission_lease(
+    executor: impl PgExecutor<'_>,
+    holder: Uuid,
+    until: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    let renewed = sqlx::query!(
+        "UPDATE queue_admission_lease SET held_until = $2
+          WHERE name = 'admission' AND holder = $1",
+        holder,
+        until,
+    )
+    .execute(executor)
+    .await?;
+    Ok(renewed.rows_affected() == 1)
+}
+
+pub(crate) async fn release_admission_lease(
+    executor: impl PgExecutor<'_>,
+    holder: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM queue_admission_lease WHERE name = 'admission' AND holder = $1",
+        holder,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
 }
 
 pub(crate) async fn starting_shares(executor: impl PgExecutor<'_>) -> Result<i64, sqlx::Error> {

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE people_compute_requests\n         SET status = 'declined', decided_by = $2, decided_at = $3, updated_at = $3,\n             decision_note = $4\n         WHERE id = $1 AND status IN ('pending', 'endorsed') AND student_id <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac144d09315f6cdc5c9fa2dc3327fab658b2145f048fcb3bee2195783e835f2c"
+}

@@ -17,7 +17,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: prepare
-          image: ghcr.io/ayeed-xec/reva-helper:0.2.0
+          image: ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:3d6aa1786063e33e10db33324ab3cc97e8c6fefc3cef9ef940eb1753797cdbf3
           command:
             - sh
             - -c

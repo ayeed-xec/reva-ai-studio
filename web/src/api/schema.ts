@@ -2737,7 +2737,7 @@ export interface components {
             error: string;
         };
         SignInMethod: {
-            method: "local" | "oidc";
+            method: "local" | "oidc" | "emergency_only";
             emergency: boolean;
         };
         LocalSignIn: {
@@ -4686,7 +4686,7 @@ export interface components {
             test_waiting: boolean;
         };
         SignInNow: {
-            method: "local" | "oidc";
+            method: "local" | "oidc" | "emergency_only";
             source: "file" | "studio" | "default";
             turned_on: components["schemas"]["SettingSaved"] | null;
             failed_to_start: boolean;

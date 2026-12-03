@@ -29,6 +29,7 @@ fn identity(subject: &str, email: &str) -> VerifiedIdentity {
         subject: subject.to_owned(),
         display_name: "Fixture Person".to_owned(),
         email: Some(email.to_owned()),
+        email_verified: true,
         groups: GroupClaim::Listed(Vec::new()),
     }
 }
@@ -174,6 +175,43 @@ async fn a_person_added_by_an_admin_is_matched_by_email_and_keeps_the_given_role
     let signed_in = principal(&pool, &session).await?;
     assert_eq!(signed_in.user_id, added);
     assert_eq!(signed_in.roles, ["Faculty"]);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn an_email_the_provider_does_not_vouch_for_never_takes_over_an_added_person(
+    pool: PgPool,
+) -> TestResult {
+    let admin = Administrator::new(&pool).await?;
+    let added = roles::add_person(
+        &pool,
+        &admin.actor(),
+        &no_catalogue(),
+        NewPerson {
+            display_name: "Meera Iyer".to_owned(),
+            email: "meera.iyer@reva.example".to_owned(),
+            role: role_id(&pool, Persona::Faculty).await?,
+        },
+        now(),
+    )
+    .await?;
+    let guest = VerifiedIdentity {
+        email_verified: false,
+        ..identity("sub-guest", "meera.iyer@reva.example")
+    };
+
+    let session = admit(&pool, &studio_decides(), &guest).await?;
+
+    let signed_in = principal(&pool, &session).await?;
+    assert_ne!(signed_in.user_id, added);
+    assert_eq!(signed_in.roles, ["Student"]);
+    let meera = service::users(&pool)
+        .await?
+        .into_iter()
+        .find(|user| user.id == added)
+        .ok_or("the added person is gone")?;
+    assert!(meera.signed_in_at.is_none());
+    assert_eq!(meera.roles[0].name, "Faculty");
     Ok(())
 }
 
