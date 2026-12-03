@@ -29,12 +29,12 @@ expect_status 200 "/ serves the web app" "$base_url/"
 
 headers="$(curl -sS -D - -o /dev/null --max-time 15 "$base_url/" 2>/dev/null | tr -d '\r')"
 for name in Content-Security-Policy X-Content-Type-Options Referrer-Policy; do
-  if printf '%s\n' "$headers" | grep -qi "^$name:"; then pass "header $name is present"; else fail "header $name is missing"; fi
+  if grep -qi "^$name:" <<<"$headers"; then pass "header $name is present"; else fail "header $name is missing"; fi
 done
 case "$base_url" in
   https://*)
     for name in Strict-Transport-Security X-Frame-Options; do
-      if printf '%s\n' "$headers" | grep -qi "^$name:"; then pass "header $name is present"; else fail "header $name is missing"; fi
+      if grep -qi "^$name:" <<<"$headers"; then pass "header $name is present"; else fail "header $name is missing"; fi
     done
     ;;
 esac
