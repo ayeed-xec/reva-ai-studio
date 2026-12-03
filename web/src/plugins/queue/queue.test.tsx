@@ -44,6 +44,7 @@ const waiting: Job = {
   gpu_shares: 1,
   max_run_hours: 8,
   checkpoint_dir: '/checkpoints/u1/resnet-baseline/',
+  datasets: [],
   attempt: 1,
   state: 'waiting',
   outcome: null,
@@ -156,7 +157,29 @@ describe('queue a training job', () => {
       gpu_shares: 1,
       max_run_hours: 8,
       checkpoint_folder: 'resnet-baseline',
+      datasets: [],
     });
+  });
+
+  it('sends_the_datasets_named_for_the_job', async () => {
+    let sent: NewJob | undefined;
+    server.use(
+      serveApi('/api/queue/board', board),
+      http.post('*/api/queue/jobs', async ({ request }) => {
+        sent = (await request.json()) as NewJob;
+        return HttpResponse.json({ id: jobId }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
+
+    const form = await screen.findByRole('form', { name: 'Queue a training job' });
+    await user.type(within(form).getByRole('textbox', { name: 'Experiment name' }), 'reviews');
+    await user.type(within(form).getByRole('textbox', { name: 'Command' }), 'python train.py');
+    await user.type(within(form).getByRole('textbox', { name: 'Datasets (optional)' }), 'kannada-reviews, quiz-answers');
+    await user.click(within(form).getByRole('button', { name: 'Queue the job' }));
+
+    await screen.findByRole('heading', { name: 'My experiments' });
+    expect(sent?.datasets).toEqual(['kannada-reviews', 'quiz-answers']);
   });
 
   it('names_the_alternatives_when_a_larger_job_is_refused', async () => {

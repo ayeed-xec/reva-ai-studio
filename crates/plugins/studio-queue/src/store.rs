@@ -48,6 +48,7 @@ pub(crate) struct JobRow {
     pub(crate) gpu_shares: i32,
     pub(crate) max_run_hours: i32,
     pub(crate) checkpoint_dir: String,
+    pub(crate) datasets: Vec<String>,
     pub(crate) attempt: i32,
     pub(crate) state: JobState,
     pub(crate) outcome: Option<String>,
@@ -258,7 +259,7 @@ pub(crate) async fn jobs_of(
     sqlx::query_as!(
         JobRow,
         r#"SELECT job.id AS "id: JobId", job.name, job.image, job.command, job.gpu_shares,
-                  job.max_run_hours, job.checkpoint_dir, job.attempt,
+                  job.max_run_hours, job.checkpoint_dir, job.datasets, job.attempt,
                   job.state AS "state: JobState", job.outcome, job.queued_at, job.started_at,
                   job.finished_at, job.admitted_at IS NOT NULL AS "admitted!",
                   (SELECT count(*) FROM queue_jobs AS earlier
