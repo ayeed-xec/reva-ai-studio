@@ -36,6 +36,7 @@ mod clock;
 pub mod events;
 mod jobs;
 mod plugin;
+mod policy;
 mod problem;
 mod routes;
 
@@ -45,6 +46,9 @@ pub use clock::{Clock, ManualClock, SystemClock};
 pub use jobs::{
     IdempotencyKey, InvalidIdempotencyKey, Job, JobFailure, JobHandler, JobQueue, JobQueueError,
 };
-pub use plugin::{NavEntry, Plugin, PluginState};
+pub use plugin::{NavEntry, Plugin, PluginState, WorkCheck};
+pub use policy::{
+    BatchRule, Features, Persona, Policy, PolicyError, PolicyField, PolicyKind, PolicyOption,
+};
 pub use problem::Problem;
 pub use routes::{Route, Routes};

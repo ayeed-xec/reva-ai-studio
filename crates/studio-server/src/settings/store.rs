@@ -54,3 +54,44 @@ pub(crate) async fn save(
     .await
     .map(drop)
 }
+
+pub(crate) struct FeatureChange<'a> {
+    pub(crate) feature: &'a str,
+    pub(crate) field: &'a str,
+    pub(crate) before: &'a Value,
+    pub(crate) after: &'a Value,
+}
+
+pub(crate) async fn record_change(
+    executor: impl PgExecutor<'_>,
+    change: &FeatureChange<'_>,
+    by: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO studio_feature_changes (id, feature, field, before, after, changed_at, changed_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(change.feature)
+    .bind(change.field)
+    .bind(change.before)
+    .bind(change.after)
+    .bind(now)
+    .bind(by)
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn waiting_jobs(
+    executor: impl PgExecutor<'_>,
+    kinds: &[String],
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM jobs WHERE kind = ANY($1) AND state IN ('queued', 'running')",
+    )
+    .bind(kinds)
+    .fetch_one(executor)
+    .await
+}

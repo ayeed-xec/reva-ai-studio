@@ -678,6 +678,37 @@ Check: on **Learn, Datasets**, **Connect OneDrive**, sign in with Microsoft and 
 - Each person's Microsoft permission (a refresh token) is kept sealed in the secret store as `datasets.onedrive.<user id>`. **Disconnect OneDrive** removes it. If Microsoft stops accepting it (password change, consent withdrawn, 90 days unused) the studio removes it and asks the person to connect again.
 - A copy that fails says why on the Datasets page and leaves nothing behind. Copies count towards the person's storage and stop at the limit.
 - Turn it off: remove `[datasets.onedrive]` and restart. Saved permissions stay sealed in `studio_secrets` until each person disconnects; their names all start with `datasets.onedrive.`.
+### 11.5 Turn a feature on or off
+
+`studio.toml` `[plugins] enabled` decides which features are available; **Administration, Features** decides whether each available one is on, and sets its rules. The screen wins for on and off; it cannot add a feature that `studio.toml` does not list. Changes apply at once, with no restart, and stay across restarts.
+
+1. **Administration, Features**. Each card names the feature, says in one line what it does, and shows its switch and its rules. Access, Admin, People and What's built show **Always on**: the studio needs them to sign people in and manage them.
+2. Change the switch or a rule and **Save**. The card lists what changed. Turning off a feature that still has work running (a booked GPU session, a fine-tuning run, a waiting background task) first shows that work and asks again. Running work is not stopped; waiting work waits until the feature is back on.
+3. While a feature is off, people no longer see it in the menu and its pages say "This feature is turned off by your administrator."
+
+Every change is in the audit log (`PUT /api/settings/features/<feature>`) and in the `studio_feature_changes` table with who, when, and the value before and after.
+
+**If a feature was turned off by mistake**, turn it back on on the same screen and **Save**. Nothing was deleted while it was off; bookings, runs and background tasks that were waiting carry on.
+
+If the screen itself cannot be reached (for example nobody who holds `settings.features` can sign in), set the switch in the database and restart. First look at what is saved:
+
+```bash
+psql -h /tmp -p 5432 -d reva_studio -c "SELECT name, value FROM studio_settings WHERE name LIKE 'features.%'"
+```
+
+Turn one back on (here `booking`), keeping its rules:
+
+```bash
+psql -h /tmp -p 5432 -d reva_studio -c "UPDATE studio_settings SET value = jsonb_set(value, '{on}', 'true') WHERE name = 'features.booking'"
+```
+
+Then restart so the server reads it:
+
+```bash
+systemctl --user restart studio-server.service
+```
+
+Use the feature's id, the name in `[plugins] enabled` (add-ons are `extensions`). Removing the row instead also turns the feature on, and puts its rules back to their defaults. Sign-in and the settings screens belong to the server and cannot be switched off, so the emergency administrator (11.1) can always reach **Administration, Features**.
 
 ## 12. Contacts
 

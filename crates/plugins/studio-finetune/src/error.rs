@@ -34,6 +34,8 @@ pub(crate) enum FinetuneError {
     ClassOff,
     #[error("the caller does not teach that batch")]
     NotYourBatch,
+    #[error("class fine-tuning is not open to the caller's batches")]
+    BatchNotAllowed,
     #[error("no lab window with that id")]
     WindowNotFound,
     #[error("the lab window has already ended")]
@@ -107,6 +109,11 @@ impl FinetuneError {
                 StatusCode::FORBIDDEN,
                 "not_batch_teacher",
                 "You can open lab windows only for the batches you teach.",
+            ),
+            Self::BatchNotAllowed => Problem::new(
+                StatusCode::FORBIDDEN,
+                "batch_not_allowed",
+                "Class fine-tuning is open to some batches only, and yours is not one of them yet. Ask your faculty member if your batch should have it.",
             ),
             Self::WindowNotFound => Problem::new(
                 StatusCode::NOT_FOUND,

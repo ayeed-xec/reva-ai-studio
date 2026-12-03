@@ -115,6 +115,7 @@ pub(crate) async fn submit(
         return Err(Refusal::ResearchInBooking.into());
     }
     let class = pool(trainer)?;
+    allowed_batch(state, trainer, caller).await?;
     let name = request.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
         return Err(FinetuneError::Invalid(format!(
@@ -347,6 +348,55 @@ fn recipe(parameters_millions: u32, chosen: &ClassRecipe) -> Recipe {
 
 fn gigabytes(mib: u32) -> String {
     format!("{:.1}", f64::from(mib) / MIB_PER_GIB)
+}
+
+async fn allowed_batch(
+    state: &PluginState,
+    trainer: &Trainer,
+    caller: &Caller,
+) -> Result<(), FinetuneError> {
+    let rule = state.policy().batches(&crate::CLASS_BATCHES);
+    if rule.all {
+        return Ok(());
+    }
+    let batches = within(
+        trainer
+            .roster
+            .batches_of(PersonId::from_uuid(caller.user().as_uuid())),
+    )
+    .await?;
+    if rule.allows_any(batches.iter().map(|batch| batch.as_uuid())) {
+        Ok(())
+    } else {
+        Err(FinetuneError::BatchNotAllowed)
+    }
+}
+
+pub(crate) async fn class_work(state: &PluginState) -> Result<Vec<String>, FinetuneError> {
+    let db = state.db.pool();
+    let live = store::live_class_runs(db).await?.len();
+    let waiting = store::waiting_runs(db).await?.len();
+    let mut work = Vec::new();
+    match live {
+        0 => {}
+        1 => work.push(
+            "1 class fine-tuning run is training. It keeps running until it finishes or reaches its time limit."
+                .to_owned(),
+        ),
+        many => work.push(format!(
+            "{many} class fine-tuning runs are training. They keep running until they finish or reach their time limit."
+        )),
+    }
+    match waiting {
+        0 => {}
+        1 => work.push(
+            "1 class run is waiting for a GPU. It waits until fine-tuning is back on.".to_owned(),
+        ),
+        many => work.push(format!(
+            "{many} class runs are waiting for a GPU. They wait until fine-tuning is back on."
+        )),
+    }
+    Ok(work)
 }
 
 async fn open_windows_for(

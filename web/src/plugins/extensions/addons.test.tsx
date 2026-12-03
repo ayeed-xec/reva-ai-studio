@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
@@ -141,5 +142,81 @@ describe('add-on pages', () => {
       'allow-popups',
       'allow-popups-to-escape-sandbox',
     ]);
+  });
+});
+
+describe('faculty adding add-ons', () => {
+  const facultyMe = (permissions: string[]) =>
+    serveApi('/api/auth/me', {
+      id: '0190c4a2-2222-7000-8000-000000000002',
+      display_name: 'Meera Iyer',
+      roles: ['Faculty'],
+      permissions,
+      everywhere: permissions,
+      labs: [],
+      batches: [],
+    });
+
+  it('offers_faculty_the_form_only_when_the_rules_let_them', async () => {
+    server.use(facultyMe(['shell.navigate']));
+    renderStudio({ plugins, nav: addonsStudentNav, path: '/addons' });
+
+    expect(await screen.findByRole('link', { name: 'Hello' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add an add-on for your classes' })).not.toBeInTheDocument();
+  });
+
+  it('tells_faculty_an_add_on_waits_for_approval', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      facultyMe(['shell.navigate', 'extensions.install']),
+      http.post('*/api/extensions/faculty-installations', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ installation: waitingHello, credentials: null }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: addonsStudentNav, path: '/addons' });
+
+    await user.click(await screen.findByRole('button', { name: 'Add an add-on for your classes' }));
+    const form = screen.getByRole('form', { name: 'Add an add-on for your classes' });
+    await user.type(within(form).getByRole('textbox', { name: 'Add-on address' }), 'http://127.0.0.1:8801/plugin.json');
+    await user.click(within(form).getByRole('button', { name: 'Add it' }));
+
+    expect(await screen.findByRole('heading', { name: 'Hello from Python is waiting for approval' })).toBeInTheDocument();
+    expect(sent).toEqual([{ manifest_url: 'http://127.0.0.1:8801/plugin.json' }]);
+  });
+
+  it('shows_the_credentials_once_when_no_approval_is_needed', async () => {
+    server.use(
+      facultyMe(['shell.navigate', 'extensions.install']),
+      http.post('*/api/extensions/faculty-installations', () => HttpResponse.json(approval, { status: 201 })),
+    );
+    const { user } = renderStudio({ plugins, nav: addonsStudentNav, path: '/addons' });
+
+    await user.click(await screen.findByRole('button', { name: 'Add an add-on for your classes' }));
+    const form = screen.getByRole('form', { name: 'Add an add-on for your classes' });
+    await user.type(within(form).getByRole('textbox', { name: 'Add-on address' }), 'http://127.0.0.1:8801/plugin.json');
+    await user.click(within(form).getByRole('button', { name: 'Add it' }));
+
+    expect(await screen.findByText('fixture-access-key')).toBeInTheDocument();
+  });
+
+  it('says_why_faculty_cannot_add_one', async () => {
+    server.use(
+      facultyMe(['shell.navigate', 'extensions.install']),
+      http.post('*/api/extensions/faculty-installations', () =>
+        HttpResponse.json(
+          { code: 'addons_admins_only', message: 'Only administrators add add-ons in this studio. Ask an administrator to add it for you.' },
+          { status: 403 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: addonsStudentNav, path: '/addons' });
+
+    await user.click(await screen.findByRole('button', { name: 'Add an add-on for your classes' }));
+    const form = screen.getByRole('form', { name: 'Add an add-on for your classes' });
+    await user.type(within(form).getByRole('textbox', { name: 'Add-on address' }), 'http://127.0.0.1:8801/plugin.json');
+    await user.click(within(form).getByRole('button', { name: 'Add it' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Ask an administrator to add it for you.');
   });
 });

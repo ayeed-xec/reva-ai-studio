@@ -19,12 +19,22 @@ mod store;
 
 use std::sync::Arc;
 
-use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{
+    JobHandler, NavEntry, Permission, Persona, Plugin, PluginState, Policy, PolicyField, Routes,
+    WorkCheck,
+};
 
 use crate::desk::Desk;
 
 pub const BOOK_RESEARCHER_SLICE: Permission = Permission::new("booking.book_researcher_slice");
 pub const MANAGE: Permission = Permission::new("booking.manage");
+
+pub const STUDENTS_SEE: PolicyField = PolicyField::flag(
+    "booking.students_see",
+    "Students see GPU booking",
+    "When this is off, people whose only role is Student never see GPU booking, even if a role would let them book.",
+    true,
+);
 
 pub struct Booking {
     desk: Arc<Desk>,
@@ -41,6 +51,14 @@ impl Booking {
 impl Plugin for Booking {
     fn id(&self) -> &'static str {
         "booking"
+    }
+
+    fn title(&self) -> &'static str {
+        "GPU booking"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Researchers book GPU time slots and run their sessions in them."
     }
 
     fn permissions(&self) -> &'static [Permission] {
@@ -70,5 +88,25 @@ impl Plugin for Booking {
 
     fn jobs(&self) -> Vec<JobHandler> {
         jobs::handlers(&self.desk)
+    }
+
+    fn policies(&self) -> &'static [PolicyField] {
+        &[STUDENTS_SEE]
+    }
+
+    fn withheld(&self, policy: &Policy, persona: Persona) -> Vec<Permission> {
+        if persona == Persona::Student && !policy.flag(&STUDENTS_SEE) {
+            vec![BOOK_RESEARCHER_SLICE]
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn running_work(&self, state: PluginState) -> WorkCheck {
+        Box::pin(async move {
+            service::live_bookings(state.db.pool())
+                .await
+                .map_err(|error| error.to_string())
+        })
     }
 }

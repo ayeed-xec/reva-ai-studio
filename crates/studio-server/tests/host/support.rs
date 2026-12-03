@@ -26,7 +26,7 @@ use studio_monitoring::Monitoring;
 use studio_observability::Metrics;
 use studio_people::People;
 use studio_plugin::{
-    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
+    Caller, Clock, EventBus, Features, ManualClock, Permission, Plugin, PluginState, UserId,
 };
 use studio_ports::fakes::{
     InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
@@ -149,6 +149,7 @@ fn host_built(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
+    let features = Features::new();
     let auth = AuthState::new(database.db().pool().clone(), SignInMethod::Local);
     let auth = match &studio {
         Some(_) => auth.with_emergency_admin(EMERGENCY_ADMIN),
@@ -179,6 +180,7 @@ fn host_built(
                 secrets: InstallationSecrets::new(&SIGNING_SEED),
                 schedule_offset: UtcOffset::UTC,
                 core_ids: registry.ids().map(str::to_owned).collect(),
+                features: features.clone(),
             })
             .map_err(Box::<dyn Error>::from)
         })
@@ -192,7 +194,8 @@ fn host_built(
         database.db().clone(),
         EventBus::new(subscriptions),
         shared_clock,
-    );
+    )
+    .with_features(features);
     let metrics = Arc::new(Metrics::new()?);
     let host_state = HostState::new(state.clone(), Arc::clone(&metrics), &registry);
     let host_state = match extensions.clone() {

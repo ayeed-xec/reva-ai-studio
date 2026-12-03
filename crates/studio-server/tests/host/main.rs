@@ -2,6 +2,7 @@ mod access;
 mod admin;
 mod events;
 mod extensions;
+mod features;
 mod grants;
 mod health;
 mod jobs;

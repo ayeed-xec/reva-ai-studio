@@ -69,6 +69,14 @@ impl Plugin for Grading {
         "grading"
     }
 
+    fn title(&self) -> &'static str {
+        "Grading"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Marks lab submissions and lets faculty review and release grades."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[SUBMIT, REVIEW, RELEASE, EXTEND]
     }

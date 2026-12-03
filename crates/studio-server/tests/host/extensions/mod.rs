@@ -1,4 +1,5 @@
 mod deliveries;
+mod faculty;
 mod host_api;
 mod installing;
 mod proxying;

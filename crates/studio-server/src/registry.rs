@@ -6,7 +6,9 @@ use studio_labs::Labs;
 use studio_monitoring::Monitoring;
 use studio_notifications::Notifications;
 use studio_people::People;
-use studio_plugin::{Catalogue, JobHandler, NavEntry, Permission, Plugin, Routes, Subscription};
+use studio_plugin::{
+    Catalogue, JobHandler, NavEntry, Permission, Plugin, PolicyField, Routes, Subscription,
+};
 use studio_ports::gpu::GpuDevice;
 use studio_releases::Releases;
 
@@ -57,6 +59,8 @@ pub fn compiled_in_with(
 
 const RESERVED_IDS: [&str; 4] = ["shell", "ext", "auth", "settings"];
 
+pub const ALWAYS_ON: [&str; 4] = ["access", "admin", "people", "releases"];
+
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RegistryError {
     #[error("plugin id {id:?} must be lowercase letters and digits, starting with a letter")]
@@ -88,6 +92,29 @@ pub enum RegistryError {
         plugin: &'static str,
         kind: &'static str,
     },
+    #[error(
+        "plugin {plugin} reacts to events as {subscriber}, which must be named {plugin}.<reaction>"
+    )]
+    ForeignSubscriber {
+        plugin: &'static str,
+        subscriber: &'static str,
+    },
+    #[error("plugin {plugin} declares policy {key}, which must be named {plugin}.<setting>")]
+    ForeignPolicy {
+        plugin: &'static str,
+        key: &'static str,
+    },
+    #[error("plugin {plugin} declares policy {key} twice")]
+    DuplicatePolicy {
+        plugin: &'static str,
+        key: &'static str,
+    },
+    #[error("plugin {plugin} declares policy {key}, but {defect}")]
+    InvalidPolicy {
+        plugin: &'static str,
+        key: &'static str,
+        defect: String,
+    },
     #[error("job kind {kind} has more than one handler")]
     DuplicateJobKind { kind: &'static str },
     #[error(
@@ -97,6 +124,7 @@ pub enum RegistryError {
 }
 
 struct Registered {
+    plugin: Arc<dyn Plugin>,
     id: &'static str,
     permissions: &'static [Permission],
     scoped: &'static [Permission],
@@ -116,7 +144,7 @@ impl Registry {
         let mut kinds = BTreeSet::new();
         let mut registered = Vec::with_capacity(plugins.len());
         for plugin in plugins {
-            let entry = register(plugin.as_ref())?;
+            let entry = register(Arc::from(plugin))?;
             if !ids.insert(entry.id) {
                 return Err(RegistryError::DuplicateId { id: entry.id });
             }
@@ -156,6 +184,10 @@ impl Registry {
                 .filter(|plugin| enabled.iter().any(|id| id == plugin.id()))
                 .collect(),
         )
+    }
+
+    pub fn plugins(&self) -> impl Iterator<Item = &Arc<dyn Plugin>> + '_ {
+        self.plugins.iter().map(|plugin| &plugin.plugin)
     }
 
     pub fn ids(&self) -> impl Iterator<Item = &'static str> + '_ {
@@ -201,7 +233,7 @@ impl Registry {
     }
 }
 
-fn register(plugin: &dyn Plugin) -> Result<Registered, RegistryError> {
+fn register(plugin: Arc<dyn Plugin>) -> Result<Registered, RegistryError> {
     let id = plugin.id();
     check_id(id)?;
     let declared = check_permissions(id, plugin.permissions())?;
@@ -238,6 +270,16 @@ fn register(plugin: &dyn Plugin) -> Result<Registered, RegistryError> {
             });
         }
     }
+    let subscriptions = plugin.subscriptions();
+    for subscription in &subscriptions {
+        if !is_owned_name(id, subscription.subscriber()) {
+            return Err(RegistryError::ForeignSubscriber {
+                plugin: id,
+                subscriber: subscription.subscriber(),
+            });
+        }
+    }
+    check_policies(id, plugin.policies())?;
     Ok(Registered {
         id,
         permissions: plugin.permissions(),
@@ -245,8 +287,33 @@ fn register(plugin: &dyn Plugin) -> Result<Registered, RegistryError> {
         routes,
         nav,
         jobs,
-        subscriptions: plugin.subscriptions(),
+        subscriptions,
+        plugin,
     })
+}
+
+fn check_policies(
+    plugin: &'static str,
+    policies: &'static [PolicyField],
+) -> Result<(), RegistryError> {
+    let mut keys = BTreeSet::new();
+    for field in policies {
+        let key = field.key;
+        if !is_owned_name(plugin, key) {
+            return Err(RegistryError::ForeignPolicy { plugin, key });
+        }
+        if !keys.insert(key) {
+            return Err(RegistryError::DuplicatePolicy { plugin, key });
+        }
+        if let Some(defect) = field.defect() {
+            return Err(RegistryError::InvalidPolicy {
+                plugin,
+                key,
+                defect,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn check_id(id: &'static str) -> Result<(), RegistryError> {

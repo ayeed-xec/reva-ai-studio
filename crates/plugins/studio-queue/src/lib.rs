@@ -54,6 +54,14 @@ impl Plugin for Queue {
         "queue"
     }
 
+    fn title(&self) -> &'static str {
+        "Training queue"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Researchers queue training experiments that run when GPUs are free."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[SUBMIT, APPROVE_WINDOW]
     }

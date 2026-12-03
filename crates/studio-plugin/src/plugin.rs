@@ -1,8 +1,14 @@
 use std::sync::Arc;
 
+use futures::future::BoxFuture;
 use studio_db::Db;
 
-use crate::{Clock, Event, EventBus, JobHandler, JobQueue, Permission, Routes, Subscription};
+use crate::{
+    Clock, Event, EventBus, Features, JobHandler, JobQueue, Permission, Persona, Policy,
+    PolicyField, Routes, Subscription,
+};
+
+pub type WorkCheck = BoxFuture<'static, Result<Vec<String>, String>>;
 
 /// A feature compiled into the host.
 ///
@@ -101,6 +107,26 @@ pub trait Plugin: Send + Sync + 'static {
     fn subscriptions(&self) -> Vec<Subscription> {
         Vec::new()
     }
+
+    fn title(&self) -> &'static str {
+        self.id()
+    }
+
+    fn summary(&self) -> &'static str {
+        ""
+    }
+
+    fn policies(&self) -> &'static [PolicyField] {
+        &[]
+    }
+
+    fn withheld(&self, _policy: &Policy, _persona: Persona) -> Vec<Permission> {
+        Vec::new()
+    }
+
+    fn running_work(&self, _state: PluginState) -> WorkCheck {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 /// A link in the navigation shell, shown only to callers holding its permission.
@@ -151,6 +177,7 @@ pub struct PluginState {
     pub jobs: JobQueue,
     /// The source of the current time.
     pub clock: Arc<dyn Clock>,
+    pub features: Features,
 }
 
 impl PluginState {
@@ -162,7 +189,18 @@ impl PluginState {
             bus,
             jobs,
             clock,
+            features: Features::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_features(mut self, features: Features) -> Self {
+        self.features = features;
+        self
+    }
+
+    pub fn policy(&self) -> Policy {
+        self.features.policy()
     }
 
     /// Delivers `event` to every subscriber of its type without waiting for them.

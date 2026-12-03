@@ -62,6 +62,14 @@ impl Plugin for Clusterops {
         "clusterops"
     }
 
+    fn title(&self) -> &'static str {
+        "Cluster console"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Lets cluster administrators see and change GPU cluster workloads."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[READ, WRITE, HIGH_RISK]
     }

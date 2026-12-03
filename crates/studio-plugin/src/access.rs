@@ -41,6 +41,10 @@ impl Permission {
     /// No built-in role but Admin holds it.
     pub const SETTINGS_MANAGE: Self = Self::new("settings.manage");
 
+    pub const FEATURES_MANAGE: Self = Self::new("settings.features");
+
+    pub const ADDONS_INSTALL: Self = Self::new("extensions.install");
+
     /// The permissions the host itself owns. Any plugin route may require them without
     /// declaring them.
     ///
@@ -49,11 +53,13 @@ impl Permission {
     ///
     /// assert!(Permission::HOST.contains(&Permission::ROLES_MANAGE));
     /// ```
-    pub const HOST: [Self; 4] = [
+    pub const HOST: [Self; 6] = [
         Self::SHELL_NAVIGATE,
         Self::ROLES_VIEW,
         Self::ROLES_MANAGE,
         Self::SETTINGS_MANAGE,
+        Self::FEATURES_MANAGE,
+        Self::ADDONS_INSTALL,
     ];
 
     /// Names a permission. Declare it as a `const` in the plugin that owns it.

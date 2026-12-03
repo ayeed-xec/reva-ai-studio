@@ -56,6 +56,14 @@ impl Plugin for People {
         "people"
     }
 
+    fn title(&self) -> &'static str {
+        "People"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Accounts, batches, rosters and requests for GPU hours."
+    }
+
     fn permissions(&self) -> &'static [Permission] {
         &[
             LIST_USERS,

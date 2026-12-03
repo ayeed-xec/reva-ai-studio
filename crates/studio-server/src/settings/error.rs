@@ -17,6 +17,12 @@ pub enum SettingsError {
         "Microsoft did not answer as expected for these settings ({0}). Check the tenant ID, issuer and client secret, then test again."
     )]
     Discovery(OidcError),
+    #[error("There is no such feature in this studio. Reload the page to see the features it has.")]
+    UnknownFeature,
+    #[error("{0} is always on: the studio needs it to sign people in and manage them.")]
+    AlwaysOn(&'static str),
+    #[error("the running work of a feature could not be checked: {0}")]
+    Work(String),
     #[error("the settings could not be read or saved: {0}")]
     Database(#[from] sqlx::Error),
     #[error(transparent)]
@@ -37,10 +43,13 @@ impl IntoResponse for SettingsError {
             }
             Self::Discovery(_) => (StatusCode::UNPROCESSABLE_ENTITY, "provider_unreachable"),
             Self::NotTested => (StatusCode::CONFLICT, "not_tested"),
+            Self::UnknownFeature => (StatusCode::NOT_FOUND, "unknown_feature"),
+            Self::AlwaysOn(_) => (StatusCode::CONFLICT, "always_on"),
             Self::Database(_)
             | Self::Secrets(_)
             | Self::Corrupt(_)
             | Self::Http(_)
+            | Self::Work(_)
             | Self::Roles(_) => {
                 tracing::error!(error = %self, "a settings request failed inside the server");
                 return Problem::new(

@@ -87,6 +87,7 @@ async fn an_admin_also_sees_monitoring_people_and_batches_under_administration()
                 { "plugin": "people", "label": "People", "path": "/admin/users" },
                 { "plugin": "people", "label": "Batches", "path": "/admin/batches" },
                 { "plugin": "people", "label": "Requests", "path": "/admin/requests" },
+                { "plugin": "settings", "label": "Features", "path": "/admin/settings/features" },
             ] },
             about(),
         ])
