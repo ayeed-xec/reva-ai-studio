@@ -18,7 +18,8 @@ export type TokenRejection =
   | "expired"
   | "not_yet_valid"
   | "lifetime_too_long"
-  | "permission_not_approved";
+  | "permission_not_approved"
+  | "replayed";
 
 export class TokenRejected extends Error {
   readonly code: TokenRejection;
@@ -36,6 +37,18 @@ export interface RequestContext {
   permissions: ReadonlySet<string>;
   requestId: string;
   expiresAt: number;
+}
+
+export class SeenTokens {
+  private seen = new Map<string, number>();
+
+  claim(context: RequestContext, now: number): void {
+    this.seen = new Map([...this.seen].filter(([, expiry]) => expiry >= now));
+    if (this.seen.has(context.requestId)) {
+      throw new TokenRejected("replayed");
+    }
+    this.seen.set(context.requestId, context.expiresAt + LEEWAY_SECONDS);
+  }
 }
 
 export interface Jwk {

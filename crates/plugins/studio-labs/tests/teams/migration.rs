@@ -61,12 +61,14 @@ async fn lab_owners_become_lab_leads_and_back() -> TestResult {
 
     assert_eq!(leads, [(owner, lab, "system".to_owned())]);
     assert_eq!(created_by, owner);
-    assert_eq!(faculty, ["labs.create"]);
+    assert_eq!(faculty, ["labs.browse_library", "labs.create"]);
     assert_eq!(
         admin,
         [
             "labs.author",
+            "labs.browse_library",
             "labs.create",
+            "labs.manage_library",
             "labs.manage_team",
             "labs.publish"
         ]

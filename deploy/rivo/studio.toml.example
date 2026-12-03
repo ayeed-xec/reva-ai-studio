@@ -31,6 +31,15 @@ enabled = []
 [notebooks]
 browser_assets = "__HOME__/reva-studio/current/jupyterlite"
 
+[datasets]
+root = "/var/lib/reva-studio/datasets"
+claim = "studio-datasets"
+student_quota_gib = 2
+researcher_quota_gib = 50
+max_file_gib = 10
+
+[datasets.onedrive]
+
 [compute]
 adapter = "kubernetes"
 base_url = "https://cluster.example.org"
@@ -41,7 +50,7 @@ gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb", "nvidia.com/mig-1g.
 
 [grading]
 adapter = "docker"
-image = "ghcr.io/ayeed-xec/reva-notebook-grader:0.2.0"
+image = "ghcr.io/ayeed-xec/reva-notebook-grader:0.2.0@sha256:329489235174d54e8da3a495e5cf187529e2caed8700c59244b6146ed7e0932e"
 
 [grants]
 adapter = "approved"
@@ -63,14 +72,14 @@ slot_hours = 4
 
 [booking.sessions]
 namespace = "reva-finetune"
-image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0"
+image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0@sha256:7a756937550ab7a59b1c42ef2e39e252d5ab8052e45ca2aade2ad8d21a65a394"
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
 [finetune]
 namespace = "reva-finetune"
-trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0"
+trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0@sha256:7fa20aedaf3a90f3fffacf04a5e6a78a315ded7de52a4467d8eedb34a53f8543"
 trainer_command = ["python", "-m", "reva_train"]
 artefact_root = "/artefacts/finetune"
 artefact_claim = "finetune-artefacts"
@@ -108,7 +117,7 @@ checkpoint_root = "/checkpoints"
 checkpoint_claim = "researcher-checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
-images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0"]
+images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0@sha256:eb29911ebc15e99fcbf87c8dfac241be95df97ae80d49aba97455d8038f52617"]
 
 [clusterops]
 api_url = "https://cluster.example.org"
@@ -126,4 +135,4 @@ session_host = "gpu.example.org"
 [clusterops.serving]
 tiers = ["student", "researcher"]
 data_dir = "/mnt/reva-data"
-helper_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0"
+helper_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:3d6aa1786063e33e10db33324ab3cc97e8c6fefc3cef9ef940eb1753797cdbf3"

@@ -47,6 +47,7 @@ fn lab_spec(hub: &LiveHub) -> TestResult<ServerSpec> {
     Ok(ServerSpec {
         bundle: Some(hub.bundle.clone()),
         memory_mib: 512.try_into()?,
+        datasets: Vec::new(),
     })
 }
 

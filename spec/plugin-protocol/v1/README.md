@@ -83,6 +83,7 @@ Paths start with `/`, use the characters `A-Z a-z 0-9 . _ ~ - /`, and may contai
 - The `id` does not equal a core plugin id, nor `ext`, `shell` or `extensions`.
 - Every subscribed event is one the host publishes, or `<other extension id>.<name>` of an installed extension.
 - `schedules[].name` values are unique.
+- `base_url` uses `https` unless its host is `localhost` or a `127.0.0.0/8` address. A host written as a private, link-local, shared (`100.64.0.0/10`) or unspecified IPv4 address is refused. A name is not resolved, so a name that points at a private address is the administrator's call on the review screen.
 
 ### 2.3 Permissions an extension may request
 

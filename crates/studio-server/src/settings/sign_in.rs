@@ -253,10 +253,11 @@ pub(crate) async fn view(
             method: match running {
                 SignInMethod::Oidc(_) => "oidc",
                 SignInMethod::Local => "local",
+                SignInMethod::EmergencyOnly => "emergency_only",
             },
             source,
             failed_to_start: active_mode == Some(SignInMode::Entra)
-                && matches!(running, SignInMethod::Local),
+                && !matches!(running, SignInMethod::Oidc(_)),
             turned_on: active.map(|(_, saved)| saved),
         },
         file: settings.from_file.sign_in.clone(),

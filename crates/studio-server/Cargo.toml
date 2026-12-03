@@ -21,6 +21,7 @@ studio-chat = { path = "../plugins/studio-chat" }
 studio-cluster = { path = "../studio-cluster" }
 studio-clusterops = { path = "../plugins/studio-clusterops" }
 studio-compute = { path = "../studio-compute", features = ["fakes"] }
+studio-datasets = { path = "../plugins/studio-datasets" }
 studio-db = { path = "../studio-db" }
 studio-extensions = { path = "../studio-extensions" }
 studio-finetune = { path = "../plugins/studio-finetune" }

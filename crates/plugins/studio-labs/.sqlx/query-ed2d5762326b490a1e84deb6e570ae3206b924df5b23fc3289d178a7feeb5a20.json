@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO labs_library_labs (id, created_at, updated_at) VALUES ($1, $2, $2)\n         ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ed2d5762326b490a1e84deb6e570ae3206b924df5b23fc3289d178a7feeb5a20"
+}

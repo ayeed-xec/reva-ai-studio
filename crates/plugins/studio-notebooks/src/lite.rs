@@ -20,6 +20,7 @@ use crate::shelf::{LabCode, LabNotebook};
 
 const CLIENT: &str = include_str!("reva.py");
 const CLIENT_NAME: &str = "reva.py";
+const FACULTY_ONLY: [&str; 2] = ["checks.py", "solution.ipynb"];
 const SETTINGS: &str = "jupyter-lite.json";
 const LISTING: &str = "api/contents/all.json";
 const NOTEBOOK_TYPE: &str = "application/x-ipynb+json";
@@ -73,7 +74,7 @@ pub(crate) async fn file_names(
         .await?
         .iter()
         .filter_map(|key| key.as_str().strip_prefix(&prefix))
-        .filter(|name| !name.contains('/') && *name != CLIENT_NAME)
+        .filter(|name| !name.contains('/') && *name != CLIENT_NAME && !FACULTY_ONLY.contains(name))
         .map(str::to_owned)
         .collect())
 }
@@ -144,7 +145,7 @@ async fn lab_file(
     notebook: &LabNotebook,
     name: &str,
 ) -> Result<Response, NotebookError> {
-    if name.contains('/') {
+    if name.contains('/') || FACULTY_ONLY.contains(&name) {
         return Err(NotebookError::FileNotFound);
     }
     match files.get(&notebook.files.join(name)?).await {

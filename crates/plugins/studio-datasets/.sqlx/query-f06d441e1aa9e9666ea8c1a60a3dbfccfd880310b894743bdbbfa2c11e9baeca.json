@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM datasets_onedrive_links WHERE owner_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f06d441e1aa9e9666ea8c1a60a3dbfccfd880310b894743bdbbfa2c11e9baeca"
+}

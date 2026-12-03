@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::response::Redirect;
 use axum_extra::extract::cookie::{Cookie, CookieJar};
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use crate::audit;
 use crate::error::AuthError;
 use crate::http::{AuthState, CallbackQuery, sign_in_cookie, without_sign_in_cookie};
 use crate::service::{self, OidcSignIn, ProviderCallback};
@@ -125,17 +127,43 @@ pub(crate) async fn finish(
     sign_in: Arc<OidcSignIn>,
     jar: CookieJar,
     query: CallbackQuery,
+    request_id: &str,
 ) -> (CookieJar, Redirect) {
     let at = OffsetDateTime::now_utc();
     let outcome = match verify(state, &sign_in, &jar, query, at).await {
-        Ok(account) => TrialOutcome::Passed { at, account },
-        Err(error) => TrialOutcome::Failed {
-            at,
-            reason: error.to_string(),
-        },
+        Ok(account) => {
+            tracing::warn!(%account, "a single sign-on test passed");
+            TrialOutcome::Passed { at, account }
+        }
+        Err(error) => {
+            tracing::warn!(%error, "a single sign-on test failed");
+            TrialOutcome::Failed {
+                at,
+                reason: error.to_string(),
+            }
+        }
     };
+    let (path, status) = audited_as(&outcome);
+    let actor = state.trial.borrow().as_ref().map(|trial| trial.prepared_by);
+    let event = audit::SignInEvent {
+        request_id,
+        actor,
+        method: "GET",
+        path,
+        status: status.as_u16(),
+    };
+    if let Err(error) = audit::record(&state.pool, &event, at).await {
+        tracing::error!(%error, "a single sign-on test could not be written to the audit log");
+    }
     state.record(outcome);
     (without_sign_in_cookie(jar), Redirect::to(SETTINGS_PAGE))
+}
+
+fn audited_as(outcome: &TrialOutcome) -> (&'static str, StatusCode) {
+    match outcome {
+        TrialOutcome::Passed { .. } => (audit::TRIAL_PASSED, StatusCode::OK),
+        TrialOutcome::Failed { .. } => (audit::TRIAL_FAILED, StatusCode::UNAUTHORIZED),
+    }
 }
 
 async fn verify(
@@ -163,4 +191,28 @@ async fn verify(
         Some(email) => format!("{} ({email})", identity.display_name),
         None => identity.display_name,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_passed_test_is_audited_as_passed_and_a_failed_one_as_failed() {
+        let at = OffsetDateTime::UNIX_EPOCH;
+        let passed = TrialOutcome::Passed {
+            at,
+            account: "teacher@reva.edu.in".to_owned(),
+        };
+        let failed = TrialOutcome::Failed {
+            at,
+            reason: "access_denied".to_owned(),
+        };
+
+        assert_eq!(audited_as(&passed), (audit::TRIAL_PASSED, StatusCode::OK));
+        assert_eq!(
+            audited_as(&failed),
+            (audit::TRIAL_FAILED, StatusCode::UNAUTHORIZED)
+        );
+    }
 }

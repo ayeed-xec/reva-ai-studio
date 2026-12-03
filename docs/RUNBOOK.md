@@ -330,7 +330,7 @@ Five images carry the work that runs outside `studio-server`. Their Dockerfiles 
 | `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh` and `du`. Downloads models and reports folder sizes. |
 | `ghcr.io/ayeed-xec/reva-pytorch` | `[queue] images` | Cluster, namespace `reva-finetune` | The official PyTorch image with a non-root user added; the queue starts every job with `runAsNonRoot`, which the official image alone fails. |
 
-Change the tag in `studio.toml` to the tag you published, then restart `studio-server`. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
+A tag is published once: the workflow stops if the tag already exists, so publish a new tag for every change. Each run's summary lists every image as `name@sha256:<digest>`. Put the tag and that digest in `studio.toml` (`ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:...`), and the same for the helper in `deploy/cluster/storage/prepare-claims.yaml`, then restart `studio-server`. The digest is what the cluster pulls, so a re-pushed tag cannot change what runs. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
 
 ### 8.1 How the cluster pulls them
 
@@ -489,14 +489,14 @@ slot_hours = 4
 
 [booking.sessions]
 namespace = "reva-finetune"
-image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0"
+image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0@sha256:7a756937550ab7a59b1c42ef2e39e252d5ab8052e45ca2aade2ad8d21a65a394"
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
 [finetune]
 namespace = "reva-finetune"
-trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0"
+trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0@sha256:7fa20aedaf3a90f3fffacf04a5e6a78a315ded7de52a4467d8eedb34a53f8543"
 trainer_command = ["python", "-m", "reva_train"]
 artefact_root = "/artefacts/finetune"
 artefact_claim = "finetune-artefacts"
@@ -534,7 +534,7 @@ checkpoint_root = "/checkpoints"
 checkpoint_claim = "researcher-checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
-images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0"]
+images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0@sha256:eb29911ebc15e99fcbf87c8dfac241be95df97ae80d49aba97455d8038f52617"]
 ```
 
 Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. Leave out `[finetune.student_pool]` and `nvidia.com/mig-1g.24gb` until section 9.8 is done. `[grants] approved` has no other setting: researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
@@ -592,6 +592,45 @@ Check: sign in as a student, open **Fine-tune**, upload a small `.jsonl` dataset
 
 Rollback: remove `[finetune.student_pool]` and the `mig-1g.24gb` entry, restart the service, and delete the runners with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/class-gpu`. To give GPU 0 back whole, in the one-off pod run `nvidia-smi mig -i 0 -dci`, `nvidia-smi mig -i 0 -dgi`, `nvidia-smi -i 0 -mig 0` and `nvidia-smi --gpu-reset -i 0`, take GPU 0 out of the reboot configuration, and restart the device plugin on `worker-2`.
 
+### 9.9 Limit the network of reva-finetune
+
+Booking sessions, fine-tune runs, class runners and queue jobs all run in `reva-finetune`. Without a policy, code in one person's session can reach every other pod there (other people's Jupyter servers), the inference engines directly, and Prometheus. `deploy/cluster/finetune-networkpolicy.yaml` denies all traffic in the namespace by default, then allows: DNS for every pod; from pods the studio started (`app.kubernetes.io/managed-by=reva-ai-studio`), HTTPS to the studio host, the inference routers on port 8000 and HTTPS to public addresses (Hugging Face and PyPI), never to a private address; and into a booking session, port 8888 only from the ingress controller and the studio host. Sessions and runs cannot reach each other. Do this in a change window, after 9.6.
+
+1. Check the placeholders against the cluster. `192.0.2.10/32` is the address the cluster sees for the studio host (the same one as in `networkpolicy.yaml`). `kubectl -n reva-inference get pods --show-labels` shows the label the router pods carry (`environment=router` in the vLLM production stack) and `kubectl -n reva-inference get svc -o wide` its container port (8000). `kubectl get ns --show-labels` shows the ingress controller's namespace (`ingress-nginx`; `kube-system` on some Rancher setups) and `kubectl -n kube-system get pods -l k8s-app=kube-dns` lists the DNS pods. Change the file where the cluster differs. If the cluster reaches the internet through a proxy, replace the `0.0.0.0/0` block with the proxy's address and port and set `HTTPS_PROXY` in the images.
+2. Check that the network plugin enforces policies: `kubectl -n kube-system get pods | grep -e canal -e calico -e cilium` lists its pods. Flannel alone does not enforce them.
+3. Apply: `kubectl apply -f deploy/cluster/finetune-networkpolicy.yaml`, then `kubectl -n reva-finetune get networkpolicy` lists `default-deny`, `allow-dns`, `studio-workloads-egress` and `sessions-from-the-proxy-only`.
+
+Check: in a running booking session, `curl -sS -o /dev/null -w '%{http_code}' https://huggingface.co` answers `200`, `curl -sS https://<studio host>/healthz` answers, and `curl -sS --max-time 5 http://<another session's pod IP>:8888` and `curl -sS --max-time 5 http://rancher-monitoring-prometheus.cattle-monitoring-system:9090` time out. Start a fine-tune run and a class run as in 9.7 and 9.8: both still download their base model and finish.
+
+Rollback: `kubectl delete -f deploy/cluster/finetune-networkpolicy.yaml`.
+### 9.10 Datasets
+
+The Datasets page keeps everyone's datasets on one ReadWriteMany claim, `studio-datasets` in `reva-finetune` (2 TiB, `longhorn`). The studio writes the files through a folder on rivo, `[datasets] root`; notebooks on rivo see the same folder, and queued jobs and class runs mount the claim read-only with a `subPath`, so all three must be the same storage. Without `claim` the studio still works on the rivo folder alone (uploads and notebooks), but a job that names a dataset is refused with a plain message.
+
+1. Create the claim (it is in `deploy/cluster/storage/claims.yaml` with the others):
+
+   ```bash
+   kubectl apply -f deploy/cluster/storage/claims.yaml
+   kubectl -n reva-finetune get pvc studio-datasets
+   ```
+
+   It shows `Bound`.
+2. Mount the claim's share on rivo at `/var/lib/reva-studio/datasets`. Longhorn exports a ReadWriteMany volume over NFS from its share manager; `kubectl -n longhorn-system get svc | grep "$(kubectl -n reva-finetune get pvc studio-datasets -o jsonpath='{.spec.volumeName}')"` shows its address. Whether rivo can reach that address, and the mount options, are for MiPhi (IT_HANDOVER 11). The folder must be writable by the user `studio-server` runs as and readable by `reva-hub`. Until it is mounted, a local folder works for uploads and notebooks.
+3. In `studio.toml`, add `"datasets"` to `[plugins] enabled` and the `[datasets]` section from `deploy/rivo/studio.toml.example`. `student_quota_gib` and `researcher_quota_gib` are the storage each person gets (students 2 GB; researchers, faculty and admins 50 GB); `max_file_gib` is the largest single file. Leave out `[datasets.onedrive]` until 11.4 is done.
+4. Put `STUDIO_DATASET_ROOT=/var/lib/reva-studio/datasets` (the same folder as `root`) in `/etc/reva-studio/jupyterhub.env` and restart the hub, so **Add to notebook** can mount datasets at `~/datasets/<name>/`.
+5. Install the nginx site from the release (`deploy/reva-studio.conf`): uploads to `/api/datasets/uploads/` are streamed to the studio, up to 10 GB a file. `sudo nginx -t && sudo systemctl reload nginx`.
+6. `studio-server --check-config`, then `systemctl --user restart studio-server.service`.
+
+Check: sign in as a student, open **Learn, Datasets**, **Add a dataset** with a small CSV and save it. The page shows the first rows. **Add to notebook**, start a notebook server, and `ls ~/datasets/<name>/` lists the file. As a researcher, queue a job with the dataset's short name under **Datasets**; inside the job `ls /datasets/<name>/` lists it. As an admin, **Administration, Dataset storage** shows the student's use.
+
+Storage requests: a person asks for more on the Datasets page. The request appears on **Administration, Requests** for anyone with `datasets.oversee` (Admin). Approving adds the amount asked for on top of their usual limit.
+
+Hidden datasets: faculty and admins can hide any shared dataset with a reason. Only its owner then sees it, and the dataset lists who hid it and why. Every hide and show is also a row in `datasets_audit`.
+
+The dataset files are not in `studio-backup`: they live on the Longhorn volume, which MiPhi backs up with the cluster's other volumes. The records (names, versions, who may see what) are in the database and are backed up.
+
+Rollback: remove `"datasets"` from `[plugins] enabled` and restart. The pages and the notebook mounts go; the files and records stay. Removing the claim with `kubectl` removes the files too.
+
 ## 10. Model API keys
 
 Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.
@@ -627,7 +666,19 @@ If single sign-on breaks, sign in as the emergency administrator (the sign-in pa
 - When making a restored copy live (section 4.2), copy `secret_store.key` back with `studio.toml`. If the server stops with "the secret-store key ... does not open the secrets in the database", the key and the database come from different backups: put back the key from the same archive as the database.
 - If the key is truly lost, the saved secrets cannot be recovered. Delete them (`DELETE FROM studio_secrets;` in `psql`), start the server (it writes a new key), and type the secrets in again on the two screens.
 
-### 11.4 Turn a feature on or off
+### 11.4 OneDrive import
+
+People copy files and folders from their own OneDrive into their datasets. It uses the same Entra application as sign-in, so it works only while the studio signs people in with Microsoft (11.1).
+
+1. Ask IT for the three changes in IT_HANDOVER 4.6: the `Files.Read` delegated permission, the redirect URI `<public_url>/api/datasets/onedrive/callback`, and admin consent.
+2. Add an empty `[datasets.onedrive]` section under `[datasets]` in `studio.toml` and restart. A sign-in turned on or changed on **Administration, Sign-in** reaches OneDrive import at the next restart.
+
+Check: on **Learn, Datasets**, **Connect OneDrive**, sign in with Microsoft and allow access. Back on the Datasets page the panel lists your OneDrive folders; **Copy to my datasets** on a small file shows **Copied**, and the file is a new private dataset.
+
+- Each person's Microsoft permission (a refresh token) is kept sealed in the secret store as `datasets.onedrive.<user id>`. **Disconnect OneDrive** removes it. If Microsoft stops accepting it (password change, consent withdrawn, 90 days unused) the studio removes it and asks the person to connect again.
+- A copy that fails says why on the Datasets page and leaves nothing behind. Copies count towards the person's storage and stop at the limit.
+- Turn it off: remove `[datasets.onedrive]` and restart. Saved permissions stay sealed in `studio_secrets` until each person disconnects; their names all start with `datasets.onedrive.`.
+### 11.5 Turn a feature on or off
 
 `studio.toml` `[plugins] enabled` decides which features are available; **Administration, Features** decides whether each available one is on, and sets its rules. The screen wins for on and off; it cannot add a feature that `studio.toml` does not list. Changes apply at once, with no restart, and stay across restarts.
 

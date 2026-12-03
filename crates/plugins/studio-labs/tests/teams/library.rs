@@ -1,0 +1,674 @@
+use std::error::Error;
+use std::path::{Path, PathBuf};
+
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use studio_auth::persona::Persona;
+use studio_ports::blobs::{BlobKey, BlobStore};
+use uuid::Uuid;
+
+use crate::support::{Answer, Host, Session, TestResult, titles};
+
+const SOLUTION_MARKER: &str = "SAMPLE-SOLUTION-MARKER";
+const CHECKS_MARKER: &str = "SAMPLE-CHECKS-MARKER";
+
+fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-library")
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(!0_u32, |crc, &byte| {
+        (0..8).fold(crc ^ u32::from(byte), |crc, _| {
+            if crc & 1 == 1 {
+                0xedb8_8320 ^ (crc >> 1)
+            } else {
+                crc >> 1
+            }
+        })
+    })
+}
+
+fn zipped(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut archive = Vec::new();
+    let mut directory = Vec::new();
+    for (name, bytes) in files {
+        let offset = u32::try_from(archive.len())?.to_le_bytes();
+        let size = u32::try_from(bytes.len())?.to_le_bytes();
+        let name_length = u16::try_from(name.len())?.to_le_bytes();
+        let crc = crc32(bytes).to_le_bytes();
+        archive.extend_from_slice(&0x0403_4b50_u32.to_le_bytes());
+        archive.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        archive.extend_from_slice(&crc);
+        archive.extend_from_slice(&size);
+        archive.extend_from_slice(&size);
+        archive.extend_from_slice(&name_length);
+        archive.extend_from_slice(&[0, 0]);
+        archive.extend_from_slice(name.as_bytes());
+        archive.extend_from_slice(bytes);
+        directory.extend_from_slice(&0x0201_4b50_u32.to_le_bytes());
+        directory.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        directory.extend_from_slice(&crc);
+        directory.extend_from_slice(&size);
+        directory.extend_from_slice(&size);
+        directory.extend_from_slice(&name_length);
+        directory.extend_from_slice(&[0; 12]);
+        directory.extend_from_slice(&offset);
+        directory.extend_from_slice(name.as_bytes());
+    }
+    let count = u16::try_from(files.len())?.to_le_bytes();
+    let directory_at = u32::try_from(archive.len())?.to_le_bytes();
+    let directory_size = u32::try_from(directory.len())?.to_le_bytes();
+    archive.extend_from_slice(&directory);
+    archive.extend_from_slice(&0x0605_4b50_u32.to_le_bytes());
+    archive.extend_from_slice(&[0, 0, 0, 0]);
+    archive.extend_from_slice(&count);
+    archive.extend_from_slice(&count);
+    archive.extend_from_slice(&directory_size);
+    archive.extend_from_slice(&directory_at);
+    archive.extend_from_slice(&[0, 0]);
+    Ok(archive)
+}
+
+struct Bundle {
+    files: Vec<(String, Vec<u8>)>,
+}
+
+impl Bundle {
+    fn sample() -> Result<Self, Box<dyn Error>> {
+        let root = fixture();
+        let mut files = Vec::new();
+        let mut folders = vec![root.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder)? {
+                let path = entry?.path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    let name = path
+                        .strip_prefix(&root)?
+                        .to_str()
+                        .ok_or("a fixture path is not text")?
+                        .replace('\\', "/");
+                    files.push((name, std::fs::read(&path)?));
+                }
+            }
+        }
+        files.sort();
+        Ok(Self { files })
+    }
+
+    fn manifest(&mut self, lab: &str, edit: impl FnOnce(&mut Value)) -> TestResult {
+        let name = format!("{lab}/manifest.json");
+        let file = self
+            .files
+            .iter_mut()
+            .find(|(path, _)| *path == name)
+            .ok_or("no such manifest")?;
+        let mut manifest: Value = serde_json::from_slice(&file.1)?;
+        edit(&mut manifest);
+        file.1 = serde_json::to_vec_pretty(&manifest)?;
+        Ok(())
+    }
+
+    fn add(&mut self, path: &str, bytes: &[u8]) {
+        self.files.push((path.to_owned(), bytes.to_vec()));
+    }
+
+    fn zip(&self) -> Result<Vec<u8>, Box<dyn Error>> {
+        zipped(&self.files)
+    }
+}
+
+struct People {
+    admin: Session,
+    faculty: Session,
+    student: Session,
+}
+
+async fn people(host: &Host) -> Result<People, Box<dyn Error>> {
+    Ok(People {
+        admin: host.sign_in(Persona::Admin, "Library Admin").await?,
+        faculty: host.sign_in(Persona::Faculty, "Asha Rao").await?,
+        student: host.sign_in(Persona::Student, "Diya Patel").await?,
+    })
+}
+
+async fn upload(host: &Host, admin: &Session, bundle: &Bundle) -> Result<Answer, Box<dyn Error>> {
+    let answer = host
+        .post_bytes(admin, "/library/bundles?name=sample.zip", bundle.zip()?)
+        .await?;
+    if answer.status != StatusCode::CREATED {
+        return Err(format!("uploading answered {}: {}", answer.status, answer.body).into());
+    }
+    Ok(answer)
+}
+
+async fn use_lab(
+    host: &Host,
+    faculty: &Session,
+    (id, version): (&str, u32),
+    slug: &str,
+) -> Result<String, Box<dyn Error>> {
+    let answer = host
+        .send(
+            faculty,
+            Method::POST,
+            &format!("/library/labs/{id}/versions/{version}/use"),
+            Some(json!({ "slug": slug, "title": "Sorting tiny shapes" })),
+        )
+        .await?;
+    if answer.status != StatusCode::CREATED {
+        return Err(format!("using {id} answered {}: {}", answer.status, answer.body).into());
+    }
+    Ok(answer.text("id"))
+}
+
+fn pairs(answer: &Answer, list: &str) -> Vec<(String, u64)> {
+    answer.body[list]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|lab| {
+            (
+                lab["id"].as_str().unwrap_or_default().to_owned(),
+                lab["version"].as_u64().unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+fn pair(id: &str, version: u64) -> (String, u64) {
+    (id.to_owned(), version)
+}
+
+fn leaks(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    text.contains(SOLUTION_MARKER) || text.contains(CHECKS_MARKER)
+}
+
+#[tokio::test]
+async fn only_admins_upload_and_every_upload_is_audited() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    let bundle = Bundle::sample()?;
+
+    for session in [&people.student, &people.faculty] {
+        let refused = host
+            .post_bytes(session, "/library/bundles", bundle.zip()?)
+            .await?;
+        let hiding = host
+            .send(
+                session,
+                Method::PUT,
+                "/library/labs/DEMO-CPU-01/hidden",
+                Some(json!({ "hidden": true })),
+            )
+            .await?;
+        let history = host
+            .send(session, Method::GET, "/library/bundles", None)
+            .await?;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        assert_eq!(hiding.status, StatusCode::FORBIDDEN);
+        assert_eq!(history.status, StatusCode::FORBIDDEN);
+    }
+    let report = upload(&host, &people.admin, &bundle).await?;
+    let history = host
+        .send(&people.admin, Method::GET, "/library/bundles", None)
+        .await?;
+    let mut audited: Vec<(Option<Uuid>, Option<i16>)> = sqlx::query_as(
+        "SELECT actor_id, status FROM audit_events WHERE method = 'POST' AND path = '/api/labs/library/bundles'",
+    )
+    .fetch_all(host.pool())
+    .await?;
+    audited.sort_by_key(|(_, status)| *status);
+
+    assert_eq!(
+        pairs(&report, "added"),
+        [pair("DEMO-CPU-01", 1), pair("DEMO-GPU-02", 1)]
+    );
+    assert_eq!(report.body["file_name"], "sample.zip");
+    assert_eq!(history.body["uploads"][0]["file_name"], "sample.zip");
+    assert_eq!(history.body["uploads"][0]["uploaded_by"], "Library Admin");
+    assert_eq!(history.body["uploads"][0]["added"], 2);
+    assert_eq!(audited.len(), 3);
+    assert_eq!(audited[0], (Some(people.admin.id), Some(201)));
+    assert!(
+        audited[1..]
+            .iter()
+            .all(|(actor, status)| *status == Some(403) && *actor != Some(people.admin.id))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn faculty_and_admins_browse_and_students_do_not() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+
+    for uri in [
+        "/library/labs",
+        "/library/labs/DEMO-CPU-01/versions/1",
+        "/library/labs/DEMO-CPU-01/compare?from=1&to=1",
+    ] {
+        let (status, bytes) = host.raw(&people.student, uri).await?;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+        assert!(!leaks(&bytes));
+    }
+    let student_use = host
+        .send(
+            &people.student,
+            Method::POST,
+            "/library/labs/DEMO-CPU-01/versions/1/use",
+            Some(json!({ "slug": "S1", "title": "Mine" })),
+        )
+        .await?;
+    let faculty_list = host
+        .send(&people.faculty, Method::GET, "/library/labs", None)
+        .await?;
+    let admin_list = host
+        .send(&people.admin, Method::GET, "/library/labs", None)
+        .await?;
+
+    assert_eq!(student_use.status, StatusCode::FORBIDDEN);
+    assert_eq!(faculty_list.status, StatusCode::OK);
+    assert_eq!(admin_list.status, StatusCode::OK);
+    assert_eq!(
+        titles(&faculty_list, "labs", "id"),
+        ["DEMO-CPU-01", "DEMO-GPU-02"]
+    );
+    assert_eq!(
+        faculty_list.body["facets"],
+        json!({
+            "courses": ["DEMO101", "DEMO301"],
+            "years": [2, 3],
+            "tracks": ["cpu", "gpu"],
+            "domains": ["Computer vision", "Language"],
+            "levels": ["Advanced", "Beginner"],
+        })
+    );
+    assert!(!leaks(faculty_list.body.to_string().as_bytes()));
+    Ok(())
+}
+
+#[tokio::test]
+async fn filters_and_search_narrow_the_library() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+
+    for (query, expected) in [
+        ("track=gpu", vec!["DEMO-GPU-02"]),
+        ("course=demo101", vec!["DEMO-CPU-01"]),
+        ("year=3", vec!["DEMO-GPU-02"]),
+        (
+            "domain=Computer%20vision&level=beginner",
+            vec!["DEMO-CPU-01"],
+        ),
+        ("q=shapes", vec!["DEMO-CPU-01"]),
+        ("q=shapes&track=gpu", vec![]),
+        ("course=&q=", vec!["DEMO-CPU-01", "DEMO-GPU-02"]),
+    ] {
+        let found = host
+            .send(
+                &people.faculty,
+                Method::GET,
+                &format!("/library/labs?{query}"),
+                None,
+            )
+            .await?;
+        assert_eq!(found.status, StatusCode::OK, "{query}: {}", found.body);
+        assert_eq!(titles(&found, "labs", "id"), expected, "{query}");
+        assert_eq!(found.body["facets"]["years"], json!([2, 3]), "{query}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_preview_shows_the_manifest_and_starter_but_never_the_solution() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+
+    let preview = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/versions/1",
+            None,
+        )
+        .await?;
+    let planned = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-GPU-02/versions/1",
+            None,
+        )
+        .await?;
+    let missing = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/versions/9",
+            None,
+        )
+        .await?;
+
+    assert_eq!(preview.status, StatusCode::OK, "{}", preview.body);
+    assert_eq!(preview.body["manifest"]["track"], "cpu");
+    assert_eq!(
+        preview.body["manifest"]["dataset"]["library_slug"],
+        "tiny-shapes"
+    );
+    assert_eq!(preview.body["manifest"]["assessment"][1]["points"], 6);
+    assert_eq!(
+        preview.body["starter"]["cells"][0]["source"],
+        "# Sorting tiny shapes\n\nFill in the **TODO** cells."
+    );
+    assert_eq!(preview.body["starter"]["cells"][1]["kind"], "code");
+    assert_eq!(preview.body["has_solution"], true);
+    assert_eq!(preview.body["has_checks"], true);
+    assert_eq!(preview.body["versions"], json!([1]));
+    assert!(!leaks(preview.body.to_string().as_bytes()));
+    assert_eq!(planned.status, StatusCode::OK, "{}", planned.body);
+    assert_eq!(planned.body["starter"], Value::Null);
+    assert_eq!(planned.body["manifest"]["status"], "planned");
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bad_bundle_names_each_bad_lab_and_adds_nothing() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    let mut bundle = Bundle::sample()?;
+    bundle.manifest("DEMO-CPU-01", |manifest| {
+        manifest["assessment"] = json!([{ "criterion": "Everything", "points": 7 }]);
+    })?;
+    bundle.add("DEMO-GPU-02/starter.ipynb", b"{}");
+
+    let refused = host
+        .post_bytes(&people.admin, "/library/bundles", bundle.zip()?)
+        .await?;
+    let not_zip = host
+        .post_bytes(&people.admin, "/library/bundles", b"hello".to_vec())
+        .await?;
+    let listed = host
+        .send(&people.admin, Method::GET, "/library/labs", None)
+        .await?;
+    let history = host
+        .send(&people.admin, Method::GET, "/library/bundles", None)
+        .await?;
+    let stored = host.files.list(&BlobKey::new("library")?).await?;
+
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused.body["code"], "bundle_invalid");
+    assert_eq!(
+        refused.body["problems"],
+        json!([
+            { "lab": "DEMO-CPU-01", "message": "The assessment in manifest.json awards 7 marks; it must add up to 10." },
+            { "lab": "DEMO-GPU-02", "message": "A planned lab has a manifest only. Remove its notebooks and checks, or set status to ready." },
+        ])
+    );
+    assert_eq!(not_zip.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(not_zip.body["problems"][0]["lab"], Value::Null);
+    assert_eq!(titles(&listed, "labs", "id"), Vec::<String>::new());
+    assert_eq!(history.body["uploads"], json!([]));
+    assert_eq!(stored, Vec::<BlobKey>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_higher_version_is_added_and_the_copied_lab_is_told_without_changing() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    let mut bundle = Bundle::sample()?;
+    upload(&host, &people.admin, &bundle).await?;
+    let lab = use_lab(&host, &people.faculty, ("DEMO-CPU-01", 1), "SHAPES").await?;
+    let before = host
+        .send(&people.faculty, Method::GET, &format!("/labs/{lab}"), None)
+        .await?;
+
+    let again = upload(&host, &people.admin, &bundle).await?;
+    bundle.manifest("DEMO-CPU-01", |manifest| {
+        manifest["objective"] = json!("Sort shapes, then explain one mistake.");
+    })?;
+    let clashing = host
+        .post_bytes(&people.admin, "/library/bundles", bundle.zip()?)
+        .await?;
+    bundle.manifest("DEMO-CPU-01", |manifest| manifest["version"] = json!(2))?;
+    let newer = upload(&host, &people.admin, &bundle).await?;
+    let after = host
+        .send(&people.faculty, Method::GET, &format!("/labs/{lab}"), None)
+        .await?;
+    let compared = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/compare?from=1&to=2",
+            None,
+        )
+        .await?;
+    bundle.manifest("DEMO-CPU-01", |manifest| manifest["version"] = json!(1))?;
+    let older = host
+        .post_bytes(&people.admin, "/library/bundles", bundle.zip()?)
+        .await?;
+
+    assert_eq!(before.status, StatusCode::OK, "{}", before.body);
+    assert_eq!(
+        before.body["library"],
+        json!({ "id": "DEMO-CPU-01", "version": 1, "latest_version": 1, "title": "Sorting tiny shapes" })
+    );
+    assert_eq!(pairs(&again, "added"), Vec::<(String, u64)>::new());
+    assert_eq!(
+        pairs(&again, "unchanged"),
+        [pair("DEMO-CPU-01", 1), pair("DEMO-GPU-02", 1)]
+    );
+    assert_eq!(clashing.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        clashing.body["problems"],
+        json!([{
+            "lab": "DEMO-CPU-01",
+            "message": "Version 1 of DEMO-CPU-01 is already in the library with different files. Raise the version in manifest.json to add the change.",
+        }])
+    );
+    assert_eq!(pairs(&newer, "added"), [pair("DEMO-CPU-01", 2)]);
+    assert_eq!(pairs(&newer, "unchanged"), [pair("DEMO-GPU-02", 1)]);
+    assert_eq!(after.body["library"]["version"], 1);
+    assert_eq!(after.body["library"]["latest_version"], 2);
+    assert_eq!(after.body["summary"], before.body["summary"]);
+    assert_eq!(after.body["versions"], before.body["versions"]);
+    assert_eq!(compared.status, StatusCode::OK, "{}", compared.body);
+    assert_eq!(
+        compared.body["changes"],
+        json!([{
+            "field": "Objective",
+            "before": "Sort small drawings of shapes into circles and squares.",
+            "after": "Sort shapes, then explain one mistake.",
+        }])
+    );
+    assert_eq!(compared.body["starter_changed"], false);
+    assert_eq!(compared.body["solution_changed"], false);
+    assert_eq!(compared.body["checks_changed"], false);
+    assert_eq!(older.status, StatusCode::UNPROCESSABLE_ENTITY);
+    Ok(())
+}
+
+#[tokio::test]
+async fn planned_labs_are_visible_but_cannot_be_used() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+
+    let refused = host
+        .send(
+            &people.faculty,
+            Method::POST,
+            "/library/labs/DEMO-GPU-02/versions/1/use",
+            Some(json!({ "slug": "LATER", "title": "Later" })),
+        )
+        .await?;
+    let mine = host
+        .send(&people.faculty, Method::GET, "/labs", None)
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    assert_eq!(refused.body["code"], "library_lab_planned");
+    assert_eq!(titles(&mine, "labs", "slug"), Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_hidden_lab_leaves_the_faculty_library_but_admins_still_see_it() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+
+    let hidden = host
+        .send(
+            &people.admin,
+            Method::PUT,
+            "/library/labs/DEMO-CPU-01/hidden",
+            Some(json!({ "hidden": true })),
+        )
+        .await?;
+    let faculty_list = host
+        .send(&people.faculty, Method::GET, "/library/labs", None)
+        .await?;
+    let admin_list = host
+        .send(&people.admin, Method::GET, "/library/labs", None)
+        .await?;
+    let preview = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/versions/1",
+            None,
+        )
+        .await?;
+    let used = host
+        .send(
+            &people.faculty,
+            Method::POST,
+            "/library/labs/DEMO-CPU-01/versions/1/use",
+            Some(json!({ "slug": "SHAPES", "title": "Shapes" })),
+        )
+        .await?;
+    let missing = host
+        .send(
+            &people.admin,
+            Method::PUT,
+            "/library/labs/NOPE/hidden",
+            Some(json!({ "hidden": true })),
+        )
+        .await?;
+    let shown = host
+        .send(
+            &people.admin,
+            Method::PUT,
+            "/library/labs/DEMO-CPU-01/hidden",
+            Some(json!({ "hidden": false })),
+        )
+        .await?;
+    let back = host
+        .send(&people.faculty, Method::GET, "/library/labs", None)
+        .await?;
+
+    assert_eq!(hidden.status, StatusCode::NO_CONTENT);
+    assert_eq!(titles(&faculty_list, "labs", "id"), ["DEMO-GPU-02"]);
+    assert_eq!(
+        titles(&admin_list, "labs", "id"),
+        ["DEMO-CPU-01", "DEMO-GPU-02"]
+    );
+    assert_eq!(admin_list.body["labs"][0]["hidden"], true);
+    assert_eq!(preview.status, StatusCode::NOT_FOUND);
+    assert_eq!(used.status, StatusCode::NOT_FOUND);
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    assert_eq!(shown.status, StatusCode::NO_CONTENT);
+    assert_eq!(titles(&back, "labs", "id"), ["DEMO-CPU-01", "DEMO-GPU-02"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn students_never_receive_the_solution_or_the_hidden_checks() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    let batch = Uuid::now_v7();
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+    let lab = use_lab(&host, &people.faculty, ("DEMO-CPU-01", 1), "SHAPES").await?;
+    host.teach_batch(&people.admin, &people.faculty, batch)
+        .await?;
+    host.enrol(&people.student, batch);
+
+    let detail = host
+        .send(&people.faculty, Method::GET, &format!("/labs/{lab}"), None)
+        .await?;
+    let (_, faculty_solution) = host
+        .raw(
+            &people.faculty,
+            &format!("/labs/{lab}/versions/1/files/solution.ipynb"),
+        )
+        .await?;
+    let published = host.publish(&people.faculty, (&lab, 1), batch, 0).await?;
+    let assignment = published.text("id");
+    let page = host
+        .send(
+            &people.student,
+            Method::GET,
+            &format!("/assigned/{assignment}"),
+            None,
+        )
+        .await?;
+    let listed = host
+        .send(&people.student, Method::GET, "/assigned", None)
+        .await?;
+    let (notebook_status, notebook) = host
+        .raw(
+            &people.student,
+            &format!("/assigned/{assignment}/files/notebook.ipynb"),
+        )
+        .await?;
+    let starter = std::fs::read(fixture().join("DEMO-CPU-01/starter.ipynb"))?;
+
+    assert_eq!(detail.status, StatusCode::OK, "{}", detail.body);
+    assert_eq!(
+        detail.body["versions"][0]["files"],
+        json!(["checks.py", "notebook.ipynb", "solution.ipynb"])
+    );
+    assert_eq!(detail.body["versions"][0]["manifest"]["rung"], "cpu_only");
+    assert!(String::from_utf8_lossy(&faculty_solution).contains(SOLUTION_MARKER));
+    assert_eq!(published.status, StatusCode::CREATED, "{}", published.body);
+    assert!(
+        host.announcements()
+            .first()
+            .is_some_and(|published| published.checks_key.ends_with("/checks.py"))
+    );
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    assert_eq!(page.body["files"], json!(["notebook.ipynb"]));
+    assert_eq!(notebook_status, StatusCode::OK);
+    assert_eq!(notebook, starter);
+    assert!(!leaks(page.body.to_string().as_bytes()));
+    assert!(!leaks(listed.body.to_string().as_bytes()));
+    for name in ["solution.ipynb", "checks.py"] {
+        let (status, bytes) = host
+            .raw(
+                &people.student,
+                &format!("/assigned/{assignment}/files/{name}"),
+            )
+            .await?;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{name}");
+        assert!(!leaks(&bytes), "{name}");
+    }
+    for uri in [
+        format!("/labs/{lab}"),
+        format!("/labs/{lab}/versions/1/files/solution.ipynb"),
+        format!("/labs/{lab}/versions/1/files/checks.py"),
+        "/library/labs/DEMO-CPU-01/versions/1".to_owned(),
+    ] {
+        let (status, bytes) = host.raw(&people.student, &uri).await?;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+        assert!(!leaks(&bytes), "{uri}");
+    }
+    Ok(())
+}

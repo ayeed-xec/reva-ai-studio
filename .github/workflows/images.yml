@@ -31,10 +31,8 @@ jobs:
     env:
       PUBLISH: ${{ github.event_name != 'pull_request' }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/setup-buildx-action@v3
-
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - name: Name the image
         id: name
         env:
@@ -45,14 +43,25 @@ jobs:
 
       - name: Log in to ghcr.io
         if: env.PUBLISH == 'true'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Refuse to replace a published tag
+        if: env.PUBLISH == 'true'
+        env:
+          REF: ${{ steps.name.outputs.ref }}
+        run: |
+          if docker buildx imagetools inspect "$REF" > /dev/null 2>&1; then
+            echo "::error::$REF is already published. Publish a new tag; a tag is never pushed twice."
+            exit 1
+          fi
+
       - name: Build, and push when publishing
-        uses: docker/build-push-action@v6
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: deploy/images/${{ matrix.image }}
           platforms: linux/amd64
@@ -60,3 +69,11 @@ jobs:
           tags: ${{ steps.name.outputs.ref }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+      - name: Record the digest to pin
+        if: env.PUBLISH == 'true'
+        env:
+          REF: ${{ steps.name.outputs.ref }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          echo "${REF%:*}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"

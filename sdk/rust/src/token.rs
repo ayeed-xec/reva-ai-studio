@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, HashMap};
+use std::sync::{Mutex, PoisonError};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -39,6 +40,8 @@ pub enum TokenRejection {
     LifetimeTooLong,
     #[error("the request token claims a permission the installation was not approved for")]
     PermissionNotApproved,
+    #[error("the request token was already used")]
+    Replayed,
 }
 
 impl TokenRejection {
@@ -54,6 +57,7 @@ impl TokenRejection {
             Self::NotYetValid => "not_yet_valid",
             Self::LifetimeTooLong => "lifetime_too_long",
             Self::PermissionNotApproved => "permission_not_approved",
+            Self::Replayed => "replayed",
         }
     }
 }
@@ -84,6 +88,30 @@ pub struct RequestContext {
 impl RequestContext {
     pub fn holds(&self, permission: &str) -> bool {
         self.permissions.contains(permission)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct SeenTokens {
+    seen: Mutex<HashMap<String, i64>>,
+}
+
+impl SeenTokens {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn claim(&self, context: &RequestContext, now: i64) -> Result<(), TokenRejection> {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.retain(|_, expiry| *expiry >= now);
+        if seen.contains_key(&context.request_id) {
+            return Err(TokenRejection::Replayed);
+        }
+        seen.insert(
+            context.request_id.clone(),
+            context.expires_at.saturating_add(LEEWAY_SECONDS),
+        );
+        Ok(())
     }
 }
 

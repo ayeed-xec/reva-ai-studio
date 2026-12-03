@@ -110,6 +110,39 @@ async fn refuses_a_run_after_the_booking_ends() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_training_job_cannot_run_past_its_booking() -> TestResult {
+    let lab = lab().await?;
+    let researcher = lab.researcher().await?;
+    let booking = lab.book(
+        &researcher,
+        Slice::Share,
+        Duration::minutes(-50),
+        Duration::minutes(10),
+    )?;
+
+    let run = lab
+        .started(&researcher, &run_request(booking, "lora", SMALL_MODEL))
+        .await?;
+
+    let workload = lab
+        .compute
+        .list_workloads(&Namespace::new(NAMESPACE)?, &Labels::new())
+        .await?
+        .pop()
+        .ok_or("no workload was created")?;
+    assert_eq!(
+        workload.spec.deadline,
+        Some(std::time::Duration::from_secs(10 * 60 + 120))
+    );
+    let detail = lab.detail(&researcher, &run).await?;
+    assert_eq!(
+        detail.body["job_spec"]["spec"]["activeDeadlineSeconds"],
+        json!(10 * 60 + 120)
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn lets_a_researcher_fine_tune_a_large_model_on_a_whole_gpu() -> TestResult {
     let lab = lab().await?;
     let researcher = lab.researcher().await?;

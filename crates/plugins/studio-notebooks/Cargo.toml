@@ -9,9 +9,12 @@ publish = false
 async-trait.workspace = true
 axum.workspace = true
 futures.workspace = true
+hex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
 thiserror.workspace = true
@@ -29,7 +32,6 @@ studio-db = { path = "../../studio-db" }
 studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes"] }
 studio-server = { path = "../../studio-server" }
-sqlx.workspace = true
 tower = { workspace = true, features = ["util"] }
 
 [lints]

@@ -13,11 +13,11 @@ use studio_notebooks::{
     HubConnection, LabCode, LabNotebook, Notebooks, OPEN, RunsOn, StockedShelf,
 };
 use studio_observability::Metrics;
-use studio_plugin::{Caller, EventBus, Permission, PluginState, SystemClock, UserId};
+use studio_plugin::{Caller, EventBus, Permission, Plugin, PluginState, SystemClock, UserId};
 use studio_ports::blobs::{BlobKey, BlobStore};
 use studio_ports::fakes::{
-    CollectingNotifier, InMemoryBlobStore, InMemoryLabAccess, InMemoryNotebooks, InMemoryRoster,
-    InMemorySubmissions, InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
+    CollectingNotifier, InMemoryBlobStore, InMemoryDatasets, InMemoryLabAccess, InMemoryNotebooks,
+    InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
 };
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::notebooks::HubUserName;
@@ -35,12 +35,18 @@ pub type TestResult = Result<(), Failure>;
 pub const YEAR_ONE: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0001);
 pub const TRANSFORMERS: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0002);
 pub const YEAR_ONE_GRADING: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0021);
+pub const BATCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0031);
+pub const OTHER_BATCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0032);
+pub const SERVER_NOTEBOOK: &str = "finetune.ipynb";
 pub const MODEL: &str = "class-model";
 pub const NOTEBOOK_HOST: &str = "notebooks.test";
 
 pub struct Studio {
     pub app: Router,
     pub hub: Arc<InMemoryNotebooks>,
+    pub datasets: Arc<InMemoryDatasets>,
+    pub roster: Arc<InMemoryRoster>,
+    pub files: Arc<InMemoryBlobStore>,
     pub student: Caller,
     pub browser: PathBuf,
     pub database: TestDb,
@@ -90,14 +96,27 @@ fn shelf() -> Result<StockedShelf, Failure> {
                 runs_on: RunsOn::Server {
                     memory_mib: NonZeroU32::try_from(2048)?,
                 },
-                files: BlobKey::new(format!("labs/{TRANSFORMERS}/v2"))?,
+                files: transformers_files()?,
                 grading_assignment: None,
             },
         ),
-    ]))
+    ])
+    .taken_by(YEAR_ONE, [BATCH]))
+}
+
+pub fn transformers_files() -> Result<BlobKey, Failure> {
+    Ok(BlobKey::new(format!("labs/{TRANSFORMERS}/v2"))?)
 }
 
 pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Failure> {
+    studio_with(hub_url, installed, Vec::new()).await
+}
+
+pub async fn studio_with(
+    hub_url: Option<Url>,
+    installed: bool,
+    extra: Vec<Box<dyn Plugin>>,
+) -> Result<Studio, Failure> {
     let database = TestDb::new().await?;
     let files = Arc::new(InMemoryBlobStore::new());
     let folder = year_one_files()?;
@@ -106,6 +125,24 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
         .await?;
     files
         .put(&folder.join("marks.csv")?, b"name,mark\nasha,9\n".to_vec())
+        .await?;
+    files
+        .put(
+            &folder.join("checks.py")?,
+            b"def check_mark():\n    assert mark\n".to_vec(),
+        )
+        .await?;
+    files
+        .put(
+            &folder.join("solution.ipynb")?,
+            br#"{"cells": ["answer"]}"#.to_vec(),
+        )
+        .await?;
+    files
+        .put(
+            &transformers_files()?.join(SERVER_NOTEBOOK)?,
+            br#"{"cells": []}"#.to_vec(),
+        )
         .await?;
     let browser = std::env::temp_dir().join(format!("reva-lite-{}", Uuid::now_v7()));
     std::fs::create_dir_all(browser.join("lab"))?;
@@ -117,17 +154,26 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
         std::fs::write(browser.join("lab/index.html"), "<title>lab</title>")?;
     }
     let hub = Arc::new(InMemoryNotebooks::new());
+    let datasets = Arc::new(InMemoryDatasets::new());
     let origin = Url::parse(&format!("http://{NOTEBOOK_HOST}/"))?;
+    let roster = Arc::new(InMemoryRoster::new());
     let notebooks = Notebooks::new(
         Arc::new(shelf()?),
         files.clone(),
+        roster.clone(),
         browser.clone(),
         hub_url.map(|url| HubConnection {
             runtime: hub.clone(),
             url,
             origin,
         }),
+        datasets.clone(),
     )?;
+    let student = Caller::new(
+        UserId::from_uuid(Uuid::now_v7()),
+        [OPEN, Permission::new("gateway.use")],
+    );
+    signed_up(&database, student.user(), "Asha Rao").await?;
     let ports = Ports {
         inference: Arc::new(
             ScriptedInference::new()
@@ -135,10 +181,10 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
                 .with_reply(["Hello", " from the class model."]),
         ),
         metrics: Arc::new(RecordedMetrics::new()),
-        blobs: files,
+        blobs: files.clone(),
         notifier: Arc::new(CollectingNotifier::new()),
         teams_channels: Vec::new(),
-        roster: Arc::new(InMemoryRoster::new()),
+        roster: roster.clone(),
         labs: Arc::new(open_labs()),
         submissions: Arc::new(InMemorySubmissions::new()),
         work: Arc::new(InMemoryWorkProgress::new()),
@@ -146,6 +192,7 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
     };
     let mut plugins = compiled_in(&ports, Vec::new())?;
     plugins.push(Box::new(notebooks));
+    plugins.extend(extra);
     let registry = Registry::new(plugins)?;
     let state = PluginState::new(
         database.db().clone(),
@@ -161,13 +208,22 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
     Ok(Studio {
         app,
         hub,
-        student: Caller::new(
-            UserId::from_uuid(Uuid::now_v7()),
-            [OPEN, Permission::new("gateway.use")],
-        ),
+        datasets,
+        roster,
+        files,
+        student,
         browser,
         database,
     })
+}
+
+async fn signed_up(database: &TestDb, user: UserId, name: &str) -> Result<(), Failure> {
+    sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, $2)")
+        .bind(user.as_uuid())
+        .bind(name)
+        .execute(database.db().pool())
+        .await?;
+    Ok(())
 }
 
 impl Drop for Studio {
@@ -179,6 +235,16 @@ impl Drop for Studio {
 impl Studio {
     pub fn hub_user(&self) -> Result<HubUserName, Failure> {
         Ok(HubUserName::new(self.student.user().as_uuid().to_string())?)
+    }
+
+    pub async fn person(
+        &self,
+        name: &str,
+        permissions: impl IntoIterator<Item = Permission>,
+    ) -> Result<Caller, Failure> {
+        let caller = Caller::new(UserId::from_uuid(Uuid::now_v7()), permissions);
+        signed_up(&self.database, caller.user(), name).await?;
+        Ok(caller)
     }
 
     pub async fn call(
@@ -197,10 +263,31 @@ impl Studio {
         body: Option<&Value>,
         headers: &[(&str, &str)],
     ) -> Result<Reply, Failure> {
+        self.send(&self.student, method, uri, body, headers).await
+    }
+
+    pub async fn call_as(
+        &self,
+        caller: &Caller,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+    ) -> Result<Reply, Failure> {
+        self.send(caller, method, uri, body, &[]).await
+    }
+
+    async fn send(
+        &self,
+        caller: &Caller,
+        method: Method,
+        uri: &str,
+        body: Option<&Value>,
+        headers: &[(&str, &str)],
+    ) -> Result<Reply, Failure> {
         let mut builder = Request::builder()
             .method(method)
             .uri(uri)
-            .extension(self.student.clone());
+            .extension(caller.clone());
         for (name, value) in headers {
             builder = builder.header(*name, *value);
         }

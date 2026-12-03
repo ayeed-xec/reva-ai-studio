@@ -142,12 +142,13 @@ Migrations stay in the single ordered set in `crates/studio-db/migrations`, each
 |---|---|---|---|
 | `studio-people` | cohorts, enrolments, access requests, compute grants | `GrantApproved`, `GrantExhausted` | `BookingCompleted` (charge hours) |
 | `studio-labs` | labs, versions, assignments, class slots | `LabPublished`, `ClassSlotReserved` | — |
-| `studio-grading` | submissions, grading runs, scores | `SubmissionGraded` | `LabPublished` |
+| `studio-grading` | submissions, grading runs, scores | `SubmissionGraded`, `NotebookSubmitted` | `LabPublished` |
 | `studio-gateway` | usage rows, caps, priority classes | `LatencyBudgetExceeded` | `ClassSlotReserved` (warm model, raise class priority) |
-| `studio-notebooks` | notebook sessions | `NotebookStarted`, `NotebookStopped` | — |
+| `studio-notebooks` | notebook sessions, notebook versions | `NotebookStarted`, `NotebookStopped` | `NotebookSubmitted` (keep a version) |
 | `studio-booking` | slices, bookings, standby queue, queued jobs, lending | `BookingConfirmed`, `BookingCompleted`, `SliceReclaimed` | `GrantApproved`, `ClassSlotReserved` |
 | `studio-finetune` | fine-tune job specs, run records, class datasets, lab windows and the class queue | `RunFinished` | `BookingConfirmed` |
 | `studio-monitoring` | alert acknowledgements | `AlertFiring` | — |
+| `studio-datasets` | datasets and their versions, notebook choices, hide and show audit, storage limits and requests, OneDrive connections and copies | — | — |
 
 ### 4.4 Ports and adapters
 
@@ -280,6 +281,22 @@ The hub cannot stay on rivo while servers run in the cluster: JupyterHub must re
 
 REVA AI Studio is registered in JupyterHub as a service with an API token. When a student opens a server lab the notebooks plugin asks the hub to start that user's server with the lab bundle mounted, then proxies `/jupyter/user/<name>/...` to the hub with the user's hub token added on the server side. The browser stays on the rivo origin and never holds a hub credential. Servers stop after 30 minutes idle; the home folder is kept.
 
+**Notebook versions.** Each student can keep up to 20 versions of their notebook per lab, with outputs, and open, compare or restore any of them. A version is a row in `notebooks_versions` (kind, optional note, size, a SHA-256 digest, time) and the `.ipynb` file in the blob store under `notebooks/versions/<student>/<lab>/<version>.ipynb`.
+
+| How a version is made | When | Kind |
+|---|---|---|
+| The student presses Save version, with an optional note of up to 200 characters | Any time the notebook is open | `manual` |
+| Grading publishes `NotebookSubmitted` after a submission commits; notebooks keeps the submitted file | Every submit | `submitted` |
+| The student presses Stop notebook, or leaves a browser lab | End of a session | `session_ended` |
+| Restore keeps the working notebook first | Every restore | `before_restore` |
+
+- **Where the working notebook is read.** A browser lab's notebook lives in the browser (IndexedDB), so the page reads it through JupyterLite's contents service and sends it with Save version, Restore and Stop. A server lab's notebook lives in the student's home folder; the studio reads and writes `labs/<lab>/<file>.ipynb` through the Jupyter contents API with the student's hub token, server side.
+- **Limits.** At most 20 versions per student and lab. Saving the 21st drops automatic versions oldest first, then the oldest saved by the student; the version just made is never dropped. The insert and the trim run in one transaction under an advisory lock on the student and lab. A notebook over 20 MB is refused with a plain message to clear large outputs. Automatic versions on stop and before a restore are skipped when the notebook has not changed since the newest version.
+- **Restore** keeps the working notebook as a `before_restore` version, then writes the chosen version back: to the home folder for a server lab, or into JupyterLite for a browser lab, which then reopens.
+- **Compare** is a cell-by-cell diff of source and text outputs (longest common subsequence, no extra dependency). Images and rich outputs show as a short sentence.
+- **Teachers** hold `notebooks.view_student_versions` through the `batch_teacher` role, scoped to their batches. A teacher sees a student's versions only when the student is in a batch they teach and the lab is published to that batch; they can open versions read only and cannot restore. The link is next to each student in Grading.
+- **Gaps.** A server stopped by the hub for idleness is not snapshotted, because the studio is not told; the next Stop, submit or Save version covers it. A browser lab closed abruptly sends its last copy (read every minute) only when it fits a beacon (about 60 KB).
+
 **Isolation on rivo.** In stage 1 student code runs on the same machine as REVA AI Studio, its database and the cluster keys, so the container rules in section 9 are required before the first student signs in, not hardening for later.
 
 ### 6.4 Labs and grading
@@ -325,6 +342,16 @@ total       = (1024 + weights + adapters + activations) × 6 / 5
 
 A run whose estimate exceeds `budget_gib` (22 of the 24 GB) is refused with the reason. Waiting runs are ordered with runs from a batch that has an open lab window first, then by the time they joined; the first run goes to the instance with the least free memory that still fits it and has fewer than `runs_per_slice` runs, and if it fits nowhere, nothing behind it starts. Each run trains for at most `run_minutes` and `max_steps`, and the runner passes it a memory cap. A student has `daily_minutes` of training a day and one run at a time. A teacher opens a lab window for a batch they teach.
 
+### 6.9 Datasets
+
+`studio-datasets` owns the dataset library that notebooks, class fine-tuning and the researcher queue read. Other plugins reach it only through the `DatasetLibrary` port in `studio-ports`; the host builds one `Library` and hands it to each.
+
+- **Kinds and who sees what.** Shared (REVA) datasets are added by faculty and admins (`datasets.publish`) for everyone or for chosen batches. Mine: private is seen by its owner only. Mine: shared is seen by everyone who signs in. A dataset marked as containing personal data must stay private, and a shared one needs a licence; both rules are checked in the service and again by table constraints. Faculty and admins can hide a shared dataset with a reason: only its owner then sees it, and each hide or show writes a `datasets_audit` row.
+- **Files and versions.** Files go through the studio, never straight to storage: an upload is a staging folder under `[datasets] root`, each file is streamed to disk with its size counted against the person's space left and the per-file limit, and saving it renames the folder to `<dataset id>/v<n>`. A re-upload is version `n + 1`; earlier versions are kept and listed. The preview reads the first rows of a CSV or JSON Lines file, or shows the first images, from the version's folder. A Parquet file is listed with a note that its rows are not previewed yet.
+- **Storage limits.** Each person's limit is `student_quota_gib`, or `researcher_quota_gib` for anyone holding `datasets.store_more`, plus extra storage an admin approves (`datasets.oversee`) from the Requests inbox. Use counts every version and every upload in progress.
+- **Where workloads see them.** The library folder is one ReadWriteMany claim, `[datasets] claim`, in `reva-finetune`. **Add to notebook** puts a dataset in the person's notebook list; the next notebook server mounts each version's folder read-only at `~/datasets/<slug>/` (a Docker bind on rivo). A queued job names datasets by slug and gets each one read-only at `/datasets/<slug>/`, a `subPath` mount of the claim, checked again when the job is admitted. A class run can use the person's own one-file JSON Lines dataset within its size limit; the text is copied into the run's dataset. The slug and the `~/datasets/<slug>/` path never change once a dataset exists, so other packages may refer to them.
+- **OneDrive.** A per-person authorisation-code flow with PKCE against the sign-in Entra application, scopes `Files.Read offline_access`. The state and verifier are kept for ten minutes and bound to the person who started. The refresh token is sealed in the secret store as `datasets.onedrive.<user id>`, rotated on each use, and deleted on disconnect or when Microsoft refuses it. Browsing reads `/me/drive/root/children` and item children from Microsoft Graph. A copy is a background job that walks the chosen folder (at most 2,000 files, ten levels), checks the size against the person's space first, streams each download into an upload, and saves it as a new private dataset or a new version of one of theirs. Graph's download address is followed without the bearer token.
+
 ## 7. Data model
 
 ![Data model](diagrams/08-data-model.svg)
@@ -340,7 +367,7 @@ Each user has one `Persona` (`Student`, `Faculty`, `Researcher`, `Admin`), carri
 | Persona | Example permissions |
 |---|---|
 | Student | `labs.open`, `grading.submit`, `gateway.use`, `finetune.run`, `people.request_compute` |
-| Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request`, `finetune.open_lab_window` |
+| Faculty | `labs.author`, `labs.publish`, `grading.review`, `people.endorse_request`, `finetune.open_lab_window`, `notebooks.view_student_versions` (batch teachers, scoped to their batches) |
 | Researcher | `booking.book_researcher_slice`, `booking.queue_job`, `finetune.run`, `gateway.use`, `gateway.use_research_models` |
 | Admin | `booking.manage`, `people.approve_request`, `monitoring.view`, `gateway.configure` |
 

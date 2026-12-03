@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, e.name, v.version, v.bytes, v.folder, v.created_at\n           FROM datasets_entries e\n           JOIN LATERAL (SELECT version, bytes, folder, created_at, files, format\n                         FROM datasets_versions\n                         WHERE dataset_id = e.id ORDER BY version DESC LIMIT 1) v ON true\n           WHERE e.owner_id = $1 AND v.files = 1 AND v.format = 'jsonl' AND v.bytes <= $2\n           ORDER BY v.created_at DESC, e.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "bytes",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "folder",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a4653b5c8159bbe804c8ba9dd008c237fe09ff8ad00508830abd59e64a0430cb"
+}

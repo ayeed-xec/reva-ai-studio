@@ -7,6 +7,7 @@ use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
 use studio_compute::workload::WorkloadPhase;
 use studio_plugin::{Caller, PluginState, UserId};
+use studio_ports::datasets::DatasetLibrary;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::metrics::{GpuMetric, MetricsSource, Reading};
 use studio_ports::roster::Roster;
@@ -39,6 +40,7 @@ pub(crate) struct Trainer {
     pub(crate) bookings: Arc<dyn Bookings>,
     pub(crate) metrics: Arc<dyn MetricsSource>,
     pub(crate) roster: Arc<dyn Roster>,
+    pub(crate) library: Arc<dyn DatasetLibrary>,
 }
 
 pub(crate) struct RunRequest {
@@ -114,6 +116,8 @@ pub(crate) async fn start(
             dataset: &dataset,
             rank,
             epochs,
+            now,
+            stop_grace: STOP_GRACE,
         },
         &trainer.settings,
     )

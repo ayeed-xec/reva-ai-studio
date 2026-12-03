@@ -11,10 +11,10 @@ use crate::bundle;
 use crate::capacity::{self, AssignmentWindow, CapacityCheck, ClassSlot};
 use crate::domain::{
     AssignmentId, CHECKS, ClassSlotId, CohortId, FileName, Lab, LabId, Manifest, Version,
-    VersionNumber, ensure_bundle_complete,
+    VersionNumber, ensure_bundle_complete, for_students,
 };
 use crate::error::LabError;
-use crate::store::{self, AssignmentRow, LabListing, NewAssignment, OpenLabRow};
+use crate::store::{self, AssignmentRow, LabListing, LibrarySourceRow, NewAssignment, OpenLabRow};
 use crate::team::{self, Acting, TeamRole};
 
 const SLUG_CONSTRAINT: &str = "labs_labs_slug_key";
@@ -29,6 +29,13 @@ pub struct LabDetail {
     pub lab: Lab,
     pub versions: Vec<VersionFiles>,
     pub assignments: Vec<AssignmentRow>,
+    pub library: Option<LibrarySourceRow>,
+}
+
+pub struct LibraryCopy {
+    pub id: String,
+    pub version: i32,
+    pub files: Vec<(FileName, Vec<u8>)>,
 }
 
 pub struct Publication {
@@ -100,6 +107,7 @@ pub async fn create_lab(
     acting: &Acting<'_>,
     lab: &Lab,
     manifest: &Manifest,
+    copy: Option<(&dyn BlobStore, &LibraryCopy)>,
 ) -> Result<(), LabError> {
     let mut tx = state.db.pool().begin().await?;
     store::insert_lab(&mut *tx, lab, acting.caller.user())
@@ -113,6 +121,12 @@ pub async fn create_lab(
             }
         })?;
     store::insert_version(&mut *tx, lab.id, VersionNumber::FIRST, manifest).await?;
+    if let Some((blobs, copy)) = copy {
+        store::set_library_source(&mut *tx, lab.id, &copy.id, copy.version).await?;
+        for (name, bytes) in &copy.files {
+            bundle::replace(blobs, lab.id, VersionNumber::FIRST, name, bytes.clone()).await?;
+        }
+    }
     if acting.caller.reach(AUTHOR) != Some(&Reach::Everywhere) {
         let creator = acting.caller.user().as_uuid();
         team::appoint(state, acting, lab.id, creator, TeamRole::Lead, None).await?;
@@ -140,10 +154,12 @@ pub async fn lab_detail(
         versions.push(VersionFiles { version, files });
     }
     let assignments = store::assignments_of_lab(&mut *connection, lab.id).await?;
+    let library = store::library_source(&mut *connection, lab.id).await?;
     Ok(LabDetail {
         lab,
         versions,
         assignments,
+        library,
     })
 }
 
@@ -386,7 +402,11 @@ pub async fn open_lab(
 ) -> Result<OpenLab, LabError> {
     let row = open_assignment(state, learner, assignment).await?;
     let version = store::read_version_number(row.version)?;
-    let files = bundle::files(blobs, row.lab_id, version).await?;
+    let files = bundle::files(blobs, row.lab_id, version)
+        .await?
+        .into_iter()
+        .filter(for_students)
+        .collect();
     Ok(OpenLab { row, files })
 }
 
@@ -397,6 +417,9 @@ pub async fn read_open_file(
     assignment: AssignmentId,
     name: &FileName,
 ) -> Result<Vec<u8>, LabError> {
+    if !for_students(name) {
+        return Err(LabError::FileNotFound(name.to_string()));
+    }
     let row = open_assignment(state, learner, assignment).await?;
     let version = store::read_version_number(row.version)?;
     bundle::read(blobs, row.lab_id, version, name).await

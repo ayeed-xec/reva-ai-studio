@@ -21,6 +21,7 @@ use studio_compute::provider::ComputeProvider;
 use studio_plugin::{
     JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, WorkCheck,
 };
+use studio_ports::datasets::DatasetLibrary;
 use studio_ports::metrics::MetricsSource;
 use studio_ports::roster::Roster;
 
@@ -50,6 +51,7 @@ impl Finetune {
         bookings: Arc<dyn Bookings>,
         metrics: Arc<dyn MetricsSource>,
         roster: Arc<dyn Roster>,
+        library: Arc<dyn DatasetLibrary>,
     ) -> Self {
         Self {
             trainer: Arc::new(Trainer {
@@ -58,6 +60,7 @@ impl Finetune {
                 bookings,
                 metrics,
                 roster,
+                library,
             }),
         }
     }

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.library_id AS \"library_id!\", l.library_version AS \"library_version!\", v.title,\n                  (SELECT max(newer.version) FROM labs_library_versions newer\n                   WHERE newer.library_id = l.library_id AND newer.status = 'ready') AS \"latest_version!\"\n           FROM labs_labs l\n           JOIN labs_library_versions v\n               ON v.library_id = l.library_id AND v.version = l.library_version\n           WHERE l.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "library_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "library_version!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "latest_version!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "139b997f07fb08426cc2e8256f23e0a8ffd744834606461471b6f62c41e06a5c"
+}

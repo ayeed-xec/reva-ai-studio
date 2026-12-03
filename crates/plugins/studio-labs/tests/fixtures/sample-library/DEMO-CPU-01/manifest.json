@@ -1,0 +1,32 @@
+{
+  "id": "DEMO-CPU-01",
+  "title": "Sorting tiny shapes",
+  "version": 1,
+  "status": "ready",
+  "track": "CPU",
+  "domain": "Computer vision",
+  "modality": "Images",
+  "year": 2,
+  "level": "Beginner",
+  "time": "90 minutes",
+  "courses": ["DEMO101"],
+  "course_mapping": "Sample course, unit 2: classifying with nearest neighbours",
+  "program": "Sample programme",
+  "dataset": {
+    "name": "Tiny shapes",
+    "source_url": "https://example.org/tiny-shapes",
+    "licence": "CC0-1.0",
+    "library_slug": "tiny-shapes"
+  },
+  "objective": "Sort small drawings of shapes into circles and squares.",
+  "steps": [
+    "Load the shapes from ~/datasets/tiny-shapes/.",
+    "Fit a nearest-neighbour model.",
+    "Print the accuracy on the last line."
+  ],
+  "expected_output": "An accuracy above 0.9 printed on the last line.",
+  "assessment": [
+    { "criterion": "The model trains", "points": 4 },
+    { "criterion": "The accuracy is reported", "points": 6 }
+  ]
+}

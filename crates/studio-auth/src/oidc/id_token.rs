@@ -20,6 +20,7 @@ pub struct VerifiedIdentity {
     pub subject: String,
     pub display_name: String,
     pub email: Option<String>,
+    pub email_verified: bool,
     pub groups: GroupClaim,
 }
 
@@ -89,6 +90,8 @@ impl IdTokenVerifier {
             (None, Some(_)) => GroupClaim::TooManyToList,
             (None, None) => GroupClaim::Listed(Vec::new()),
         };
+        let email_verified = said_verified(claims.email_verified.as_ref())
+            || said_verified(claims.xms_edov.as_ref());
         Ok(VerifiedIdentity {
             subject: claims.sub,
             display_name,
@@ -96,6 +99,7 @@ impl IdTokenVerifier {
                 !said_unverified(claims.email_verified.as_ref())
                     && !said_unverified(claims.xms_edov.as_ref())
             }),
+            email_verified,
             groups,
         })
     }
@@ -126,6 +130,14 @@ fn said_unverified(claim: Option<&serde_json::Value>) -> bool {
     match claim {
         Some(serde_json::Value::Bool(verified)) => !verified,
         Some(serde_json::Value::String(verified)) => verified.eq_ignore_ascii_case("false"),
+        _ => false,
+    }
+}
+
+fn said_verified(claim: Option<&serde_json::Value>) -> bool {
+    match claim {
+        Some(serde_json::Value::Bool(verified)) => *verified,
+        Some(serde_json::Value::String(verified)) => verified.eq_ignore_ascii_case("true"),
         _ => false,
     }
 }
@@ -176,7 +188,7 @@ impl IdTokenError {
 mod tests {
     use serde_json::json;
 
-    use super::said_unverified;
+    use super::{said_unverified, said_verified};
 
     #[test]
     fn an_email_the_provider_marks_unverified_is_not_used_to_find_a_person() {
@@ -185,5 +197,14 @@ mod tests {
         assert!(!said_unverified(Some(&json!(true))));
         assert!(!said_unverified(Some(&json!("true"))));
         assert!(!said_unverified(None));
+    }
+
+    #[test]
+    fn only_a_claim_that_says_true_marks_an_email_verified() {
+        assert!(said_verified(Some(&json!(true))));
+        assert!(said_verified(Some(&json!("True"))));
+        assert!(!said_verified(Some(&json!(false))));
+        assert!(!said_verified(Some(&json!("1"))));
+        assert!(!said_verified(None));
     }
 }

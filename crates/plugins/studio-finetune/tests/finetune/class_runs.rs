@@ -6,6 +6,7 @@ use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
 use studio_compute::workload::{Workload, WorkloadKind, WorkloadPhase};
 use studio_plugin::Plugin;
+use studio_ports::datasets::SmallDataset;
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use time::Duration;
 use uuid::Uuid;
@@ -473,5 +474,50 @@ async fn only_students_in_the_batches_the_policy_names_start_class_runs() -> Tes
 
     let (status, body) = submit(&lab, &outside, &class_run(&outside_data)).await?;
     assert_eq!(status, StatusCode::CREATED, "{body}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_small_dataset_from_the_library_can_train_a_class_run() -> TestResult {
+    let lab = class_lab(&[]).await?;
+    let student = lab.student().await?;
+    let person = PersonId::from_uuid(student.caller.user().as_uuid());
+    let library_id = Uuid::now_v7();
+    lab.library.keep_small(
+        person,
+        SmallDataset {
+            id: library_id,
+            name: "Quiz answers".to_owned(),
+            version: 3,
+            bytes: u64::try_from(DATASET.len())?,
+            created_at: lab.now(),
+        },
+        DATASET,
+    );
+    lab.library.keep_small(
+        person,
+        SmallDataset {
+            id: Uuid::now_v7(),
+            name: "Whole textbook".to_owned(),
+            version: 1,
+            bytes: 10 * 1_024 * 1_024,
+            created_at: lab.now(),
+        },
+        "",
+    );
+
+    let listed = lab.send(&student, Method::GET, "/datasets", None).await?;
+    let (status, body) = submit(&lab, &student, &class_run(&library_id.to_string())).await?;
+
+    assert_eq!(listed.body["library"].as_array().map(Vec::len), Some(1));
+    assert_eq!(listed.body["library"][0]["name"], "Quiz answers");
+    assert_eq!(listed.body["library"][0]["version"], 3);
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let copied = lab.send(&student, Method::GET, "/datasets", None).await?;
+    assert_eq!(
+        copied.body["datasets"][0]["name"],
+        "Quiz answers (library v3)"
+    );
+    assert_eq!(copied.body["datasets"][0]["examples"], 2);
     Ok(())
 }

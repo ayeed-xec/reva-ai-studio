@@ -17,6 +17,7 @@ use tokio::sync::watch;
 use tracing::error;
 use uuid::Uuid;
 
+use crate::audit;
 use crate::error::AuthError;
 use crate::oidc::{CALLBACK_PATH, OidcError};
 use crate::secret::SecretString;
@@ -35,6 +36,7 @@ pub const SIGN_OUT_PATH: &str = "/api/auth/sign-out";
 pub const CURRENT_USER_PATH: &str = "/api/auth/me";
 pub const SIGN_IN_METHOD_PATH: &str = "/api/auth/sign-in-method";
 const REQUEST_ID_HEADER: &str = "x-request-id";
+const CLIENT_ADDRESS_HEADER: &str = "x-real-ip";
 
 #[derive(Clone)]
 pub struct AuthState {
@@ -49,6 +51,7 @@ pub struct AuthState {
 pub enum SignInMethod {
     Oidc(Arc<OidcSignIn>),
     Local,
+    EmergencyOnly,
 }
 
 impl AuthState {
@@ -81,7 +84,9 @@ impl AuthState {
     fn admits_local(&self, username: &str) -> bool {
         match self.method() {
             SignInMethod::Local => true,
-            SignInMethod::Oidc(_) => self.emergency_admin.as_deref() == Some(username),
+            SignInMethod::Oidc(_) | SignInMethod::EmergencyOnly => {
+                self.emergency_admin.as_deref() == Some(username)
+            }
         }
     }
 }
@@ -115,6 +120,8 @@ pub fn routes(state: AuthState) -> Vec<(&'static str, MethodRouter)> {
 enum MethodName {
     Oidc,
     Local,
+    #[serde(rename = "emergency_only")]
+    EmergencyOnly,
 }
 
 #[derive(Serialize)]
@@ -127,10 +134,11 @@ async fn sign_in_method(State(state): State<AuthState>) -> Json<SignInMethodResp
     let method = match state.method() {
         SignInMethod::Oidc(_) => MethodName::Oidc,
         SignInMethod::Local => MethodName::Local,
+        SignInMethod::EmergencyOnly => MethodName::EmergencyOnly,
     };
     Json(SignInMethodResponse {
         method,
-        emergency: matches!(method, MethodName::Oidc) && state.emergency_admin.is_some(),
+        emergency: !matches!(method, MethodName::Local) && state.emergency_admin.is_some(),
     })
 }
 
@@ -198,7 +206,7 @@ async fn finish_oidc_sign_in(
         .as_deref()
         .and_then(|returned| state.trial_for(returned))
     {
-        return Ok(trial::finish(&state, trial, jar, query).await);
+        return Ok(trial::finish(&state, trial, jar, query, request_id(&headers)).await);
     }
     if let Some(error) = query.error {
         return Err(AuthError::ProviderDeclined(error));
@@ -230,26 +238,71 @@ async fn finish_oidc_sign_in(
 async fn sign_in_local(
     State(state): State<AuthState>,
     jar: CookieJar,
+    headers: HeaderMap,
     Json(request): Json<LocalSignIn>,
 ) -> Result<(CookieJar, StatusCode), AuthError> {
     let now = OffsetDateTime::now_utc();
-    if state.throttle.is_locked(&request.username, now) {
+    let attempt = throttle_key(&request.username, &headers);
+    if state.throttle.is_locked(&attempt, now) {
         return Err(AuthError::TooManyAttempts);
     }
     if !state.admits_local(&request.username) {
-        state.throttle.record_failure(&request.username, now);
-        return Err(AuthError::WrongCredentials);
+        let refused = service::refuse_local(request.password).await?;
+        state.throttle.record_failure(&attempt, now);
+        return Err(refused);
     }
     let session =
         match service::sign_in_local(&state.pool, &request.username, request.password, now).await {
             Err(AuthError::WrongCredentials) => {
-                state.throttle.record_failure(&request.username, now);
+                state.throttle.record_failure(&attempt, now);
                 return Err(AuthError::WrongCredentials);
             }
             signed_in => signed_in?,
         };
-    state.throttle.record_success(&request.username);
+    state.throttle.record_success(&attempt);
+    if !matches!(state.method(), SignInMethod::Local) {
+        audit_emergency_sign_in(&state, &request.username, &headers, &session, now).await?;
+    }
     Ok((jar.add(session_cookie(&session)), StatusCode::NO_CONTENT))
+}
+
+fn throttle_key(username: &str, headers: &HeaderMap) -> String {
+    let address = headers
+        .get(CLIENT_ADDRESS_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .unwrap_or_default();
+    format!("{username}\n{address}")
+}
+
+fn request_id(headers: &HeaderMap) -> &str {
+    headers
+        .get(REQUEST_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+}
+
+async fn audit_emergency_sign_in(
+    state: &AuthState,
+    username: &str,
+    headers: &HeaderMap,
+    session: &NewSession,
+    now: OffsetDateTime,
+) -> Result<(), AuthError> {
+    let actor = service::local_account(&state.pool, username).await?;
+    tracing::warn!(%username, "the emergency administrator signed in while single sign-on is on or has failed to start");
+    let event = audit::SignInEvent {
+        request_id: request_id(headers),
+        actor,
+        method: "POST",
+        path: audit::EMERGENCY_SIGN_IN,
+        status: StatusCode::NO_CONTENT.as_u16(),
+    };
+    if let Err(error) = audit::record(&state.pool, &event, now).await {
+        service::sign_out(&state.pool, &session.token).await?;
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 async fn sign_out(
@@ -376,6 +429,7 @@ impl IntoResponse for AuthError {
             Self::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             Self::Provider(_)
             | Self::Database(_)
+            | Self::Audit(_)
             | Self::Roles(_)
             | Self::Randomness(_)
             | Self::PasswordHash(_)

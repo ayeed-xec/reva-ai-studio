@@ -3,7 +3,7 @@ import { Button } from '../../ui/Button';
 import { Field, TextArea, TextInput } from '../../ui/Field';
 import { useToasts } from '../../ui/toasts';
 import { useGrantExtension } from './api';
-import { Dialog } from './Dialog';
+import { Dialog } from '../../ui/Dialog';
 import { when } from './display';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

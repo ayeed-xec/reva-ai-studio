@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use studio_plugin::Problem;
 use studio_ports::blobs::BlobError;
 use studio_ports::notebooks::NotebookError as HubError;
+use studio_ports::roster::RosterError;
 use studio_ports::value::InvalidValue;
 
 use crate::shelf::ShelfError;
@@ -28,8 +29,34 @@ pub enum NotebookError {
         "Notebook servers open on their own address, not this one. Open your notebook from the lab page."
     )]
     NotHere,
+    #[error("This version does not exist, or it is not yours. Open it from the version list.")]
+    VersionNotFound,
+    #[error(
+        "This student is not in a batch you teach, so their versions are not open to you. Open them from your batch's grading page."
+    )]
+    NotYourStudent,
+    #[error(
+        "This notebook is bigger than 20 MB, so it cannot be saved as a version. Clear the large outputs (Edit, then Clear Outputs of All Cells), save, and try again."
+    )]
+    TooLarge,
+    #[error("This is not a Jupyter notebook, so it cannot be saved as a version.")]
+    NotANotebook,
+    #[error("Keep the note to 200 characters or fewer.")]
+    NoteTooLong,
+    #[error("Start your notebook first, then try again.")]
+    NotRunning,
+    #[error(
+        "Your notebook file was not found in your notebook. Open the lab's notebook, save it, and try again."
+    )]
+    WorkingFileMissing,
+    #[error("This lab has no notebook file, so there is nothing to save. Tell your faculty.")]
+    NoNotebookFile,
     #[error(transparent)]
     Shelf(#[from] ShelfError),
+    #[error("the class lists could not be read: {0}")]
+    Roster(#[from] RosterError),
+    #[error("notebook versions could not be read or saved: {0}")]
+    Database(#[from] sqlx::Error),
     #[error("the notebook service failed: {0}")]
     Hub(#[from] HubError),
     #[error("lab files could not be read: {0}")]
@@ -50,6 +77,14 @@ impl From<NotebookError> for Problem {
             NotebookError::NotYours => (StatusCode::FORBIDDEN, "not_your_notebook"),
             NotebookError::NoServer => (StatusCode::CONFLICT, "no_notebook_server"),
             NotebookError::NotHere => (StatusCode::NOT_FOUND, "not_a_notebook_address"),
+            NotebookError::VersionNotFound => (StatusCode::NOT_FOUND, "version_not_found"),
+            NotebookError::NotYourStudent => (StatusCode::NOT_FOUND, "not_your_student"),
+            NotebookError::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "notebook_too_large"),
+            NotebookError::NotANotebook => (StatusCode::UNPROCESSABLE_ENTITY, "not_a_notebook"),
+            NotebookError::NoteTooLong => (StatusCode::UNPROCESSABLE_ENTITY, "note_too_long"),
+            NotebookError::NotRunning => (StatusCode::CONFLICT, "notebook_not_running"),
+            NotebookError::WorkingFileMissing => (StatusCode::CONFLICT, "notebook_file_missing"),
+            NotebookError::NoNotebookFile => (StatusCode::CONFLICT, "lab_has_no_notebook"),
             NotebookError::Hub(HubError::StartFailed(_)) => {
                 (StatusCode::BAD_GATEWAY, "notebook_did_not_start")
             }

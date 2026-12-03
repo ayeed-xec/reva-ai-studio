@@ -41,9 +41,8 @@ pub(crate) async fn datasets(
     Extension(trainer): Shared,
     caller: Caller,
 ) -> Result<Json<DatasetList>, FinetuneError> {
-    Ok(Json(DatasetList {
-        datasets: service::datasets(&state, &trainer, &caller).await?,
-    }))
+    let (datasets, library) = service::datasets(&state, &trainer, &caller).await?;
+    Ok(Json(DatasetList { datasets, library }))
 }
 
 pub(crate) async fn upload(

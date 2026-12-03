@@ -32,7 +32,24 @@ pub const REQUEST_COMPUTE: Permission = Permission::new("people.request_compute"
 pub const ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request");
 pub const APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
 
-pub struct People;
+#[derive(Clone, Copy, Debug, Default)]
+pub struct People {
+    cluster_access: bool,
+}
+
+impl People {
+    pub const fn new() -> Self {
+        Self {
+            cluster_access: false,
+        }
+    }
+
+    pub const fn with_cluster_access() -> Self {
+        Self {
+            cluster_access: true,
+        }
+    }
+}
 
 impl Plugin for People {
     fn id(&self) -> &'static str {
@@ -66,14 +83,19 @@ impl Plugin for People {
     }
 
     fn routes(&self) -> Routes {
-        Routes::new()
+        let routes = Routes::new()
             .route("/users", LIST_USERS, get(http::users))
-            .route("/users", Permission::ROLES_MANAGE, post(http::add))
-            .route(
+            .route("/users", Permission::ROLES_MANAGE, post(http::add));
+        let routes = if self.cluster_access {
+            routes
+        } else {
+            routes.route(
                 "/users/{user}/disabled",
                 Permission::ROLES_MANAGE,
                 put(http::set_disabled),
             )
+        };
+        routes
             .route("/faculty", LIST_FACULTY, get(cohorts::faculty))
             .route(
                 "/cohorts",

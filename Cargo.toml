@@ -34,6 +34,7 @@ hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 jsonwebtoken = "9"
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 percent-encoding = "2"
 prometheus = { version = "0.14", default-features = false }
 proptest = "1"

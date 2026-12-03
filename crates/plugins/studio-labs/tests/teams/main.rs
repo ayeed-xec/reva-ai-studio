@@ -1,3 +1,4 @@
+mod library;
 mod live;
 mod migration;
 mod publishing;

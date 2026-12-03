@@ -177,6 +177,10 @@ impl SecretSource for SealedSecrets {
         let sealed = self.key.seal(name, value)?;
         Ok(store::put(&self.pool, name, &sealed, by, now).await?)
     }
+
+    async fn delete(&self, name: &str) -> Result<(), SecretStoreError> {
+        Ok(store::delete(&self.pool, name).await?)
+    }
 }
 
 #[cfg(test)]

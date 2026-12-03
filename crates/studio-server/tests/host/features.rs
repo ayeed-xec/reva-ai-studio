@@ -143,7 +143,11 @@ struct Probed {
 
 async fn probed() -> Outcome<Probed> {
     let (sender, heard) = mpsc::unbounded_channel();
-    let host = host(vec![Box::new(Probe { heard: sender }), Box::new(People)]).await?;
+    let host = host(vec![
+        Box::new(Probe { heard: sender }),
+        Box::new(People::new()),
+    ])
+    .await?;
     let admin = host.sign_in(Persona::Admin).await?;
     Ok(Probed { host, admin, heard })
 }

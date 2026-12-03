@@ -1,8 +1,12 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_auth::persona::Persona::{Admin, Faculty, Researcher, Student};
+use studio_auth::roles;
+use studio_auth::user::UserId;
+use studio_people::GrantLedger;
 use studio_plugin::Clock;
 use time::{Duration, format_description::well_known::Rfc3339};
+use uuid::Uuid;
 
 use crate::support::{Host, Session, TestResult, roster};
 
@@ -173,6 +177,43 @@ async fn hours_stop_counting_once_the_grant_expires() -> TestResult {
 }
 
 #[tokio::test]
+async fn hours_used_on_an_expired_grant_never_reduce_a_new_grant() -> TestResult {
+    let class = class().await?;
+    let ledger = GrantLedger::new(class.host.pool().clone());
+    let first = class.ask(4).await?;
+    class.approve(&first, 4, 10).await?;
+    ledger
+        .charge(
+            Uuid::now_v7(),
+            class.diya.user_id,
+            180,
+            class.host.clock.now(),
+        )
+        .await?;
+    assert_eq!(class.balance().await?["remaining_minutes"], 60);
+
+    class.host.clock.advance(Duration::days(11));
+    let second = class.ask(2).await?;
+    class.approve(&second, 2, 10).await?;
+
+    let balance = class.balance().await?;
+    assert_eq!(balance["granted_minutes"], 120);
+    assert_eq!(balance["used_minutes"], 0);
+    assert_eq!(balance["remaining_minutes"], 120);
+
+    ledger
+        .charge(
+            Uuid::now_v7(),
+            class.diya.user_id,
+            30,
+            class.host.clock.now(),
+        )
+        .await?;
+    assert_eq!(class.balance().await?["remaining_minutes"], 90);
+    Ok(())
+}
+
+#[tokio::test]
 async fn only_one_request_can_wait_at_a_time_and_a_decline_frees_the_student_to_ask_again()
 -> TestResult {
     let class = class().await?;
@@ -258,5 +299,49 @@ async fn each_screen_of_the_grant_flow_answers_only_the_persona_it_is_for() -> T
             assert_eq!(answer.status, StatusCode::FORBIDDEN, "{path}");
         }
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_administrator_cannot_decide_their_own_request() -> TestResult {
+    let class = class().await?;
+    let lakshmi = class.host.sign_in(Admin, "Lakshmi Anand").await?;
+    roles::ensure_role(
+        class.host.pool(),
+        UserId::from_uuid(lakshmi.user_id),
+        Researcher,
+        class.host.clock.now(),
+    )
+    .await?;
+    let (status, request) = class
+        .post(
+            &lakshmi,
+            "/api/people/grants/requests",
+            Some(&json!({ "hours": 40, "slice_gb": 48, "reason": "My own research runs" })),
+        )
+        .await?;
+    assert_eq!(status, StatusCode::CREATED, "{request}");
+    let id = request["id"].as_str().ok_or("no id")?;
+
+    let (approved, body) = class
+        .post(
+            &lakshmi,
+            &format!("/api/people/grants/requests/{id}/approve"),
+            Some(&json!({ "hours": 40, "expires_at": class.in_days(30)? })),
+        )
+        .await?;
+    let (declined, _) = class
+        .post(
+            &lakshmi,
+            &format!("/api/people/grants/requests/{id}/decline"),
+            Some(&json!({})),
+        )
+        .await?;
+    let (other, _) = class.approve(id, 40, 30).await?;
+
+    assert_eq!(approved, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "own_request");
+    assert_eq!(declined, StatusCode::FORBIDDEN);
+    assert_eq!(other, StatusCode::OK);
     Ok(())
 }
