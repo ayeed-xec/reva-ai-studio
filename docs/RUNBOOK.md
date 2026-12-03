@@ -260,6 +260,39 @@ Rolling back the program is not always enough, because `studio-server` applies i
 
 To tell whether a release added migrations, compare the migration version in the pre-upgrade archive's `manifest.json` (`tar -xOf ARCHIVE manifest.json | grep migration_version`) with the new release: if the release notes list a new migration, or the number differs after the upgrade, it did.
 
-## 7. Contacts
+## 7. Container images
+
+Five images carry the work that runs outside `studio-server`. Their Dockerfiles are in `deploy/images/<name>/`, and the `Images` workflow builds them on every pull request that touches that folder. It publishes them to GitHub's container registry when a `v*` tag is pushed (the leading `v` is dropped from the image tag, so `v2026.11` publishes `:2026.11`) or when someone runs the workflow by hand and types the tag. It uses the repository's own `GITHUB_TOKEN`; there are no extra secrets.
+
+| Image | Config key | Where it runs | Notes |
+|---|---|---|---|
+| `ghcr.io/ayeed-xec/reva-notebook-grader` | `[grading] image` | Docker on the studio host | Run by `studio-server` with no network, a read-only disk and user 65534. Holds the notebook libraries plus `nbclient`. |
+| `ghcr.io/ayeed-xec/reva-gpu-session` | `[booking.sessions] image` | Cluster, namespace `reva-sessions` | `start-session` starts JupyterLab on port 8888. The studio does not open a route to it yet; see `docs/OPEN_QUESTIONS.md`. |
+| `ghcr.io/ayeed-xec/reva-trainer` | `[finetune] trainer_image` | Cluster, namespace `reva-finetune` | `python -m reva_train` runs a LoRA or QLoRA fine-tune. See the trainer notes below. |
+| `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh` and `du`. Downloads models and reports folder sizes. |
+| `ghcr.io/ayeed-xec/reva-pytorch` | `[queue] images` | Cluster, namespace `reva-finetune` | The official PyTorch image with a non-root user added; the queue starts every job with `runAsNonRoot`, which the official image alone fails. |
+
+Change the tag in `studio.toml` to the tag you published, then restart `studio-server`. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
+
+### 7.1 How the cluster pulls them
+
+The studio host pulls the grader image with Docker. If the package is private, log in once as the deploy user with a GitHub token that has only the `read:packages` scope: `docker login ghcr.io`.
+
+The cluster pulls the other four. If the packages are public, nothing more is needed. If they are private, create an image pull secret from the same kind of token in each namespace that runs an image (`reva-sessions`, `reva-finetune`, `reva-inference`) and attach it to that namespace's default service account:
+
+```bash
+kubectl create secret docker-registry ghcr-pull --namespace reva-finetune --docker-server=ghcr.io --docker-username=USER --docker-password=TOKEN
+kubectl patch serviceaccount default --namespace reva-finetune --patch '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
+```
+
+Repeat for the other two namespaces. The studio's pods set no `imagePullSecrets` of their own, so the service account is how the secret reaches them. A pod stuck in `ImagePullBackOff` almost always means this secret is missing or its token has expired.
+
+### 7.2 Things to know
+
+- The helper pod has no security settings of its own, so it runs as user 10001. The `data_dir` on each GPU server must be writable by that user, or model downloads fail with a permission error.
+- A Hugging Face token kept in the cluster secret named in the download form must hold the key `HF_TOKEN`; the helper reads it from the environment.
+- The trainer reads datasets from `/data/datasets/<dataset>` (a `train.jsonl` file or a folder holding one, one JSON object with a `text` field per line) and base models from `/data/models/<name>` before falling back to downloading from Hugging Face. The studio mounts no volumes into the trainer yet, so unless the cluster adds them, adapters written under `/artefacts/finetune` vanish when the pod ends. This is open question 2 in `docs/OPEN_QUESTIONS.md`.
+
+## 8. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.

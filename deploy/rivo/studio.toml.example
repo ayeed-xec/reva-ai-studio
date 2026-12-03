@@ -29,7 +29,7 @@ gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.24gb"]
 
 [grading]
 adapter = "docker"
-image = "registry.example.org/reva/notebook-grader:2026.11"
+image = "ghcr.io/ayeed-xec/reva-notebook-grader:2026.11"
 
 [grants]
 adapter = "fake"
@@ -56,14 +56,14 @@ slot_hours = 4
 
 [booking.sessions]
 namespace = "reva-sessions"
-image = "registry.example.org/reva/gpu-session:2026.11"
+image = "ghcr.io/ayeed-xec/reva-gpu-session:2026.11"
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
 [finetune]
 namespace = "reva-finetune"
-trainer_image = "registry.example.org/reva/trainer:2026.11"
+trainer_image = "ghcr.io/ayeed-xec/reva-trainer:2026.11"
 trainer_command = ["python", "-m", "reva_train"]
 artefact_root = "/artefacts/finetune"
 memory_mib = 16384
@@ -80,4 +80,22 @@ memory_mib = 65536
 checkpoint_root = "/checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
-images = ["registry.example.org/reva/pytorch:2026.11"]
+images = ["ghcr.io/ayeed-xec/reva-pytorch:2026.11"]
+
+[clusterops]
+api_url = "https://cluster.example.org"
+token_file = "__HOME__/reva-studio/config/cluster_token"
+dry_run_only = true
+pool_label = "reva.example.org/pool"
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.24gb"]
+watched_namespaces = ["reva-inference", "reva-finetune", "reva-sessions"]
+alertmanager = "cattle-monitoring-system/alertmanager:9093"
+prometheus = "cattle-monitoring-system/prometheus:9090"
+grafana_url = "https://grafana.example.org"
+rancher_url = "https://cluster.example.org"
+session_host = "gpu.example.org"
+
+[clusterops.serving]
+tiers = ["student", "researcher"]
+data_dir = "/mnt/reva-data"
+helper_image = "ghcr.io/ayeed-xec/reva-helper:2026.11"
