@@ -8,7 +8,7 @@ import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
-  batchChoicesQuery,
+  useBatchChoices,
   capacityQuery,
   classSlotsQuery,
   publish,
@@ -228,7 +228,7 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
 }
 
 export function PublishPanel({ lab, version }: { lab: LabDetail; version: LabVersion }) {
-  const batches = useQuery(batchChoicesQuery);
+  const batches = useBatchChoices();
   return (
     <Panel title="Publish to a batch">
       <QueryStatus query={batches} loading="Loading your batches" failure="Your batches could not be loaded">
