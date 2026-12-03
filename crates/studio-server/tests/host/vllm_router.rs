@@ -320,14 +320,15 @@ async fn the_gateway_sends_each_model_to_the_router_tier_that_serves_it() -> Tes
         .as_array()
         .into_iter()
         .flatten()
-        .map(|card| card["id"].clone())
+        .map(|card| json!([card["id"], card["kind"]]))
         .collect();
     assert_eq!(
         ids,
         [
-            json!("first-model"),
-            json!("second-model"),
-            json!("researcher-llm")
+            json!(["first-model", "chat"]),
+            json!(["second-model", "chat"]),
+            json!(["researcher-llm", "chat"]),
+            json!(["bge-small-en-v1.5", "embedding"])
         ]
     );
     assert_eq!(research.status, StatusCode::OK, "{}", research.text);
