@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.student_id AS \"student_id!\",\n                  (SELECT count(*) FROM grading_assignments WHERE assignment_id = ANY($2)) AS \"expected!\",\n                  count(l.student_id) FILTER (WHERE l.state = 'graded') AS \"graded!\",\n                  coalesce(bool_or(l.state IN ('timed_out', 'stopped')\n                                   OR (l.state = 'graded' AND l.points_earned = 0)), false) AS \"stuck!\"\n           FROM unnest($1::uuid[]) AS p(student_id)\n           LEFT JOIN (\n               SELECT DISTINCT ON (s.assignment_id, s.student_id) s.student_id, s.state, s.points_earned\n               FROM grading_submissions s\n               WHERE s.student_id = ANY($1)\n                 AND s.assignment_id IN (SELECT assignment_id FROM grading_assignments WHERE assignment_id = ANY($2))\n               ORDER BY s.assignment_id, s.student_id, s.created_at DESC\n           ) l ON l.student_id = p.student_id\n           GROUP BY p.student_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "student_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "expected!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "graded!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "stuck!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "5cee36a2d1d426cd10f1f27b0dbaee0b178387b4f737324829d44fda17f103d4"
+}
