@@ -1,14 +1,18 @@
 use std::error::Error;
+use std::time::Duration;
 
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_booking::domain::names::Pool;
-use studio_booking::{Booking, reconcile};
+use studio_booking::{Booking, clock, reconcile};
+use studio_compute::labels::Labels;
+use studio_compute::names::{Namespace, WorkloadName};
+use studio_compute::provider::ComputeProvider;
 use studio_plugin::Plugin;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::support::{Studio, TestResult, admin, at, researcher, student};
+use crate::support::{SESSIONS, Studio, TestResult, admin, at, researcher, student};
 
 fn instant(value: &Value) -> Result<OffsetDateTime, Box<dyn Error>> {
     Ok(OffsetDateTime::parse(
@@ -282,5 +286,55 @@ async fn the_time_rules_button_queues_one_run_per_minute_and_the_run_releases_no
     );
     assert_eq!(queued, 1);
     assert_eq!(state, "released");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_closed_session_stays_closed_until_the_holder_starts_it_again() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let diya = student(studio.person("Diya Patel", Pool::Student).await?);
+    let (_, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/student/bookings",
+            Some(json!({ "starts_at": at(10, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    let id = booked["id"].as_str().ok_or("no booking id")?;
+    let start_again = format!("/student/bookings/{id}/start-session");
+    let (early, _) = studio.send(&diya, Method::POST, &start_again, None).await?;
+    assert_eq!(early, StatusCode::CONFLICT);
+    studio.move_to(at(10, 0));
+    studio
+        .send(
+            &diya,
+            Method::POST,
+            &format!("/student/bookings/{id}/check-in"),
+            None,
+        )
+        .await?;
+    let namespace = Namespace::new(SESSIONS)?;
+    let every = Labels::new();
+    let sessions = || studio.compute.list_workloads(&namespace, &every);
+    let session = sessions().await?.pop().ok_or("no session started")?;
+    studio
+        .compute
+        .delete_workload(&namespace, &session.spec.name, Duration::ZERO)
+        .await?;
+    studio.move_to(at(10, 5));
+
+    clock::apply_time_rules(&studio.desk(), studio.pool(), studio.now()).await?;
+    assert_eq!(sessions().await?.len(), 0);
+    let (status, booking) = studio.send(&diya, Method::POST, &start_again, None).await?;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(booking["state"], "active");
+    let names: Vec<WorkloadName> = sessions()
+        .await?
+        .into_iter()
+        .map(|workload| workload.spec.name)
+        .collect();
+    assert_eq!(names, [session.spec.name]);
     Ok(())
 }

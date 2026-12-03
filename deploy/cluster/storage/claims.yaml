@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: researcher-checkpoints
+  namespace: reva-finetune
+  labels:
+    app.kubernetes.io/managed-by: reva-ai-studio
+spec:
+  storageClassName: longhorn
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 500Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: finetune-artefacts
+  namespace: reva-finetune
+  labels:
+    app.kubernetes.io/managed-by: reva-ai-studio
+spec:
+  storageClassName: longhorn
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi

@@ -1,4 +1,4 @@
-apiVersion: kueue.x-k8s.io/v1beta1
+apiVersion: kueue.x-k8s.io/v1beta2
 kind: ClusterQueue
 metadata:
   name: researcher-pool
@@ -15,11 +15,14 @@ spec:
   resourceGroups:
     - coveredResources:
         - nvidia.com/mig-2g.48gb
+        - cpu
         - memory
       flavors:
         - name: gpu-share-48gb
           resources:
             - name: nvidia.com/mig-2g.48gb
-              nominalQuota: 4
+              nominalQuota: 3
+            - name: cpu
+              nominalQuota: 48
             - name: memory
-              nominalQuota: 256Gi
+              nominalQuota: 192Gi

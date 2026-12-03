@@ -13,6 +13,7 @@ pub struct InMemoryBookings {
 #[derive(Default)]
 struct Ledger {
     bookings: Vec<Booking>,
+    closed: Vec<BookingId>,
     outage: Option<String>,
 }
 
@@ -24,6 +25,10 @@ impl InMemoryBookings {
 
     pub fn insert(&self, booking: Booking) {
         self.lock().bookings.push(booking);
+    }
+
+    pub fn closed_sessions(&self) -> Vec<BookingId> {
+        self.lock().closed.clone()
     }
 
     pub fn fail_every_call(&self, reason: impl Into<String>) {
@@ -68,5 +73,10 @@ impl Bookings for InMemoryBookings {
             })
             .cloned()
             .collect())
+    }
+
+    async fn close_session(&self, id: BookingId) -> Result<(), BookingsError> {
+        self.admit()?.closed.push(id);
+        Ok(())
     }
 }

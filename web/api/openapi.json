@@ -15403,7 +15403,8 @@
         "enum": [
           "check-in",
           "release",
-          "cancel"
+          "cancel",
+          "start-session"
         ]
       },
       "BookRequest": {

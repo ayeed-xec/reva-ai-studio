@@ -101,7 +101,7 @@ async fn record_charge(
     store::mark_charged(db, charge.booking, now).await
 }
 
-async fn launch(desk: &Desk, booking: &Booking) -> Result<(), BookingError> {
+pub(crate) async fn launch(desk: &Desk, booking: &Booking) -> Result<(), BookingError> {
     let slice = booking
         .slice
         .as_ref()

@@ -36,24 +36,25 @@ adapter = "kubernetes"
 base_url = "https://cluster.example.org"
 kubernetes_path = "/k8s/clusters/local/"
 token_file = "__HOME__/reva-studio/config/cluster_token"
-namespaces = ["reva-finetune", "reva-sessions"]
-gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.24gb"]
+namespaces = ["reva-finetune"]
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb"]
 
 [grading]
 adapter = "docker"
-image = "ghcr.io/ayeed-xec/reva-notebook-grader:2026.11"
+image = "ghcr.io/ayeed-xec/reva-notebook-grader:0.2.0"
 
 [grants]
-adapter = "fake"
-student_minutes = 600
-researcher_minutes = 1200
+adapter = "approved"
 
 [booking]
 utc_offset = "+05:30"
 days_ahead = 3
-reconcile_namespaces = ["reva-sessions"]
+reconcile_namespaces = ["reva-finetune"]
 slices = [
-    { id = "S1", node = "gpu-node-b", gpu = 1, mig_instance = 1, size_gb = 24, pool = "student", resource = "nvidia.com/mig-2g.24gb", purpose = "Student bookings", bookable = true },
+    { id = "R1", node = "worker-1", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
+    { id = "R2", node = "worker-1", gpu = 0, mig_instance = 2, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
+    { id = "R3", node = "worker-1", gpu = 1, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
+    { id = "S1", node = "worker-2", gpu = 1, size_gb = 96, pool = "student", resource = "nvidia.com/gpu", purpose = "Student bookings", bookable = true },
 ]
 
 [booking.student]
@@ -67,18 +68,22 @@ closes_hour = 20
 slot_hours = 4
 
 [booking.sessions]
-namespace = "reva-sessions"
-image = "ghcr.io/ayeed-xec/reva-gpu-session:2026.11"
+namespace = "reva-finetune"
+image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0"
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
 [finetune]
 namespace = "reva-finetune"
-trainer_image = "ghcr.io/ayeed-xec/reva-trainer:2026.11"
+trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0"
 trainer_command = ["python", "-m", "reva_train"]
 artefact_root = "/artefacts/finetune"
-memory_mib = 16384
+artefact_claim = "finetune-artefacts"
+datasets_claim = "finetune-datasets"
+models_claim = "finetune-models"
+data_node = "worker-1"
+memory_mib = 32768
 models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
 ]
@@ -87,13 +92,13 @@ models = [
 namespace = "reva-finetune"
 local_queue = "researcher-jobs"
 gpu_resource = "nvidia.com/mig-2g.48gb"
-pool_shares = 4
+pool_shares = 3
 memory_mib = 65536
 checkpoint_root = "/checkpoints"
 checkpoint_claim = "researcher-checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
-images = ["ghcr.io/ayeed-xec/reva-pytorch:2026.11"]
+images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0"]
 
 [clusterops]
 api_url = "https://cluster.example.org"
@@ -111,4 +116,4 @@ session_host = "gpu.example.org"
 [clusterops.serving]
 tiers = ["student", "researcher"]
 data_dir = "/mnt/reva-data"
-helper_image = "ghcr.io/ayeed-xec/reva-helper:2026.11"
+helper_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0"

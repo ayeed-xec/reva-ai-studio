@@ -110,6 +110,7 @@ pub(crate) async fn start(
     )
     .map_err(FinetuneError::Spec)?;
     let manifest = job.manifest();
+    within(trainer.bookings.close_session(booking.id)).await?;
     within(trainer.compute.create_workload(job.workload())).await?;
     let recorded = store::insert_run(
         state.db.pool(),
