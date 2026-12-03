@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use studio_auth::config::IdentityConfig;
+use studio_auth::secret::Credential;
 use studio_booking::settings::BookingConfig;
 use studio_cluster::kubernetes::KubernetesSettings;
 use studio_clusterops::config::ClusteropsConfig;
@@ -14,14 +15,22 @@ use studio_queue::config::QueueConfig;
 use url::Url;
 
 const DEFAULT_MAX_CONNECTIONS: NonZeroU32 = NonZeroU32::MIN.saturating_add(9);
+const DEFAULT_KEY_FILE: &str = "secret_store.key";
 
 #[derive(Debug, Deserialize)]
 pub struct Config {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
-    pub identity: IdentityConfig,
-    pub inference: InferenceConfig,
-    pub metrics: MetricsConfig,
+    #[serde(default)]
+    pub secret_store: Option<SecretStoreConfig>,
+    #[serde(default)]
+    pub emergency_admin: Option<EmergencyAdminConfig>,
+    #[serde(default)]
+    pub identity: Option<IdentityConfig>,
+    #[serde(default)]
+    pub inference: Option<InferenceConfig>,
+    #[serde(default)]
+    pub metrics: Option<MetricsConfig>,
     pub blobs: BlobsConfig,
     #[serde(default)]
     pub monitoring: MonitoringConfig,
@@ -47,6 +56,19 @@ pub struct Config {
     pub notebooks: Option<NotebooksConfig>,
     #[serde(default)]
     pub extensions: Option<ExtensionsConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SecretStoreConfig {
+    pub key_file: PathBuf,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmergencyAdminConfig {
+    pub username: String,
+    pub password_file: PathBuf,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,7 +123,7 @@ pub struct ServerConfig {
 pub enum InferenceConfig {
     VllmRouter {
         endpoint: Url,
-        token_file: PathBuf,
+        token_file: Credential,
         default_model: Option<String>,
         #[serde(default)]
         embedding_models: Vec<String>,
@@ -114,7 +136,7 @@ pub enum InferenceConfig {
 #[serde(deny_unknown_fields)]
 pub struct ResearcherRouterConfig {
     pub endpoint: Url,
-    pub token_file: PathBuf,
+    pub token_file: Credential,
     #[serde(default)]
     pub embedding_models: Vec<String>,
 }
@@ -122,7 +144,10 @@ pub struct ResearcherRouterConfig {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MetricsConfig {
-    Prometheus { endpoint: Url, token_file: PathBuf },
+    Prometheus {
+        endpoint: Url,
+        token_file: Credential,
+    },
     Fake,
 }
 
@@ -191,6 +216,18 @@ impl Config {
             source,
         })
     }
+
+    pub fn secret_store_key(&self, config_path: &Path) -> PathBuf {
+        self.secret_store.as_ref().map_or_else(
+            || {
+                config_path
+                    .parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .join(DEFAULT_KEY_FILE)
+            },
+            |store| store.key_file.clone(),
+        )
+    }
 }
 
 impl DatabaseConfig {
@@ -219,6 +256,8 @@ fn default_max_connections() -> NonZeroU32 {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+
+    use studio_auth::secret::Credential;
 
     use super::{Config, ConfigError};
 
@@ -254,7 +293,7 @@ mod tests {
         assert_eq!(config.database.max_connections.get(), 10);
         assert_eq!(config.plugins.enabled, Vec::<String>::new());
         assert_eq!(config.server.web_dir, None);
-        assert!(matches!(config.inference, InferenceConfig::Fake));
+        assert!(matches!(config.inference, Some(InferenceConfig::Fake)));
         assert!(config.monitoring.gpus.is_empty());
         Ok(())
     }
@@ -274,7 +313,10 @@ mod tests {
 
         let config = Config::parse(&text, Path::new("studio.toml"))?;
 
-        assert!(matches!(config.metrics, MetricsConfig::Prometheus { .. }));
+        assert!(matches!(
+            config.metrics,
+            Some(MetricsConfig::Prometheus { .. })
+        ));
         assert_eq!(config.monitoring.gpus.len(), 2);
         assert_eq!(config.monitoring.gpus[1].mig_instance, Some(2));
         Ok(())
@@ -294,7 +336,7 @@ mod tests {
 
         assert!(matches!(
             config.inference,
-            InferenceConfig::VllmRouter { ref endpoint, ref token_file, default_model: None, ref embedding_models, researcher: None }
+            Some(InferenceConfig::VllmRouter { ref endpoint, token_file: Credential::File(ref token_file), default_model: None, ref embedding_models, researcher: None })
                 if endpoint.path() == "/student/v1"
                     && embedding_models.is_empty()
                     && token_file == Path::new("/etc/reva-studio/router_token")
@@ -320,10 +362,10 @@ mod tests {
 
         assert!(matches!(
             config.inference,
-            InferenceConfig::VllmRouter { researcher: Some(ref researcher), .. }
+            Some(InferenceConfig::VllmRouter { researcher: Some(ref researcher), .. })
                 if researcher.endpoint.path() == "/researcher/v1"
                     && researcher.embedding_models.is_empty()
-                    && researcher.token_file == Path::new("/etc/reva-studio/researcher_router_token")
+                    && matches!(researcher.token_file, Credential::File(ref path) if path == Path::new("/etc/reva-studio/researcher_router_token"))
         ));
         Ok(())
     }
@@ -420,6 +462,45 @@ mod tests {
         let config = Config::parse(&text, Path::new("studio.toml"))?;
 
         assert_eq!(config.server.metrics_listen.port(), 9464);
+        Ok(())
+    }
+
+    #[test]
+    fn starts_from_the_bootstrap_sections_alone_with_the_key_beside_the_file()
+    -> Result<(), ConfigError> {
+        let text = r#"
+            [server]
+            listen = "127.0.0.1:8080"
+            metrics_listen = "127.0.0.1:9464"
+            public_url = "https://studio.example.org"
+
+            [database]
+            url_file = "/etc/reva-studio/database_url"
+
+            [emergency_admin]
+            username = "studio.emergency"
+            password_file = "/etc/reva-studio/emergency_admin_password"
+
+            [blobs]
+            adapter = "fake"
+        "#;
+
+        let config = Config::parse(text, Path::new("/etc/reva-studio/studio.toml"))?;
+
+        assert!(config.identity.is_none());
+        assert!(config.inference.is_none());
+        assert!(config.metrics.is_none());
+        assert_eq!(
+            config
+                .emergency_admin
+                .as_ref()
+                .map(|admin| admin.username.as_str()),
+            Some("studio.emergency")
+        );
+        assert_eq!(
+            config.secret_store_key(Path::new("/etc/reva-studio/studio.toml")),
+            Path::new("/etc/reva-studio/secret_store.key")
+        );
         Ok(())
     }
 

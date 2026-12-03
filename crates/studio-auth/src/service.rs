@@ -56,12 +56,12 @@ pub async fn begin_oidc_sign_in(
     Ok(SignInRedirect { state, url })
 }
 
-pub async fn finish_oidc_sign_in(
+pub async fn verify_callback(
     pool: &PgPool,
     sign_in: &OidcSignIn,
-    callback: ProviderCallback<'_>,
+    callback: &ProviderCallback<'_>,
     now: OffsetDateTime,
-) -> Result<NewSession, AuthError> {
+) -> Result<VerifiedIdentity, AuthError> {
     if callback.browser_state != Some(callback.returned_state) {
         return Err(AuthError::SignInMismatch);
     }
@@ -74,15 +74,23 @@ pub async fn finish_oidc_sign_in(
         .client
         .exchange_code(callback.code, &verifier)
         .await?;
-    let identity = sign_in
+    Ok(sign_in
         .client
         .verify(&id_token, &attempt.nonce, now)
-        .await?;
-    let issuer = sign_in.client.issuer().as_str();
+        .await?)
+}
+
+pub async fn finish_oidc_sign_in(
+    pool: &PgPool,
+    sign_in: &OidcSignIn,
+    callback: ProviderCallback<'_>,
+    now: OffsetDateTime,
+) -> Result<NewSession, AuthError> {
+    let identity = verify_callback(pool, sign_in, &callback, now).await?;
     admit(
         pool,
         &sign_in.admission,
-        issuer,
+        sign_in.client.issuer().as_str(),
         &identity,
         callback.request_id,
         now,
@@ -137,6 +145,20 @@ pub async fn admit(
     let session = start_session(&mut transaction, user_id, now).await?;
     transaction.commit().await?;
     Ok(session)
+}
+
+pub async fn set_local_password(
+    pool: &PgPool,
+    username: &str,
+    password: SecretString,
+) -> Result<bool, AuthError> {
+    if password.expose().chars().count() < MIN_PASSWORD_CHARS {
+        return Err(AuthError::PasswordTooShort(MIN_PASSWORD_CHARS));
+    }
+    let password_hash = tokio::task::spawn_blocking(move || local::hash_password(&password))
+        .await?
+        .map_err(AuthError::PasswordHash)?;
+    Ok(store::set_password_hash(pool, username, &password_hash).await?)
 }
 
 pub async fn sign_in_local(

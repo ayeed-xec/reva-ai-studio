@@ -5,7 +5,7 @@ type Schemas = components['schemas'];
 
 export type ShellNav = Schemas['ShellNav'];
 export type Person = Schemas['Person'];
-export type SignInMethod = Schemas['SignInMethod']['method'];
+export type SignInMethod = Schemas['SignInMethod'];
 
 export class StudioApiError extends Error {
   readonly status: number;
@@ -62,8 +62,8 @@ export function fetchShellNav(): Promise<ShellNav> {
   return answerOf(studioApi.GET('/api/shell/nav'));
 }
 
-export async function fetchSignInMethod(): Promise<SignInMethod> {
-  return (await answerOf(studioApi.GET('/api/auth/sign-in-method'))).method;
+export function fetchSignInMethod(): Promise<SignInMethod> {
+  return answerOf(studioApi.GET('/api/auth/sign-in-method'));
 }
 
 export function signInLocal(username: string, password: string): Promise<void> {

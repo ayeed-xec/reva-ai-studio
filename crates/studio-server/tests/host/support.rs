@@ -12,7 +12,8 @@ use studio_admin::Admin;
 use studio_auth::http::{AuthState, LOCAL_SIGN_IN_PATH, SignInMethod};
 use studio_auth::local::NewLocalAccount;
 use studio_auth::persona::Persona;
-use studio_auth::secret::SecretString;
+use studio_auth::sealed::SealedSecrets;
+use studio_auth::secret::{SecretSource, SecretString};
 use studio_auth::service;
 use studio_chat::Chat;
 use studio_db::TestDb;
@@ -35,6 +36,7 @@ use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{ModelId, Tier};
 use studio_releases::Releases;
 use studio_server::registry::Registry;
+use studio_server::settings::{self, FromFile, Restart, Settings};
 use studio_server::{HostState, router};
 use time::{OffsetDateTime, UtcOffset};
 use tower::ServiceExt;
@@ -57,6 +59,13 @@ pub struct Host {
     database: TestDb,
 }
 
+pub struct Studio {
+    pub secrets: Arc<dyn SecretSource>,
+    pub restart: Restart,
+}
+
+pub const EMERGENCY_ADMIN: &str = "fixture.emergency";
+
 pub struct Answer {
     pub status: StatusCode,
     pub headers: HeaderMap,
@@ -72,11 +81,40 @@ pub async fn host_serving(
     web_dir: Option<&Path>,
 ) -> Result<Host, Box<dyn Error>> {
     let database = TestDb::new().await?;
-    Ok(host_built(database, plugins, web_dir, false)?.0)
+    Ok(host_built(database, plugins, web_dir, false, None)?.0)
 }
 
 pub fn host_over(database: TestDb, plugins: Vec<Box<dyn Plugin>>) -> Result<Host, Box<dyn Error>> {
-    Ok(host_built(database, plugins, None, false)?.0)
+    Ok(host_built(database, plugins, None, false, None)?.0)
+}
+
+pub async fn host_with_settings(
+    plugins: Vec<Box<dyn Plugin>>,
+    from_file: FromFile,
+) -> Result<(Host, Studio), Box<dyn Error>> {
+    let database = TestDb::new().await?;
+    let key_file = std::env::temp_dir().join(format!("studio-key-{}", Uuid::new_v4()));
+    let secrets: Arc<dyn SecretSource> =
+        Arc::new(SealedSecrets::open(database.db().pool().clone(), &key_file).await?);
+    let studio = Studio {
+        secrets,
+        restart: Restart::new(),
+    };
+    let host = host_built(
+        database,
+        plugins,
+        None,
+        false,
+        Some((
+            Studio {
+                secrets: Arc::clone(&studio.secrets),
+                restart: studio.restart.clone(),
+            },
+            from_file,
+        )),
+    )?
+    .0;
+    Ok((host, studio))
 }
 
 pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>> {
@@ -92,7 +130,7 @@ pub async fn host_with_extensions() -> Result<(Host, Extensions), Box<dyn Error>
         )),
     ];
     let database = TestDb::new().await?;
-    let (host, extensions) = host_built(database, plugins, None, true)?;
+    let (host, extensions) = host_built(database, plugins, None, true, None)?;
     Ok((
         host,
         extensions.ok_or("the host was built without extensions")?,
@@ -104,12 +142,33 @@ fn host_built(
     plugins: Vec<Box<dyn Plugin>>,
     web_dir: Option<&Path>,
     with_extensions: bool,
+    studio: Option<(Studio, FromFile)>,
 ) -> Result<(Host, Option<Extensions>), Box<dyn Error>> {
     let registry = Registry::new(plugins)?;
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
+    let auth = AuthState::new(database.db().pool().clone(), SignInMethod::Local);
+    let auth = match &studio {
+        Some(_) => auth.with_emergency_admin(EMERGENCY_ADMIN),
+        None => auth,
+    };
+    let settings = studio
+        .map(|(studio, from_file)| {
+            Settings::new(settings::Setup {
+                auth: auth.clone(),
+                secrets: studio.secrets,
+                pool: database.db().pool().clone(),
+                clock: Arc::clone(&shared_clock),
+                public_url: Url::parse(HOST_URL)?,
+                from_file,
+                emergency_admin: Some(EMERGENCY_ADMIN.to_owned()),
+                restart: studio.restart,
+            })
+            .map_err(Box::<dyn Error>::from)
+        })
+        .transpose()?;
     let extensions = with_extensions
         .then(|| {
             Extensions::new(Setup {
@@ -140,12 +199,11 @@ fn host_built(
         Some(extensions) => host_state.with_extensions(extensions),
         None => host_state,
     };
-    let app = router::build(
-        &registry,
-        host_state,
-        AuthState::new(database.db().pool().clone(), SignInMethod::Local),
-        web_dir,
-    );
+    let host_state = match settings {
+        Some(settings) => host_state.with_settings(settings),
+        None => host_state,
+    };
+    let app = router::build(&registry, host_state, auth, web_dir);
     let host = Host {
         app,
         state,

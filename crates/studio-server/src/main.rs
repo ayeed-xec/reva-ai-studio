@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -9,8 +10,8 @@ use studio_extensions::{Extensions, forward_grades_released, forward_lab_publish
 use studio_observability::Metrics;
 use studio_plugin::{Clock, EventBus, PluginState, SystemClock};
 use studio_server::config::Config;
-use studio_server::identity;
 use studio_server::runner::JobRunner;
+use studio_server::settings::Restart;
 use studio_server::{HostState, router, startup};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -19,9 +20,10 @@ use tracing_subscriber::EnvFilter;
 
 const DEFAULT_CONFIG: &str = "/etc/reva-studio/studio.toml";
 const CHECK_CONFIG_FLAG: &str = "--check-config";
+const RESTART_EXIT: u8 = 75;
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> anyhow::Result<ExitCode> {
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
     let checking = first.as_deref() == Some(CHECK_CONFIG_FLAG.as_ref());
@@ -30,17 +32,10 @@ async fn main() -> anyhow::Result<()> {
     if checking {
         startup::check_config(&config_path)?;
         println!("config OK");
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
 
-    tracing_subscriber::fmt()
-        .json()
-        .with_current_span(true)
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
-
+    log_as_json();
     let mut config = Config::load(&config_path)?;
 
     let db = Db::connect(
@@ -51,15 +46,16 @@ async fn main() -> anyhow::Result<()> {
     .context("could not connect to the database named in database.url_file")?;
     db.migrate().await?;
 
-    let registry = startup::registry(&mut config, db.pool())?;
-    let auth = identity::sign_in(
-        config.identity,
-        &config.server.public_url,
-        db.pool().clone(),
-        &registry.catalogue(),
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let restart = Restart::new();
+    let (registry, auth, settings) = startup::assemble(
+        &mut config,
+        &config_path,
+        db.pool(),
+        Arc::clone(&clock),
+        restart.clone(),
     )
     .await?;
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let extensions = config
         .extensions
         .as_ref()
@@ -81,7 +77,8 @@ async fn main() -> anyhow::Result<()> {
         .chain(extensions.clone().map(forward_grades_released));
     let state = PluginState::new(db, EventBus::new(subscriptions), clock);
     let metrics = Arc::new(Metrics::new()?);
-    let host = HostState::new(state.clone(), Arc::clone(&metrics), &registry);
+    let host =
+        HostState::new(state.clone(), Arc::clone(&metrics), &registry).with_settings(settings);
     let host = match extensions.clone() {
         Some(extensions) => host.with_extensions(extensions),
         None => host,
@@ -112,7 +109,7 @@ async fn main() -> anyhow::Result<()> {
     let scrape = axum::serve(metrics_listener, router::metrics(metrics))
         .with_graceful_shutdown(stopped(stopping));
     let signalled = async {
-        let result = shutdown_signal().await;
+        let result = shutdown_signal(&restart).await;
         stop.send_replace(true);
         result
     };
@@ -129,8 +126,27 @@ async fn main() -> anyhow::Result<()> {
             .await
             .context("extension delivery stopped unexpectedly")?;
     }
-    tracing::info!("studio-server stopped");
-    Ok(())
+    Ok(stopped_for(&restart))
+}
+
+fn stopped_for(restart: &Restart) -> ExitCode {
+    if restart.requested() {
+        tracing::info!("studio-server stopped so that it starts again with the saved settings");
+        ExitCode::from(RESTART_EXIT)
+    } else {
+        tracing::info!("studio-server stopped");
+        ExitCode::SUCCESS
+    }
+}
+
+fn log_as_json() {
+    tracing_subscriber::fmt()
+        .json()
+        .with_current_span(true)
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
 }
 
 async fn stopped(mut stopping: watch::Receiver<bool>) {
@@ -139,11 +155,12 @@ async fn stopped(mut stopping: watch::Receiver<bool>) {
     }
 }
 
-async fn shutdown_signal() -> anyhow::Result<()> {
+async fn shutdown_signal(restart: &Restart) -> anyhow::Result<()> {
     let mut terminate = signal(SignalKind::terminate()).context("could not listen for SIGTERM")?;
     tokio::select! {
         result = tokio::signal::ctrl_c() => result.context("could not listen for Ctrl-C")?,
         _ = terminate.recv() => {}
+        () = restart.wait() => {}
     }
     Ok(())
 }

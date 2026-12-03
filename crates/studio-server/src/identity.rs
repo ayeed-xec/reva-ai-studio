@@ -7,12 +7,24 @@ use studio_auth::groups::{Admission, GroupMap};
 use studio_auth::http::{AuthState, SignInMethod};
 use studio_auth::local::NewLocalAccount;
 use studio_auth::oidc::{OidcClient, OidcError};
+use studio_auth::persona::Persona;
 use studio_auth::roles::{self, RoleError};
 use studio_auth::secret::{SecretFileError, SecretString};
 use studio_auth::service::{self, OidcSignIn};
 use studio_plugin::Catalogue;
 use time::OffsetDateTime;
 use url::Url;
+
+use crate::config::EmergencyAdminConfig;
+use crate::settings::sign_in::ActiveSignIn;
+
+const EMERGENCY_ADMIN_NAME: &str = "Emergency administrator";
+
+pub struct SignInSources {
+    pub file: Option<IdentityConfig>,
+    pub emergency_admin: Option<EmergencyAdminConfig>,
+    pub saved: Option<ActiveSignIn>,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum IdentityError {
@@ -28,6 +40,75 @@ pub enum IdentityError {
     UnknownRole { group: String, role: String },
     #[error("the roles could not be checked at start-up: {0}")]
     Roles(#[from] RoleError),
+}
+
+pub async fn start(
+    sources: SignInSources,
+    public_url: &Url,
+    pool: PgPool,
+    catalogue: &Catalogue,
+) -> Result<AuthState, IdentityError> {
+    let now = OffsetDateTime::now_utc();
+    if let Some(admin) = &sources.emergency_admin {
+        let account = LocalAccountConfig {
+            username: admin.username.clone(),
+            display_name: EMERGENCY_ADMIN_NAME.to_owned(),
+            persona: Persona::Admin,
+            password_file: admin.password_file.clone(),
+        };
+        ensure_account(&pool, account, now).await?;
+        let password = SecretString::from_file(&admin.password_file)?;
+        service::set_local_password(&pool, &admin.username, password)
+            .await
+            .map_err(|source| IdentityError::Account {
+                username: admin.username.clone(),
+                source,
+            })?;
+    }
+    let auth = match (sources.saved, sources.file) {
+        (Some(saved), file) => {
+            settle_permissions(&pool, catalogue, now).await?;
+            release_directory_roles(&pool, now).await?;
+            if let Some(IdentityConfig::Local(local)) = file {
+                for account in local.accounts {
+                    ensure_account(&pool, account, now).await?;
+                }
+            }
+            AuthState::new(pool, saved_method(saved, public_url).await)
+        }
+        (None, Some(file)) => sign_in(file, public_url, pool, catalogue).await?,
+        (None, None) => {
+            settle_permissions(&pool, catalogue, now).await?;
+            AuthState::new(pool, SignInMethod::Local)
+        }
+    };
+    Ok(match &sources.emergency_admin {
+        Some(admin) => auth.with_emergency_admin(&admin.username),
+        None => auth,
+    })
+}
+
+async fn saved_method(saved: ActiveSignIn, public_url: &Url) -> SignInMethod {
+    let config = match saved.into_oidc() {
+        Ok(Some(config)) => config,
+        Ok(None) => return SignInMethod::Local,
+        Err(error) => return fall_back(&error),
+    };
+    match OidcClient::discover(&config, public_url, reqwest::Client::new()).await {
+        Ok(client) => SignInMethod::Oidc(Arc::new(OidcSignIn {
+            client,
+            admission: Admission::new(None, config.access_contact),
+        })),
+        Err(error) => fall_back(&error),
+    }
+}
+
+fn fall_back(error: &dyn std::error::Error) -> SignInMethod {
+    tracing::error!(
+        %error,
+        "single sign-on turned on in the studio could not start; local accounts and the emergency administrator can sign in until it is fixed in Administration, Sign-in"
+    );
+    SignInMethod::Local
 }
 
 pub async fn sign_in(

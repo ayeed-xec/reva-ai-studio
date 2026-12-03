@@ -97,8 +97,8 @@ async fn enables_grading_booking_and_finetune_against_fakes() -> TestResult {
     let mut config = parse(&format!("{BASE}{SECTIONS}"))?;
     let database = TestDb::new().await?;
     let ports = Ports::from_config(
-        &config.inference,
-        &config.metrics,
+        config.inference.as_ref(),
+        config.metrics.as_ref(),
         &config.blobs,
         &config.notifications,
         database.db().pool(),
@@ -151,8 +151,8 @@ async fn an_existing_configuration_without_the_new_sections_still_parses_and_loa
     let mut config = parse(BASE)?;
     let database = TestDb::new().await?;
     let ports = Ports::from_config(
-        &config.inference,
-        &config.metrics,
+        config.inference.as_ref(),
+        config.metrics.as_ref(),
         &config.blobs,
         &config.notifications,
         database.db().pool(),
@@ -174,8 +174,8 @@ async fn names_the_missing_section_when_a_plugin_is_enabled_without_it() -> Test
     ] {
         let mut config = parse(&format!("{BASE}\n[plugins]\nenabled = [\"{plugin}\"]\n"))?;
         let ports = Ports::from_config(
-            &config.inference,
-            &config.metrics,
+            config.inference.as_ref(),
+            config.metrics.as_ref(),
             &config.blobs,
             &config.notifications,
             database.db().pool(),
@@ -251,8 +251,8 @@ async fn the_host_reads_class_lists_from_the_people_records() -> TestResult {
     let config = parse(BASE)?;
     let database = TestDb::new().await?;
     let ports = Ports::from_config(
-        &config.inference,
-        &config.metrics,
+        config.inference.as_ref(),
+        config.metrics.as_ref(),
         &config.blobs,
         &config.notifications,
         database.db().pool(),

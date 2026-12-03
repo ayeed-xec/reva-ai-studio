@@ -62,7 +62,7 @@ impl OidcClient {
         public_url: &Url,
         http: reqwest::Client,
     ) -> Result<Self, OidcError> {
-        let client_secret = SecretString::from_file(&config.client_secret_file)?;
+        let client_secret = config.client_secret_file.read()?;
         let redirect_url = public_url
             .join(CALLBACK_PATH)
             .map_err(OidcError::InvalidUrl)?;
