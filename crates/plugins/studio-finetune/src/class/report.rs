@@ -64,14 +64,12 @@ mod tests {
     use crate::domain::{Change, RunState};
 
     #[test]
-    fn reads_the_loss_curve_and_sample_answer_the_trainer_left() {
+    fn reads_the_loss_curve_and_sample_answer_the_trainer_left() -> Result<(), &'static str> {
         let report = read(Some(
             r#"{"summary": "Trained 200 steps in 14 minutes.", "loss": [{"step": 10, "loss": 2.31}, {"step": 20, "loss": 1.87}], "sample": {"prompt": "Q: 2+2?", "answer": "4"}}"#,
         ));
 
-        let Some(report) = report else {
-            panic!("the report did not parse");
-        };
+        let report = report.ok_or("the report did not parse")?;
         assert_eq!(
             report.loss,
             [
@@ -89,6 +87,7 @@ mod tests {
             report.sample.map(|sample| sample.answer),
             Some("4".to_owned())
         );
+        Ok(())
     }
 
     #[test]
@@ -98,15 +97,14 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_run_says_what_the_trainer_reported() {
+    fn a_failed_run_says_what_the_trainer_reported() -> Result<(), &'static str> {
         let mut change = Change {
             state: RunState::Failed,
             outcome: Some("The training job failed: BackoffLimitExceeded".to_owned()),
             remove_workload: false,
         };
-        let Some(report) = read(Some(r#"{"error": "the dataset has no examples"}"#)) else {
-            panic!("the report did not parse");
-        };
+        let report = read(Some(r#"{"error": "the dataset has no examples"}"#))
+            .ok_or("the report did not parse")?;
 
         explain(&mut change, &report);
 
@@ -114,5 +112,6 @@ mod tests {
             change.outcome.as_deref(),
             Some("The training run failed: the dataset has no examples")
         );
+        Ok(())
     }
 }

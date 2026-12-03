@@ -307,13 +307,11 @@ mod tests {
     }
 
     #[test]
-    fn ids_break_ties_between_runs_queued_at_the_same_moment() {
-        let Some(id) = RunId::parse("00000000-0000-7000-8000-000000000001") else {
-            panic!("the first id does not parse");
-        };
-        let Some(later) = RunId::parse("00000000-0000-7000-8000-000000000002") else {
-            panic!("the second id does not parse");
-        };
+    fn ids_break_ties_between_runs_queued_at_the_same_moment() -> Result<(), &'static str> {
+        let id = RunId::parse("00000000-0000-7000-8000-000000000001")
+            .ok_or("the first id does not parse")?;
+        let later = RunId::parse("00000000-0000-7000-8000-000000000002")
+            .ok_or("the second id does not parse")?;
         let first = Waiting {
             run: id,
             ..run(0, false, 1)
@@ -327,5 +325,6 @@ mod tests {
         queue_order(&mut queue);
 
         assert_eq!(queue, [first, second]);
+        Ok(())
     }
 }

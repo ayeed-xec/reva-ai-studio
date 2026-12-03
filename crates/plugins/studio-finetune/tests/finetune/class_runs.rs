@@ -275,7 +275,7 @@ async fn a_finished_run_keeps_its_report_and_spends_the_days_minutes() -> TestRe
     Ok(())
 }
 
-async fn enrol(lab: &Lab, batch: Uuid, person: &Person) {
+fn enrol(lab: &Lab, batch: Uuid, person: &Person) {
     lab.roster.enrol(
         BatchId::from_uuid(batch),
         RosterEntry {
@@ -299,7 +299,7 @@ async fn the_oldest_run_goes_first_unless_a_lab_window_is_open_for_another_batch
         lab.roster.name(BatchId::from_uuid(batch), "CSE 3A");
         let early = lab.student().await?;
         let in_lab = lab.student().await?;
-        enrol(&lab, batch, &in_lab).await;
+        enrol(&lab, batch, &in_lab);
         let early_run = submitted(&lab, &early).await?;
         lab.clock.advance(Duration::minutes(1));
         let lab_run = submitted(&lab, &in_lab).await?;

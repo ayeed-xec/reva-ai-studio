@@ -44,8 +44,7 @@ pub(crate) fn examples_in(content: &str, max_bytes: usize) -> Result<u32, Datase
             return Err(DatasetRefusal::LongLine { line: number });
         }
         let is_example = serde_json::from_str::<Value>(line)
-            .ok()
-            .is_some_and(|value| value.get("text").is_some_and(Value::is_string));
+            .is_ok_and(|value| value.get("text").is_some_and(Value::is_string));
         if !is_example {
             return Err(DatasetRefusal::NotAnExample { line: number });
         }
