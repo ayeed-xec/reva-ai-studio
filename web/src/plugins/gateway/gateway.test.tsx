@@ -70,7 +70,10 @@ function serveGateway(people: Schemas['PersonalCaps'][] = []) {
     http.get('*/api/gateway/models', () =>
       HttpResponse.json({
         object: 'list',
-        data: [{ id: 'reva-student-chat', object: 'model', created: 0, owned_by: 'reva-ai-studio' }],
+        data: [
+          { id: 'reva-student-chat', object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'chat' },
+          { id: 'bge-small-en-v1.5', object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'embedding' },
+        ],
       }),
     ),
   ];
@@ -182,6 +185,23 @@ describe('model gateway', () => {
     const table = await screen.findByRole('table', { name: 'People with caps of their own' });
     expect(await within(table).findByText(person?.display_name ?? 'missing fixture')).toBeInTheDocument();
     expect(within(table).getByText('Exam adjustment')).toBeInTheDocument();
+  });
+
+  it('lists_each_model_with_what_it_is_used_for', async () => {
+    server.use(...serveGateway());
+    renderStudio({ plugins, nav: adminNav, path });
+
+    const table = await screen.findByRole('table', { name: 'Models behind the gateway' });
+    expect(cellsOf(within(table).getByRole('row', { name: /reva-student-chat/ }))).toEqual([
+      'reva-student-chat',
+      'Chat',
+      'Student',
+    ]);
+    expect(cellsOf(within(table).getByRole('row', { name: /bge-small-en-v1.5/ }))).toEqual([
+      'bge-small-en-v1.5',
+      'Embeddings',
+      'Student',
+    ]);
   });
 
   it('queues_a_warm_up_of_the_models', async () => {

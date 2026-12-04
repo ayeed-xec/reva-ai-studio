@@ -7,7 +7,7 @@ use studio_ports::datasets::{
 };
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{
-    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
+    ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
     ModelId, ModelInfo, Tier, TokenStream,
 };
 use studio_ports::metrics::{
@@ -96,7 +96,7 @@ impl InferenceBackend for RouterNotSetUp {
         &self,
         _tier: Tier,
         _request: EmbeddingRequest,
-    ) -> Result<Vec<Embedding>, InferenceError> {
+    ) -> Result<Embeddings, InferenceError> {
         Err(InferenceError::Unavailable(ROUTER.to_owned()))
     }
 }

@@ -12,7 +12,7 @@ use tokio::time::{Instant, Sleep};
 use uuid::Uuid;
 
 use crate::domain::NewUsage;
-use crate::domain::{LabId, Outcome, Priority};
+use crate::domain::{LabId, Outcome, Priority, RequestKind};
 use crate::scheduler::Permit;
 use crate::store;
 
@@ -25,8 +25,9 @@ pub struct Draft {
     pub lab: Option<LabId>,
     pub priority: Priority,
     pub model: String,
+    pub kind: RequestKind,
     pub requested: Option<NonZeroU32>,
-    pub granted: NonZeroU32,
+    pub granted: Option<NonZeroU32>,
     pub prompt_estimate: u32,
     pub arrived: Instant,
     pub at: OffsetDateTime,
@@ -54,6 +55,18 @@ impl Draft {
         });
     }
 
+    pub fn answered(self, prompt_tokens: u32, queue_wait: Duration) {
+        self.record(Measured {
+            outcome: Outcome::Completed,
+            usage: Usage {
+                prompt_tokens,
+                completion_tokens: 0,
+            },
+            queue_wait,
+            first_token: None,
+        });
+    }
+
     fn record(self, measured: Measured) {
         let usage = NewUsage {
             id: self.id,
@@ -61,6 +74,7 @@ impl Draft {
             lab: self.lab,
             priority: self.priority,
             model: self.model,
+            kind: self.kind,
             outcome: measured.outcome,
             requested_completion_tokens: self.requested,
             granted_completion_tokens: self.granted,

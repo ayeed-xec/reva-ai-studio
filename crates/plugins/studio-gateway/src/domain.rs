@@ -189,6 +189,13 @@ impl fmt::Display for LabId {
 )]
 pub struct InvalidLabId(String);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "gateway_request_kind", rename_all = "snake_case")]
+pub enum RequestKind {
+    Chat,
+    Embedding,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "gateway_outcome", rename_all = "snake_case")]
@@ -206,9 +213,10 @@ pub struct NewUsage {
     pub lab: Option<LabId>,
     pub priority: Priority,
     pub model: String,
+    pub kind: RequestKind,
     pub outcome: Outcome,
     pub requested_completion_tokens: Option<NonZeroU32>,
-    pub granted_completion_tokens: NonZeroU32,
+    pub granted_completion_tokens: Option<NonZeroU32>,
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
     pub queue_wait_ms: u32,
@@ -366,4 +374,52 @@ pub fn estimated_wait(position: usize, usable_slots: u32, mean_service: Duration
 
 pub fn next_mean_service(mean: Duration, latest: Duration) -> Duration {
     mean.saturating_mul(3).saturating_add(latest) / 4
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ModelOff {
+    pub model: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub turned_off_at: OffsetDateTime,
+}
+
+pub const MAX_EMBEDDING_INPUTS: usize = 256;
+pub const MAX_EMBEDDING_INPUT_TOKENS: u32 = 8_192;
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum EmbeddingInputRefused {
+    #[error("There is nothing to embed. Send input as a piece of text or a list of texts.")]
+    Empty,
+    #[error(
+        "You sent {0} texts in one request; the gateway embeds at most {MAX_EMBEDDING_INPUTS} at a time. Split them into batches of {MAX_EMBEDDING_INPUTS} or fewer."
+    )]
+    TooMany(usize),
+    #[error("Text number {0} is empty. Remove it, or put some text in it.")]
+    Blank(usize),
+    #[error(
+        "Text number {number} is about {estimated} tokens; each text can be at most {MAX_EMBEDDING_INPUT_TOKENS} tokens. Split long passages into smaller chunks."
+    )]
+    TooLong { number: usize, estimated: u32 },
+}
+
+pub fn embedding_input_tokens(inputs: &[String]) -> Result<u32, EmbeddingInputRefused> {
+    if inputs.is_empty() {
+        return Err(EmbeddingInputRefused::Empty);
+    }
+    if inputs.len() > MAX_EMBEDDING_INPUTS {
+        return Err(EmbeddingInputRefused::TooMany(inputs.len()));
+    }
+    let mut total: u32 = 0;
+    for (index, input) in inputs.iter().enumerate() {
+        let number = index.saturating_add(1);
+        if input.trim().is_empty() {
+            return Err(EmbeddingInputRefused::Blank(number));
+        }
+        let estimated = estimated_tokens(input);
+        if estimated > MAX_EMBEDDING_INPUT_TOKENS {
+            return Err(EmbeddingInputRefused::TooLong { number, estimated });
+        }
+        total = total.saturating_add(estimated);
+    }
+    Ok(total)
 }

@@ -7,17 +7,20 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use futures::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::inference::{
-    ChatMessage, FinishReason, InferenceError, ModelId, Role, StreamEvent, Usage,
+    ChatMessage, FinishReason, InferenceError, ModelId, ModelKind, Role, StreamEvent, Usage,
 };
 
 use crate::error::{GatewayError, OpenAiDetail, OpenAiError};
 use crate::gateway::Gateway;
-use crate::service::{self, Answer, Question};
-use crate::tiers;
+use crate::service::{self, Answer, EmbeddingAsk, Question};
+use crate::{store, tiers};
 
 const QUEUE_WAIT_HEADER: HeaderName = HeaderName::from_static("x-studio-queue-wait-ms");
 const GRANTED_HEADER: HeaderName = HeaderName::from_static("x-studio-max-tokens");
@@ -36,6 +39,48 @@ struct ModelCard {
     object: &'static str,
     created: i64,
     owned_by: &'static str,
+    kind: &'static str,
+}
+
+#[derive(Deserialize)]
+pub struct EmbeddingBody {
+    model: String,
+    input: Value,
+    encoding_format: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Encoding {
+    Float,
+    Base64,
+}
+
+#[derive(Serialize)]
+struct EmbeddingList<'a> {
+    object: &'static str,
+    data: Vec<EmbeddingItem>,
+    model: &'a str,
+    usage: EmbeddingUsage,
+}
+
+#[derive(Serialize)]
+struct EmbeddingItem {
+    object: &'static str,
+    index: usize,
+    embedding: Vector,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Vector {
+    Float(Vec<f32>),
+    Base64(String),
+}
+
+#[derive(Serialize)]
+struct EmbeddingUsage {
+    prompt_tokens: u32,
+    total_tokens: u32,
 }
 
 #[derive(Deserialize)]
@@ -138,23 +183,110 @@ struct ErrorChunk {
 
 pub async fn models(
     Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
     caller: Caller,
     headers: HeaderMap,
 ) -> Result<Json<ModelList>, OpenAiError> {
     let tiers = tiers::reachable(&caller, lab_token(&headers).is_some());
-    let served = tiers::chat_models(&*gateway.inference, tiers).await?;
+    let off = store::models_off(state.db.pool()).await?;
+    let served = tiers::offered(&*gateway.inference, tiers, &off).await?;
     Ok(Json(ModelList {
         object: "list",
         data: served
             .into_iter()
             .map(|(_, model)| ModelCard {
-                id: model.as_str().to_owned(),
+                id: model.id.as_str().to_owned(),
                 object: "model",
                 created: 0,
                 owned_by: OWNER,
+                kind: match model.kind {
+                    ModelKind::Chat => "chat",
+                    ModelKind::Embedding => "embedding",
+                },
             })
             .collect(),
     }))
+}
+
+pub async fn embeddings(
+    Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: Result<Json<EmbeddingBody>, JsonRejection>,
+) -> Result<Response, OpenAiError> {
+    let Json(body) =
+        body.map_err(|rejection| GatewayError::InvalidRequest(rejection.body_text()))?;
+    let encoding = encoding(body.encoding_format.as_deref())?;
+    let ask = EmbeddingAsk {
+        model: ModelId::new(body.model)
+            .map_err(|error| GatewayError::InvalidRequest(format!("{error}.")))?,
+        inputs: texts(body.input)?,
+    };
+    let embedded = service::embed(&gateway, &state, &caller, lab_token(&headers), ask).await?;
+    let queue_wait =
+        HeaderValue::from(u64::try_from(embedded.queue_wait.as_millis()).unwrap_or(u64::MAX));
+    let mut response = Json(EmbeddingList {
+        object: "list",
+        data: embedded
+            .vectors
+            .into_iter()
+            .enumerate()
+            .map(|(index, vector)| EmbeddingItem {
+                object: "embedding",
+                index,
+                embedding: match encoding {
+                    Encoding::Float => Vector::Float(vector.values),
+                    Encoding::Base64 => Vector::Base64(
+                        STANDARD.encode(
+                            vector
+                                .values
+                                .iter()
+                                .flat_map(|value| value.to_le_bytes())
+                                .collect::<Vec<u8>>(),
+                        ),
+                    ),
+                },
+            })
+            .collect(),
+        model: embedded.model.as_str(),
+        usage: EmbeddingUsage {
+            prompt_tokens: embedded.prompt_tokens,
+            total_tokens: embedded.prompt_tokens,
+        },
+    })
+    .into_response();
+    response.headers_mut().insert(QUEUE_WAIT_HEADER, queue_wait);
+    Ok(response)
+}
+
+fn encoding(format: Option<&str>) -> Result<Encoding, GatewayError> {
+    match format {
+        None | Some("float") => Ok(Encoding::Float),
+        Some("base64") => Ok(Encoding::Base64),
+        Some(other) => Err(GatewayError::InvalidRequest(format!(
+            "encoding_format {other:?} is not one the gateway sends; use \"float\" or \"base64\", or leave it out."
+        ))),
+    }
+}
+
+fn texts(input: Value) -> Result<Vec<String>, GatewayError> {
+    let refused = || {
+        GatewayError::InvalidRequest(
+            "input must be a piece of text or a list of texts. Token ids are not accepted; send the text itself.".to_owned(),
+        )
+    };
+    match input {
+        Value::String(text) => Ok(vec![text]),
+        Value::Array(items) => items
+            .into_iter()
+            .map(|item| match item {
+                Value::String(text) => Ok(text),
+                _ => Err(refused()),
+            })
+            .collect(),
+        _ => Err(refused()),
+    }
 }
 
 pub async fn chat_completions(

@@ -78,6 +78,11 @@ impl Plugin for Gateway {
                 post(openai::chat_completions).layer(shared.clone()),
             )
             .route(
+                "/v1/embeddings",
+                USE,
+                post(openai::embeddings).layer(shared.clone()),
+            )
+            .route(
                 "/tokens",
                 USE,
                 get(http::tokens)
@@ -119,6 +124,12 @@ impl Plugin for Gateway {
                 "/models",
                 CONFIGURE,
                 get(openai::models).layer(shared.clone()),
+            )
+            .route("/model-availability", CONFIGURE, get(http::models_off))
+            .route(
+                "/model-availability/{model}",
+                CONFIGURE,
+                put(http::switch_model),
             )
             .route("/queue", CONFIGURE, get(http::queue).layer(shared))
             .route("/usage", CONFIGURE, get(http::usage))

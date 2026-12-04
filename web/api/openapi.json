@@ -114,7 +114,7 @@
         "operationId": "getChatModels",
         "responses": {
           "200": {
-            "description": "Chat models served on the student tier.",
+            "description": "Models served on the student tier: chat models in models, embedding models apart in embedding_models.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4757,7 +4757,7 @@
         "operationId": "listGatewayModels",
         "responses": {
           "200": {
-            "description": "The chat models the caller may use, in the OpenAI shape: the student tier for everyone, and the researcher tier as well for holders of gateway.use_research_models who are not calling with a lab token.",
+            "description": "The models the caller may use, in the OpenAI shape, chat models first and then embedding models, each marked by kind: the student tier for everyone, and the researcher tier as well for holders of gateway.use_research_models who are not calling with a lab token. Models an administrator turned off are left out.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4828,6 +4828,16 @@
               }
             }
           },
+          "403": {
+            "description": "An administrator turned the model off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The model is not served on any tier the caller may use.",
             "content": {
@@ -4850,6 +4860,113 @@
           },
           "503": {
             "description": "The inference service or the gateway database could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/v1/embeddings": {
+      "post": {
+        "operationId": "createEmbeddings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbeddingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One embedding per input, in input order, in the OpenAI shape. Signed-in callers and access keys of holders of gateway.use_research_models are served by the researcher router when it has the model; everyone else, and every lab token, by the student router. usage.prompt_tokens counts the input tokens; x-studio-queue-wait-ms gives the time spent queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbeddingList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid: no input, an empty text, token ids instead of text, an unknown encoding_format, or a chat model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The lab token is expired, revoked or belongs to someone else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An administrator turned the model off, or the lab is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The model is not served on any tier the caller may use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More than 256 inputs, or an input over 8,192 tokens.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The person already has a request in flight, or the queue is longer than the budget; Retry-After says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The inference service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The router did not answer in time.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5290,7 +5407,7 @@
         "operationId": "listServedModels",
         "responses": {
           "200": {
-            "description": "The chat models the administrator may use, by the same rule as /api/gateway/v1/models.",
+            "description": "The models the administrator may use, by the same rule as /api/gateway/v1/models.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5305,6 +5422,70 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GatewayFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/model-availability": {
+      "get": {
+        "operationId": "listModelsOff",
+        "responses": {
+          "200": {
+            "description": "The models an administrator turned off for the gateway.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayModelsOff"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/model-availability/{model}": {
+      "put": {
+        "operationId": "switchGatewayModel",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayModelSwitchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The model is now on or off for every gateway caller: playground, notebooks and access keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayModelSwitch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The model name is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -15253,11 +15434,18 @@
       "ModelList": {
         "type": "object",
         "required": [
-          "models"
+          "models",
+          "embedding_models"
         ],
         "additionalProperties": false,
         "properties": {
           "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatModel"
+            }
+          },
+          "embedding_models": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ChatModel"
@@ -17453,7 +17641,8 @@
           "id",
           "object",
           "created",
-          "owned_by"
+          "owned_by",
+          "kind"
         ],
         "additionalProperties": false,
         "properties": {
@@ -17471,6 +17660,13 @@
           },
           "owned_by": {
             "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "embedding"
+            ]
           }
         }
       },
@@ -17626,6 +17822,179 @@
           },
           "usage": {
             "$ref": "#/components/schemas/TokenUsage"
+          }
+        }
+      },
+      "EmbeddingRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "input"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "input": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 256
+              }
+            ]
+          },
+          "encoding_format": {
+            "type": "string",
+            "enum": [
+              "float",
+              "base64"
+            ]
+          }
+        }
+      },
+      "EmbeddingList": {
+        "type": "object",
+        "required": [
+          "object",
+          "data",
+          "model",
+          "usage"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "list"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmbeddingItem"
+            }
+          },
+          "model": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "object",
+            "required": [
+              "prompt_tokens",
+              "total_tokens"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "prompt_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_tokens": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "EmbeddingItem": {
+        "type": "object",
+        "required": [
+          "object",
+          "index",
+          "embedding"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "embedding"
+            ]
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "embedding": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              {
+                "type": "string",
+                "description": "Little-endian 32-bit floats, base64 encoded, when encoding_format is base64."
+              }
+            ]
+          }
+        }
+      },
+      "GatewayModelsOff": {
+        "type": "object",
+        "required": [
+          "off"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "off": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GatewayModelOff"
+            }
+          }
+        }
+      },
+      "GatewayModelOff": {
+        "type": "object",
+        "required": [
+          "model",
+          "turned_off_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "turned_off_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GatewayModelSwitchRequest": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GatewayModelSwitch": {
+        "type": "object",
+        "required": [
+          "model",
+          "on"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
           }
         }
       },

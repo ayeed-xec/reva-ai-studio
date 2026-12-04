@@ -5,7 +5,7 @@ import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
-import { servedModelsQuery, warmUp } from './api';
+import { modelUses, servedModelsQuery, warmUp } from './api';
 
 export function ModelsPanel() {
   const models = useQuery(servedModelsQuery);
@@ -37,16 +37,17 @@ export function ModelsPanel() {
         {(list) =>
           list.length === 0 ? (
             <EmptyState
-              title="No chat model is being served"
+              title="No model is being served"
               detail="The class model is not running. Ask the cluster administrators to start one."
             />
           ) : (
             <Table
-              caption="Chat models behind the gateway"
+              caption="Models behind the gateway"
               rows={list}
               rowKey={(model) => model.id}
               columns={[
                 { header: 'Model', cell: (model) => <span className="font-mono">{model.id}</span> },
+                { header: 'Used for', cell: (model) => modelUses[model.kind] },
                 { header: 'Tier', cell: () => 'Student' },
               ]}
             />

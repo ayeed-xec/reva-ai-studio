@@ -201,7 +201,7 @@ async fn chat_uses_the_configured_default_model_when_the_request_names_none() ->
 }
 
 #[tokio::test]
-async fn the_model_list_leaves_out_the_configured_embedding_models() -> TestResult {
+async fn the_model_list_keeps_the_configured_embedding_models_apart_from_chat() -> TestResult {
     let (address, _seen) = serve_mock().await?;
     let ports = ports(&format!("http://{address}/student/v1"), token_file()?, None)?;
     let host = chat_host(&ports).await?;
@@ -214,7 +214,10 @@ async fn the_model_list_leaves_out_the_configured_embedding_models() -> TestResu
     assert_eq!(answer.status, StatusCode::OK);
     assert_eq!(
         answer.json()?,
-        json!({ "models": [{ "id": "first-model" }, { "id": "second-model" }] })
+        json!({
+            "models": [{ "id": "first-model" }, { "id": "second-model" }],
+            "embedding_models": [{ "id": "bge-small-en-v1.5" }]
+        })
     );
     Ok(())
 }
@@ -317,14 +320,15 @@ async fn the_gateway_sends_each_model_to_the_router_tier_that_serves_it() -> Tes
         .as_array()
         .into_iter()
         .flatten()
-        .map(|card| card["id"].clone())
+        .map(|card| json!([card["id"], card["kind"]]))
         .collect();
     assert_eq!(
         ids,
         [
-            json!("first-model"),
-            json!("second-model"),
-            json!("researcher-llm")
+            json!(["first-model", "chat"]),
+            json!(["second-model", "chat"]),
+            json!(["researcher-llm", "chat"]),
+            json!(["bge-small-en-v1.5", "embedding"])
         ]
     );
     assert_eq!(research.status, StatusCode::OK, "{}", research.text);

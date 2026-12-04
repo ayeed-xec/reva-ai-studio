@@ -1,13 +1,43 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { failApi } from '../../mocks/handlers';
+import { failApi, serveApi } from '../../mocks/handlers';
 import { r0StudentNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import { adminConsoleNav, adminHandlers, lakshmi, waitingSwitch } from './admin.fixtures';
 import type { ModelSwitch, ModelSwitchRequest } from './api';
+
+function gatewayAdmin() {
+  return serveApi('/api/auth/me', {
+    id: '0190c4a2-3333-7000-8000-000000000009',
+    display_name: 'Lakshmi Rao',
+    roles: ['Admin'],
+    permissions: ['admin.configure', 'gateway.configure', 'shell.navigate'],
+    everywhere: ['admin.configure', 'gateway.configure', 'shell.navigate'],
+    labs: [],
+    batches: [],
+  });
+}
+
+function serveModelsOff() {
+  let off: string[] = [];
+  const sent: { model: string; on: boolean }[] = [];
+  const handlers = [
+    http.get('*/api/gateway/model-availability', () =>
+      HttpResponse.json({ off: off.map((model) => ({ model, turned_off_at: '2026-12-03T09:00:00Z' })) }),
+    ),
+    http.put('*/api/gateway/model-availability/:model', async ({ params, request }) => {
+      const model = String(params.model);
+      const { on } = (await request.json()) as { on: boolean };
+      sent.push({ model, on });
+      off = on ? off.filter((entry) => entry !== model) : [...off, model];
+      return HttpResponse.json({ model, on });
+    }),
+  ];
+  return { handlers, sent };
+}
 
 const path = '/admin/models';
 
@@ -27,6 +57,42 @@ describe('model catalogue', () => {
     expect(rows[1]).toHaveTextContent('Embeddings');
     expect(screen.getByRole('heading', { name: 'The researcher router did not answer' })).toBeInTheDocument();
     expect(screen.getByText(/connection refused/)).toBeInTheDocument();
+  });
+
+  it('turns_the_embedding_model_off_for_the_gateway_and_on_again', async () => {
+    const served = serveModelsOff();
+    server.use(gatewayAdmin(), ...served.handlers);
+    const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
+
+    const student = await screen.findByRole('table', { name: 'Models on the student tier' });
+    const embedRow = () => within(student).getByRole('row', { name: /student-embed/ });
+    await user.click(await within(student).findByRole('button', { name: 'Turn off student-embed' }));
+
+    expect(
+      await screen.findByText('student-embed is off for the playground, notebooks and access keys.'),
+    ).toBeInTheDocument();
+    expect(await within(embedRow()).findByRole('button', { name: 'Turn on student-embed' })).toBeInTheDocument();
+    expect(embedRow()).toHaveTextContent('Off');
+    expect(within(student).getByRole('row', { name: /student-chat-8b/ })).toHaveTextContent('On');
+
+    await user.click(within(embedRow()).getByRole('button', { name: 'Turn on student-embed' }));
+
+    expect(
+      await screen.findByText('student-embed is on again for the playground, notebooks and access keys.'),
+    ).toBeInTheDocument();
+    expect(await within(embedRow()).findByRole('button', { name: 'Turn off student-embed' })).toBeInTheDocument();
+    expect(served.sent).toEqual([
+      { model: 'student-embed', on: false },
+      { model: 'student-embed', on: true },
+    ]);
+  });
+
+  it('offers_no_on_off_switch_to_someone_who_cannot_configure_the_gateway', async () => {
+    renderStudio({ plugins, nav: adminConsoleNav, path });
+
+    const student = await screen.findByRole('table', { name: 'Models on the student tier' });
+    expect(within(student).queryByRole('columnheader', { name: 'Through the gateway' })).toBeNull();
+    expect(within(student).queryByRole('button', { name: /Turn off/ })).toBeNull();
   });
 
   it('requests_a_switch_away_from_a_served_model_and_confirms_nothing_changed_yet', async () => {
