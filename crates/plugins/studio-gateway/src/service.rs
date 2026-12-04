@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
@@ -6,7 +7,10 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
-use studio_ports::inference::{ChatMessage, ChatRequest, Embedding, EmbeddingRequest, ModelId};
+use studio_ports::inference::{
+    ChatMessage, ChatRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
+    ModelId, Tier,
+};
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
 use time::OffsetDateTime;
@@ -79,7 +83,7 @@ pub async fn answer(
     let arrived = Instant::now();
     let created = state.clock.now();
     let pool = state.db.pool();
-    ensure_model_on(pool, &question.model).await?;
+    let private = chat_engine(gateway, pool, caller, lab_token.is_some(), &question.model).await?;
     let settings = gateway.settings(pool).await?;
     let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
@@ -97,13 +101,7 @@ pub async fn answer(
         .iter()
         .map(|message| estimated_tokens(&message.content))
         .fold(0, u32::saturating_add);
-    let source = if grant.lab.is_some() {
-        Source::Lab
-    } else if credentials.access_key.is_some() {
-        Source::ApiKey
-    } else {
-        Source::Playground
-    };
+    let source = chat_source(grant.lab.is_some(), credentials.access_key.is_some());
     let mut draft = Draft {
         state: state.clone(),
         id,
@@ -148,6 +146,9 @@ pub async fn answer(
     };
     let tiers = tiers::reachable(caller, lab_token.is_some());
     let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
+        if let Some(engine) = private {
+            return engine.chat(Tier::Researcher, request).await;
+        }
         let tier = tiers::serving(&*gateway.inference, tiers, &request.model).await?;
         draft.tier = Some(tier);
         gateway.inference.chat(tier, request).await
@@ -173,6 +174,35 @@ pub async fn answer(
     })
 }
 
+fn chat_source(lab: bool, access_key: bool) -> Source {
+    if lab {
+        Source::Lab
+    } else if access_key {
+        Source::ApiKey
+    } else {
+        Source::Playground
+    }
+}
+
+async fn chat_engine(
+    gateway: &Gateway,
+    pool: &PgPool,
+    caller: &Caller,
+    lab: bool,
+    model: &ModelId,
+) -> Result<Option<Arc<dyn InferenceBackend>>, GatewayError> {
+    let private = if lab {
+        None
+    } else {
+        gateway.private.engine(caller.user(), model).await?
+    };
+    if private.is_none() {
+        ensure_model_on(pool, model).await?;
+        ensure_not_withheld(gateway, model).await?;
+    }
+    Ok(private)
+}
+
 pub async fn embed(
     gateway: &Gateway,
     state: &PluginState,
@@ -186,6 +216,7 @@ pub async fn embed(
     let pool = state.db.pool();
     let estimate = embedding_input_tokens(&ask.inputs)?;
     ensure_model_on(pool, &ask.model).await?;
+    ensure_not_withheld(gateway, &ask.model).await?;
     let settings = gateway.settings(pool).await?;
     let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
@@ -283,6 +314,14 @@ async fn ensure_model_on(pool: &PgPool, model: &ModelId) -> Result<(), GatewayEr
     let off = store::models_off(pool).await?;
     if off.iter().any(|entry| entry.model == model.as_str()) {
         Err(GatewayError::ModelOff(model.clone()))
+    } else {
+        Ok(())
+    }
+}
+
+async fn ensure_not_withheld(gateway: &Gateway, model: &ModelId) -> Result<(), GatewayError> {
+    if gateway.private.withheld(model).await? {
+        Err(InferenceError::ModelNotFound(model.clone()).into())
     } else {
         Ok(())
     }

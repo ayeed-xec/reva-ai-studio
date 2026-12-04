@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::inference::{
-    ChatMessage, FinishReason, InferenceError, ModelId, ModelKind, Role, StreamEvent, Usage,
+    ChatMessage, FinishReason, InferenceError, ModelId, ModelInfo, ModelKind, Role, StreamEvent,
+    Usage,
 };
 
 use crate::error::{GatewayError, OpenAiDetail, OpenAiError};
@@ -187,14 +188,33 @@ pub async fn models(
     caller: Caller,
     headers: HeaderMap,
 ) -> Result<Json<ModelList>, OpenAiError> {
-    let tiers = tiers::reachable(&caller, lab_token(&headers).is_some());
+    let with_token = lab_token(&headers).is_some();
+    let tiers = tiers::reachable(&caller, with_token);
     let off = store::models_off(state.db.pool()).await?;
-    let served = tiers::offered(&*gateway.inference, tiers, &off).await?;
+    let mut served = Vec::new();
+    for (_, model) in tiers::offered(&*gateway.inference, tiers, &off).await? {
+        if !gateway.private.withheld(&model.id).await? {
+            served.push(model);
+        }
+    }
+    if !with_token {
+        let owned = gateway.private.owned(caller.user()).await?;
+        let mut private: Vec<ModelInfo> = owned
+            .into_iter()
+            .filter(|id| !served.iter().any(|model| model.id == *id))
+            .map(|id| ModelInfo {
+                id,
+                kind: ModelKind::Chat,
+            })
+            .collect();
+        private.append(&mut served);
+        served = private;
+    }
     Ok(Json(ModelList {
         object: "list",
         data: served
             .into_iter()
-            .map(|(_, model)| ModelCard {
+            .map(|model| ModelCard {
                 id: model.id.as_str().to_owned(),
                 object: "model",
                 created: 0,

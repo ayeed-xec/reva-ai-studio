@@ -62,6 +62,14 @@ impl InMemoryCompute {
             .is_some()
     }
 
+    pub fn set_address(&self, namespace: &Namespace, name: &WorkloadName, address: &str) -> bool {
+        self.lock()
+            .workloads
+            .get_mut(&(namespace.clone(), name.clone()))
+            .map(|workload| workload.address = Some(address.to_owned()))
+            .is_some()
+    }
+
     pub fn finish(
         &self,
         namespace: &Namespace,
@@ -140,6 +148,7 @@ impl ComputeProvider for InMemoryCompute {
             phase: WorkloadPhase::Pending,
             scheduled_on: spec.pinned_node.clone(),
             report: None,
+            address: None,
         };
         cluster.workloads.insert(key, workload.clone());
         Ok(workload)

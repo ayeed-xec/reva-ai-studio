@@ -42,3 +42,18 @@ spec:
   resources:
     requests:
       storage: 2Ti
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: researcher-models
+  namespace: reva-finetune
+  labels:
+    app.kubernetes.io/managed-by: reva-ai-studio
+spec:
+  storageClassName: longhorn
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 2Ti

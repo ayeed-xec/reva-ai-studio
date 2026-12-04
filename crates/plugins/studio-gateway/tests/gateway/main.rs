@@ -7,6 +7,7 @@ mod fairness;
 mod lab_access;
 mod metering_sources;
 mod openai;
+mod private_models;
 mod support;
 mod tiers;
 mod usage_visibility;

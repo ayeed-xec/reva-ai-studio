@@ -260,6 +260,7 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | Fine-tune and queue | `finetune_runs`, `finetune_run_metrics`, `finetune_run_artefacts`, `finetune_datasets`, `finetune_lab_windows`, `queue_jobs`, `queue_windows`, `queue_admission_lease` | Owner id, run and job names, base model, dataset names, commands and job specifications (`jsonb`), reasons for windows, decisions. `finetune_datasets` (migration 0033) holds the **text of the small training sets** students and researchers upload for class fine-tuning, with their owner id. `finetune_lab_windows` (migration 0033) records which faculty member opened a class fine-tuning window for a batch, and when. `queue_admission_lease` (migration 0036) holds one row naming the host instance that admits queued jobs, and until when; no personal data | Indefinitely. A person's `finetune_datasets` rows go when their user row is deleted. The admission lease row is replaced every few seconds |
 | Datasets | `datasets_entries`, `datasets_versions`, `datasets_batches`, `datasets_in_notebooks`, `datasets_audit`, `datasets_uploads`, `datasets_people`, `datasets_storage_requests`, `datasets_onedrive_links`, `datasets_onedrive_pending`, `datasets_onedrive_imports` (migration 0038) | Owner id, dataset names, descriptions, sources and licences, whether a dataset holds personal data, who hid a dataset and why, storage requests with their free-text reason and decision, the display name on a connected OneDrive, the names of OneDrive files copied. `queue_jobs.datasets` lists the datasets a job used | Indefinitely, until the owner deletes a dataset (its versions, notebook choices and audit rows go with it). Unfinished uploads are removed after a day; OneDrive sign-in attempts after ten minutes |
 | Kaggle | `kaggle_accounts`, `kaggle_imports`, `kaggle_runs`, `kaggle_run_files` (migration 0042) | Owner id, Kaggle user name, the Kaggle datasets imported and their licence, the labs run on Kaggle with the Kaggle notebook address, status and failure message, the names of output files pulled back. The API key itself is in `studio_secrets` | Indefinitely. Deleting a dataset leaves the import row without its dataset. **Disconnect Kaggle** deletes the account row and the key, not the history |
+| Researchers' own models | `models_entries`, `models_files`, `models_engines`, `models_requests`, `models_events` (migration 0045) | Owner id, model names and Hugging Face repositories, file names and sizes, which booking ran a private model and when, requests to share a model with their free-text source, licence and reason, the admin's decision note, and a history of every step and who took it. A researcher's Hugging Face token is sealed in `studio_secrets` as `models.hf_token.<user id>`, and each private engine's key as `models.engine.<engine id>` | Indefinitely, until the owner deletes the model (its files, engines and history go with it). A model with a share request still open cannot be deleted |
 | Cluster console | `clusterops_actions`, `clusterops_runbook_runs`, `clusterops_serving_changes` | Which admin did what on which target and why, with the state before and after | Indefinitely; this is the record of cluster changes made through Studio |
 | Audit | `audit_events` | Actor id, method, path, status, request id, time of every change made through the API. Request bodies are not stored | Indefinitely. No clean-up job |
 | Administration | `admin_settings`, `admin_model_switches`, `monitoring_alerts`, `monitoring_rule_checks`, `studio_settings`, `studio_secrets`, `studio_feature_changes` | User ids of who changed a setting or acknowledged an alert. `studio_settings` holds the values saved from the settings screens. `studio_secrets` holds secrets saved from the screens, sealed (encrypted), with who set them and when (migration 0032). `studio_feature_changes` (migration 0040) holds one row per changed field on the Features screen: the feature, the field, the value before and after, who changed it and when | Indefinitely |
@@ -273,6 +274,7 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | File store (`[blobs] root`) | Lab bundles, submitted notebooks and the executed copies. A submitted notebook contains whatever the student wrote, including any prompts typed in it | Yes: student work | Indefinitely. Nothing deletes a file |
 | Dataset library (`[datasets] root`, the `studio-datasets` claim) | Every version of every dataset people add or copy from OneDrive | Yes, in datasets marked as personal data, which stay private to their owner; possibly in others | Until the owner deletes the dataset. Not in `studio-backup`; the Longhorn volume is backed up with the cluster's volumes **[verify with MiPhi]** |
 | File store, `kaggle/runs/` | Output files and the log of each Kaggle run whose output a person pulled back | Whatever the person's notebook wrote | Until the next pull of the same run replaces them; not pruned otherwise |
+| Researchers' model library (`[models] root`, the `researcher-models` claim) | Model files researchers download from Hugging Face or upload, one folder per owner and model. Approved models are copied to the shared models folder of the tier (`/mnt/reva-data/models/<name>` on `worker-1` for researchers) | Whatever the model files hold; usually none | Until the owner deletes the model. A shared copy stays until an admin removes it in the cluster console. Not in `studio-backup` **[verify with MiPhi]** |
 | Backups (`$base/backups`) | One `.tar` per night, mode 0600: the whole database, the whole file store, `studio.toml`, every file in the secrets directory, a manifest | Everything above, and every secret | The newest 14 archives, then the oldest is deleted (section 6). Copies made elsewhere by hand are kept as long as someone keeps them |
 | Notebook pilot (when installed) | One Docker volume per student for their home folder, the hub's own small database, and a cache of unpacked lab bundles | Student work and user names | Indefinitely. Not part of `studio-backup` |
 | Logs | `journalctl --user -u studio-server.service`: JSON lines, request id, method and path, errors. No secret or cookie reaches the log (tested). Retention is journald's, trimmed by hand with `journalctl --vacuum-size` | Paths; no bodies | Until journald's limit or an operator vacuums **[verify the host's limit]** |
@@ -479,6 +481,22 @@ max_file_gib = 10
 
 [datasets.onedrive]
 
+[models]
+root = "/var/lib/reva-studio/models"
+claim = "researcher-models"
+namespace = "reva-finetune"
+engine_image = "vllm/vllm-openai:<TAG>"
+copy_image = "registry.example.org/reva/helper:<TAG>"
+quota_gib = 200
+max_model_gib = 60
+share_gib = 48
+
+[[models.publish]]
+tier = "researcher"
+node = "worker-1"
+claim = "finetune-models"
+serving_root = "/data/models"
+
 [notebooks]
 browser_assets = "__BASE__/current/jupyterlite"
 server_origin = "https://notebooks.example.org"
@@ -642,6 +660,7 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 **`[datasets]`**: `root` is the folder on the host that holds every dataset (the `studio-datasets` claim mounted there, RUNBOOK 9.10); `claim` is that claim's name in `reva-finetune`, mounted read-only into queued jobs (leave it out and jobs cannot use datasets). `student_quota_gib` (default 2) and `researcher_quota_gib` (default 50, for anyone with `datasets.store_more`) are each person's storage before extra is approved, until an admin changes them on **Administration, Features** (the screen wins from then on); `max_file_gib` (default 10) is the largest file. The nginx site allows uploads of up to 10 GB on `/api/datasets/uploads/`: raise both together. `[datasets.onedrive]` turns on OneDrive import (4.6); its optional `login_url` and `graph_url` are for tests only.
 
 **`[kaggle]`**: optional; the plugin works without it. `max_output_mib` (default 1024) is the most output pulled back from one Kaggle run. `api_url` and `site_url` are for tests only. Turn the feature on with `"kaggle"` in `[plugins] enabled`; import needs `"datasets"` too, and Run on Kaggle GPU needs `"notebooks"`.
+**`[models]`** (RUNBOOK 9.12): `root` is the folder on the host that holds researchers' own models (the `researcher-models` claim mounted there); `claim` is that claim's name in `namespace`, mounted read-only into a private engine. `engine_image` runs vLLM on the researcher's booked share; `engine_command` (default `["vllm", "serve"]`), `engine_port` (8000) and `engine_memory_mib` (32768) shape that pod. `copy_image` copies an approved model into the shared folder; it needs `sh`, `cp` and `mv`. `quota_gib` (default 200) is each researcher's storage and `max_model_gib` (default 60) the largest model, until an admin changes them on **Administration, Features**; `share_gib` is the GPU memory of a booked share, used to warn when a model will not fit. `hub_url` is for tests only. Each `[[models.publish]]` names where an approved model of one tier is copied: `node` and `claim` are the server and claim that hold that tier's models folder, and `serving_root` is where the engine sees it (default `/data/models`). Without a target for a tier, requests for it are refused with a plain message.
 
 **`[extensions]`**: absent means no extension can be installed and no extension routes exist. `secret_file` and `signing_keys` as in section 4.1; `schedule_utc_offset_minutes` is the offset used for extension schedules (330 for India).
 
@@ -808,6 +827,7 @@ MiPhi:
 22. Which registry holds the grader, session, trainer and helper images, and is a pull secret needed?
 23. How rivo mounts the `studio-datasets` ReadWriteMany claim at `/var/lib/reva-studio/datasets` (Longhorn's NFS share manager is inside the cluster), and whether that volume is in the cluster's backups (RUNBOOK 9.10).
 24. aiDAPTIV sessions from bookings (RUNBOOK 9.11): may Studio turn on `[booking.aidaptiv]`; should `${USER_ID}` in `finetune-pod-template` be the researcher's cluster user name; may Studio's key create pods and volume claims in `reva-finetune`; may aiDAPTIV sessions use the R1 to R3 slices that bookings use; and which Grafana address is the NVMe Offload dashboard.
+25. Researchers' own models (RUNBOOK 9.12): can rivo reach pod addresses in `reva-finetune` on port 8000 (the studio calls a private engine there directly), and which local claim on `worker-2` holds the student models folder, so student-tier sharing can get a `[[models.publish]]` target?
 
 The platform owner (the university):
 

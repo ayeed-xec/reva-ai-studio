@@ -158,6 +158,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "booking.confirmed",
             "gateway.budget_warning",
             "grading.released",
+            "models.request_decided",
             "people.request_decided",
             "teaching.due_soon",
             "teaching.grades_released",

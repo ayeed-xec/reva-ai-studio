@@ -13,7 +13,8 @@ use studio_auth::secret::SecretString;
 use studio_auth::service::create_local_account;
 use studio_db::TestDb;
 use studio_gateway::{
-    CONFIGURE, ClassModelUsage, ENFORCE_BUDGETS, Gateway, USE, USE_RESEARCH_MODELS, VIEW_OWN_USAGE,
+    CONFIGURE, ClassModelUsage, ENFORCE_BUDGETS, Gateway, NoPrivateModels, PrivateModels, USE,
+    USE_RESEARCH_MODELS, VIEW_OWN_USAGE,
 };
 use studio_observability::Metrics;
 use studio_plugin::{Caller, Clock, EventBus, JobHandler, ManualClock, PluginState, UserId};
@@ -123,8 +124,16 @@ pub async fn lab_with_access(
     backend: Arc<dyn InferenceBackend>,
     labs: Arc<dyn LabAccess>,
 ) -> Result<Lab, Failure> {
+    lab_with_private(backend, labs, Arc::new(NoPrivateModels)).await
+}
+
+pub async fn lab_with_private(
+    backend: Arc<dyn InferenceBackend>,
+    labs: Arc<dyn LabAccess>,
+    private: Arc<dyn PrivateModels>,
+) -> Result<Lab, Failure> {
     let database = TestDb::new().await?;
-    let gateway = Gateway::new(backend, labs);
+    let gateway = Gateway::with_private_models(backend, labs, private);
     let usage = gateway.class_model_usage(database.db().pool().clone());
     let meter = gateway.chat_meter();
     let registry = Registry::new(vec![Box::new(gateway)])?;
