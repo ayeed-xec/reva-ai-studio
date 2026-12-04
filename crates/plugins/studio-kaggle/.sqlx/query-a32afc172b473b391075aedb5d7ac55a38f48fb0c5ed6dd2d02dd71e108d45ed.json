@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE kaggle_runs SET output_status = 'waiting', output_message = NULL, updated_at = $2\n         WHERE id = $1 AND output_status NOT IN ('waiting', 'pulling')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a32afc172b473b391075aedb5d7ac55a38f48fb0c5ed6dd2d02dd71e108d45ed"
+}

@@ -710,6 +710,27 @@ systemctl --user restart studio-server.service
 
 Use the feature's id, the name in `[plugins] enabled` (add-ons are `extensions`). Removing the row instead also turns the feature on, and puts its rules back to their defaults. Sign-in and the settings screens belong to the server and cannot be switched off, so the emergency administrator (11.1) can always reach **Administration, Features**.
 
+### 11.6 Kaggle
+
+People connect their own Kaggle account, import Kaggle datasets into their dataset library, and run a lab's notebook on their own free Kaggle GPU (about 30 hours a week per Kaggle account). There is no college Kaggle account and nothing to register.
+
+1. Ask IT to allow outbound HTTPS from the host to `www.kaggle.com` and `storage.googleapis.com` (IT_HANDOVER 3.2 and 4.7). Check from the host:
+
+```bash
+curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://www.kaggle.com/api/v1/datasets/list
+```
+
+A `401` means Kaggle answered and only wants a key, which is right. A timeout means the host cannot reach Kaggle.
+
+2. In `studio.toml`, add `"kaggle"` to `[plugins] enabled` (with `"datasets"` for import and `"notebooks"` for GPU runs) and, if you want a different limit on pulled output, a `[kaggle]` section with `max_output_mib`. Restart. The reference nginx site already lets `POST /api/kaggle/runs` carry a 24 MB notebook; a site copied before this release needs that `location` block too, or runs from browser labs fail with `413`.
+3. On **Administration, Features**, the Kaggle card has two rules: **People can import datasets from Kaggle** (on by default) and **Who can run notebooks on their own Kaggle GPU** (researchers and students by default; researchers here means researchers, faculty and admins).
+
+Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **Connect Kaggle**, search for `iris` and **Import** a small dataset. It shows **Imported** and appears under **Mine**. On a lab's notebook page, **Run on Kaggle GPU** lists the import; tick the confirmation and run. **Open on Kaggle** opens the run; when it shows **Finished**, **Pull output** puts the files in `kaggle-output/version-<n>/` in the notebook's folder.
+
+- What people see when it fails: a dataset whose rules or licence must be accepted on kaggle.com says so, with the fix; a dataset larger than their storage left is refused before download; an unreachable Kaggle says to try again later. A failed import leaves nothing behind.
+- Each key is sealed as `kaggle.key.<user id>` in `studio_secrets`. **Disconnect Kaggle** removes it. Kaggle keys do not expire, so a person who suspects theirs leaked makes a new token on kaggle.com and connects again.
+- Turn it off: switch Kaggle off on **Administration, Features**, or remove `"kaggle"` from `[plugins] enabled` and restart. Saved keys stay sealed until each person disconnects; their names all start with `kaggle.key.`.
+
 ## 12. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.

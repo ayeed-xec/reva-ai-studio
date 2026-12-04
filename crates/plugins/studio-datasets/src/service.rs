@@ -3,10 +3,10 @@ use std::io;
 use std::sync::Arc;
 
 use axum::body::Body;
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use studio_plugin::{Caller, PluginState, Policy, PolicyField};
 use studio_ports::roster::{BatchId, PersonId, Roster};
-use time::Duration;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::config::{Settings, gib_bytes};
@@ -480,7 +480,7 @@ async fn insert_with_slug(
     id: Uuid,
     owner: Uuid,
     details: &Details,
-    at: time::OffsetDateTime,
+    at: OffsetDateTime,
 ) -> Outcome<String> {
     let stem = domain::slug_stem(&details.name);
     let simple = id.simple().to_string();
@@ -517,12 +517,31 @@ pub(crate) async fn save_upload(
     upload: Uuid,
     target: Target<'_>,
 ) -> Outcome<Saved> {
-    let staged_row = store::upload(state.db.pool(), upload).await?;
+    save_staged(
+        state.db.pool(),
+        &desk.shelf,
+        state.clock.now(),
+        owner,
+        upload,
+        target,
+    )
+    .await
+}
+
+pub(crate) async fn save_staged(
+    pool: &PgPool,
+    shelf: &Shelf,
+    now: OffsetDateTime,
+    owner: Uuid,
+    upload: Uuid,
+    target: Target<'_>,
+) -> Outcome<Saved> {
+    let staged_row = store::upload(pool, upload).await?;
     if staged_row.as_ref().is_none_or(|row| row.owner_id != owner) {
         return Err(DatasetsError::Invalid(UPLOAD_GONE.to_owned()));
     }
     let origin = staged_row.map_or_else(|| "upload".to_owned(), |row| row.origin);
-    let staged = match desk.shelf.listing(desk.shelf.staging(upload)).await {
+    let staged = match shelf.listing(shelf.staging(upload)).await {
         Ok(staged) => staged,
         Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
         Err(error) => return Err(error.into()),
@@ -535,8 +554,7 @@ pub(crate) async fn save_upload(
     let bytes: u64 = staged.iter().map(|file| file.bytes).sum();
     let files = u32::try_from(staged.len()).unwrap_or(u32::MAX);
     let format = preview::format_of(&staged).as_str();
-    let now = state.clock.now();
-    let mut transaction = state.db.pool().begin().await?;
+    let mut transaction = pool.begin().await?;
     let (id, version, slug) = match target {
         Target::New(details) => {
             let id = Uuid::now_v7();
@@ -576,9 +594,9 @@ pub(crate) async fn save_upload(
     )
     .await?;
     store::delete_upload(&mut *transaction, upload).await?;
-    desk.shelf.settle(upload, &folder).await?;
+    shelf.settle(upload, &folder).await?;
     if let Err(error) = transaction.commit().await {
-        if let Err(undo) = desk.shelf.unsettle(upload, &folder).await {
+        if let Err(undo) = shelf.unsettle(upload, &folder).await {
             tracing::warn!(%upload, error = %undo, "an upload could not be moved back after a failed save");
         }
         return Err(error.into());

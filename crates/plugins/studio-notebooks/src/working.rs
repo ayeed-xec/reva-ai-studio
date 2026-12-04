@@ -1,4 +1,6 @@
 use axum::http::header::AUTHORIZATION;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::json;
@@ -80,4 +82,47 @@ pub(crate) async fn write(
         .error_for_status()
         .map_err(upstream)?;
     Ok(())
+}
+
+async fn put(
+    hub: &Hub,
+    user: &HubUserName,
+    path: &str,
+    model: serde_json::Value,
+) -> Result<(), NotebookError> {
+    let address = contents_address(hub, user, path)?;
+    let secret = hub.secret(user).await?;
+    hub.http
+        .put(address)
+        .header(AUTHORIZATION, authorization(&secret)?)
+        .json(&model)
+        .send()
+        .await
+        .map_err(upstream)?
+        .error_for_status()
+        .map_err(upstream)?;
+    Ok(())
+}
+
+pub(crate) async fn make_folder(
+    hub: &Hub,
+    user: &HubUserName,
+    path: &str,
+) -> Result<(), NotebookError> {
+    put(hub, user, path, json!({ "type": "directory" })).await
+}
+
+pub(crate) async fn write_bytes(
+    hub: &Hub,
+    user: &HubUserName,
+    path: &str,
+    bytes: &[u8],
+) -> Result<(), NotebookError> {
+    put(
+        hub,
+        user,
+        path,
+        json!({ "type": "file", "format": "base64", "content": STANDARD.encode(bytes) }),
+    )
+    .await
 }

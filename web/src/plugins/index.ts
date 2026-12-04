@@ -10,6 +10,7 @@ import { finetunePlugin } from './finetune';
 import { gatewayPlugin } from './gateway';
 import { gradingPlugin } from './grading';
 import { homePlugin } from './home';
+import { kagglePlugin } from './kaggle';
 import { labsPlugin } from './labs';
 import { monitoringPlugin } from './monitoring';
 import { notebooksPlugin } from './notebooks';
@@ -19,4 +20,4 @@ import { queuePlugin } from './queue';
 import { releasesPlugin } from './releases';
 import { settingsPlugin } from './settings';
 
-export const plugins: readonly StudioPlugin[] = [accessPlugin, homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin, notebooksPlugin, datasetsPlugin, queuePlugin, extensionsPlugin, settingsPlugin];
+export const plugins: readonly StudioPlugin[] = [accessPlugin, homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, notificationsPlugin, peoplePlugin, releasesPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin, notebooksPlugin, datasetsPlugin, kagglePlugin, queuePlugin, extensionsPlugin, settingsPlugin];

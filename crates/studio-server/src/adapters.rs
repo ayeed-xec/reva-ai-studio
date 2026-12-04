@@ -17,12 +17,15 @@ use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_datasets::{
-    CALLBACK_PATH, Datasets, EntraApp, Library, OneDriveAccess, OneDriveSetupError,
+    CALLBACK_PATH, Datasets, EntraApp, Intake, Library, OneDriveAccess, OneDriveSetupError,
     Settings as DatasetsSettings,
 };
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
 use studio_grading::{DockerRunner, Grading, SubmissionRecords, SubmissionStandings};
+use studio_kaggle::{
+    DatasetShelf, Kaggle, NoLibrary, NoNotebooks, NotebookFolders, Settings as KaggleSettings,
+};
 use studio_labs::{DirectoryBlobStore, LabStandings};
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
@@ -53,7 +56,8 @@ use crate::config::{
     MetricsConfig, NotebooksConfig,
 };
 use crate::grants::{AllowanceGrants, ApprovedGrants};
-use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp};
+use crate::kaggle::{IntakeShelf, LabFolderBridge};
+use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp, SecretsNotSetUp};
 use crate::notebooks::PgLabShelf;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -135,6 +139,8 @@ pub enum AdapterError {
     DatasetsOneDrive(#[from] OneDriveSetupError),
     #[error("server.public_url cannot carry the OneDrive return address: {0}")]
     OneDriveRedirect(#[from] url::ParseError),
+    #[error(transparent)]
+    Kaggle(#[from] studio_kaggle::SettingsError),
 }
 
 pub fn optional_plugins(
@@ -144,8 +150,11 @@ pub fn optional_plugins(
     onedrive: OneDriveLink,
 ) -> Result<Vec<Box<dyn Plugin>>, AdapterError> {
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
-    let library = dataset_library(config, ports, pool, onedrive, &mut plugins)?;
+    let secrets = onedrive.secrets.clone();
+    let (library, intake) = dataset_library(config, ports, pool, onedrive, &mut plugins)?;
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
+    let kaggle = wants("kaggle");
+    let mut folders: Arc<dyn NotebookFolders> = Arc::new(NoNotebooks);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let queue = wants("queue");
     if wants("clusterops") {
@@ -154,11 +163,13 @@ pub fn optional_plugins(
     }
     if wants("notebooks") {
         let section = required(&mut config.notebooks, "notebooks", "notebooks")?;
-        plugins.push(Box::new(notebooks(
-            section,
-            ports,
-            pool,
-            Arc::clone(&library),
+        let notebooks = notebooks(section, ports, pool, Arc::clone(&library))?;
+        folders = Arc::new(LabFolderBridge(notebooks.folders(Arc::new(SystemClock))));
+        plugins.push(Box::new(notebooks));
+    }
+    if kaggle {
+        plugins.push(Box::new(kaggle_plugin(
+            config, ports, secrets, intake, folders,
         )?));
     }
     if grading {
@@ -239,6 +250,27 @@ pub fn optional_plugins(
     Ok(plugins)
 }
 
+fn kaggle_plugin(
+    config: &mut Config,
+    ports: &Ports,
+    secrets: Option<Arc<dyn SecretSource>>,
+    intake: Option<Intake>,
+    folders: Arc<dyn NotebookFolders>,
+) -> Result<Kaggle, AdapterError> {
+    let settings = KaggleSettings::try_from(config.kaggle.take().unwrap_or_default())?;
+    let shelf: Arc<dyn DatasetShelf> = match intake {
+        Some(intake) => Arc::new(IntakeShelf(intake)),
+        None => Arc::new(NoLibrary),
+    };
+    Ok(Kaggle::new(
+        settings,
+        secrets.unwrap_or_else(|| Arc::new(SecretsNotSetUp)),
+        shelf,
+        folders,
+        Arc::clone(&ports.blobs),
+    )?)
+}
+
 fn required<T>(
     slot: &mut Option<T>,
     plugin: &'static str,
@@ -254,14 +286,14 @@ fn dataset_library(
     pool: &PgPool,
     onedrive: OneDriveLink,
     plugins: &mut Vec<Box<dyn Plugin>>,
-) -> Result<Arc<dyn DatasetLibrary>, AdapterError> {
+) -> Result<(Arc<dyn DatasetLibrary>, Option<Intake>), AdapterError> {
     if !config
         .plugins
         .enabled
         .iter()
         .any(|enabled| enabled == "datasets")
     {
-        return Ok(Arc::new(LibraryNotSetUp));
+        return Ok((Arc::new(LibraryNotSetUp), None));
     }
     let section = required(&mut config.datasets, "datasets", "datasets")?;
     let settings = DatasetsSettings::try_from(section)?;
@@ -270,6 +302,7 @@ fn dataset_library(
         &settings,
         Arc::clone(&ports.roster),
     ));
+    let intake = Intake::new(pool.clone(), &settings, Arc::new(SystemClock));
     let access = match (onedrive.app, onedrive.secrets) {
         (Some(app), Some(secrets)) => Some(OneDriveAccess {
             app,
@@ -283,7 +316,7 @@ fn dataset_library(
         Arc::clone(&ports.roster),
         access,
     )?));
-    Ok(library)
+    Ok((library, Some(intake)))
 }
 
 fn notebooks(

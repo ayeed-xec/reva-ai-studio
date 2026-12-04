@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { DatasetsPanels } from '../../shell/Panels';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -114,7 +115,7 @@ export default function DatasetsPage() {
                     panel: (
                       <Shelf
                         datasets={datasets.filter((dataset) => dataset.you.mine && dataset.kind !== 'reva')}
-                        empty="Datasets you add or copy from OneDrive appear here. They are private until you share them."
+                        empty="Datasets you add, copy from OneDrive or import from Kaggle appear here. They are private until you share them."
                       />
                     ),
                   },
@@ -135,6 +136,7 @@ export default function DatasetsPage() {
           )}
         </QueryStatus>
         <OneDrivePanel />
+        <DatasetsPanels />
       </div>
     </>
   );
