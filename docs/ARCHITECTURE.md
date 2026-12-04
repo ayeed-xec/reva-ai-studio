@@ -141,15 +141,18 @@ Migrations stay in the single ordered set in `crates/studio-db/migrations`, each
 
 | Plugin crate | Owns | Publishes events | Reacts to |
 |---|---|---|---|
-| `studio-people` | cohorts, enrolments, access requests, compute grants | `GrantApproved`, `GrantExhausted` | `BookingCompleted` (charge hours) |
-| `studio-labs` | labs, versions, assignments, class slots | `LabPublished`, `ClassSlotReserved` | — |
-| `studio-grading` | submissions, grading runs, scores | `SubmissionGraded`, `NotebookSubmitted` | `LabPublished` |
-| `studio-gateway` | usage rows, caps, priority classes | `LatencyBudgetExceeded` | `ClassSlotReserved` (warm model, raise class priority) |
-| `studio-notebooks` | notebook sessions, notebook versions | `NotebookStarted`, `NotebookStopped` | `NotebookSubmitted` (keep a version) |
-| `studio-booking` | slices, bookings, standby queue, queued jobs, lending | `BookingConfirmed`, `BookingCompleted`, `SliceReclaimed` | `GrantApproved`, `ClassSlotReserved` |
-| `studio-finetune` | fine-tune job specs, run records, class datasets, lab windows and the class queue | `RunFinished` | `BookingConfirmed` |
-| `studio-monitoring` | alert acknowledgements | `AlertFiring` | — |
+| `studio-people` | cohorts, enrolments, access requests, compute grants | `NotificationRequested` (a GPU-time request was decided) | — |
+| `studio-labs` | labs, versions, assignments, class slots | `LabPublished` | — |
+| `studio-grading` | submissions, grading runs, scores | `NotebookSubmitted`, `GradesReleased` | `LabPublished` (set up grading for the lab) |
+| `studio-gateway` | usage rows, caps, priority classes | — | `NotebookStopped` (revoke the lab's tokens) |
+| `studio-notebooks` | notebook sessions, notebook versions | `NotebookStopped` | `NotebookSubmitted` (keep a version) |
+| `studio-booking` | slices, bookings, standby queue, queued jobs, lending | — | — |
+| `studio-finetune` | fine-tune job specs, run records, class datasets, lab windows and the class queue | — | — |
+| `studio-monitoring` | alert acknowledgements | — | — |
 | `studio-datasets` | datasets and their versions, notebook choices, hide and show audit, storage limits and requests, OneDrive connections and copies | — | — |
+| `studio-notifications` | preferences, deliveries, templates, due-soon reminders | — | `NotificationRequested` (send it), `LabPublished` and `GradesReleased` (tell the class) |
+
+The events are the ones in `studio_plugin::events`; booking, fine-tuning, monitoring and datasets neither publish nor subscribe. The extension host also forwards `LabPublished` and `GradesReleased` to extensions that subscribe to `labs.published` and `grading.released`.
 
 ### 4.4 Ports and adapters
 
