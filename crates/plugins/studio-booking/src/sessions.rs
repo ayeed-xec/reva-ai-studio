@@ -6,7 +6,7 @@ use studio_compute::labels::Labels;
 use studio_compute::names::{ImageRef, LabelKey, LabelValue, Namespace, WorkloadName};
 use studio_compute::node::GpuReading;
 use studio_compute::provider::{ComputeError, ComputeProvider};
-use studio_compute::workload::{GpuRequest, Workload, WorkloadKind, WorkloadSpec};
+use studio_compute::workload::{GpuRequest, Workload, WorkloadKind, WorkloadPhase, WorkloadSpec};
 use studio_plugin::UserId;
 use studio_ports::value::InvalidValue;
 
@@ -62,9 +62,29 @@ pub fn workload_name(booking: BookingId) -> Result<WorkloadName, InvalidValue> {
     WorkloadName::new(format!("booking-{booking}"))
 }
 
-pub async fn start(compute: &dyn ComputeProvider, spec: &WorkloadSpec) -> Result<(), ComputeError> {
+pub async fn start(
+    compute: &dyn ComputeProvider,
+    spec: &WorkloadSpec,
+) -> Result<WorkloadPhase, ComputeError> {
+    let existing = answer(
+        compute.workload(&spec.namespace, &spec.name),
+        ComputeError::Unavailable,
+    )
+    .await?;
+    match existing.map(|workload| workload.phase) {
+        Some(WorkloadPhase::Succeeded | WorkloadPhase::Failed(_)) => {
+            answer(
+                compute.delete_workload(&spec.namespace, &spec.name, Duration::ZERO),
+                ComputeError::Unavailable,
+            )
+            .await?;
+        }
+        Some(phase) => return Ok(phase),
+        None => {}
+    }
     match answer(compute.create_workload(spec), ComputeError::Unavailable).await {
-        Ok(_) | Err(ComputeError::AlreadyExists { .. }) => Ok(()),
+        Ok(created) => Ok(created.phase),
+        Err(ComputeError::AlreadyExists { .. }) => Ok(WorkloadPhase::Pending),
         Err(error) => Err(error),
     }
 }

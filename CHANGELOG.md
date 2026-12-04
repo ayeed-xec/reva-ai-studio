@@ -10,10 +10,13 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Fixes
 
+- **Booking**: a session is marked started, and charged, only once its pod is `Running`. Before that the booking says the session is waiting for a free GPU share and is not charged; a session that never ran before the booking ended is charged nothing (audit H-BK2). A session pod that fails, finishes or loses its node mid-booking is deleted and started again by the booking clock, and the minutes it was down are not charged. **Start session** replaces a failed pod instead of doing nothing (H-BK5). Migration 0052 adds three columns to `booking_bookings`.
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
 
 ### Fixes
 
+- **Cluster console, readiness**: **Ready to leave practice mode?** now checks every cluster right the model and serving steps use (29 checks, up from 15), including `get customresourcedefinitions`, `list services`, PVC and PV reads, `cacheservers` and the deletes that replacing an engine needs. `deploy/cluster/rancher/studio-roles.yaml` and RUNBOOK 9.13 list the same set.
+- **Cluster console, Model files and serving**: a missing `pods/log` right no longer breaks the Model files page or every model and serving preview. Folder checks say **Log not readable (permission)** and downloads say so in their note. A missing `get customresourcedefinitions` right no longer stops the Model serving page: it lists the engines and marks the add-on check **Unknown**.
 - **Chat** respects the Model catalogue: a model an admin turned off, or a researcher's private model, no longer shows in the Chat picker and is refused if asked for by name. Before, Chat read the routers directly and skipped the gateway's off-list.
 - **People, Requests** no longer shows "The requests could not be loaded" when the `models` plugin is off and a role still grants `models.review`. The researcher model section is left out instead. Removing the orphan `models.*` and `kaggle.*` grants from the live roles is still an operator task (audit fix #16).
 
