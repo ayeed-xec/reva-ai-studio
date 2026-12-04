@@ -30,6 +30,27 @@ export function LoadingState({ label }: { label: string }) {
   );
 }
 
+export function Skeleton({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`block animate-pulse rounded-box bg-hover ${className}`} />;
+}
+
+export function PageSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" className="flex flex-col gap-5">
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className="flex flex-col gap-2">
+        <Skeleton className="h-7 w-64 max-w-full" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <div aria-hidden="true" className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4">
+        <Skeleton className="h-36" />
+        <Skeleton className="h-36" />
+        <Skeleton className="h-36" />
+      </div>
+    </div>
+  );
+}
+
 interface EmptyStateProps {
   title: string;
   detail: string;

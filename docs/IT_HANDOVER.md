@@ -579,7 +579,7 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 
 **`[grading]`**: `adapter = "docker"` runs each submission in a container on the Studio host; `image` is the grader image (name and tag). `fake` scores nothing and is for tests. Needs Docker access for the service user (4.2).
 
-**`[grants]`**: `approved` is the live adapter and takes no other setting. Students and researchers start with no hours, ask for them on **Request GPU hours**, and book against what an administrator approves; the balance is kept in the database. `fake` gives every person a fixed allowance of `student_minutes` and `researcher_minutes` and is for trials only.
+**`[grants]`**: `approved` is the live adapter and takes no other setting. Students and researchers start with no hours, ask for them on **Ask for GPU time**, and book against what an administrator approves; the balance is kept in the database. `fake` gives every person a fixed allowance of `student_minutes` and `researcher_minutes` and is for trials only.
 
 **`[booking]`**
 
