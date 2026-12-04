@@ -24,6 +24,7 @@ pub mod identity;
 pub mod inference;
 pub mod labs;
 pub mod live_class;
+pub mod metering;
 pub mod metrics;
 pub mod notebooks;
 pub mod notifier;

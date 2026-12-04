@@ -32,7 +32,10 @@ pub fn compiled_in_with(
     Ok(vec![
         Box::new(studio_access::Access),
         Box::new(studio_admin::Admin::new(Arc::clone(&ports.inference))),
-        Box::new(Chat::new(Arc::clone(&ports.inference))),
+        Box::new(Chat::new(
+            Arc::clone(&ports.inference),
+            gateway.chat_meter(),
+        )),
         Box::new(Labs::new(
             Arc::clone(&ports.blobs),
             Arc::clone(&ports.roster),

@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 use studio_plugin::{Job, JobHandler, PluginState};
 use studio_ports::inference::{ChatMessage, ChatRequest, InferenceError, ModelKind, Role, Tier};
 
+use crate::budget::RAW_USAGE_DAYS;
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
+use crate::metering::PruneUsage;
 use crate::store;
 
 const WARM_UP_LIMIT: Duration = Duration::from_secs(120);
@@ -23,10 +25,25 @@ impl Job for WarmUp {
 
 pub fn handlers(gateway: &Arc<Gateway>) -> Vec<JobHandler> {
     let gateway = Arc::clone(gateway);
-    vec![JobHandler::new(move |_: WarmUp, state: PluginState| {
-        let gateway = Arc::clone(&gateway);
-        async move { warm_up(&gateway, &state).await }
-    })]
+    vec![
+        JobHandler::new(move |_: WarmUp, state: PluginState| {
+            let gateway = Arc::clone(&gateway);
+            async move { warm_up(&gateway, &state).await }
+        }),
+        JobHandler::new(|_: PruneUsage, state: PluginState| async move { prune(&state).await }),
+    ]
+}
+
+async fn prune(state: &PluginState) -> Result<(), GatewayError> {
+    let days = state.policy().number(&RAW_USAGE_DAYS);
+    let before = state.clock.now().saturating_sub(time::Duration::days(days));
+    let deleted = store::prune_usage(state.db.pool(), before).await?;
+    tracing::info!(
+        deleted,
+        days,
+        "old single-request usage rows were deleted; daily totals are kept"
+    );
+    Ok(())
 }
 
 async fn warm_up(gateway: &Gateway, state: &PluginState) -> Result<(), GatewayError> {

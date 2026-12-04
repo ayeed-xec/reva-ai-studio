@@ -1,0 +1,120 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id, b.scope AS \"scope: ScopeKind\", b.role, b.batch_id, b.user_id,\n                  coalesce(c.name, u.display_name) AS target_name,\n                  b.period AS \"period: Period\", b.measure AS \"measure: Measure\",\n                  b.limit_tokens, b.warn_percent, b.reason, b.updated_at\n           FROM gateway_budgets b\n           LEFT JOIN gateway_batches c ON c.id = b.batch_id\n           LEFT JOIN gateway_people u ON u.user_id = b.user_id\n           WHERE b.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "scope: ScopeKind",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_budget_scope",
+            "kind": {
+              "Enum": [
+                "role",
+                "batch",
+                "person"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "batch_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "target_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "period: Period",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_budget_period",
+            "kind": {
+              "Enum": [
+                "day",
+                "month"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "measure: Measure",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_budget_measure",
+            "kind": {
+              "Enum": [
+                "input",
+                "output",
+                "total"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "limit_tokens",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "warn_percent",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 10,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d0a546c4f77c9b449689c7c52f8f9665a83a3550a5e327d2328c64836f771ce7"
+}

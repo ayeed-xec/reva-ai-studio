@@ -5,9 +5,10 @@ use studio_plugin::UserId;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::budget::{Period, Spend};
 use crate::domain::{
     AccessKey, Caps, ClassUsage, KeyName, LabCaps, LabId, LabToken, ModelOff, NewUsage, Outcome,
-    PerClass, PersonalCaps, Priority, RequestKind, Settings,
+    PerClass, PersonalCaps, Priority, RequestKind, Settings, Source, tier_name,
 };
 use crate::error::GatewayError;
 
@@ -436,20 +437,58 @@ pub async fn use_access_key(
     .map(UserId::from_uuid))
 }
 
+pub struct SpendTotal {
+    pub period: Period,
+    pub spend: Spend,
+}
+
 pub async fn insert_usage(
     executor: impl PgExecutor<'_>,
     usage: &NewUsage,
-) -> Result<(), GatewayError> {
-    sqlx::query!(
-        "INSERT INTO gateway_usage (
-            id, user_id, lab_id, priority, model, kind, outcome,
-            requested_completion_tokens, granted_completion_tokens, prompt_tokens, completion_tokens,
-            queue_wait_ms, first_token_ms, duration_ms, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)",
+) -> Result<Vec<SpendTotal>, GatewayError> {
+    let billable = usage.outcome.billable(usage.completion_tokens);
+    let (input, output) = if billable {
+        (
+            i64::from(usage.prompt_tokens),
+            i64::from(usage.completion_tokens),
+        )
+    } else {
+        (0, 0)
+    };
+    let refused = i64::from(usage.outcome == Outcome::Refused);
+    let rows = sqlx::query!(
+        r#"WITH raw AS (
+               INSERT INTO gateway_usage (
+                   id, user_id, lab_id, priority, model, kind, outcome,
+                   requested_completion_tokens, granted_completion_tokens, prompt_tokens, completion_tokens,
+                   queue_wait_ms, first_token_ms, duration_ms, source, tier, access_key_id,
+                   created_at, updated_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18)
+           ), daily AS (
+               INSERT INTO gateway_usage_daily AS d
+                   (day, user_id, source, model, lab_id, requests, refused, input_tokens, output_tokens, updated_at)
+               VALUES ($19, $2, $15, $5, coalesce($3, ''), 1, $20, $21, $22, $18)
+               ON CONFLICT (day, user_id, source, model, lab_id) DO UPDATE SET
+                   requests = d.requests + 1,
+                   refused = d.refused + EXCLUDED.refused,
+                   input_tokens = d.input_tokens + EXCLUDED.input_tokens,
+                   output_tokens = d.output_tokens + EXCLUDED.output_tokens,
+                   updated_at = EXCLUDED.updated_at
+           )
+           INSERT INTO gateway_budget_spend AS s (user_id, period, starts_on, input_tokens, output_tokens, updated_at)
+           VALUES ($2, 'day', $19, $21, $22, $18), ($2, 'month', $23, $21, $22, $18)
+           ON CONFLICT (user_id, period, starts_on) DO UPDATE SET
+               input_tokens = s.input_tokens + EXCLUDED.input_tokens,
+               output_tokens = s.output_tokens + EXCLUDED.output_tokens,
+               reserved_input = greatest(s.reserved_input - CASE WHEN s.period = 'day' THEN $24::bigint ELSE $26::bigint END, 0),
+               reserved_output = greatest(s.reserved_output - CASE WHEN s.period = 'day' THEN $25::bigint ELSE $27::bigint END, 0),
+               updated_at = EXCLUDED.updated_at
+           RETURNING s.period AS "period: Period", s.input_tokens, s.output_tokens,
+                     s.reserved_input, s.reserved_output, s.top_up_tokens, s.lifted"#,
         usage.id,
         usage.user.as_uuid(),
         usage.lab.as_ref().map(LabId::as_str),
-        usage.priority as Priority,
+        usage.priority as Option<Priority>,
         usage.model,
         usage.kind as RequestKind,
         usage.outcome as Outcome,
@@ -460,11 +499,58 @@ pub async fn insert_usage(
         count(usage.queue_wait_ms),
         usage.first_token_ms.map(count),
         count(usage.duration_ms),
+        usage.source as Source,
+        usage.tier.map(tier_name),
+        usage.access_key,
         usage.at,
+        usage.day,
+        refused,
+        input,
+        output,
+        usage.month,
+        usage.reserved_day.0,
+        usage.reserved_day.1,
+        usage.reserved_month.0,
+        usage.reserved_month.1,
     )
-    .execute(executor)
+    .fetch_all(executor)
     .await?;
-    Ok(())
+    Ok(rows
+        .into_iter()
+        .map(|row| SpendTotal {
+            period: row.period,
+            spend: Spend {
+                input: row.input_tokens,
+                output: row.output_tokens,
+                reserved_input: row.reserved_input,
+                reserved_output: row.reserved_output,
+                top_up: row.top_up_tokens,
+                lifted: row.lifted,
+            },
+        })
+        .collect())
+}
+
+pub async fn access_key_id(
+    executor: impl PgExecutor<'_>,
+    hash: &[u8; 32],
+) -> Result<Option<Uuid>, GatewayError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM gateway_access_keys WHERE token_hash = $1",
+        hash.as_slice(),
+    )
+    .fetch_optional(executor)
+    .await?)
+}
+
+pub async fn prune_usage(
+    executor: impl PgExecutor<'_>,
+    before: OffsetDateTime,
+) -> Result<u64, GatewayError> {
+    let deleted = sqlx::query!("DELETE FROM gateway_usage WHERE created_at < $1", before)
+        .execute(executor)
+        .await?;
+    Ok(deleted.rows_affected())
 }
 
 pub async fn usage_since(
@@ -482,7 +568,7 @@ pub async fn usage_since(
                   coalesce(percentile_disc(0.95) WITHIN GROUP (ORDER BY queue_wait_ms), 0) AS "p95_queue_wait_ms!",
                   percentile_disc(0.95) WITHIN GROUP (ORDER BY first_token_ms) AS "p95_first_token_ms?"
            FROM gateway_usage
-           WHERE created_at >= $1
+           WHERE created_at >= $1 AND priority IS NOT NULL
            GROUP BY priority
            ORDER BY priority"#,
         since,

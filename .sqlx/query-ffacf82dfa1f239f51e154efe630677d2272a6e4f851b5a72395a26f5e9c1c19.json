@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT priority AS \"priority!: Priority\",\n                  count(*) AS \"requests!\",\n                  count(*) FILTER (WHERE outcome = 'refused') AS \"refused!\",\n                  count(*) FILTER (WHERE outcome = 'cut_short') AS \"cut_short!\",\n                  count(*) FILTER (WHERE requested_completion_tokens > granted_completion_tokens) AS \"clamped!\",\n                  coalesce(sum(prompt_tokens), 0)::bigint AS \"prompt_tokens!\",\n                  coalesce(sum(completion_tokens), 0)::bigint AS \"completion_tokens!\",\n                  coalesce(percentile_disc(0.95) WITHIN GROUP (ORDER BY queue_wait_ms), 0) AS \"p95_queue_wait_ms!\",\n                  percentile_disc(0.95) WITHIN GROUP (ORDER BY first_token_ms) AS \"p95_first_token_ms?\"\n           FROM gateway_usage\n           WHERE created_at >= $1\n           GROUP BY priority\n           ORDER BY priority",
+  "query": "SELECT priority AS \"priority!: Priority\",\n                  count(*) AS \"requests!\",\n                  count(*) FILTER (WHERE outcome = 'refused') AS \"refused!\",\n                  count(*) FILTER (WHERE outcome = 'cut_short') AS \"cut_short!\",\n                  count(*) FILTER (WHERE requested_completion_tokens > granted_completion_tokens) AS \"clamped!\",\n                  coalesce(sum(prompt_tokens), 0)::bigint AS \"prompt_tokens!\",\n                  coalesce(sum(completion_tokens), 0)::bigint AS \"completion_tokens!\",\n                  coalesce(percentile_disc(0.95) WITHIN GROUP (ORDER BY queue_wait_ms), 0) AS \"p95_queue_wait_ms!\",\n                  percentile_disc(0.95) WITHIN GROUP (ORDER BY first_token_ms) AS \"p95_first_token_ms?\"\n           FROM gateway_usage\n           WHERE created_at >= $1 AND priority IS NOT NULL\n           GROUP BY priority\n           ORDER BY priority",
   "describe": {
     "columns": [
       {
@@ -67,7 +67,7 @@
       ]
     },
     "nullable": [
-      false,
+      true,
       null,
       null,
       null,
@@ -78,5 +78,5 @@
       null
     ]
   },
-  "hash": "b319186acc1186a0566bb20c90acadd04291da03c66f4400485e0c0fc6d97fe8"
+  "hash": "ffacf82dfa1f239f51e154efe630677d2272a6e4f851b5a72395a26f5e9c1c19"
 }

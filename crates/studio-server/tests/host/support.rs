@@ -29,8 +29,8 @@ use studio_plugin::{
     Caller, Clock, EventBus, Features, ManualClock, Permission, Plugin, PluginState, UserId,
 };
 use studio_ports::fakes::{
-    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
-    RecordedMetrics, ScriptedInference,
+    InMemoryBlobStore, InMemoryLabAccess, InMemoryModelUse, InMemoryRoster, InMemorySubmissions,
+    InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
 };
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{ModelId, Tier};
@@ -360,7 +360,11 @@ pub async fn r0_host() -> Result<R0, Box<dyn Error>> {
         GpuDevice::mig(node_b, 1, 2),
     ];
     let plugins: Vec<Box<dyn Plugin>> = vec![
-        Box::new(Chat::new(inference.clone())),
+        Box::new(Chat::new(
+            inference.clone(),
+            studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()))
+                .chat_meter(),
+        )),
         Box::new(Monitoring::new(
             metrics.clone(),
             inference.clone(),
