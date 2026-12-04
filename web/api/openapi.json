@@ -18103,7 +18103,7 @@
             }
           },
           "403": {
-            "description": "The caller does not hold labs.author for this batch (not_teaching), or lacks chat.use.",
+            "description": "The caller does not hold people.import_roster for this batch (not_teaching), or lacks chat.use.",
             "content": {
               "application/json": {
                 "schema": {

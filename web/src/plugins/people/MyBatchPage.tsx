@@ -5,12 +5,12 @@ import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
-import { TutorPanel } from '../chat/TutorPanel';
 import { taughtCohortQuery, type CohortSummary } from './api';
 import { cohortSubtitle, facultyNames } from './describe';
 import { EnrolmentTable } from './EnrolmentTable';
 import { useLabsOfBatches } from './labsOfBatches';
 import { RosterImport } from './RosterImport';
+import { TutorPanel } from './TutorPanel';
 import { useCanImport } from './useTeachingRole';
 
 const moment = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
