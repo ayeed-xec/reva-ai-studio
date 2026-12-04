@@ -12,6 +12,10 @@ Every change that reaches `main` is listed here under the release that first shi
 
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
 
+### Fixes
+
+- **Cluster console, Hugging Face downloads**: the saved token goes into a secret made for that one download, which is deleted when the download ends. The shared `reva-hf-token` secret is no longer written, so delete it on the cluster (RUNBOOK 9.13). A download can name its own token secret only if the name starts with `hf-`, so no other secret in `reva-inference` reaches a helper. Downloads arrive in a hidden `.partial` folder and take their name only when complete, so a failed download no longer looks ready, and a retry resumes it instead of being refused.
+
 ## v1.0.0-rc.1 (not tagged yet)
 
 Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.

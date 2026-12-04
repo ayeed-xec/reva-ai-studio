@@ -1,6 +1,6 @@
 use serde::Serialize;
 use serde_json::Value;
-use studio_cluster::kubernetes::Kind;
+use studio_cluster::kubernetes::{Kind, ObjectRef, Removal};
 
 use super::{FOLDER, JOB_NAME, PURPOSE, SERVER};
 use crate::config::Console;
@@ -83,6 +83,9 @@ async fn transfer(console: &Console, job: &Value) -> Result<Transfer, ConsoleFai
     } else {
         None
     };
+    if finished.is_some() && metadata["labels"][PURPOSE] == DOWNLOAD {
+        forget_token(console, &name).await;
+    }
     let selector = format!("{JOB_NAME}={name}");
     let pods: Vec<Pod> = console
         .cluster
@@ -167,6 +170,23 @@ fn last_lines(log: &str) -> String {
         .filter(|line| !line.starts_with("progress\t") && !line.trim().is_empty())
         .collect();
     kept[kept.len().saturating_sub(NOTE_LINES)..].join("\n")
+}
+
+async fn forget_token(console: &Console, job: &str) {
+    let removed = console
+        .cluster
+        .delete(
+            ObjectRef {
+                kind: Kind::SECRETS,
+                namespace: Some(serving::NAMESPACE),
+                name: job,
+            },
+            &Removal::default(),
+        )
+        .await;
+    if let Err(error) = removed {
+        tracing::warn!(%job, %error, "the download's token secret could not be removed");
+    }
 }
 
 #[cfg(test)]
