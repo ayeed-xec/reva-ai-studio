@@ -55,6 +55,7 @@ impl Studio {
             alertmanager: "cattle-monitoring-system/alertmanager:9093".parse()?,
             prometheus: "cattle-monitoring-system/prometheus:9090".parse()?,
             grafana_url: "https://grafana.example.org/".parse()?,
+            offload_dashboard: None,
             rancher_url: self.cluster.origin.clone(),
             rancher_cluster: "local".to_owned(),
             session_host: "researcher.example.org".to_owned(),

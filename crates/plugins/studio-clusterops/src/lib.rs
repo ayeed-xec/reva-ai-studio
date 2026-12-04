@@ -136,6 +136,11 @@ impl Plugin for Clusterops {
                 get(sessions::list).layer(console.clone()),
             )
             .route(
+                "/sessions/capacity",
+                READ,
+                get(sessions::capacity).layer(console.clone()),
+            )
+            .route(
                 "/sessions/settings",
                 READ,
                 get(sessions::settings).layer(console.clone()),

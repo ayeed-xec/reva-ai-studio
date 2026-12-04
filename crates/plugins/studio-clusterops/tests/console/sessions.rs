@@ -480,3 +480,144 @@ async fn refuses_template_edits_that_touch_the_image_or_placeholders() -> TestRe
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn capacity_shows_free_sessions_offload_slots_shares_and_drives() -> TestResult {
+    let studio = Studio::start().await?;
+    studio.cluster.answer(
+        Method::GET,
+        SETTINGS,
+        StatusCode::OK,
+        json!({ "data": {
+            "offload_claims": "finetune-offload-slot-1..4",
+            "node_label": "reva.miphi.ai/workload=researcher",
+        } }),
+    );
+    let mut offloading = session_pod();
+    offloading["spec"]["volumes"]
+        .as_array_mut()
+        .ok_or("the pod has no volumes")?
+        .push(json!({ "name": "offload", "persistentVolumeClaim": { "claimName": "finetune-offload-slot-2" } }));
+    studio.cluster.answer(
+        Method::GET,
+        PODS,
+        StatusCode::OK,
+        json!({ "items": [offloading.clone()] }),
+    );
+    studio.cluster.answer(
+        Method::GET,
+        "/api/v1/nodes",
+        StatusCode::OK,
+        json!({ "items": [{
+            "metadata": { "name": "worker-1" },
+            "status": { "allocatable": { "nvidia.com/mig-2g.48gb": "4" } },
+        }] }),
+    );
+    studio.cluster.answer(
+        Method::GET,
+        "/api/v1/pods",
+        StatusCode::OK,
+        json!({ "items": [
+            offloading,
+            {
+                "metadata": { "name": "researcher-llm-0", "namespace": "reva-inference" },
+                "spec": { "nodeName": "worker-1", "containers": [{ "name": "vllm", "resources": { "limits": { "nvidia.com/mig-2g.48gb": "1" } } }] },
+            },
+            {
+                "metadata": { "name": "booking-1", "namespace": "reva-finetune", "labels": { "studio.reva.edu.in/booking": "b1" } },
+                "spec": { "nodeName": "worker-1", "containers": [{ "name": "workload", "resources": { "limits": { "nvidia.com/mig-2g.48gb": "1" } } }] },
+            },
+        ] }),
+    );
+    studio.cluster.answer(
+        Method::GET,
+        "/api/v1/namespaces/cattle-monitoring-system/services/http:prometheus:9090/proxy/api/v1/query",
+        StatusCode::OK,
+        json!({ "data": { "result": [{
+            "metric": { "namespace": "reva-finetune", "persistentvolumeclaim": "finetune-offload-slot-2" },
+            "value": [1_796_115_600, "32212254720"],
+        }] } }),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, body) = studio
+        .send(
+            false,
+            &holding(user, &[READ]),
+            Method::GET,
+            "/sessions/capacity",
+            None,
+        )
+        .await?;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["sessions"]["total"], 4);
+    assert_eq!(body["sessions"]["in_use"], 1);
+    assert_eq!(body["sessions"]["free"], 3);
+    assert_eq!(
+        body["sessions"]["holders"][1],
+        json!({ "slot": "finetune-offload-slot-2", "user": "priya" })
+    );
+    assert_eq!(
+        body["slices"],
+        json!({
+            "servers": ["worker-1"], "total": 4, "researcher_model": 1,
+            "bookings": 1, "aidaptiv": 1, "other": 0, "free": 1,
+        })
+    );
+    assert_eq!(body["drives"][1]["used_bytes"], 32_212_254_720_u64);
+    assert_eq!(body["drives"][0]["used_bytes"], Value::Null);
+    assert_eq!(
+        body["dashboard"],
+        "https://grafana.example.org/dashboards?query=NVMe%20Offload"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn capacity_says_drive_use_is_not_reported_when_prometheus_has_no_figures() -> TestResult {
+    let studio = Studio::start().await?;
+    studio.cluster.answer(
+        Method::GET,
+        SETTINGS,
+        StatusCode::OK,
+        json!({ "data": { "offload_claims": "finetune-offload-slot-1,finetune-offload-slot-2" } }),
+    );
+    studio
+        .cluster
+        .answer(Method::GET, PODS, StatusCode::OK, json!({ "items": [] }));
+    studio.cluster.answer(
+        Method::GET,
+        "/api/v1/nodes",
+        StatusCode::OK,
+        json!({ "items": [] }),
+    );
+    studio.cluster.answer(
+        Method::GET,
+        "/api/v1/pods",
+        StatusCode::OK,
+        json!({ "items": [] }),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, body) = studio
+        .send(
+            false,
+            &holding(user, &[READ]),
+            Method::GET,
+            "/sessions/capacity",
+            None,
+        )
+        .await?;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["sessions"]["free"], 2);
+    assert_eq!(
+        body["drives"],
+        json!([
+            { "claim": "finetune-offload-slot-1", "used_bytes": null, "capacity_bytes": null },
+            { "claim": "finetune-offload-slot-2", "used_bytes": null, "capacity_bytes": null },
+        ])
+    );
+    Ok(())
+}
