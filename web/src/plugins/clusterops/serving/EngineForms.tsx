@@ -207,8 +207,13 @@ function Shell({
   );
 }
 
-export function SwitchForm({ engine, onReview, onCancel }: FormProps & { engine: ClusterEngine }) {
-  const [draft, setDraft] = useState(startingDraft(engine));
+export function SwitchForm({
+  engine,
+  prefill,
+  onReview,
+  onCancel,
+}: FormProps & { engine: ClusterEngine; prefill?: AddPrefill }) {
+  const [draft, setDraft] = useState(startingDraft(engine, prefill));
   return (
     <Shell
       title={`Switch the model of ${engine.name}`}
@@ -249,6 +254,11 @@ export function AddForm({
         });
       }}
     >
+      {prefill === undefined ? null : (
+        <p className="text-sm text-muted md:col-span-2">
+          {`To replace a model people use now instead, cancel this and press Switch model on one of the ${tier.name} engines below; ${prefill.servedName} is filled in for you there.`}
+        </p>
+      )}
       <Text
         label="Engine name"
         hint={`Such as ${tier.name}-llm2. Its model volume must already exist with the same name.`}

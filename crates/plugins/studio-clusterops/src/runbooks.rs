@@ -186,7 +186,7 @@ pub(crate) const RUNBOOKS: [Runbook; 15] = [
     Runbook {
         id: "copy_model",
         title: "Copy a model or dataset from your computer",
-        purpose: "For files that are not on Hugging Face. A model must be on every server whose tier serves it; datasets go only on the researcher server.",
+        purpose: "For datasets, or a model folder that must reach a server by hand. To bring in a model, upload it on Compute, My models instead and use Serve it for people there: the studio checks it and copies it to the tier. A model must be on every server whose tier serves it; datasets go only on the researcher server.",
         subject: "Folder and server",
         steps: &[
             "Pick a folder name with letters, digits, dots, dashes and underscores only.",

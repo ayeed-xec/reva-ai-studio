@@ -101,6 +101,40 @@ async fn lists_each_serving_server_folders_with_size_and_the_engine_using_them()
 }
 
 #[tokio::test]
+async fn readiness_checks_the_helper_image_each_model_folder_and_the_key_rights() -> TestResult {
+    let studio = Studio::start().await?;
+    student_server(&studio);
+    studio.cluster.answer(
+        Method::POST,
+        "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews",
+        StatusCode::CREATED,
+        json!({ "status": { "allowed": false } }),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, readiness) = studio
+        .send(true, &operator(user), Method::GET, "/readiness", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::OK, "{readiness}");
+    assert_eq!(readiness["dry_run_only"], true);
+    assert_eq!(readiness["ready"], false);
+    let checks = readiness["checks"].as_array().cloned().unwrap_or_default();
+    assert_eq!(checks.len(), 3);
+    assert_eq!(checks[0]["ok"], false);
+    assert_eq!(checks[1]["label"], "Model folder on worker-2");
+    assert_eq!(checks[1]["ok"], true);
+    assert_eq!(checks[2]["ok"], false);
+    let detail = checks[2]["detail"].as_str().unwrap_or_default();
+    assert!(detail.contains("create jobs in reva-inference"), "{detail}");
+    assert!(
+        detail.contains("get pods/log in reva-inference"),
+        "{detail}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_download_is_a_job_pinned_to_the_server_that_reads_the_token_secret_by_name() -> TestResult
 {
     let studio = Studio::start().await?;

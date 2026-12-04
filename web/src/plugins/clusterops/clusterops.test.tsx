@@ -88,11 +88,22 @@ describe('cluster console', () => {
           { id: 'access', title: 'People and access', purpose: 'Who can sign in.', tasks: 12, ready: false },
         ],
       }),
+      serveApi('/api/clusterops/readiness', {
+        dry_run_only: true,
+        ready: false,
+        checks: [
+          { label: 'The helper program image', ok: true, detail: 'It is the studio helper image.' },
+          { label: 'Model folder on worker-2', ok: false, detail: 'Not checked yet.' },
+        ],
+      }),
     );
     renderStudio({ plugins, nav, path: '/clusterops' });
 
     expect(await screen.findByRole('link', { name: 'Open servers and gpus' })).toBeInTheDocument();
     expect(screen.getByText(/Practice mode/)).toBeInTheDocument();
+    const ready = await screen.findByRole('region', { name: 'Ready to change the cluster?' });
+    expect(within(ready).getByText(/Fix each item marked Not ready/)).toBeInTheDocument();
+    expect(within(ready).getByText('Model folder on worker-2')).toBeInTheDocument();
     expect(screen.getByText('Still done in Rancher for now: people and access.')).toBeInTheDocument();
   });
 

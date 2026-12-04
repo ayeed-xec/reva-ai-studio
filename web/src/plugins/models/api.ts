@@ -65,7 +65,7 @@ export function modelQuery(id: string) {
     queryFn: () => answerOf(studioApi.GET('/api/models/models/{id}', { params: { path: { id } } })),
     refetchInterval: (query) => {
       const found = query.state.data;
-      return found !== undefined && busy(found) ? LIVE_REFRESH : false;
+      return found !== undefined && (busy(found) || found.request?.state === 'copying') ? LIVE_REFRESH : false;
     },
   });
 }
@@ -183,6 +183,28 @@ export function stopEngine(id: string): Promise<void> {
 
 export async function askToShare(id: string, body: RequestDraft): Promise<string> {
   return (await answerOf(studioApi.POST('/api/models/models/{id}/requests', { params: { path: { id } }, body }))).id;
+}
+
+export async function shareNow(id: string, body: RequestDraft): Promise<void> {
+  const request = await askToShare(id, body);
+  await completed(studioApi.POST('/api/models/requests/{id}/approve', { params: { path: { id: request } } }));
+}
+
+export function servingLink(request: ModelRequest) {
+  if (request.serve === null) {
+    return null;
+  }
+  const query = new URLSearchParams({
+    add: request.serve.tier,
+    engine: request.serve.served_name,
+    model_url: request.serve.model_url,
+    served_name: request.serve.served_name,
+  });
+  return `/clusterops/serving?${query.toString()}`;
+}
+
+export function tooBig(needed: number | null, tier: number | null) {
+  return needed !== null && tier !== null && needed > tier;
 }
 
 export function withdraw(id: string): Promise<void> {

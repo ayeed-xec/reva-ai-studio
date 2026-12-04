@@ -15,7 +15,7 @@ import { ChangeProgress } from './ChangeProgress';
 import { AddForm, SettingsForm, SwitchForm, type AddPrefill } from './EngineForms';
 
 type Open =
-  | { form: 'switch' | 'settings'; engine: ClusterEngine }
+  | { form: 'switch' | 'settings'; engine: ClusterEngine; tier: string }
   | { form: 'add'; tier: ClusterTier }
   | { form: 'review'; action: ClusterAction };
 
@@ -63,7 +63,14 @@ export default function ServingPage() {
       />
       <ConsoleLinks />
       {open?.form === 'review' ? <ChangePanel action={open.action} onClose={close} /> : null}
-      {open?.form === 'switch' ? <SwitchForm engine={open.engine} onReview={review} onCancel={close} /> : null}
+      {open?.form === 'switch' ? (
+        <SwitchForm
+          engine={open.engine}
+          {...(asked !== null && open.tier === asked.tier ? { prefill: asked.prefill } : {})}
+          onReview={review}
+          onCancel={close}
+        />
+      ) : null}
       {open?.form === 'settings' ? <SettingsForm engine={open.engine} onReview={review} onCancel={close} /> : null}
       {open?.form === 'add' ? <AddForm tier={open.tier} onReview={review} onCancel={close} /> : null}
       {askedTier === undefined || asked === null ? null : (
@@ -132,14 +139,14 @@ function TierPanel({
         <div className="flex flex-wrap gap-1">
           <Button
             onClick={() => {
-              setOpen({ form: 'switch', engine });
+              setOpen({ form: 'switch', engine, tier: tier.name });
             }}
           >
             Switch model
           </Button>
           <Button
             onClick={() => {
-              setOpen({ form: 'settings', engine });
+              setOpen({ form: 'settings', engine, tier: tier.name });
             }}
           >
             Settings

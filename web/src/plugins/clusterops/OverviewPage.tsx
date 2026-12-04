@@ -3,7 +3,8 @@ import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { areaPages, areasQuery } from './api';
+import { Pill } from '../../ui/Pill';
+import { areaPages, areasQuery, readinessQuery } from './api';
 import { ConsoleLinks } from './ConsoleLinks';
 
 export default function OverviewPage() {
@@ -26,6 +27,7 @@ export default function OverviewPage() {
                   Practice mode is on: every change is checked and recorded, but nothing is sent to the cluster.
                 </p>
               ) : null}
+              <Readiness />
               <div className="grid gap-4 md:grid-cols-2">
                 {ready.map((area) => (
                   <Panel
@@ -51,5 +53,38 @@ export default function OverviewPage() {
         }}
       </QueryStatus>
     </>
+  );
+}
+
+function Readiness() {
+  const readiness = useQuery(readinessQuery);
+  return (
+    <Panel
+      title="Ready to change the cluster?"
+      actions={
+        <ButtonLink to="/clusterops/models">Open model files</ButtonLink>
+      }
+    >
+      <QueryStatus query={readiness} loading="Checking the console" failure="The console could not check itself">
+        {(found) => (
+          <div className="flex flex-col gap-2 text-sm">
+            <p className="text-muted">
+              {found.ready
+                ? 'Everything the console needs is in place. Practice mode can be turned off in studio.toml (RUNBOOK, cluster console).'
+                : 'Fix each item marked Not ready before practice mode is turned off, or changes will fail on the cluster.'}
+            </p>
+            <ul className="flex flex-col gap-2">
+              {found.checks.map((check) => (
+                <li key={check.label} className="flex flex-wrap items-start gap-2">
+                  {check.ok ? <Pill tone="ok">Ready</Pill> : <Pill tone="err">Not ready</Pill>}
+                  <span className="font-medium text-ink">{check.label}</span>
+                  <span className="text-muted">{check.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </QueryStatus>
+    </Panel>
   );
 }

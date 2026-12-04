@@ -11,6 +11,7 @@ mod monitoring;
 mod namespaces;
 mod nodes;
 mod objects;
+mod readiness;
 mod runbooks;
 mod service;
 mod serving;
@@ -55,6 +56,11 @@ fn account_changes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes 
             "/access/accounts/{user}/sign-in",
             Permission::ROLES_MANAGE,
             put(access::changes::set_sign_in).layer(console.clone()),
+        )
+        .route(
+            "/readiness",
+            READ,
+            get(readiness::readiness).layer(console.clone()),
         )
 }
 

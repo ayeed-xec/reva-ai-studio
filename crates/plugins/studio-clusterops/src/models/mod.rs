@@ -85,6 +85,20 @@ pub(crate) async fn files(
     }))
 }
 
+pub(crate) async fn last_checks(
+    console: &Console,
+) -> Result<Vec<(String, Option<ScanState>)>, ConsoleFailure> {
+    let servers: Vec<Node> = console.cluster.list(Kind::NODES, None, &[]).await?;
+    let mut states = Vec::new();
+    for server in &servers {
+        if let Some(tier) = tier_of_server(console, server) {
+            let scan = latest_scan(console, &server.metadata.name, tier, &[]).await?;
+            states.push((server.metadata.name.clone(), scan.map(|scan| scan.state)));
+        }
+    }
+    Ok(states)
+}
+
 pub(crate) async fn missing_on_tier(
     console: &Console,
     tier: &str,

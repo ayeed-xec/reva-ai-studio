@@ -8864,6 +8864,43 @@
         }
       }
     },
+    "/api/clusterops/readiness": {
+      "get": {
+        "operationId": "getClusterReadiness",
+        "responses": {
+          "200": {
+            "description": "Whether the console can leave practice mode: the helper image, each serving server's model folder and the cluster key's rights.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/clusterops/nodes": {
       "get": {
         "operationId": "getClusterServers",
@@ -32362,6 +32399,7 @@
           "note",
           "problem",
           "serve",
+          "tier_gpu_gib",
           "created_at",
           "decided_at"
         ],
@@ -32424,6 +32462,13 @@
                 "type": "null"
               }
             ]
+          },
+          "tier_gpu_gib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "GPU memory in GB that one engine of the request's tier has, when studio.toml says it; used to warn when the model will not fit."
           },
           "created_at": {
             "type": "string",
@@ -32762,12 +32807,14 @@
           "note",
           "problem",
           "serve",
+          "tier_gpu_gib",
           "created_at",
           "decided_at",
           "person",
           "bytes",
           "architecture",
           "gpu_gib",
+          "embedding",
           "repository"
         ],
         "additionalProperties": false,
@@ -32830,6 +32877,13 @@
               }
             ]
           },
+          "tier_gpu_gib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "GPU memory in GB that one engine of the request's tier has, when studio.toml says it; used to warn when the model will not fit."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -32859,6 +32913,10 @@
               "null"
             ]
           },
+          "embedding": {
+            "type": "boolean",
+            "description": "The model turns text into vectors (a BERT-style embedding model) rather than chatting."
+          },
           "repository": {
             "type": [
               "string",
@@ -32878,6 +32936,49 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OwnModelReviewItem"
+            }
+          }
+        }
+      },
+      "ClusterReadyCheck": {
+        "type": "object",
+        "required": [
+          "label",
+          "ok",
+          "detail"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterReadiness": {
+        "type": "object",
+        "required": [
+          "dry_run_only",
+          "ready",
+          "checks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "dry_run_only": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterReadyCheck"
             }
           }
         }

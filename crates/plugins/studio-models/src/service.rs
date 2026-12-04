@@ -22,7 +22,7 @@ use crate::store::{self, EntryRow, NewEntry, NewEvent};
 use crate::view::{
     BookingView, EventView, FileView, ModelDetail, ModelList, ModelSummary, NewModel, Storage,
 };
-use crate::{STUDENT_PUBLISHING, download, engine, publish};
+use crate::{REVIEW, STUDENT_PUBLISHING, download, engine, publish};
 
 pub(crate) const GIB: u64 = 1_024 * 1_024 * 1_024;
 pub(crate) const OUTBOUND_TIMEOUT: Duration = Duration::from_secs(15);
@@ -198,7 +198,7 @@ pub(crate) async fn list(
             .await?
             .is_some(),
         bookings,
-        student_publishing: state.policy().flag(&STUDENT_PUBLISHING),
+        student_publishing: state.policy().flag(&STUDENT_PUBLISHING) || caller.holds(REVIEW),
         endpoint: ENDPOINT.to_owned(),
     })
 }
@@ -212,8 +212,11 @@ pub(crate) async fn detail(
     let entry = owned(state, caller, model).await?;
     let pool = state.db.pool();
     let engines = engine::observed_of(pool, desk, entry.owner_id, state.clock.now()).await?;
-    let requests: Vec<_> = store::requests_of_model(pool, model)
-        .await?
+    let mut rows = Vec::new();
+    for row in store::requests_of_model(pool, model).await? {
+        rows.push(publish::observed(state, desk, row).await);
+    }
+    let requests: Vec<_> = rows
         .iter()
         .map(|request| publish::view(desk, request))
         .collect();
@@ -241,10 +244,7 @@ pub(crate) async fn detail(
         .iter()
         .find(|engine| engine.model_id == entry.id && engine.state.live())
         .map(engine::view);
-    summary.request = store::requests_of_model(pool, model)
-        .await?
-        .first()
-        .map(|request| publish::view(desk, request));
+    summary.request = rows.first().map(|request| publish::view(desk, request));
     Ok(ModelDetail {
         summary,
         revision: entry.revision.clone(),

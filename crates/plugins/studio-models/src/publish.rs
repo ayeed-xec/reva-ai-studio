@@ -9,16 +9,17 @@ use studio_ports::inference::Tier;
 use studio_ports::value::InvalidValue;
 use uuid::Uuid;
 
-use crate::STUDENT_PUBLISHING;
 use crate::config::PublishTarget;
 use crate::domain::{
     self, Audience, MAX_NAME_CHARS, MAX_TEXT_CHARS, ModelState, PRIVATE_PREFIX, RequestState, Step,
 };
 use crate::error::ModelsError;
+use crate::files::check;
 use crate::files::shelf::Shelf;
 use crate::service::{self, Decision, Desk, unsigned, within};
 use crate::store::{self, EntryRow, RequestChange, RequestRow};
 use crate::view::{RequestDraft, RequestView, ReviewItem, ReviewList, ServePlan};
+use crate::{REVIEW, STUDENT_PUBLISHING};
 
 const COPY_PREFIX: &str = "model-copy-";
 const COPY_LABEL: &str = "studio.reva.edu.in/model-copy";
@@ -65,8 +66,20 @@ pub(crate) fn view(desk: &Desk, request: &RequestRow) -> RequestView {
         note: request.note.clone(),
         problem: request.problem.clone(),
         serve,
+        tier_gpu_gib: desk
+            .settings
+            .target(&request.tier)
+            .and_then(|target| target.gpu_gib),
         created_at: request.created_at,
         decided_at: request.decided_at,
+    }
+}
+
+fn embedding_name(architecture: Option<&str>, served_name: String) -> String {
+    if check::is_embedding(architecture) && !served_name.contains("embed") {
+        format!("{served_name}-embed")
+    } else {
+        served_name
     }
 }
 
@@ -145,7 +158,11 @@ pub(crate) async fn request(
                     .to_owned(),
             )
         })?;
-    if draft.audience == Audience::Everyone && !state.policy().flag(&STUDENT_PUBLISHING) {
+    let served_name = embedding_name(entry.architecture.as_deref(), served_name);
+    if draft.audience == Audience::Everyone
+        && !state.policy().flag(&STUDENT_PUBLISHING)
+        && !caller.holds(REVIEW)
+    {
         return Err(ModelsError::NotAllowed(
             "Sharing your own models with students is switched off. Ask to share it with researchers instead."
                 .to_owned(),
@@ -456,6 +473,16 @@ pub(crate) async fn unpublish(
     Ok(())
 }
 
+pub(crate) async fn observed(state: &PluginState, desk: &Desk, row: RequestRow) -> RequestRow {
+    match observe(state, desk, row.clone()).await {
+        Ok(observed) => observed,
+        Err(error) => {
+            tracing::warn!(%error, request = %row.id, "a model request could not be checked");
+            row
+        }
+    }
+}
+
 async fn observe(
     state: &PluginState,
     desk: &Desk,
@@ -562,6 +589,7 @@ fn review_item(
         gpu_gib: entry
             .and_then(|entry| entry.gpu_gib)
             .and_then(|gib| u32::try_from(gib).ok()),
+        embedding: entry.is_some_and(|entry| check::is_embedding(entry.architecture.as_deref())),
         repository: entry.and_then(|entry| entry.repository.clone()),
     }
 }
@@ -574,13 +602,7 @@ pub(crate) async fn review(state: &PluginState, desk: &Desk) -> Result<ReviewLis
         .collect();
     let mut requests = Vec::new();
     for row in store::requests_to_review(state.db.pool()).await? {
-        let row = match observe(state, desk, row.clone()).await {
-            Ok(observed) => observed,
-            Err(error) => {
-                tracing::warn!(%error, request = %row.id, "a model request could not be checked");
-                row
-            }
-        };
+        let row = observed(state, desk, row).await;
         let entry = store::entry(state.db.pool(), row.model_id).await?;
         let person = names
             .get(&row.owner_id)
@@ -589,4 +611,25 @@ pub(crate) async fn review(state: &PluginState, desk: &Desk) -> Result<ReviewLis
         requests.push(review_item(desk, &row, entry.as_ref(), person));
     }
     Ok(ReviewList { requests })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_embedding_model_is_shared_under_a_name_the_gateway_lists_as_embedding() {
+        assert_eq!(
+            embedding_name(Some("BertModel"), "bge-small".to_owned()),
+            "bge-small-embed"
+        );
+        assert_eq!(
+            embedding_name(Some("XLMRobertaModel"), "multi-embed".to_owned()),
+            "multi-embed"
+        );
+        assert_eq!(
+            embedding_name(Some("LlamaForCausalLM"), "tutor".to_owned()),
+            "tutor"
+        );
+    }
 }

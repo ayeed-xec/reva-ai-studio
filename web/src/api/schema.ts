@@ -2063,6 +2063,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clusterops/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clusterops/nodes": {
         parameters: {
             query?: never;
@@ -6776,6 +6792,7 @@ export interface components {
             note: string | null;
             problem: string | null;
             serve: components["schemas"]["OwnModelServePlan"] | null;
+            tier_gpu_gib: number | null;
             created_at: string;
             decided_at: string | null;
         };
@@ -6852,16 +6869,28 @@ export interface components {
             note: string | null;
             problem: string | null;
             serve: components["schemas"]["OwnModelServePlan"] | null;
+            tier_gpu_gib: number | null;
             created_at: string;
             decided_at: string | null;
             person: string;
             bytes: number;
             architecture: string | null;
             gpu_gib: number | null;
+            embedding: boolean;
             repository: string | null;
         };
         OwnModelReviewList: {
             requests: components["schemas"]["OwnModelReviewItem"][];
+        };
+        ClusterReadyCheck: {
+            label: string;
+            ok: boolean;
+            detail: string;
+        };
+        ClusterReadiness: {
+            dry_run_only: boolean;
+            ready: boolean;
+            checks: components["schemas"]["ClusterReadyCheck"][];
         };
     };
     responses: never;
@@ -13874,6 +13903,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClusterAreaList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterReadiness"];
                 };
             };
             401: {

@@ -30,6 +30,19 @@ function researcher() {
   });
 }
 
+function administrator() {
+  const rights = ['models.own', 'models.review', 'clusterops.write'];
+  return serveApi('/api/auth/me', {
+    id: '0190c4a2-3333-7000-8000-000000000005',
+    display_name: 'Lakshmi Anand',
+    roles: ['Admin'],
+    permissions: rights,
+    everywhere: rights,
+    labs: [],
+    batches: [],
+  });
+}
+
 const booking = {
   id: bookingId,
   slice: 'R2',
@@ -195,5 +208,75 @@ describe('my models', () => {
       reason: 'The data science course uses it',
       audience: 'everyone',
     });
+  });
+
+  it('lets_an_administrator_copy_their_own_model_to_a_tier_in_one_step', async () => {
+    let card: unknown;
+    let approved = false;
+    server.use(
+      administrator(),
+      serveApi('/api/models/models', list({ student_publishing: true })),
+      serveApi(`/api/models/models/${modelId}`, model),
+      http.post(`*/api/models/models/${modelId}/requests`, async ({ request }) => {
+        card = await request.json();
+        return HttpResponse.json({ id: engineId }, { status: 201 });
+      }),
+      http.post(`*/api/models/requests/${engineId}/approve`, () => {
+        approved = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: `/my-models/${modelId}` });
+
+    const form = await screen.findByRole('form', { name: 'Serve the model' });
+    await user.type(within(form).getByLabelText(/^Licence/), 'Apache-2.0');
+    await user.type(within(form).getByLabelText(/^Source/), 'Qwen 2.5 instruct');
+    await user.type(within(form).getByLabelText(/^Why others need it/), 'Students practise prompting with it');
+    await user.selectOptions(within(form).getByLabelText('Who may use it'), 'everyone');
+    await user.click(within(form).getByRole('button', { name: 'Copy it to the tier' }));
+
+    expect(await screen.findByText(/Copying the model to the tier/)).toBeInTheDocument();
+    expect(card).toMatchObject({ audience: 'everyone' });
+    expect(approved).toBe(true);
+  });
+
+  it('offers_to_serve_a_copied_model_on_its_tier_and_warns_when_it_will_not_fit', async () => {
+    const copied: ModelDetail = {
+      ...model,
+      gpu_gib: 120,
+      request: {
+        id: engineId,
+        model_id: modelId,
+        owner_id: '0190c4a2-3333-7000-8000-000000000005',
+        name: 'Qwen Tutor',
+        served_name: 'qwen-tutor',
+        source: 'Qwen 2.5 instruct',
+        licence: 'Apache-2.0',
+        audience: 'researchers',
+        reason: 'Research groups compare against it',
+        state: 'approved',
+        tier: 'researcher',
+        note: null,
+        problem: null,
+        serve: { tier: 'researcher', model_url: '/data/models/qwen-tutor', served_name: 'qwen-tutor' },
+        tier_gpu_gib: 96,
+        created_at: '2026-12-04T08:30:00Z',
+        decided_at: '2026-12-04T08:31:00Z',
+      },
+    };
+    server.use(
+      administrator(),
+      serveApi('/api/models/models', list()),
+      serveApi(`/api/models/models/${modelId}`, copied),
+    );
+    renderStudio({ plugins, nav, path: `/my-models/${modelId}` });
+
+    const serve = await screen.findByRole('link', { name: 'Serve it on the researcher tier' });
+    expect(serve).toHaveAttribute(
+      'href',
+      '/clusterops/serving?add=researcher&engine=qwen-tutor&model_url=%2Fdata%2Fmodels%2Fqwen-tutor&served_name=qwen-tutor',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('an engine on the researcher tier has 96 GB');
+    expect(screen.getByText('3. Serve it on the tier')).toHaveAttribute('aria-current', 'step');
   });
 });

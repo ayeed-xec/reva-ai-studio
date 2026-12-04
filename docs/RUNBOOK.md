@@ -670,6 +670,29 @@ Sharing: **Ask to share it** sends a card (name, source, licence, who may use it
 
 Rollback: remove `"models"` from `[plugins] enabled` and restart. Private engines stop when their booking ends; delete any left with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/private-model`. The files and records stay.
 
+### 9.13 Add and serve a model as an administrator
+
+An admin brings any model in and serves it from the web, with no SSH and no Rancher. It uses the same pages and checks as 9.12.
+
+1. **Compute, My models**: add the model from Hugging Face (save a Hugging Face token there first for gated models; it is kept sealed and sent only to Hugging Face) or upload its folder from your computer. Large uploads resume where they stopped. The model page shows each check (config, model type, tokenizer, size, GPU memory) and becomes **Ready**.
+2. On the model page, **Serve it for people**: fill in the card and pick who may use it, which picks the tier (researchers: researcher tier; researchers and students: student tier). **Copy it to the tier** records and approves the request at once and copies the files to that tier's models folder. The page shows the four steps and where you are. If the model needs more GPU memory than one engine of that tier has (`gpu_gib` of the tier's `[[models.publish]]`), it says so in red.
+3. When the copy is done, **Serve it on the researcher tier** (or student) opens **Model serving** with **Add an engine** filled in. To replace the model people use now instead, press **Switch model** on an engine of that tier: the model folder and name are filled in there too. Review and apply it as any serving change.
+4. The change runs its steps on **Model serving** and ends with **Check that the tier answers**. The request shows **Shared** once the tier lists the model.
+
+BERT-style embedding models (`BertModel`, `RobertaModel`, `XLMRobertaModel`) pass the checks too. They are shared under a name that contains `embed`, so the gateway, chat and the model lists mark them as embedding models.
+
+Check: add `BAAI/bge-small-en-v1.5`; its checks pass and the requests list marks it as an embedding model. Add `Qwen/Qwen2.5-0.5B-Instruct`, serve it on the researcher tier as a new engine (its model volume must exist, see the runbook Add storage for a new model engine) and call it through `/api/gateway/v1`.
+
+### 9.14 Leave practice mode in the cluster console
+
+The console starts in practice mode (`[clusterops] dry_run_only = true`): it plans and records every change and sends none. Before turning it off:
+
+1. Set `[clusterops.serving] helper_image = "ghcr.io/ayeed-xec/reva-helper:<version>"`, the same release tag as the studio (section 8). The image has `sh`, `du` and the Hugging Face `hf` tool; a plain Python image has no `hf`, so downloads on **Model files** fail.
+2. Apply the studio keys' rights: `deploy/cluster/rancher/studio-roles.yaml` (SECURITY_REVIEW section 6).
+3. Restart, open **Cluster console**, and on **Model files** press **Check folder sizes** for each serving server.
+4. The overview's **Ready to change the cluster?** panel must show every item **Ready**: the helper image, the model folder (`data_dir`) on each serving server, and the console key's rights (checked with the key's own token). Each item that is not ready says what to fix.
+5. Only then set `dry_run_only = false`, `studio-server --check-config`, and restart. To go back, set it to `true` and restart.
+
 ## 10. Model API keys
 
 Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.

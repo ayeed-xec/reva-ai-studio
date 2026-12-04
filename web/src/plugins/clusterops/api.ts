@@ -49,6 +49,11 @@ export const areasQuery = queryOptions({
   queryFn: () => answerOf(studioApi.GET('/api/clusterops/areas')),
 });
 
+export const readinessQuery = queryOptions({
+  queryKey: [...consoleKey, 'readiness'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/readiness')),
+});
+
 export const serversQuery = queryOptions({
   queryKey: [...consoleKey, 'servers'],
   queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/nodes'))).servers,
