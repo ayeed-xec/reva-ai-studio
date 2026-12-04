@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO kaggle_accounts (owner_id, username, connected_at) VALUES ($1, $2, $3)\n         ON CONFLICT (owner_id) DO UPDATE SET username = $2, connected_at = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a9929f43787b3331b4778e3ad563ae28b286829cdfb3699529936ac9cc2e87f6"
+}

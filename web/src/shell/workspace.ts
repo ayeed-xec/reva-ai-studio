@@ -1,7 +1,7 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
 import type { Person, ShellNav } from '../api/client';
 import type { IconName } from '../ui/Icon';
-import type { StudioPlugin } from './plugin';
+import type { NotebookPanelProps, StudioPlugin } from './plugin';
 
 export interface WorkspaceLink {
   plugin: string;
@@ -19,6 +19,12 @@ export interface Workspace {
   person: Person;
   sections: readonly WorkspaceSection[];
   plugins: ReadonlySet<string>;
+  panels: WorkspacePanels;
+}
+
+export interface WorkspacePanels {
+  datasets: readonly ComponentType[];
+  notebook: readonly ComponentType<NotebookPanelProps>[];
 }
 
 function linkKey(plugin: string, path: string) {
@@ -40,6 +46,10 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
     person: nav.person,
     sections,
     plugins: new Set(sections.flatMap((section) => section.links.map((link) => link.plugin))),
+    panels: {
+      datasets: plugins.flatMap((plugin) => (plugin.panels?.datasets === undefined ? [] : [plugin.panels.datasets])),
+      notebook: plugins.flatMap((plugin) => (plugin.panels?.notebook === undefined ? [] : [plugin.panels.notebook])),
+    },
   };
 }
 

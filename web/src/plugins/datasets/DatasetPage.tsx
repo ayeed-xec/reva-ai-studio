@@ -28,6 +28,8 @@ import { DetailsForm } from './DetailsForm';
 import { FilePicker } from './FilePicker';
 import { Preview } from './Preview';
 
+const originLabels = { upload: 'Upload', onedrive: 'OneDrive', kaggle: 'Kaggle' } as const;
+
 function when(timestamp: string) {
   return new Date(timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
@@ -140,7 +142,7 @@ function Versions({ detail, chosen, onChoose }: { detail: DatasetDetail; chosen:
                 ),
             },
             { header: 'Added', cell: (version) => when(version.created_at) },
-            { header: 'From', cell: (version) => (version.origin === 'onedrive' ? 'OneDrive' : 'Upload') },
+            { header: 'From', cell: (version) => originLabels[version.origin] },
             { header: 'Files', numeric: true, cell: (version) => String(version.files) },
             { header: 'Size', numeric: true, cell: (version) => size(version.bytes) },
           ]}

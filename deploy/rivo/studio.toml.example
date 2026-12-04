@@ -40,6 +40,9 @@ max_file_gib = 10
 
 [datasets.onedrive]
 
+[kaggle]
+max_output_mib = 1024
+
 [compute]
 adapter = "kubernetes"
 base_url = "https://cluster.example.org"
