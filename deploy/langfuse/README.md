@@ -137,6 +137,8 @@ capture_content = true
 
 Restart with `systemctl --user restart studio-server.service`. Ask one question in **Chat**; within a minute it shows under **Tracing** in Langfuse with the user id, role, batch, model, tier, tokens and timings. `studio_langfuse_dropped_total` on the studio's metrics port counts traces that could not be sent; it should stay at 0.
 
+Instead of the file, an administrator can set the same values under **Admin → Settings → Connections → Langfuse**: paste the address, the public key and the secret key, press **Save**, then **Check connection**. Values saved there apply at once, without a restart, and win over `[telemetry.langfuse]`. The card also turns sending off, lowers the share of calls sent, and turns off keeping prompt and answer text.
+
 The admin can turn sending off, change the sample rate, or stop sending prompt and answer text on **Administration, Settings, Connections, Langfuse**, without a restart.
 
 ## 3. Upgrade
