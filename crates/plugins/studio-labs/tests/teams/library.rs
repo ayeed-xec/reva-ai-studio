@@ -672,3 +672,293 @@ async fn students_never_receive_the_solution_or_the_hidden_checks() -> TestResul
     }
     Ok(())
 }
+
+const EDITED_STARTER: &str = r##"{"cells":[{"cell_type":"markdown","metadata":{},"source":["# Sorting tiny shapes\n","\n","Fill in every **TODO** cell."]},{"cell_type":"code","execution_count":null,"metadata":{},"outputs":[],"source":["accuracy = None"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}"##;
+
+async fn manifest_of(
+    host: &Host,
+    session: &Session,
+    version: u32,
+) -> Result<Value, Box<dyn Error>> {
+    let answer = host
+        .send(
+            session,
+            Method::GET,
+            &format!("/library/labs/DEMO-CPU-01/versions/{version}"),
+            None,
+        )
+        .await?;
+    Ok(answer.body["manifest"].clone())
+}
+
+async fn edit(
+    host: &Host,
+    session: &Session,
+    base_version: u32,
+    title: &str,
+    files: Value,
+) -> Result<Answer, Box<dyn Error>> {
+    let mut manifest = manifest_of(host, session, base_version).await?;
+    if manifest.is_null() {
+        manifest = json!({});
+    }
+    manifest["title"] = json!(title);
+    let mut body = json!({ "base_version": base_version, "manifest": manifest });
+    if let (Some(body), Some(files)) = (body.as_object_mut(), files.as_object()) {
+        body.extend(files.clone());
+    }
+    host.send(
+        session,
+        Method::POST,
+        "/library/labs/DEMO-CPU-01/versions",
+        Some(body),
+    )
+    .await
+}
+
+fn kinds(history: &Answer) -> Vec<String> {
+    history.body["events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|event| event["kind"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn faculty_and_admins_save_a_new_version_and_students_cannot() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+
+    let refused = host
+        .send(
+            &people.student,
+            Method::POST,
+            "/library/labs/DEMO-CPU-01/versions",
+            Some(json!({ "base_version": 1, "manifest": manifest_of(&host, &people.faculty, 1).await? })),
+        )
+        .await?;
+    let by_faculty = edit(&host, &people.faculty, 1, "Sorting shapes", json!({})).await?;
+    let by_admin = edit(&host, &people.admin, 2, "Sorting shapes again", json!({})).await?;
+    let first = manifest_of(&host, &people.faculty, 1).await?;
+    let third = manifest_of(&host, &people.faculty, 3).await?;
+
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        by_faculty.status,
+        StatusCode::CREATED,
+        "{}",
+        by_faculty.body
+    );
+    assert_eq!(by_faculty.body["version"], 2);
+    assert_eq!(by_admin.status, StatusCode::CREATED, "{}", by_admin.body);
+    assert_eq!(by_admin.body["version"], 3);
+    assert_eq!(first["title"], "Sorting tiny shapes");
+    assert_eq!(first["version"], 1);
+    assert_eq!(third["title"], "Sorting shapes again");
+    assert_eq!(third["version"], 3);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_edit_of_an_old_or_unchanged_version_saves_nothing() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+    edit(&host, &people.faculty, 1, "Sorting shapes", json!({})).await?;
+
+    let stale = edit(&host, &people.admin, 1, "Another title", json!({})).await?;
+    let unchanged = edit(&host, &people.admin, 2, "Sorting shapes", json!({})).await?;
+    let broken = edit(
+        &host,
+        &people.admin,
+        2,
+        "Sorting shapes",
+        json!({ "checks": "print('no checks here')" }),
+    )
+    .await?;
+    let versions = host
+        .send(
+            &people.admin,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/versions/2",
+            None,
+        )
+        .await?;
+
+    assert_eq!(stale.status, StatusCode::CONFLICT);
+    assert_eq!(stale.body["code"], "library_lab_moved");
+    assert_eq!(unchanged.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(unchanged.body["code"], "library_lab_unchanged");
+    assert_eq!(broken.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(broken.body["code"], "library_lab_invalid");
+    assert_eq!(versions.body["versions"], json!([1, 2]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_history_names_who_changed_what_and_never_shows_solutions_or_checks() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+    host.clock.advance(time::Duration::minutes(5));
+    let saved = edit(
+        &host,
+        &people.faculty,
+        1,
+        "Sorting shapes",
+        json!({
+            "starter": EDITED_STARTER,
+            "solution": EDITED_STARTER.replace("accuracy = None", "accuracy = 0.95 # SAMPLE-SOLUTION-MARKER"),
+            "checks": "def check_accuracy(points=10):\n    assert accuracy > 0.9  # SAMPLE-CHECKS-MARKER\n",
+        }),
+    )
+    .await?;
+    for hidden in [true, false] {
+        host.clock.advance(time::Duration::minutes(5));
+        host.send(
+            &people.admin,
+            Method::PUT,
+            "/library/labs/DEMO-CPU-01/hidden",
+            Some(json!({ "hidden": hidden })),
+        )
+        .await?;
+    }
+
+    let (student, student_bytes) = host
+        .raw(&people.student, "/library/labs/DEMO-CPU-01/history")
+        .await?;
+    let (_, bytes) = host
+        .raw(&people.faculty, "/library/labs/DEMO-CPU-01/history")
+        .await?;
+    let history = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/history",
+            None,
+        )
+        .await?;
+    let edit_event = &history.body["events"][2];
+    let upload_event = &history.body["events"][3];
+    let files: Vec<(String, String)> = edit_event["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|file| {
+            (
+                file["name"].as_str().unwrap_or_default().to_owned(),
+                file["change"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    let starter_diff = edit_event["files"][0]["diff"].to_string();
+
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.body);
+    assert_eq!(student, StatusCode::FORBIDDEN);
+    assert!(!leaks(&student_bytes));
+    assert!(!leaks(&bytes));
+    assert_eq!(history.body["can_edit"], true);
+    assert_eq!(kinds(&history), ["shown", "hidden", "edit", "upload"]);
+    assert_eq!(history.body["events"][0]["by"]["name"], "Library Admin");
+    assert_eq!(edit_event["version"], 2);
+    assert_eq!(edit_event["by"]["name"], "Asha Rao");
+    assert_eq!(edit_event["by"]["roles"], json!(["Faculty"]));
+    assert_eq!(
+        edit_event["changes"],
+        json!([{ "field": "Title", "before": "Sorting tiny shapes", "after": "Sorting shapes" }])
+    );
+    assert_eq!(
+        files,
+        [
+            ("starter.ipynb".to_owned(), "changed".to_owned()),
+            ("solution.ipynb".to_owned(), "changed".to_owned()),
+            ("checks.py".to_owned(), "changed".to_owned()),
+        ]
+    );
+    assert!(starter_diff.contains(r#"{"kind":"removed","text":"Fill in the **TODO** cells."}"#));
+    assert!(starter_diff.contains(r#"{"kind":"added","text":"Fill in every **TODO** cell."}"#));
+    assert!(edit_event["files"][1]["diff"].is_null());
+    assert!(edit_event["files"][2]["diff"].is_null());
+    assert_eq!(upload_event["by"]["name"], "Library Admin");
+    assert_eq!(upload_event["file_name"], "sample.zip");
+    Ok(())
+}
+
+#[tokio::test]
+async fn restoring_an_old_version_saves_it_as_the_newest_and_is_recorded() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+    edit(
+        &host,
+        &people.faculty,
+        1,
+        "Sorting shapes",
+        json!({ "starter": EDITED_STARTER }),
+    )
+    .await?;
+
+    let refused = host
+        .send(
+            &people.student,
+            Method::POST,
+            "/library/labs/DEMO-CPU-01/versions/1/restore",
+            None,
+        )
+        .await?;
+    let restored = host
+        .send(
+            &people.faculty,
+            Method::POST,
+            "/library/labs/DEMO-CPU-01/versions/1/restore",
+            None,
+        )
+        .await?;
+    let again = host
+        .send(
+            &people.admin,
+            Method::POST,
+            "/library/labs/DEMO-CPU-01/versions/3/restore",
+            None,
+        )
+        .await?;
+    let newest = manifest_of(&host, &people.faculty, 3).await?;
+    let starter = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/versions/3",
+            None,
+        )
+        .await?;
+    let history = host
+        .send(
+            &people.admin,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/history",
+            None,
+        )
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(restored.status, StatusCode::CREATED, "{}", restored.body);
+    assert_eq!(restored.body["version"], 3);
+    assert_eq!(again.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(newest["title"], "Sorting tiny shapes");
+    assert_eq!(newest["version"], 3);
+    assert!(
+        starter.body["starter"]
+            .to_string()
+            .contains("Fill in the **TODO** cells.")
+    );
+    assert_eq!(kinds(&history), ["restore", "edit", "upload"]);
+    assert_eq!(history.body["events"][0]["restored_from"], 1);
+    assert_eq!(history.body["events"][0]["by"]["name"], "Asha Rao");
+    assert_eq!(
+        history.body["events"][0]["changes"],
+        json!([{ "field": "Title", "before": "Sorting shapes", "after": "Sorting tiny shapes" }])
+    );
+    Ok(())
+}

@@ -1,3 +1,4 @@
+use serde::Serialize;
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgExecutor};
 use studio_plugin::UserId;
@@ -18,6 +19,34 @@ pub(crate) struct VersionRow {
     pub created_at: OffsetDateTime,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "labs_library_change", rename_all = "snake_case")]
+pub enum ChangeKind {
+    Upload,
+    Edit,
+    Restore,
+}
+
+pub(crate) struct HistoryRow {
+    pub version: i32,
+    pub change: ChangeKind,
+    pub created_by: Uuid,
+    pub restored_from: Option<i32>,
+    pub file_name: Option<String>,
+    pub manifest: Json<LibraryManifest>,
+    pub starter_sha256: Option<String>,
+    pub solution_sha256: Option<String>,
+    pub checks_sha256: Option<String>,
+    pub created_at: OffsetDateTime,
+}
+
+pub(crate) struct VisibilityRow {
+    pub hidden: bool,
+    pub changed_by: Uuid,
+    pub created_at: OffsetDateTime,
+}
+
 pub(crate) struct StoredVersion {
     pub version: i32,
     pub content_sha256: String,
@@ -32,7 +61,10 @@ pub(crate) struct NewVersion<'a> {
     pub solution_sha256: Option<String>,
     pub checks_sha256: Option<String>,
     pub content_sha256: String,
-    pub upload: Uuid,
+    pub change: ChangeKind,
+    pub created_by: UserId,
+    pub upload: Option<Uuid>,
+    pub restored_from: Option<i32>,
     pub at: OffsetDateTime,
 }
 
@@ -165,8 +197,9 @@ pub(crate) async fn insert_version(
     sqlx::query!(
         "INSERT INTO labs_library_versions
              (library_id, version, status, title, manifest, starter_sha256, solution_sha256,
-              checks_sha256, content_sha256, upload_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+              checks_sha256, content_sha256, upload_id, created_at, change, created_by,
+              restored_from)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         version.library_id,
         version.version,
         version.status as Status,
@@ -178,6 +211,9 @@ pub(crate) async fn insert_version(
         version.content_sha256,
         version.upload,
         version.at,
+        version.change as ChangeKind,
+        version.created_by.as_uuid(),
+        version.restored_from,
     )
     .execute(executor)
     .await
@@ -208,6 +244,60 @@ pub(crate) async fn uploads(executor: impl PgExecutor<'_>) -> Result<Vec<UploadR
            FROM labs_library_uploads
            ORDER BY created_at DESC, id DESC
            LIMIT 50",
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn history(
+    executor: impl PgExecutor<'_>,
+    library_id: &str,
+) -> Result<Vec<HistoryRow>, sqlx::Error> {
+    sqlx::query_as!(
+        HistoryRow,
+        r#"SELECT v.version, v.change AS "change: ChangeKind", v.created_by, v.restored_from,
+                  u.file_name AS "file_name?", v.manifest AS "manifest: Json<LibraryManifest>",
+                  v.starter_sha256, v.solution_sha256, v.checks_sha256, v.created_at
+           FROM labs_library_versions v
+           LEFT JOIN labs_library_uploads u ON u.id = v.upload_id
+           WHERE v.library_id = $1
+           ORDER BY v.version"#,
+        library_id,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn insert_visibility(
+    executor: impl PgExecutor<'_>,
+    library_id: &str,
+    hidden: bool,
+    changed_by: UserId,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO labs_library_visibility (id, library_id, hidden, changed_by, created_at)
+         VALUES ($1, $2, $3, $4, $5)",
+        Uuid::now_v7(),
+        library_id,
+        hidden,
+        changed_by.as_uuid(),
+        at,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn visibility(
+    executor: impl PgExecutor<'_>,
+    library_id: &str,
+) -> Result<Vec<VisibilityRow>, sqlx::Error> {
+    sqlx::query_as!(
+        VisibilityRow,
+        "SELECT hidden, changed_by, created_at FROM labs_library_visibility
+         WHERE library_id = $1 ORDER BY created_at, id",
+        library_id,
     )
     .fetch_all(executor)
     .await

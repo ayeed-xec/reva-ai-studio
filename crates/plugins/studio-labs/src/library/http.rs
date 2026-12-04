@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::LabId;
 use crate::http::Files;
+use crate::library::history::{self, Edit, Event, EventKind, FileChange, Line};
 use crate::library::manifest::{LibraryManifest, Status, Track};
 use crate::library::notebook::Notebook;
 use crate::library::service::{
@@ -39,16 +40,28 @@ struct Refused {
     problems: Vec<ProblemBody>,
 }
 
-fn refused(problems: Vec<crate::library::bundle::Problem>) -> Response {
+fn refused(problems: Vec<crate::library::bundle::Problem>, edit: bool) -> Response {
     let one = problems.len() == 1;
+    let (start, end) = if edit {
+        ("The change was not saved: the lab has", "save again")
+    } else {
+        (
+            "Nothing was added to the library: the bundle has",
+            "upload the bundle again",
+        )
+    };
     let message = format!(
-        "Nothing was added to the library: the bundle has {} {}. Fix {} and upload the bundle again.",
+        "{start} {} {}. Fix {} and {end}.",
         problems.len(),
         if one { "problem" } else { "problems" },
         if one { "it" } else { "them" },
     );
     let body = Refused {
-        code: "bundle_invalid",
+        code: if edit {
+            "library_lab_invalid"
+        } else {
+            "bundle_invalid"
+        },
         message,
         problems: problems
             .into_iter()
@@ -65,7 +78,19 @@ impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let message = self.0.to_string();
         let problem = match self.0 {
-            LibraryError::Refused(problems) => return refused(problems),
+            LibraryError::Refused(problems) => return refused(problems, false),
+            LibraryError::EditRefused(problems) => return refused(problems, true),
+            LibraryError::CannotEdit => {
+                Problem::new(StatusCode::FORBIDDEN, "cannot_edit_library_labs", message)
+            }
+            LibraryError::Moved(_) => {
+                Problem::new(StatusCode::CONFLICT, "library_lab_moved", message)
+            }
+            LibraryError::NothingChanged => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "library_lab_unchanged",
+                message,
+            ),
             LibraryError::NotFound => {
                 Problem::new(StatusCode::NOT_FOUND, "library_lab_not_found", message)
             }
@@ -333,10 +358,11 @@ pub(crate) async fn compare(
 
 pub(crate) async fn hide(
     State(state): State<PluginState>,
+    caller: Caller,
     Path(id): Path<String>,
     Json(body): Json<Hidden>,
 ) -> Result<StatusCode, Failure> {
-    service::hide(&state, &id, body.hidden).await?;
+    service::hide(&state, &caller, &id, body.hidden).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -399,5 +425,133 @@ pub(crate) async fn uploads(
             .into_iter()
             .map(upload_body)
             .collect(),
+    }))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EditBody {
+    base_version: u32,
+    manifest: LibraryManifest,
+    starter: Option<String>,
+    solution: Option<String>,
+    checks: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Saved {
+    id: String,
+    version: u32,
+}
+
+pub(crate) async fn edit(
+    State(state): State<PluginState>,
+    Extension(files): Extension<Files>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Json(body): Json<EditBody>,
+) -> Result<(StatusCode, Json<Saved>), Failure> {
+    let version = history::edit(
+        &state,
+        files.as_ref(),
+        &caller,
+        &id,
+        Edit {
+            base_version: body.base_version,
+            manifest: body.manifest,
+            starter: body.starter,
+            solution: body.solution,
+            checks: body.checks,
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(Saved { id, version })))
+}
+
+pub(crate) async fn restore(
+    State(state): State<PluginState>,
+    Extension(files): Extension<Files>,
+    caller: Caller,
+    Path((id, version)): Path<(String, u32)>,
+) -> Result<(StatusCode, Json<Saved>), Failure> {
+    let version = history::restore(&state, files.as_ref(), &caller, &id, version).await?;
+    Ok((StatusCode::CREATED, Json(Saved { id, version })))
+}
+
+#[derive(Serialize)]
+struct PersonBody {
+    name: String,
+    roles: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct FileBody {
+    name: &'static str,
+    change: FileChange,
+    diff: Option<Vec<Line>>,
+}
+
+#[derive(Serialize)]
+struct EventBody {
+    kind: EventKind,
+    version: Option<u32>,
+    restored_from: Option<u32>,
+    file_name: Option<String>,
+    by: Option<PersonBody>,
+    #[serde(with = "time::serde::rfc3339")]
+    at: OffsetDateTime,
+    changes: Vec<ChangeBody>,
+    files: Vec<FileBody>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct HistoryBody {
+    id: String,
+    can_edit: bool,
+    events: Vec<EventBody>,
+}
+
+fn event_body(event: Event) -> EventBody {
+    EventBody {
+        kind: event.kind,
+        version: event.version,
+        restored_from: event.restored_from,
+        file_name: event.file_name,
+        by: event.by.map(|person| PersonBody {
+            name: person.name,
+            roles: person.roles,
+        }),
+        at: event.at,
+        changes: event
+            .changes
+            .into_iter()
+            .map(|change| ChangeBody {
+                field: change.field,
+                before: change.before,
+                after: change.after,
+            })
+            .collect(),
+        files: event
+            .files
+            .into_iter()
+            .map(|file| FileBody {
+                name: file.name,
+                change: file.change,
+                diff: file.diff,
+            })
+            .collect(),
+    }
+}
+
+pub(crate) async fn history(
+    State(state): State<PluginState>,
+    Extension(files): Extension<Files>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<HistoryBody>, Failure> {
+    let events = history::history(&state, files.as_ref(), &caller, &id).await?;
+    Ok(Json(HistoryBody {
+        id,
+        can_edit: history::may_edit(&caller),
+        events: events.into_iter().map(event_body).collect(),
     }))
 }

@@ -31,6 +31,7 @@ use studio_plugin::{
 use studio_ports::inference::InferenceBackend;
 use studio_ports::labs::LabAccess;
 use studio_ports::metering::ChatMeter;
+use studio_ports::traces::{ModelTraces, NoTraces};
 
 pub use live::ClassModelUsage;
 pub use private::{NoPrivateModels, PrivateModels};
@@ -62,8 +63,17 @@ impl Gateway {
         labs: Arc<dyn LabAccess>,
         private: Arc<dyn PrivateModels>,
     ) -> Self {
+        Self::with_traces(inference, labs, private, Arc::new(NoTraces))
+    }
+
+    pub fn with_traces(
+        inference: Arc<dyn InferenceBackend>,
+        labs: Arc<dyn LabAccess>,
+        private: Arc<dyn PrivateModels>,
+        traces: Arc<dyn ModelTraces>,
+    ) -> Self {
         Self {
-            shared: Arc::new(Shared::with_private(inference, labs, private)),
+            shared: Arc::new(Shared::with_private(inference, labs, private, traces)),
         }
     }
 }

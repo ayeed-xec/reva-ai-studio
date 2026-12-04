@@ -1,6 +1,6 @@
 use std::error::Error;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use axum::Router;
@@ -51,22 +51,43 @@ const CONFIG: &str = r#"
 "#;
 
 #[derive(Default)]
-pub struct DueBookings(AtomicU32);
+pub struct DueBookings {
+    due: AtomicU32,
+    ahead: Mutex<Vec<(OffsetDateTime, OffsetDateTime)>>,
+}
 
 impl DueBookings {
     pub fn set(&self, shares: u32) {
-        self.0.store(shares, Ordering::SeqCst);
+        self.due.store(shares, Ordering::SeqCst);
+    }
+
+    pub fn book(&self, starts_at: OffsetDateTime, ends_at: OffsetDateTime) {
+        self.ahead
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((starts_at, ends_at));
     }
 }
 
 #[async_trait]
 impl BookedShares for DueBookings {
-    async fn due_without_session(
+    async fn booked_between(
         &self,
         _resource: &ResourceName,
-        _now: OffsetDateTime,
+        from: OffsetDateTime,
+        to: OffsetDateTime,
     ) -> Result<u32, BookingsUnavailable> {
-        Ok(self.0.load(Ordering::SeqCst))
+        let ahead = self
+            .ahead
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|(starts_at, ends_at)| *starts_at < to && *ends_at > from)
+            .count();
+        Ok(self
+            .due
+            .load(Ordering::SeqCst)
+            .saturating_add(u32::try_from(ahead).unwrap_or(u32::MAX)))
     }
 }
 

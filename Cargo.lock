@@ -3218,8 +3218,18 @@ dependencies = [
 name = "studio-observability"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "base64 0.22.1",
  "prometheus",
+ "reqwest",
+ "serde_json",
+ "studio-ports",
  "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]

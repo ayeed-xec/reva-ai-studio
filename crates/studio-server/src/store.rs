@@ -18,6 +18,25 @@ const LIVE_BOOKINGS: &str = "SELECT b.id, b.user_id, b.starts_at, b.ends_at, s.i
     FROM booking_bookings b JOIN booking_slices s ON s.id = b.slice_id \
     WHERE b.state IN ('confirmed', 'active')";
 
+pub async fn trace_people(
+    pool: &PgPool,
+    user: Uuid,
+) -> Result<(Option<String>, Option<String>), sqlx::Error> {
+    sqlx::query_as(
+        "SELECT \
+           (SELECT string_agg(DISTINCT r.key, ',' ORDER BY r.key) FROM role_assignments a \
+              JOIN roles r ON r.id = a.role_id \
+             WHERE a.user_id = $1 AND (a.expires_at IS NULL OR a.expires_at > now())), \
+           (SELECT string_agg(DISTINCT c.name, ',' ORDER BY c.name) FROM users u \
+              JOIN people_enrolments e ON lower(e.email) = lower(u.email) \
+              JOIN people_cohorts c ON c.id = e.cohort_id \
+             WHERE u.id = $1)",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await
+}
+
 pub async fn booking(pool: &PgPool, id: BookingId) -> Result<Option<Booking>, BookingsError> {
     let row = sqlx::query(&format!("{LIVE_BOOKINGS} AND b.id = $1"))
         .bind(id.as_uuid())
@@ -47,17 +66,20 @@ pub async fn active_for(
         .map_err(unavailable)
 }
 
-pub async fn due_without_session(
+pub async fn booked_between(
     pool: &PgPool,
     resource: &ResourceName,
-    now: OffsetDateTime,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
 ) -> Result<u32, BookingsUnavailable> {
     let due: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM booking_bookings b JOIN booking_slices s ON s.id = b.slice_id \
-         WHERE b.state = 'confirmed' AND s.resource = $1 AND b.starts_at <= $2 AND $2 < b.ends_at",
+         WHERE (b.state = 'confirmed' OR (b.state = 'active' AND b.session_started_at IS NULL)) \
+         AND s.resource = $1 AND b.starts_at < $3 AND b.ends_at > $2",
     )
     .bind(resource.as_str())
-    .bind(now)
+    .bind(from)
+    .bind(to)
     .fetch_one(pool)
     .await
     .map_err(|error| BookingsUnavailable(error.to_string()))?;

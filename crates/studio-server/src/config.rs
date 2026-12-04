@@ -64,6 +64,36 @@ pub struct Config {
     pub kaggle: Option<KaggleConfig>,
     #[serde(default)]
     pub extensions: Option<ExtensionsConfig>,
+    #[serde(default)]
+    pub telemetry: TelemetryConfig,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TelemetryConfig {
+    pub langfuse: Option<LangfuseConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LangfuseConfig {
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    pub host: Url,
+    pub public_key: String,
+    pub secret_key_file: PathBuf,
+    #[serde(default = "every_call")]
+    pub sample_rate: f64,
+    #[serde(default = "yes")]
+    pub capture_content: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn every_call() -> f64 {
+    1.0
 }
 
 #[derive(Debug, Deserialize)]

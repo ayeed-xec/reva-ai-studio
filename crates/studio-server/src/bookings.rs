@@ -70,12 +70,13 @@ impl Bookings for PgBookings {
 
 #[async_trait]
 impl BookedShares for PgBookings {
-    async fn due_without_session(
+    async fn booked_between(
         &self,
         resource: &ResourceName,
-        now: OffsetDateTime,
+        from: OffsetDateTime,
+        to: OffsetDateTime,
     ) -> Result<u32, BookingsUnavailable> {
-        store::due_without_session(&self.pool, resource, now).await
+        store::booked_between(&self.pool, resource, from, to).await
     }
 }
 

@@ -1,18 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { ButtonLink } from '../../ui/Button';
+import { useRights } from '../../shell/useRights';
+import { Button, ButtonLink } from '../../ui/Button';
 import { Field, Select } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
+import { Tabs } from '../../ui/Tabs';
 import { EmptyState } from '../../ui/states';
 import { formatMoment } from './labels';
 import { libraryLabQuery, libraryQuery, noLibraryFilters, type LibraryLabVersion, type LibraryManifest } from './libraryApi';
 import { libraryComparePath, trackLabels, versionParam, yearLabel } from './libraryLabels';
 import { NotebookPreview } from './NotebookPreview';
+import { LibraryLabEditor } from './LibraryLabEditor';
+import { LibraryLabHistory } from './LibraryLabHistory';
 import { UseLibraryLabForm } from './UseLibraryLabForm';
 
 function Detail({ term, children }: { term: string; children: ReactNode }) {
@@ -206,13 +210,16 @@ function VersionPicker({ lab }: { lab: LibraryLabVersion }) {
 
 function Preview({ lab }: { lab: LibraryLabVersion }) {
   const { manifest } = lab;
-  return (
+  const rights = useRights();
+  const [, setSearch] = useSearchParams();
+  const [editing, setEditing] = useState(false);
+  const canEdit = rights.everywhere('labs.edit_library') && lab.version === lab.latest_version;
+  const openVersion = (version: number) => {
+    setEditing(false);
+    setSearch({ version: String(version) });
+  };
+  const details = (
     <div className="flex flex-col gap-4">
-      <PageHead
-        title={manifest.title}
-        subtitle={`${lab.id} · library version ${String(lab.version)} · added ${formatMoment(lab.uploaded_at)}`}
-        actions={<ButtonLink to="/teaching/library">Back to the library</ButtonLink>}
-      />
       <div className="flex flex-wrap items-center gap-2">
         {manifest.status === 'planned' ? <Pill tone="warn">Planned</Pill> : <Pill tone="ok">Ready</Pill>}
         {lab.hidden ? <Pill tone="neutral">Hidden from faculty</Pill> : null}
@@ -228,6 +235,48 @@ function Preview({ lab }: { lab: LibraryLabVersion }) {
       <Dataset manifest={manifest} />
       <Contents lab={lab} />
       <Starter lab={lab} />
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHead
+        title={manifest.title}
+        subtitle={`${lab.id} · library version ${String(lab.version)} · added ${formatMoment(lab.uploaded_at)}`}
+        actions={
+          <>
+            {canEdit && !editing ? (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                Edit
+              </Button>
+            ) : null}
+            <ButtonLink to="/teaching/library">Back to the library</ButtonLink>
+          </>
+        }
+      />
+      {editing ? (
+        <LibraryLabEditor
+          lab={lab}
+          onClose={() => {
+            setEditing(false);
+          }}
+          onSaved={openVersion}
+        />
+      ) : (
+        <Tabs
+          label="Library lab"
+          tabs={[
+            { id: 'lab', label: 'Lab', panel: details },
+            ...(rights.everywhere('labs.browse_library')
+              ? [{ id: 'history', label: 'History', panel: <LibraryLabHistory id={lab.id} onRestored={openVersion} /> }]
+              : []),
+          ]}
+        />
+      )}
     </div>
   );
 }
