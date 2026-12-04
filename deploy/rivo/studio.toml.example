@@ -40,6 +40,22 @@ max_file_gib = 10
 
 [datasets.onedrive]
 
+[models]
+root = "/var/lib/reva-studio/models"
+claim = "researcher-models"
+namespace = "reva-finetune"
+engine_image = "vllm/vllm-openai:v0.10.1"
+copy_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:3d6aa1786063e33e10db33324ab3cc97e8c6fefc3cef9ef940eb1753797cdbf3"
+quota_gib = 200
+max_model_gib = 60
+share_gib = 48
+
+[[models.publish]]
+tier = "researcher"
+node = "worker-1"
+claim = "finetune-models"
+serving_root = "/data/models"
+
 [compute]
 adapter = "kubernetes"
 base_url = "https://cluster.example.org"

@@ -12,6 +12,7 @@ mod health;
 pub mod identity;
 mod not_set_up;
 pub mod notebooks;
+pub mod private_models;
 pub mod registry;
 pub mod router;
 pub mod runner;

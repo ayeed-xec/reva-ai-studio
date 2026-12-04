@@ -5,6 +5,7 @@ mod embeddings;
 mod fairness;
 mod lab_access;
 mod openai;
+mod private_models;
 mod support;
 mod tiers;
 #[allow(dead_code, unused_imports)]

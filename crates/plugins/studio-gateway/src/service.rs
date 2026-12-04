@@ -6,7 +6,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
-use studio_ports::inference::{ChatMessage, ChatRequest, Embedding, EmbeddingRequest, ModelId};
+use studio_ports::inference::{
+    ChatMessage, ChatRequest, Embedding, EmbeddingRequest, InferenceError, ModelId, Tier,
+};
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
 use time::OffsetDateTime;
@@ -77,7 +79,18 @@ pub async fn answer(
     let arrived = Instant::now();
     let created = state.clock.now();
     let pool = state.db.pool();
-    ensure_model_on(pool, &question.model).await?;
+    let private = if lab_token.is_none() {
+        gateway
+            .private
+            .engine(caller.user(), &question.model)
+            .await?
+    } else {
+        None
+    };
+    if private.is_none() {
+        ensure_model_on(pool, &question.model).await?;
+        ensure_not_withheld(gateway, &question.model).await?;
+    }
     let settings = gateway.settings(pool).await?;
     let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
@@ -122,6 +135,9 @@ pub async fn answer(
     };
     let tiers = tiers::reachable(caller, lab_token.is_some());
     let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
+        if let Some(engine) = private {
+            return engine.chat(Tier::Researcher, request).await;
+        }
         let tier = tiers::serving(&*gateway.inference, tiers, &request.model).await?;
         gateway.inference.chat(tier, request).await
     })
@@ -158,6 +174,7 @@ pub async fn embed(
     let pool = state.db.pool();
     let estimate = embedding_input_tokens(&ask.inputs)?;
     ensure_model_on(pool, &ask.model).await?;
+    ensure_not_withheld(gateway, &ask.model).await?;
     let settings = gateway.settings(pool).await?;
     let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
@@ -221,6 +238,14 @@ async fn ensure_model_on(pool: &PgPool, model: &ModelId) -> Result<(), GatewayEr
     let off = store::models_off(pool).await?;
     if off.iter().any(|entry| entry.model == model.as_str()) {
         Err(GatewayError::ModelOff(model.clone()))
+    } else {
+        Ok(())
+    }
+}
+
+async fn ensure_not_withheld(gateway: &Gateway, model: &ModelId) -> Result<(), GatewayError> {
+    if gateway.private.withheld(model).await? {
+        Err(InferenceError::ModelNotFound(model.clone()).into())
     } else {
         Ok(())
     }

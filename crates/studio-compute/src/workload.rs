@@ -58,4 +58,5 @@ pub struct Workload {
     pub phase: WorkloadPhase,
     pub scheduled_on: Option<NodeName>,
     pub report: Option<String>,
+    pub address: Option<String>,
 }

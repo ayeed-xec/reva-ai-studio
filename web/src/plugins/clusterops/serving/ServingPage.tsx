@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { QueryStatus } from '../../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../../ui/Button';
 import { PageHead } from '../../../ui/PageHead';
@@ -11,7 +12,7 @@ import { ChangePanel } from '../actions/ChangePanel';
 import { servingQuery, type ClusterAction, type ClusterEngine, type ClusterTier } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
 import { ChangeProgress } from './ChangeProgress';
-import { AddForm, SettingsForm, SwitchForm } from './EngineForms';
+import { AddForm, SettingsForm, SwitchForm, type AddPrefill } from './EngineForms';
 
 type Open =
   | { form: 'switch' | 'settings'; engine: ClusterEngine }
@@ -28,12 +29,29 @@ function health(ready: number, wanted: number | null) {
   return ready >= wanted ? <Pill tone="ok">Ready</Pill> : <Pill tone="warn">Starting</Pill>;
 }
 
+function askedToAdd(params: URLSearchParams): { tier: string; prefill: AddPrefill } | null {
+  const tier = params.get('add');
+  const servedName = params.get('served_name');
+  const modelUrl = params.get('model_url');
+  if (tier === null || servedName === null || modelUrl === null) {
+    return null;
+  }
+  return { tier, prefill: { engine: params.get('engine') ?? '', modelUrl, servedName } };
+}
+
 export default function ServingPage() {
   const serving = useQuery(servingQuery);
+  const [params, setParams] = useSearchParams();
+  const asked = askedToAdd(params);
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => {
     setOpen(null);
+    if (asked !== null) {
+      setParams({});
+    }
   };
+  const askedTier =
+    asked === null || open !== null ? undefined : serving.data?.tiers.find((tier) => tier.name === asked.tier);
   const review = (action: ClusterAction) => {
     setOpen({ form: 'review', action });
   };
@@ -48,6 +66,9 @@ export default function ServingPage() {
       {open?.form === 'switch' ? <SwitchForm engine={open.engine} onReview={review} onCancel={close} /> : null}
       {open?.form === 'settings' ? <SettingsForm engine={open.engine} onReview={review} onCancel={close} /> : null}
       {open?.form === 'add' ? <AddForm tier={open.tier} onReview={review} onCancel={close} /> : null}
+      {askedTier === undefined || asked === null ? null : (
+        <AddForm tier={askedTier} prefill={asked.prefill} onReview={review} onCancel={close} />
+      )}
       <QueryStatus query={serving} loading="Loading the serving tiers" failure="The serving tiers could not be loaded">
         {(found) => (
           <>

@@ -12,6 +12,7 @@ use studio_datasets::DatasetsConfig;
 use studio_extensions::ExtensionsConfig;
 use studio_finetune::config::FinetuneConfig;
 use studio_messaging::config::MessagingConfig;
+use studio_models::ModelsConfig;
 use studio_queue::config::QueueConfig;
 use url::Url;
 
@@ -57,6 +58,8 @@ pub struct Config {
     pub notebooks: Option<NotebooksConfig>,
     #[serde(default)]
     pub datasets: Option<DatasetsConfig>,
+    #[serde(default)]
+    pub models: Option<ModelsConfig>,
     #[serde(default)]
     pub extensions: Option<ExtensionsConfig>,
 }
