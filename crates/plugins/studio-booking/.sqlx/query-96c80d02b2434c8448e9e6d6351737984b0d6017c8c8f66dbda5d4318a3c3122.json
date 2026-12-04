@@ -1,23 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO booking_bookings\n               (id, user_id, pool, state, slice_id, starts_at, ends_at, checked_in_at,\n                session_started_at, ended_at, minutes_held, created_at, updated_at)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)",
+  "query": "UPDATE booking_bookings SET\n               state = $2, slice_id = $3, starts_at = $4, ends_at = $5, checked_in_at = $6,\n               session_started_at = $7, session_lost_at = $8, minutes_lost = $9, ended_at = $10,\n               minutes_held = $11, updated_at = $12\n           WHERE id = $1",
   "describe": {
     "columns": [],
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid",
-        {
-          "Custom": {
-            "name": "booking_pool",
-            "kind": {
-              "Enum": [
-                "student",
-                "researcher"
-              ]
-            }
-          }
-        },
         {
           "Custom": {
             "name": "booking_state",
@@ -41,10 +29,12 @@
         "Timestamptz",
         "Timestamptz",
         "Int4",
+        "Timestamptz",
+        "Int4",
         "Timestamptz"
       ]
     },
     "nullable": []
   },
-  "hash": "b49c041eb5bc0a3fe2ebde9ff338bf8f99de20537325d541f913158f449de998"
+  "hash": "96c80d02b2434c8448e9e6d6351737984b0d6017c8c8f66dbda5d4318a3c3122"
 }

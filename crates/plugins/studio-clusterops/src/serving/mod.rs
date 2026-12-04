@@ -12,7 +12,7 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use studio_cluster::kubernetes::{Kind, ObjectRef};
+use studio_cluster::kubernetes::{ClusterError, Kind, ObjectRef};
 use studio_plugin::{Caller, PluginState};
 use uuid::Uuid;
 
@@ -169,22 +169,26 @@ pub(crate) async fn overview(
     State(state): State<PluginState>,
     Extension(console): Extension<Arc<Console>>,
 ) -> Result<Json<Serving>, ConsoleFailure> {
-    let installed = console
+    let installed = match console
         .cluster
         .get::<Value>(ObjectRef {
             kind: CUSTOM_TYPES,
             namespace: None,
             name: ENGINE_TYPE,
         })
-        .await?
-        .is_some();
-    let runtimes: Vec<Value> = if installed {
+        .await
+    {
+        Ok(found) => Some(found.is_some()),
+        Err(ClusterError::Forbidden(_)) => None,
+        Err(error) => return Err(error.into()),
+    };
+    let runtimes: Vec<Value> = if installed == Some(false) {
+        Vec::new()
+    } else {
         console
             .cluster
             .list(Kind::VLLM_RUNTIMES, Some(NAMESPACE), &[])
             .await?
-    } else {
-        Vec::new()
     };
     let deployments: Vec<Deployment> = console
         .cluster
@@ -234,16 +238,24 @@ pub(crate) async fn overview(
         namespace: NAMESPACE,
         checks: vec![ServingCheck {
             label: "The model serving add-on is installed",
-            ok: installed,
-            detail: if installed {
-                "The cluster knows the engine type (VLLMRuntime)."
-            } else {
-                "The cluster has no engine type (VLLMRuntime). Install the production-stack serving add-on first; the runbook Set up a model serving tier lists the steps."
-            },
+            ok: installed.unwrap_or(false),
+            detail: install_detail(installed),
         }],
         tiers,
         changes: change::recent(&state).await?,
     }))
+}
+
+fn install_detail(installed: Option<bool>) -> &'static str {
+    match installed {
+        Some(true) => "The cluster knows the engine type (VLLMRuntime).",
+        Some(false) => {
+            "The cluster has no engine type (VLLMRuntime). Install the production-stack serving add-on first; the runbook Set up a model serving tier lists the steps."
+        }
+        None => {
+            "Unknown: the studio may not read customresourcedefinitions, so it cannot tell whether the serving add-on is installed. The engines below are listed anyway. Ask the cluster administrator for get customresourcedefinitions (RUNBOOK 9.13, Cluster rights)."
+        }
+    }
 }
 
 pub(crate) async fn step(

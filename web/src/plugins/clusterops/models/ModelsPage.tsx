@@ -35,6 +35,7 @@ const scanWords = {
   running: 'Checking the folders now',
   done: 'Last checked',
   failed: 'The last folder check failed',
+  unreadable: 'Log not readable (permission). Last checked',
 };
 
 function size(kilobytes: number) {
@@ -179,7 +180,11 @@ function ServerFolders({
       ) : scan.folders.length === 0 ? (
         <EmptyState
           title={`${scanWords[scan.state]}: ${scan.at}`}
-          detail="No model or dataset folders were found. Choose Add a model to download one from Hugging Face or upload one from your computer."
+          detail={
+            scan.state === 'unreadable'
+              ? "The check ran, but the studio's cluster account may not read its log (pods/log), so the folders cannot be listed. Ask the cluster administrator for get pods/log (RUNBOOK 9.13)."
+              : 'No model or dataset folders were found. Choose Add a model to download one from Hugging Face or upload one from your computer.'
+          }
         />
       ) : (
         <Table
