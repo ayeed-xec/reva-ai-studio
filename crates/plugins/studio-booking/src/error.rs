@@ -20,6 +20,14 @@ pub enum BookingError {
     )]
     NoFreeSlice(Pool),
     #[error(
+        "Every GPU share on {node} that bookings can use is taken at that time; {held_elsewhere} are held by work outside bookings. Pick another booking time."
+    )]
+    SharesInUse { node: String, held_elsewhere: u32 },
+    #[error(
+        "No GPU share is free on {node} right now, because work outside bookings is using it. You have not been charged. Try checking in again in a few minutes, while check-in is open."
+    )]
+    CheckInBlocked { node: String },
+    #[error(
         "You already have an upcoming booking or a place on the waiting list. Cancel it before booking again."
     )]
     AlreadyWaiting,
@@ -80,6 +88,8 @@ impl From<BookingError> for Problem {
             BookingError::Slot(_) => (StatusCode::UNPROCESSABLE_ENTITY, "slot_not_bookable"),
             BookingError::NoFreeSlice(_) => (StatusCode::CONFLICT, "slot_full"),
             BookingError::AlreadyWaiting => (StatusCode::CONFLICT, "already_waiting"),
+            BookingError::SharesInUse { .. } => (StatusCode::CONFLICT, "shares_in_use"),
+            BookingError::CheckInBlocked { .. } => (StatusCode::CONFLICT, "no_free_share"),
             BookingError::NotEnoughHours { .. } => {
                 (StatusCode::UNPROCESSABLE_ENTITY, "not_enough_hours")
             }

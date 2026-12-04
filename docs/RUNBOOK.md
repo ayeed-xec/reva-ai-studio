@@ -598,6 +598,8 @@ A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are
 
 Booked time is charged only while the booking's GPU is in use: from the minute the session pod (or a fine-tune run or model on the booking) is `Running`, not from check-in. While the pod is `Pending` the booking says "Your session starts as soon as a GPU share is free. You are not charged until it is running." A session that is still `Pending` when the booking ends is charged nothing. If a running session pod fails, finishes, or its node stops reporting, the booking clock deletes it within a minute and starts it again (journal: `the booked session is no longer running`), and the minutes until it runs again are not charged. A session closed by a fine-tune run or a model is not started again by the clock: the holder presses **Start session**.
 
+Bookings are checked against the live cluster. For each slice's node and GPU resource the studio takes the allocatable count, subtracts what pods other than booking sessions and their runs hold (the research model, queued jobs, a stray pod), and refuses a booking that would need more shares than that at its time: "Every GPU share on worker-1 that bookings can use is taken at that time; N are held by work outside bookings." Check-in is refused the same way while the share is held right now; nothing is charged and the holder can try again until check-in closes. If the cluster cannot be read, bookings and check-ins are accepted as before (journal: `GPU shares could not be counted`). To give bookings their shares back, remove the pod that holds them (for example the stray `aidaptiv-test-researcher`).
+
 ### 9.8 Class fine-tuning on worker-2
 
 Students fine-tune small models without booking. `worker-2` GPU 0 is split into four 24 GB MIG instances (`nvidia.com/mig-1g.24gb`). The studio keeps one runner pod per instance, `finetune-class-gpu-0` to `finetune-class-gpu-3`, and packs up to four student runs into each by their estimated memory, in a fair queue: runs from a batch with an open lab window go first, then the oldest. GPU 1 keeps the student model and is not touched. Do this in a change window: it needs GPU 0 empty.
@@ -942,6 +944,10 @@ Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **
 - Each Monday the refresh queues `insights.summarise`, which asks `Qwen3.8-27B-FP8` on the researcher tier for a summary of the week before. It sends only totals for the week and the week before, by model, lab title and programme: no names, ids, prompts or chat text. If the router is down the job fails and retries; the other pages are not affected.
 - AI usage is read from the gateway's records (`origin = 'studio'` in `insights_ai_daily`). A Langfuse source would add its own rows with another origin.
 - Turn it off: remove `"insights"` from `[plugins] enabled` and restart. The rollup tables stay until migration 0056 is rolled back.
+
+### 11.8 Langfuse
+
+Model-call traces go to a Langfuse on the MiPhi cluster. Installing, upgrading, backing it up and rolling it back, and the IT and MiPhi checklist, are in [deploy/langfuse/README.md](../deploy/langfuse/README.md). Sending is switched on and off, sampled, and stripped of prompt and answer text on **Administration, Settings, Connections, Langfuse**, without a restart. If Langfuse is down the studio drops traces and counts them in `studio_langfuse_dropped_total`; chat is never slowed or failed by it.
 
 ## 12. Contacts
 

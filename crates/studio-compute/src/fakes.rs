@@ -14,7 +14,7 @@ use crate::workload::{Workload, WorkloadPhase, WorkloadSpec};
 
 pub struct InMemoryCompute {
     namespaces: BTreeSet<Namespace>,
-    nodes: Vec<GpuNode>,
+    nodes: Mutex<Vec<GpuNode>>,
     cluster: Mutex<Cluster>,
     faults: Faults<ComputeError>,
 }
@@ -38,7 +38,7 @@ impl InMemoryCompute {
     pub fn new(namespaces: impl IntoIterator<Item = Namespace>) -> Self {
         Self {
             namespaces: namespaces.into_iter().collect(),
-            nodes: Vec::new(),
+            nodes: Mutex::new(Vec::new()),
             cluster: Mutex::new(Cluster::default()),
             faults: Faults::new(),
         }
@@ -46,8 +46,25 @@ impl InMemoryCompute {
 
     #[must_use]
     pub fn with_node(mut self, node: GpuNode) -> Self {
-        self.nodes.push(node);
+        self.nodes
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(node);
         self
+    }
+
+    pub fn set_in_use(&self, node: &str, resource: &str, in_use: u32) {
+        for gpu in self
+            .nodes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter_mut()
+            .filter(|found| found.name.as_str() == node)
+            .flat_map(|found| found.gpus.iter_mut())
+            .filter(|gpu| gpu.resource.as_str() == resource)
+        {
+            gpu.in_use = in_use;
+        }
     }
 
     pub fn set_phase(
@@ -120,7 +137,11 @@ impl ComputeProvider for InMemoryCompute {
     async fn gpu_nodes(&self, namespaces: &[Namespace]) -> Result<GpuReading, ComputeError> {
         self.faults.admit().await?;
         Ok(GpuReading {
-            nodes: self.nodes.clone(),
+            nodes: self
+                .nodes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
             unread: namespaces
                 .iter()
                 .filter(|namespace| !self.namespaces.contains(*namespace))

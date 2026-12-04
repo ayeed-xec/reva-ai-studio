@@ -59,6 +59,10 @@ impl Langfuse {
             .unwrap_or_else(PoisonError::into_inner) = settings.map(Arc::new);
     }
 
+    pub fn dropped(&self) -> u64 {
+        self.dropped.get()
+    }
+
     pub fn settings(&self) -> Option<LangfuseSettings> {
         current(&self.settings).map(|settings| (*settings).clone())
     }

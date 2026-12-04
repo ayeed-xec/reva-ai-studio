@@ -2,6 +2,7 @@
 
 pub mod aidaptiv;
 mod boards;
+mod capacity;
 pub mod clock;
 mod deadline;
 pub mod desk;

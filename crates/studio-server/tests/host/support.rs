@@ -23,7 +23,8 @@ use studio_extensions::{
 };
 use studio_labs::Labs;
 use studio_monitoring::Monitoring;
-use studio_observability::Metrics;
+use studio_observability::langfuse::Langfuse;
+use studio_observability::{IntCounter, Metrics};
 use studio_people::People;
 use studio_plugin::{
     Caller, Clock, EventBus, Features, ManualClock, Permission, Plugin, PluginState, UserId,
@@ -62,6 +63,7 @@ pub struct Host {
 pub struct Studio {
     pub secrets: Arc<dyn SecretSource>,
     pub restart: Restart,
+    pub langfuse: Arc<Langfuse>,
 }
 
 pub const EMERGENCY_ADMIN: &str = "fixture.emergency";
@@ -100,6 +102,11 @@ pub async fn host_with_settings(
     let studio = Studio {
         secrets,
         restart: Restart::new(),
+        langfuse: Langfuse::start(
+            reqwest::Client::new(),
+            None,
+            IntCounter::new("langfuse_dropped", "dropped")?,
+        ),
     };
     let host = host_built(
         database,
@@ -110,6 +117,7 @@ pub async fn host_with_settings(
             Studio {
                 secrets: Arc::clone(&studio.secrets),
                 restart: studio.restart.clone(),
+                langfuse: Arc::clone(&studio.langfuse),
             },
             from_file,
             reconnect,
@@ -170,6 +178,7 @@ fn host_built(
                 restart: studio.restart,
                 reconnect,
             })
+            .map(|settings| settings.with_langfuse(studio.langfuse))
             .map_err(Box::<dyn Error>::from)
         })
         .transpose()?;

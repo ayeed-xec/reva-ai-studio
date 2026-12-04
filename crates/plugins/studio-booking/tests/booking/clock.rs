@@ -323,10 +323,12 @@ async fn a_session_the_cluster_could_not_start_at_check_in_is_started_by_the_clo
         studio.now(),
     )
     .await?;
-    studio
-        .compute
-        .faults()
-        .fail_next_call(ComputeError::Unavailable("connection refused".to_owned()));
+    for _ in 0..2 {
+        studio
+            .compute
+            .faults()
+            .fail_next_call(ComputeError::Unavailable("connection refused".to_owned()));
+    }
 
     studio.move_to(at(10, 0));
     let checked_in = check_in(&studio, diya, booking.id).await?;

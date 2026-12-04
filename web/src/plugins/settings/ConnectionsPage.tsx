@@ -3,6 +3,7 @@ import { QueryStatus } from "../../shell/QueryStatus";
 import { PageHead } from "../../ui/PageHead";
 import { connectionsQuery, type ConnectionCard as Card } from "./api";
 import { ConnectionCard } from "./ConnectionCard";
+import { LangfuseCard } from "./LangfuseCard";
 
 function Cards({ cards }: { cards: readonly Card[] }) {
   return (
@@ -32,6 +33,7 @@ export default function ConnectionsPage() {
       >
         {(loaded) => <Cards cards={loaded} />}
       </QueryStatus>
+      <LangfuseCard />
     </>
   );
 }
