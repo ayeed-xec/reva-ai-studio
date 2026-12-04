@@ -128,6 +128,7 @@ The host calls every method once at start-up. It mounts `routes()` under `/api/<
 | Rule | How it is enforced |
 |---|---|
 | A plugin crate never depends on another plugin crate. | A test reads `cargo metadata` and fails when a crate under `crates/plugins/` depends on another one. |
+| A plugin that needs another plugin's behaviour asks for a trait in `studio-ports`, which the host wires up. | Chat calls the model through `ChatMeter`, which the gateway implements, so every chat answer is metered and budgeted like the gateway's own requests. |
 | Plugins talk to each other through events and through ids, not function calls. | Event types live in `studio-plugin::events`. |
 | A plugin owns its tables. Table names carry the plugin prefix. Only that plugin's `store` module holds SQL for them. | A test greps SQL strings for foreign prefixes. |
 | A plugin never calls `reqwest` directly. External calls go through a port. | `reqwest` is not in any plugin's `Cargo.toml`. |
