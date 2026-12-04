@@ -50,4 +50,20 @@ describe('buildWorkspace', () => {
 
     expect([...workspace.plugins].sort()).toEqual(['booking', 'home']);
   });
+
+  it('gathers_panels_that_plugins_add_to_other_pages', () => {
+    function DatasetsExtra() {
+      return null;
+    }
+    function NotebookExtra() {
+      return null;
+    }
+    const workspace = buildWorkspace(nav, [
+      manifest('home', '/'),
+      { ...manifest('kaggle'), panels: { datasets: DatasetsExtra, notebook: NotebookExtra } },
+    ]);
+
+    expect(workspace.panels.datasets).toEqual([DatasetsExtra]);
+    expect(workspace.panels.notebook).toEqual([NotebookExtra]);
+  });
 });
