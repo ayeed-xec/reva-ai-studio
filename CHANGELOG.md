@@ -12,6 +12,11 @@ Every change that reaches `main` is listed here under the release that first shi
 
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
 
+### Fixes
+
+- **Cluster console, readiness**: **Ready to leave practice mode?** now checks every cluster right the model and serving steps use (29 checks, up from 15), including `get customresourcedefinitions`, `list services`, PVC and PV reads, `cacheservers` and the deletes that replacing an engine needs. `deploy/cluster/rancher/studio-roles.yaml` and RUNBOOK 9.13 list the same set.
+- **Cluster console, Model files and serving**: a missing `pods/log` right no longer breaks the Model files page or every model and serving preview. Folder checks say **Log not readable (permission)** and downloads say so in their note. A missing `get customresourcedefinitions` right no longer stops the Model serving page: it lists the engines and marks the add-on check **Unknown**.
+
 ## v1.0.0-rc.1 (not tagged yet)
 
 Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.

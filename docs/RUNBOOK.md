@@ -748,7 +748,26 @@ What the studio needs for this:
 
    `data_dir` is the folder on each GPU server that holds `models/`; on rivo it is `/mnt/reva-data`. `upload_dir` is on the studio host and must have room for the largest model; leave it out to turn uploads off. `gpu_memory_gib` is the memory of one GPU and is used only to warn when a model will not fit.
 2. **nginx.** Uploads are sent in 16 MiB parts. `deploy/rivo/nginx/reva-studio.conf` has a location for `/api/clusterops/models/uploads/` that allows 64 MiB bodies and does not buffer them. Copy it into the live site and run `sudo nginx -t && sudo systemctl reload nginx`.
-3. **Cluster rights.** Load `deploy/cluster/rancher/studio-roles.yaml` again (`kubectl apply -f`). It adds `reva-studio-console-models`, which is bound in `reva-inference` only: `kubectl create rolebinding reva-studio-console-models -n reva-inference --clusterrole=reva-studio-console-models --user=<console user id>`. The console write roles also gained `persistentvolumes` and `persistentvolumeclaims` create, for adding an engine's model volume (`docs/SECURITY_REVIEW.md`, steps 7 and 8).
+3. **Cluster rights.** Load `deploy/cluster/rancher/studio-roles.yaml` again (`kubectl apply -f`). It adds `reva-studio-console-models`, which is bound in `reva-inference` only: `kubectl create rolebinding reva-studio-console-models -n reva-inference --clusterrole=reva-studio-console-models --user=<console user id>`. The console write roles also gained `persistentvolumes` and `persistentvolumeclaims` create, for adding an engine's model volume (`docs/SECURITY_REVIEW.md`, steps 7 and 8). Since v1.0.0-rc.2 the models role also deletes `pods`, `services` and `deployments` and gets and patches `cacheservers` in `reva-inference` (replacing an engine), and the cluster read role gets `customresourcedefinitions` (the Model serving page). The full set the readiness panel checks, in `reva-inference` unless marked cluster-wide:
+
+   | Resource | Verbs |
+   |---|---|
+   | `jobs` | create, list |
+   | `pods` | list, delete |
+   | `pods/log` | get |
+   | `pods/proxy` | get, create, update |
+   | `services` | list, delete |
+   | `services/proxy` | get |
+   | `secrets` | create, patch, delete |
+   | `vllmruntimes` | list, create, patch, delete |
+   | `cacheservers` | get, patch |
+   | `deployments` | list, delete |
+   | `persistentvolumeclaims` | get, list, create |
+   | `persistentvolumes` (cluster-wide) | get, create |
+   | `customresourcedefinitions` (cluster-wide) | get |
+   | `nodes` (cluster-wide) | list |
+
+   Ask the cluster administrator for all of them at once. Without `pods/log` the Model files page still loads, but folder checks show **Log not readable** and downloads show no progress. Without `customresourcedefinitions` the Model serving page still lists the engines and marks the add-on check **Unknown**.
 4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into the secret `reva-hf-token` in `reva-inference`, and the helper reads it as the `HF_TOKEN` environment variable. It is never on a command line, in the change history or in a log.
 
 Then restart the studio and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:

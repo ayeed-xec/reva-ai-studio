@@ -11,7 +11,7 @@ use std::sync::Arc;
 use axum::{Extension, Json};
 use serde::Serialize;
 use serde_json::Value;
-use studio_cluster::kubernetes::Kind;
+use studio_cluster::kubernetes::{ClusterError, Kind};
 
 pub(crate) use actions::{copy_upload, download, remove, scan};
 pub(crate) use transfers::Transfer;
@@ -46,6 +46,7 @@ pub(crate) enum ScanState {
     Running,
     Done,
     Failed,
+    Unreadable,
 }
 
 #[derive(Debug, Serialize)]
@@ -217,6 +218,9 @@ pub(crate) async fn missing_on_tier(
                     ));
                 }
             }
+            Some(scan) if scan.state == ScanState::Unreadable => lines.push(format!(
+                "The last folder check on {name} could not be read (the studio may not get pods/log), so the console cannot tell whether {folder} is there."
+            )),
             _ => lines.push(format!(
                 "The folders on {name} have not been checked yet, so the console cannot tell whether {folder} is there."
             )),
@@ -285,16 +289,14 @@ async fn latest_scan(
     } else {
         ScanState::Running
     };
-    let folders = if state == ScanState::Done {
+    let (state, folders) = if state == ScanState::Done {
         let job = latest["metadata"]["name"].as_str().unwrap_or_default();
-        parse(
-            &scan_log(console, job).await?,
-            tier,
-            runtimes,
-            &console.pool_label,
-        )
+        match scan_log(console, job).await? {
+            Some(log) => (state, parse(&log, tier, runtimes, &console.pool_label)),
+            None => (ScanState::Unreadable, Vec::new()),
+        }
     } else {
-        Vec::new()
+        (state, Vec::new())
     };
     Ok(Some(Scan {
         at: latest["metadata"]["creationTimestamp"]
@@ -306,7 +308,23 @@ async fn latest_scan(
     }))
 }
 
-async fn scan_log(console: &Console, job: &str) -> Result<String, ConsoleFailure> {
+pub(crate) async fn readable_log(
+    console: &Console,
+    pod: &str,
+    lines: u32,
+) -> Result<Option<String>, ClusterError> {
+    match console
+        .cluster
+        .logs(serving::NAMESPACE, pod, None, lines)
+        .await
+    {
+        Ok(log) => Ok(Some(log.unwrap_or_default())),
+        Err(ClusterError::Forbidden(_)) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+async fn scan_log(console: &Console, job: &str) -> Result<Option<String>, ConsoleFailure> {
     let selector = format!("{JOB_NAME}={job}");
     let pods: Vec<Pod> = console
         .cluster
@@ -320,13 +338,9 @@ async fn scan_log(console: &Console, job: &str) -> Result<String, ConsoleFailure
         .iter()
         .find(|pod| pod.metadata.labels.get(JOB_NAME).map(String::as_str) == Some(job))
     else {
-        return Ok(String::new());
+        return Ok(Some(String::new()));
     };
-    Ok(console
-        .cluster
-        .logs(serving::NAMESPACE, &pod.metadata.name, None, SCAN_LOG_LINES)
-        .await?
-        .unwrap_or_default())
+    Ok(readable_log(console, &pod.metadata.name, SCAN_LOG_LINES).await?)
 }
 
 fn parse(log: &str, tier: &str, runtimes: &[Value], pool_label: &str) -> Vec<Folder> {
