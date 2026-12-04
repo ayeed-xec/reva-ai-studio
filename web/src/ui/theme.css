@@ -121,3 +121,88 @@
     background: var(--color-brand);
   }
 }
+
+@layer components {
+  .textbook h1,
+  .textbook h2,
+  .textbook h3,
+  .textbook h4 {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .textbook ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+
+  .textbook ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+
+  .textbook :not(pre) > code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background-color: var(--color-side);
+    border-radius: 4px;
+    padding: 0 3px;
+  }
+
+  .textbook blockquote {
+    border-left: 3px solid var(--color-line-strong);
+    padding-left: 0.75rem;
+    color: var(--color-muted);
+  }
+
+  .textbook-table {
+    border-collapse: collapse;
+    font-size: var(--text-xs);
+  }
+
+  .textbook-table th,
+  .textbook-table td {
+    border: 1px solid var(--color-line);
+    padding: 4px 8px;
+    text-align: left;
+  }
+
+  .textbook-table th {
+    background-color: var(--color-side);
+    color: var(--color-ink);
+  }
+
+  .textbook .katex-display {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .textbook-code .hljs-keyword,
+  .textbook-code .hljs-built_in,
+  .textbook-code .hljs-selector-tag {
+    color: var(--color-info);
+  }
+
+  .textbook-code .hljs-string,
+  .textbook-code .hljs-attr,
+  .textbook-code .hljs-template-variable {
+    color: var(--color-ok);
+  }
+
+  .textbook-code .hljs-number,
+  .textbook-code .hljs-literal,
+  .textbook-code .hljs-type {
+    color: var(--color-action);
+  }
+
+  .textbook-code .hljs-comment,
+  .textbook-code .hljs-quote {
+    color: var(--color-muted);
+    font-style: italic;
+  }
+
+  .textbook-code .hljs-title,
+  .textbook-code .hljs-function {
+    color: var(--color-warn);
+  }
+}

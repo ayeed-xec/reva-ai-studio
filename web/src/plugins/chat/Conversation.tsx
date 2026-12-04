@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Suspense, lazy, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextArea } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
@@ -6,6 +6,8 @@ import { EmptyState } from '../../ui/states';
 import { attachmentTypes, uploadAttachment, type ChatAttachment, type ChatModel } from './api';
 import { answeredBy, modelLabel, modelName } from './modelName';
 import { useChat, type Turn } from './useChat';
+
+const Answer = lazy(() => import('./Answer').then(({ Answer }) => ({ default: Answer })));
 
 const statusText: Record<Exclude<Turn['status'], 'complete' | 'failed'>, string> = {
   streaming: 'Writing the answer',
@@ -24,7 +26,11 @@ function TurnView({ turn }: { turn: Turn }) {
         <p className="text-xs text-muted">Attached: {turn.attachments.map((attachment) => attachment.name).join(', ')}</p>
       )}
       <p className="text-xs font-semibold text-muted">{modelName(turn.model)}</p>
-      {turn.answer === '' ? null : <p className="text-sm whitespace-pre-wrap text-text">{turn.answer}</p>}
+      {turn.answer === '' ? null : (
+        <Suspense fallback={<p className="text-sm whitespace-pre-wrap text-text">{turn.answer}</p>}>
+          <Answer text={turn.answer} complete={turn.status !== 'streaming'} />
+        </Suspense>
+      )}
       {turn.status === 'failed' ? (
         <p role="alert" className="text-sm font-medium text-err">
           {turn.failure}
