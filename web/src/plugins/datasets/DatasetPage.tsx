@@ -6,7 +6,7 @@ import { Button } from '../../ui/Button';
 import { Field, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { Pill } from '../../ui/Pill';
+import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import {
@@ -15,7 +15,9 @@ import {
   datasetsKey,
   deleteDataset,
   kindLabels,
+  retrySync,
   setHidden,
+  setInAidaptiv,
   setInNotebook,
   size,
   updateDataset,
@@ -23,6 +25,7 @@ import {
   type Dataset,
   type DatasetDetail,
   type DatasetDetails,
+  type DatasetSync,
 } from './api';
 import { DetailsForm } from './DetailsForm';
 import { FilePicker } from './FilePicker';
@@ -76,6 +79,114 @@ function NotebookPanel({ dataset }: { dataset: Dataset }) {
             {dataset.in_notebook ? 'Take out of my notebook' : 'Add to notebook'}
           </Button>
         </div>
+      </div>
+    </Panel>
+  );
+}
+
+const syncTones: Record<DatasetSync['status'], PillTone> = {
+  copying: 'info',
+  ready: 'ok',
+  retrying: 'warn',
+  failed: 'err',
+  removing: 'neutral',
+};
+
+const syncLabels: Record<DatasetSync['status'], string> = {
+  copying: 'Copying',
+  ready: 'Ready',
+  retrying: 'Trying again',
+  failed: 'Copy failed',
+  removing: 'Removing',
+};
+
+function SyncState({ label, sync }: { label: string; sync: DatasetSync }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="flex items-center gap-2">
+        <span className="text-muted">{label}</span>
+        <Pill tone={syncTones[sync.status]}>{syncLabels[sync.status]}</Pill>
+        <span>{sync.words}</span>
+      </p>
+      {sync.path === null ? null : (
+        <p>
+          aiDAPTIV pods read it from <code className="font-mono">{sync.path}</code>.
+        </p>
+      )}
+      {sync.reason === null ? null : <p className="text-xs text-muted">Reason: {sync.reason}</p>}
+    </div>
+  );
+}
+
+function GpuPanel({ detail }: { detail: DatasetDetail }) {
+  const { dataset } = detail;
+  const refresh = useRefresh();
+  const show = useToasts((state) => state.show);
+  const retry = useMutation({
+    mutationFn: () => retrySync(dataset.id),
+    onSuccess: async () => {
+      show(`The copy of ${dataset.name} is being tried again.`, 'ok');
+      await refresh();
+    },
+    onError: (error) => {
+      show(error.message, 'err');
+    },
+  });
+  const mark = useMutation({
+    mutationFn: () => setInAidaptiv(dataset.id, !dataset.aidaptiv.marked),
+    onSuccess: async () => {
+      show(
+        dataset.aidaptiv.marked
+          ? `${dataset.name} will be taken out of the aiDAPTIV dataset folder.`
+          : `${dataset.name} is being copied to the aiDAPTIV dataset folder.`,
+        'ok',
+      );
+      await refresh();
+    },
+    onError: (error) => {
+      show(error.message, 'err');
+    },
+  });
+  const offerMark = dataset.aidaptiv.can_mark || dataset.aidaptiv.marked;
+  if (detail.gpu === null && detail.aidaptiv === null && !offerMark) {
+    return null;
+  }
+  return (
+    <Panel title="GPU copies">
+      <div className="flex flex-col gap-3 text-sm">
+        {detail.gpu === null ? null : <SyncState label="GPU cluster" sync={detail.gpu} />}
+        {detail.aidaptiv === null ? null : <SyncState label="aiDAPTIV" sync={detail.aidaptiv} />}
+        {detail.can_retry_sync ? (
+          <div>
+            <Button
+              disabled={retry.isPending}
+              onClick={() => {
+                retry.mutate();
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : null}
+        {offerMark ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-muted">
+              Everyone who uses aiDAPTIV sees the same dataset folder, so only Mine: shared and Shared (REVA) datasets
+              can go there. Private and hidden datasets never do.
+            </p>
+            <div>
+              <Button
+                variant={dataset.aidaptiv.marked ? 'secondary' : 'primary'}
+                disabled={mark.isPending}
+                onClick={() => {
+                  mark.mutate();
+                }}
+              >
+                {dataset.aidaptiv.marked ? 'Stop using in aiDAPTIV' : 'Use in aiDAPTIV'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </Panel>
   );
@@ -145,6 +256,11 @@ function Versions({ detail, chosen, onChoose }: { detail: DatasetDetail; chosen:
             { header: 'From', cell: (version) => originLabels[version.origin] },
             { header: 'Files', numeric: true, cell: (version) => String(version.files) },
             { header: 'Size', numeric: true, cell: (version) => size(version.bytes) },
+            {
+              header: 'GPU jobs',
+              cell: (version) =>
+                version.gpu === null ? '' : <Pill tone={syncTones[version.gpu.status]}>{syncLabels[version.gpu.status]}</Pill>,
+            },
           ]}
         />
         {detail.dataset.you.mine ? <NewVersion dataset={detail.dataset} /> : null}
@@ -331,6 +447,7 @@ function Page({ detail }: { detail: DatasetDetail }) {
           </p>
         ) : null}
         <NotebookPanel dataset={dataset} />
+        <GpuPanel detail={detail} />
         <Panel title={`Preview of v${String(version)}`}>
           <Preview id={dataset.id} version={version} />
         </Panel>

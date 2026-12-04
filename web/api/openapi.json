@@ -7243,7 +7243,7 @@
             }
           },
           "403": {
-            "description": "The caller lacks the permission, or the run is beyond the student limits (code student_limit).",
+            "description": "The caller lacks the permission, the run is beyond the student limits (code student_limit), or a student asked for aiDAPTIV (code aidaptiv_researchers_only).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7253,7 +7253,7 @@
             }
           },
           "409": {
-            "description": "The run is not inside an active booking the caller holds (code outside_booking), or another run is training in the booking (code booking_busy).",
+            "description": "The run is not inside an active booking the caller holds (code outside_booking), another run is training in the booking (code booking_busy), aiDAPTIV is not set up (code aidaptiv_off), or every aiDAPTIV SSD slot is in use (code aidaptiv_full).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8357,7 +8357,7 @@
             }
           },
           "409": {
-            "description": "The job needs more than one GPU share and no approved whole-GPU window covers it (code needs_whole_gpu_window), or another live job uses the checkpoint folder (code checkpoint_folder_busy).",
+            "description": "The job needs more than one GPU share and no approved whole-GPU window covers it (code needs_whole_gpu_window), or another live job uses the checkpoint folder (code checkpoint_folder_busy), or a dataset it names is still being copied to the GPU cluster (code dataset_not_ready).",
             "content": {
               "application/json": {
                 "schema": {
@@ -17714,6 +17714,303 @@
           }
         }
       }
+    },
+    "/api/finetune/aidaptiv/dry-run": {
+      "post": {
+        "operationId": "dryRunAidaptivJob",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinetuneNewRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The aiDAPTIV job and its config files as they would be created. Nothing is started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneAidaptivDryRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not an administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV is not set up (code aidaptiv_off), or every SSD slot is in use (code aidaptiv_full).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is outside what aiDAPTIV runs allow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The cluster did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{id}/aidaptiv": {
+      "put": {
+        "operationId": "addDatasetToAidaptiv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The newest version is copied to studio/<slug>/v<N> on the aiDAPTIV dataset claim, which aiDAPTIV pods see under /data/datasets/."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV copies are off, the dataset is private or hidden, or it has no files yet (code dataset_refused).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeDatasetFromAidaptiv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Your mark is removed; the copy goes away once nobody else wants it and the dataset is not Shared (REVA)."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV copies are off (code dataset_refused).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{id}/sync/retry": {
+      "post": {
+        "operationId": "retryDatasetSync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Copies that failed for good are tried again now."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/sync/files": {
+      "get": {
+        "operationId": "downloadDatasetSyncFiles",
+        "description": "Used only by the studio's own copy jobs on the GPU cluster: they send the one-time token the studio gave them as Authorization: Bearer <token> and receive the version's files as one tar archive.",
+        "responses": {
+          "200": {
+            "description": "The version's files as a tar archive.",
+            "content": {
+              "application/x-tar": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session or copy token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The token is not one a running copy job holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -22926,7 +23223,8 @@
         "type": "string",
         "enum": [
           "lora",
-          "qlora"
+          "qlora",
+          "full"
         ]
       },
       "FinetuneRunState": {
@@ -22948,7 +23246,8 @@
           "models",
           "bookings",
           "class",
-          "can_open_lab_windows"
+          "can_open_lab_windows",
+          "aidaptiv"
         ],
         "additionalProperties": false,
         "properties": {
@@ -22989,6 +23288,16 @@
           },
           "can_open_lab_windows": {
             "type": "boolean"
+          },
+          "aidaptiv": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneAidaptivOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -23017,7 +23326,9 @@
         "required": [
           "id",
           "label",
-          "parameters_millions"
+          "parameters_millions",
+          "lora_gib",
+          "full_gib"
         ],
         "additionalProperties": false,
         "properties": {
@@ -23029,6 +23340,14 @@
           },
           "parameters_millions": {
             "type": "integer"
+          },
+          "lora_gib": {
+            "type": "integer",
+            "description": "Estimated GPU memory in GB to train LoRA adapters on this model."
+          },
+          "full_gib": {
+            "type": "integer",
+            "description": "Estimated GPU memory in GB to fine-tune every weight of this model."
           }
         }
       },
@@ -23067,7 +23386,6 @@
         "type": "object",
         "required": [
           "name",
-          "booking_id",
           "template",
           "base_model",
           "dataset",
@@ -23080,7 +23398,10 @@
             "type": "string"
           },
           "booking_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "template": {
@@ -23106,6 +23427,33 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 10
+          },
+          "engine": {
+            "$ref": "#/components/schemas/FinetuneEngine"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneDataRecipe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_seq_len": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              512,
+              1024,
+              2048,
+              4096,
+              8192,
+              null
+            ]
           }
         }
       },
@@ -23150,7 +23498,8 @@
           "base_model",
           "state",
           "started_at",
-          "finished_at"
+          "finished_at",
+          "engine"
         ],
         "additionalProperties": false,
         "properties": {
@@ -23180,6 +23529,9 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/FinetuneEngine"
           }
         }
       },
@@ -23209,7 +23561,9 @@
           "metrics",
           "artefacts",
           "cluster_reachable",
-          "queue"
+          "queue",
+          "engine",
+          "offload_claim"
         ],
         "additionalProperties": false,
         "properties": {
@@ -23337,6 +23691,15 @@
                 "type": "null"
               }
             ]
+          },
+          "engine": {
+            "$ref": "#/components/schemas/FinetuneEngine"
+          },
+          "offload_claim": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -23353,7 +23716,9 @@
             "type": "string",
             "enum": [
               "gpu_memory_used_bytes",
-              "gpu_utilisation_percent"
+              "gpu_utilisation_percent",
+              "training_loss",
+              "training_step"
             ]
           },
           "value": {
@@ -23377,7 +23742,8 @@
             "type": "string",
             "enum": [
               "adapter",
-              "checkpoints"
+              "checkpoints",
+              "weights"
             ]
           },
           "location": {
@@ -30323,6 +30689,7 @@
           "files",
           "format",
           "in_notebook",
+          "aidaptiv",
           "notebook_path",
           "batches",
           "created_at",
@@ -30393,6 +30760,9 @@
           },
           "in_notebook": {
             "type": "boolean"
+          },
+          "aidaptiv": {
+            "$ref": "#/components/schemas/DatasetAidaptiv"
           },
           "notebook_path": {
             "type": "string",
@@ -30545,7 +30915,8 @@
           "files",
           "format",
           "origin",
-          "created_at"
+          "created_at",
+          "gpu"
         ],
         "additionalProperties": false,
         "properties": {
@@ -30572,6 +30943,17 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasetSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The copy of this version on the GPU cluster, shown to the owner and admins; null for others or when the studio has no GPU cluster claim."
           }
         }
       },
@@ -30609,7 +30991,10 @@
         "required": [
           "dataset",
           "versions",
-          "history"
+          "history",
+          "gpu",
+          "aidaptiv",
+          "can_retry_sync"
         ],
         "additionalProperties": false,
         "properties": {
@@ -30627,6 +31012,32 @@
             "items": {
               "$ref": "#/components/schemas/DatasetHistory"
             }
+          },
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasetSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The GPU cluster copy of the newest version. GPU jobs that name the dataset wait until it reads ready."
+          },
+          "aidaptiv": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasetSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The aiDAPTIV copy of the newest version, for Shared (REVA) datasets and those someone marked for aiDAPTIV."
+          },
+          "can_retry_sync": {
+            "type": "boolean",
+            "description": "A copy failed for good and you may press Try again."
           }
         }
       },
@@ -33858,6 +34269,206 @@
             "items": {
               "$ref": "#/components/schemas/ClusterFinding"
             }
+          }
+        }
+      },
+      "FinetuneEngine": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "aidaptiv"
+        ]
+      },
+      "FinetuneAidaptivOption": {
+        "type": "object",
+        "required": [
+          "slice_memory_gib",
+          "free_slots",
+          "total_slots",
+          "templates"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slice_memory_gib": {
+            "type": "integer"
+          },
+          "free_slots": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total_slots": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneTemplate"
+            }
+          }
+        }
+      },
+      "FinetuneDataRecipe": {
+        "type": "object",
+        "required": [
+          "strategy"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "qa",
+              "rag",
+              "pretrain"
+            ]
+          },
+          "question_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answer_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rag_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8
+          },
+          "text_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "system_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "user_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          }
+        }
+      },
+      "FinetuneAidaptivDryRun": {
+        "type": "object",
+        "required": [
+          "job_name",
+          "offload_claim",
+          "files",
+          "job"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "job_name": {
+            "type": "string"
+          },
+          "offload_claim": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object",
+            "required": [
+              "env",
+              "exp",
+              "dataset"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "env": {
+                "type": "string"
+              },
+              "exp": {
+                "type": "string"
+              },
+              "dataset": {
+                "type": "string"
+              }
+            }
+          },
+          "job": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "DatasetSyncStatus": {
+        "type": "string",
+        "enum": [
+          "copying",
+          "ready",
+          "retrying",
+          "failed",
+          "removing"
+        ],
+        "description": "Where a copy of one dataset version stands: being copied, ready, failed and tried again by itself, failed for good until someone presses Try again, or being removed."
+      },
+      "DatasetSync": {
+        "type": "object",
+        "required": [
+          "status",
+          "words",
+          "reason",
+          "path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DatasetSyncStatus"
+          },
+          "words": {
+            "type": "string",
+            "description": "The status in plain words, such as Ready for GPU jobs."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last copy failed, shown to the owner and admins only."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where aiDAPTIV pods see the files, such as /data/datasets/studio/<slug>/v2; null for the GPU cluster copy."
+          }
+        }
+      },
+      "DatasetAidaptiv": {
+        "type": "object",
+        "required": [
+          "marked",
+          "can_mark"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "marked": {
+            "type": "boolean",
+            "description": "You asked for this dataset to be copied to aiDAPTIV."
+          },
+          "can_mark": {
+            "type": "boolean",
+            "description": "You may ask for it: aiDAPTIV is on, you hold datasets.store_more, and the dataset is Mine: shared and not hidden. Everyone who uses aiDAPTIV sees the same folder, so private datasets never go there."
           }
         }
       }

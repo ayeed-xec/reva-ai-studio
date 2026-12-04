@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM datasets_in_aidaptiv WHERE person_id = $1 AND dataset_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2fcbc9bcf6575e830a16a21626fdddf080c0df6fc40e02b3d20a3252fbab3c7e"
+}

@@ -14,6 +14,7 @@ use crate::error::DatasetsError;
 use crate::files::Shelf;
 use crate::service::{self, Details, Space, Target};
 use crate::store;
+use crate::syncing;
 
 const KAGGLE: &str = "kaggle";
 const FALLBACK_NAME: &str = "Imported dataset";
@@ -180,6 +181,7 @@ impl Intake {
         let saved = service::save_staged(
             &self.pool,
             &self.shelf,
+            syncing::configured(&self.settings),
             self.clock.now(),
             person,
             opened,

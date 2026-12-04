@@ -12,6 +12,8 @@ mod onedrive;
 mod preview;
 mod service;
 mod store;
+mod sync;
+mod syncing;
 mod view;
 
 use std::sync::Arc;
@@ -27,11 +29,13 @@ pub use crate::config::{DatasetsConfig, OneDriveConfig, Settings, SettingsError}
 pub use crate::intake::{Intake, IntakeDetails, IntakeError, Kept, Opened, Room};
 pub use crate::library::Library;
 pub use crate::onedrive::EntraApp;
+pub use crate::syncing::{SYNC_PATH, SyncAccess, sync_token_owner};
 
 use crate::drive::{ImportJob, Linked};
 use crate::files::Shelf;
 use crate::onedrive::OneDrive;
 use crate::service::Desk;
+use crate::syncing::{Mirror, SyncPass};
 
 pub const USE: Permission = Permission::new("datasets.use");
 pub const STORE_MORE: Permission = Permission::new("datasets.store_more");
@@ -64,6 +68,27 @@ fn quota(key: &'static str, label: &'static str, help: &'static str, gib: u32) -
 pub struct Datasets {
     desk: Arc<Desk>,
     policies: [PolicyField; 4],
+}
+
+fn copy_routes(routes: Routes, desk: &Extension<Arc<Desk>>) -> Routes {
+    routes
+        .route(
+            "/datasets/{id}/aidaptiv",
+            STORE_MORE,
+            put(http::add_to_aidaptiv)
+                .delete(http::remove_from_aidaptiv)
+                .layer(desk.clone()),
+        )
+        .route(
+            "/datasets/{id}/sync/retry",
+            USE,
+            post(http::retry_sync).layer(desk.clone()),
+        )
+        .route(
+            "/sync/files",
+            USE,
+            get(http::sync_files).layer(desk.clone()),
+        )
 }
 
 pub struct OneDriveAccess {
@@ -108,13 +133,26 @@ impl Datasets {
                 settings,
                 roster,
                 onedrive,
+                mirror: None,
                 student_quota,
                 researcher_quota,
             }),
             policies: [STUDENTS_SHARE, ONEDRIVE, student_quota, researcher_quota],
         })
     }
+
+    pub fn with_sync(mut self, access: SyncAccess) -> Result<Self, SyncSetupError> {
+        let mirror = Mirror::new(access).map_err(|error| SyncSetupError(error.to_string()))?;
+        let desk = Arc::get_mut(&mut self.desk)
+            .ok_or_else(|| SyncSetupError("the plugin is already in use".to_owned()))?;
+        desk.mirror = Some(mirror);
+        Ok(self)
+    }
 }
+
+#[derive(Debug, thiserror::Error)]
+#[error("the copy of datasets to the GPU cluster could not be set up: {0}")]
+pub struct SyncSetupError(String);
 
 impl Plugin for Datasets {
     fn id(&self) -> &'static str {
@@ -139,7 +177,7 @@ impl Plugin for Datasets {
 
     fn routes(&self) -> Routes {
         let desk = Extension(Arc::clone(&self.desk));
-        Routes::new()
+        let routes = Routes::new()
             .route(
                 "/datasets",
                 USE,
@@ -175,8 +213,17 @@ impl Plugin for Datasets {
                     .delete(http::remove_from_notebook)
                     .layer(desk.clone()),
             )
-            .route("/datasets/{id}/hide", PUBLISH, post(http::hide))
-            .route("/datasets/{id}/show", PUBLISH, post(http::show))
+            .route(
+                "/datasets/{id}/hide",
+                PUBLISH,
+                post(http::hide).layer(desk.clone()),
+            )
+            .route(
+                "/datasets/{id}/show",
+                PUBLISH,
+                post(http::show).layer(desk.clone()),
+            );
+        copy_routes(routes, &desk)
             .route(
                 "/uploads",
                 USE,
@@ -245,10 +292,17 @@ impl Plugin for Datasets {
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
-        let desk = Arc::clone(&self.desk);
-        vec![JobHandler::new(move |job: ImportJob, state| {
-            let desk = Arc::clone(&desk);
-            async move { drive::run_import(&state, &desk, job.import).await }
-        })]
+        let imports = Arc::clone(&self.desk);
+        let syncs = Arc::clone(&self.desk);
+        vec![
+            JobHandler::new(move |job: ImportJob, state| {
+                let desk = Arc::clone(&imports);
+                async move { drive::run_import(&state, &desk, job.import).await }
+            }),
+            JobHandler::new(move |pass: SyncPass, state| {
+                let desk = Arc::clone(&syncs);
+                async move { syncing::run_pass(&state, &desk, &pass).await }
+            }),
+        ]
     }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT name FROM finetune_runs\n         WHERE owner_id = $1 AND booking_id IS NULL AND state IN ('waiting', 'starting', 'running')",
+  "query": "SELECT name FROM finetune_runs\n         WHERE owner_id = $1 AND booking_id IS NULL AND engine = 'standard'\n           AND state IN ('waiting', 'starting', 'running')",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       false
     ]
   },
-  "hash": "d48ff3359a5b766befaa109801dccf452eb7d7af13057b27350f820dcaac91c0"
+  "hash": "35b65dc9c5d0b1de6a8ee0cdd7aa8b5da16ee211d6b6c90034e51112a66dc738"
 }

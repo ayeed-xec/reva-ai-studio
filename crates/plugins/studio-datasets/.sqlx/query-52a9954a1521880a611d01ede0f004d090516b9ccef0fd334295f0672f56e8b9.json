@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id!\" FROM datasets_entries\n           UNION\n           SELECT dataset_id FROM datasets_syncs",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "52a9954a1521880a611d01ede0f004d090516b9ccef0fd334295f0672f56e8b9"
+}

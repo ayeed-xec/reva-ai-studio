@@ -12,7 +12,8 @@
             "kind": {
               "Enum": [
                 "adapter",
-                "checkpoints"
+                "checkpoints",
+                "weights"
               ]
             }
           }

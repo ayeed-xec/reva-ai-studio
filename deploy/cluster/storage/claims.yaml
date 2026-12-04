@@ -1,3 +1,34 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: reva-datasets
+  labels:
+    app.kubernetes.io/managed-by: reva-ai-studio
+provisioner: driver.longhorn.io
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: Immediate
+parameters:
+  numberOfReplicas: "2"
+  staleReplicaTimeout: "30"
+  fsType: ext4
+  recurringJobSelector: '[{"name":"reva-datasets-daily","isGroup":false}]'
+---
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: reva-datasets-daily
+  namespace: longhorn-system
+  labels:
+    app.kubernetes.io/managed-by: reva-ai-studio
+spec:
+  task: snapshot
+  cron: "0 21 * * *"
+  retain: 7
+  concurrency: 1
+  groups: []
+  labels: {}
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -36,7 +67,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: reva-ai-studio
 spec:
-  storageClassName: longhorn
+  storageClassName: reva-datasets
   accessModes:
     - ReadWriteMany
   resources:

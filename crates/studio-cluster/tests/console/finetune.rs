@@ -11,6 +11,7 @@ use crate::recorder::{Recorder, TOKEN, TestResult};
 
 const PROXY: &str = "/k8s/clusters/local";
 const SPACE: &str = "/k8s/clusters/local/api/v1/namespaces/reva-finetune";
+const JOBS: &str = "/k8s/clusters/local/apis/batch/v1/namespaces/reva-finetune/jobs";
 
 async fn space() -> Result<(Recorder, KubernetesFinetune), Box<dyn std::error::Error>> {
     let recorder = Recorder::start().await?;
@@ -65,12 +66,45 @@ async fn lists_only_the_aidaptiv_sessions_with_the_folders_they_hold() -> TestRe
             },
             { "metadata": { "name": "aidaptiv-ravi", "deletionTimestamp": "2026-12-03T10:00:00Z" }, "status": { "phase": "Succeeded" } },
             { "metadata": { "name": "ssh-gateway-0" } },
+            {
+                "metadata": { "name": "aidaptiv-job-1a2b-x7k2q", "labels": { "batch.kubernetes.io/job-name": "aidaptiv-job-1a2b" } },
+                "spec": { "volumes": [
+                    { "name": "offload", "persistentVolumeClaim": { "claimName": "finetune-offload-slot-3" } },
+                ] },
+                "status": { "phase": "Running" },
+            },
+        ] }),
+    );
+    recorder.answer(
+        Method::GET,
+        JOBS,
+        StatusCode::OK,
+        &json!({ "items": [
+            {
+                "metadata": { "name": "aidaptiv-job-1a2b" },
+                "spec": { "template": { "spec": { "volumes": [
+                    { "name": "offload", "persistentVolumeClaim": { "claimName": "finetune-offload-slot-3" } },
+                ] } } },
+                "status": {},
+            },
+            {
+                "metadata": { "name": "aidaptiv-job-9f8e" },
+                "spec": { "template": { "spec": { "volumes": [
+                    { "name": "offload", "persistentVolumeClaim": { "claimName": "finetune-offload-slot-4" } },
+                ] } } },
+                "status": { "conditions": [ { "type": "Complete", "status": "True" } ] },
+            },
+            { "metadata": { "name": "nightly-backup" }, "spec": { "template": { "spec": {} } } },
         ] }),
     );
 
     let pods = space.session_pods().await?;
 
-    assert_eq!(pods.len(), 2);
+    assert_eq!(pods.len(), 4);
+    assert_eq!(pods[2].name, "aidaptiv-job-1a2b");
+    assert_eq!(pods[2].claims, ["finetune-offload-slot-3"]);
+    assert!(!pods[2].finished);
+    assert!(pods[3].finished);
     assert_eq!(
         pods[0].claims,
         ["finetune-home-u-priya1", "finetune-offload-slot-2"]

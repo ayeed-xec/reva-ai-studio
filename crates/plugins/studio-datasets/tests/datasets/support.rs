@@ -12,9 +12,13 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use studio_auth::sealed::SealedSecrets;
 use studio_auth::secret::{SecretSource, SecretString};
+use studio_compute::fakes::InMemoryCompute;
+use studio_compute::labels::Labels;
+use studio_compute::names::{Namespace, WorkloadName};
+use studio_compute::workload::{Workload, WorkloadPhase};
 use studio_datasets::{
     Datasets, DatasetsConfig, EntraApp, Library, OVERSEE, OneDriveAccess, PUBLISH, STORE_MORE,
-    Settings, USE,
+    Settings, SyncAccess, USE,
 };
 use studio_db::TestDb;
 use studio_plugin::{
@@ -32,9 +36,12 @@ pub type TestResult = Result<(), Box<dyn Error>>;
 pub const GIB: i64 = 1_024 * 1_024 * 1_024;
 const MONDAY_NINE_AM: i64 = 1_796_115_600;
 pub const REDIRECT: &str = "https://studio.example.edu/api/datasets/onedrive/callback";
+pub const NAMESPACE: &str = "reva-finetune";
+const SYNC_KIND: &str = "datasets.sync";
 
 pub struct Studio {
     pub roster: Arc<InMemoryRoster>,
+    pub compute: Arc<InMemoryCompute>,
     pub clock: Arc<ManualClock>,
     pub plugin: Arc<Datasets>,
     pub library: Library,
@@ -107,7 +114,13 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
     };
     let roster = Arc::new(InMemoryRoster::new());
     let library = Library::new(database.db().pool().clone(), &settings, roster.clone());
-    let plugin = Arc::new(Datasets::new(settings, roster.clone(), access)?);
+    let compute = Arc::new(InMemoryCompute::new([Namespace::new(NAMESPACE)?]));
+    let plugin = Arc::new(Datasets::new(settings, roster.clone(), access)?.with_sync(
+        SyncAccess {
+            compute: compute.clone(),
+            public_url: Url::parse("https://studio.example.edu")?,
+        },
+    )?);
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
     ));
@@ -130,6 +143,7 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
     let app = Router::new().nest("/api/datasets", routes.with_state(state.clone()));
     Ok(Studio {
         roster,
+        compute,
         clock,
         plugin,
         library,
@@ -266,6 +280,20 @@ impl Studio {
         Ok(self.app.clone().oneshot(request).await?)
     }
 
+    pub async fn fetch_copy(
+        &self,
+        person: &Person,
+        token: &str,
+    ) -> Result<Response, Box<dyn Error>> {
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/api/datasets/sync/files")
+            .extension(person.caller.clone())
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())?;
+        Ok(self.app.clone().oneshot(request).await?)
+    }
+
     async fn answer(&self, request: Request) -> Result<Answer, Box<dyn Error>> {
         let response = self.app.clone().oneshot(request).await?;
         let status = response.status();
@@ -369,9 +397,59 @@ impl Studio {
 
     pub async fn run_jobs(&self, payload: Value) -> TestResult {
         for handler in self.plugin.jobs() {
-            handler.run(payload.clone(), self.state.clone()).await?;
+            if handler.kind() != SYNC_KIND {
+                handler.run(payload.clone(), self.state.clone()).await?;
+            }
         }
         Ok(())
+    }
+
+    pub async fn sync(&self) -> TestResult {
+        for handler in self.plugin.jobs() {
+            if handler.kind() == SYNC_KIND {
+                handler.run(json!({}), self.state.clone()).await?;
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn copy_jobs(&self) -> Result<Vec<Workload>, Box<dyn Error>> {
+        use studio_compute::provider::ComputeProvider;
+        let mut jobs = self
+            .compute
+            .list_workloads(&Namespace::new(NAMESPACE)?, &Labels::new())
+            .await?;
+        jobs.sort_by(|left, right| left.spec.name.cmp(&right.spec.name));
+        Ok(jobs)
+    }
+
+    pub async fn finish_copies(&self, phase: &WorkloadPhase) -> Result<usize, Box<dyn Error>> {
+        let namespace = Namespace::new(NAMESPACE)?;
+        let jobs = self.copy_jobs().await?;
+        for job in &jobs {
+            self.compute
+                .set_phase(&namespace, &job.spec.name, phase.clone());
+        }
+        Ok(jobs.len())
+    }
+
+    pub async fn copied(&self) -> TestResult {
+        self.sync().await?;
+        self.finish_copies(&WorkloadPhase::Succeeded).await?;
+        self.sync().await
+    }
+
+    pub fn finish_copy(&self, name: &WorkloadName, phase: WorkloadPhase) -> bool {
+        Namespace::new(NAMESPACE)
+            .is_ok_and(|namespace| self.compute.set_phase(&namespace, name, phase))
+    }
+
+    pub async fn copies(&self) -> Result<Vec<(String, String, String, String)>, Box<dyn Error>> {
+        Ok(sqlx::query_as(
+            "SELECT target, path, want, state FROM datasets_syncs ORDER BY target, path",
+        )
+        .fetch_all(self.pool())
+        .await?)
     }
 
     pub async fn secrets(&self) -> Result<SealedSecrets, Box<dyn Error>> {

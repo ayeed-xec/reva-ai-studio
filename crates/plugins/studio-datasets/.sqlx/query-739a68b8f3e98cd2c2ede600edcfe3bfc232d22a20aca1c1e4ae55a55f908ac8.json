@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.owner_id FROM datasets_syncs s\n         JOIN datasets_entries e ON e.id = s.dataset_id\n         WHERE s.token_hash = $1 AND s.state = 'running' AND s.running = 'copy'\n           AND s.started_at > $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "739a68b8f3e98cd2c2ede600edcfe3bfc232d22a20aca1c1e4ae55a55f908ac8"
+}

@@ -10,12 +10,13 @@ use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
 use sqlx::PgPool;
-use studio_compute::fakes::InMemoryCompute;
+use studio_compute::fakes::{InMemoryCompute, InMemoryFinetune};
+use studio_compute::finetune::{FinetuneSettings, OFFLOAD_CLAIMS};
 use studio_compute::names::{Namespace, ResourceName};
 use studio_db::TestDb;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId};
 use studio_finetune::config::{FinetuneConfig, Settings};
-use studio_finetune::{Finetune, OPEN_LAB_WINDOW, RUN, RUN_RESEARCH};
+use studio_finetune::{Finetune, INSPECT_JOBS, OPEN_LAB_WINDOW, RUN, RUN_RESEARCH};
 use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, Scope, UserId,
 };
@@ -78,8 +79,34 @@ pub const CLASS_CONFIG: &str = r#"
     models = ["Qwen/Qwen2.5-0.5B"]
 "#;
 
+pub const AIDAPTIV_CONFIG: &str = r#"
+    namespace = "reva-finetune"
+    trainer_image = "registry.example.org/reva/trainer:2026.11"
+    trainer_command = ["python", "-m", "reva_train"]
+    artefact_root = "/artefacts/finetune/"
+    artefact_claim = "finetune-artefacts"
+    datasets_claim = "finetune-datasets"
+    models_claim = "finetune-models"
+    memory_mib = 16384
+    models = [
+        { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
+        { id = "meta-llama/Llama-3.1-8B", label = "Llama 3.1 8B", parameters_millions = 8030 },
+    ]
+
+    [aidaptiv]
+    enabled = true
+    image = "docker.io/library/aidaptiv-runtime:1"
+    local_queue = "researcher-jobs"
+    gpu_resource = "nvidia.com/mig-2g.48gb"
+    node_selector = "reva.miphi.ai/workload=researcher"
+    memory_mib = 131072
+    max_hours = 48
+    slice_memory_gib = 48
+"#;
+
 pub struct Lab {
     pub compute: Arc<InMemoryCompute>,
+    pub space: Arc<InMemoryFinetune>,
     pub bookings: Arc<InMemoryBookings>,
     pub metrics: Arc<RecordedMetrics>,
     pub roster: Arc<InMemoryRoster>,
@@ -119,6 +146,14 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
     let metrics = Arc::new(RecordedMetrics::new());
     let roster = Arc::new(InMemoryRoster::new());
     let library = Arc::new(InMemoryDatasets::new());
+    let space = Arc::new(InMemoryFinetune::new(FinetuneSettings {
+        values: [(
+            OFFLOAD_CLAIMS.to_owned(),
+            "finetune-offload-slot-1..4".to_owned(),
+        )]
+        .into(),
+        template: None,
+    }));
     let plugin = Arc::new(Finetune::new(
         settings(config)?,
         compute.clone(),
@@ -126,6 +161,7 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
         metrics.clone(),
         roster.clone(),
         library.clone(),
+        Some(space.clone()),
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
     let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
@@ -146,6 +182,7 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
     let app = Router::new().nest("/api/finetune", routes.with_state(state.clone()));
     Ok(Lab {
         compute,
+        space,
         bookings,
         metrics,
         roster,
@@ -185,6 +222,10 @@ impl Lab {
 
     pub async fn researcher(&self) -> Result<Person, Box<dyn Error>> {
         self.person("researcher", &[RUN, RUN_RESEARCH]).await
+    }
+
+    pub async fn admin(&self) -> Result<Person, Box<dyn Error>> {
+        self.person("admin", &[RUN, INSPECT_JOBS]).await
     }
 
     pub async fn teacher(&self, batch: Uuid) -> Result<Person, Box<dyn Error>> {

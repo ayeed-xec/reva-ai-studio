@@ -13,6 +13,7 @@ use crate::drive::{self, Reply};
 use crate::error::DatasetsError;
 use crate::preview::Preview;
 use crate::service::{self, Desk, Target};
+use crate::syncing;
 use crate::view::{
     CallbackQuery, ConnectStarted, Created, DatasetDetail, DatasetList, DecisionDraft,
     DetailsDraft, DriveList, FileReceived, FolderQuery, ImportDraft, ImportList, ImportView,
@@ -86,12 +87,13 @@ pub(crate) async fn detail(
 
 pub(crate) async fn update(
     State(state): State<PluginState>,
+    Extension(desk): Shared,
     caller: Caller,
     Path(dataset): Path<String>,
     draft: Result<Json<DetailsDraft>, JsonRejection>,
 ) -> Answer<StatusCode> {
     let dataset = id(&dataset)?;
-    service::update(&state, &caller, dataset, body(draft, "dataset")?).await?;
+    service::update(&state, &desk, &caller, dataset, body(draft, "dataset")?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -187,27 +189,83 @@ pub(crate) async fn remove_from_notebook(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(crate) async fn add_to_aidaptiv(
+    State(state): State<PluginState>,
+    Extension(desk): Shared,
+    caller: Caller,
+    Path(dataset): Path<String>,
+) -> Answer<StatusCode> {
+    service::set_in_aidaptiv(&state, &desk, &caller, id(&dataset)?, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn remove_from_aidaptiv(
+    State(state): State<PluginState>,
+    Extension(desk): Shared,
+    caller: Caller,
+    Path(dataset): Path<String>,
+) -> Answer<StatusCode> {
+    service::set_in_aidaptiv(&state, &desk, &caller, id(&dataset)?, false).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn retry_sync(
+    State(state): State<PluginState>,
+    Extension(desk): Shared,
+    caller: Caller,
+    Path(dataset): Path<String>,
+) -> Answer<StatusCode> {
+    service::retry_sync(&state, &desk, &caller, id(&dataset)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn sync_files(
+    State(state): State<PluginState>,
+    Extension(desk): Shared,
+    headers: HeaderMap,
+) -> Answer<Response> {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .ok_or(DatasetsError::NotFound)?;
+    let body = syncing::files(&state, &desk, token).await?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-tar"),
+            ),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        body,
+    )
+        .into_response())
+}
+
 pub(crate) async fn hide(
     State(state): State<PluginState>,
+    Extension(desk): Shared,
     caller: Caller,
     Path(dataset): Path<String>,
     draft: Result<Json<ReasonDraft>, JsonRejection>,
 ) -> Answer<StatusCode> {
     let dataset = id(&dataset)?;
     let draft = body(draft, "reason")?;
-    service::set_hidden(&state, &caller, dataset, &draft.reason, true).await?;
+    service::set_hidden(&state, &desk, &caller, dataset, &draft.reason, true).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 pub(crate) async fn show(
     State(state): State<PluginState>,
+    Extension(desk): Shared,
     caller: Caller,
     Path(dataset): Path<String>,
     draft: Result<Json<ReasonDraft>, JsonRejection>,
 ) -> Answer<StatusCode> {
     let dataset = id(&dataset)?;
     let draft = body(draft, "reason")?;
-    service::set_hidden(&state, &caller, dataset, &draft.reason, false).await?;
+    service::set_hidden(&state, &desk, &caller, dataset, &draft.reason, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,3 +1,4 @@
+mod aidaptiv;
 mod bookings;
 mod class_runs;
 mod pod_security;

@@ -48,6 +48,8 @@ pub(crate) enum FinetuneError {
     Encode(serde_json::Error),
     #[error(transparent)]
     Library(#[from] DatasetError),
+    #[error("aiDAPTIV fine-tuning is not set up on this server")]
+    AidaptivOff,
 }
 
 impl FinetuneError {
@@ -140,6 +142,11 @@ impl FinetuneError {
                 "datasets_unavailable",
                 "Your Datasets library could not be read just now. Try again in a minute, or upload the file here instead.",
             ),
+            Self::AidaptivOff => Problem::new(
+                StatusCode::CONFLICT,
+                "aidaptiv_off",
+                "aiDAPTIV fine-tuning is not set up on this server yet. Use the Standard engine, or ask the AI Lab administrators to turn it on.",
+            ),
         }
     }
 }
@@ -154,6 +161,8 @@ fn refused(refusal: &Refusal) -> Problem {
         Refusal::ClassRunActive { .. } => (StatusCode::CONFLICT, "class_run_active"),
         Refusal::NoMinutesLeft { .. } => (StatusCode::CONFLICT, "no_minutes_left"),
         Refusal::ResearchInBooking => (StatusCode::CONFLICT, "research_needs_booking"),
+        Refusal::AidaptivForResearchers => (StatusCode::FORBIDDEN, "aidaptiv_researchers_only"),
+        Refusal::OffloadFull { .. } => (StatusCode::CONFLICT, "aidaptiv_full"),
     };
     Problem::new(status, code, refusal.to_string())
 }

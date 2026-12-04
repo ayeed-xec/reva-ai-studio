@@ -1,14 +1,17 @@
 use std::fmt::Display;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use axum::body::Bytes;
 use futures::{Stream, StreamExt};
 use tokio::fs::{self, File, OpenOptions};
 use tokio::io::AsyncWriteExt;
+use tokio::sync::mpsc;
 use uuid::Uuid;
 
 const INCOMING: &str = ".incoming";
+const ARCHIVE_CHUNK: usize = 256 * 1_024;
+const ARCHIVE_QUEUE: usize = 8;
 const MAX_COMPONENT_CHARS: usize = 200;
 const MAX_DEPTH: usize = 12;
 
@@ -139,6 +142,23 @@ impl Shelf {
             .map_err(io::Error::other)?
     }
 
+    pub(crate) fn archive(&self, folder: &str) -> impl Stream<Item = io::Result<Bytes>> + use<> {
+        let source = self.folder(folder);
+        let (sender, receiver) = mpsc::channel(ARCHIVE_QUEUE);
+        tokio::task::spawn_blocking(move || {
+            let mut chunks = Chunks {
+                sender: sender.clone(),
+                buffer: Vec::with_capacity(ARCHIVE_CHUNK),
+            };
+            if let Err(error) = write_archive(&source, &mut chunks) {
+                let _ = sender.blocking_send(Err(error));
+            }
+        });
+        futures::stream::unfold(receiver, |mut receiver| async move {
+            receiver.recv().await.map(|chunk| (chunk, receiver))
+        })
+    }
+
     pub(crate) async fn read_small(
         &self,
         file: PathBuf,
@@ -169,6 +189,56 @@ where
     file.flush().await?;
     file.sync_all().await?;
     Ok(total)
+}
+
+struct Chunks {
+    sender: mpsc::Sender<io::Result<Bytes>>,
+    buffer: Vec<u8>,
+}
+
+impl Chunks {
+    fn send(&mut self) -> io::Result<()> {
+        if self.buffer.is_empty() {
+            return Ok(());
+        }
+        let chunk = Bytes::from(std::mem::replace(
+            &mut self.buffer,
+            Vec::with_capacity(ARCHIVE_CHUNK),
+        ));
+        self.sender
+            .blocking_send(Ok(chunk))
+            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the reader went away"))
+    }
+}
+
+impl Write for Chunks {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.buffer.extend_from_slice(bytes);
+        if self.buffer.len() >= ARCHIVE_CHUNK {
+            self.send()?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.send()
+    }
+}
+
+fn write_archive(source: &Path, chunks: &mut Chunks) -> io::Result<()> {
+    if !source.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "the dataset folder is missing",
+        ));
+    }
+    let mut builder = tar::Builder::new(&mut *chunks);
+    builder.follow_symlinks(false);
+    builder.mode(tar::HeaderMode::Deterministic);
+    builder.append_dir_all(".", source)?;
+    builder.finish()?;
+    drop(builder);
+    chunks.flush()
 }
 
 async fn remove_tree(path: &Path) -> io::Result<()> {
@@ -214,6 +284,8 @@ mod tests {
     use futures::stream;
     use uuid::Uuid;
 
+    use futures::StreamExt;
+
     use super::{Received, RelativePath, Shelf};
 
     #[test]
@@ -249,6 +321,43 @@ mod tests {
             shelf.receive(upload, &path, again, 15).await,
             Err(Received::Duplicate(_))
         ));
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_version_streams_as_one_archive_of_its_files() -> Result<(), Box<dyn Error>> {
+        let root = std::env::temp_dir().join(format!("datasets-{}", Uuid::now_v7()));
+        let shelf = Shelf::new(&root);
+        let folder = root.join("set/v1/images");
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(root.join("set/v1/train.csv"), b"a,b\n1,2\n")?;
+        std::fs::write(folder.join("cat.png"), vec![7_u8; 300_000])?;
+
+        let mut bytes = Vec::new();
+        let mut stream = std::pin::pin!(shelf.archive("set/v1"));
+        while let Some(chunk) = stream.next().await {
+            bytes.extend_from_slice(&chunk?);
+        }
+        let mut archive = tar::Archive::new(bytes.as_slice());
+        let mut files: Vec<(String, u64)> = Vec::new();
+        for entry in archive.entries()? {
+            let entry = entry?;
+            if entry.header().entry_type().is_file() {
+                files.push((entry.path()?.display().to_string(), entry.size()));
+            }
+        }
+        files.sort();
+
+        assert_eq!(
+            files,
+            vec![
+                ("images/cat.png".to_owned(), 300_000),
+                ("train.csv".to_owned(), 8),
+            ]
+        );
+        let missing: Vec<_> = shelf.archive("set/v9").collect().await;
+        assert!(matches!(missing.as_slice(), [Err(_)]));
         std::fs::remove_dir_all(root)?;
         Ok(())
     }

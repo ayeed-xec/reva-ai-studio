@@ -319,6 +319,7 @@ pub(crate) async fn dataset_mounts(
     .map_err(|error| match error {
         DatasetError::NotVisible(_) => QueueError::Invalid(capitalised(&error.to_string())),
         DatasetError::Unavailable(reason) => QueueError::Library(reason),
+        DatasetError::NotReady(_) => QueueError::NotReady(capitalised(&error.to_string())),
     })?;
     Ok(mounted
         .into_iter()

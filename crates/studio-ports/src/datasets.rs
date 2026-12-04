@@ -196,4 +196,9 @@ pub enum DatasetError {
     /// The person may not use this dataset, or it does not exist.
     #[error("there is no dataset called {0} that you can use; check the name on the Datasets page")]
     NotVisible(DatasetSlug),
+    /// The newest version is still being copied to the GPU cluster.
+    #[error(
+        "the dataset {0} is still being copied to the GPU cluster; it is usually ready for GPU jobs within a few minutes, and its page on Datasets says when"
+    )]
+    NotReady(DatasetSlug),
 }
