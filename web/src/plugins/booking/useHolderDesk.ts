@@ -28,7 +28,7 @@ function actedMessage(action: BookingAction, booking: Booking, sizes: ShareSizes
           : 'Checked in. Your aiDAPTIV session is starting. The command to connect is under My bookings.';
       }
       return booking.session_started_at === null
-        ? `Checked in to ${share}. The cluster has not started your session yet; the studio retries every minute.`
+        ? `Checked in to ${share}. ${booking.session_note ?? 'The cluster has not started your session yet; the studio retries every minute.'}`
         : `Checked in to ${share}. Your session is starting on the GPU.`;
     case 'release':
       return `Ended your session on ${share}. ${duration(booking.minutes_held ?? 0)} of GPU time was used.`;

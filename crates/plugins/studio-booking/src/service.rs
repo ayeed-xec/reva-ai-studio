@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use sqlx::{PgConnection, PgPool};
+use studio_compute::provider::ComputeProvider;
 use studio_plugin::UserId;
 use time::OffsetDateTime;
 
@@ -14,6 +15,7 @@ use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
 use crate::grants::GrantError;
 use crate::lending::{self, Placement};
+use crate::sessions::{self, SessionTemplate};
 use crate::settle;
 use crate::store::{self, Inserted};
 
@@ -204,8 +206,22 @@ async fn start_session_again(
         }
         .into());
     }
-    settle::launch(desk, db, &booking, now).await?;
+    store::set_session_closed(db, booking.id, false, now).await?;
+    if settle::launch(desk, db, &booking, now).await? {
+        return Ok(settle::record_start(desk, db, booking, now).await);
+    }
     Ok(booking)
+}
+
+pub async fn close_session(
+    db: &PgPool,
+    compute: &dyn ComputeProvider,
+    template: &SessionTemplate,
+    id: BookingId,
+    now: OffsetDateTime,
+) -> Result<(), BookingError> {
+    store::set_session_closed(db, id, true, now).await?;
+    Ok(sessions::stop(compute, template, id).await?)
 }
 
 pub async fn stop_for_admin(
