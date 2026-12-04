@@ -100,6 +100,17 @@ describe('people', () => {
     expect(rows[1]).toHaveTextContent('Never signed in');
   });
 
+  it('opens_one_person_from_a_link_with_their_id', async () => {
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: `${path}?person=${aarav}` });
+
+    const table = await screen.findByRole('table', { name: 'The chosen person' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Aarav Sharma');
+    await user.click(screen.getByRole('link', { name: 'Show everyone' }));
+    expect(await screen.findByRole('tablist', { name: 'People by role' })).toBeInTheDocument();
+  });
+
   it('shows_each_held_role_on_its_own_tab_with_a_count', async () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 

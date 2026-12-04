@@ -90,6 +90,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   },
   'monitoring.view': { label: 'Watch the health of the GPUs', group: 'Administration' },
   'monitoring.acknowledge': { label: 'Acknowledge GPU alerts', group: 'Administration' },
+  'monitoring.view_usage': { label: 'See who used how many GPU-hours', group: 'Administration' },
   'datasets.oversee': { label: 'Decide dataset storage requests and see storage use', group: 'Administration' },
   'models.review': { label: 'Decide requests to share researchers\' own models', group: 'Administration' },
   'notifications.configure': { label: 'Edit notification wording and read the delivery log', group: 'Administration' },

@@ -806,6 +806,10 @@ If a run fails, its page gives the reason from the last `reva: ` line when there
 
 Rollback: set `enabled = false` in `[finetune.aidaptiv]` and restart. New aiDAPTIV runs are refused; runs already started keep going until they end. To stop them: `kubectl -n reva-finetune delete job -l app.kubernetes.io/managed-by=reva-ai-studio,studio.reva.edu.in/engine=aidaptiv` then delete their pods (`kubectl -n reva-finetune delete pod -l batch.kubernetes.io/job-name=aidaptiv-job-<run id>`). Remove leftover `/data/offload/<run id>` folders on the drive only if the run never reached its own clean-up.
 
+### 9.15 GPU usage by person
+
+**Monitoring and alerts, GPU usage by person** (`/admin/monitoring/usage`, permission `monitoring.view_usage`, held by admins) answers who used how much GPU. It counts booked sessions (`active`, `completed` and `reclaimed` bookings, aiDAPTIV sessions included) and fine-tuning runs that hold their own GPU (class-pool and aiDAPTIV runs; a run inside a booking is already counted by its booking). Each uses its recorded start and end, else the booked or admitted window, and one still running counts up to now; days are India time, and two sessions at once both count. The records stay in the database, so the report goes back as far as the studio's own history. **Export CSV** is written to the audit log. The **Cluster use not started by the studio** panel is different: it reads `DCGM_FI_DEV_FB_USED` from Prometheus summed per namespace and pod over 10 days, leaves out the model servers and the studio's own Jobs, is not tied to a person, and cannot go further back than Prometheus keeps data. Rollback: migration 0050's down file removes the two `monitoring_*` views and the permission.
+
 ## 10. Model API keys
 
 Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.

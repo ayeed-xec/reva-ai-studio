@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { useRights } from '../../shell/useRights';
 import { Button } from '../../ui/Button';
@@ -281,6 +282,8 @@ function RoleHelp() {
 export default function UsersPage() {
   const users = useQuery(usersQuery);
   const rights = useRights();
+  const [params] = useSearchParams();
+  const person = params.get('person');
   const [adding, setAdding] = useState(false);
   const managesRoles = rights.everywhere('roles.manage');
   return (
@@ -316,8 +319,15 @@ export default function UsersPage() {
                 title="Nobody is on the list yet"
                 detail="People appear here the first time they sign in with their REVA account. To set someone's role before then, choose Add a person."
               />
-            ) : (
+            ) : person === null ? (
               <PeopleByRole users={list} />
+            ) : (
+              <div className="grid gap-2">
+                <Link to="/admin/users" className="text-sm text-action">
+                  Show everyone
+                </Link>
+                <PeopleTable caption="The chosen person" users={list.filter((user) => user.id === person)} />
+              </div>
             )
           }
         </QueryStatus>
