@@ -4,6 +4,7 @@ import { r0AdminNav } from "../../mocks/navigation";
 import type {
   ConnectionCard,
   FeatureCard,
+  LangfuseView,
   SignInDraft,
   SignInSettingsView,
 } from "./api";
@@ -104,6 +105,18 @@ export const cards: ConnectionCard[] = [
     token: null,
   },
 ];
+
+export const langfuseOff: LangfuseView = {
+  enabled: false,
+  host: null,
+  public_key: null,
+  sample_rate: 1,
+  capture_content: true,
+  from: "missing",
+  saved: null,
+  secret_key: { from: "missing", set: null },
+  dropped: 0,
+};
 
 export const batchThree = "6f1c1d5e-0000-4000-8000-000000000003";
 export const batchFour = "6f1c1d5e-0000-4000-8000-000000000004";
@@ -212,4 +225,5 @@ export const settingsHandlers = [
   ),
   http.get("*/api/settings/sign-in", () => HttpResponse.json(fromFile)),
   http.get("*/api/settings/connections", () => HttpResponse.json({ cards })),
+  http.get("*/api/settings/langfuse", () => HttpResponse.json(langfuseOff)),
 ];

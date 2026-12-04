@@ -19410,6 +19410,175 @@
           }
         }
       }
+    },
+    "/api/settings/langfuse": {
+      "get": {
+        "operationId": "getLangfuse",
+        "responses": {
+          "200": {
+            "description": "Where model-call traces go, where the settings come from, and how many traces were dropped since the studio started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LangfuseView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveLangfuse",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LangfuseForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings as saved. They apply at once, with no restart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LangfuseView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The address, public key or share of calls is not valid, or the secret key must be pasted again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/langfuse/check": {
+      "post": {
+        "operationId": "checkLangfuse",
+        "responses": {
+          "200": {
+            "description": "Whether Langfuse accepted the project keys, in plain words.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Langfuse is not set up yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -37198,6 +37367,108 @@
         "properties": {
           "strictness": {
             "$ref": "#/components/schemas/TutorStrictness"
+          }
+        }
+      },
+      "LangfuseView": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "host",
+          "public_key",
+          "sample_rate",
+          "capture_content",
+          "from",
+          "saved",
+          "secret_key",
+          "dropped"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "capture_content": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "file",
+              "studio",
+              "missing"
+            ]
+          },
+          "saved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettingSaved"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secret_key": {
+            "$ref": "#/components/schemas/ConnectionToken"
+          },
+          "dropped": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "LangfuseForm": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "host",
+          "public_key",
+          "sample_rate",
+          "capture_content"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          },
+          "secret_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true
+          },
+          "sample_rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "capture_content": {
+            "type": "boolean"
           }
         }
       }

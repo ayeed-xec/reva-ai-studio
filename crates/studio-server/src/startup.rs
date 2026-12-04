@@ -14,6 +14,7 @@ use studio_observability::IntCounter;
 use studio_people::People;
 use studio_plugin::Clock;
 use studio_ports::traces::{ModelTraces, NoTraces};
+use studio_ports::value::SecretText;
 
 use crate::adapters::{self, OneDriveLink, Ports};
 use crate::config::Config;
@@ -46,12 +47,23 @@ pub async fn assemble(
         app: entra_app(saved_sign_in.as_ref(), config.identity.as_ref()),
         secrets: Some(Arc::clone(&secrets)),
     };
-    let langfuse = adapters::langfuse(config.telemetry.langfuse.as_ref(), dropped_traces)?;
+    let from_file_langfuse = adapters::langfuse_settings(config.telemetry.langfuse.as_ref())?;
+    let langfuse_settings = match settings::langfuse::saved(pool, secrets.as_ref()).await? {
+        Some((saved, Some(secret))) => Some(settings::langfuse::effective(
+            saved,
+            SecretText::new(secret.expose()),
+        )),
+        Some((saved, None)) => {
+            from_file_langfuse.map(|file| settings::langfuse::effective(saved, file.secret_key))
+        }
+        None => from_file_langfuse,
+    };
+    let langfuse = adapters::langfuse(langfuse_settings, dropped_traces)?;
     let (registry, clients) = registry(
         config,
         pool,
         onedrive,
-        adapters::with_people(pool.clone(), langfuse),
+        adapters::with_people(pool.clone(), langfuse.clone()),
     )?;
     let emergency_admin = config
         .emergency_admin
@@ -81,7 +93,8 @@ pub async fn assemble(
             config_path: config_path.to_owned(),
             clients,
         }),
-    })?;
+    })?
+    .with_langfuse(langfuse);
     Ok((registry, auth, settings))
 }
 
