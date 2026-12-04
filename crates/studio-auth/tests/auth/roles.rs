@@ -193,6 +193,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "models.review",
                 "monitoring.acknowledge",
                 "monitoring.view",
+                "monitoring.view_usage",
                 "notifications.configure",
                 "notifications.set_preferences",
                 "people.approve_request",
