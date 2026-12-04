@@ -933,6 +933,16 @@ Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **
 - Each key is sealed as `kaggle.key.<user id>` in `studio_secrets`. **Disconnect Kaggle** removes it. Kaggle keys do not expire, so a person who suspects theirs leaked makes a new token on kaggle.com and connects again.
 - Turn it off: switch Kaggle off on **Administration, Features**, or remove `"kaggle"` from `[plugins] enabled` and restart. Saved keys stay sealed until each person disconnects; their names all start with `kaggle.key.`.
 
+### 11.7 Insights
+
+**Insights** shows management how the studio is used: active people, top users, students' labs and grades, faculty and researchers' use, and AI requests per model, over chosen dates and filtered by role, batch, programme and model. No page shows chat contents.
+
+- Turn it on: add `"insights"` to `[plugins] enabled` and restart. Give managers the **Management** role on **Access**: it holds `insights.view`, which shows people by pseudonym (`P-` and ten characters). Only `insights.view_people`, which admins hold, shows names and emails.
+- The pages read rollup tables (`insights_*`), never the raw tables. A job, `insights.refresh`, rebuilds them every 15 minutes. The first visit to the page starts it. The first run fills the last 400 days, and later runs redo the last 7. **Figures as of** at the top of the page says when it last ran; if that is more than 30 minutes old, look for `insights.refresh` in `journalctl --user -u studio-server`.
+- Each Monday the refresh queues `insights.summarise`, which asks `Qwen3.8-27B-FP8` on the researcher tier for a summary of the week before. It sends only totals for the week and the week before, by model, lab title and programme: no names, ids, prompts or chat text. If the router is down the job fails and retries; the other pages are not affected.
+- AI usage is read from the gateway's records (`origin = 'studio'` in `insights_ai_daily`). A Langfuse source would add its own rows with another origin.
+- Turn it off: remove `"insights"` from `[plugins] enabled` and restart. The rollup tables stay until migration 0056 is rolled back.
+
 ## 12. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.

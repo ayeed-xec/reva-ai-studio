@@ -182,6 +182,8 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "grading.extend",
                 "grading.release",
                 "grading.review",
+                "insights.view",
+                "insights.view_people",
                 "kaggle.gpu",
                 "kaggle.use",
                 "labs.author",
@@ -265,6 +267,11 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             ],
         ),
         ("lab_teacher", RoleScope::Lab, &["labs.publish"]),
+        (
+            "management",
+            RoleScope::Global,
+            &["insights.view", "shell.navigate"],
+        ),
         (
             "researcher",
             RoleScope::Global,
