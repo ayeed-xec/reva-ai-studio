@@ -1,83 +1,126 @@
-import { queryOptions } from '@tanstack/react-query';
-import { answerOf, completed, studioApi } from '../../api/client';
-import type { components } from '../../api/schema';
+import { queryOptions } from "@tanstack/react-query";
+import {
+  answerOf,
+  completed,
+  StudioApiError,
+  studioApi,
+} from "../../api/client";
+import type { components } from "../../api/schema";
 
-type Schemas = components['schemas'];
+type Schemas = components["schemas"];
 
-export type CohortSummary = Schemas['CohortSummary'];
-export type CohortRoster = Schemas['CohortRoster'];
-export type CohortDraft = Schemas['CohortDraft'];
-export type Enrolment = Schemas['Enrolment'];
-export type FacultyMember = Schemas['FacultyMember'];
-export type BatchTeacher = Schemas['BatchTeacher'];
-export type RosterReport = Schemas['RosterReport'];
-export type UserSummary = Schemas['UserSummary'];
+export type CohortSummary = Schemas["CohortSummary"];
+export type CohortRoster = Schemas["CohortRoster"];
+export type CohortDraft = Schemas["CohortDraft"];
+export type Enrolment = Schemas["Enrolment"];
+export type FacultyMember = Schemas["FacultyMember"];
+export type BatchTeacher = Schemas["BatchTeacher"];
+export type RosterReport = Schemas["RosterReport"];
+export type UserSummary = Schemas["UserSummary"];
 
 export const usersQuery = queryOptions({
-  queryKey: ['people', 'users'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/people/users'))).users,
+  queryKey: ["people", "users"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/people/users"))).users,
 });
 
 export const facultyQuery = queryOptions({
-  queryKey: ['people', 'faculty'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/people/faculty'))).faculty,
+  queryKey: ["people", "faculty"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/people/faculty"))).faculty,
 });
 
 export const cohortsQuery = queryOptions({
-  queryKey: ['people', 'cohorts'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/people/cohorts'))).cohorts,
+  queryKey: ["people", "cohorts"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/people/cohorts"))).cohorts,
 });
 
 export function cohortQuery(cohort: string) {
   return queryOptions({
-    queryKey: ['people', 'cohorts', cohort],
-    queryFn: () => answerOf(studioApi.GET('/api/people/cohorts/{cohort}', { params: { path: { cohort } } })),
+    queryKey: ["people", "cohorts", cohort],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET("/api/people/cohorts/{cohort}", {
+          params: { path: { cohort } },
+        }),
+      ),
   });
 }
 
 export const taughtCohortsQuery = queryOptions({
-  queryKey: ['people', 'teaching'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/people/teaching/cohorts'))).cohorts,
+  queryKey: ["people", "teaching"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/people/teaching/cohorts"))).cohorts,
 });
 
 export function taughtCohortQuery(cohort: string) {
   return queryOptions({
-    queryKey: ['people', 'teaching', cohort],
+    queryKey: ["people", "teaching", cohort],
     queryFn: () =>
-      answerOf(studioApi.GET('/api/people/teaching/cohorts/{cohort}', { params: { path: { cohort } } })),
+      answerOf(
+        studioApi.GET("/api/people/teaching/cohorts/{cohort}", {
+          params: { path: { cohort } },
+        }),
+      ),
   });
 }
 
 export function createCohort(draft: CohortDraft): Promise<CohortSummary> {
-  return answerOf(studioApi.POST('/api/people/cohorts', { body: draft }));
+  return answerOf(studioApi.POST("/api/people/cohorts", { body: draft }));
 }
 
-export type RosterRoute = 'admin' | 'teaching';
-export type TeacherRole = Schemas['BatchTeacher']['role'];
-export type LabSummary = Schemas['LabSummary'];
-export type LabDetail = Schemas['LabDetail'];
+export type RosterRoute = "admin" | "teaching";
+export type TeacherRole = Schemas["BatchTeacher"]["role"];
+export type LabSummary = Schemas["LabSummary"];
+export type LabDetail = Schemas["LabDetail"];
 
-export function previewRoster(cohort: string, csv: string, route: RosterRoute): Promise<RosterReport> {
+export function previewRoster(
+  cohort: string,
+  csv: string,
+  route: RosterRoute,
+): Promise<RosterReport> {
   const params = { path: { cohort } };
   return answerOf(
-    route === 'admin'
-      ? studioApi.POST('/api/people/cohorts/{cohort}/roster/preview', { params, body: { csv } })
-      : studioApi.POST('/api/people/teaching/cohorts/{cohort}/roster/preview', { params, body: { csv } }),
+    route === "admin"
+      ? studioApi.POST("/api/people/cohorts/{cohort}/roster/preview", {
+          params,
+          body: { csv },
+        })
+      : studioApi.POST("/api/people/teaching/cohorts/{cohort}/roster/preview", {
+          params,
+          body: { csv },
+        }),
   );
 }
 
-export function importRoster(cohort: string, csv: string, route: RosterRoute): Promise<RosterReport> {
+export function importRoster(
+  cohort: string,
+  csv: string,
+  route: RosterRoute,
+): Promise<RosterReport> {
   const params = { path: { cohort } };
   return answerOf(
-    route === 'admin'
-      ? studioApi.POST('/api/people/cohorts/{cohort}/roster', { params, body: { csv } })
-      : studioApi.POST('/api/people/teaching/cohorts/{cohort}/roster', { params, body: { csv } }),
+    route === "admin"
+      ? studioApi.POST("/api/people/cohorts/{cohort}/roster", {
+          params,
+          body: { csv },
+        })
+      : studioApi.POST("/api/people/teaching/cohorts/{cohort}/roster", {
+          params,
+          body: { csv },
+        }),
   );
 }
 
-export function assignFaculty(cohort: string, faculty: string, role: TeacherRole, until: string | null): Promise<void> {
+export function assignFaculty(
+  cohort: string,
+  faculty: string,
+  role: TeacherRole,
+  until: string | null,
+): Promise<void> {
   return completed(
-    studioApi.PUT('/api/people/cohorts/{cohort}/faculty/{faculty}', {
+    studioApi.PUT("/api/people/cohorts/{cohort}/faculty/{faculty}", {
       params: { path: { cohort, faculty } },
       body: { role, until },
     }),
@@ -85,175 +128,237 @@ export function assignFaculty(cohort: string, faculty: string, role: TeacherRole
 }
 
 export const labsQuery = queryOptions({
-  queryKey: ['people', 'labs'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/labs/labs'))).labs,
+  queryKey: ["people", "labs"],
+  queryFn: async () => (await answerOf(studioApi.GET("/api/labs/labs"))).labs,
 });
 
 export function labDetailQuery(lab: string) {
   return queryOptions({
-    queryKey: ['people', 'labs', lab],
-    queryFn: () => answerOf(studioApi.GET('/api/labs/labs/{lab}', { params: { path: { lab } } })),
+    queryKey: ["people", "labs", lab],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET("/api/labs/labs/{lab}", { params: { path: { lab } } }),
+      ),
   });
 }
 
-export function unassignFaculty(cohort: string, faculty: string): Promise<void> {
+export function unassignFaculty(
+  cohort: string,
+  faculty: string,
+): Promise<void> {
   return completed(
-    studioApi.DELETE('/api/people/cohorts/{cohort}/faculty/{faculty}', { params: { path: { cohort, faculty } } }),
+    studioApi.DELETE("/api/people/cohorts/{cohort}/faculty/{faculty}", {
+      params: { path: { cohort, faculty } },
+    }),
   );
 }
 
-export type ComputeRequest = Schemas['ComputeRequest'];
-export type MyGrants = Schemas['MyGrants'];
-export type ComputeRequestDraft = Schemas['ComputeRequestDraft'];
-export type ComputeApproval = Schemas['ComputeApproval'];
+export type ComputeRequest = Schemas["ComputeRequest"];
+export type MyGrants = Schemas["MyGrants"];
+export type ComputeRequestDraft = Schemas["ComputeRequestDraft"];
+export type ComputeApproval = Schemas["ComputeApproval"];
 
 export const myGrantsQuery = queryOptions({
-  queryKey: ['people', 'grants', 'mine'],
-  queryFn: () => answerOf(studioApi.GET('/api/people/grants/mine')),
+  queryKey: ["people", "grants", "mine"],
+  queryFn: () => answerOf(studioApi.GET("/api/people/grants/mine")),
 });
 
 export const endorsementsQuery = queryOptions({
-  queryKey: ['people', 'grants', 'endorsements'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/people/grants/endorsements'))).requests,
+  queryKey: ["people", "grants", "endorsements"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/people/grants/endorsements"))).requests,
 });
 
 export const approvalsQuery = queryOptions({
-  queryKey: ['people', 'grants', 'approvals'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/people/grants/approvals'))).requests,
+  queryKey: ["people", "grants", "approvals"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/people/grants/approvals"))).requests,
 });
 
-export function submitGrantRequest(draft: ComputeRequestDraft): Promise<ComputeRequest> {
-  return answerOf(studioApi.POST('/api/people/grants/requests', { body: draft }));
+export function submitGrantRequest(
+  draft: ComputeRequestDraft,
+): Promise<ComputeRequest> {
+  return answerOf(
+    studioApi.POST("/api/people/grants/requests", { body: draft }),
+  );
 }
 
 export function endorseGrantRequest(request: string): Promise<ComputeRequest> {
-  return answerOf(studioApi.POST('/api/people/grants/requests/{request}/endorse', { params: { path: { request } } }));
-}
-
-export function approveGrantRequest(request: string, approval: ComputeApproval): Promise<ComputeRequest> {
   return answerOf(
-    studioApi.POST('/api/people/grants/requests/{request}/approve', { params: { path: { request } }, body: approval }),
+    studioApi.POST("/api/people/grants/requests/{request}/endorse", {
+      params: { path: { request } },
+    }),
   );
 }
 
-export function declineGrantRequest(request: string, note: string | null): Promise<ComputeRequest> {
+export function approveGrantRequest(
+  request: string,
+  approval: ComputeApproval,
+): Promise<ComputeRequest> {
   return answerOf(
-    studioApi.POST('/api/people/grants/requests/{request}/decline', { params: { path: { request } }, body: { note } }),
+    studioApi.POST("/api/people/grants/requests/{request}/approve", {
+      params: { path: { request } },
+      body: approval,
+    }),
   );
 }
 
-export type StudioRole = Schemas['AccessRole'];
-export type ClusterAccount = Schemas['ClusterAccount'];
-export type ClusterActionRecord = Schemas['ClusterActionRecord'];
-export type WindowRequest = Schemas['QueueWindowRequest'];
+export function declineGrantRequest(
+  request: string,
+  note: string | null,
+): Promise<ComputeRequest> {
+  return answerOf(
+    studioApi.POST("/api/people/grants/requests/{request}/decline", {
+      params: { path: { request } },
+      body: { note },
+    }),
+  );
+}
+
+export type StudioRole = Schemas["AccessRole"];
+export type ClusterAccount = Schemas["ClusterAccount"];
+export type ClusterActionRecord = Schemas["ClusterActionRecord"];
+export type WindowRequest = Schemas["QueueWindowRequest"];
 
 export const studioRolesQuery = queryOptions({
-  queryKey: ['people', 'roles'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/access/roles'))).roles,
+  queryKey: ["people", "roles"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/access/roles"))).roles,
   staleTime: 60 * 1000,
 });
 
 export const keyHoldersQuery = queryOptions({
-  queryKey: ['people', 'key-holders'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/gateway/access-keys/holders'))).users,
+  queryKey: ["people", "key-holders"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/gateway/access-keys/holders"))).users,
 });
 
 export const clusterAccountsQuery = queryOptions({
-  queryKey: ['people', 'cluster-accounts'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/clusterops/access/accounts'))).accounts,
+  queryKey: ["people", "cluster-accounts"],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/clusterops/access/accounts"))).accounts,
   retry: false,
 });
 
-export async function addPerson(person: Schemas['NewPerson']): Promise<string> {
-  return (await answerOf(studioApi.POST('/api/people/users', { body: person }))).id;
+export async function addPerson(person: Schemas["NewPerson"]): Promise<string> {
+  return (await answerOf(studioApi.POST("/api/people/users", { body: person })))
+    .id;
 }
 
 export function setSignIn(user: string, disabled: boolean): Promise<void> {
   return completed(
-    studioApi.PUT('/api/clusterops/access/accounts/{user}/sign-in', {
+    studioApi.PUT("/api/clusterops/access/accounts/{user}/sign-in", {
       params: { path: { user } },
       body: { disabled },
     }),
   );
 }
 
-export async function setClusterAccess(user: string, on: boolean): Promise<ClusterActionRecord> {
+export async function setClusterAccess(
+  user: string,
+  on: boolean,
+): Promise<ClusterActionRecord> {
   const record = await answerOf(
-    studioApi.PUT('/api/clusterops/access/accounts/{user}', { params: { path: { user } }, body: { on } }),
+    studioApi.PUT("/api/clusterops/access/accounts/{user}", {
+      params: { path: { user } },
+      body: { on },
+    }),
   );
-  if (record.outcome === 'failed') {
+  if (record.outcome === "failed") {
     throw new Error(record.detail);
   }
   return record;
 }
 
-export type RoleChanged = Schemas['ClusterAccountRoleChanged'];
+export type RoleChanged = Schemas["ClusterAccountRoleChanged"];
 
 export function changeRole(user: string, role: string): Promise<RoleChanged> {
   return answerOf(
-    studioApi.PUT('/api/clusterops/access/accounts/{user}/role', { params: { path: { user } }, body: { role } }),
+    studioApi.PUT("/api/clusterops/access/accounts/{user}/role", {
+      params: { path: { user } },
+      body: { role },
+    }),
   );
 }
 
-export const windowRequestsKey = ['people', 'window-requests'] as const;
+export const windowRequestsKey = ["people", "window-requests"] as const;
 
 export const windowRequestsQuery = queryOptions({
   queryKey: windowRequestsKey,
-  queryFn: () => answerOf(studioApi.GET('/api/queue/window-requests')),
+  queryFn: () => answerOf(studioApi.GET("/api/queue/window-requests")),
 });
 
 export function decideWindow(id: string, approve: boolean): Promise<void> {
   const params = { params: { path: { id } } };
   return completed(
     approve
-      ? studioApi.POST('/api/queue/window-requests/{id}/approve', params)
-      : studioApi.POST('/api/queue/window-requests/{id}/decline', params),
+      ? studioApi.POST("/api/queue/window-requests/{id}/approve", params)
+      : studioApi.POST("/api/queue/window-requests/{id}/decline", params),
   );
 }
 
-export type StorageRequest = Schemas['DatasetStorageRequest'];
+export type StorageRequest = Schemas["DatasetStorageRequest"];
 
-export const storageRequestsKey = ['people', 'storage-requests'] as const;
+export const storageRequestsKey = ["people", "storage-requests"] as const;
 
 export const storageRequestsQuery = queryOptions({
   queryKey: storageRequestsKey,
   queryFn: async () =>
-    (await answerOf(studioApi.GET('/api/datasets/requests'))).requests.filter((request) => request.status === 'pending'),
+    (await answerOf(studioApi.GET("/api/datasets/requests"))).requests.filter(
+      (request) => request.status === "pending",
+    ),
 });
 
 export function decideStorage(id: string, approve: boolean): Promise<void> {
   const options = { params: { path: { id } }, body: {} };
   return completed(
     approve
-      ? studioApi.POST('/api/datasets/requests/{id}/approve', options)
-      : studioApi.POST('/api/datasets/requests/{id}/decline', options),
+      ? studioApi.POST("/api/datasets/requests/{id}/approve", options)
+      : studioApi.POST("/api/datasets/requests/{id}/decline", options),
   );
 }
 
-export type ModelReview = components['schemas']['OwnModelReviewItem'];
+export type ModelReview = components["schemas"]["OwnModelReviewItem"];
 
-export const modelRequestsKey = ['people', 'model-requests'] as const;
+export const modelRequestsKey = ["people", "model-requests"] as const;
 
 export const modelRequestsQuery = queryOptions({
   queryKey: modelRequestsKey,
-  queryFn: async () => (await answerOf(studioApi.GET('/api/models/requests'))).requests,
+  queryFn: async () =>
+    (await answerOf(studioApi.GET("/api/models/requests"))).requests,
+  retry: (failures, error) =>
+    !(error instanceof StudioApiError && error.status === 404) && failures < 3,
   refetchInterval: (query) =>
-    query.state.data?.some((request) => request.state === 'copying' || request.state === 'approved')
+    query.state.data?.some(
+      (request) => request.state === "copying" || request.state === "approved",
+    )
       ? 5000
       : false,
 });
 
 export function approveModel(id: string): Promise<void> {
-  return completed(studioApi.POST('/api/models/requests/{id}/approve', { params: { path: { id } } }));
+  return completed(
+    studioApi.POST("/api/models/requests/{id}/approve", {
+      params: { path: { id } },
+    }),
+  );
 }
 
 export function declineModel(id: string, note: string): Promise<void> {
-  return completed(studioApi.POST('/api/models/requests/{id}/decline', { params: { path: { id } }, body: { note } }));
+  return completed(
+    studioApi.POST("/api/models/requests/{id}/decline", {
+      params: { path: { id } },
+      body: { note },
+    }),
+  );
 }
 
 export function unpublishModel(id: string, note: string): Promise<void> {
   return completed(
-    studioApi.POST('/api/models/requests/{id}/unpublish', { params: { path: { id } }, body: { note } }),
+    studioApi.POST("/api/models/requests/{id}/unpublish", {
+      params: { path: { id } },
+      body: { note },
+    }),
   );
 }
 

@@ -12,6 +12,11 @@ Every change that reaches `main` is listed here under the release that first shi
 
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
 
+### Fixes
+
+- **Chat** respects the Model catalogue: a model an admin turned off, or a researcher's private model, no longer shows in the Chat picker and is refused if asked for by name. Before, Chat read the routers directly and skipped the gateway's off-list.
+- **People, Requests** no longer shows "The requests could not be loaded" when the `models` plugin is off and a role still grants `models.review`. The researcher model section is left out instead. Removing the orphan `models.*` and `kaggle.*` grants from the live roles is still an operator task (audit fix #16).
+
 ## v1.0.0-rc.1 (not tagged yet)
 
 Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
