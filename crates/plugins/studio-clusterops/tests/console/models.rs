@@ -108,6 +108,28 @@ async fn lists_each_serving_server_folders_with_size_and_the_engine_using_them()
 }
 
 #[tokio::test]
+async fn a_scan_whose_log_may_not_be_read_is_marked_unreadable_not_an_error() -> TestResult {
+    let studio = Studio::start().await?;
+    student_server(&studio);
+    studio.cluster.answer(
+        Method::GET,
+        &format!("{PODS}/folder-scan-worker-2-1-q7x/log"),
+        StatusCode::FORBIDDEN,
+        json!({ "message": "forbidden" }),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, files) = studio
+        .send(false, &operator(user), Method::GET, "/models", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::OK, "{files}");
+    assert_eq!(files["servers"][0]["scan"]["state"], "unreadable");
+    assert_eq!(files["servers"][0]["scan"]["folders"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_download_is_a_job_pinned_to_the_server_that_reads_the_token_secret_by_name() -> TestResult
 {
     let studio = Studio::start().await?;

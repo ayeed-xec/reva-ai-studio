@@ -167,6 +167,24 @@ describe('book gpu', () => {
     );
   });
 
+  it('says_a_session_waiting_for_a_gpu_share_is_not_charged', async () => {
+    const waiting: Booking = {
+      ...confirmed,
+      state: 'active',
+      check_in_closes_at: null,
+      checked_in_at: '2026-12-04T04:30:00Z',
+      session_note: 'Your session starts as soon as a GPU share is free. You are not charged until it is running.',
+    };
+    server.use(serveApi(boardPath, { ...studentBoard, bookings: [waiting] }));
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(
+      await screen.findByText(
+        'Your session starts as soon as a GPU share is free. You are not charged until it is running.',
+      ),
+    ).toHaveAttribute('role', 'status');
+  });
+
   it('offers_only_free_slots', async () => {
     server.use(serveApi(boardPath, studentBoard));
     renderStudio({ plugins, nav: researcherNav, path: '/research' });
