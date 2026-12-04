@@ -422,6 +422,6 @@ mod tests {
         assert_eq!(overview.summary.gpu_memory_used_bytes, None);
         assert_eq!(overview.summary.gpu_node_memory_used_bytes, None);
         assert_eq!(overview.summary.cpu_busy_percent, None);
-        assert!(overview.notes.is_empty());
+        assert_eq!(overview.notes, Vec::<String>::new());
     }
 }

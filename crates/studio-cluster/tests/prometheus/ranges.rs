@@ -136,6 +136,6 @@ async fn cluster_history_without_series_is_empty() -> TestResult {
         .cluster_range(ClusterMetric::CpuBusy, &window)
         .await?;
 
-    assert!(samples.is_empty());
+    assert_eq!(samples, Vec::<Point>::new());
     Ok(())
 }

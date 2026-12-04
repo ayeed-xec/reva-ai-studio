@@ -1,5 +1,5 @@
 use studio_ports::gpu::{GpuDevice, NodeName};
-use studio_ports::metrics::{ClusterSnapshot, MetricsSource, PodName, Reading};
+use studio_ports::metrics::{ClusterSnapshot, MetricsSource, PodMemory, PodName, Reading};
 
 use crate::fake::{FakePrometheus, Fixture, MEBIBYTE, TestResult};
 
@@ -135,8 +135,8 @@ async fn names_every_pod_that_holds_a_unit_and_none_for_a_free_one() -> TestResu
             pod("reva-inference", "researcher-llm-6c4f2-p8w1m", Some("vllm")),
         ]
     );
-    assert!(snapshot.gpus[1].holders.is_empty());
-    assert!(snapshot.gpus[5].holders.is_empty());
+    assert_eq!(snapshot.gpus[1].holders, Vec::<PodName>::new());
+    assert_eq!(snapshot.gpus[5].holders, Vec::<PodName>::new());
     Ok(())
 }
 
@@ -218,7 +218,7 @@ async fn reads_memory_cpu_and_the_largest_pods_per_node() -> TestResult {
             ("researcher-embed-7b9d-k2j4h", 6.0 * GIBIBYTE),
         ]
     );
-    assert!(snapshot.nodes[0].top_pods.is_empty());
+    assert_eq!(snapshot.nodes[0].top_pods, Vec::<PodMemory>::new());
     Ok(())
 }
 
