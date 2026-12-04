@@ -173,7 +173,11 @@ async fn embeddings_match_inputs(
             "A notebook keeps code and results together.".to_owned(),
         ],
     };
-    let embeddings = backend.embed(fixture.tier, request).await.during(CHECK)?;
+    let embeddings = backend
+        .embed(fixture.tier, request)
+        .await
+        .during(CHECK)?
+        .vectors;
     ensure(embeddings.len() == 2, CHECK, || {
         format!("2 inputs gave {} embeddings", embeddings.len())
     })?;

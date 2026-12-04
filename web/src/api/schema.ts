@@ -959,6 +959,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gateway/v1/embeddings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createEmbeddings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gateway/tokens": {
         parameters: {
             query?: never;
@@ -1112,6 +1128,38 @@ export interface paths {
         };
         get: operations["listServedModels"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/model-availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listModelsOff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/model-availability/{model}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["switchGatewayModel"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3258,6 +3306,7 @@ export interface components {
         };
         ModelList: {
             models: components["schemas"]["ChatModel"][];
+            embedding_models: components["schemas"]["ChatModel"][];
         };
         ChatModel: {
             id: string;
@@ -3696,6 +3745,7 @@ export interface components {
             object: "model";
             created: number;
             owned_by: string;
+            kind: "chat" | "embedding";
         };
         ChatCompletionRequest: {
             model: string;
@@ -3728,6 +3778,39 @@ export interface components {
             model: string;
             choices: components["schemas"]["ChunkChoice"][];
             usage?: components["schemas"]["TokenUsage"];
+        };
+        EmbeddingRequest: {
+            model: string;
+            input: string | string[];
+            encoding_format?: "float" | "base64";
+        };
+        EmbeddingList: {
+            object: "list";
+            data: components["schemas"]["EmbeddingItem"][];
+            model: string;
+            usage: {
+                prompt_tokens: number;
+                total_tokens: number;
+            };
+        };
+        EmbeddingItem: {
+            object: "embedding";
+            index: number;
+            embedding: number[] | string;
+        };
+        GatewayModelsOff: {
+            off: components["schemas"]["GatewayModelOff"][];
+        };
+        GatewayModelOff: {
+            model: string;
+            turned_off_at: string;
+        };
+        GatewayModelSwitchRequest: {
+            on: boolean;
+        };
+        GatewayModelSwitch: {
+            model: string;
+            on: boolean;
         };
         ChunkChoice: {
             index: number;
@@ -9551,6 +9634,14 @@ export interface operations {
                     "application/json": components["schemas"]["GatewayFailure"];
                 };
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9568,6 +9659,93 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+        };
+    };
+    createEmbeddings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9978,6 +10156,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GatewayFailure"];
+                };
+            };
+        };
+    };
+    listModelsOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayModelsOff"];
+                };
+            };
+        };
+    };
+    switchGatewayModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayModelSwitchRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayModelSwitch"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

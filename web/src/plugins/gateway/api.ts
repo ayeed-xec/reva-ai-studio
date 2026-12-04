@@ -13,6 +13,7 @@ export type AccessKey = Schemas['AccessKey'];
 export type CreatedAccessKey = Schemas['CreatedAccessKey'];
 export type KeyLifetimeDays = Schemas['AccessKeyRequest']['lifetime_days'];
 export type GatewayQueue = Schemas['GatewayQueue'];
+export type GatewayModel = Schemas['GatewayModel'];
 type ChatCompletionChunk = Schemas['ChatCompletionChunk'];
 type GatewayFailure = Schemas['GatewayFailure'];
 
@@ -42,6 +43,19 @@ async function modelsFrom(request: Promise<{ data?: Schemas['GatewayModelList'];
     return data.data;
   }
   throw gatewayRefusal(response.status, error);
+}
+
+export const modelUses: Record<GatewayModel['kind'], string> = {
+  chat: 'Chat',
+  embedding: 'Embeddings',
+};
+
+export function chatModels(models: readonly GatewayModel[]): GatewayModel[] {
+  return models.filter((model) => model.kind !== 'embedding');
+}
+
+export function embeddingModels(models: readonly GatewayModel[]): GatewayModel[] {
+  return models.filter((model) => model.kind === 'embedding');
 }
 
 export const playgroundModelsQuery = queryOptions({

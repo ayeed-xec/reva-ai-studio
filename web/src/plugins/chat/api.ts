@@ -8,10 +8,15 @@ export type ChatDone = Schemas['ChatDone'];
 type ChatToken = Schemas['ChatToken'];
 type ChatFailure = Schemas['ChatFailure'];
 
-export const chatModelsQuery = queryOptions({
+export const classModelsQuery = queryOptions({
   queryKey: ['chat', 'models'],
-  queryFn: async () => (await answerOf(studioApi.GET('/api/chat/models'))).models,
+  queryFn: () => answerOf(studioApi.GET('/api/chat/models')),
   staleTime: 60 * 1000,
+});
+
+export const chatModelsQuery = queryOptions({
+  ...classModelsQuery,
+  select: (list) => list.models,
 });
 
 interface StreamOptions {

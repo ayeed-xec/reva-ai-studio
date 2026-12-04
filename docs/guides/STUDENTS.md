@@ -29,3 +29,41 @@ The studio also keeps a version on its own:
 - If your notebook stops on its own after 30 minutes of no activity, no version is made at that moment. Your work is still saved in the notebook itself.
 
 Your teachers can read your versions for labs in their batches. Only you can restore them.
+
+## Use embeddings in your notebook
+
+An embedding turns a piece of text into a list of numbers, so texts with similar meaning end up close together. Labs on retrieval and semantic search use them: embed your passages once, embed each question, and pick the passages nearest to it.
+
+The studio gives you the same embedding model the class cluster runs. You reach it with an access key, the same way you reach the chat model.
+
+1. Open **Access keys** and create a key if you do not have one. Copy it when it is shown; the studio shows it only once.
+2. On the same page, **Use embeddings in your notebook** shows the example below with this studio's address and the name of the embedding model you can use. In the model list it is the one marked **Embeddings**.
+3. Run it in your notebook, with your key in place of `YOUR_ACCESS_KEY`:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://<this studio>/api/gateway/v1",
+    api_key="YOUR_ACCESS_KEY",
+)
+
+passages = [
+    "A tensor is an array with any number of dimensions.",
+    "Gradient descent moves the weights against the gradient.",
+]
+result = client.embeddings.create(
+    model="bge-small-en-v1.5",
+    input=passages,
+)
+vectors = [item.embedding for item in result.data]
+print(len(vectors), "vectors of", len(vectors[0]), "numbers")
+```
+
+In a lab that runs in your browser you do not need a key: `import reva` and call `reva.embed(["first passage", "second passage"])`. It returns one list of numbers per text, in the same order.
+
+### Limits
+
+- Send up to 256 texts in one request, each up to about 8,000 tokens (roughly 6,000 words). Split longer passages into chunks first.
+- Embeddings share your fair-use limits with chat: one request at a time, in the same queue. If you get "You already have the most requests allowed at once", wait for the earlier one to finish.
+- If the studio says an administrator has turned the model off, it is off for everyone for now. Try again later, or ask your faculty.
