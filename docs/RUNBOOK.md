@@ -444,17 +444,17 @@ Rollback: `kubectl -n reva-finetune delete job prepare-studio-claims --ignore-no
 
 ### 9.5 Check the studio's cluster key
 
-The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs, in `reva-finetune`, create, get, list and delete on pods and jobs; at cluster scope, list of nodes and of pods in all namespaces (to count free GPU shares). On the studio host, with `kubectl` installed:
+The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs, in `reva-finetune`, create, get, list and delete on pods and jobs; at cluster scope, list of nodes. It does not need to list pods in all namespaces: Studio counts GPU use by listing pods in each namespace it knows (`[compute] namespaces` and `gpu_namespaces`, `[booking] reconcile_namespaces`, `[queue] namespace`). A namespace the key may not read, such as `reva-inference` when that is held by another key, is named on the GPU allocation page and its GPUs are not counted. On the studio host, with `kubectl` installed:
 
 ```bash
 for check in "create pods" "delete pods" "create jobs" "delete jobs" "list jobs"; do
   kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i $check -n reva-finetune
 done
 kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list nodes
-kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods --all-namespaces
+kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods -n reva-finetune
 ```
 
-Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes and pods) before going on.
+Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes) before going on.
 
 ### 9.6 Turn the features on in the studio
 

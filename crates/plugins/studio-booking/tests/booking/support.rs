@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use studio_booking::aidaptiv::{self, Aidaptiv, Connect};
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::{BookingId, Minutes, Pool};
-use studio_booking::reconcile;
+use studio_booking::reconcile::{self, LastCheck};
 use studio_booking::settings::{
     AidaptivConfig, BookingConfig, GridConfig, SessionConfig, Settings, SliceConfig,
 };
@@ -52,6 +52,7 @@ pub struct Studio {
     pub metrics: Arc<RecordedMetrics>,
     pub grants: Arc<InMemoryGrants>,
     pub clock: Arc<ManualClock>,
+    pub last_check: Arc<LastCheck>,
     pub features: Features,
     pub fine_tuning: Option<FineTuning>,
 }
@@ -99,6 +100,12 @@ impl Studio {
         Self::build(booking, advertised).await
     }
 
+    pub async fn reconciling_also(namespace: &str) -> Result<Self, Box<dyn Error>> {
+        let mut booking = config(&["S3"]);
+        booking.reconcile_namespaces.push(namespace.to_owned());
+        Self::build(booking, 1).await
+    }
+
     pub async fn new(student_slices: &[&str], advertised: u32) -> Result<Self, Box<dyn Error>> {
         Self::build(config(student_slices), advertised).await
     }
@@ -118,6 +125,7 @@ impl Studio {
             metrics: Arc::new(RecordedMetrics::new()),
             grants: Arc::new(InMemoryGrants::default()),
             clock: Arc::new(ManualClock::starting_at(at(9, 0))),
+            last_check: Arc::new(LastCheck::default()),
             features: Features::new(),
             fine_tuning: None,
         };
@@ -131,6 +139,7 @@ impl Studio {
             compute: Arc::clone(&self.compute) as _,
             metrics: Arc::clone(&self.metrics) as _,
             grants: Arc::clone(&self.grants) as _,
+            last_check: Arc::clone(&self.last_check),
             aidaptiv: self.fine_tuning.as_ref().map(|fine_tuning| Aidaptiv {
                 space: Arc::clone(&fine_tuning.space) as _,
                 accounts: Arc::clone(&fine_tuning.accounts) as _,

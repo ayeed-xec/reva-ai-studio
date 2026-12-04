@@ -49,6 +49,7 @@ base_url = "https://cluster.example.org"
 kubernetes_path = "/k8s/clusters/local/"
 token_file = "__HOME__/reva-studio/config/cluster_token"
 namespaces = ["reva-finetune"]
+gpu_namespaces = ["reva-inference"]
 gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb", "nvidia.com/mig-1g.24gb"]
 
 [grading]

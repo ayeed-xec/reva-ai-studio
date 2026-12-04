@@ -8,6 +8,7 @@ use studio_booking::aidaptiv::{Aidaptiv, Connect};
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
+use studio_booking::reconcile::LastCheck;
 use studio_booking::settings::{BookingConfig, Settings as BookingSettings};
 use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
 use studio_cluster::kubernetes::{ClusterClient, KubernetesFinetune};
@@ -84,6 +85,31 @@ pub struct Ports {
     pub submissions: Arc<dyn Submissions>,
     pub work: Arc<dyn WorkProgress>,
     pub pool: PgPool,
+    pub placement: Option<Placement>,
+}
+
+pub struct Placement {
+    pub compute: Arc<dyn ComputeProvider>,
+    pub namespaces: Vec<Namespace>,
+}
+
+pub fn placement(config: Option<&ComputeConfig>) -> Result<Option<Placement>, AdapterError> {
+    config
+        .map(|config| {
+            let namespaces = match config {
+                ComputeConfig::Kubernetes(settings) => &settings.namespaces,
+                ComputeConfig::Fake { namespaces } => namespaces,
+            };
+            Ok(Placement {
+                compute: compute_provider(config)?,
+                namespaces: namespaces
+                    .iter()
+                    .map(Namespace::new)
+                    .collect::<Result<_, _>>()
+                    .map_err(AdapterError::ComputeNamespace)?,
+            })
+        })
+        .transpose()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -191,17 +217,21 @@ pub fn optional_plugins(
         )));
     }
     if booking || finetune || queue {
-        let compute =
-            compute_provider(config.compute.as_ref().ok_or(AdapterError::NotConfigured {
-                plugin: if booking {
-                    "booking"
-                } else if finetune {
-                    "finetune"
-                } else {
-                    "queue"
-                },
-                section: "compute",
-            })?)?;
+        let compute = match &ports.placement {
+            Some(placement) => Arc::clone(&placement.compute),
+            None => {
+                compute_provider(config.compute.as_ref().ok_or(AdapterError::NotConfigured {
+                    plugin: if booking {
+                        "booking"
+                    } else if finetune {
+                        "finetune"
+                    } else {
+                        "queue"
+                    },
+                    section: "compute",
+                })?)?
+            }
+        };
         let mut sessions = None;
         if booking {
             let settings = required(&mut config.booking, "booking", "booking")?;
@@ -213,6 +243,7 @@ pub fn optional_plugins(
                 compute: Arc::clone(&compute),
                 metrics: Arc::clone(&ports.metrics),
                 grants: grant_balance(&grants, pool),
+                last_check: Arc::new(LastCheck::default()),
                 aidaptiv: fine_tuning,
             })));
         }
@@ -459,6 +490,7 @@ impl Ports {
             work: Arc::new(SubmissionStandings::new(pool.clone())),
             pool: pool.clone(),
             roster,
+            placement: None,
         })
     }
 }
@@ -495,13 +527,22 @@ fn inference_backend(
             embedding_models,
             researcher,
         }) => {
-            let student = tier_route("inference", endpoint, token_file, embedding_models)?;
+            let embedders: Vec<String> = embedding_models
+                .iter()
+                .chain(
+                    researcher
+                        .iter()
+                        .flat_map(|section| &section.embedding_models),
+                )
+                .cloned()
+                .collect();
+            let student = tier_route("inference", endpoint, token_file, &embedders)?;
             let researcher = match researcher {
                 Some(section) => tier_route(
                     "inference.researcher",
                     &section.endpoint,
                     &section.token_file,
-                    &section.embedding_models,
+                    &embedders,
                 )?,
                 None => student.clone(),
             };

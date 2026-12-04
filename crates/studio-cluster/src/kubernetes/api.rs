@@ -5,6 +5,7 @@ use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use studio_auth::secret::SecretString;
+use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeError;
 use url::Url;
 
@@ -41,16 +42,16 @@ impl Resource {
 #[derive(Debug, Clone, Copy)]
 pub enum Scope<'a> {
     Cluster,
-    AllNamespaces,
     Namespace(Admitted<'a>),
+    Watched(&'a Namespace),
 }
 
 impl fmt::Display for Scope<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Cluster => formatter.write_str("the cluster"),
-            Self::AllNamespaces => formatter.write_str("all namespaces"),
             Self::Namespace(admitted) => write!(formatter, "namespace `{}`", admitted.namespace()),
+            Self::Watched(namespace) => write!(formatter, "namespace `{namespace}`"),
         }
     }
 }
@@ -129,9 +130,14 @@ impl<'a> Action<'a> {
 
     fn path(&self) -> String {
         let mut path = self.resource.group_path().to_owned();
-        if let Scope::Namespace(admitted) = self.scope {
+        let namespace = match self.scope {
+            Scope::Cluster => None,
+            Scope::Namespace(admitted) => Some(admitted.namespace()),
+            Scope::Watched(namespace) => Some(namespace),
+        };
+        if let Some(namespace) = namespace {
             path.push_str("/namespaces/");
-            path.push_str(admitted.namespace().as_str());
+            path.push_str(namespace.as_str());
         }
         path.push('/');
         path.push_str(self.resource.plural());

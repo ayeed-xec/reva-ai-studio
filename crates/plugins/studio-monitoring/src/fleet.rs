@@ -19,7 +19,7 @@ use crate::occupant::ServedModels;
 const BOOKING_LABEL: &str = "studio.reva.edu.in/booking";
 const USER_LABEL: &str = "studio.reva.edu.in/user";
 const TIERS: [Tier; 2] = [Tier::Student, Tier::Researcher];
-const NO_CLUSTER: &str = "Workload placement needs the cluster connection, which is not configured on this server yet. GPU readings still come from Prometheus.";
+const NO_CLUSTER: &str = "Workload placement needs the cluster connection from the [compute] section of studio.toml, and this server has no [compute] section. GPU readings still come from Prometheus.";
 
 #[derive(Clone)]
 pub(crate) struct Fleet {

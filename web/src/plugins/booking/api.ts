@@ -15,6 +15,7 @@ export type BookingPool = Schemas['BookingPool'];
 export type BookingSlot = Schemas['BookingSlot'];
 export type BookingState = Schemas['BookingState'];
 export type Drift = Schemas['Drift'];
+export type UnreadNamespace = Schemas['UnreadNamespace'];
 export type HeldBooking = Schemas['HeldBooking'];
 export type LendingSwitches = Schemas['LendingSwitches'];
 export type Loan = Schemas['Loan'];

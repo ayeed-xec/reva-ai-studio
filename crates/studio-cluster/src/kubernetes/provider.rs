@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use studio_compute::labels::Labels;
 use studio_compute::names::{Namespace, ResourceName, WorkloadName};
-use studio_compute::node::GpuNode;
+use studio_compute::node::{GpuReading, UnreadNamespace};
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::{Workload, WorkloadKind, WorkloadSpec};
 
@@ -23,6 +23,7 @@ const ORPHAN: &str = "Orphan";
 pub struct KubernetesProvider {
     api: ApiClient,
     namespaces: AllowedNamespaces,
+    gpu_namespaces: BTreeSet<Namespace>,
     gpu_resources: BTreeSet<ResourceName>,
 }
 
@@ -35,11 +36,13 @@ impl KubernetesProvider {
     pub(super) fn new(
         api: ApiClient,
         namespaces: AllowedNamespaces,
+        gpu_namespaces: BTreeSet<Namespace>,
         gpu_resources: BTreeSet<ResourceName>,
     ) -> Self {
         Self {
             api,
             namespaces,
+            gpu_namespaces,
             gpu_resources,
         }
     }
@@ -143,19 +146,38 @@ impl KubernetesProvider {
 
 #[async_trait]
 impl ComputeProvider for KubernetesProvider {
-    async fn gpu_nodes(&self) -> Result<Vec<GpuNode>, ComputeError> {
+    async fn gpu_nodes(&self, namespaces: &[Namespace]) -> Result<GpuReading, ComputeError> {
         let nodes: List<Node> = self
             .api
             .listed(&Action::list(Resource::Nodes, Scope::Cluster), &[])
             .await?;
-        let pods: List<Pod> = self
-            .api
-            .listed(
-                &Action::list(Resource::Pods, Scope::AllNamespaces),
-                &[("fieldSelector", ACTIVE_PODS)],
-            )
-            .await?;
-        nodes::gpu_nodes(&nodes.items, &pods.items, &self.gpu_resources)
+        let watched: BTreeSet<&Namespace> = self
+            .namespaces
+            .iter()
+            .chain(&self.gpu_namespaces)
+            .chain(namespaces)
+            .collect();
+        let mut pods = Vec::new();
+        let mut unread = Vec::new();
+        for namespace in watched {
+            let action = Action::list(Resource::Pods, Scope::Watched(namespace));
+            match self
+                .api
+                .listed::<List<Pod>>(&action, &[("fieldSelector", ACTIVE_PODS)])
+                .await
+            {
+                Ok(list) => pods.extend(list.items),
+                Err(error @ ComputeError::Forbidden { .. }) => unread.push(UnreadNamespace {
+                    namespace: namespace.clone(),
+                    reason: error.to_string(),
+                }),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(GpuReading {
+            nodes: nodes::gpu_nodes(&nodes.items, &pods, &self.gpu_resources)?,
+            unread,
+        })
     }
 
     async fn create_workload(&self, spec: &WorkloadSpec) -> Result<Workload, ComputeError> {

@@ -13,6 +13,10 @@ impl AllowedNamespaces {
         Self(namespaces.into_iter().collect())
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &Namespace> {
+        self.0.iter()
+    }
+
     pub fn admit<'a>(&self, namespace: &'a Namespace) -> Result<Admitted<'a>, ComputeError> {
         if self.0.contains(namespace) {
             Ok(Admitted(namespace))

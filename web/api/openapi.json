@@ -20663,6 +20663,7 @@
         "required": [
           "read_at",
           "last_reconciled_at",
+          "unread_namespaces",
           "slices",
           "bookings",
           "standby",
@@ -20682,6 +20683,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "unread_namespaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnreadNamespace"
+            }
           },
           "slices": {
             "type": "array",
@@ -20718,6 +20725,22 @@
           }
         }
       },
+      "UnreadNamespace": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "AllocatedSlice": {
         "type": "object",
         "required": [
@@ -20729,6 +20752,7 @@
           "pool",
           "purpose",
           "bookable",
+          "checked",
           "drift",
           "holding"
         ],
@@ -20759,6 +20783,9 @@
             "type": "string"
           },
           "bookable": {
+            "type": "boolean"
+          },
+          "checked": {
             "type": "boolean"
           },
           "drift": {
