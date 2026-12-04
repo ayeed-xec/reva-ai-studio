@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod http;
+mod store;
 mod teaching;
 
 use std::convert::Infallible;

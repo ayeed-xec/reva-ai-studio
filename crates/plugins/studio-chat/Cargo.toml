@@ -12,6 +12,7 @@ serde.workspace = true
 sqlx.workspace = true
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
+time.workspace = true
 uuid.workspace = true
 
 [lints]

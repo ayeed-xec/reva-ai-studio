@@ -10,6 +10,7 @@ use studio_ports::roster::{BatchId, PersonId, Roster};
 use uuid::Uuid;
 
 use crate::USE_RESEARCH_MODELS;
+use crate::store;
 
 const CREATE_LABS: Permission = Permission::new("labs.create");
 const TEACH_BATCH: Permission = Permission::new("people.import_roster");
@@ -82,20 +83,15 @@ pub(crate) async fn system_prompt(
         let ids: Vec<Uuid> = batches.into_iter().map(BatchId::as_uuid).collect();
         Teaching::Tutor(strictest(saved(state.db.pool(), &ids).await?))
     };
-    sqlx::query_scalar("SELECT body FROM chat_prompts WHERE name = $1")
-        .bind(teaching.prompt_name())
-        .fetch_one(state.db.pool())
+    store::prompt(state.db.pool(), teaching.prompt_name())
         .await
         .map_err(|_| unavailable())
 }
 
 async fn saved(pool: &PgPool, batches: &[Uuid]) -> Result<Vec<Strictness>, Problem> {
-    let keys: Vec<String> =
-        sqlx::query_scalar("SELECT strictness FROM chat_batch_tutoring WHERE batch_id = ANY($1)")
-            .bind(batches)
-            .fetch_all(pool)
-            .await
-            .map_err(|_| unavailable())?;
+    let keys = store::strictness(pool, batches)
+        .await
+        .map_err(|_| unavailable())?;
     Ok(keys
         .iter()
         .filter_map(|key| Strictness::parse(key))
@@ -139,16 +135,13 @@ pub(crate) async fn set_batch(
             "Only faculty who teach this batch can set how strict its tutor is.",
         ));
     }
-    sqlx::query(
-        "INSERT INTO chat_batch_tutoring (batch_id, strictness, set_by, set_at) \
-         VALUES ($1, $2, $3, $4) ON CONFLICT (batch_id) DO UPDATE \
-         SET strictness = EXCLUDED.strictness, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at",
+    store::set_strictness(
+        state.db.pool(),
+        batch,
+        change.strictness.key(),
+        caller.user().as_uuid(),
+        state.clock.now(),
     )
-    .bind(batch)
-    .bind(change.strictness.key())
-    .bind(caller.user().as_uuid())
-    .bind(state.clock.now())
-    .execute(state.db.pool())
     .await
     .map_err(|_| unavailable())?;
     Ok(Json(BatchTutoring {
