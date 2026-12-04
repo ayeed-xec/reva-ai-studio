@@ -97,6 +97,10 @@ function Card({ request }: { request: ModelReview }) {
       <span>{`Source: ${request.source}`}</span>
       <span>{`Licence: ${request.licence}`}</span>
       <span>{`Why: ${request.reason}`}</span>
+      {request.embedding ? <span>Embedding model: it turns text into vectors for search, not chat.</span> : null}
+      {request.gpu_gib !== null && request.tier_gpu_gib !== null && request.gpu_gib > request.tier_gpu_gib ? (
+        <span className="text-err">{`Too big for the ${request.tier} tier: an engine there has ${String(request.tier_gpu_gib)} GB of GPU memory.`}</span>
+      ) : null}
       {request.problem === null ? null : <span className="text-err">{request.problem}</span>}
     </div>
   );

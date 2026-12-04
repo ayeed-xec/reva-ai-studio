@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { Button } from '../../ui/Button';
+import { useRights } from '../../shell/useRights';
+import { Button, ButtonLink } from '../../ui/Button';
 import { Field, Select, TextArea, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
@@ -19,13 +20,16 @@ import {
   requestLabels,
   retryDownload,
   sendFiles,
+  servingLink,
   size,
   startEngine,
   stopEngine,
+  tooBig,
   tryModel,
   withdraw,
   type Booking,
   type ModelDetail,
+  type ModelRequest,
   type RequestDraft,
 } from './api';
 import { ModelStatePill } from './ModelState';
@@ -316,6 +320,27 @@ function CardField({
   );
 }
 
+function SharedState({ model, request }: { model: ModelDetail; request: ModelRequest }) {
+  const rights = useRights();
+  const link = servingLink(request);
+  return (
+    <>
+      {tooBig(model.gpu_gib, request.tier_gpu_gib) ? (
+        <p role="alert" className="text-err">
+          {`It needs about ${String(model.gpu_gib)} GB of GPU memory, but an engine on the ${request.tier} tier has ${String(request.tier_gpu_gib)} GB. It will probably not start there.`}
+        </p>
+      ) : null}
+      {request.state === 'approved' && link !== null && rights.everywhere('clusterops.write') ? (
+        <div>
+          <ButtonLink variant="primary" to={link}>
+            {`Serve it on the ${request.tier} tier`}
+          </ButtonLink>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentPublishing: boolean }) {
   const [card, setCard] = useState<RequestDraft>(emptyCard(model.name));
   const refresh = useRefresh();
@@ -346,6 +371,7 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
             <span className="text-muted">{`Shared as ${request.served_name} with ${request.audience === 'everyone' ? 'researchers and students' : 'researchers'}.`}</span>
           </p>
           {request.problem === null ? null : <p className="text-err">{request.problem}</p>}
+          <SharedState model={model} request={request} />
           {request.state === 'waiting' ? (
             <div>
               <Button

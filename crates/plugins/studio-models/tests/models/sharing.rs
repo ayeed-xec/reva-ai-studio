@@ -341,3 +341,31 @@ async fn students_get_a_model_only_when_the_policy_allows_and_a_target_exists() 
     expect(&withdrawn, StatusCode::NO_CONTENT)?;
     Ok(())
 }
+
+#[tokio::test]
+async fn an_administrator_may_offer_their_own_model_to_students_with_the_switch_off() -> TestResult
+{
+    let studio = studio().await?;
+    let admin = studio.admin().await?;
+    let model = studio.uploaded(&admin, "Qwen tutor").await?;
+
+    let list = studio.send(&admin, Method::GET, "/models", None).await?;
+    let offered = studio
+        .send(
+            &admin,
+            Method::POST,
+            &format!("/models/{model}/requests"),
+            Some(&card("Qwen Tutor", "everyone")),
+        )
+        .await?;
+
+    expect(&list, StatusCode::OK)?;
+    assert_eq!(list.body["student_publishing"], true);
+    expect(&offered, StatusCode::CONFLICT)?;
+    assert!(
+        text(&offered.body["message"])?.contains("not set up"),
+        "{}",
+        offered.body
+    );
+    Ok(())
+}

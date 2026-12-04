@@ -57,6 +57,12 @@ pub const SUPPORTED_ARCHITECTURES: [&str; 32] = [
     "Gemma3ForConditionalGeneration",
 ];
 
+pub const EMBEDDING_ARCHITECTURES: [&str; 3] = ["BertModel", "RobertaModel", "XLMRobertaModel"];
+
+pub fn is_embedding(architecture: Option<&str>) -> bool {
+    architecture.is_some_and(|name| EMBEDDING_ARCHITECTURES.contains(&name))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelFile {
     pub path: String,
@@ -175,10 +181,15 @@ pub fn inspect(files: &[ModelFile], config: Option<&[u8]>, limits: &Limits) -> I
         (Some(name), false) if SUPPORTED_ARCHITECTURES.contains(&name.as_str()) => {
             check(runs, true, format!("{name} is a supported model type."))
         }
+        (Some(name), false) if EMBEDDING_ARCHITECTURES.contains(&name.as_str()) => check(
+            runs,
+            true,
+            format!("{name} is a supported embedding model: it turns text into vectors for search, not chat."),
+        ),
         (Some(name), false) => check(
             runs,
             false,
-            format!("{name} is not a model type the studio can serve. Choose a chat model such as a Llama, Qwen, Mistral, Gemma or Phi model."),
+            format!("{name} is not a model type the studio can serve. Choose a chat model such as a Llama, Qwen, Mistral, Gemma or Phi model, or a BERT-style embedding model."),
         ),
         (None, false) => check(
             runs,
@@ -310,6 +321,27 @@ mod tests {
 
         assert!(!inspection.passed());
         assert!(inspection.gpu_gib > 48);
+    }
+
+    #[test]
+    fn a_bert_embedding_model_passes_and_is_marked_as_an_embedding_model() {
+        let files = [
+            file("config.json", 600),
+            file("vocab.txt", 200_000),
+            file("tokenizer_config.json", 400),
+            file("model.safetensors", 130_000_000),
+        ];
+
+        let inspection = inspect(
+            &files,
+            Some(br#"{"architectures": ["BertModel"]}"#),
+            &limits(),
+        );
+
+        assert!(inspection.passed(), "{:?}", inspection.checks);
+        assert!(is_embedding(inspection.architecture.as_deref()));
+        assert!(!is_embedding(Some("LlamaForCausalLM")));
+        assert!(!is_embedding(None));
     }
 
     #[test]

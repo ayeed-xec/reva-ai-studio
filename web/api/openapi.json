@@ -33310,6 +33310,7 @@
           "note",
           "problem",
           "serve",
+          "tier_gpu_gib",
           "created_at",
           "decided_at"
         ],
@@ -33372,6 +33373,13 @@
                 "type": "null"
               }
             ]
+          },
+          "tier_gpu_gib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "GPU memory in GB that one engine of the request's tier has, when studio.toml says it; used to warn when the model will not fit."
           },
           "created_at": {
             "type": "string",
@@ -33710,12 +33718,14 @@
           "note",
           "problem",
           "serve",
+          "tier_gpu_gib",
           "created_at",
           "decided_at",
           "person",
           "bytes",
           "architecture",
           "gpu_gib",
+          "embedding",
           "repository"
         ],
         "additionalProperties": false,
@@ -33778,6 +33788,13 @@
               }
             ]
           },
+          "tier_gpu_gib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "GPU memory in GB that one engine of the request's tier has, when studio.toml says it; used to warn when the model will not fit."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -33806,6 +33823,10 @@
               "integer",
               "null"
             ]
+          },
+          "embedding": {
+            "type": "boolean",
+            "description": "The model turns text into vectors (a BERT-style embedding model) rather than chatting."
           },
           "repository": {
             "type": [

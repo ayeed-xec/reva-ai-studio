@@ -154,6 +154,21 @@ async fn parallel_requests_cannot_spend_past_the_budget() -> TestResult {
     Ok(())
 }
 
+async fn warned_spend(
+    lab: &Lab,
+    user: &Caller,
+    period: &str,
+) -> Result<(i64, Option<OffsetDateTime>), Failure> {
+    let started = tokio::time::Instant::now();
+    loop {
+        let found = spend(lab, user, period).await?;
+        if found.1.is_some() || started.elapsed() > std::time::Duration::from_secs(5) {
+            return Ok(found);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 #[tokio::test]
 async fn the_soft_warning_is_marked_once_per_period() -> TestResult {
     let lab = four_word_lab().await?;
@@ -168,7 +183,7 @@ async fn the_soft_warning_is_marked_once_per_period() -> TestResult {
     let after_first = spend(&lab, &ananya, "day").await?;
     lab.ask(&ananya, &question("second"), None).await?;
     lab.settled(user, 2).await?;
-    let after_second = spend(&lab, &ananya, "day").await?;
+    let after_second = warned_spend(&lab, &ananya, "day").await?;
     lab.clock.advance(Duration::minutes(5));
     lab.ask(&ananya, &question("third"), None).await?;
     lab.settled(user, 3).await?;

@@ -196,6 +196,23 @@ describe('model serving', () => {
     expect(within(form).getByLabelText(/^Name people see/)).toHaveValue('qwen-tutor');
   });
 
+  it('fills_in_a_model_switch_from_an_approved_model_to_replace_the_current_one', async () => {
+    server.use(serveApi('/api/clusterops/serving', serving));
+    const { user } = renderStudio({
+      plugins,
+      nav,
+      path: '/clusterops/serving?add=student&engine=qwen-tutor&model_url=%2Fdata%2Fmodels%2Fqwen-tutor&served_name=qwen-tutor',
+    });
+
+    const add = await screen.findByRole('form', { name: 'Add an engine to the student tier' });
+    expect(within(add).getByText(/press Switch model on one of the student engines/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Switch model' }));
+
+    const form = await screen.findByRole('form', { name: 'Switch the model of student-llm' });
+    expect(within(form).getByLabelText(/^Model folder or Hugging Face name/)).toHaveValue('/data/models/qwen-tutor');
+    expect(within(form).getByLabelText(/^Name people see/)).toHaveValue('qwen-tutor');
+  });
+
   it('lists_model_folders_and_offers_to_delete_only_unused_ones', async () => {
     server.use(
       serveApi('/api/clusterops/models', {

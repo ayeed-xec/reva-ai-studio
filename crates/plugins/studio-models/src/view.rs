@@ -180,6 +180,7 @@ pub(crate) struct RequestView {
     pub(crate) note: Option<String>,
     pub(crate) problem: Option<String>,
     pub(crate) serve: Option<ServePlan>,
+    pub(crate) tier_gpu_gib: Option<u32>,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -194,6 +195,7 @@ pub(crate) struct ReviewItem {
     pub(crate) bytes: u64,
     pub(crate) architecture: Option<String>,
     pub(crate) gpu_gib: Option<u32>,
+    pub(crate) embedding: bool,
     pub(crate) repository: Option<String>,
 }
 

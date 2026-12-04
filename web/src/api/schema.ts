@@ -6949,6 +6949,7 @@ export interface components {
             note: string | null;
             problem: string | null;
             serve: components["schemas"]["OwnModelServePlan"] | null;
+            tier_gpu_gib: number | null;
             created_at: string;
             decided_at: string | null;
         };
@@ -7025,12 +7026,14 @@ export interface components {
             note: string | null;
             problem: string | null;
             serve: components["schemas"]["OwnModelServePlan"] | null;
+            tier_gpu_gib: number | null;
             created_at: string;
             decided_at: string | null;
             person: string;
             bytes: number;
             architecture: string | null;
             gpu_gib: number | null;
+            embedding: boolean;
             repository: string | null;
         };
         OwnModelReviewList: {

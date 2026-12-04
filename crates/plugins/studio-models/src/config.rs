@@ -47,6 +47,8 @@ pub struct PublishConfig {
     pub claim: String,
     #[serde(default)]
     pub serving_root: Option<String>,
+    #[serde(default)]
+    pub gpu_gib: Option<NonZeroU32>,
 }
 
 fn engine_command() -> Vec<String> {
@@ -83,6 +85,7 @@ pub struct PublishTarget {
     pub(crate) node: NodeName,
     pub(crate) claim: ClaimName,
     pub(crate) serving_root: String,
+    pub(crate) gpu_gib: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -165,6 +168,7 @@ impl TryFrom<ModelsConfig> for Settings {
                 claim: ClaimName::new(target.claim).map_err(invalid("publish.claim"))?,
                 tier: target.tier,
                 serving_root,
+                gpu_gib: target.gpu_gib.map(NonZeroU32::get),
             });
         }
         Ok(Self {

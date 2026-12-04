@@ -166,11 +166,13 @@ describe('model sharing requests (admin)', () => {
     note: null,
     problem: null,
     serve: null,
+    tier_gpu_gib: null,
     created_at: '2026-12-04T08:00:00Z',
     decided_at: null,
     bytes: 3 * 1024 ** 3,
     architecture: 'Qwen2ForCausalLM',
     gpu_gib: 5,
+    embedding: false,
     repository: 'Qwen/Qwen2.5-1.5B-Instruct',
   };
 
@@ -228,6 +230,24 @@ describe('model sharing requests (admin)', () => {
       '/clusterops/serving?add=researcher&engine=qwen-tutor&model_url=%2Fmnt%2Freva-data%2Fmodels%2Fqwen-tutor&served_name=qwen-tutor',
     );
     expect(screen.getByRole('button', { name: 'Stop sharing Qwen tutor' })).toBeInTheDocument();
+  });
+
+  it('marks_an_embedding_model_and_warns_when_a_model_is_too_big_for_its_tier', async () => {
+    server.use(
+      admin(['people.approve_request', 'models.review']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      serveApi('/api/models/requests', {
+        requests: [
+          { ...card, architecture: 'BertModel', embedding: true, served_name: 'bge-small-embed' },
+          { ...card, id: '0193a1c4-5b6e-7c00-8d00-000000000e12', name: 'Llama big', gpu_gib: 140, tier_gpu_gib: 96 },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    const table = await screen.findByRole('table', { name: "Requests to share researchers' own models" });
+    expect(table).toHaveTextContent('Embedding model: it turns text into vectors for search, not chat.');
+    expect(table).toHaveTextContent('Too big for the researcher tier: an engine there has 96 GB of GPU memory.');
   });
 
   it('leaves_out_model_requests_without_the_right_to_review_them', async () => {
