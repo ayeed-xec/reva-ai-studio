@@ -151,6 +151,7 @@ pub(crate) fn prompt(figures: &Figures) -> Result<Vec<ChatMessage>, serde_json::
         ChatMessage {
             role: Role::System,
             content: INSTRUCTIONS.to_owned(),
+            images: Vec::new(),
         },
         ChatMessage {
             role: Role::User,
@@ -159,6 +160,7 @@ pub(crate) fn prompt(figures: &Figures) -> Result<Vec<ChatMessage>, serde_json::
                 figures.this_week.week_starting,
                 serde_json::to_string_pretty(figures)?
             ),
+            images: Vec::new(),
         },
     ])
 }
