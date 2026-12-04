@@ -3,13 +3,13 @@ use std::sync::Arc;
 use studio_booking::domain::lifecycle::Stage;
 use studio_booking::domain::names::{Minutes, Pool};
 use studio_booking::error::BookingError;
-use studio_booking::service;
+use studio_booking::service::{self, HolderAction};
 use studio_plugin::UserId;
 use time::OffsetDateTime;
 use tokio::sync::Barrier;
 use uuid::Uuid;
 
-use crate::support::{Studio, TestResult, at, on};
+use crate::support::{RESEARCH_NODE, RESEARCH_RESOURCE, Studio, TestResult, at, on};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_simultaneous_requests_for_one_slot_yield_exactly_one_booking() -> TestResult {
@@ -191,4 +191,142 @@ async fn insert_confirmed(
     .execute(studio.pool())
     .await
     .map(|_| ())
+}
+
+#[tokio::test]
+async fn a_booking_beyond_the_shares_left_by_work_outside_bookings_is_refused() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    studio
+        .compute
+        .set_in_use(RESEARCH_NODE, RESEARCH_RESOURCE, 3);
+    let desk = studio.desk();
+    let priya = studio.person("Priya Rao", Pool::Researcher).await?;
+    let arjun = studio.person("Arjun Das", Pool::Researcher).await?;
+
+    let first = service::book(
+        &desk,
+        studio.pool(),
+        priya,
+        Pool::Researcher,
+        at(12, 0),
+        studio.now(),
+    )
+    .await;
+    let second = service::book(
+        &desk,
+        studio.pool(),
+        arjun,
+        Pool::Researcher,
+        at(12, 0),
+        studio.now(),
+    )
+    .await;
+    let later = service::book(
+        &desk,
+        studio.pool(),
+        arjun,
+        Pool::Researcher,
+        at(16, 0),
+        studio.now(),
+    )
+    .await;
+
+    assert!(first.is_ok());
+    assert!(matches!(
+        second,
+        Err(BookingError::SharesInUse {
+            held_elsewhere: 3,
+            ..
+        })
+    ));
+    assert!(later.is_ok());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn simultaneous_bookings_for_the_last_live_share_yield_exactly_one() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    studio
+        .compute
+        .set_in_use(RESEARCH_NODE, RESEARCH_RESOURCE, 3);
+    let desk = Arc::new(studio.desk());
+    let barrier = Arc::new(Barrier::new(2));
+    let mut requests = Vec::new();
+    for name in ["Priya Rao", "Arjun Das"] {
+        let holder = studio.person(name, Pool::Researcher).await?;
+        let (desk, db, barrier, now) = (
+            Arc::clone(&desk),
+            studio.pool().clone(),
+            Arc::clone(&barrier),
+            studio.now(),
+        );
+        requests.push(tokio::spawn(async move {
+            barrier.wait().await;
+            service::book(&desk, &db, holder, Pool::Researcher, at(12, 0), now).await
+        }));
+    }
+    let mut booked = 0;
+    for request in requests {
+        booked += usize::from(request.await?.is_ok());
+    }
+
+    assert_eq!(booked, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn check_in_waits_while_a_pod_outside_bookings_holds_the_share() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    studio
+        .compute
+        .set_in_use(RESEARCH_NODE, RESEARCH_RESOURCE, 2);
+    let desk = studio.desk();
+    let priya = studio.person("Priya Rao", Pool::Researcher).await?;
+    let arjun = studio.person("Arjun Das", Pool::Researcher).await?;
+    let first = service::book(
+        &desk,
+        studio.pool(),
+        priya,
+        Pool::Researcher,
+        at(12, 0),
+        studio.now(),
+    )
+    .await?;
+    let second = service::book(
+        &desk,
+        studio.pool(),
+        arjun,
+        Pool::Researcher,
+        at(12, 0),
+        studio.now(),
+    )
+    .await?;
+    studio.move_to(at(12, 1));
+    let check_in = |holder, booking| {
+        service::act(
+            &desk,
+            studio.pool(),
+            holder,
+            Pool::Researcher,
+            booking,
+            HolderAction::CheckIn,
+            studio.now(),
+        )
+    };
+
+    check_in(priya, first.id).await?;
+    studio
+        .compute
+        .set_in_use(RESEARCH_NODE, RESEARCH_RESOURCE, 4);
+    let blocked = check_in(arjun, second.id).await;
+    let state_while_blocked = studio.state_of(second.id).await?;
+    studio
+        .compute
+        .set_in_use(RESEARCH_NODE, RESEARCH_RESOURCE, 3);
+    let admitted = check_in(arjun, second.id).await;
+
+    assert!(matches!(blocked, Err(BookingError::CheckInBlocked { .. })));
+    assert_eq!(state_while_blocked, "confirmed");
+    assert!(admitted.is_ok());
+    Ok(())
 }

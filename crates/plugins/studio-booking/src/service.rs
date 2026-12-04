@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 use sqlx::{PgConnection, PgPool};
 use studio_compute::provider::ComputeProvider;
@@ -5,6 +7,7 @@ use studio_plugin::UserId;
 use time::OffsetDateTime;
 
 use crate::aidaptiv::{self, ClusterAccount};
+use crate::capacity::{self, LiveShares};
 use crate::deadline::answer;
 use crate::desk::Desk;
 use crate::domain::booking::{Booking, committed};
@@ -60,6 +63,7 @@ pub async fn book_as(
     aidaptiv: Option<&ClusterAccount>,
 ) -> Result<Booking, BookingError> {
     let slot = desk.settings.grid(pool).bookable(starts_at, now)?;
+    let mut live: BTreeMap<SliceId, Option<LiveShares>> = BTreeMap::new();
     for _ in 0..=desk.settings.slices.len() {
         let mut transaction = db.begin().await?;
         require(
@@ -78,6 +82,34 @@ pub async fn book_as(
             }
             Placement::Borrowed { slice, lender } => (slice, Some(lender)),
         };
+        if let Some(configured) = desk.slice(&slice) {
+            if !live.contains_key(&slice) {
+                live.insert(slice.clone(), capacity::live_shares(desk, configured).await);
+            }
+            if let Some(Some(shares)) = live.get(&slice) {
+                let live_states = [BookingState::Confirmed, BookingState::Active];
+                if !capacity::fits(
+                    &mut transaction,
+                    configured,
+                    shares,
+                    &live_states,
+                    slot.start(),
+                    slot.end(),
+                    None,
+                )
+                .await?
+                {
+                    return Err(if shares.held_elsewhere == 0 {
+                        BookingError::NoFreeSlice(pool)
+                    } else {
+                        BookingError::SharesInUse {
+                            node: configured.node.to_string(),
+                            held_elsewhere: shares.held_elsewhere,
+                        }
+                    });
+                }
+            }
+        }
         let booking = Booking {
             id,
             holder,
@@ -188,9 +220,44 @@ pub async fn act(
         transaction.commit().await?;
         return start_session_again(desk, db, booking, now).await;
     };
+    if event == Event::CheckIn {
+        check_in_fits(desk, &mut transaction, &booking, now).await?;
+    }
     let moved = transition(desk, &mut transaction, booking, event, Some(holder), now).await?;
     transaction.commit().await?;
     Ok(settle::follow_up(desk, db, moved, now).await)
+}
+
+async fn check_in_fits(
+    desk: &Desk,
+    connection: &mut PgConnection,
+    booking: &Booking,
+    now: OffsetDateTime,
+) -> Result<(), BookingError> {
+    let Some(slice) = booking.slice.as_ref().and_then(|id| desk.slice(id)) else {
+        return Ok(());
+    };
+    let Some(shares) = capacity::live_shares(desk, slice).await else {
+        return Ok(());
+    };
+    let started = [BookingState::Active];
+    if capacity::fits(
+        connection,
+        slice,
+        &shares,
+        &started,
+        now,
+        now.saturating_add(time::Duration::MINUTE),
+        Some(booking.id),
+    )
+    .await?
+    {
+        Ok(())
+    } else {
+        Err(BookingError::CheckInBlocked {
+            node: slice.node.to_string(),
+        })
+    }
 }
 
 async fn start_session_again(
