@@ -142,6 +142,7 @@ pub(crate) async fn complete(
         ChatMessage {
             role: Role::System,
             content: system_prompt(&state, &roster, &caller).await?,
+            images: Vec::new(),
         },
     );
     let answer = meter
@@ -237,6 +238,7 @@ fn chat_request(model: ModelId, conversation: Conversation) -> Result<ChatReques
                     Speaker::Assistant => Role::Assistant,
                 },
                 content: message.content,
+                images: Vec::new(),
             })
             .collect(),
         max_tokens: MAX_ANSWER_TOKENS,

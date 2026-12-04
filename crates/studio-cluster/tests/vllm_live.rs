@@ -19,6 +19,7 @@ fn live_route(tier: &str) -> TestResult<TierRoute> {
         base_url: Url::parse(&setting("URL")?)?,
         key: SecretText::new(setting("KEY")?),
         embedding_models: Vec::new(),
+        vision_models: Vec::new(),
     })
 }
 

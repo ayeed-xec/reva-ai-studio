@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use studio_ports::inference::{
-    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Role, Usage,
+    ChatMessage, ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Role, Usage,
 };
 
 const DETAIL_LIMIT: usize = 300;
@@ -18,7 +18,41 @@ pub(super) struct ChatBody<'a> {
 #[derive(Debug, Serialize)]
 struct MessageBody<'a> {
     role: &'static str,
-    content: &'a str,
+    content: Content<'a>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum Content<'a> {
+    Text(&'a str),
+    Parts(Vec<Part<'a>>),
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Part<'a> {
+    Text { text: &'a str },
+    ImageUrl { image_url: ImageUrl<'a> },
+}
+
+#[derive(Debug, Serialize)]
+struct ImageUrl<'a> {
+    url: &'a str,
+}
+
+fn content_of(message: &ChatMessage) -> Content<'_> {
+    if message.images.is_empty() {
+        return Content::Text(&message.content);
+    }
+    Content::Parts(
+        std::iter::once(Part::Text {
+            text: &message.content,
+        })
+        .chain(message.images.iter().map(|url| Part::ImageUrl {
+            image_url: ImageUrl { url },
+        }))
+        .collect(),
+    )
 }
 
 #[derive(Debug, Serialize)]
@@ -39,7 +73,7 @@ impl<'a> From<&'a ChatRequest> for ChatBody<'a> {
                 .iter()
                 .map(|message| MessageBody {
                     role: role_name(message.role),
-                    content: &message.content,
+                    content: content_of(message),
                 })
                 .collect(),
             max_tokens: request.max_tokens.get(),

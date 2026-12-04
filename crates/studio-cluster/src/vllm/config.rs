@@ -17,6 +17,7 @@ pub struct TierRoute {
     pub base_url: Url,
     pub key: SecretText,
     pub embedding_models: Vec<ModelId>,
+    pub vision_models: Vec<ModelId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -65,6 +65,7 @@ impl PrivateModels for PrivateEngines {
             base_url: Url::parse(&engine.base_url).map_err(unavailable)?,
             key: SecretText::new(engine.api_key.expose()),
             embedding_models: Vec::new(),
+            vision_models: Vec::new(),
         };
         let router = VllmRouter::new(
             self.http.clone(),

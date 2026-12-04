@@ -85,6 +85,7 @@ fn router(config: &mut Config, saved: SavedConnection) -> bool {
                 token_file: Credential::Stored(token),
                 default_model: None,
                 embedding_models: Vec::new(),
+                vision_models: Vec::new(),
                 researcher: None,
             });
             true

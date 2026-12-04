@@ -129,6 +129,7 @@ fn tiered_ports(
         token_file: token_file.into(),
         default_model: default_model.map(str::to_owned),
         embedding_models: vec!["bge-small-en-v1.5".to_owned()],
+        vision_models: Vec::new(),
         researcher: researcher.map(Box::new),
     };
     Ok(Ports::from_config(

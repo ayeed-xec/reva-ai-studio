@@ -29,7 +29,7 @@ use crate::value::{InvalidValue, text_value};
 ///     .with_reply(["Hello", " there"]);
 /// let request = ChatRequest {
 ///     model,
-///     messages: vec![ChatMessage { role: Role::User, content: "Hi".to_owned() }],
+///     messages: vec![ChatMessage { role: Role::User, content: "Hi".to_owned(), images: Vec::new() }],
 ///     max_tokens: 64.try_into()?,
 /// };
 /// let events: Vec<StreamEvent> = backend.chat(Tier::Student, request).await?.try_collect().await?;
@@ -124,7 +124,7 @@ text_value!(ModelId);
 /// ```
 /// use studio_ports::inference::{ModelId, ModelInfo, ModelKind};
 ///
-/// let model = ModelInfo { id: ModelId::new("student-embed")?, kind: ModelKind::Embedding };
+/// let model = ModelInfo { id: ModelId::new("student-embed")?, kind: ModelKind::Embedding, vision: false };
 /// assert_eq!(model.kind, ModelKind::Embedding);
 /// # Ok::<(), studio_ports::value::InvalidValue>(())
 /// ```
@@ -134,6 +134,8 @@ pub struct ModelInfo {
     pub id: ModelId,
     /// What the model serves.
     pub kind: ModelKind,
+    /// Whether the model reads images, as the operator configured it.
+    pub vision: bool,
 }
 
 /// What a model serves.
@@ -173,7 +175,7 @@ pub enum Role {
 /// ```
 /// use studio_ports::inference::{ChatMessage, Role};
 ///
-/// let message = ChatMessage { role: Role::User, content: "What is a tensor?".to_owned() };
+/// let message = ChatMessage { role: Role::User, content: "What is a tensor?".to_owned(), images: Vec::new() };
 /// assert_eq!(message.role, Role::User);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,6 +184,8 @@ pub struct ChatMessage {
     pub role: Role,
     /// The message text.
     pub content: String,
+    /// Images as `data:` URLs, sent only to a model that reads images.
+    pub images: Vec<String>,
 }
 
 /// A chat completion request.

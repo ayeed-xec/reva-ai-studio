@@ -67,6 +67,7 @@ impl InferenceBackend for Shared {
             .map(|(_, id)| ModelInfo {
                 id: id.clone(),
                 kind: ModelKind::Chat,
+                vision: false,
             })
             .collect())
     }

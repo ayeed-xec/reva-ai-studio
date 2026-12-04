@@ -135,6 +135,8 @@ pub enum InferenceConfig {
         default_model: Option<String>,
         #[serde(default)]
         embedding_models: Vec<String>,
+        #[serde(default)]
+        vision_models: Vec<String>,
         researcher: Option<Box<ResearcherRouterConfig>>,
     },
     Fake,
@@ -360,9 +362,10 @@ mod tests {
 
         assert!(matches!(
             config.inference,
-            Some(InferenceConfig::VllmRouter { ref endpoint, token_file: Credential::File(ref token_file), default_model: None, ref embedding_models, researcher: None })
+            Some(InferenceConfig::VllmRouter { ref endpoint, token_file: Credential::File(ref token_file), default_model: None, ref embedding_models, ref vision_models, researcher: None })
                 if endpoint.path() == "/student/v1"
                     && embedding_models.is_empty()
+                    && vision_models.is_empty()
                     && token_file == Path::new("/etc/reva-studio/router_token")
         ));
         Ok(())

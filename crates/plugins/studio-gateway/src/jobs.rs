@@ -57,6 +57,7 @@ async fn warm_up(gateway: &Gateway, state: &PluginState) -> Result<(), GatewayEr
             messages: vec![ChatMessage {
                 role: Role::User,
                 content: WARM_UP_PROMPT.to_owned(),
+                images: Vec::new(),
             }],
             max_tokens: NonZeroU32::MIN,
         };
