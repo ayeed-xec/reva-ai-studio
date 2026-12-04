@@ -24,7 +24,12 @@ export default function NewRunPage() {
   const start = useMutation({
     mutationFn: startRun,
     onSuccess: async (id, run: NewRun) => {
-      show(`Started ${run.name}. It runs until it finishes or the booking ends.`, 'ok');
+      show(
+        run.engine === 'aidaptiv'
+          ? `Queued ${run.name} on aiDAPTIV. It starts when a GPU share is free.`
+          : `Started ${run.name}. It runs until it finishes or the booking ends.`,
+        'ok',
+      );
       await opened(id);
     },
   });
@@ -42,7 +47,7 @@ export default function NewRunPage() {
         title="New fine-tune run"
         subtitle={
           options.data?.scope === 'research'
-            ? 'Choose a booking, a template and a base model. The run starts on the booked slice straight away.'
+            ? 'Choose how to train, a base model and your dataset. Standard runs start in your GPU booking; aiDAPTIV runs queue for a GPU share and add SSD space for large models.'
             : 'Choose a model and one of your datasets. The run joins the class queue and starts when a share of the class GPU is free.'
         }
       />
@@ -69,7 +74,7 @@ export default function NewRunPage() {
               />
             );
           }
-          return choices.bookings.length === 0 ? (
+          return choices.bookings.length === 0 && choices.aidaptiv === null ? (
             <EmptyState
               title="You have no booking to run in"
               detail="Research fine-tune runs start only inside a GPU booking you hold. Book a slice, then start the run once the booking begins."

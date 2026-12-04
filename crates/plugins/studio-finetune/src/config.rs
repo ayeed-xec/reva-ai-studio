@@ -7,11 +7,12 @@ use studio_compute::workload::ClaimMount;
 use studio_ports::gpu::NodeName;
 use studio_ports::value::InvalidValue;
 
+use crate::aidaptiv::config::{AidaptivConfig, AidaptivError, AidaptivSettings};
 use crate::class::config::ClassPool;
 use crate::template::{BaseModel, ModelName};
 
-const DATASET_ROOT: &str = "/data/datasets";
-const MODEL_ROOT: &str = "/data/models";
+pub(crate) const DATASET_ROOT: &str = "/data/datasets";
+pub(crate) const MODEL_ROOT: &str = "/data/models";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +33,8 @@ pub struct FinetuneConfig {
     pub data_node: Option<String>,
     #[serde(default)]
     pub student_pool: Option<StudentPoolConfig>,
+    #[serde(default)]
+    pub aidaptiv: Option<AidaptivConfig>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -109,6 +112,7 @@ pub struct Settings {
     pub(crate) data_node: Option<NodeName>,
     pub(crate) data_env: BTreeMap<String, String>,
     pub(crate) class: Option<ClassPool>,
+    pub(crate) aidaptiv: Option<AidaptivSettings>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -132,6 +136,8 @@ pub enum SettingsError {
     DuplicateModel(String),
     #[error(transparent)]
     Class(#[from] ClassPoolError),
+    #[error(transparent)]
+    Aidaptiv(#[from] AidaptivError),
 }
 
 impl TryFrom<FinetuneConfig> for Settings {
@@ -176,7 +182,7 @@ impl TryFrom<FinetuneConfig> for Settings {
             &artefact_root,
             false,
         )?;
-        let data = [
+        let data: Vec<ClaimMount> = [
             mount("datasets_claim", config.datasets_claim, DATASET_ROOT, true)?,
             models,
         ]
@@ -193,6 +199,11 @@ impl TryFrom<FinetuneConfig> for Settings {
             .student_pool
             .map(|pool| ClassPool::new(pool, &models, artefacts.is_some()))
             .transpose()?;
+        let aidaptiv = config
+            .aidaptiv
+            .filter(|aidaptiv| aidaptiv.enabled)
+            .map(|aidaptiv| AidaptivSettings::new(aidaptiv, artefacts.as_ref(), &data))
+            .transpose()?;
         Ok(Self {
             namespace: Namespace::new(config.namespace).map_err(invalid("namespace"))?,
             image: ImageRef::new(config.trainer_image).map_err(invalid("trainer_image"))?,
@@ -205,6 +216,7 @@ impl TryFrom<FinetuneConfig> for Settings {
             data_node,
             data_env,
             class,
+            aidaptiv,
         })
     }
 }

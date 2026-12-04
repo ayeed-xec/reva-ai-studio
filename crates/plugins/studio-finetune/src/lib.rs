@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod aidaptiv;
 pub mod booking;
 mod class;
 pub mod config;
@@ -17,6 +18,7 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::routing::{get, post};
+use studio_compute::finetune::FinetuneSpace;
 use studio_compute::provider::ComputeProvider;
 use studio_plugin::{
     JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, WorkCheck,
@@ -33,6 +35,7 @@ use crate::service::Trainer;
 pub const RUN: Permission = Permission::new("finetune.run");
 pub const RUN_RESEARCH: Permission = Permission::new("finetune.run_research");
 pub const OPEN_LAB_WINDOW: Permission = Permission::new("finetune.open_lab_window");
+pub const INSPECT_JOBS: Permission = Permission::new("finetune.inspect_jobs");
 
 pub const CLASS_BATCHES: PolicyField = PolicyField::batches(
     "finetune.class_batches",
@@ -52,6 +55,7 @@ impl Finetune {
         metrics: Arc<dyn MetricsSource>,
         roster: Arc<dyn Roster>,
         library: Arc<dyn DatasetLibrary>,
+        space: Option<Arc<dyn FinetuneSpace>>,
     ) -> Self {
         Self {
             trainer: Arc::new(Trainer {
@@ -61,6 +65,7 @@ impl Finetune {
                 metrics,
                 roster,
                 library,
+                space,
             }),
         }
     }
@@ -80,7 +85,7 @@ impl Plugin for Finetune {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[RUN, RUN_RESEARCH, OPEN_LAB_WINDOW]
+        &[RUN, RUN_RESEARCH, OPEN_LAB_WINDOW, INSPECT_JOBS]
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {
@@ -105,6 +110,11 @@ impl Plugin for Finetune {
                 "/runs/{id}/stop",
                 RUN,
                 post(http::stop).layer(trainer.clone()),
+            )
+            .route(
+                "/aidaptiv/dry-run",
+                INSPECT_JOBS,
+                post(http::dry_run).layer(trainer.clone()),
             )
             .route(
                 "/class-runs",

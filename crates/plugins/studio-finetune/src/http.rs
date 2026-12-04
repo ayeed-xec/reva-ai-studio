@@ -8,7 +8,10 @@ use serde::Deserialize;
 use studio_plugin::{Caller, PluginState};
 use uuid::Uuid;
 
+use crate::aidaptiv::files::DataRecipe;
+use crate::aidaptiv::service::{self as aidaptiv, DryRun};
 use crate::booking::BookingId;
+use crate::domain::Engine;
 use crate::error::FinetuneError;
 use crate::run::RunId;
 use crate::service::{self, RunRequest, Trainer};
@@ -21,12 +24,42 @@ type Shared = Extension<Arc<Trainer>>;
 #[serde(deny_unknown_fields)]
 pub(crate) struct NewRun {
     name: String,
-    booking_id: Uuid,
+    #[serde(default)]
+    engine: Engine,
+    #[serde(default)]
+    booking_id: Option<Uuid>,
     template: Template,
     base_model: String,
     dataset: String,
     lora_rank: u32,
     epochs: u32,
+    #[serde(default)]
+    data: Option<DataRecipe>,
+    #[serde(default)]
+    max_seq_len: Option<u32>,
+}
+
+impl NewRun {
+    fn request(body: Result<Json<Self>, JsonRejection>) -> Result<RunRequest, FinetuneError> {
+        let Json(body) = body.map_err(|rejection| {
+            FinetuneError::Invalid(format!(
+                "The run request could not be read: {}",
+                rejection.body_text()
+            ))
+        })?;
+        Ok(RunRequest {
+            name: body.name,
+            engine: body.engine,
+            booking: body.booking_id.map(BookingId::from_uuid),
+            template: body.template,
+            base_model: body.base_model,
+            dataset: body.dataset,
+            lora_rank: body.lora_rank,
+            epochs: body.epochs,
+            data: body.data,
+            max_seq_len: body.max_seq_len,
+        })
+    }
 }
 
 pub(crate) async fn options(
@@ -51,23 +84,18 @@ pub(crate) async fn start(
     caller: Caller,
     body: Result<Json<NewRun>, JsonRejection>,
 ) -> Result<(StatusCode, Json<RunStarted>), FinetuneError> {
-    let Json(body) = body.map_err(|rejection| {
-        FinetuneError::Invalid(format!(
-            "The run request could not be read: {}",
-            rejection.body_text()
-        ))
-    })?;
-    let request = RunRequest {
-        name: body.name,
-        booking: BookingId::from_uuid(body.booking_id),
-        template: body.template,
-        base_model: body.base_model,
-        dataset: body.dataset,
-        lora_rank: body.lora_rank,
-        epochs: body.epochs,
-    };
+    let request = NewRun::request(body)?;
     let id = service::start(&state, &trainer, &caller, request).await?;
     Ok((StatusCode::CREATED, Json(RunStarted { id })))
+}
+
+pub(crate) async fn dry_run(
+    Extension(trainer): Shared,
+    caller: Caller,
+    body: Result<Json<NewRun>, JsonRejection>,
+) -> Result<Json<DryRun>, FinetuneError> {
+    let request = NewRun::request(body)?;
+    Ok(Json(aidaptiv::dry_run(&trainer, &caller, &request).await?))
 }
 
 pub(crate) async fn detail(

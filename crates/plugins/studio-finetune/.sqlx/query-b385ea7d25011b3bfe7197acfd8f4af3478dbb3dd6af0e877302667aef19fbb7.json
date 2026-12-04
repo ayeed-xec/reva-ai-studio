@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: RunId\", owner_id, booking_id, namespace, state AS \"state: RunState\"\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
+  "query": "SELECT id AS \"id: RunId\", owner_id, booking_id, namespace, state AS \"state: RunState\",\n                  engine AS \"engine: Engine\", template AS \"template: Template\"\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
   "describe": {
     "columns": [
       {
@@ -41,6 +41,37 @@
             }
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "engine: Engine",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_engine",
+            "kind": {
+              "Enum": [
+                "standard",
+                "aidaptiv"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "template: Template",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_template",
+            "kind": {
+              "Enum": [
+                "lora",
+                "qlora",
+                "full"
+              ]
+            }
+          }
+        }
       }
     ],
     "parameters": {
@@ -54,8 +85,10 @@
       false,
       true,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "c3350c7f274f962bd751948054599fe8cbfca77e812b63e4e2c0d51f0de3b93e"
+  "hash": "b385ea7d25011b3bfe7197acfd8f4af3478dbb3dd6af0e877302667aef19fbb7"
 }

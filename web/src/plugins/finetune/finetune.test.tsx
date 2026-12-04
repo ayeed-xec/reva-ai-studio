@@ -28,6 +28,7 @@ const summary: RunSummary = {
   state: 'running',
   started_at: '2026-12-01T09:00:00Z',
   finished_at: null,
+  engine: 'standard',
 };
 
 const options: RunOptions = {
@@ -37,8 +38,8 @@ const options: RunOptions = {
     { id: 'qlora', label: 'QLoRA', summary: 'Trains low-rank adapters on a 4-bit quantised copy of the base model.' },
   ],
   models: [
-    { id: 'meta-llama/Llama-3.2-1B', label: 'Llama 3.2 1B', parameters_millions: 1236 },
-    { id: 'meta-llama/Llama-3.1-8B', label: 'Llama 3.1 8B', parameters_millions: 8030 },
+    { id: 'meta-llama/Llama-3.2-1B', label: 'Llama 3.2 1B', parameters_millions: 1236, lora_gib: 6, full_gib: 24 },
+    { id: 'meta-llama/Llama-3.1-8B', label: 'Llama 3.1 8B', parameters_millions: 8030, lora_gib: 28, full_gib: 157 },
   ],
   bookings: [
     {
@@ -51,11 +52,13 @@ const options: RunOptions = {
   ],
   class: null,
   can_open_lab_windows: false,
+  aidaptiv: null,
 };
 
 const detail: RunDetail = {
   ...summary,
   booking_id: bookingId,
+  offload_claim: null,
   dataset: 'y3/amazon_reviews_polarity',
   lora_rank: 16,
   epochs: 3,
@@ -75,6 +78,15 @@ const detail: RunDetail = {
   ],
   artefacts: [],
   cluster_reachable: true,
+};
+
+const withAidaptiv: RunOptions = {
+  ...options,
+  templates: [
+    ...options.templates,
+    { id: 'full', label: 'Full fine-tune', summary: 'Updates every weight of the model.' },
+  ],
+  aidaptiv: { slice_memory_gib: 24, free_slots: 3, total_slots: 4, templates: ['lora', 'full'] },
 };
 
 function withOptions(choices: RunOptions = options) {
@@ -201,9 +213,87 @@ describe('new fine-tune run', () => {
     expect(await screen.findByRole('heading', { name: 'You have no booking to run in' })).toBeInTheDocument();
     expect(screen.getByText(/Research fine-tune runs start only inside a GPU booking you hold/)).toBeInTheDocument();
   });
+
+  it('suggests_aidaptiv_for_a_model_too_large_for_the_gpu_and_sends_the_dataset_columns', async () => {
+    let sent: NewRun | undefined;
+    server.use(
+      serveApi('/api/finetune/run-options', withAidaptiv),
+      serveApi(`/api/finetune/runs/${runId}`, { ...detail, engine: 'aidaptiv', booking_id: null }),
+      http.post('*/api/finetune/runs', async ({ request }) => {
+        sent = (await request.json()) as NewRun;
+        return HttpResponse.json({ id: runId }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
+
+    const form = await screen.findByRole('form', { name: 'New fine-tune run' });
+    expect(within(form).getByRole('radio', { name: 'Standard (GPU only)' })).toBeChecked();
+    expect(within(form).queryByRole('status')).not.toBeInTheDocument();
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Base model' }), 'meta-llama/Llama-3.1-8B');
+    expect(within(form).getByRole('status')).toHaveTextContent('needs about 28 GB to train, more than the 24 GB');
+    expect(within(form).getByRole('combobox', { name: 'Template' })).not.toHaveTextContent('Full fine-tune');
+    await user.click(within(form).getByRole('button', { name: 'Use aiDAPTIV' }));
+
+    expect(within(form).getByRole('radio', { name: 'aiDAPTIV (GPU + SSD offload, for large models)' })).toBeChecked();
+    expect(within(form).queryByRole('combobox', { name: 'Booking' })).not.toBeInTheDocument();
+    expect(within(form).getByText(/3 of 4 places free right now/)).toBeInTheDocument();
+    await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'llama-8b-full');
+    await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'faculty/qa-pairs.jsonl');
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Template' }), 'full');
+    expect(within(form).queryByRole('combobox', { name: 'LoRA rank' })).not.toBeInTheDocument();
+    await user.click(within(form).getByText('Dataset columns'));
+    const question = within(form).getByRole('textbox', { name: 'Question column' });
+    await user.clear(question);
+    await user.type(question, 'prompt');
+    await user.click(within(form).getByRole('button', { name: 'Start run' }));
+
+    expect(await screen.findByRole('heading', { name: 'headlines-lora-2' })).toBeInTheDocument();
+    expect(sent).toEqual({
+      name: 'llama-8b-full',
+      engine: 'aidaptiv',
+      template: 'full',
+      base_model: 'meta-llama/Llama-3.1-8B',
+      dataset: 'faculty/qa-pairs.jsonl',
+      lora_rank: 16,
+      epochs: 3,
+      data: { strategy: 'qa', question_key: 'prompt', answer_key: 'answer' },
+    });
+  });
+
+  it('starts_on_aidaptiv_when_the_researcher_holds_no_booking', async () => {
+    server.use(serveApi('/api/finetune/run-options', { ...withAidaptiv, bookings: [] }));
+    renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
+
+    const form = await screen.findByRole('form', { name: 'New fine-tune run' });
+    expect(within(form).getByRole('radio', { name: 'Standard (GPU only)' })).toBeDisabled();
+    expect(within(form).getByRole('radio', { name: 'aiDAPTIV (GPU + SSD offload, for large models)' })).toBeChecked();
+    expect(within(form).getByText(/The run waits in a queue until the GPU and storage are free/)).toBeInTheDocument();
+  });
 });
 
 describe('fine-tune run', () => {
+  it('shows_the_step_and_loss_of_an_aidaptiv_run', async () => {
+    server.use(
+      serveApi(`/api/finetune/runs/${runId}`, {
+        ...detail,
+        engine: 'aidaptiv',
+        booking_id: null,
+        offload_claim: 'finetune-offload-slot-2',
+        metrics: [
+          { metric: 'training_loss', value: 1.25, recorded_at: '2026-12-01T09:20:00Z' },
+          { metric: 'training_step', value: 30, recorded_at: '2026-12-01T09:20:00Z' },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });
+
+    expect(await screen.findByRole('heading', { name: 'Training progress' })).toBeInTheDocument();
+    expect(screen.getByText('1.2500')).toBeInTheDocument();
+    expect(screen.getByText('30')).toBeInTheDocument();
+    expect(screen.getByText('aiDAPTIV (GPU + SSD)')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'GPU readings' })).not.toBeInTheDocument();
+  });
+
   it('shows_the_readings_the_job_specification_and_artefacts', async () => {
     server.use(serveApi(`/api/finetune/runs/${runId}`, detail));
     renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });

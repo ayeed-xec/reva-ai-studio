@@ -5,12 +5,14 @@ use async_trait::async_trait;
 use thiserror::Error;
 
 use crate::provider::ComputeError;
+use crate::workload::WorkloadPhase;
 
 pub const NAMESPACE: &str = "reva-finetune";
 pub const SETTINGS_MAP: &str = "finetune-config";
 pub const TEMPLATE_MAP: &str = "finetune-pod-template";
 pub const TEMPLATE_KEY: &str = "pod.yaml";
 pub const POD_PREFIX: &str = "aidaptiv-";
+pub const JOB_PREFIX: &str = "aidaptiv-job-";
 pub const HOME_PREFIX: &str = "finetune-home-";
 pub const OFFLOAD_CLAIMS: &str = "offload_claims";
 pub const HOME_SIZE: &str = "home_size";
@@ -80,6 +82,14 @@ pub trait FinetuneSpace: Send + Sync {
     async fn start_pod(&self, name: &str, manifest: &str) -> Result<(), ComputeError>;
 
     async fn stop_pod(&self, name: &str, grace: Duration) -> Result<(), ComputeError>;
+
+    async fn start_job(&self, name: &str, manifest: &str) -> Result<(), ComputeError>;
+
+    async fn job(&self, name: &str) -> Result<Option<WorkloadPhase>, ComputeError>;
+
+    async fn stop_job(&self, name: &str, grace: Duration) -> Result<(), ComputeError>;
+
+    async fn job_log(&self, name: &str, tail_lines: u32) -> Result<Option<String>, ComputeError>;
 }
 
 pub fn pod_name(username: &str) -> String {

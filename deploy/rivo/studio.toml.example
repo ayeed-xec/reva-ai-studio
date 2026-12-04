@@ -130,6 +130,28 @@ dataset_max_kib = 256
 utc_offset = "+05:30"
 models = ["Qwen/Qwen2.5-0.5B"]
 
+[finetune.aidaptiv]
+enabled = false
+image = "registry.example.org/miphi/aidaptiv:<TAG>"
+local_queue = "researcher-jobs"
+gpu_resource = "nvidia.com/mig-2g.48gb"
+node_selector = "reva.miphi.ai/workload=researcher"
+memory_mib = 131072
+max_hours = 72
+slice_memory_gib = 48
+device_checkpoint = "/var/lib/kubelet/device-plugins/kubelet_internal_checkpoint"
+program = "/usr/bin/miphiai"
+
+[finetune.aidaptiv.training]
+precision_mode = "bf16"
+weight_file_format = "safetensors"
+lr_scheduler = "cosine"
+learning_rate = 0.0001
+master_port = 29500
+per_device_batch_size = 1
+total_batch_size = 8
+lora_target_modules = ["q_proj", "k_proj", "v_proj", "o_proj"]
+
 [queue]
 namespace = "reva-finetune"
 local_queue = "researcher-jobs"

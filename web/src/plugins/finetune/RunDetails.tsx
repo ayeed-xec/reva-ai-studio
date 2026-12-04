@@ -10,6 +10,7 @@ const GIB = 1024 ** 3;
 const artefactLabels: Record<Artefact['kind'], string> = {
   adapter: 'Adapter weights',
   checkpoints: 'Checkpoints',
+  weights: 'Full model weights',
 };
 
 interface GpuReading {
@@ -24,8 +25,10 @@ function gpuReadings(samples: readonly MetricSample[]): GpuReading[] {
     const reading = readings.get(sample.recorded_at) ?? { at: sample.recorded_at, memory: undefined, utilisation: undefined };
     if (sample.metric === 'gpu_memory_used_bytes') {
       reading.memory = sample.value;
-    } else {
+    } else if (sample.metric === 'gpu_utilisation_percent') {
       reading.utilisation = sample.value;
+    } else {
+      continue;
     }
     readings.set(sample.recorded_at, reading);
   }
@@ -43,7 +46,8 @@ export function RunFacts({ run }: { run: RunDetail }) {
         <Kpi label="State" value={stateLabels[run.state]} />
         <Kpi label={run.booking_id === null ? 'Queued' : 'Started'} value={when(run.started_at)} />
         <Kpi label="Finished" value={run.finished_at === null ? 'Not yet' : when(run.finished_at)} />
-        <Kpi label="LoRA rank" value={String(run.lora_rank)} />
+        <Kpi label="Engine" value={run.engine === 'aidaptiv' ? 'aiDAPTIV (GPU + SSD)' : 'Standard (GPU only)'} />
+        {run.template === 'full' ? null : <Kpi label="LoRA rank" value={String(run.lora_rank)} />}
         <Kpi label="Epochs" value={String(run.epochs)} />
       </KpiRow>
       {run.outcome === null ? null : <p className="text-sm text-text">{run.outcome}</p>}
@@ -84,6 +88,27 @@ export function GpuReadings({ samples }: { samples: readonly MetricSample[] }) {
   );
 }
 
+export function TrainingProgress({ samples }: { samples: readonly MetricSample[] }) {
+  const latest = (metric: MetricSample['metric']) => samples.find((sample) => sample.metric === metric)?.value;
+  const loss = latest('training_loss');
+  const step = latest('training_step');
+  return (
+    <Panel title="Training progress">
+      {loss === undefined && step === undefined ? (
+        <EmptyState
+          title="No progress yet"
+          detail="The step and loss appear here once the run has a GPU share and starts training. It may wait in the queue first."
+        />
+      ) : (
+        <KpiRow>
+          <Kpi label="Step" value={measured(step, (value) => value.toFixed(0))} />
+          <Kpi label="Loss" value={measured(loss, (value) => value.toFixed(4))} />
+        </KpiRow>
+      )}
+    </Panel>
+  );
+}
+
 export function Artefacts({ artefacts }: { artefacts: readonly Artefact[] }) {
   return (
     <Panel title="Artefacts">
@@ -111,8 +136,10 @@ export function JobSpecification({ run }: { run: RunDetail }) {
   return (
     <Panel title="Job specification">
       <p className="mb-2 text-sm text-muted">
-        The Kubernetes Job created in namespace <span className="font-mono">{run.namespace}</span>. It runs without
-        privileges, host access or a service account token.
+        The Kubernetes Job created in namespace <span className="font-mono">{run.namespace}</span>.{' '}
+        {run.engine === 'aidaptiv'
+          ? 'aiDAPTIV needs its SSD drive, so the job runs privileged; the studio entry script locks it to its own GPU share before training starts.'
+          : 'It runs without privileges, host access or a service account token.'}
       </p>
       <pre className="overflow-x-auto rounded-box border border-line bg-side p-3 font-mono text-xs">
         {JSON.stringify(run.job_spec, null, 2)}
