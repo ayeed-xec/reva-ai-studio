@@ -13,8 +13,8 @@ use studio_ports::inference::{
     ModelId, ModelInfo, StreamEvent, Tier, TokenStream,
 };
 use studio_ports::metrics::{
-    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
-    RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource,
+    PodGpuMemory, Point, RangeQuery, Reading, ServingMetric,
 };
 use time::OffsetDateTime;
 
@@ -102,6 +102,10 @@ impl MetricsSource for ZeroForMissing {
         query: &RangeQuery,
     ) -> Result<Vec<Point>, MetricsError> {
         self.0.cluster_range(metric, query).await
+    }
+
+    async fn gpu_memory_by_pod(&self, window: Duration) -> Result<Vec<PodGpuMemory>, MetricsError> {
+        self.0.gpu_memory_by_pod(window).await
     }
 }
 

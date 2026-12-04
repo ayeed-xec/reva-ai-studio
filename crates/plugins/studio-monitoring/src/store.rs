@@ -1,9 +1,11 @@
-use sqlx::PgExecutor;
+use sqlx::{FromRow, PgExecutor, PgPool};
 use studio_db::DbError;
+use time::Date;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::{AlertId, Rule};
+use crate::usage::UsePoint;
 
 pub(crate) struct AlertRow {
     pub(crate) id: AlertId,
@@ -161,4 +163,87 @@ pub(crate) async fn last_check(
             .fetch_one(executor)
             .await?,
     )
+}
+
+const SPANS: &str = "WITH period AS (
+        SELECT ($1::date)::timestamp AT TIME ZONE 'Asia/Kolkata' AS opens,
+               least(($2::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata', $3) AS closes
+    ),
+    monitoring_spans AS (
+        SELECT s.user_id, s.gpu,
+               greatest(s.started_at, p.opens) AS starts,
+               least(coalesce(s.ended_at, $3), p.closes) AS ends
+        FROM monitoring_gpu_spans s, period p
+        WHERE s.started_at < p.closes AND coalesce(s.ended_at, $3) > p.opens
+          AND least(coalesce(s.ended_at, $3), p.closes) > greatest(s.started_at, p.opens)
+    )";
+
+#[derive(FromRow)]
+pub(crate) struct UseRow {
+    pub(crate) user_id: Uuid,
+    pub(crate) name: Option<String>,
+    pub(crate) email: Option<String>,
+    pub(crate) role: Option<String>,
+    pub(crate) batches: Option<String>,
+    pub(crate) gpu: String,
+    pub(crate) hours: f64,
+    pub(crate) sessions: i64,
+    pub(crate) last_used_at: OffsetDateTime,
+}
+
+pub(crate) async fn usage_rows(
+    pool: &PgPool,
+    from: Date,
+    to: Date,
+    now: OffsetDateTime,
+) -> Result<Vec<UseRow>, sqlx::Error> {
+    let sql = format!(
+        "{SPANS}
+        SELECT g.user_id, p.display_name AS name, p.email, p.role, p.batches, g.gpu,
+               g.hours, g.sessions, g.last_used_at
+        FROM (SELECT user_id, gpu,
+                     extract(epoch FROM sum(ends - starts))::float8 / 3600 AS hours,
+                     count(*) AS sessions, max(ends) AS last_used_at
+              FROM monitoring_spans GROUP BY user_id, gpu) g
+        LEFT JOIN monitoring_people p ON p.user_id = g.user_id"
+    );
+    sqlx::query_as::<_, UseRow>(&sql)
+        .bind(from)
+        .bind(to)
+        .bind(now)
+        .fetch_all(pool)
+        .await
+}
+
+pub(crate) async fn usage_series(
+    pool: &PgPool,
+    from: Date,
+    to: Date,
+    now: OffsetDateTime,
+    bucket: &str,
+) -> Result<Vec<UsePoint>, sqlx::Error> {
+    let sql = format!(
+        "{SPANS},
+        monitoring_buckets AS (
+            SELECT local::date AS day,
+                   local AT TIME ZONE 'Asia/Kolkata' AS opens,
+                   (local + ('1 ' || $4)::interval) AT TIME ZONE 'Asia/Kolkata' AS closes
+            FROM generate_series(date_trunc($4, $1::date::timestamp), $2::date::timestamp,
+                                 ('1 ' || $4)::interval) AS local
+        )
+        SELECT to_char(b.day, 'YYYY-MM-DD') AS start,
+               coalesce(extract(epoch FROM sum(least(s.ends, b.closes) - greatest(s.starts, b.opens)))::float8 / 3600, 0)
+                   AS gpu_hours,
+               count(DISTINCT s.user_id) AS people
+        FROM monitoring_buckets b
+        LEFT JOIN monitoring_spans s ON s.starts < b.closes AND s.ends > b.opens
+        GROUP BY b.day ORDER BY b.day"
+    );
+    sqlx::query_as::<_, UsePoint>(&sql)
+        .bind(from)
+        .bind(to)
+        .bind(now)
+        .bind(bucket)
+        .fetch_all(pool)
+        .await
 }

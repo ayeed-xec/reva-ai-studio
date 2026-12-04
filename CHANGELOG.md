@@ -2,6 +2,12 @@
 
 Every change that reaches `main` is listed here under the release that first ships it. Pull request numbers refer to `ayeed-xec/reva-ai-studio`. How to upgrade is in [docs/RUNBOOK.md](docs/RUNBOOK.md) section 6.
 
+## Unreleased
+
+### Admin
+
+- **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0050, new permission `monitoring.view_usage` for admins).
+
 ## v1.0.0-rc.1 (not tagged yet)
 
 Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.

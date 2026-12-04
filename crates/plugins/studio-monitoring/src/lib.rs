@@ -9,6 +9,7 @@ mod occupant;
 mod overview;
 mod service;
 mod store;
+mod usage;
 
 use std::sync::Arc;
 
@@ -25,6 +26,7 @@ use crate::fleet::Fleet;
 
 pub const VIEW: Permission = Permission::new("monitoring.view");
 pub const ACKNOWLEDGE: Permission = Permission::new("monitoring.acknowledge");
+pub const VIEW_USAGE: Permission = Permission::new("monitoring.view_usage");
 
 pub struct Monitoring {
     fleet: Fleet,
@@ -67,7 +69,7 @@ impl Plugin for Monitoring {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[VIEW, ACKNOWLEDGE]
+        &[VIEW, ACKNOWLEDGE, VIEW_USAGE]
     }
 
     fn routes(&self) -> Routes {
@@ -81,7 +83,14 @@ impl Plugin for Monitoring {
                 VIEW,
                 get(http::workloads).layer(fleet.clone()),
             )
-            .route("/serving", VIEW, get(http::serving).layer(fleet))
+            .route("/serving", VIEW, get(http::serving).layer(fleet.clone()))
+            .route("/usage", VIEW_USAGE, get(usage::show))
+            .route("/usage/export", VIEW_USAGE, get(usage::export))
+            .route(
+                "/usage/unattributed",
+                VIEW_USAGE,
+                get(usage::unattributed).layer(fleet),
+            )
             .route("/alerts", VIEW, get(http::alerts))
             .route(
                 "/alerts/{id}/acknowledge",
