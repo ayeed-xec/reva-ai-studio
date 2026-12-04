@@ -204,7 +204,7 @@ pub async fn live_on_resource(
            WHERE s.node = $1 AND s.resource = $2
              AND held.state = ANY($3)
              AND held.starts_at < $5 AND held.ends_at > $4
-             AND held.id IS DISTINCT FROM $6"#,
+             AND ($6::uuid IS NULL OR held.id <> $6)"#,
         slice.node.as_str(),
         slice.resource.as_str(),
         states as &[BookingState],

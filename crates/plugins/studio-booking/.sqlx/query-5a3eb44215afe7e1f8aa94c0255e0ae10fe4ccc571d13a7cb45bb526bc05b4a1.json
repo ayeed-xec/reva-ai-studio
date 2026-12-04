@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) AS \"count!\"\n           FROM booking_bookings held\n           JOIN booking_slices s ON s.id = held.slice_id\n           WHERE s.node = $1 AND s.resource = $2\n             AND held.state = ANY($3)\n             AND held.starts_at < $5 AND held.ends_at > $4\n             AND held.id IS DISTINCT FROM $6",
+  "query": "SELECT count(*) AS \"count!\"\n           FROM booking_bookings held\n           JOIN booking_slices s ON s.id = held.slice_id\n           WHERE s.node = $1 AND s.resource = $2\n             AND held.state = ANY($3)\n             AND held.starts_at < $5 AND held.ends_at > $4\n             AND ($6::uuid IS NULL OR held.id <> $6)",
   "describe": {
     "columns": [
       {
@@ -45,5 +45,5 @@
       null
     ]
   },
-  "hash": "707170e5f1b15a1e719705f85626e0c806b5a581ace2610d27d4167778787d6d"
+  "hash": "5a3eb44215afe7e1f8aa94c0255e0ae10fe4ccc571d13a7cb45bb526bc05b4a1"
 }
