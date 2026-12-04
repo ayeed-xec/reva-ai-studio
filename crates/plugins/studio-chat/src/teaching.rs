@@ -11,7 +11,8 @@ use uuid::Uuid;
 
 use crate::USE_RESEARCH_MODELS;
 
-const AUTHOR_LABS: Permission = Permission::new("labs.author");
+const CREATE_LABS: Permission = Permission::new("labs.create");
+const TEACH_BATCH: Permission = Permission::new("people.import_roster");
 const UNAVAILABLE: &str = "The tutor settings could not be read right now. Try again in a minute.";
 
 pub(crate) type Batches = Arc<dyn Roster>;
@@ -59,7 +60,7 @@ impl Teaching {
 }
 
 pub(crate) fn answers_directly(caller: &Caller) -> bool {
-    caller.holds(AUTHOR_LABS) || caller.holds(USE_RESEARCH_MODELS)
+    caller.holds(CREATE_LABS) || caller.holds(USE_RESEARCH_MODELS)
 }
 
 pub(crate) fn strictest(settings: impl IntoIterator<Item = Strictness>) -> Strictness {
@@ -117,7 +118,7 @@ pub(crate) async fn batch(
     caller: Caller,
     Path(batch): Path<Uuid>,
 ) -> Result<Json<BatchTutoring>, Problem> {
-    let can_set = caller.holds_on(AUTHOR_LABS, Scope::Batch(batch));
+    let can_set = caller.holds_on(TEACH_BATCH, Scope::Batch(batch));
     let strictness = strictest(saved(state.db.pool(), &[batch]).await?);
     Ok(Json(BatchTutoring {
         strictness,
@@ -131,7 +132,7 @@ pub(crate) async fn set_batch(
     Path(batch): Path<Uuid>,
     Json(change): Json<NewStrictness>,
 ) -> Result<Json<BatchTutoring>, Problem> {
-    if !caller.holds_on(AUTHOR_LABS, Scope::Batch(batch)) {
+    if !caller.holds_on(TEACH_BATCH, Scope::Batch(batch)) {
         return Err(Problem::new(
             StatusCode::FORBIDDEN,
             "not_teaching",
@@ -181,7 +182,7 @@ mod tests {
     #[test]
     fn students_get_a_tutor_and_staff_get_direct_answers() {
         assert!(!answers_directly(&caller(&["chat.use"])));
-        assert!(answers_directly(&caller(&["chat.use", "labs.author"])));
+        assert!(answers_directly(&caller(&["chat.use", "labs.create"])));
         assert!(answers_directly(&caller(&[
             "chat.use",
             "gateway.use_research_models"

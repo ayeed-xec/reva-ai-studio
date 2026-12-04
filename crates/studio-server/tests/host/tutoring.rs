@@ -61,6 +61,14 @@ async fn faculty_make_a_batch_tutor_strict_and_its_students_feel_it() -> TestRes
         sqlx::query_scalar("SELECT id FROM users WHERE display_name = 'Fixture Student'")
             .fetch_one(chat.host.pool())
             .await?;
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, scope_id, source, created_at, updated_at) \
+         SELECT gen_random_uuid(), users.id, roles.id, 'batch', $1, 'system', now(), now() \
+         FROM users, roles WHERE users.display_name = 'Fixture Faculty' AND roles.key = 'batch_teacher'",
+    )
+    .bind(batch)
+    .execute(chat.host.pool())
+    .await?;
     chat.roster.enrol(
         BatchId::from_uuid(batch),
         RosterEntry {

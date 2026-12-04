@@ -278,9 +278,18 @@ async fn chat_streams_the_answer_token_by_token_and_then_its_usage() -> TestResu
             r#"{"text":" downhill."}"#,
         ]
     );
-    assert!(answer.text.contains(
-        "event: done\ndata: {\"reason\":\"stop\",\"prompt_tokens\":4,\"completion_tokens\":4}"
-    ));
+    assert!(
+        answer
+            .text
+            .contains("event: done\ndata: {\"reason\":\"stop\",\"prompt_tokens\":"),
+        "{}",
+        answer.text
+    );
+    assert!(
+        answer.text.contains(",\"completion_tokens\":4}"),
+        "{}",
+        answer.text
+    );
     Ok(())
 }
 

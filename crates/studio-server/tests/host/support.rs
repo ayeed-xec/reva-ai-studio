@@ -391,6 +391,7 @@ pub async fn teaching_chat_host() -> Result<TeachingChat, Box<dyn Error>> {
             Arc::new(InMemoryWorkProgress::new()),
             Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
         )),
+        Box::new(People::new()),
     ])
     .await?;
     Ok(TeachingChat {
