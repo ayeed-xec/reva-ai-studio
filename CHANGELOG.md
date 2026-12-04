@@ -32,7 +32,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## v1.0.0-rc.1 (not tagged yet)
 
-Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0055 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
+Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0057 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
 
 ### For every role
 
@@ -67,6 +67,7 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 - **Datasets on the GPU cluster**: every dataset version is copied to the cluster by short Jobs, and shared datasets to aiDAPTIV too. rivo needs no NFS mount (#94, DS-2, migration 0049).
 - **Chat and Available models** list the researcher-tier models next to the student ones, each marked with its tier, for researchers and admins (people holding `gateway.use_research_models`). Chat meters a researcher model's answers on the researcher tier and refuses one to anyone else with 403. The Researcher role gains `chat.use` and the Admin role gains `gateway.use_research_models` (migration 0050).
 - **Chat attachments**: a chat message can carry up to five files (ten per conversation): PDF, PNG, JPEG, WebP, Excel (.xlsx), CSV and PowerPoint (.pptx), up to 20 MB each. The server detects the type from the content, keeps the file in the blob store for 24 hours and sends the model the text of each PDF page, each sheet as a bounded Markdown table with a numeric summary, each slide with its speaker notes, and the images. Images reach only models listed in `[inference] vision_models` (or `[inference.researcher] vision_models`); a text-only model gets the text and a notice that the images were left out. Encrypted PDFs, zip bombs, macros and external links are refused or ignored (migration 0055).
+- **Chat answers render as a textbook**: Markdown with KaTeX maths, highlighted code with a copy button, tables with CSV download, Mermaid diagrams and line charts with SVG and PNG download (charts also CSV), definition, theorem, example, warning and key-idea callouts, and prediction questions where a student picks an answer, says how sure they are and commits before the answer shows. Raw HTML, remote images and links other than http, https and mailto are never rendered (migration 0057).
 - **Chat teaching mode**: Chat sends a system prompt chosen on the server. Students get a tutor that explains the concept, guides step by step, gives hints before answers, ends with a check question and works a similar example instead of solving a submitted assignment. Faculty, researchers and admins (holders of `labs.create` or `gateway.use_research_models`) get direct answers. Batch teachers and admins set the tutor of each batch to relaxed, standard or strict on its batch page; a student in several batches gets the strictest. The prompts are rows of `chat_prompts`, and every prompt forbids revealing lab solutions or hidden checks (migration 0054).
 
 ### Hardening
@@ -105,3 +106,5 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 | 0053_monitoring_gpu_usage | GPU usage by person | New permission `monitoring.view_usage` for admins |
 | 0054_chat_teaching | Chat system prompts and each batch's tutor strictness | New tables, four prompt rows |
 | 0055_chat_attachments | Files attached to chat messages, kept 24 hours | New table |
+| 0056_insights | Insights role and daily activity tables | New role, new tables |
+| 0057_chat_textbook_blocks | Formatting guide for textbook blocks in every chat prompt | Updates four prompt rows |
