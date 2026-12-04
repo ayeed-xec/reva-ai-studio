@@ -582,7 +582,7 @@ mod tests {
             cluster: false,
             aidaptiv: false,
         };
-        assert!(wanted(&facts, none).is_empty());
+        assert_eq!(wanted(&facts, none), Vec::new());
         assert_eq!(BOTH.on(), vec![Target::Cluster, Target::Aidaptiv]);
     }
 

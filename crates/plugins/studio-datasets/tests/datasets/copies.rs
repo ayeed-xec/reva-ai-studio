@@ -85,7 +85,7 @@ async fn a_new_version_is_ready_for_gpu_jobs_once_its_copy_finishes() -> TestRes
     assert!(studio.finish_copy(&jobs[0].spec.name, WorkloadPhase::Succeeded));
     studio.sync().await?;
 
-    assert!(studio.copy_jobs().await?.is_empty());
+    assert_eq!(studio.copy_jobs().await?, Vec::new());
     assert_eq!(
         studio.copies().await?,
         [row("cluster", &format!("{id}/v1"), "copy", "done")]
@@ -123,7 +123,7 @@ async fn a_failed_copy_is_tried_again_and_then_left_for_a_person() -> TestResult
     assert_eq!(retrying["gpu"]["reason"], "the claim is full");
     assert_eq!(retrying["can_retry_sync"], false);
     studio.sync().await?;
-    assert!(studio.copy_jobs().await?.is_empty());
+    assert_eq!(studio.copy_jobs().await?, Vec::new());
     studio.clock.advance(time::Duration::minutes(2));
     studio.sync().await?;
     assert_eq!(studio.copy_jobs().await?.len(), 1);
@@ -137,7 +137,7 @@ async fn a_failed_copy_is_tried_again_and_then_left_for_a_person() -> TestResult
     studio.sync().await?;
     studio.clock.advance(time::Duration::hours(2));
     studio.sync().await?;
-    assert!(studio.copy_jobs().await?.is_empty());
+    assert_eq!(studio.copy_jobs().await?, Vec::new());
     let failed = detail(&studio, &owner, &id).await?;
     assert_eq!(failed["gpu"]["status"], "failed");
     assert_eq!(failed["can_retry_sync"], true);
@@ -414,6 +414,6 @@ async fn deleting_a_dataset_removes_every_copy() -> TestResult {
     );
     studio.finish_copies(&WorkloadPhase::Succeeded).await?;
     studio.sync().await?;
-    assert!(studio.copies().await?.is_empty());
+    assert_eq!(studio.copies().await?, Vec::new());
     Ok(())
 }
