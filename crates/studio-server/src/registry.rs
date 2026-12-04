@@ -58,6 +58,7 @@ pub fn compiled_in_with(
             model_use,
         )),
         Box::new(gateway),
+        Box::new(studio_insights::Insights::new(Arc::clone(&ports.inference))),
         Box::new(monitoring(ports, gpus)),
         Box::new(Notifications::new(
             Arc::clone(&ports.notifier),

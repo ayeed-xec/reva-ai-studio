@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -175,6 +175,28 @@ describe('model sharing requests (admin)', () => {
     embedding: false,
     repository: 'Qwen/Qwen2.5-1.5B-Instruct',
   };
+
+  it('leaves_out_model_requests_when_the_models_plugin_is_off', async () => {
+    let asked = false;
+    server.use(
+      admin(['people.approve_request', 'models.review']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      http.get('*/api/models/requests', () => {
+        asked = true;
+        return HttpResponse.json({ code: 'not_found', message: 'Not found' }, { status: 404 });
+      }),
+    );
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    await waitFor(() => {
+      expect(asked).toBe(true);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Loading the requests')).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('heading', { name: /Researchers.* own models/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('The requests could not be loaded')).not.toBeInTheDocument();
+  });
 
   it('approves_a_model_and_declines_another_with_a_note', async () => {
     let approved = false;

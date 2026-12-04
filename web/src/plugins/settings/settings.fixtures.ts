@@ -72,7 +72,6 @@ export const cards: ConnectionCard[] = [
     address_from: "file",
     saved: null,
     token: { from: "file", set: null },
-    waiting_for_restart: false,
   },
   {
     connection: "student_router",
@@ -80,7 +79,6 @@ export const cards: ConnectionCard[] = [
     address_from: "missing",
     saved: null,
     token: { from: "missing", set: null },
-    waiting_for_restart: false,
   },
   {
     connection: "researcher_router",
@@ -88,7 +86,6 @@ export const cards: ConnectionCard[] = [
     address_from: "file",
     saved: null,
     token: { from: "file", set: null },
-    waiting_for_restart: false,
   },
   {
     connection: "prometheus",
@@ -99,7 +96,6 @@ export const cards: ConnectionCard[] = [
       from: "studio",
       set: { set_at: "2026-12-01T09:00:00Z", set_by: "Lakshmi Anand" },
     },
-    waiting_for_restart: false,
   },
   {
     connection: "alertmanager",
@@ -107,7 +103,6 @@ export const cards: ConnectionCard[] = [
     address_from: "file",
     saved: null,
     token: null,
-    waiting_for_restart: false,
   },
 ];
 

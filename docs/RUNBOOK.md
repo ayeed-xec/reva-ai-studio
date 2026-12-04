@@ -47,7 +47,7 @@ journalctl --user -u studio-server.service -n 100 --no-pager | grep -i -E 'route
 
 A 200 means the router is up and the problem is on our side (go to section 1). A timeout, a connection error or a 5xx means the router or the network path to it is down.
 
-**Action:** the router belongs to MiPhi. Tell them it is down and quote the status code. Nothing needs restarting on this host. If the status is 401 or 403, the router key has been rotated or revoked; ask MiPhi for a new key, put it in the secret file named in `studio.toml` (mode 0600), and run `systemctl --user restart studio-server.service`.
+**Action:** the router belongs to MiPhi. Tell them it is down and quote the status code. Nothing needs restarting on this host. If the status is 401 or 403, the router key has been rotated or revoked; ask MiPhi for a new key and save it on **Administration, Connections** (section 11.2); it is used at once, with no restart. A key kept only in the secret file named in `studio.toml` (mode 0600) is read when the service starts, so after changing that file run `systemctl --user restart studio-server.service`.
 
 ### 2.2 Prometheus is down, or its token has expired
 
@@ -62,7 +62,7 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat 
 
 Replace `TOKEN_FILE` and `ENDPOINT` with the two values from the file. 200 means Prometheus answers. 401 or 403 means the token expired. A timeout or 5xx means Prometheus is down.
 
-**Action:** for an expired token, ask MiPhi for a new one, write it to the token file (mode 0600), and run `systemctl --user restart studio-server.service`. If Prometheus is down, ask MiPhi to restart it. Alerts that depend on it stay quiet until it returns, so check the cluster by other means meanwhile.
+**Action:** for an expired token, ask MiPhi for a new one and save it on **Administration, Connections, Prometheus** (section 11.2); it is used at once. If the token is kept only in the token file, write it there (mode 0600) and run `systemctl --user restart studio-server.service`. If Prometheus is down, ask MiPhi to restart it. Alerts that depend on it stay quiet until it returns, so check the cluster by other means meanwhile.
 
 ### 2.3 JupyterHub is down
 
@@ -770,9 +770,9 @@ What the studio needs for this:
    | `nodes` (cluster-wide) | list |
 
    Ask the cluster administrator for all of them at once. Without `pods/log` the Model files page still loads, but folder checks show **Log not readable** and downloads show no progress. Without `customresourcedefinitions` the Model serving page still lists the engines and marks the add-on check **Unknown**.
-4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into the secret `reva-hf-token` in `reva-inference`, and the helper reads it as the `HF_TOKEN` environment variable. It is never on a command line, in the change history or in a log.
+4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into a secret named after that download (`model-download-<time>`) in `reva-inference`. The helper reads it as the `HF_TOKEN` environment variable, and the console deletes the secret when the Model files page next sees the download finished. It is never on a command line, in the change history or in a log. Since v1.0.0-rc.2 the shared secret `reva-hf-token` is no longer used: delete it if it exists (`kubectl delete secret reva-hf-token -n reva-inference`). A download that names its own token secret must use a name starting with `hf-`. Downloads arrive in a hidden `.<folder>.partial` folder and take the folder's name only when complete, so a failed download never looks ready and a retry resumes it.
 
-Then restart the studio and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
+Then restart the studio so it reads the `studio.toml` changes from step 1 (the Hugging Face token needs no restart), and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
 
 | Check | What it looks at | When it blocks |
 |---|---|---|
@@ -856,7 +856,8 @@ If single sign-on breaks, sign in as the emergency administrator (the sign-in pa
 
 1. **Administration, Connections**. Enter the address (the class model router and the researcher model router each have their own card) and paste a new token if it changed, then **Save**.
 2. **Check connection** makes one harmless read and says, in one sentence, whether it worked.
-3. A saved connection is used after a restart. The Hugging Face card is the exception: its token is used by the next model download without a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
+3. **Save** first makes the same read as **Check connection** with the new address and token. If it fails, nothing is saved, the page says why, and the studio keeps the connection it had. If it works, the studio uses the new values at once, with no restart: the next request goes to the new address, and a request already running finishes on the old one. The audit log shows the save as `PUT /api/settings/connections/<name>` followed by `SWAP /api/settings/connections/<key>/in-use`.
+4. Values kept in `studio.toml` or its token files are read when the service starts. After changing those files, run `systemctl --user restart studio-server.service`.
 
 ### 11.3 The key file
 
@@ -931,6 +932,16 @@ Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **
 - What people see when it fails: a dataset whose rules or licence must be accepted on kaggle.com says so, with the fix; a dataset larger than their storage left is refused before download; an unreachable Kaggle says to try again later. A failed import leaves nothing behind.
 - Each key is sealed as `kaggle.key.<user id>` in `studio_secrets`. **Disconnect Kaggle** removes it. Kaggle keys do not expire, so a person who suspects theirs leaked makes a new token on kaggle.com and connects again.
 - Turn it off: switch Kaggle off on **Administration, Features**, or remove `"kaggle"` from `[plugins] enabled` and restart. Saved keys stay sealed until each person disconnects; their names all start with `kaggle.key.`.
+
+### 11.7 Insights
+
+**Insights** shows management how the studio is used: active people, top users, students' labs and grades, faculty and researchers' use, and AI requests per model, over chosen dates and filtered by role, batch, programme and model. No page shows chat contents.
+
+- Turn it on: add `"insights"` to `[plugins] enabled` and restart. Give managers the **Management** role on **Access**: it holds `insights.view`, which shows people by pseudonym (`P-` and ten characters). Only `insights.view_people`, which admins hold, shows names and emails.
+- The pages read rollup tables (`insights_*`), never the raw tables. A job, `insights.refresh`, rebuilds them every 15 minutes. The first visit to the page starts it. The first run fills the last 400 days, and later runs redo the last 7. **Figures as of** at the top of the page says when it last ran; if that is more than 30 minutes old, look for `insights.refresh` in `journalctl --user -u studio-server`.
+- Each Monday the refresh queues `insights.summarise`, which asks `Qwen3.8-27B-FP8` on the researcher tier for a summary of the week before. It sends only totals for the week and the week before, by model, lab title and programme: no names, ids, prompts or chat text. If the router is down the job fails and retries; the other pages are not affected.
+- AI usage is read from the gateway's records (`origin = 'studio'` in `insights_ai_daily`). A Langfuse source would add its own rows with another origin.
+- Turn it off: remove `"insights"` from `[plugins] enabled` and restart. The rollup tables stay until migration 0056 is rolled back.
 
 ## 12. Contacts
 

@@ -7,6 +7,7 @@ mod overlay;
 pub mod sign_in;
 mod store;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,9 +19,10 @@ use studio_auth::http::AuthState;
 use studio_auth::secret::SecretSource;
 use studio_observability::langfuse::Langfuse;
 use studio_plugin::{Clock, NavEntry, Permission, Routes};
-use time::OffsetDateTime;
-use tokio::sync::watch;
+use tokio::sync::{Mutex, watch};
 use url::Url;
+
+use crate::live::Clients;
 
 pub use connections::Connection;
 pub use error::SettingsError;
@@ -56,10 +58,16 @@ pub struct Settings {
     pub(crate) public_url: Url,
     pub(crate) from_file: Arc<FromFile>,
     pub(crate) emergency_admin: Option<String>,
-    pub(crate) started_at: OffsetDateTime,
     pub(crate) restart: Restart,
     pub(crate) http: reqwest::Client,
     pub(crate) langfuse: Option<Arc<Langfuse>>,
+    pub(crate) reconnect: Option<Arc<Reconnect>>,
+    pub(crate) saving: Arc<Mutex<()>>,
+}
+
+pub struct Reconnect {
+    pub config_path: PathBuf,
+    pub clients: Clients,
 }
 
 pub struct Setup {
@@ -71,6 +79,7 @@ pub struct Setup {
     pub from_file: FromFile,
     pub emergency_admin: Option<String>,
     pub restart: Restart,
+    pub reconnect: Option<Reconnect>,
 }
 
 #[derive(Clone)]
@@ -104,7 +113,6 @@ impl Default for Restart {
 impl Settings {
     pub fn new(setup: Setup) -> Result<Self, SettingsError> {
         Ok(Self {
-            started_at: setup.clock.now(),
             http: reqwest::Client::builder().timeout(CHECK_TIMEOUT).build()?,
             auth: setup.auth,
             secrets: setup.secrets,
@@ -115,6 +123,8 @@ impl Settings {
             emergency_admin: setup.emergency_admin,
             restart: setup.restart,
             langfuse: None,
+            reconnect: setup.reconnect.map(Arc::new),
+            saving: Arc::new(Mutex::new(())),
         })
     }
 

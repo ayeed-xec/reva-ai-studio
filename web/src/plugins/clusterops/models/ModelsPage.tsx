@@ -10,6 +10,7 @@ import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
 import { ChangePanel } from '../actions/ChangePanel';
 import {
+  areasQuery,
   discardUpload,
   gigabytes,
   modelFilesQuery,
@@ -45,6 +46,17 @@ function size(kilobytes: number) {
 export default function ModelsPage() {
   const files = useQuery(modelFilesQuery);
   const [change, setChange] = useState<ClusterAction | null>(null);
+  const practice = useQuery(areasQuery).data?.dry_run_only === true;
+  const panel =
+    change === null ? null : (
+      <ChangePanel
+        action={change}
+        onClose={() => {
+          setChange(null);
+        }}
+      />
+    );
+  const downloading = change?.kind === 'download_model';
   return (
     <>
       <PageHead
@@ -57,14 +69,7 @@ export default function ModelsPage() {
         }
       />
       <ConsoleLinks />
-      {change === null ? null : (
-        <ChangePanel
-          action={change}
-          onClose={() => {
-            setChange(null);
-          }}
-        />
-      )}
+      {downloading ? null : panel}
       <QueryStatus query={files} loading="Loading the model folders" failure="The model folders could not be loaded">
         {(found) =>
           found.servers.length === 0 ? (
@@ -83,8 +88,9 @@ export default function ModelsPage() {
               {found.servers.map((server) => (
                 <ServerFolders key={server.server} server={server} onChange={setChange} />
               ))}
-              <Uploads />
+              <Uploads practice={practice} />
               <DownloadForm servers={found.servers} tokenSaved={found.hugging_face_token} onChange={setChange} />
+              {downloading ? panel : null}
             </>
           )
         }
@@ -232,7 +238,7 @@ function Transfers({ transfers }: { transfers: ClusterTransfer[] }) {
   );
 }
 
-function Uploads() {
+function Uploads({ practice }: { practice: boolean }) {
   const uploads = useQuery(uploadsQuery);
   const queryClient = useQueryClient();
   const discard = useMutation({
@@ -257,7 +263,9 @@ function Uploads() {
       header: 'Copies',
       cell: (upload: ClusterUpload) =>
         upload.copies.length === 0
-          ? 'Not copied yet'
+          ? practice
+            ? 'Not copied: practice mode sends nothing'
+            : 'Not copied yet'
           : upload.copies.map((copy) => `${copy.server}: ${copy.state}`).join(', '),
     },
     {

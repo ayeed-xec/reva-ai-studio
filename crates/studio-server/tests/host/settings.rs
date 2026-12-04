@@ -30,7 +30,7 @@ struct Console {
 async fn console(from_file: FromFile) -> Result<Console, Box<dyn Error>> {
     let plugins: Vec<Box<dyn Plugin>> =
         vec![Box::new(Admin::new(Arc::new(ScriptedInference::new())))];
-    let (host, studio) = host_with_settings(plugins, from_file).await?;
+    let (host, studio) = host_with_settings(plugins, from_file, None).await?;
     let admin = host.sign_in(Persona::Admin).await?;
     Ok(Console {
         host,
@@ -92,13 +92,13 @@ fn file_with_entra() -> FromFile {
     }
 }
 
-async fn prometheus() -> Result<String, Box<dyn Error>> {
+async fn answering(path: &str, token: &str) -> Result<String, Box<dyn Error>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
+    let expected = format!("Bearer {token}");
     let app = Router::new().route(
-        "/api/v1/status/buildinfo",
-        get(|headers: HeaderMap| async move {
-            let expected = format!("Bearer {TOKEN}");
+        path,
+        get(move |headers: HeaderMap| async move {
             match headers.get(header::AUTHORIZATION) {
                 Some(value) if value.as_bytes() == expected.as_bytes() => StatusCode::OK,
                 _ => StatusCode::UNAUTHORIZED,
@@ -107,6 +107,10 @@ async fn prometheus() -> Result<String, Box<dyn Error>> {
     );
     tokio::spawn(async move { axum::serve(listener, app).await });
     Ok(address)
+}
+
+async fn prometheus() -> Result<String, Box<dyn Error>> {
+    answering("/api/v1/status/buildinfo", TOKEN).await
 }
 
 fn card<'a>(view: &'a Value, connection: &str) -> Result<&'a Value, Box<dyn Error>> {
@@ -251,7 +255,7 @@ async fn a_value_saved_in_the_studio_wins_over_the_file() -> TestResult {
 }
 
 #[tokio::test]
-async fn a_connection_saved_in_the_studio_is_checked_and_waits_for_a_restart() -> TestResult {
+async fn a_connection_saved_in_the_studio_is_checked_and_in_use_at_once() -> TestResult {
     let console = console(file_with_entra()).await?;
     let address = prometheus().await?;
 
@@ -287,7 +291,7 @@ async fn a_connection_saved_in_the_studio_is_checked_and_waits_for_a_restart() -
     assert_eq!(from_studio["address"], address);
     assert_eq!(from_studio["address_from"], "studio");
     assert_eq!(from_studio["token"]["from"], "studio");
-    assert_eq!(from_studio["waiting_for_restart"], true);
+    assert!(from_studio.get("waiting_for_restart").is_none());
     assert_eq!(
         checked.json()?,
         json!({ "connected": true, "message": "Connected. Prometheus at 127.0.0.1 answered." })
@@ -305,13 +309,14 @@ async fn a_connection_saved_in_the_studio_is_checked_and_waits_for_a_restart() -
 async fn a_hugging_face_token_is_kept_encrypted_and_used_without_a_restart() -> TestResult {
     let console = console(FromFile::default()).await?;
     let token = "fixture-hugging-face-token-do-not-show";
+    let address = answering("/api/whoami-v2", token).await?;
     console.host.clock.advance(Duration::minutes(1));
 
     let saved = console
         .admin(
             Method::PUT,
             "/api/settings/connections/hugging_face",
-            Some(&json!({ "address": "https://huggingface.co", "token": token })),
+            Some(&json!({ "address": address, "token": token })),
         )
         .await?;
     let stored: Vec<(String, Vec<u8>)> = sqlx::query_as("SELECT name, sealed FROM studio_secrets")
@@ -323,7 +328,7 @@ async fn a_hugging_face_token_is_kept_encrypted_and_used_without_a_restart() -> 
     let card = saved.json()?;
     assert_eq!(card["connection"], "hugging_face");
     assert_eq!(card["token"]["from"], "studio");
-    assert_eq!(card["waiting_for_restart"], false);
+    assert!(card.get("waiting_for_restart").is_none());
     let (_, sealed) = stored
         .iter()
         .find(|(name, _)| name == "huggingface.token")
@@ -343,20 +348,16 @@ async fn a_hugging_face_token_is_kept_encrypted_and_used_without_a_restart() -> 
 async fn a_refused_token_is_reported_in_plain_words() -> TestResult {
     let console = console(FromFile::default()).await?;
     let address = prometheus().await?;
-    console
+
+    let refused = console
         .admin(
             Method::PUT,
             "/api/settings/connections/prometheus",
             Some(&json!({ "address": address, "token": "fixture-wrong-token" })),
         )
         .await?;
-
-    let checked = console
-        .admin(
-            Method::POST,
-            "/api/settings/connections/prometheus/check",
-            None,
-        )
+    let listed = console
+        .admin(Method::GET, "/api/settings/connections", None)
         .await?
         .json()?;
     let missing = console
@@ -367,11 +368,12 @@ async fn a_refused_token_is_reported_in_plain_words() -> TestResult {
         )
         .await?;
 
-    assert_eq!(checked["connected"], false);
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
-        checked["message"],
-        "127.0.0.1 answered but did not accept the token. Paste a fresh token and save, then check again."
+        refused.json()?["message"],
+        "127.0.0.1 answered but did not accept the token. Paste a fresh token and save, then check again. Nothing was saved; the studio keeps using the connection it had."
     );
+    assert_eq!(card(&listed, "prometheus")?["address_from"], "missing");
     assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(
         missing
@@ -441,8 +443,9 @@ async fn a_saved_token_is_never_sent_to_a_new_address() -> TestResult {
 #[tokio::test]
 async fn plain_http_is_refused_except_on_this_machine() -> TestResult {
     let console = console(FromFile::default()).await?;
-    let save =
-        |address: &str| json!({ "address": address, "token": "fixture-router-token-do-not-show" });
+    let token = "fixture-router-token-do-not-show";
+    let router = answering("/student/v1/models", token).await?;
+    let save = |address: &str| json!({ "address": address, "token": token });
 
     let remote = console
         .admin(
@@ -455,7 +458,7 @@ async fn plain_http_is_refused_except_on_this_machine() -> TestResult {
         .admin(
             Method::PUT,
             "/api/settings/connections/student_router",
-            Some(&save("http://127.0.0.1:8001/student/v1")),
+            Some(&save(&format!("{router}/student/v1"))),
         )
         .await?;
 

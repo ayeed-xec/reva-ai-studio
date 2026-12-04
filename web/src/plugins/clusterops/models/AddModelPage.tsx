@@ -12,11 +12,14 @@ import { EmptyState } from '../../../ui/states';
 import { ChangePanel } from '../actions/ChangePanel';
 import {
   answersQuery,
+  areasQuery,
   gigabytes,
   modelFilesQuery,
   modelPath,
+  outcomeWords,
   type ClusterAction,
   type ClusterModelFiles,
+  type ClusterOutcome,
   type ClusterServerFiles,
 } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
@@ -229,10 +232,34 @@ function HuggingFaceSource({
   const [folder, setFolder] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [change, setChange] = useState<ClusterAction | null>(null);
+  const [outcomes, setOutcomes] = useState<Record<string, ClusterOutcome>>({});
+  const sent = Object.values(outcomes).some((outcome) => outcome === 'done' || outcome === 'partly_done');
+  const checkedOnly = Object.values(outcomes).includes('dry_run');
+
+  function review(server: string) {
+    setChange({
+      kind: 'download_model',
+      server,
+      repository: repository.trim(),
+      folder: folder.trim(),
+      dataset: false,
+      token_secret: null,
+    });
+  }
+
+  function restart() {
+    setReviewing(false);
+    setChange(null);
+    setOutcomes({});
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setReviewing(true);
+    const only = servers.length === 1 ? servers[0] : undefined;
+    if (only !== undefined) {
+      review(only.server);
+    }
   }
 
   return (
@@ -246,7 +273,7 @@ function HuggingFaceSource({
               value={repository}
               onChange={(event) => {
                 setRepository(event.target.value);
-                setReviewing(false);
+                restart();
               }}
             />
           )}
@@ -259,7 +286,7 @@ function HuggingFaceSource({
               value={folder}
               onChange={(event) => {
                 setFolder(event.target.value);
-                setReviewing(false);
+                restart();
               }}
             />
           )}
@@ -271,37 +298,51 @@ function HuggingFaceSource({
         </p>
         <div>
           <Button type="submit" variant="primary">
-            Next: review the downloads
+            Review download
           </Button>
         </div>
       </form>
       {reviewing ? (
-        <div className="flex flex-wrap gap-2">
-          {servers.map((server) => (
-            <Button
-              key={server.server}
-              onClick={() => {
-                setChange({
-                  kind: 'download_model',
-                  server: server.server,
-                  repository: repository.trim(),
-                  folder: folder.trim(),
-                  dataset: false,
-                  token_secret: null,
-                });
-              }}
-            >
-              {`Review download to ${server.server}`}
-            </Button>
-          ))}
-          <Button
-            variant="primary"
-            onClick={() => {
-              onReady(folder.trim());
-            }}
-          >
-            Next: wait for the files
-          </Button>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-text">
+            Review and confirm the download to each server of the tier. Nothing is downloaded until you confirm.
+          </p>
+          <ul aria-label="Download to each server" className="flex flex-wrap gap-2">
+            {servers.map((server) => {
+              const outcome = outcomes[server.server];
+              return (
+                <li key={server.server} className="flex items-center gap-2">
+                  <Button
+                    variant={outcome === undefined ? 'primary' : 'secondary'}
+                    onClick={() => {
+                      review(server.server);
+                    }}
+                  >
+                    {`Review download to ${server.server}`}
+                  </Button>
+                  {outcome === undefined ? null : (
+                    <Pill tone={outcomeWords[outcome].tone}>{outcomeWords[outcome].label}</Pill>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {checkedOnly && !sent ? (
+            <p role="status" className="text-sm font-medium text-ink">
+              Nothing was sent. Turn off practice mode (see Overview) to do this for real.
+            </p>
+          ) : null}
+          {sent ? (
+            <div>
+              <Button
+                onClick={() => {
+                  onReady(folder.trim());
+                }}
+              >
+                Next: wait for the files
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {change === null ? null : (
@@ -309,6 +350,11 @@ function HuggingFaceSource({
           action={change}
           onClose={() => {
             setChange(null);
+          }}
+          onApplied={(outcome) => {
+            if (change.kind === 'download_model') {
+              setOutcomes((seen) => ({ ...seen, [change.server]: outcome }));
+            }
           }}
         />
       )}
@@ -332,6 +378,7 @@ function FilesStep({
   onNext: () => void;
 }) {
   const [change, setChange] = useState<ClusterAction | null>(null);
+  const practice = useQuery(areasQuery).data?.dry_run_only === true;
   const found = servers.map((server) => ({
     server,
     entry: server.scan?.folders.find((each) => each.kind === 'model' && each.name === folder),
@@ -397,7 +444,9 @@ function FilesStep({
             <span className="text-sm text-muted">
               {everywhere
                 ? 'Fix what the check lists, then check the folder sizes again.'
-                : 'The folder must be on every server of the tier before it can be served.'}
+                : practice
+                  ? 'Practice mode is on, so no download, copy or folder check was sent and the folder will not appear. Turn off practice mode (see Overview) to do this for real.'
+                  : 'The folder must be on every server of the tier before it can be served.'}
             </span>
           )}
         </div>
@@ -408,6 +457,7 @@ function FilesStep({
 
 function CheckStep({ tier, folder }: { tier: string; folder: string }) {
   const answers = useQuery(answersQuery(tier));
+  const practice = useQuery(areasQuery).data?.dry_run_only === true;
   return (
     <Panel
       title={`Check that the ${tier} tier answers`}
@@ -442,6 +492,11 @@ function CheckStep({ tier, folder }: { tier: string; folder: string }) {
               </p>
               {listed ? (
                 <p>{`${folder} is served on the ${tier} tier. People see it in chat and the model lists within a minute.`}</p>
+              ) : practice ? (
+                <p className="text-muted">
+                  Practice mode is on, so no serving change was sent and the tier will not list {folder}. Turn off
+                  practice mode (see Overview) to do this for real.
+                </p>
               ) : (
                 <p className="text-muted">
                   An engine takes 2 to 10 minutes to load a model. Follow the change on Model serving, then check again.

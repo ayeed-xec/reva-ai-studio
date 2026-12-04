@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { answerOf, completed, studioApi } from "../../api/client";
+import { answerOf, studioApi } from "../../api/client";
 import type { components } from "../../api/schema";
 
 type Schemas = components["schemas"];
@@ -81,10 +81,6 @@ export function saveLangfuse(form: LangfuseForm): Promise<LangfuseView> {
 
 export function checkLangfuse(): Promise<ConnectionCheck> {
   return answerOf(studioApi.POST("/api/settings/langfuse/check"));
-}
-
-export function restartStudio(): Promise<void> {
-  return completed(studioApi.POST("/api/settings/restart"));
 }
 
 export function formatMoment(at: string): string {

@@ -51,7 +51,7 @@ fn form(host: &str, secret: Option<&str>) -> Value {
 async fn langfuse_settings_apply_at_once_and_the_secret_key_is_never_shown() -> TestResult {
     let plugins: Vec<Box<dyn Plugin>> =
         vec![Box::new(Admin::new(Arc::new(ScriptedInference::new())))];
-    let (host, studio) = host_with_settings(plugins, FromFile::default()).await?;
+    let (host, studio) = host_with_settings(plugins, FromFile::default(), None).await?;
     let admin = host.sign_in(Persona::Admin).await?;
     let student = host.sign_in(Persona::Student).await?;
     let address = langfuse().await?;

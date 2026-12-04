@@ -22,11 +22,6 @@ export default function OverviewPage() {
           const later = overview.areas.filter((area) => !area.ready);
           return (
             <>
-              {overview.dry_run_only ? (
-                <p role="note" className="rounded-box border border-line bg-info-bg px-4 py-3 text-sm text-info">
-                  Practice mode is on: every change is checked and recorded, but nothing is sent to the cluster.
-                </p>
-              ) : null}
               <div className="grid gap-4 md:grid-cols-2">
                 {ready.map((area) => (
                   <Panel
@@ -61,7 +56,9 @@ function ReadinessFindings({ readiness }: { readiness: ClusterReadiness }) {
     ? readiness.dry_run_only
       ? 'Nothing blocks turning practice mode off. Set dry_run_only = false under [clusterops] and restart the studio when MiPhi agree.'
       : 'Practice mode is off and nothing blocks changes.'
-    : 'Fix what blocks below before practice mode is turned off; until then model downloads, copies and folder checks fail on the cluster.';
+    : readiness.dry_run_only
+      ? 'Fix what blocks below before practice mode is turned off; with it off as things stand, model downloads, copies, folder checks or serving changes would fail on the cluster.'
+      : 'Practice mode is off but something below blocks: model downloads, copies, folder checks or serving changes fail on the cluster until it is fixed.';
   return (
     <div className="flex flex-col gap-3 text-sm text-text">
       <p>{summary}</p>
