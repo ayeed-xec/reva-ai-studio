@@ -6,6 +6,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Admin
 
+- **Administration, Connections**: a saved connection is checked and then used at once, with no restart. This covers the Rancher cluster, both model routers, Prometheus, Alertmanager and Hugging Face, address and token. An address or token that does not answer is refused and the studio keeps the connection it had; a request already running finishes on the old one. Each switch is written to the audit log as `SWAP`. The restart panel is gone from the page.
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0053, new permission `monitoring.view_usage` for admins).
 
 ### Fixes

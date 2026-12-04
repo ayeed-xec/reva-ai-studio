@@ -9,6 +9,7 @@ mod grants;
 mod health;
 mod jobs;
 mod live_class;
+mod live_settings;
 mod monitoring;
 mod nav;
 mod notifications;
