@@ -22,5 +22,6 @@ mod security;
 mod settings;
 mod startup;
 mod support;
+mod tutoring;
 mod vllm_router;
 mod wiring;

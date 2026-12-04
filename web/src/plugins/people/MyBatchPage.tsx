@@ -5,6 +5,7 @@ import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
+import { TutorPanel } from '../chat/TutorPanel';
 import { taughtCohortQuery, type CohortSummary } from './api';
 import { cohortSubtitle, facultyNames } from './describe';
 import { EnrolmentTable } from './EnrolmentTable';
@@ -83,6 +84,7 @@ export default function MyBatchPage() {
           />
           <ClassList cohort={cohort} enrolments={enrolments} />
           <BatchLabs cohort={cohort} />
+          <TutorPanel batch={cohort.id} batchName={cohort.name} />
         </>
       )}
     </QueryStatus>
