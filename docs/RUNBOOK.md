@@ -596,6 +596,8 @@ Rollback: take the three names out of `[plugins] enabled`, restart, and remove w
 
 A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are taken: by a booking session (each active booking holds one share, used by its session pod or by a fine-tune run, which closes the session first), by a research model, or by queued jobs. A session started again while a run is still going waits for the run to end.
 
+Booked time is charged only while the booking's GPU is in use: from the minute the session pod (or a fine-tune run or model on the booking) is `Running`, not from check-in. While the pod is `Pending` the booking says "Your session starts as soon as a GPU share is free. You are not charged until it is running." A session that is still `Pending` when the booking ends is charged nothing. If a running session pod fails, finishes, or its node stops reporting, the booking clock deletes it within a minute and starts it again (journal: `the booked session is no longer running`), and the minutes until it runs again are not charged. A session closed by a fine-tune run or a model is not started again by the clock: the holder presses **Start session**.
+
 ### 9.8 Class fine-tuning on worker-2
 
 Students fine-tune small models without booking. `worker-2` GPU 0 is split into four 24 GB MIG instances (`nvidia.com/mig-1g.24gb`). The studio keeps one runner pod per instance, `finetune-class-gpu-0` to `finetune-class-gpu-3`, and packs up to four student runs into each by their estimated memory, in a fair queue: runs from a batch with an open lab window go first, then the oldest. GPU 1 keeps the student model and is not touched. Do this in a change window: it needs GPU 0 empty.

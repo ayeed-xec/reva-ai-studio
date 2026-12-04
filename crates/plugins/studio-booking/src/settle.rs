@@ -1,5 +1,6 @@
 use sqlx::PgPool;
 use studio_compute::provider::ComputeError;
+use studio_compute::workload::WorkloadPhase;
 use time::OffsetDateTime;
 
 use crate::aidaptiv;
@@ -42,7 +43,8 @@ pub async fn start_session(
     now: OffsetDateTime,
 ) -> Booking {
     match launch(desk, db, &booking, now).await {
-        Ok(()) => record_start(desk, db, booking, now).await,
+        Ok(true) => record_start(desk, db, booking, now).await,
+        Ok(false) => booking,
         Err(error) => {
             tracing::warn!(booking = %booking.id, %error, "the session could not be started; the booking clock retries");
             booking
@@ -108,9 +110,11 @@ pub(crate) async fn launch(
     db: &PgPool,
     booking: &Booking,
     now: OffsetDateTime,
-) -> Result<(), BookingError> {
+) -> Result<bool, BookingError> {
     if let Some(row) = aidaptiv::store::row(db, booking.id).await? {
-        return aidaptiv::start(desk, db, booking, &row, now).await;
+        return aidaptiv::start(desk, db, booking, &row, now)
+            .await
+            .map(|()| true);
     }
     let slice = booking
         .slice
@@ -122,5 +126,5 @@ pub(crate) async fn launch(
         .sessions
         .spec(booking.id, booking.holder, slice)
         .map_err(|error| ComputeError::Rejected(error.to_string()))?;
-    Ok(sessions::start(desk.compute.as_ref(), &spec).await?)
+    Ok(sessions::start(desk.compute.as_ref(), &spec).await? == WorkloadPhase::Running)
 }
