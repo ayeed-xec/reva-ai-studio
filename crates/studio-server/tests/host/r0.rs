@@ -160,7 +160,7 @@ async fn chat_lists_the_student_models() -> TestResult {
 
     assert_eq!(
         answer.json()?,
-        json!({ "models": [{ "id": STUDENT_MODEL }] })
+        json!({ "models": [{ "id": STUDENT_MODEL }], "embedding_models": [] })
     );
     Ok(())
 }

@@ -81,5 +81,5 @@ features = [
   "The college IT team gets a handover guide to run the studio without the builders.",
   "Admins set up single sign-on and connections on Settings screens, with secrets kept encrypted.",
   "Admins get a refreshed security review.",
-  "Admins see a load test with 300 students at once (coming in this release)",
+  "Admins see a load test with 300 students at once.",
 ]

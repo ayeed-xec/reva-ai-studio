@@ -173,7 +173,7 @@ async fn embeddings_not_yet_published_on_a_tier_are_reported_as_unavailable_ther
             "embeddings are not available on the student tier yet".to_owned()
         ))
     );
-    assert_eq!(elsewhere.len(), 1);
+    assert_eq!(elsewhere.vectors.len(), 1);
     Ok(())
 }
 

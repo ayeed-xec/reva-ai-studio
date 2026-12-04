@@ -9,7 +9,7 @@ use studio_ports::contract::metrics::MetricsFixture;
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{
-    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
+    ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
     ModelId, ModelInfo, StreamEvent, Tier, TokenStream,
 };
 use studio_ports::metrics::{
@@ -153,7 +153,7 @@ impl InferenceBackend for StreamWithoutFinish {
         &self,
         tier: Tier,
         request: EmbeddingRequest,
-    ) -> Result<Vec<Embedding>, InferenceError> {
+    ) -> Result<Embeddings, InferenceError> {
         self.0.embed(tier, request).await
     }
 }

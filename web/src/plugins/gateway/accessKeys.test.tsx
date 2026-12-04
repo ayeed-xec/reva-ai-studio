@@ -13,6 +13,11 @@ type AccessKey = components['schemas']['AccessKey'];
 const path = '/access-keys';
 const model = 'reva-student-chat';
 const secret = 'studio-key-abc123';
+const embedder = 'bge-small-en-v1.5';
+
+function card(id: string, kind: 'chat' | 'embedding') {
+  return { id, object: 'model', created: 0, owned_by: 'reva-ai-studio', kind };
+}
 
 const keysNav: ShellNav = {
   ...r0StudentNav,
@@ -36,7 +41,7 @@ function serveKeys(initial: readonly AccessKey[]) {
   const created: { name: string; lifetime_days: number }[] = [];
   const handlers = [
     http.get('*/api/gateway/v1/models', () =>
-      HttpResponse.json({ object: 'list', data: [{ id: model, object: 'model', created: 0, owned_by: 'reva-ai-studio' }] }),
+      HttpResponse.json({ object: 'list', data: [card(model, 'chat'), card(embedder, 'embedding')] }),
     ),
     http.get('*/api/gateway/access-keys', () => HttpResponse.json({ keys })),
     http.post('*/api/gateway/access-keys', async ({ request }) => {
@@ -82,7 +87,8 @@ describe('access keys', () => {
 
     expect(await screen.findByText(/the only time the studio shows it/)).toBeInTheDocument();
     expect(served.created).toEqual([{ name: 'VS Code', lifetime_days: 180 }]);
-    const python = screen.getByText(/from openai import OpenAI/);
+    const ready = screen.getByRole('region', { name: 'Your access key "VS Code" is ready' });
+    const python = within(ready).getByText(/from openai import OpenAI/);
     expect(python).toHaveTextContent(`base_url="${window.location.origin}/api/gateway/v1"`);
     expect(python).toHaveTextContent(`api_key="${secret}"`);
     expect(python).toHaveTextContent(`model="${model}"`);
@@ -114,7 +120,7 @@ describe('access keys', () => {
       http.get('*/api/gateway/v1/models', () =>
         HttpResponse.json({
           object: 'list',
-          data: [model, 'researcher-llm'].map((id) => ({ id, object: 'model', created: 0, owned_by: 'reva-ai-studio' })),
+          data: [model, 'researcher-llm'].map((id) => card(id, 'chat')),
         }),
       ),
       ...serveKeys([laptop]).handlers,
@@ -136,6 +142,27 @@ describe('access keys', () => {
     openPage();
 
     expect(await screen.findByText(/No model is running for you right now/)).toBeInTheDocument();
+    const snippet = screen.getByRole('region', { name: 'Use embeddings in your notebook' });
+    expect(snippet).toHaveTextContent('No embedding model is running for you right now.');
+    expect(within(snippet).getByText(/client\.embeddings\.create/)).toHaveTextContent('model="EMBEDDING_MODEL_NAME"');
+  });
+
+  it('shows_how_to_use_embeddings_in_a_notebook_with_the_embedding_model_this_person_can_use', async () => {
+    server.use(...serveKeys([laptop]).handlers);
+    const { user } = openPage();
+
+    const reach = await screen.findByRole('region', { name: 'Where your key works' });
+    expect(reach).toHaveTextContent(`Your keys can use ${model} for chat, and ${embedder} for embeddings.`);
+    const snippet = screen.getByRole('region', { name: 'Use embeddings in your notebook' });
+    const python = within(snippet).getByText(/from openai import OpenAI/);
+    expect(python).toHaveTextContent(`base_url="${window.location.origin}/api/gateway/v1"`);
+    expect(python).toHaveTextContent('api_key="YOUR_ACCESS_KEY"');
+    expect(python).toHaveTextContent('result = client.embeddings.create(');
+    expect(python).toHaveTextContent(`model="${embedder}"`);
+    expect(snippet).toHaveTextContent('Send up to 256 texts at a time');
+    expect(snippet).not.toHaveTextContent('No embedding model is running');
+    await user.click(within(snippet).getByRole('button', { name: 'Copy the python embeddings example' }));
+    expect(await navigator.clipboard.readText()).toContain(`client.embeddings.create(\n    model="${embedder}",`);
   });
 
   it('says_what_to_do_when_the_five_key_limit_is_reached', async () => {

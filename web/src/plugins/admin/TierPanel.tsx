@@ -1,4 +1,6 @@
+import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
+import type { Column } from '../../ui/Table';
 import { Table } from '../../ui/Table';
 import { EmptyState, ErrorState } from '../../ui/states';
 import { tierLabels, type TierModels } from './api';
@@ -8,12 +10,54 @@ const uses = {
   embedding: 'Embeddings',
 } as const;
 
+type Model = TierModels['models'][number];
+
+export interface ModelAvailability {
+  off: ReadonlySet<string>;
+  busy: boolean;
+  onSwitch: (model: string, on: boolean) => void;
+}
+
 interface TierPanelProps {
   tier: TierModels;
+  availability: ModelAvailability | undefined;
   onRetry: () => void;
 }
 
-export function TierPanel({ tier, onRetry }: TierPanelProps) {
+function columns(availability: ModelAvailability | undefined): Column<Model>[] {
+  const always: Column<Model>[] = [
+    { header: 'Model', cell: (model) => <span className="font-mono">{model.id}</span> },
+    { header: 'Used for', cell: (model) => uses[model.kind] },
+  ];
+  if (availability === undefined) {
+    return always;
+  }
+  return [
+    ...always,
+    {
+      header: 'Through the gateway',
+      cell: (model) => {
+        const on = !availability.off.has(model.id);
+        return (
+          <span className="flex items-center gap-3">
+            <span>{on ? 'On' : 'Off'}</span>
+            <Button
+              aria-label={`${on ? 'Turn off' : 'Turn on'} ${model.id}`}
+              disabled={availability.busy}
+              onClick={() => {
+                availability.onSwitch(model.id, !on);
+              }}
+            >
+              {on ? 'Turn off' : 'Turn on'}
+            </Button>
+          </span>
+        );
+      },
+    },
+  ];
+}
+
+export function TierPanel({ tier, availability, onRetry }: TierPanelProps) {
   const label = tierLabels[tier.tier];
   if (tier.problem !== null) {
     return (
@@ -38,10 +82,7 @@ export function TierPanel({ tier, onRetry }: TierPanelProps) {
         caption={`Models on the ${tier.tier} tier`}
         rows={tier.models}
         rowKey={(model) => model.id}
-        columns={[
-          { header: 'Model', cell: (model) => <span className="font-mono">{model.id}</span> },
-          { header: 'Used for', cell: (model) => uses[model.kind] },
-        ]}
+        columns={columns(availability)}
       />
     </Panel>
   );

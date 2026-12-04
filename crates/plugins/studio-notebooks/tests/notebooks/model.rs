@@ -29,6 +29,8 @@ async fn a_model_call_from_the_notebook_reaches_the_gateway_with_the_lab_code() 
     let models = constant(&client, "MODELS").ok_or("the helper names no model list")?;
     let tokens = constant(&client, "TOKENS").ok_or("the helper names no token address")?;
     let chat = constant(&client, "CHAT").ok_or("the helper names no chat address")?;
+    let embeddings =
+        constant(&client, "EMBEDDINGS").ok_or("the helper names no embeddings address")?;
 
     let listed = studio.call(Method::GET, models, None).await?.json()?;
     let minted = studio
@@ -51,6 +53,7 @@ async fn a_model_call_from_the_notebook_reaches_the_gateway_with_the_lab_code() 
         .await?;
 
     assert_eq!(lab, "y1-numpy");
+    assert_eq!(embeddings, "/api/gateway/v1/embeddings");
     assert_eq!(listed["data"][0]["id"], MODEL);
     assert_eq!(minted.status, StatusCode::CREATED);
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);

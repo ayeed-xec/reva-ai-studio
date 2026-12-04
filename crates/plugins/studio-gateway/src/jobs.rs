@@ -9,6 +9,7 @@ use studio_ports::inference::{ChatMessage, ChatRequest, InferenceError, ModelKin
 
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
+use crate::store;
 
 const WARM_UP_LIMIT: Duration = Duration::from_secs(120);
 const WARM_UP_PROMPT: &str = "Reply with the single word ready.";
@@ -22,18 +23,18 @@ impl Job for WarmUp {
 
 pub fn handlers(gateway: &Arc<Gateway>) -> Vec<JobHandler> {
     let gateway = Arc::clone(gateway);
-    vec![JobHandler::new(move |_: WarmUp, _: PluginState| {
+    vec![JobHandler::new(move |_: WarmUp, state: PluginState| {
         let gateway = Arc::clone(&gateway);
-        async move { warm_up(&gateway).await }
+        async move { warm_up(&gateway, &state).await }
     })]
 }
 
-async fn warm_up(gateway: &Gateway) -> Result<(), GatewayError> {
+async fn warm_up(gateway: &Gateway, state: &PluginState) -> Result<(), GatewayError> {
+    let off = store::models_off(state.db.pool()).await?;
     let served = within(gateway.inference.models(Tier::Student)).await??;
-    for model in served
-        .into_iter()
-        .filter(|model| model.kind == ModelKind::Chat)
-    {
+    for model in served.into_iter().filter(|model| {
+        model.kind == ModelKind::Chat && !off.iter().any(|entry| entry.model == model.id.as_str())
+    }) {
         let request = ChatRequest {
             model: model.id,
             messages: vec![ChatMessage {

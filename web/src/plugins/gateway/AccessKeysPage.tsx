@@ -7,7 +7,8 @@ import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { AccessKeyForm } from './AccessKeyForm';
 import { AccessKeyTable } from './AccessKeyTable';
-import { accessKeysQuery, playgroundModelsQuery, type CreatedAccessKey } from './api';
+import { accessKeysQuery, chatModels, embeddingModels, playgroundModelsQuery, type CreatedAccessKey } from './api';
+import { EmbeddingsSnippet } from './EmbeddingsSnippet';
 import { KeyReach } from './KeyReach';
 import { NewAccessKey } from './NewAccessKey';
 
@@ -44,7 +45,7 @@ export default function AccessKeysPage() {
         }
       />
       {step.kind === 'created' ? (
-        <NewAccessKey created={step.key} model={models.data?.[0]?.id} onDone={showList} />
+        <NewAccessKey created={step.key} model={chatModels(models.data ?? [])[0]?.id} onDone={showList} />
       ) : null}
       {step.kind === 'form' ? (
         <AccessKeyForm
@@ -81,7 +82,12 @@ export default function AccessKeysPage() {
         }
       </QueryStatus>
       <QueryStatus query={models} loading="Loading the models your key can use" failure="The models your key can use could not be loaded">
-        {(served) => <KeyReach address={window.location.origin} models={served.map((card) => card.id)} />}
+        {(served) => (
+          <>
+            <KeyReach address={window.location.origin} models={served} />
+            <EmbeddingsSnippet address={window.location.origin} model={embeddingModels(served)[0]?.id} />
+          </>
+        )}
       </QueryStatus>
     </>
   );

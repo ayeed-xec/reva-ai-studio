@@ -325,6 +325,11 @@ async fn embeddings(
         return tier.missing_model.answer(model);
     }
     let inputs = body["input"].as_array().cloned().unwrap_or_default();
+    let input_words: usize = inputs
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|input| input.split_whitespace().count())
+        .sum();
     let data: Vec<Value> = inputs
         .iter()
         .enumerate()
@@ -343,7 +348,7 @@ async fn embeddings(
         "object": "list",
         "model": model,
         "data": data,
-        "usage": { "prompt_tokens": inputs.len(), "total_tokens": inputs.len() }
+        "usage": { "prompt_tokens": input_words, "total_tokens": input_words }
     }))
     .into_response()
 }
