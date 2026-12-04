@@ -4,6 +4,10 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## Unreleased
 
+### For every role
+
+- **Datasets page loads again**: the web asked for `/api/datasets` while the plugin serves its list at `/api/datasets/datasets`, so the page said it could not be loaded. The web and the API document now use the plugin's address, a host test checks that every plugin address in the API document is served, and the Kaggle panel says Kaggle is not switched on instead of showing an error when the kaggle plugin is off.
+
 ### Admin
 
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0050, new permission `monitoring.view_usage` for admins).
