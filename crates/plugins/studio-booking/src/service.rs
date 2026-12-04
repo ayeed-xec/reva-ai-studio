@@ -3,6 +3,7 @@ use sqlx::{PgConnection, PgPool};
 use studio_plugin::UserId;
 use time::OffsetDateTime;
 
+use crate::aidaptiv::{self, ClusterAccount};
 use crate::deadline::answer;
 use crate::desk::Desk;
 use crate::domain::booking::{Booking, committed};
@@ -44,6 +45,18 @@ pub async fn book(
     starts_at: OffsetDateTime,
     now: OffsetDateTime,
 ) -> Result<Booking, BookingError> {
+    book_as(desk, db, holder, pool, starts_at, now, None).await
+}
+
+pub async fn book_as(
+    desk: &Desk,
+    db: &PgPool,
+    holder: UserId,
+    pool: Pool,
+    starts_at: OffsetDateTime,
+    now: OffsetDateTime,
+    aidaptiv: Option<&ClusterAccount>,
+) -> Result<Booking, BookingError> {
     let slot = desk.settings.grid(pool).bookable(starts_at, now)?;
     for _ in 0..=desk.settings.slices.len() {
         let mut transaction = db.begin().await?;
@@ -58,6 +71,9 @@ pub async fn book(
         };
         let (slice, lender) = match placement {
             Placement::Own(slice) => (slice, None),
+            Placement::Borrowed { .. } if aidaptiv.is_some() => {
+                return Err(BookingError::NoFreeSlice(pool));
+            }
             Placement::Borrowed { slice, lender } => (slice, Some(lender)),
         };
         let booking = Booking {
@@ -80,6 +96,14 @@ pub async fn book(
                     now,
                 )
                 .await?;
+                if let Some(account) = aidaptiv {
+                    aidaptiv::store::insert(
+                        &mut *transaction,
+                        &aidaptiv::new_row(booking.id, account),
+                        now,
+                    )
+                    .await?;
+                }
                 if let Some(lender) = lender {
                     let loan = Loan {
                         booking: booking.id,
@@ -160,14 +184,19 @@ pub async fn act(
         .ok_or(BookingError::NotFound(id))?;
     let Some(event) = action.event() else {
         transaction.commit().await?;
-        return start_session_again(desk, booking).await;
+        return start_session_again(desk, db, booking, now).await;
     };
     let moved = transition(desk, &mut transaction, booking, event, Some(holder), now).await?;
     transaction.commit().await?;
     Ok(settle::follow_up(desk, db, moved, now).await)
 }
 
-async fn start_session_again(desk: &Desk, booking: Booking) -> Result<Booking, BookingError> {
+async fn start_session_again(
+    desk: &Desk,
+    db: &PgPool,
+    booking: Booking,
+    now: OffsetDateTime,
+) -> Result<Booking, BookingError> {
     if !matches!(booking.stage, Stage::Active(..)) {
         return Err(Rejected::NotAllowed {
             state: booking.stage.state(),
@@ -175,7 +204,7 @@ async fn start_session_again(desk: &Desk, booking: Booking) -> Result<Booking, B
         }
         .into());
     }
-    settle::launch(desk, &booking).await?;
+    settle::launch(desk, db, &booking, now).await?;
     Ok(booking)
 }
 

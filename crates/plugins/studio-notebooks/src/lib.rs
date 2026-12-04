@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod error;
+mod folders;
 mod http;
 mod hub;
 mod lite;
@@ -18,13 +19,14 @@ use axum::extract::DefaultBodyLimit;
 use axum::handler::Handler;
 use axum::routing::{get, on, post};
 use studio_plugin::events::NotebookSubmitted;
-use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
+use studio_plugin::{Clock, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::blobs::BlobStore;
 use studio_ports::datasets::DatasetLibrary;
 use studio_ports::roster::Roster;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub use folders::{LabFolderError, LabFolders, LabWork};
 pub use hub::HubConnection;
 pub use shelf::{LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf};
 
@@ -99,6 +101,12 @@ impl Notebooks {
                 datasets,
             }),
         })
+    }
+}
+
+impl Notebooks {
+    pub fn folders(&self, clock: Arc<dyn Clock>) -> LabFolders {
+        LabFolders::new(Arc::clone(&self.shared), clock)
     }
 }
 

@@ -1,0 +1,34 @@
+[package]
+name = "studio-kaggle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+futures.workspace = true
+miniz_oxide.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+studio-auth = { path = "../../studio-auth" }
+studio-plugin = { path = "../../studio-plugin" }
+studio-ports = { path = "../../studio-ports" }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+studio-db = { path = "../../studio-db" }
+studio-ports = { path = "../../studio-ports", features = ["fakes"] }
+toml.workspace = true
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

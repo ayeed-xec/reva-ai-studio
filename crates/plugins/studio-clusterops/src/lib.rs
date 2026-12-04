@@ -25,6 +25,7 @@ use axum::Extension;
 use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
+pub use crate::access::{cluster_username, is_active};
 use crate::config::Console;
 
 pub const READ: Permission = Permission::new("clusterops.read");
@@ -133,6 +134,11 @@ impl Plugin for Clusterops {
                 "/sessions",
                 READ,
                 get(sessions::list).layer(console.clone()),
+            )
+            .route(
+                "/sessions/capacity",
+                READ,
+                get(sessions::capacity).layer(console.clone()),
             )
             .route(
                 "/sessions/settings",

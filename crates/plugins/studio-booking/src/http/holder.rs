@@ -8,7 +8,11 @@ use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState, Problem, UserId};
 use time::OffsetDateTime;
 
+use sqlx::PgPool;
+use uuid::Uuid;
+
 use super::views::BookingView;
+use crate::aidaptiv::{self, AidaptivOffer, AidaptivRow, BookingKind};
 use crate::boards::{self, HolderOverview};
 use crate::desk::Desk;
 use crate::domain::booking::Booking;
@@ -16,6 +20,7 @@ use crate::domain::lending::{Loan, notice_fits_before};
 use crate::domain::lifecycle::Stage;
 use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slot::TimeSlot;
+use crate::error::BookingError;
 use crate::lending;
 use crate::service::{self, HolderAction};
 use crate::store::SliceRow;
@@ -31,6 +36,7 @@ pub struct HolderBoard {
     days: Vec<DayView>,
     slices: Vec<SliceNow>,
     bookings: Vec<BookingView>,
+    aidaptiv: Option<AidaptivOffer>,
 }
 
 #[derive(Serialize)]
@@ -81,6 +87,8 @@ enum SliceStatus {
 pub struct BookRequest {
     #[serde(with = "time::serde::rfc3339")]
     starts_at: OffsetDateTime,
+    #[serde(default)]
+    kind: BookingKind,
 }
 
 #[derive(Clone)]
@@ -109,12 +117,52 @@ pub async fn board(
             .iter()
             .map(|slice| slice_now(slice, &overview.pool_bookings, now))
             .collect(),
-        bookings: overview
-            .mine
-            .iter()
-            .map(|booking| BookingView::from(booking).lent_by(overview.loans.get(&booking.id)))
-            .collect(),
+        bookings: views(&desk, state.db.pool(), &overview.mine, &overview.loans).await?,
+        aidaptiv: aidaptiv::offer(&desk, &state.policy(), caller.user(), pool).await,
     }))
+}
+
+async fn views(
+    desk: &Desk,
+    db: &PgPool,
+    bookings: &[Booking],
+    loans: &HashMap<BookingId, Loan>,
+) -> Result<Vec<BookingView>, BookingError> {
+    let ids: Vec<Uuid> = bookings
+        .iter()
+        .map(|booking| booking.id.as_uuid())
+        .collect();
+    let rows: HashMap<BookingId, AidaptivRow> = aidaptiv::store::rows(db, &ids)
+        .await?
+        .into_iter()
+        .map(|row| (row.booking, row))
+        .collect();
+    Ok(bookings
+        .iter()
+        .map(|booking| view(desk, booking, loans.get(&booking.id), rows.get(&booking.id)))
+        .collect())
+}
+
+fn view(
+    desk: &Desk,
+    booking: &Booking,
+    loan: Option<&Loan>,
+    row: Option<&AidaptivRow>,
+) -> BookingView {
+    BookingView::from(booking).lent_by(loan).fine_tuning(
+        row,
+        row.and_then(|row| aidaptiv::connect_command(desk, row)),
+    )
+}
+
+async fn one_view(
+    desk: &Desk,
+    db: &PgPool,
+    booking: &Booking,
+) -> Result<BookingView, BookingError> {
+    let loan = lending::loan_of(db, booking.id).await?;
+    let row = aidaptiv::store::row(db, booking.id).await?;
+    Ok(view(desk, booking, loan.as_ref(), row.as_ref()))
 }
 
 pub async fn book(
@@ -123,19 +171,25 @@ pub async fn book(
     caller: Caller,
     Json(request): Json<BookRequest>,
 ) -> Result<(StatusCode, Json<BookingView>), Problem> {
-    let booking = service::book(
+    let account = match request.kind {
+        BookingKind::Gpu => None,
+        BookingKind::Aidaptiv => {
+            Some(aidaptiv::account_for_booking(&desk, &state.policy(), caller.user(), pool).await?)
+        }
+    };
+    let booking = service::book_as(
         &desk,
         state.db.pool(),
         caller.user(),
         pool,
         request.starts_at,
         state.clock.now(),
+        account.as_ref(),
     )
     .await?;
-    let loan = lending::loan_of(state.db.pool(), booking.id).await?;
     Ok((
         StatusCode::CREATED,
-        Json(BookingView::from(&booking).lent_by(loan.as_ref())),
+        Json(one_view(&desk, state.db.pool(), &booking).await?),
     ))
 }
 
@@ -171,8 +225,7 @@ pub async fn act(
         state.clock.now(),
     )
     .await?;
-    let loan = lending::loan_of(state.db.pool(), booking.id).await?;
-    Ok(Json(BookingView::from(&booking).lent_by(loan.as_ref())))
+    Ok(Json(one_view(&desk, state.db.pool(), &booking).await?))
 }
 
 struct Calendar<'a> {

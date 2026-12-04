@@ -1,8 +1,8 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
 import type { Person, ShellNav } from '../api/client';
 import type { IconName } from '../ui/Icon';
 import { navGroupOrder, navPlaces, placeOf, type NavPlace } from './navMap';
-import type { StudioPlugin } from './plugin';
+import type { NotebookPanelProps, StudioPlugin } from './plugin';
 
 export interface WorkspacePage {
   path: string;
@@ -28,6 +28,12 @@ export interface Workspace {
   person: Person;
   sections: readonly WorkspaceSection[];
   plugins: ReadonlySet<string>;
+  panels: WorkspacePanels;
+}
+
+export interface WorkspacePanels {
+  datasets: readonly ComponentType[];
+  notebook: readonly ComponentType<NotebookPanelProps>[];
 }
 
 export interface WhereYouAre {
@@ -132,6 +138,10 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
     person: nav.person,
     sections,
     plugins: new Set(entries.map((entry) => entry.plugin)),
+    panels: {
+      datasets: plugins.flatMap((plugin) => (plugin.panels?.datasets === undefined ? [] : [plugin.panels.datasets])),
+      notebook: plugins.flatMap((plugin) => (plugin.panels?.notebook === undefined ? [] : [plugin.panels.notebook])),
+    },
   };
 }
 

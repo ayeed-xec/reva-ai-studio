@@ -3,6 +3,7 @@ use std::sync::Arc;
 use studio_compute::provider::ComputeProvider;
 use studio_ports::metrics::MetricsSource;
 
+use crate::aidaptiv::Aidaptiv;
 use crate::domain::names::SliceId;
 use crate::domain::slice::Slice;
 use crate::grants::GrantBalance;
@@ -13,6 +14,7 @@ pub struct Desk {
     pub compute: Arc<dyn ComputeProvider>,
     pub metrics: Arc<dyn MetricsSource>,
     pub grants: Arc<dyn GrantBalance>,
+    pub aidaptiv: Option<Aidaptiv>,
 }
 
 impl Desk {

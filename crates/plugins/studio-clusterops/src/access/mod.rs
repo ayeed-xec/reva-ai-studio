@@ -24,7 +24,7 @@ use crate::actions::{Action, Refusal, valid_group};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::service::{self, ActionRecord};
-use directory::is_active;
+pub use directory::is_active;
 
 const TURNED_ON: &str = "Cluster access turned on from People";
 const TURNED_OFF: &str = "Cluster access turned off from People";
@@ -136,7 +136,7 @@ fn account<'a>(rancher: &'a [User], username: &str) -> Option<&'a User> {
         .find(|user| user.username.as_deref() == Some(username))
 }
 
-fn cluster_username(person: &UserSummary) -> Option<String> {
+pub fn cluster_username(person: &UserSummary) -> Option<String> {
     let name = person.username.clone().or_else(|| {
         person
             .email
