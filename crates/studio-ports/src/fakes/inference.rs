@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::num::NonZeroU32;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::stream::{self, StreamExt};
 
-use super::Faults;
+use super::{Faults, lock};
 use crate::inference::{
     ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Finish, FinishReason,
     InferenceBackend, InferenceError, ModelId, ModelInfo, ModelKind, StreamEvent, Tier,
@@ -36,6 +37,7 @@ pub struct ScriptedInference {
     reply: Vec<String>,
     token_interval: Duration,
     faults: Faults<InferenceError>,
+    chats: Mutex<Vec<ChatRequest>>,
 }
 
 const EMBEDDING_DIMENSIONS: usize = 8;
@@ -49,6 +51,7 @@ impl ScriptedInference {
             reply: vec!["Scripted".to_owned(), " answer.".to_owned()],
             token_interval: Duration::ZERO,
             faults: Faults::new(),
+            chats: Mutex::new(Vec::new()),
         }
     }
 
@@ -82,6 +85,12 @@ impl ScriptedInference {
     #[must_use]
     pub fn faults(&self) -> &Faults<InferenceError> {
         &self.faults
+    }
+
+    /// Every chat request answered so far, oldest first.
+    #[must_use]
+    pub fn chats(&self) -> Vec<ChatRequest> {
+        lock(&self.chats).clone()
     }
 
     fn with_model(mut self, tier: Tier, id: ModelId, kind: ModelKind) -> Self {
@@ -166,6 +175,7 @@ impl InferenceBackend for ScriptedInference {
     async fn chat(&self, tier: Tier, request: ChatRequest) -> Result<TokenStream, InferenceError> {
         self.faults.admit().await?;
         self.require(tier, &request.model, ModelKind::Chat)?;
+        lock(&self.chats).push(request.clone());
         let prompt_tokens = request
             .messages
             .iter()

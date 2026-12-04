@@ -26,7 +26,7 @@ Every change that reaches `main` is listed here under the release that first shi
 - **Queue**: a job is handed to the cluster only if its time limit ends before the next booked GPU session that needs a share, so a 72-hour job admitted at 07:59 no longer holds a share through three days of bookings (audit H-BK4). The job board says the job waits for that.
 - **Booking**: a session is marked started, and charged, only once its pod is `Running`. Before that the booking says the session is waiting for a free GPU share and is not charged; a session that never ran before the booking ended is charged nothing (audit H-BK2). A session pod that fails, finishes or loses its node mid-booking is deleted and started again by the booking clock, and the minutes it was down are not charged. **Start session** replaces a failed pod instead of doing nothing (H-BK5). Migration 0052 adds three columns to `booking_bookings`.
 - **Fine-tuning**: starting a run creates its job before it closes the booking's session, so a run the cluster refuses no longer leaves the holder with neither a session nor a run (audit M-FT2). A run whose pod is still `Pending` after 30 minutes fails with a message saying it never got its GPU or storage, and a run still `Pending` when the booking ends says it never started, instead of "Stopped because the booking ended" (M-FT1).
-- Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
+- Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Chat teaching mode uses 0054.
 
 - **Cluster console, readiness**: **Ready to leave practice mode?** now checks every cluster right the model and serving steps use (29 checks, up from 15), including `get customresourcedefinitions`, `list services`, PVC and PV reads, `cacheservers` and the deletes that replacing an engine needs. `deploy/cluster/rancher/studio-roles.yaml` and RUNBOOK 9.13 list the same set.
 - **Cluster console, Model files and serving**: a missing `pods/log` right no longer breaks the Model files page or every model and serving preview. Folder checks say **Log not readable (permission)** and downloads say so in their note. A missing `get customresourcedefinitions` right no longer stops the Model serving page: it lists the engines and marks the add-on check **Unknown**.
@@ -39,7 +39,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## v1.0.0-rc.1 (not tagged yet)
 
-Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
+Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0057 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
 
 ### For every role
 
@@ -73,6 +73,7 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 - **aiDAPTIV fine-tuning runs**: guided LoRA or full fine-tunes on MiPhi's aiDAPTIV engine, queued through Kueue, with progress read from the log (#93, AID-2, migration 0047).
 - **Datasets on the GPU cluster**: every dataset version is copied to the cluster by short Jobs, and shared datasets to aiDAPTIV too. rivo needs no NFS mount (#94, DS-2, migration 0049).
 - **Chat and Available models** list the researcher-tier models next to the student ones, each marked with its tier, for researchers and admins (people holding `gateway.use_research_models`). Chat meters a researcher model's answers on the researcher tier and refuses one to anyone else with 403. The Researcher role gains `chat.use` and the Admin role gains `gateway.use_research_models` (migration 0050).
+- **Chat teaching mode**: Chat sends a system prompt chosen on the server. Students get a tutor that explains the concept, guides step by step, gives hints before answers, ends with a check question and works a similar example instead of solving a submitted assignment. Faculty, researchers and admins (holders of `labs.create` or `gateway.use_research_models`) get direct answers. Batch teachers and admins set the tutor of each batch to relaxed, standard or strict on its batch page; a student in several batches gets the strictest. The prompts are rows of `chat_prompts`, and every prompt forbids revealing lab solutions or hidden checks (migration 0054).
 
 ### Hardening
 
@@ -106,3 +107,8 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 | 0048_clusterops_model_uploads | Console model uploads and copies | New tables |
 | 0049_dataset_syncs | Dataset copies to the cluster and to aiDAPTIV | New tables. The first time anyone opens the Datasets page, a copy of every existing version is queued |
 | 0050_chat_research_models | `chat.use` for Researcher, `gateway.use_research_models` for Admin | Two permission rows |
+| 0052_booking_session_health | Booking start and charge only once the pod runs | Three new columns on `booking_bookings` |
+| 0053_monitoring_gpu_usage | GPU usage by person | New permission `monitoring.view_usage` for admins |
+| 0054_chat_teaching | Chat system prompts and each batch's tutor strictness | New tables, four prompt rows |
+| 0056_insights | Insights role and daily activity tables | New role, new tables |
+| 0057_library_lab_history | History and visibility of library lab versions | New enum, columns and table |

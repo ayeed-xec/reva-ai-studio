@@ -83,6 +83,33 @@ describe('my batches', () => {
     ]);
   });
 
+  it('lets_a_teacher_make_the_chat_tutor_of_a_batch_strict', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.put('*/api/chat/tutoring/batches/:batch', async ({ request, params }) => {
+        sent.push([params.batch, await request.json()]);
+        return HttpResponse.json({ strictness: 'strict', can_set: true });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: facultyNav, path: `/batches/${batch.id}` });
+
+    const strictness = await screen.findByRole('group', { name: 'Chat tutor strictness for Year 3 Batch 1' });
+    expect(within(strictness).getByRole('radio', { name: 'Standard' })).toBeChecked();
+    await user.click(within(strictness).getByRole('radio', { name: 'Strict' }));
+
+    expect(await screen.findByText('The chat tutor for Year 3 Batch 1 is now strict.')).toBeInTheDocument();
+    expect(sent).toEqual([[batch.id, { strictness: 'strict' }]]);
+    expect(within(strictness).getByRole('radio', { name: 'Strict' })).toBeChecked();
+  });
+
+  it('shows_the_tutor_setting_without_a_control_to_someone_who_cannot_change_it', async () => {
+    server.use(serveApi(`/api/chat/tutoring/batches/${batch.id}`, { strictness: 'relaxed', can_set: false }));
+    renderStudio({ plugins, nav: facultyNav, path: `/batches/${batch.id}` });
+
+    expect(await screen.findByText(/Explains, works examples/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /Chat tutor strictness/ })).not.toBeInTheDocument();
+  });
+
   it('shows_loading_while_the_batches_are_fetched', async () => {
     server.use(holdApi('/api/people/teaching/cohorts'));
     renderStudio({ plugins, nav: facultyNav, path: '/batches' });

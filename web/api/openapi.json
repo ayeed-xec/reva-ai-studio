@@ -19287,6 +19287,129 @@
           }
         }
       }
+    },
+    "/api/chat/tutoring/batches/{batch}": {
+      "parameters": [
+        {
+          "name": "batch",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getBatchTutoring",
+        "responses": {
+          "200": {
+            "description": "How strict the chat tutor is for students of this batch (standard when no one has set it), and whether the caller teaches the batch and may change it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchTutoring"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The tutor settings could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setBatchTutoring",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBatchTutoring"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved setting. A student in several batches gets the strictest of their batches' settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchTutoring"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller does not hold people.import_roster for this batch (not_teaching), or lacks chat.use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The body is not a known strictness.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The tutor settings could not be saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -37040,6 +37163,41 @@
             "items": {
               "$ref": "#/components/schemas/LibraryLabEvent"
             }
+          }
+        }
+      },
+      "TutorStrictness": {
+        "type": "string",
+        "enum": [
+          "relaxed",
+          "standard",
+          "strict"
+        ],
+        "description": "relaxed: worked examples and final answers to practice questions; standard: hints before answers; strict: hints and questions only, never final answers or complete code."
+      },
+      "BatchTutoring": {
+        "type": "object",
+        "required": [
+          "strictness",
+          "can_set"
+        ],
+        "properties": {
+          "strictness": {
+            "$ref": "#/components/schemas/TutorStrictness"
+          },
+          "can_set": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NewBatchTutoring": {
+        "type": "object",
+        "required": [
+          "strictness"
+        ],
+        "properties": {
+          "strictness": {
+            "$ref": "#/components/schemas/TutorStrictness"
           }
         }
       }

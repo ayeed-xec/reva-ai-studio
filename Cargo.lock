@@ -2435,8 +2435,11 @@ dependencies = [
  "axum",
  "futures",
  "serde",
+ "sqlx",
  "studio-plugin",
  "studio-ports",
+ "time",
+ "uuid",
 ]
 
 [[package]]
