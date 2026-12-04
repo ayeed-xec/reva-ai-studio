@@ -8,7 +8,7 @@ use studio_ports::metrics::{MetricsError, Point, RangeQuery};
 use thiserror::Error;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
-use url::Url;
+use url::{Host, Url};
 
 const QUERY_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -26,7 +26,7 @@ pub(super) struct Series {
 
 #[derive(Debug, Error)]
 #[error(
-    "the Prometheus endpoint `{0}` must be an http or https URL ending at the Prometheus root, such as its service proxy path"
+    "the Prometheus endpoint `{0}` must be an https URL ending at the Prometheus root, such as its service proxy path; plain http is accepted only on this machine, because the cluster token travels with every query"
 )]
 pub struct InvalidEndpoint(Url);
 
@@ -75,7 +75,14 @@ impl PrometheusApi {
         endpoint: &Url,
         token: SecretString,
     ) -> Result<Self, InvalidEndpoint> {
-        if !matches!(endpoint.scheme(), "http" | "https") {
+        let local = endpoint.scheme() == "http"
+            && match endpoint.host() {
+                Some(Host::Domain(name)) => name == "localhost",
+                Some(Host::Ipv4(address)) => address.is_loopback(),
+                Some(Host::Ipv6(address)) => address.is_loopback(),
+                None => false,
+            };
+        if !(endpoint.scheme() == "https" || local) {
             return Err(InvalidEndpoint(endpoint.clone()));
         }
         Ok(Self {

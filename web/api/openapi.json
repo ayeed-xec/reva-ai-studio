@@ -27713,7 +27713,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Whose OneDrive the caller connected. Also set while the state is off, so a person who connected before OneDrive import was turned off can still disconnect."
           },
           "connected_at": {
             "type": [
