@@ -112,12 +112,26 @@ describe('cluster console', () => {
     renderStudio({ plugins, nav, path: '/clusterops' });
 
     expect(await screen.findByRole('link', { name: 'Open servers and gpus' })).toBeInTheDocument();
-    expect(screen.getByText(/Practice mode/)).toBeInTheDocument();
+    const bar = screen.getByRole('note', { name: 'Console practice mode' });
+    expect(bar).toHaveTextContent(/nothing is sent to the cluster/);
+    expect(bar).toHaveTextContent(/Fine-tuning, bookings and the queue are not covered/);
     expect(screen.getByText('Still done in Rancher for now: people and access.')).toBeInTheDocument();
     const checks = await screen.findByRole('list', { name: 'Readiness checks' });
     expect(within(checks).getByText('Blocks')).toBeInTheDocument();
     expect(within(checks).getByText(/is not the studio helper image/)).toBeInTheDocument();
     expect(screen.getByText(/Fix what blocks below before practice mode is turned off/)).toBeInTheDocument();
+  });
+
+  it('shows_the_practice_bar_on_every_console_page_not_only_the_overview', async () => {
+    server.use(
+      serveApi('/api/clusterops/areas', { dry_run_only: true, areas: [] }),
+      serveApi('/api/clusterops/nodes', { servers: [worker] }),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops/servers' });
+
+    expect(await screen.findByRole('note', { name: 'Console practice mode' })).toHaveTextContent(
+      /Console practice mode \(console actions only\)/,
+    );
   });
 
   it('lists_servers_with_their_gpu_shares', async () => {
