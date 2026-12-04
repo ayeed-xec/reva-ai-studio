@@ -114,7 +114,7 @@ async fn gpu_use_is_never_read_across_all_namespaces() -> TestResult {
 
     let reading = provider(&fake)?.gpu_nodes(&[]).await?;
 
-    assert!(reading.unread.is_empty());
+    assert_eq!(reading.unread.len(), 0);
     Ok(())
 }
 

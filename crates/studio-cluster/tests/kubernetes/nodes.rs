@@ -29,7 +29,7 @@ async fn lists_whole_gpus_and_mig_slices_with_what_running_pods_hold() -> TestRe
 
     let reading = provider(&fake)?.gpu_nodes(&[]).await?;
 
-    assert!(reading.unread.is_empty());
+    assert_eq!(reading.unread.len(), 0);
     assert_eq!(
         reading.nodes,
         vec![
