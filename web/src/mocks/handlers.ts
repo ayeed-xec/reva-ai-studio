@@ -104,6 +104,7 @@ export const handlers = [
   serveApi("/api/people/cohorts", { cohorts: [] }),
   serveApi("/api/settings/connections", { cards: [] }),
   serveApi("/api/clusterops/monitoring/checks", { checks: [] }),
+  serveApi("/api/clusterops/areas", { dry_run_only: false, areas: [] }),
   serveApi("/api/queue/waiting", { free_shares: null, booked_shares: null, jobs: [] }),
   serveApi("/api/labs/labs", { labs: [] }),
   serveApi("/api/labs/class-slots", { class_slots: [] }),

@@ -4716,256 +4716,6 @@
         }
       }
     },
-    "/api/labs/library/labs/{id}/versions": {
-      "post": {
-        "operationId": "editLibraryLab",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LibraryLabEdit"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "The edit, saved as a new library version. Earlier versions do not change.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LibraryLabSaved"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No lab with that id and version is in the library, or an administrator hid it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Someone saved a newer version since base_version (library_lab_moved).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The edited lab has problems (library_lab_invalid, with a problem list), or nothing changed (library_lab_unchanged).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LibraryBundleRefused"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The lab library could not be read or stored.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/labs/library/labs/{id}/versions/{version}/restore": {
-      "post": {
-        "operationId": "restoreLibraryLab",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "version",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "The old version, saved again as the newest version.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LibraryLabSaved"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No lab with that id and version is in the library, or an administrator hid it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The version is the same as the newest one (library_lab_unchanged).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The lab library could not be read or stored.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/labs/library/labs/{id}/history": {
-      "get": {
-        "operationId": "libraryLabHistory",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Every upload, edit, restore, hide and show of a library lab, newest first. Solutions and hidden checks are named, never shown.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LibraryLabHistory"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No lab with that id and version is in the library, or an administrator hid it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The lab library could not be read or stored.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/labs/library/labs/{id}/compare": {
       "get": {
         "operationId": "compareLibraryVersions",
@@ -14139,7 +13889,7 @@
         }
       }
     },
-    "/api/datasets": {
+    "/api/datasets/datasets": {
       "get": {
         "operationId": "listDatasets",
         "responses": {
@@ -14252,7 +14002,7 @@
         }
       }
     },
-    "/api/datasets/{id}": {
+    "/api/datasets/datasets/{id}": {
       "get": {
         "operationId": "getDataset",
         "parameters": [
@@ -14438,7 +14188,7 @@
         }
       }
     },
-    "/api/datasets/{id}/versions": {
+    "/api/datasets/datasets/{id}/versions": {
       "post": {
         "operationId": "addDatasetVersion",
         "parameters": [
@@ -14506,7 +14256,7 @@
         }
       }
     },
-    "/api/datasets/{id}/preview": {
+    "/api/datasets/datasets/{id}/preview": {
       "get": {
         "operationId": "previewDataset",
         "parameters": [
@@ -14573,7 +14323,7 @@
         }
       }
     },
-    "/api/datasets/{id}/versions/{version}/images/{name}": {
+    "/api/datasets/datasets/{id}/versions/{version}/images/{name}": {
       "get": {
         "operationId": "datasetImage",
         "parameters": [
@@ -14649,7 +14399,7 @@
         }
       }
     },
-    "/api/datasets/{id}/notebook": {
+    "/api/datasets/datasets/{id}/notebook": {
       "put": {
         "operationId": "addDatasetToNotebook",
         "parameters": [
@@ -14749,7 +14499,7 @@
         }
       }
     },
-    "/api/datasets/{id}/hide": {
+    "/api/datasets/datasets/{id}/hide": {
       "post": {
         "operationId": "hideDataset",
         "parameters": [
@@ -14830,7 +14580,7 @@
         }
       }
     },
-    "/api/datasets/{id}/show": {
+    "/api/datasets/datasets/{id}/show": {
       "post": {
         "operationId": "showDataset",
         "parameters": [
@@ -18267,7 +18017,7 @@
         }
       }
     },
-    "/api/datasets/{id}/aidaptiv": {
+    "/api/datasets/datasets/{id}/aidaptiv": {
       "put": {
         "operationId": "addDatasetToAidaptiv",
         "parameters": [
@@ -18387,7 +18137,7 @@
         }
       }
     },
-    "/api/datasets/{id}/sync/retry": {
+    "/api/datasets/datasets/{id}/sync/retry": {
       "post": {
         "operationId": "retryDatasetSync",
         "parameters": [
@@ -18466,6 +18216,1067 @@
           },
           "404": {
             "description": "The token is not one a running copy job holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/insights/filters": {
+      "get": {
+        "operationId": "getInsightsFilters",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsFilters"
+                }
+              }
+            },
+            "description": "The choices for each filter and when the figures were refreshed. Reading it starts the 15-minute refresh if it is not running."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/insights/overview": {
+      "get": {
+        "operationId": "getInsightsOverview",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Only people whose main role is this one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "student",
+                "faculty",
+                "researcher",
+                "admin",
+                "management"
+              ]
+            }
+          },
+          {
+            "name": "cohort",
+            "in": "query",
+            "description": "Only people in this batch.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "description": "Only people in a batch of this programme.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Only requests to this model, where the figures are about models.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsOverview"
+                }
+              }
+            },
+            "description": "Active, new and returning people, sign-ins and GPU-hours by India day."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A date, role or batch in the filter is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/insights/top-users": {
+      "get": {
+        "operationId": "getInsightsTopUsers",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Only people whose main role is this one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "student",
+                "faculty",
+                "researcher",
+                "admin",
+                "management"
+              ]
+            }
+          },
+          {
+            "name": "cohort",
+            "in": "query",
+            "description": "Only people in this batch.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "description": "Only people in a batch of this programme.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Only requests to this model, where the figures are about models.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "description": "What to rank by. Defaults to chat_turns.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "chat_turns",
+                "tokens",
+                "gpu_hours",
+                "labs_completed",
+                "finetune_runs"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsTopUsers"
+                }
+              }
+            },
+            "description": "The 50 people who used the studio most by one measure; named only for holders of insights.view_people."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A date, role or batch in the filter is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/insights/students": {
+      "get": {
+        "operationId": "getInsightsStudents",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Only people whose main role is this one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "student",
+                "faculty",
+                "researcher",
+                "admin",
+                "management"
+              ]
+            }
+          },
+          {
+            "name": "cohort",
+            "in": "query",
+            "description": "Only people in this batch.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "description": "Only people in a batch of this programme.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Only requests to this model, where the figures are about models.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsStudents"
+                }
+              }
+            },
+            "description": "Students' lab starts and completions, time on task, lab use and abandonment, chat by programme, teaching mode and weekly grades."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A date, role or batch in the filter is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/insights/faculty": {
+      "get": {
+        "operationId": "getInsightsFaculty",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Only people whose main role is this one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "student",
+                "faculty",
+                "researcher",
+                "admin",
+                "management"
+              ]
+            }
+          },
+          {
+            "name": "cohort",
+            "in": "query",
+            "description": "Only people in this batch.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "description": "Only people in a batch of this programme.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Only requests to this model, where the figures are about models.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsFaculty"
+                }
+              }
+            },
+            "description": "Labs authored and edited, assignments and class bookings per faculty member, and student engagement per batch."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A date, role or batch in the filter is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/insights/researchers": {
+      "get": {
+        "operationId": "getInsightsResearchers",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Only people whose main role is this one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "student",
+                "faculty",
+                "researcher",
+                "admin",
+                "management"
+              ]
+            }
+          },
+          {
+            "name": "cohort",
+            "in": "query",
+            "description": "Only people in this batch.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "description": "Only people in a batch of this programme.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Only requests to this model, where the figures are about models.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsResearchers"
+                }
+              }
+            },
+            "description": "GPU and booking use, fine-tuning runs and outcomes and datasets per researcher, and the models researchers used."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A date, role or batch in the filter is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/insights/ai": {
+      "get": {
+        "operationId": "getInsightsAi",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Only people whose main role is this one.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "student",
+                "faculty",
+                "researcher",
+                "admin",
+                "management"
+              ]
+            }
+          },
+          {
+            "name": "cohort",
+            "in": "query",
+            "description": "Only people in this batch.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "description": "Only people in a batch of this programme.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Only requests to this model, where the figures are about models.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsAi"
+                }
+              }
+            },
+            "description": "Requests, tokens, errors and response time percentiles per model, requests by weekday and hour, and chat attachments by kind."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "A date, role or batch in the filter is not valid."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/insights/summaries": {
+      "get": {
+        "operationId": "getInsightsSummaries",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsSummaries"
+                }
+              }
+            },
+            "description": "The last 12 weekly summaries written by the researcher model from aggregated figures only."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "No signed-in session."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The signed-in person lacks the permission this route requires."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "The insights figures could not be read."
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/versions": {
+      "post": {
+        "operationId": "editLibraryLab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryLabEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The edit, saved as a new library version. Earlier versions do not change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLabSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone saved a newer version since base_version (library_lab_moved).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The edited lab has problems (library_lab_invalid, with a problem list), or nothing changed (library_lab_unchanged).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryBundleRefused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/versions/{version}/restore": {
+      "post": {
+        "operationId": "restoreLibraryLab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The old version, saved again as the newest version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLabSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The version is the same as the newest one (library_lab_unchanged).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/history": {
+      "get": {
+        "operationId": "libraryLabHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every upload, edit, restore, hide and show of a library lab, newest first. Solutions and hidden checks are named, never shown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLabHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -35130,6 +35941,883 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UnattributedPod"
+            }
+          }
+        }
+      },
+      "InsightsCohort": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "department"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "InsightsFilters": {
+        "type": "object",
+        "required": [
+          "refreshed_at",
+          "names_shown",
+          "roles",
+          "cohorts",
+          "departments",
+          "models"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the rollups were last refreshed; null until the first refresh, which starts when this is read."
+          },
+          "names_shown": {
+            "type": "boolean",
+            "description": "Whether the caller holds insights.view_people and so sees names and emails."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cohorts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsCohort"
+            }
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "InsightsTotals": {
+        "type": "object",
+        "required": [
+          "active_users",
+          "new_users",
+          "sessions",
+          "gpu_hours",
+          "chat_turns",
+          "requests"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "active_users": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new_users": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sign-ins."
+          },
+          "gpu_hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "chat_turns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "active",
+          "weekly_active",
+          "monthly_active",
+          "new_users",
+          "sessions",
+          "gpu_hours"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "weekly_active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "monthly_active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new_users": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gpu_hours": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "InsightsRetentionWeek": {
+        "type": "object",
+        "required": [
+          "week",
+          "active",
+          "returning",
+          "previous"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "returning": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People active this week who were also active the week before."
+          },
+          "previous": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People active the week before."
+          }
+        }
+      },
+      "InsightsOverview": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "totals",
+          "series",
+          "retention"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/InsightsTotals"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsDay"
+            }
+          },
+          "retention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsRetentionWeek"
+            }
+          }
+        }
+      },
+      "InsightsPerson": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "email",
+          "role",
+          "departments",
+          "cohorts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A stable pseudonym such as P-1A2B3C4D5E."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null unless the caller holds insights.view_people."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null unless the caller holds insights.view_people."
+          },
+          "role": {
+            "type": "string"
+          },
+          "departments": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cohorts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "InsightsTopUser": {
+        "type": "object",
+        "required": [
+          "person",
+          "chat_turns",
+          "tokens",
+          "gpu_hours",
+          "labs_completed",
+          "finetune_runs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/InsightsPerson"
+          },
+          "chat_turns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gpu_hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "labs_completed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finetune_runs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsTopUsers": {
+        "type": "object",
+        "required": [
+          "by",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "type": "string",
+            "enum": [
+              "chat_turns",
+              "tokens",
+              "gpu_hours",
+              "labs_completed",
+              "finetune_runs"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsTopUser"
+            }
+          }
+        }
+      },
+      "InsightsLabTotals": {
+        "type": "object",
+        "required": [
+          "starts",
+          "completions",
+          "students_started",
+          "students_completed",
+          "task_minutes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "starts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "students_started": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "students_completed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "task_minutes": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "InsightsLab": {
+        "type": "object",
+        "required": [
+          "lab_id",
+          "title",
+          "starts",
+          "completions",
+          "task_minutes",
+          "students",
+          "abandoned"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "starts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "task_minutes": {
+            "type": "number",
+            "format": "double"
+          },
+          "students": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "abandoned": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Students who started the lab in the range and have not submitted it."
+          }
+        }
+      },
+      "InsightsDepartmentChat": {
+        "type": "object",
+        "required": [
+          "department",
+          "chat_turns",
+          "people"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "department": {
+            "type": "string"
+          },
+          "chat_turns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsTeaching": {
+        "type": "object",
+        "required": [
+          "tutor_turns",
+          "chat_turns",
+          "students_chatting"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tutor_turns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chat turns answered in teaching mode: every student chat uses the tutor."
+          },
+          "chat_turns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "students_chatting": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsGradeWeek": {
+        "type": "object",
+        "required": [
+          "week",
+          "graded",
+          "points_earned",
+          "points_possible"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "graded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "points_earned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "points_possible": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsStudents": {
+        "type": "object",
+        "required": [
+          "totals",
+          "labs",
+          "chat_by_department",
+          "teaching",
+          "grades"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/InsightsLabTotals"
+          },
+          "labs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsLab"
+            }
+          },
+          "chat_by_department": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsDepartmentChat"
+            }
+          },
+          "teaching": {
+            "$ref": "#/components/schemas/InsightsTeaching"
+          },
+          "grades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsGradeWeek"
+            }
+          }
+        }
+      },
+      "InsightsFacultyMember": {
+        "type": "object",
+        "required": [
+          "person",
+          "labs_authored",
+          "lab_edits",
+          "assignments",
+          "class_slots",
+          "class_hours"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/InsightsPerson"
+          },
+          "labs_authored": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lab_edits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assignments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "class_slots": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "class_hours": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "InsightsClass": {
+        "type": "object",
+        "required": [
+          "cohort_id",
+          "cohort",
+          "department",
+          "enrolled",
+          "active",
+          "lab_completions",
+          "chat_turns",
+          "points_earned",
+          "points_possible"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cohort": {
+            "type": "string"
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enrolled": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lab_completions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "chat_turns": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "points_earned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "points_possible": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsFaculty": {
+        "type": "object",
+        "required": [
+          "rows",
+          "classes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsFacultyMember"
+            }
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsClass"
+            }
+          }
+        }
+      },
+      "InsightsModel": {
+        "type": "object",
+        "required": [
+          "model",
+          "requests",
+          "errors",
+          "input_tokens",
+          "output_tokens",
+          "people",
+          "error_rate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "errors": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "p50_ms": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "p95_ms": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "InsightsResearcher": {
+        "type": "object",
+        "required": [
+          "person",
+          "gpu_hours",
+          "bookings",
+          "finetune_runs",
+          "finetune_succeeded",
+          "finetune_failed",
+          "datasets",
+          "requests"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/InsightsPerson"
+          },
+          "gpu_hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "bookings": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finetune_runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finetune_succeeded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finetune_failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "datasets": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsResearchers": {
+        "type": "object",
+        "required": [
+          "rows",
+          "models"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsResearcher"
+            }
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsModel"
+            }
+          }
+        }
+      },
+      "InsightsHour": {
+        "type": "object",
+        "required": [
+          "weekday",
+          "hour",
+          "requests"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 for Monday to 7 for Sunday."
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 23, India time."
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsAttachment": {
+        "type": "object",
+        "required": [
+          "kind",
+          "attachments",
+          "people"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InsightsAi": {
+        "type": "object",
+        "required": [
+          "models",
+          "peak_hours",
+          "attachments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsModel"
+            }
+          },
+          "peak_hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsHour"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsAttachment"
+            }
+          }
+        }
+      },
+      "InsightsSummary": {
+        "type": "object",
+        "required": [
+          "week",
+          "model",
+          "text",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "model": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InsightsSummaries": {
+        "type": "object",
+        "required": [
+          "summaries"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "summaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsSummary"
             }
           }
         }

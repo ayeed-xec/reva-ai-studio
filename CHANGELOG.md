@@ -8,20 +8,30 @@ Every change that reaches `main` is listed here under the release that first shi
 
 - **Edit library labs and see their history**: faculty and administrators edit a library lab such as C01 from its page; saving adds the next library version and never changes earlier ones. A new History tab lists every upload, edit, restore, hide and show with who did it, their role and when, the changed details, and the files added, removed or changed, with a line diff for the starter notebook only; solutions and hidden checks are named, never shown. Any older version can be restored, and the restore is recorded as its own change (migration 0057, new permission `labs.edit_library` for faculty and admins).
 
+### For every role
+
+- **Datasets page loads again**: the web asked for `/api/datasets` while the plugin serves its list at `/api/datasets/datasets`, so the page said it could not be loaded. The web and the API document now use the plugin's address, a host test checks that every plugin address in the API document is served, and the Kaggle panel says Kaggle is not switched on instead of showing an error when the kaggle plugin is off.
+
 ### Admin
 
 - **Administration, Connections**: a saved connection is checked and then used at once, with no restart. This covers the Rancher cluster, both model routers, Prometheus, Alertmanager and Hugging Face, address and token. An address or token that does not answer is refused and the studio keeps the connection it had; a request already running finishes on the old one. Each switch is written to the audit log as `SWAP`. The restart panel is gone from the page.
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0053, new permission `monitoring.view_usage` for admins).
+
+- **Insights** for management: active people by day, week and month, new people, weekly retention, sign-ins and GPU-hours; top users by chat turns, tokens, GPU-hours, labs completed and fine-tune runs; students' lab starts, completions, time on task, abandoned labs, chat use by programme and grades by week; faculty's labs, edits, assignments, class bookings and engagement per batch; researchers' GPU, bookings, fine-tune runs, datasets and models; AI requests, tokens, p50 and p95 latency, error rate, attachments and a peak-hours heatmap per model; and a weekly summary written by `Qwen3.8-27B-FP8` from totals only. Every table exports CSV. Figures come from rollup tables refreshed every 15 minutes (migration 0056, new role **Management**, new permissions `insights.view` and `insights.view_people`; people show by pseudonym without the second). RUNBOOK 11.7.
 
 ### Fixes
 
 - **Booking**: a session is marked started, and charged, only once its pod is `Running`. Before that the booking says the session is waiting for a free GPU share and is not charged; a session that never ran before the booking ended is charged nothing (audit H-BK2). A session pod that fails, finishes or loses its node mid-booking is deleted and started again by the booking clock, and the minutes it was down are not charged. **Start session** replaces a failed pod instead of doing nothing (H-BK5). Migration 0052 adds three columns to `booking_bookings`.
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
 
-### Fixes
-
 - **Cluster console, readiness**: **Ready to leave practice mode?** now checks every cluster right the model and serving steps use (29 checks, up from 15), including `get customresourcedefinitions`, `list services`, PVC and PV reads, `cacheservers` and the deletes that replacing an engine needs. `deploy/cluster/rancher/studio-roles.yaml` and RUNBOOK 9.13 list the same set.
 - **Cluster console, Model files and serving**: a missing `pods/log` right no longer breaks the Model files page or every model and serving preview. Folder checks say **Log not readable (permission)** and downloads say so in their note. A missing `get customresourcedefinitions` right no longer stops the Model serving page: it lists the engines and marks the add-on check **Unknown**.
+- **Cluster console, Hugging Face downloads**: the saved token goes into a secret made for that one download, which is deleted when the download ends. The shared `reva-hf-token` secret is no longer written, so delete it on the cluster (RUNBOOK 9.13). A download can name its own token secret only if the name starts with `hf-`, so no other secret in `reva-inference` reaches a helper. Downloads arrive in a hidden `.partial` folder and take their name only when complete, so a failed download no longer looks ready, and a retry resumes it instead of being refused.
+- **Chat** respects the Model catalogue: a model an admin turned off, or a researcher's private model, no longer shows in the Chat picker and is refused if asked for by name. Before, Chat read the routers directly and skipped the gateway's off-list.
+- **People, Requests** no longer shows "The requests could not be loaded" when the `models` plugin is off and a role still grants `models.review`. The researcher model section is left out instead. Removing the orphan `models.*` and `kaggle.*` grants from the live roles is still an operator task (audit fix #16).
+
+- **Cluster console, Add a model**: the wizard's main button is now **Review download**, and **Next: wait for the files** appears only after a download was actually sent. Before, the main button moved on without downloading anything, which is why a Hugging Face model never appeared. In practice mode the wizard says that nothing was sent.
+- **Cluster console, practice mode**: every console page shows a **Console practice mode (console actions only)** bar, which says that fine-tuning, bookings and the queue are not covered and start real jobs. Change reviews say that none of the listed effects happen. The Files, Check and upload copy texts no longer promise results that practice mode never delivers. Model files opens the download review next to its form.
 
 ## v1.0.0-rc.1 (not tagged yet)
 

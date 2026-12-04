@@ -770,7 +770,7 @@ What the studio needs for this:
    | `nodes` (cluster-wide) | list |
 
    Ask the cluster administrator for all of them at once. Without `pods/log` the Model files page still loads, but folder checks show **Log not readable** and downloads show no progress. Without `customresourcedefinitions` the Model serving page still lists the engines and marks the add-on check **Unknown**.
-4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into the secret `reva-hf-token` in `reva-inference`, and the helper reads it as the `HF_TOKEN` environment variable. It is never on a command line, in the change history or in a log.
+4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into a secret named after that download (`model-download-<time>`) in `reva-inference`. The helper reads it as the `HF_TOKEN` environment variable, and the console deletes the secret when the Model files page next sees the download finished. It is never on a command line, in the change history or in a log. Since v1.0.0-rc.2 the shared secret `reva-hf-token` is no longer used: delete it if it exists (`kubectl delete secret reva-hf-token -n reva-inference`). A download that names its own token secret must use a name starting with `hf-`. Downloads arrive in a hidden `.<folder>.partial` folder and take the folder's name only when complete, so a failed download never looks ready and a retry resumes it.
 
 Then restart the studio so it reads the `studio.toml` changes from step 1 (the Hugging Face token needs no restart), and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
 
@@ -932,6 +932,16 @@ Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **
 - What people see when it fails: a dataset whose rules or licence must be accepted on kaggle.com says so, with the fix; a dataset larger than their storage left is refused before download; an unreachable Kaggle says to try again later. A failed import leaves nothing behind.
 - Each key is sealed as `kaggle.key.<user id>` in `studio_secrets`. **Disconnect Kaggle** removes it. Kaggle keys do not expire, so a person who suspects theirs leaked makes a new token on kaggle.com and connects again.
 - Turn it off: switch Kaggle off on **Administration, Features**, or remove `"kaggle"` from `[plugins] enabled` and restart. Saved keys stay sealed until each person disconnects; their names all start with `kaggle.key.`.
+
+### 11.7 Insights
+
+**Insights** shows management how the studio is used: active people, top users, students' labs and grades, faculty and researchers' use, and AI requests per model, over chosen dates and filtered by role, batch, programme and model. No page shows chat contents.
+
+- Turn it on: add `"insights"` to `[plugins] enabled` and restart. Give managers the **Management** role on **Access**: it holds `insights.view`, which shows people by pseudonym (`P-` and ten characters). Only `insights.view_people`, which admins hold, shows names and emails.
+- The pages read rollup tables (`insights_*`), never the raw tables. A job, `insights.refresh`, rebuilds them every 15 minutes. The first visit to the page starts it. The first run fills the last 400 days, and later runs redo the last 7. **Figures as of** at the top of the page says when it last ran; if that is more than 30 minutes old, look for `insights.refresh` in `journalctl --user -u studio-server`.
+- Each Monday the refresh queues `insights.summarise`, which asks `Qwen3.8-27B-FP8` on the researcher tier for a summary of the week before. It sends only totals for the week and the week before, by model, lab title and programme: no names, ids, prompts or chat text. If the router is down the job fails and retries; the other pages are not affected.
+- AI usage is read from the gateway's records (`origin = 'studio'` in `insights_ai_daily`). A Langfuse source would add its own rows with another origin.
+- Turn it off: remove `"insights"` from `[plugins] enabled` and restart. The rollup tables stay until migration 0056 is rolled back.
 
 ## 12. Contacts
 
