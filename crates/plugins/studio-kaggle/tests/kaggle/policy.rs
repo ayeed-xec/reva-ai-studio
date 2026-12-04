@@ -1,6 +1,6 @@
 use serde_json::json;
 use studio_kaggle::{GPU, GPU_RUNS, IMPORT, USE};
-use studio_plugin::{Features, Persona, Plugin};
+use studio_plugin::{Features, Permission, Persona, Plugin};
 
 use crate::support::{TestResult, studio};
 
@@ -16,27 +16,27 @@ async fn gpu_runs_are_withheld_from_the_groups_the_administrator_leaves_out() ->
         Persona::Faculty,
         Persona::Admin,
     ] {
-        assert!(plugin.withheld(&features.policy(), persona).is_empty());
+        assert_eq!(
+            plugin.withheld(&features.policy(), persona),
+            Vec::<Permission>::new()
+        );
     }
 
     features.set(&GPU_RUNS, &json!("researchers"))?;
     assert_eq!(plugin.withheld(&features.policy(), Persona::Student), [GPU]);
-    assert!(
-        plugin
-            .withheld(&features.policy(), Persona::Faculty)
-            .is_empty()
+    assert_eq!(
+        plugin.withheld(&features.policy(), Persona::Faculty),
+        Vec::<Permission>::new()
     );
-    assert!(
-        plugin
-            .withheld(&features.policy(), Persona::Researcher)
-            .is_empty()
+    assert_eq!(
+        plugin.withheld(&features.policy(), Persona::Researcher),
+        Vec::<Permission>::new()
     );
 
     features.set(&GPU_RUNS, &json!("students"))?;
-    assert!(
-        plugin
-            .withheld(&features.policy(), Persona::Student)
-            .is_empty()
+    assert_eq!(
+        plugin.withheld(&features.policy(), Persona::Student),
+        Vec::<Permission>::new()
     );
     assert_eq!(
         plugin.withheld(&features.policy(), Persona::Researcher),

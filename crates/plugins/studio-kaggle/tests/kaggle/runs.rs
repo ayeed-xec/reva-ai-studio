@@ -110,7 +110,7 @@ async fn a_run_needs_the_person_to_confirm_the_quota_and_data_warning() -> TestR
 
     expect(&answer, StatusCode::UNPROCESSABLE_ENTITY)?;
     assert!(text(&answer.body["message"])?.contains("outside the college"));
-    assert!(studio.kaggle.pushes().is_empty());
+    assert_eq!(studio.kaggle.pushes(), Vec::<Value>::new());
     Ok(())
 }
 
