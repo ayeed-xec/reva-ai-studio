@@ -6,11 +6,11 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Admin
 
-- **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0050, new permission `monitoring.view_usage` for admins).
+- **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0052, new permission `monitoring.view_usage` for admins).
 
 ## v1.0.0-rc.1 (not tagged yet)
 
-Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
+Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0052 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
 
 ### For every role
 
@@ -77,3 +77,4 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 | 0048_clusterops_model_uploads | Console model uploads and copies | New tables |
 | 0049_dataset_syncs | Dataset copies to the cluster and to aiDAPTIV | New tables. The first time anyone opens the Datasets page, a copy of every existing version is queued |
 | 0050_chat_research_models | `chat.use` for Researcher, `gateway.use_research_models` for Admin | Two permission rows |
+| 0052_monitoring_gpu_usage | GPU usage by person | Two views (`monitoring_gpu_spans`, `monitoring_people`) and `monitoring.view_usage` for Admin |
