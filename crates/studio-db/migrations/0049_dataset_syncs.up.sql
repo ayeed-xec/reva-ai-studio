@@ -38,5 +38,5 @@ CREATE TABLE datasets_in_aidaptiv (
 CREATE INDEX datasets_in_aidaptiv_dataset_idx ON datasets_in_aidaptiv (dataset_id);
 
 INSERT INTO jobs (id, kind, idempotency_key, payload, max_attempts, run_at, created_at, updated_at)
-VALUES (gen_random_uuid(), 'datasets.sync', 'migration-0042', '{"everything": true}'::jsonb, 5, now(), now(), now())
+VALUES (gen_random_uuid(), 'datasets.sync', 'migration-0049', '{"everything": true}'::jsonb, 5, now(), now(), now())
 ON CONFLICT (kind, idempotency_key) DO NOTHING;

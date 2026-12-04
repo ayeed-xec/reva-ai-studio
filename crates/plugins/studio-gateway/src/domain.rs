@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use studio_plugin::UserId;
-use studio_ports::inference::{ChatMessage, Role};
+use studio_ports::inference::{ChatMessage, Role, Tier};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -196,6 +196,56 @@ pub enum RequestKind {
     Embedding,
 }
 
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "gateway_usage_source", rename_all = "snake_case")]
+pub enum Source {
+    Chat,
+    Playground,
+    Lab,
+    ApiKey,
+    Embeddings,
+}
+
+impl Source {
+    pub const ALL: [Self; 5] = [
+        Self::Chat,
+        Self::Playground,
+        Self::Lab,
+        Self::ApiKey,
+        Self::Embeddings,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Playground => "playground",
+            Self::Lab => "lab",
+            Self::ApiKey => "api_key",
+            Self::Embeddings => "embeddings",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Chat => "Chat",
+            Self::Playground => "Playground",
+            Self::Lab => "Lab notebooks",
+            Self::ApiKey => "Access keys",
+            Self::Embeddings => "Embeddings",
+        }
+    }
+}
+
+pub fn tier_name(tier: Tier) -> &'static str {
+    match tier {
+        Tier::Student => "student",
+        Tier::Researcher => "researcher",
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "gateway_outcome", rename_all = "snake_case")]
@@ -207,11 +257,28 @@ pub enum Outcome {
     Refused,
 }
 
+impl Outcome {
+    pub fn billable(self, completion_tokens: u32) -> bool {
+        match self {
+            Self::Completed | Self::CutShort | Self::Cancelled => true,
+            Self::Failed => completion_tokens > 0,
+            Self::Refused => false,
+        }
+    }
+}
+
 pub struct NewUsage {
     pub id: Uuid,
     pub user: UserId,
     pub lab: Option<LabId>,
-    pub priority: Priority,
+    pub priority: Option<Priority>,
+    pub source: Source,
+    pub tier: Option<Tier>,
+    pub access_key: Option<Uuid>,
+    pub day: time::Date,
+    pub month: time::Date,
+    pub reserved_day: (i64, i64),
+    pub reserved_month: (i64, i64),
     pub model: String,
     pub kind: RequestKind,
     pub outcome: Outcome,

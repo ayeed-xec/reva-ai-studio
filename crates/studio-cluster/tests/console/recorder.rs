@@ -22,6 +22,7 @@ pub struct Seen {
     pub authorization: String,
     pub content_type: String,
     pub body: Value,
+    pub text: String,
 }
 
 struct Scripted {
@@ -109,6 +110,7 @@ async fn serve(
         authorization: header(AUTHORIZATION),
         content_type: header(CONTENT_TYPE),
         body: serde_json::from_slice(&body).unwrap_or(Value::Null),
+        text: String::from_utf8_lossy(&body).into_owned(),
     });
     book.script
         .iter()

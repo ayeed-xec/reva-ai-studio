@@ -202,3 +202,27 @@ async fn slices_removed_from_configuration_leave_service_but_keep_their_history(
     assert_eq!(all, 5);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_namespace_the_studio_may_not_read_is_reported_and_the_check_still_finishes() -> TestResult
+{
+    let studio = Studio::reconciling_also("reva-inference").await?;
+    let desk = studio.desk();
+    studio
+        .compute
+        .create_workload(&stray("manual-train", Labels::new())?)
+        .await?;
+
+    let drift = reconcile::reconcile(&desk, studio.pool(), studio.now()).await?;
+
+    assert_eq!(drift.len(), 1);
+    let unread = desk.last_check.unread();
+    assert_eq!(unread.len(), 1);
+    assert_eq!(unread[0].namespace.as_str(), "reva-inference");
+    assert!(unread[0].reason.contains("namespace `reva-inference`"));
+    let checks: i64 = sqlx::query_scalar("SELECT count(*) FROM booking_reconciliations")
+        .fetch_one(studio.pool())
+        .await?;
+    assert_eq!(checks, 1);
+    Ok(())
+}

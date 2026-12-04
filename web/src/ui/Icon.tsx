@@ -14,6 +14,8 @@ const iconPaths = {
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
   key: 'M8 15a4 4 0 1 1 3.9-5H21v3h-2v2h-3v-2h-4.1A4 4 0 0 1 8 15z',
   dataset: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  usage: 'M4 20h16M6 16v-5M11 16V6M16 16v-8',
+  budget: 'M12 21a9 9 0 1 1 9-9M12 12l4-4M12 3v2M3 12h2M17.5 17.5l3 3M15 21h6',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

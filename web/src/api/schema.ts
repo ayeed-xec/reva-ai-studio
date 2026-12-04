@@ -95,6 +95,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMonitoringOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/gpus": {
         parameters: {
             query?: never;
@@ -1199,6 +1215,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gateway/usage/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyTokenUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/usage/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTokenUsageReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/usage/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportTokenUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/usage/people/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPersonTokenUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTokenBudgets"];
+        put: operations["saveTokenBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteTokenBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/people/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPersonBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/people/{user}/top-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["topUpPersonBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/people/{user}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["liftPersonBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gateway/warm-up": {
         parameters: {
             query?: never;
@@ -2151,6 +2311,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getClusterSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clusterops/sessions/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterSessionCapacity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3311,6 +3487,342 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/kaggle/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["kaggleAccount"];
+        put: operations["connectKaggle"];
+        post?: never;
+        delete: operations["disconnectKaggle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kaggle/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchKaggleDatasets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kaggle/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listKaggleImports"];
+        put?: never;
+        post: operations["importFromKaggle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kaggle/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listKaggleRuns"];
+        put?: never;
+        post: operations["runOnKaggle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kaggle/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["kaggleRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kaggle/runs/{id}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listKaggleRunOutput"];
+        put?: never;
+        post: operations["pullKaggleRunOutput"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kaggle/runs/{id}/output/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["kaggleRunOutputFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyModels"];
+        put?: never;
+        post: operations["addMyModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyModel"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteMyModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/models/{id}/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["sendModelFilePart"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/models/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["finishModelUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/models/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryModelDownload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/models/{id}/engine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startPrivateEngine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/models/{id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["askToShareModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveHuggingFaceToken"];
+        post?: never;
+        delete: operations["forgetHuggingFaceToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/engines/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopPrivateEngine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/requests/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawModelRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listModelRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveModelRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/requests/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["declineModelRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/requests/{id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unpublishModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3390,6 +3902,7 @@ export interface components {
             end: string;
             problem: string | null;
             units: components["schemas"]["UnitSeries"][];
+            cluster: components["schemas"]["ClusterSeries"];
         };
         UnitSeries: {
             node: string;
@@ -3993,6 +4506,140 @@ export interface components {
             since: string;
             classes: components["schemas"]["ClassUsage"][];
         };
+        UsageSource: "chat" | "playground" | "lab" | "api_key" | "embeddings";
+        BudgetPeriod: "day" | "month";
+        BudgetMeasure: "input" | "output" | "total";
+        BudgetScope: "role" | "batch" | "person";
+        UsageTotals: {
+            requests: number;
+            refused: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        UsageSlice: {
+            key: string;
+            label: string;
+            requests: number;
+            refused: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        UsagePoint: {
+            start: string;
+            requests: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        UsageReport: {
+            from: string;
+            to: string;
+            bucket: "day" | "week" | "month";
+            totals: components["schemas"]["UsageTotals"];
+            series: components["schemas"]["UsagePoint"][];
+            by_source: components["schemas"]["UsageSlice"][];
+            by_model: components["schemas"]["UsageSlice"][];
+            by_lab: components["schemas"]["UsageSlice"][];
+            by_role: components["schemas"]["UsageSlice"][];
+            by_batch: components["schemas"]["UsageSlice"][];
+            top_people: components["schemas"]["UsageSlice"][];
+        };
+        UsageRequest: {
+            at: string;
+            source: components["schemas"]["UsageSource"];
+            model: string;
+            lab_id: string | null;
+            outcome: string;
+            input_tokens: number;
+            output_tokens: number;
+            duration_ms: number;
+        };
+        BudgetStatus: {
+            period: components["schemas"]["BudgetPeriod"];
+            measure: components["schemas"]["BudgetMeasure"];
+            set_for: components["schemas"]["BudgetScope"];
+            limit_tokens: number | null;
+            top_up_tokens: number;
+            used_tokens: number;
+            remaining_tokens: number | null;
+            percent_used: number | null;
+            warn_percent: number;
+            lifted: boolean;
+            resets_at: string;
+        };
+        MyUsage: {
+            today: components["schemas"]["UsageTotals"];
+            this_month: components["schemas"]["UsageTotals"];
+            days: components["schemas"]["UsagePoint"][];
+            by_model: components["schemas"]["UsageSlice"][];
+            by_source: components["schemas"]["UsageSlice"][];
+            budgets: components["schemas"]["BudgetStatus"][];
+            enforced: boolean;
+        };
+        PersonUsage: {
+            user_id: string;
+            report: components["schemas"]["UsageReport"];
+            recent: components["schemas"]["UsageRequest"][];
+            budgets: components["schemas"]["BudgetStatus"][];
+        };
+        PersonBudgets: {
+            user_id: string;
+            budgets: components["schemas"]["BudgetStatus"][];
+        };
+        BudgetTarget: {
+            kind: "role";
+            role: "admin" | "faculty" | "researcher" | "student";
+        } | {
+            kind: "batch";
+            id: string;
+        } | {
+            kind: "person";
+            id: string;
+        };
+        TokenBudget: {
+            id: string;
+            target: components["schemas"]["BudgetTarget"];
+            target_name: string;
+            period: components["schemas"]["BudgetPeriod"];
+            measure: components["schemas"]["BudgetMeasure"];
+            limit_tokens: number | null;
+            warn_percent: number;
+            reason: string;
+            updated_at: string;
+        };
+        TokenBudgetRequest: {
+            target: components["schemas"]["BudgetTarget"];
+            period: components["schemas"]["BudgetPeriod"];
+            measure: components["schemas"]["BudgetMeasure"];
+            limit_tokens: number | null;
+            warn_percent: number;
+            reason?: string;
+        };
+        BudgetChange: {
+            id: string;
+            action: "set" | "removed" | "top_up" | "lifted";
+            target: unknown;
+            before: unknown;
+            after: unknown;
+            reason: string;
+            changed_by: string;
+            changed_by_name: string | null;
+            changed_at: string;
+        };
+        BudgetBook: {
+            enforced: boolean;
+            budgets: components["schemas"]["TokenBudget"][];
+            changes: components["schemas"]["BudgetChange"][];
+        };
+        BudgetTopUpRequest: {
+            period: components["schemas"]["BudgetPeriod"];
+            tokens: number;
+            reason: string;
+        };
+        BudgetLiftRequest: {
+            period: components["schemas"]["BudgetPeriod"];
+            lifted: boolean;
+            reason: string;
+        };
         Notebook: {
             [key: string]: unknown;
         };
@@ -4315,6 +4962,7 @@ export interface components {
         BookingAction: "check-in" | "release" | "cancel" | "start-session";
         BookRequest: {
             starts_at: string;
+            kind?: components["schemas"]["BookingKind"];
         };
         Booking: {
             id: string;
@@ -4330,6 +4978,9 @@ export interface components {
             minutes_held: number | null;
             created_at: string;
             loan: components["schemas"]["LoanNote"] | null;
+            kind: components["schemas"]["BookingKind"];
+            connect_command: string | null;
+            session_note: string | null;
         };
         HeldBooking: components["schemas"]["Booking"] & {
             holder_name: string;
@@ -4343,6 +4994,7 @@ export interface components {
             days: components["schemas"]["BookingDay"][];
             slices: components["schemas"]["SliceNow"][];
             bookings: components["schemas"]["Booking"][];
+            aidaptiv: components["schemas"]["AidaptivOffer"] | null;
         };
         BookingDay: {
             date: string;
@@ -4364,12 +5016,17 @@ export interface components {
         Allocation: {
             read_at: string;
             last_reconciled_at: string | null;
+            unread_namespaces: components["schemas"]["UnreadNamespace"][];
             slices: components["schemas"]["AllocatedSlice"][];
             bookings: components["schemas"]["HeldBooking"][];
             standby: components["schemas"]["HeldBooking"][];
             drift: components["schemas"]["Drift"][];
             lending: components["schemas"]["LendingSwitches"];
             loans: components["schemas"]["Loan"][];
+        };
+        UnreadNamespace: {
+            namespace: string;
+            reason: string;
         };
         AllocatedSlice: {
             id: string;
@@ -4380,6 +5037,7 @@ export interface components {
             pool: components["schemas"]["BookingPool"];
             purpose: string;
             bookable: boolean;
+            checked: boolean;
             drift: boolean;
             holding: components["schemas"]["HeldBooking"] | null;
         };
@@ -5683,7 +6341,7 @@ export interface components {
             bytes: number;
             files: number;
             format: string;
-            origin: "upload" | "onedrive";
+            origin: "upload" | "onedrive" | "kaggle";
             created_at: string;
             gpu: components["schemas"]["DatasetSync"] | null;
         };
@@ -5899,6 +6557,364 @@ export interface components {
         FacultyInstallation: {
             installation: components["schemas"]["Installation"];
             credentials: components["schemas"]["InstallationCredentials"] | null;
+        };
+        KaggleAccountState: "not_connected" | "connected";
+        KaggleAccount: {
+            state: components["schemas"]["KaggleAccountState"];
+            username: string | null;
+            connected_at: string | null;
+            import_on: boolean;
+            gpu_runs: boolean;
+        };
+        KaggleConnect: {
+            username: string;
+            key: string;
+        };
+        KaggleDataset: {
+            reference: string;
+            title: string;
+            subtitle: string | null;
+            bytes: number | null;
+            licence: string | null;
+            url: string;
+            updated: string | null;
+            downloads: number | null;
+            fits: boolean;
+        };
+        KaggleSearch: {
+            datasets: components["schemas"]["KaggleDataset"][];
+            left_bytes: number;
+        };
+        KaggleImportAsk: {
+            reference: string;
+            add_to_notebook: boolean;
+        };
+        KaggleImportStatus: "waiting" | "downloading" | "unpacking" | "done" | "failed";
+        KaggleImport: {
+            id: string;
+            reference: string;
+            title: string;
+            licence: string | null;
+            bytes: number;
+            received_bytes: number;
+            status: components["schemas"]["KaggleImportStatus"];
+            message: string | null;
+            dataset_id: string | null;
+            notebook_path: string | null;
+            url: string;
+            created_at: string;
+        };
+        KaggleImports: {
+            imports: components["schemas"]["KaggleImport"][];
+        };
+        KaggleRunAsk: {
+            lab_id: string;
+            notebook?: string | null;
+            sources?: string[];
+            gpu: boolean;
+            internet: boolean;
+            understood: boolean;
+        };
+        KaggleRunStatus: "queued" | "running" | "complete" | "error" | "cancelled";
+        KaggleOutputStatus: "none" | "waiting" | "pulling" | "pulled" | "failed";
+        KaggleRunOutput: {
+            status: components["schemas"]["KaggleOutputStatus"];
+            message: string | null;
+            files: number;
+            bytes: number;
+            folder: string | null;
+        };
+        KaggleRun: {
+            id: string;
+            lab_id: string;
+            lab_title: string;
+            kernel: string;
+            url: string;
+            version: number | null;
+            sources: string[];
+            gpu: boolean;
+            internet: boolean;
+            status: components["schemas"]["KaggleRunStatus"];
+            failure: string | null;
+            finished: boolean;
+            output: components["schemas"]["KaggleRunOutput"];
+            created_at: string;
+        };
+        KaggleRuns: {
+            runs: components["schemas"]["KaggleRun"][];
+        };
+        KaggleOutputFile: {
+            path: string;
+            bytes: number;
+        };
+        KaggleOutputFiles: {
+            folder: string;
+            files: components["schemas"]["KaggleOutputFile"][];
+        };
+        BookingKind: "gpu" | "aidaptiv";
+        AidaptivOffer: {
+            free: number | null;
+            total: number | null;
+            can_book: boolean;
+            note: string | null;
+        };
+        ClusterCapacity: {
+            sessions: components["schemas"]["AidaptivSessionUse"];
+            slices: components["schemas"]["ResearcherSliceSplit"];
+            drives: components["schemas"]["OffloadDrive"][];
+            dashboard: string;
+        };
+        AidaptivSessionUse: {
+            total: number;
+            in_use: number;
+            free: number;
+            holders: components["schemas"]["OffloadSlotHolder"][];
+            without_slot: string[];
+        };
+        OffloadSlotHolder: {
+            slot: string;
+            user: string | null;
+        };
+        ResearcherSliceSplit: {
+            servers: string[];
+            total: number;
+            researcher_model: number;
+            bookings: number;
+            aidaptiv: number;
+            other: number;
+            free: number;
+        };
+        OffloadDrive: {
+            claim: string;
+            used_bytes: number | null;
+            capacity_bytes: number | null;
+        };
+        MonitoringOverview: {
+            read_at: string;
+            problem: string | null;
+            summary: components["schemas"]["ClusterSummary"];
+            devices: components["schemas"]["GpuDeviceCard"][];
+            nodes: components["schemas"]["NodeCard"][];
+            serving_collected: boolean;
+            notes: string[];
+        };
+        ClusterSummary: {
+            gpu_memory_used_bytes: number | null;
+            gpu_memory_total_bytes: number | null;
+            gpu_node_memory_used_bytes: number | null;
+            gpu_node_memory_total_bytes: number | null;
+            devices_total: number;
+            devices_in_use: number;
+            cpu_busy_percent: number | null;
+        };
+        GpuUse: "free" | "serving" | "booking" | "training" | "notebook" | "other" | "unknown";
+        GpuDeviceCard: {
+            node: string;
+            index: number;
+            mig_instance: number | null;
+            profile: string | null;
+            product: string | null;
+            memory_used_bytes: number | null;
+            memory_reserved_bytes: number | null;
+            memory_total_bytes: number | null;
+            activity_percent: number | null;
+            temperature_celsius: number | null;
+            power_watts: number | null;
+            use: components["schemas"]["GpuUse"];
+            use_label: string;
+            pods: components["schemas"]["GpuHolderPod"][];
+        };
+        GpuHolderPod: {
+            namespace: string;
+            pod: string;
+        };
+        NodeCard: {
+            node: string;
+            has_gpus: boolean;
+            memory_used_bytes: number | null;
+            memory_total_bytes: number | null;
+            cpu_busy_percent: number | null;
+            cpu_count: number | null;
+            top_pods: components["schemas"]["PodMemoryCard"][];
+        };
+        PodMemoryCard: {
+            namespace: string;
+            pod: string;
+            memory_bytes: number;
+        };
+        ClusterSeries: {
+            gpu_memory_used_bytes: components["schemas"]["HistorySample"][];
+            gpu_memory_total_bytes: components["schemas"]["HistorySample"][];
+            gpu_node_memory_used_bytes: components["schemas"]["HistorySample"][];
+            cpu_busy_percent: components["schemas"]["HistorySample"][];
+        };
+        OwnModelSource: "hugging_face" | "upload";
+        OwnModelState: "downloading" | "uploading" | "checking" | "ready" | "failed";
+        OwnModelEngineState: "starting" | "running" | "stopped" | "failed";
+        OwnModelAudience: "researchers" | "everyone";
+        OwnModelRequestState: "waiting" | "copying" | "approved" | "published" | "declined" | "withdrawn" | "unpublished";
+        OwnModelFileDraft: {
+            path: string;
+            bytes: number;
+        };
+        OwnModelNew: {
+            name: string;
+            source: components["schemas"]["OwnModelSource"];
+            repository?: string;
+            revision?: string;
+            files?: components["schemas"]["OwnModelFileDraft"][];
+        };
+        OwnModelCreated: {
+            id: string;
+        };
+        OwnModelFileReceived: {
+            received: number;
+        };
+        OwnModelTokenDraft: {
+            token: string;
+        };
+        OwnModelEngineDraft: {
+            booking: string;
+        };
+        OwnModelRequestDraft: {
+            name: string;
+            source: string;
+            licence: string;
+            audience: components["schemas"]["OwnModelAudience"];
+            reason: string;
+        };
+        OwnModelNoteDraft: {
+            note: string;
+        };
+        OwnModelStorage: {
+            used: number;
+            quota: number;
+            largest: number;
+        };
+        OwnModelBooking: {
+            id: string;
+            slice: string;
+            memory_gib: number;
+            starts_at: string;
+            ends_at: string;
+        };
+        OwnModelEngine: {
+            id: string;
+            model_id: string;
+            booking_id: string;
+            slice: string;
+            state: components["schemas"]["OwnModelEngineState"];
+            problem: string | null;
+            served_name: string;
+            started_at: string;
+            ends_at: string;
+        };
+        OwnModelServePlan: {
+            tier: string;
+            model_url: string;
+            served_name: string;
+        };
+        OwnModelRequest: {
+            id: string;
+            model_id: string;
+            owner_id: string;
+            name: string;
+            served_name: string;
+            source: string;
+            licence: string;
+            audience: components["schemas"]["OwnModelAudience"];
+            reason: string;
+            state: components["schemas"]["OwnModelRequestState"];
+            tier: string;
+            note: string | null;
+            problem: string | null;
+            serve: components["schemas"]["OwnModelServePlan"] | null;
+            created_at: string;
+            decided_at: string | null;
+        };
+        OwnModelSummary: {
+            id: string;
+            name: string;
+            served_name: string;
+            source: components["schemas"]["OwnModelSource"];
+            repository: string | null;
+            state: components["schemas"]["OwnModelState"];
+            problem: string | null;
+            bytes: number;
+            gpu_gib: number | null;
+            engine: components["schemas"]["OwnModelEngine"] | null;
+            request: components["schemas"]["OwnModelRequest"] | null;
+            created_at: string;
+        };
+        OwnModelList: {
+            models: components["schemas"]["OwnModelSummary"][];
+            storage: components["schemas"]["OwnModelStorage"];
+            has_token: boolean;
+            bookings: components["schemas"]["OwnModelBooking"][];
+            student_publishing: boolean;
+            endpoint: string;
+        };
+        OwnModelFile: {
+            path: string;
+            bytes: number;
+            received: number;
+        };
+        OwnModelCheck: {
+            label: string;
+            ok: boolean;
+            detail: string;
+        };
+        OwnModelEvent: {
+            action: string;
+            detail: string;
+            by_owner: boolean;
+            at: string;
+        };
+        OwnModelDetail: {
+            id: string;
+            name: string;
+            served_name: string;
+            source: components["schemas"]["OwnModelSource"];
+            repository: string | null;
+            state: components["schemas"]["OwnModelState"];
+            problem: string | null;
+            bytes: number;
+            gpu_gib: number | null;
+            engine: components["schemas"]["OwnModelEngine"] | null;
+            request: components["schemas"]["OwnModelRequest"] | null;
+            created_at: string;
+            revision: string | null;
+            architecture: string | null;
+            checks: components["schemas"]["OwnModelCheck"][];
+            files: components["schemas"]["OwnModelFile"][];
+            requests: components["schemas"]["OwnModelRequest"][];
+            events: components["schemas"]["OwnModelEvent"][];
+        };
+        OwnModelReviewItem: {
+            id: string;
+            model_id: string;
+            owner_id: string;
+            name: string;
+            served_name: string;
+            source: string;
+            licence: string;
+            audience: components["schemas"]["OwnModelAudience"];
+            reason: string;
+            state: components["schemas"]["OwnModelRequestState"];
+            tier: string;
+            note: string | null;
+            problem: string | null;
+            serve: components["schemas"]["OwnModelServePlan"] | null;
+            created_at: string;
+            decided_at: string | null;
+            person: string;
+            bytes: number;
+            architecture: string | null;
+            gpu_gib: number | null;
+            repository: string | null;
+        };
+        OwnModelReviewList: {
+            requests: components["schemas"]["OwnModelReviewItem"][];
         };
         DatasetSyncStatus: "copying" | "ready" | "retrying" | "failed" | "removing";
         DatasetSync: {
@@ -6133,6 +7149,41 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMonitoringOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringOverview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10314,6 +11365,309 @@ export interface operations {
             };
         };
     };
+    getMyTokenUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyUsage"];
+                };
+            };
+        };
+    };
+    getTokenUsageReport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                bucket?: "day" | "week" | "month";
+                source?: components["schemas"]["UsageSource"];
+                model?: string;
+                lab?: string;
+                role?: string;
+                batch?: string;
+                user?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportTokenUsage: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                bucket?: "day" | "week" | "month";
+                source?: components["schemas"]["UsageSource"];
+                model?: string;
+                lab?: string;
+                role?: string;
+                batch?: string;
+                user?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPersonTokenUsage: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                bucket?: "day" | "week" | "month";
+                source?: components["schemas"]["UsageSource"];
+                model?: string;
+                lab?: string;
+                role?: string;
+                batch?: string;
+            };
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonUsage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getTokenBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetBook"];
+                };
+            };
+        };
+    };
+    saveTokenBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenBudgetRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenBudget"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteTokenBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPersonBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBudgets"];
+                };
+            };
+        };
+    };
+    topUpPersonBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetTopUpRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBudgets"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    liftPersonBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetLiftRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBudgets"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     warmUpModels: {
         parameters: {
             query?: never;
@@ -11806,6 +13160,14 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13473,6 +14835,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClusterSessionList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterSessionCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterCapacity"];
                 };
             };
             401: {
@@ -17816,6 +19229,1480 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    kaggleAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleAccount"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    connectKaggle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaggleConnect"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleAccount"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectKaggle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    searchKaggleDatasets: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleSearch"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listKaggleImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleImports"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importFromKaggle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaggleImportAsk"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleImport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listKaggleRuns: {
+        parameters: {
+            query?: {
+                lab?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleRuns"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runOnKaggle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KaggleRunAsk"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleRun"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    kaggleRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleRun"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listKaggleRunOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleOutputFiles"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pullKaggleRunOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KaggleRun"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    kaggleRunOutputFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModelList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addMyModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelNew"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModelCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModelDetail"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteMyModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendModelFilePart: {
+        parameters: {
+            query: {
+                offset: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModelFileReceived"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    finishModelUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    retryModelDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    startPrivateEngine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelEngineDraft"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModelCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    askToShareModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelRequestDraft"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModelCreated"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveHuggingFaceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelTokenDraft"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    forgetHuggingFaceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stopPrivateEngine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawModelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listModelRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnModelReviewList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    approveModelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    declineModelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelNoteDraft"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unpublishModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelNoteDraft"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

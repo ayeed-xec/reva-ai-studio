@@ -113,10 +113,18 @@ impl Job for SyncPass {
 }
 
 pub(crate) fn targets(desk: &Desk) -> Targets {
+    let configured = configured(&desk.settings);
     let mirrored = desk.mirror.is_some();
     Targets {
-        cluster: mirrored && desk.settings.claim.is_some(),
-        aidaptiv: mirrored && desk.settings.aidaptiv_claim.is_some(),
+        cluster: mirrored && configured.cluster,
+        aidaptiv: mirrored && configured.aidaptiv,
+    }
+}
+
+pub(crate) fn configured(settings: &Settings) -> Targets {
+    Targets {
+        cluster: settings.claim.is_some(),
+        aidaptiv: settings.aidaptiv_claim.is_some(),
     }
 }
 
@@ -183,11 +191,10 @@ fn describe(row: &mut SyncRow, version: &VersionFacts) {
 
 pub(crate) async fn reconcile(
     connection: &mut PgConnection,
-    desk: &Desk,
+    targets: Targets,
     dataset: Uuid,
     now: OffsetDateTime,
 ) -> Outcome<bool> {
-    let targets = targets(desk);
     let on = targets.on();
     if on.is_empty() {
         return Ok(false);
@@ -304,7 +311,7 @@ pub(crate) async fn run_pass(state: &PluginState, desk: &Desk, pass: &SyncPass) 
     if pass.everything {
         for dataset in store::datasets_to_reconcile(pool).await? {
             let mut transaction = pool.begin().await?;
-            reconcile(&mut transaction, desk, dataset, state.clock.now()).await?;
+            reconcile(&mut transaction, targets(desk), dataset, state.clock.now()).await?;
             transaction.commit().await?;
         }
     }
@@ -612,7 +619,7 @@ pub(crate) async fn retry(state: &PluginState, desk: &Desk, dataset: Uuid) -> Ou
     let now = state.clock.now();
     let mut transaction = state.db.pool().begin().await?;
     let retried = store::retry_syncs(&mut *transaction, dataset, now).await?;
-    let changed = reconcile(&mut transaction, desk, dataset, now).await?;
+    let changed = reconcile(&mut transaction, targets(desk), dataset, now).await?;
     if retried > 0 && !changed {
         schedule(&mut *transaction, now, &format!("now-{}", Uuid::now_v7())).await?;
     }

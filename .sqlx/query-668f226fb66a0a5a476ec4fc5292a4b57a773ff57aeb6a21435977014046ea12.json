@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.scope AS \"scope: ScopeKind\", b.period AS \"period: Period\",\n                  b.measure AS \"measure: Measure\", b.limit_tokens, b.warn_percent\n           FROM gateway_budgets b\n           WHERE (b.scope = 'person' AND b.user_id = $1)\n              OR (b.scope = 'batch' AND b.batch_id IN\n                    (SELECT pb.batch_id FROM gateway_people_batches pb WHERE pb.user_id = $1))\n              OR (b.scope = 'role' AND b.role =\n                    (SELECT p.role FROM gateway_people p WHERE p.user_id = $1))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "scope: ScopeKind",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_budget_scope",
+            "kind": {
+              "Enum": [
+                "role",
+                "batch",
+                "person"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "period: Period",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_budget_period",
+            "kind": {
+              "Enum": [
+                "day",
+                "month"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "measure: Measure",
+        "type_info": {
+          "Custom": {
+            "name": "gateway_budget_measure",
+            "kind": {
+              "Enum": [
+                "input",
+                "output",
+                "total"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "limit_tokens",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "warn_percent",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "668f226fb66a0a5a476ec4fc5292a4b57a773ff57aeb6a21435977014046ea12"
+}

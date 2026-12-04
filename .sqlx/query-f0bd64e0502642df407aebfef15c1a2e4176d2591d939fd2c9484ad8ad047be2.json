@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gateway_budgets\n            (id, scope, role, batch_id, user_id, period, measure, limit_tokens, warn_percent,\n             reason, changed_by, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)\n         ON CONFLICT (scope, role, batch_id, user_id, period) DO UPDATE SET\n            measure = EXCLUDED.measure,\n            limit_tokens = EXCLUDED.limit_tokens,\n            warn_percent = EXCLUDED.warn_percent,\n            reason = EXCLUDED.reason,\n            changed_by = EXCLUDED.changed_by,\n            updated_at = EXCLUDED.updated_at\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "gateway_budget_scope",
+            "kind": {
+              "Enum": [
+                "role",
+                "batch",
+                "person"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "gateway_budget_period",
+            "kind": {
+              "Enum": [
+                "day",
+                "month"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "gateway_budget_measure",
+            "kind": {
+              "Enum": [
+                "input",
+                "output",
+                "total"
+              ]
+            }
+          }
+        },
+        "Int8",
+        "Int2",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f0bd64e0502642df407aebfef15c1a2e4176d2591d939fd2c9484ad8ad047be2"
+}

@@ -147,3 +147,94 @@ describe('dataset storage requests (admin)', () => {
     expect(screen.queryByRole('heading', { name: 'Dataset storage' })).not.toBeInTheDocument();
   });
 });
+
+describe('model sharing requests (admin)', () => {
+  const requestId = '0193a1c4-5b6e-7c00-8d00-000000000e11';
+  const card = {
+    id: requestId,
+    model_id: '0193a1c4-5b6e-7c00-8d00-000000000e01',
+    owner_id: '0190c4a2-3333-7000-8000-000000000004',
+    person: 'Dr Meera Rao',
+    name: 'Qwen tutor',
+    served_name: 'qwen-tutor',
+    source: 'Qwen 2.5 instruct, tuned on tutoring notes',
+    licence: 'Apache-2.0',
+    audience: 'researchers',
+    reason: 'The NLP group uses it',
+    state: 'waiting',
+    tier: 'researcher',
+    note: null,
+    problem: null,
+    serve: null,
+    created_at: '2026-12-04T08:00:00Z',
+    decided_at: null,
+    bytes: 3 * 1024 ** 3,
+    architecture: 'Qwen2ForCausalLM',
+    gpu_gib: 5,
+    repository: 'Qwen/Qwen2.5-1.5B-Instruct',
+  };
+
+  it('approves_a_model_and_declines_another_with_a_note', async () => {
+    let approved = false;
+    let declined: unknown;
+    server.use(
+      admin(['people.approve_request', 'models.review']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      serveApi('/api/models/requests', { requests: [card] }),
+      http.post(`*/api/models/requests/${requestId}/approve`, () => {
+        approved = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(`*/api/models/requests/${requestId}/decline`, async ({ request }) => {
+        declined = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    const table = await screen.findByRole('table', { name: "Requests to share researchers' own models" });
+    expect(table).toHaveTextContent('Dr Meera Rao');
+    expect(table).toHaveTextContent('Licence: Apache-2.0');
+    await user.click(within(table).getByRole('button', { name: 'Approve Qwen tutor' }));
+    expect(await screen.findByText(/Copying Qwen tutor/)).toBeInTheDocument();
+    expect(approved).toBe(true);
+
+    await user.click(within(table).getByRole('button', { name: 'Decline Qwen tutor' }));
+    const dialog = screen.getByRole('dialog', { name: 'Decline Qwen tutor?' });
+    await user.type(within(dialog).getByLabelText('Note'), 'Please add the licence file first.');
+    await user.click(within(dialog).getByRole('button', { name: 'Decline' }));
+    expect(await screen.findByText(/Declined Dr Meera Rao's model/)).toBeInTheDocument();
+    expect(declined).toEqual({ note: 'Please add the licence file first.' });
+  });
+
+  it('links_an_approved_model_to_the_cluster_console_with_the_engine_filled_in', async () => {
+    server.use(
+      admin(['people.approve_request', 'models.review']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      serveApi('/api/models/requests', {
+        requests: [
+          {
+            ...card,
+            state: 'approved',
+            serve: { tier: 'researcher', model_url: '/mnt/reva-data/models/qwen-tutor', served_name: 'qwen-tutor' },
+          },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    const link = await screen.findByRole('link', { name: 'Turn it on in the cluster console' });
+    expect(link.getAttribute('href')).toBe(
+      '/clusterops/serving?add=researcher&engine=qwen-tutor&model_url=%2Fmnt%2Freva-data%2Fmodels%2Fqwen-tutor&served_name=qwen-tutor',
+    );
+    expect(screen.getByRole('button', { name: 'Stop sharing Qwen tutor' })).toBeInTheDocument();
+  });
+
+  it('leaves_out_model_requests_without_the_right_to_review_them', async () => {
+    server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Researchers' own models" })).not.toBeInTheDocument();
+  });
+});

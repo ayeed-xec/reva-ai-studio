@@ -8,12 +8,14 @@ use tokio::sync::Mutex;
 
 use crate::domain::{PerClass, Settings};
 use crate::error::GatewayError;
+use crate::private::{NoPrivateModels, PrivateModels};
 use crate::scheduler::{Limits, Scheduler};
 use crate::store;
 
 pub struct Gateway {
     pub inference: Arc<dyn InferenceBackend>,
     pub labs: Arc<dyn LabAccess>,
+    pub private: Arc<dyn PrivateModels>,
     pub scheduler: Arc<Scheduler>,
     settings: RwLock<Option<Settings>>,
     loading: Mutex<()>,
@@ -21,9 +23,18 @@ pub struct Gateway {
 
 impl Gateway {
     pub fn new(inference: Arc<dyn InferenceBackend>, labs: Arc<dyn LabAccess>) -> Self {
+        Self::with_private(inference, labs, Arc::new(NoPrivateModels))
+    }
+
+    pub fn with_private(
+        inference: Arc<dyn InferenceBackend>,
+        labs: Arc<dyn LabAccess>,
+        private: Arc<dyn PrivateModels>,
+    ) -> Self {
         Self {
             inference,
             labs,
+            private,
             scheduler: Scheduler::new(Limits {
                 capacity: 0,
                 per_user: 0,

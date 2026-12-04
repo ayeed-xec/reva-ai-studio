@@ -186,6 +186,8 @@ pub struct PodStatus {
     pub phase: Option<String>,
     pub reason: Option<String>,
     pub message: Option<String>,
+    #[serde(default, rename = "podIP")]
+    pub pod_ip: Option<String>,
     #[serde(default)]
     pub container_statuses: Vec<ContainerStatus>,
 }

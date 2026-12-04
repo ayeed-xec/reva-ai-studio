@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 import type { ShellNav } from "../api/client";
 import { r0StudentNav } from "./navigation";
-import { gpuBoard, historyBoard, releasePlan, studentModel, tokenEvents, users } from "./r0";
+import { aidaptivCapacity, gpuBoard, historyBoard, overview, releasePlan, studentModel, tokenEvents, users } from "./r0";
 
 export function serveShellNav(nav: ShellNav) {
   return http.get("*/api/shell/nav", () => HttpResponse.json(nav));
@@ -84,6 +84,7 @@ export const handlers = [
   serveApi("/api/labs/assigned", { labs: [] }),
   serveApi("/api/chat/models", { models: [{ id: studentModel }], embedding_models: [] }),
   streamChat(tokenEvents(["Gradient", " descent", " steps", " downhill."])),
+  serveApi("/api/monitoring/overview", overview),
   serveApi("/api/monitoring/gpus", gpuBoard),
   http.get("*/api/monitoring/history", ({ request }) =>
     HttpResponse.json(historyBoard(new URL(request.url).searchParams.get("range"))),
@@ -91,8 +92,24 @@ export const handlers = [
   serveApi("/api/monitoring/workloads", { problem: null, workloads: [] }),
   serveApi("/api/monitoring/serving", { problem: null, models: [] }),
   serveApi("/api/monitoring/alerts", { checked_at: null, alerts: [] }),
+  serveApi("/api/clusterops/sessions/capacity", aidaptivCapacity),
   serveApi("/api/people/users", { users }),
   serveApi("/api/releases/status", releasePlan),
+  serveApi("/api/people/grants/approvals", { requests: [] }),
+  serveApi("/api/people/grants/endorsements", { requests: [] }),
+  serveApi("/api/people/grants/mine", {
+    balance: { granted_minutes: 0, used_minutes: 0, remaining_minutes: 0, next_expiry: null },
+    requests: [],
+  }),
+  serveApi("/api/people/cohorts", { cohorts: [] }),
+  serveApi("/api/settings/connections", { cards: [] }),
+  serveApi("/api/clusterops/monitoring/checks", { checks: [] }),
+  serveApi("/api/queue/waiting", { free_shares: null, booked_shares: null, jobs: [] }),
+  serveApi("/api/labs/labs", { labs: [] }),
+  serveApi("/api/labs/class-slots", { class_slots: [] }),
+  serveApi("/api/grading/assignments", { assignments: [] }),
+  serveApi("/api/grading/my/assignments", { assignments: [] }),
+  serveApi("/api/finetune/runs", { runs: [], cluster_reachable: true }),
 ];
 
 export function resetMockSession() {

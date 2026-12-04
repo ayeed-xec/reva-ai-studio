@@ -229,3 +229,43 @@ export function decideStorage(id: string, approve: boolean): Promise<void> {
       : studioApi.POST('/api/datasets/requests/{id}/decline', options),
   );
 }
+
+export type ModelReview = components['schemas']['OwnModelReviewItem'];
+
+export const modelRequestsKey = ['people', 'model-requests'] as const;
+
+export const modelRequestsQuery = queryOptions({
+  queryKey: modelRequestsKey,
+  queryFn: async () => (await answerOf(studioApi.GET('/api/models/requests'))).requests,
+  refetchInterval: (query) =>
+    query.state.data?.some((request) => request.state === 'copying' || request.state === 'approved')
+      ? 5000
+      : false,
+});
+
+export function approveModel(id: string): Promise<void> {
+  return completed(studioApi.POST('/api/models/requests/{id}/approve', { params: { path: { id } } }));
+}
+
+export function declineModel(id: string, note: string): Promise<void> {
+  return completed(studioApi.POST('/api/models/requests/{id}/decline', { params: { path: { id } }, body: { note } }));
+}
+
+export function unpublishModel(id: string, note: string): Promise<void> {
+  return completed(
+    studioApi.POST('/api/models/requests/{id}/unpublish', { params: { path: { id } }, body: { note } }),
+  );
+}
+
+export function servingLink(request: ModelReview) {
+  if (request.serve === null) {
+    return null;
+  }
+  const query = new URLSearchParams({
+    add: request.serve.tier,
+    engine: request.serve.served_name,
+    model_url: request.serve.model_url,
+    served_name: request.serve.served_name,
+  });
+  return `/clusterops/serving?${query.toString()}`;
+}

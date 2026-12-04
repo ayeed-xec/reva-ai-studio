@@ -30,12 +30,19 @@ pub struct Allocation {
     read_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     last_reconciled_at: Option<OffsetDateTime>,
+    unread_namespaces: Vec<UnreadView>,
     slices: Vec<AllocatedSlice>,
     bookings: Vec<HeldBooking>,
     standby: Vec<HeldBooking>,
     drift: Vec<DriftView>,
     lending: LendingView,
     loans: Vec<LoanView>,
+}
+
+#[derive(Serialize)]
+struct UnreadView {
+    namespace: String,
+    reason: String,
 }
 
 #[derive(Serialize)]
@@ -59,6 +66,7 @@ struct AllocatedSlice {
     pool: Pool,
     purpose: String,
     bookable: bool,
+    checked: bool,
     drift: bool,
     holding: Option<HeldBooking>,
 }
@@ -101,6 +109,14 @@ pub async fn allocation(
     Ok(Json(Allocation {
         read_at: now,
         last_reconciled_at: overview.last_reconciled_at,
+        unread_namespaces: overview
+            .unread
+            .iter()
+            .map(|entry| UnreadView {
+                namespace: entry.namespace.to_string(),
+                reason: entry.reason.clone(),
+            })
+            .collect(),
         slices: overview
             .slices
             .iter()
@@ -113,6 +129,7 @@ pub async fn allocation(
                 pool: slice.pool,
                 purpose: slice.purpose.clone(),
                 bookable: slice.bookable,
+                checked: overview.last_reconciled_at.is_some(),
                 drift: overview.drift.iter().any(|entry| names_slice(entry, slice)),
                 holding: holding_now(slice, &overview.today, now).map(held),
             })

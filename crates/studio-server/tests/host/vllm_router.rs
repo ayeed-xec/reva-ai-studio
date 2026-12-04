@@ -141,7 +141,9 @@ fn tiered_ports(
 }
 
 async fn chat_host(ports: &Ports) -> Result<crate::support::Host, Box<dyn std::error::Error>> {
-    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Chat::new(ports.inference.clone()))];
+    let meter =
+        studio_gateway::Gateway::new(ports.inference.clone(), ports.labs.clone()).chat_meter();
+    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Chat::new(ports.inference.clone(), meter))];
     host(plugins).await
 }
 

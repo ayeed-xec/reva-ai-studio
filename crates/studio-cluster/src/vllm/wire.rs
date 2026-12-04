@@ -103,6 +103,8 @@ pub(super) struct ModelList {
 #[derive(Debug, Deserialize)]
 pub(super) struct ModelCard {
     pub(super) id: String,
+    #[serde(default)]
+    pub(super) root: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

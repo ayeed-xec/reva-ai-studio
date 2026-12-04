@@ -18,6 +18,7 @@ Marks used below:
 2. Microsoft Entra ID, for sign-in (in production; the development host uses local accounts). Single sign-on is set up from **Administration, Sign-in** in the studio (section 4.5), not by editing files.
 3. An SMTP relay and Microsoft Teams webhooks, only if notifications are configured.
 4. Optionally, depending on which plugins are on: a JupyterHub (on the same host or in the cluster), the local Docker daemon (grading), and any extension services an administrator approves.
+5. Only if the Kaggle feature is on: `www.kaggle.com` (the Kaggle API) and `storage.googleapis.com` (where Kaggle sends dataset and output downloads). Each person uses their own Kaggle account (section 4.7).
 
 It never uses SSH to the cluster, never uses a person's Rancher login, and never opens a connection to a student's machine.
 
@@ -79,10 +80,12 @@ All outbound traffic is made by `studio-server` unless the "From" column says ot
 | studio-server | `gpu.reva.edu.in` `/student/v1`, and `/researcher/v1` when `[inference.researcher]` is set | 443 HTTPS | Chat, model list, embeddings, the gateway for lab code and access keys | Rancher API key sent as a bearer token to MiPhi's `inference-auth`. Files: the router token, and the researcher router token | `[inference] adapter = "vllm_router"` |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy` | 443 HTTPS | GPU memory, utilisation, temperature, power; idle detection for bookings; alerts | Rancher API key (bearer). File: the metrics token | `[metrics] adapter = "prometheus"` |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` (Kubernetes API through Rancher) | 443 HTTPS | Read nodes and pods; create, get, list and delete pods and jobs in the listed namespaces (`reva-finetune`, `reva-sessions`) | Rancher API key (bearer). File: the compute token | `booking`, `finetune` or `queue` enabled |
+| studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | aiDAPTIV sessions: read the `finetune-config` and `finetune-pod-template` config maps, list pods, create a researcher's home claim if missing, create (server-side apply) and delete `aidaptiv-<user>` pods in `reva-finetune` | Rancher API key (bearer). File: the console token | `[booking.aidaptiv] enabled = true` and the Features switch on |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
 | studio-server | `gpu.reva.edu.in` `/v3/...` (Rancher's management API) | 443 HTTPS | List and, when `dry_run_only = false`, create Rancher users, bind project roles, deactivate users | same key | `clusterops` enabled |
 | studio-server | `login.microsoftonline.com` (the issuer in `studio.toml`): discovery document, token endpoint, signing keys | 443 HTTPS | Sign-in with OpenID Connect and PKCE. Scopes `openid profile email`. The id token only proves who the person is; the studio decides their role. The `groups` claim is read only when `[identity.groups]` is set | Client id plus client secret (secret file) | `[identity] adapter = "oidc"` |
 | studio-server | `login.microsoftonline.com` token endpoint, `graph.microsoft.com`, and the OneDrive download hosts Graph redirects to (`<tenant>-my.sharepoint.com`) | 443 HTTPS | OneDrive import on the Datasets page: list a person's folders and copy the files they choose (section 4.6). Downloads follow Graph's short-lived download address without the person's token | The same Entra application; one sealed refresh token per person who connected | `[datasets.onedrive]` set and single sign-on is Entra |
+| studio-server | `www.kaggle.com` `/api/v1/` (datasets list, view and download; kernels push, status and output), and `storage.googleapis.com`, where Kaggle redirects dataset and output downloads | 443 HTTPS | Kaggle on the Datasets and notebook pages: search Kaggle, import a dataset into the library, push a person's notebook to their own Kaggle account to run on Kaggle's GPU, and pull its output back (section 4.7). Downloads from `storage.googleapis.com` carry no Kaggle key | Each person's own Kaggle username and API key, sealed in the secret store; no studio-wide Kaggle account | `kaggle` in `[plugins] enabled` |
 | studio-server | SMTP relay `<SMTP_HOST>` | 587 (STARTTLS), 465 (TLS) or 25 (plain, not recommended) | E-mail notifications | Optional user name plus password file | `[notifications.smtp]` set |
 | studio-server | The Teams webhook address in each webhook file (host chosen by Microsoft when the webhook is created) | 443 HTTPS | Teams channel notifications | The webhook address itself is the secret. Must be `https` | `[[notifications.teams]]` set |
 | studio-server | JupyterHub: `http://127.0.0.1:8000/jupyter/` on the pilot host, `https://notebooks.example.org/` in stage 2 | 8000 HTTP loopback, or 443 HTTPS | Start, stop and proxy student notebook servers | Hub service token (file). Scopes in section 4.2 | `[notebooks.hub]` and `server_origin` set |
@@ -163,7 +166,7 @@ What that means:
 What to use instead (advice, to be agreed with MiPhi, who own Rancher):
 
 1. Create a Rancher user that is not a person, for example `reva-studio`, with global role User-Base only, so that it can do nothing outside the projects and clusters it is given.
-2. Give that user only the project roles Studio needs: for the router, the Inference tier roles it serves. `inference-auth` runs a Kubernetes access review for each tier's router (`student-router`, `researcher-router`, API group `production-stack.vllm.ai`, namespace `reva-inference`), so the user behind the router token needs Inference Student, and Inference Researcher too once `[inference.researcher]` is set, or Inference - All Tiers. People never need their own Rancher key to call a model: Studio access keys reach both tiers through this one user; for the Kubernetes API, namespaced roles in `reva-finetune`, `reva-sessions` (and `reva-notebooks` in stage 2), plus read of nodes, and read of pods in all namespaces (open question WP-10 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)); for metrics, read of Prometheus through the proxy.
+2. Give that user only the project roles Studio needs: for the router, the Inference tier roles it serves. `inference-auth` runs a Kubernetes access review for each tier's router (`student-router`, `researcher-router`, API group `production-stack.vllm.ai`, namespace `reva-inference`), so the user behind the router token needs Inference Student, and Inference Researcher too once `[inference.researcher]` is set, or Inference - All Tiers. People never need their own Rancher key to call a model: Studio access keys reach both tiers through this one user; for the Kubernetes API, namespaced roles in `reva-finetune`, `reva-sessions` (and `reva-notebooks` in stage 2), plus read of nodes, and read of pods in `reva-inference` if its GPUs should be counted (open question WP-10 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)); Studio never lists pods across all namespaces; for metrics, read of Prometheus through the proxy.
 3. Create the API key for that user with a scope of cluster `local`, not "No Scope", and a short life you can manage (90 days is fine; calendar the renewal).
 4. Use separate keys, in separate files, for separate jobs, so that the console key is not also the router key: router key, metrics key, compute key (for booking, fine-tune and queue), console key. The console key is the only one that needs the cluster console's rights and, if `clusterops` user management is wanted, the right to call `/v3`; hold back every console right you do not intend to use. A cluster-scoped key may not be allowed to call Rancher's global `/v3` user endpoints: confirm on the Rancher version in use **[verify]**; if not, keep `dry_run_only = true` and manage users in Rancher.
 5. Leave `[clusterops] dry_run_only = true` until the key is scoped and MiPhi have agreed which changes Studio may make. Turn it off per decision, not by default.
@@ -223,6 +226,18 @@ Then the operator turns it on (RUNBOOK 11.4). What the studio keeps and for how 
 - Copies become private datasets in the person's own storage, within their limit. The studio never writes to OneDrive.
 - Revoking: removing the person's consent in Entra, a password reset, or 90 days without use ends the studio's access; removing `Files.Read` or the consent ends it for everyone.
 
+### 4.7 Kaggle: what IT allows
+
+Kaggle has no college-wide application to register. Each person who wants it connects their own Kaggle account on the Datasets page by pasting the `kaggle.json` file Kaggle gives them (kaggle.com, Settings, API, Create New Token). IT only allows outbound HTTPS from the host to `www.kaggle.com` and `storage.googleapis.com` (3.2).
+
+What the studio sends and keeps:
+
+- The person's Kaggle username, and their API key sealed in the secret store as `kaggle.key.<user id>` (AES-256-GCM, as for OneDrive). The key is checked with Kaggle once when it is saved and is never shown again. **Disconnect Kaggle** deletes it.
+- Imported datasets become private datasets in the person's own storage, within their limit, with the Kaggle address as their source and Kaggle's licence name. Nothing is sent to Kaggle for an import except the search words and the dataset name.
+- **Run on Kaggle GPU** sends the person's notebook, as a private notebook in their own Kaggle account, and names the Kaggle datasets it uses. Their notebook and any data in it leave the college. The page says so and the person must tick a box to confirm before each run. GPU time comes from the person's own weekly Kaggle quota, not from the college.
+- Output pulled back from Kaggle (at most `max_output_mib` per run, 1 GiB by default) is kept in the file store under `kaggle/runs/` and put in the notebook's `kaggle-output/` folder.
+- An administrator turns Kaggle import off, or chooses who may run on Kaggle GPU (researchers, students, both or nobody), on **Administration, Features** (RUNBOOK 11.6). The server refuses the turned-off parts with 403.
+
 ## 5. Data held and retention
 
 ### 5.1 The database
@@ -238,12 +253,14 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | Lab library | `labs_library_uploads`, `labs_library_labs`, `labs_library_versions` (migration 0039) | The user id of the administrator who uploaded a library bundle, the bundle's file name, lab titles and manifests, and content hashes. `labs_labs.library_id` and `library_version` record which library lab a faculty copy came from | Indefinitely; each upload and library version is kept as the record of what was offered |
 | Notebook versions | `notebooks_versions` (migration 0037) | Student id, lab id, why the copy was saved (by hand, at submission, at the end of a session, before a restore), an optional note of up to 200 characters, and the notebook file's name, size and hash. The notebook itself is in the file store | The newest 20 versions per student and lab; older ones and their files are deleted when a new version is saved |
 | Grading and results | `grading_assignments`, `grading_submissions`, `grading_checks`, `grading_overrides`, `grading_extensions` | Student id, scores, per-check results, the reviewer who changed a score and why, free-text reasons for extensions | Indefinitely. These are assessment records; the university's rule decides the period **[verify]** |
-| Model gateway | `gateway_usage`, `gateway_lab_tokens`, `gateway_access_keys`, `gateway_class_answer_lengths`, `gateway_user_caps`, `gateway_labs`, `gateway_settings` | Per request: user id, lab, model, outcome, token counts, timings. **No prompt or answer text.** Lab tokens and personal access keys (migration 0023: name, expiry, last use) are stored as hashes with an expiry. The answer length of a live class session | Indefinitely. No clean-up job |
+| Model gateway | `gateway_usage`, `gateway_usage_daily`, `gateway_budgets`, `gateway_budget_spend`, `gateway_budget_changes`, `gateway_lab_tokens`, `gateway_access_keys`, `gateway_class_answer_lengths`, `gateway_user_caps`, `gateway_labs`, `gateway_settings` | Per request: user id, where the request came from (chat, playground, lab, access key, embeddings), access key id, lab, model, outcome, token counts, timings. Daily token totals per person. Token budgets, each person's spend against them, and who changed a budget and why (migration 0042). **No prompt or answer text.** Lab tokens and personal access keys (migration 0023: name, expiry, last use) are stored as hashes with an expiry. The answer length of a live class session | Single requests: 180 days by default (Features: Keep each model request for, 30 to 730 days), deleted by the `gateway.prune_usage` job. Daily totals, budgets and the budget change log: indefinitely |
 | GPU hour requests | `people_compute_requests`, `people_compute_charges`, `people_compute_charge_parts` | Student id, the minutes and GPU size asked for, the **free-text reason**, who endorsed and who decided, the decision note, minutes charged per booking (migrations 0024 and 0029), and which approved requests each charge drew its minutes from (migration 0035) | Indefinitely. No clean-up job |
 | Notifications | `notifications_preferences`, `notifications_deliveries`, `notifications_templates`, `notifications_due_soon` | Recipient id and name, e-mail address or Teams channel, quiet hours, time zone, the message facts and subject, errors | Indefinitely. No clean-up job |
-| Booking | `booking_slices`, `booking_bookings`, `booking_transitions`, `booking_loans`, `booking_lending_switches`, `booking_drift`, `booking_reconciliations` | User id, when and which GPU slice, check-in and end times, minutes used | Indefinitely |
+| Booking | `booking_slices`, `booking_bookings`, `booking_transitions`, `booking_loans`, `booking_lending_switches`, `booking_drift`, `booking_reconciliations`, `booking_aidaptiv` (migration 0043) | User id, when and which GPU slice, check-in and end times, minutes used. For an aiDAPTIV booking: the person's Rancher user id and cluster user name, the pod and offload drive it used, and when it started and stopped | Indefinitely; an aiDAPTIV row goes with its booking |
 | Fine-tune and queue | `finetune_runs`, `finetune_run_metrics`, `finetune_run_artefacts`, `finetune_datasets`, `finetune_lab_windows`, `queue_jobs`, `queue_windows`, `queue_admission_lease` | Owner id, run and job names, base model, dataset names, commands and job specifications (`jsonb`), reasons for windows, decisions. `finetune_datasets` (migration 0033) holds the **text of the small training sets** students and researchers upload for class fine-tuning, with their owner id. `finetune_lab_windows` (migration 0033) records which faculty member opened a class fine-tuning window for a batch, and when. `queue_admission_lease` (migration 0036) holds one row naming the host instance that admits queued jobs, and until when; no personal data | Indefinitely. A person's `finetune_datasets` rows go when their user row is deleted. The admission lease row is replaced every few seconds |
-| Datasets | `datasets_entries`, `datasets_versions`, `datasets_batches`, `datasets_in_notebooks`, `datasets_audit`, `datasets_uploads`, `datasets_people`, `datasets_storage_requests`, `datasets_onedrive_links`, `datasets_onedrive_pending`, `datasets_onedrive_imports` (migration 0038), `datasets_syncs`, `datasets_in_aidaptiv` (migration 0042) | Owner id, dataset names, descriptions, sources and licences, whether a dataset holds personal data, who hid a dataset and why, storage requests with their free-text reason and decision, the display name on a connected OneDrive, the names of OneDrive files copied, where each version is copied on the cluster and why a copy failed, who marked a dataset for aiDAPTIV. `queue_jobs.datasets` lists the datasets a job used | Indefinitely, until the owner deletes a dataset (its versions, notebook choices and audit rows go with it). Unfinished uploads are removed after a day; OneDrive sign-in attempts after ten minutes |
+| Datasets | `datasets_entries`, `datasets_versions`, `datasets_batches`, `datasets_in_notebooks`, `datasets_audit`, `datasets_uploads`, `datasets_people`, `datasets_storage_requests`, `datasets_onedrive_links`, `datasets_onedrive_pending`, `datasets_onedrive_imports` (migration 0038), `datasets_syncs`, `datasets_in_aidaptiv` (migration 0049) | Owner id, dataset names, descriptions, sources and licences, whether a dataset holds personal data, who hid a dataset and why, storage requests with their free-text reason and decision, the display name on a connected OneDrive, the names of OneDrive files copied, where each version is copied on the cluster and why a copy failed, who marked a dataset for aiDAPTIV. `queue_jobs.datasets` lists the datasets a job used | Indefinitely, until the owner deletes a dataset (its versions, notebook choices and audit rows go with it). Unfinished uploads are removed after a day; OneDrive sign-in attempts after ten minutes |
+| Kaggle | `kaggle_accounts`, `kaggle_imports`, `kaggle_runs`, `kaggle_run_files` (migration 0042) | Owner id, Kaggle user name, the Kaggle datasets imported and their licence, the labs run on Kaggle with the Kaggle notebook address, status and failure message, the names of output files pulled back. The API key itself is in `studio_secrets` | Indefinitely. Deleting a dataset leaves the import row without its dataset. **Disconnect Kaggle** deletes the account row and the key, not the history |
+| Researchers' own models | `models_entries`, `models_files`, `models_engines`, `models_requests`, `models_events` (migration 0045) | Owner id, model names and Hugging Face repositories, file names and sizes, which booking ran a private model and when, requests to share a model with their free-text source, licence and reason, the admin's decision note, and a history of every step and who took it. A researcher's Hugging Face token is sealed in `studio_secrets` as `models.hf_token.<user id>`, and each private engine's key as `models.engine.<engine id>` | Indefinitely, until the owner deletes the model (its files, engines and history go with it). A model with a share request still open cannot be deleted |
 | Cluster console | `clusterops_actions`, `clusterops_runbook_runs`, `clusterops_serving_changes` | Which admin did what on which target and why, with the state before and after | Indefinitely; this is the record of cluster changes made through Studio |
 | Audit | `audit_events` | Actor id, method, path, status, request id, time of every change made through the API. Request bodies are not stored | Indefinitely. No clean-up job |
 | Administration | `admin_settings`, `admin_model_switches`, `monitoring_alerts`, `monitoring_rule_checks`, `studio_settings`, `studio_secrets`, `studio_feature_changes` | User ids of who changed a setting or acknowledged an alert. `studio_settings` holds the values saved from the settings screens. `studio_secrets` holds secrets saved from the screens, sealed (encrypted), with who set them and when (migration 0032). `studio_feature_changes` (migration 0040) holds one row per changed field on the Features screen: the feature, the field, the value before and after, who changed it and when | Indefinitely |
@@ -257,6 +274,8 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | File store (`[blobs] root`) | Lab bundles, submitted notebooks and the executed copies. A submitted notebook contains whatever the student wrote, including any prompts typed in it | Yes: student work | Indefinitely. Nothing deletes a file |
 | Dataset library (`[datasets] root` on rivo, copied to the `studio-datasets` claim) | Every version of every dataset people add or copy from OneDrive | Yes, in datasets marked as personal data, which stay private to their owner; possibly in others | Until the owner deletes the dataset; the cluster copy is removed with it. Not in `studio-backup`: the rivo folder and the cluster copy (two Longhorn replicas, seven daily snapshots) are the two copies (RUNBOOK 9.10) |
 | aiDAPTIV dataset folder (`studio/` on the `finetune-datasets` claim, `worker-1`) | The newest version of Shared (REVA) datasets and of shared datasets marked for aiDAPTIV; never private or hidden ones | Not in private datasets, which never go there; possibly in shared ones | Until the dataset is deleted, hidden or unmarked |
+| File store, `kaggle/runs/` | Output files and the log of each Kaggle run whose output a person pulled back | Whatever the person's notebook wrote | Until the next pull of the same run replaces them; not pruned otherwise |
+| Researchers' model library (`[models] root`, the `researcher-models` claim) | Model files researchers download from Hugging Face or upload, one folder per owner and model. Approved models are copied to the shared models folder of the tier (`/mnt/reva-data/models/<name>` on `worker-1` for researchers) | Whatever the model files hold; usually none | Until the owner deletes the model. A shared copy stays until an admin removes it in the cluster console. Not in `studio-backup` **[verify with MiPhi]** |
 | Backups (`$base/backups`) | One `.tar` per night, mode 0600: the whole database, the whole file store, `studio.toml`, every file in the secrets directory, a manifest | Everything above, and every secret | The newest 14 archives, then the oldest is deleted (section 6). Copies made elsewhere by hand are kept as long as someone keeps them |
 | Notebook pilot (when installed) | One Docker volume per student for their home folder, the hub's own small database, and a cache of unpacked lab bundles | Student work and user names | Indefinitely. Not part of `studio-backup` |
 | Logs | `journalctl --user -u studio-server.service`: JSON lines, request id, method and path, errors. No secret or cookie reaches the log (tested). Retention is journald's, trimmed by hand with `journalctl --vacuum-size` | Paths; no bodies | Until journald's limit or an operator vacuums **[verify the host's limit]** |
@@ -409,6 +428,9 @@ command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
+[booking.aidaptiv]
+enabled = false
+
 [finetune]
 namespace = "reva-finetune"
 trainer_image = "registry.example.org/reva/trainer:<TAG>"
@@ -443,7 +465,7 @@ watched_namespaces = ["reva-inference", "reva-finetune", "reva-sessions"]
 alertmanager = "cattle-monitoring-system/rancher-monitoring-alertmanager:9093"
 prometheus = "cattle-monitoring-system/rancher-monitoring-prometheus:9090"
 grafana_url = "<GRAFANA_ADDRESS>"
-session_host = "gpu.reva.edu.in"
+session_host = "10.37.0.16"
 session_port = 32222
 
 [clusterops.serving]
@@ -460,6 +482,22 @@ researcher_quota_gib = 50
 max_file_gib = 10
 
 [datasets.onedrive]
+
+[models]
+root = "/var/lib/reva-studio/models"
+claim = "researcher-models"
+namespace = "reva-finetune"
+engine_image = "vllm/vllm-openai:<TAG>"
+copy_image = "registry.example.org/reva/helper:<TAG>"
+quota_gib = 200
+max_model_gib = 60
+share_gib = 48
+
+[[models.publish]]
+tier = "researcher"
+node = "worker-1"
+claim = "finetune-models"
+serving_root = "/data/models"
 
 [notebooks]
 browser_assets = "__BASE__/current/jupyterlite"
@@ -531,7 +569,7 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 | `endpoint` | The student router base URL (`/student/v1`). Everyone reaches its models |
 | `token_file` | The router key (a Rancher API key). Secret |
 | `default_model` | Model Chat selects first. Set it explicitly rather than rely on the router's list order |
-| `embedding_models` | Models that are embedders, so they are not offered for chat. The router does not report a model's task |
+| `embedding_models` | Models that are embedders, so they are not offered for chat. The router does not report a model's task. The lists of `[inference]` and `[inference.researcher]` apply to both tiers, and well-known embedder names (`bge-`, `e5-`, `gte-`, `all-minilm`, `all-mpnet`, or `embed` anywhere) are recognised without being listed |
 | `[inference.researcher]` | Optional. `endpoint` (the researcher router base URL, `/researcher/v1`), `token_file` (its key; the same file as the student router's is fine when one Rancher user holds both tier roles) and `embedding_models`. People holding the permission `gateway.use_research_models` (the built-in Researcher role) reach these models too, through the Playground, signed-in calls and their access keys; lab tokens stay on the student tier. Without this table the researcher tier is the student router, so researchers see the student models only. `--check-config` reads both token files and refuses a plain `http` endpoint |
 
 **`[metrics]`**
@@ -579,11 +617,12 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `base_url`, `kubernetes_path` | Rancher front door and the cluster's proxy path |
 | `token_file` | Rancher API key. Secret |
 | `namespaces` | The only namespaces Studio will create or delete workloads in. A request for any other namespace never leaves Studio |
+| `gpu_namespaces` | Optional. More namespaces whose running pods hold GPUs, such as `reva-inference`. Studio only reads them, to count GPUs in use. Studio never lists pods across the whole cluster: it reads `namespaces`, these, the booking `reconcile_namespaces` and the queue `namespace`. A namespace the key may not read is named on the GPU allocation page instead of stopping the check |
 | `gpu_resources` | Resource names counted as GPUs |
 
 **`[grading]`**: `adapter = "docker"` runs each submission in a container on the Studio host; `image` is the grader image (name and tag). `fake` scores nothing and is for tests. Needs Docker access for the service user (4.2).
 
-**`[grants]`**: `approved` is the live adapter and takes no other setting. Students and researchers start with no hours, ask for them on **Request GPU hours**, and book against what an administrator approves; the balance is kept in the database. `fake` gives every person a fixed allowance of `student_minutes` and `researcher_minutes` and is for trials only.
+**`[grants]`**: `approved` is the live adapter and takes no other setting. Students and researchers start with no hours, ask for them on **Ask for GPU time**, and book against what an administrator approves; the balance is kept in the database. `fake` gives every person a fixed allowance of `student_minutes` and `researcher_minutes` and is for trials only.
 
 **`[booking]`**
 
@@ -594,7 +633,8 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `[booking.researcher]` | `opens_hour`, `closes_hour` (local hours) and `slot_hours`. Only researchers book; students fine-tune in the class pool |
 | `slices` | The bookable units: `id`, `node`, `gpu`, `mig_instance`, `size_gb`, `pool`, `resource` (the Kubernetes resource name the device plugin advertises), `purpose`, `bookable`. A unit the cluster does not advertise shows as drift |
 | `[booking.sessions]` | What a booking starts: `namespace`, `image`, `command`, `memory_mib`, `stop_grace_seconds` (time to save work before a stop) |
-| `reconcile_namespaces` | Where Studio looks for workloads that hold a slice without a booking |
+| `[booking.aidaptiv]` | `enabled` (default `false`) lets researchers with cluster access book a MiPhi aiDAPTIV session instead of a plain GPU session, once the **Researchers can book aiDAPTIV sessions** switch on **Administration, Features** is also on. `stop_grace_seconds` (default 30) is the time an aiDAPTIV pod gets to stop. Needs `[clusterops]`. Setup in RUNBOOK 9.11 |
+| `reconcile_namespaces` | Where Studio looks for workloads that hold a slice without a booking. A namespace the compute key may not read is listed on the GPU allocation page, and the check goes on with the others |
 
 **`[finetune]`**: `namespace`, `trainer_image` and `trainer_command` (must run as a non-root user, no added capabilities), `artefact_root` (where runs write adapters and checkpoints), `memory_mib`, and `models`, the base models people can choose. `[finetune.student_pool]` turns on class fine-tuning for students: `node`, `slice_resource` and `slices` (the MIG instances), `slice_memory_gib`, `budget_gib` (the most one run may need), `runs_per_slice`, `run_minutes`, `max_steps`, `daily_minutes`, `runner_command`, `runner_memory_mib`, `dataset_max_kib`, `utc_offset` and `models` (ids from `models`). It needs `artefact_claim`. Setup and rollback are in RUNBOOK 9.8.
 
@@ -613,12 +653,16 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `watched_namespaces` | Namespaces the console reads. Must include `reva-inference`, where models are served |
 | `alertmanager`, `prometheus` | `namespace/service:port` reached through the proxy |
 | `grafana_url` | Link shown on the monitoring page |
-| `session_host`, `session_port` | The address and port researchers use for their SSH sessions, shown to them; Studio itself never connects to it |
+| `session_host`, `session_port` | The address and port researchers use for their SSH sessions, shown to them; Studio itself never connects to it. On rivo: `session_host = "10.37.0.16"`; `session_port` defaults to 32222 |
+| `offload_dashboard` | Optional. The address of the Grafana NVMe Offload dashboard. Without it the console links to a Grafana search for it |
 | `[clusterops.serving]` | `tiers`, `data_dir` (absolute folder for models on the GPU servers), `helper_image` (a pod image that has the Hugging Face tool, used to download models) |
 
 **`[notebooks]`**: `browser_assets` is the folder with the in-browser notebook program that ships in the release. `server_origin` is the separate host name for notebook servers; without it, every lab runs in the browser even if a hub is configured (finding H1). `[notebooks.hub]`: `url` and `token_file` for the hub.
 
 **`[datasets]`**: `root` is the folder on the host that holds every dataset (a local folder; RUNBOOK 9.10). `claim` (default `studio-datasets`) is the claim in `reva-finetune` that the studio copies every version to, mounted read-only into queued jobs; `""` turns the copy off and jobs then cannot use datasets. `aidaptiv_claim` (default `finetune-datasets`) is aiDAPTIV's dataset claim, which gets Shared (REVA) datasets and shared ones marked for aiDAPTIV under `studio/`; `""` turns it off. The two must differ. `aidaptiv_node` (default `worker-1`), `namespace` (default `reva-finetune`) and `helper_image` (default the pinned helper image) say where the copy Jobs run. Copies need `[compute]` and `public_url`. `student_quota_gib` (default 2) and `researcher_quota_gib` (default 50, for anyone with `datasets.store_more`) are each person's storage before extra is approved, until an admin changes them on **Administration, Features** (the screen wins from then on); `max_file_gib` (default 10) is the largest file. The nginx site allows uploads of up to 10 GB on `/api/datasets/uploads/`: raise both together. `[datasets.onedrive]` turns on OneDrive import (4.6); its optional `login_url` and `graph_url` are for tests only.
+
+**`[kaggle]`**: optional; the plugin works without it. `max_output_mib` (default 1024) is the most output pulled back from one Kaggle run. `api_url` and `site_url` are for tests only. Turn the feature on with `"kaggle"` in `[plugins] enabled`; import needs `"datasets"` too, and Run on Kaggle GPU needs `"notebooks"`.
+**`[models]`** (RUNBOOK 9.12): `root` is the folder on the host that holds researchers' own models (the `researcher-models` claim mounted there); `claim` is that claim's name in `namespace`, mounted read-only into a private engine. `engine_image` runs vLLM on the researcher's booked share; `engine_command` (default `["vllm", "serve"]`), `engine_port` (8000) and `engine_memory_mib` (32768) shape that pod. `copy_image` copies an approved model into the shared folder; it needs `sh`, `cp` and `mv`. `quota_gib` (default 200) is each researcher's storage and `max_model_gib` (default 60) the largest model, until an admin changes them on **Administration, Features**; `share_gib` is the GPU memory of a booked share, used to warn when a model will not fit. `hub_url` is for tests only. Each `[[models.publish]]` names where an approved model of one tier is copied: `node` and `claim` are the server and claim that hold that tier's models folder, and `serving_root` is where the engine sees it (default `/data/models`). Without a target for a tier, requests for it are refused with a plain message.
 
 **`[extensions]`**: absent means no extension can be installed and no extension routes exist. `secret_file` and `signing_keys` as in section 4.1; `schedule_utc_offset_minutes` is the offset used for extension schedules (330 for India).
 
@@ -631,7 +675,7 @@ The sequence below uses only commands that exist in the repository, but it has n
 ### 8.1 Before the day
 
 1. IT provides the host: Linux with systemd, a deploy user with lingering enabled, `curl`, `tar`, `openssl`, a directory with PostgreSQL 16 programs (`postgres`, `initdb`, `psql`, `pg_isready`), nginx with a valid certificate for the production name, and Docker only if grading runs here.
-2. IT opens the outbound connections in section 3.2 from the host: `gpu.reva.edu.in:443`, Entra, the SMTP relay and Teams if used. Test each with `curl -sS -m 10 -o /dev/null -w '%{http_code}\n' <address>`.
+2. IT opens the outbound connections in section 3.2 from the host: `gpu.reva.edu.in:443`, Entra, the SMTP relay and Teams if used, and `www.kaggle.com` and `storage.googleapis.com` if Kaggle is on. Test each with `curl -sS -m 10 -o /dev/null -w '%{http_code}\n' <address>`.
 3. IT registers the Entra application with redirect `https://studio.example.org/api/auth/oidc/callback`. No groups claim and no groups are needed. Keep both the development and production redirect addresses registered until the cut-over is over.
 4. MiPhi/IT creates the scoped Rancher user and keys (4.3), and a router key.
 5. Lower the production DNS record's TTL a day ahead.
@@ -772,21 +816,23 @@ IT:
 12. Contacts and the out-of-hours route for section 10.
 13. Which paths on the host layout for production: the no-root user layout (`$HOME/reva-studio`) or a root layout (`/etc/reva-studio`, `/var/lib/reva-studio`)?
 14. Is anything scraping the metrics port 9464, and should it be?
-15. OneDrive import: the three Entra changes in 4.6 (`Files.Read` delegated, the callback redirect URI, admin consent), and whether the host may reach `graph.microsoft.com` and `<tenant>-my.sharepoint.com`.
+15. OneDrive import: the three Entra changes in 4.6 (`Files.Read` delegated, the callback redirect URI, admin consent), and whether the host may reach `graph.microsoft.com` and `<tenant>-my.sharepoint.com`. Kaggle: whether the host may reach `www.kaggle.com` and `storage.googleapis.com`, and whether the college accepts that a person's notebook and chosen data go to their own Kaggle account when they run on Kaggle GPU (4.7).
 
 MiPhi:
 
 16. Does a cluster-scoped Rancher key work for Studio's reads and writes (section 4.3), and can the global `/v3` calls be given to a separate key?
-17. Can the Rancher user for Studio list pods in all namespaces (OPEN_QUESTIONS WP-10)?
+17. Can the Rancher user for Studio list pods in `reva-inference`, so the GPU check counts the model servers (OPEN_QUESTIONS WP-10)?
 18. Studio now calls `/researcher/v1` with its own router user (section 4.3). Has that user been given Inference Researcher on the Inference project?
 19. Do router, engine and cache logs store prompt text, and for how long?
 20. How `worker-1` keeps its MIG instances after a reboot, so `worker-2` GPU 0 can do the same (RUNBOOK 9.8); the MIG instance ids behind `[monitoring] gpus`.
 21. Is Kueue installed; which images may researchers run; where do checkpoints live?
 22. Which registry holds the grader, session, trainer and helper images, and is a pull secret needed?
 23. Answered: rivo no longer mounts `studio-datasets`. The studio copies each version to it with a Job in `reva-finetune` that downloads from `<public_url>` (RUNBOOK 9.10). The volume uses the `reva-datasets` class: two replicas, `Retain`, daily snapshots kept for seven days. Still open: does the helper image trust rivo's certificate, and should those snapshots also go to an off-cluster Longhorn backup target?
+24. aiDAPTIV sessions from bookings (RUNBOOK 9.11): may Studio turn on `[booking.aidaptiv]`; should `${USER_ID}` in `finetune-pod-template` be the researcher's cluster user name; may Studio's key create pods and volume claims in `reva-finetune`; may aiDAPTIV sessions use the R1 to R3 slices that bookings use; and which Grafana address is the NVMe Offload dashboard.
+25. Researchers' own models (RUNBOOK 9.12): can rivo reach pod addresses in `reva-finetune` on port 8000 (the studio calls a private engine there directly), and which local claim on `worker-2` holds the student models folder, so student-tier sharing can get a `[[models.publish]]` target?
 
 The platform owner (the university):
 
-24. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
-25. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
-26. Section 5.1 lists every table up to migration 0040. Migrations 0026 to 0028, 0031 and 0034 add no tables: a queue admission time, the teaching-rights permissions and an admin contact setting, the removal of the prompt retention setting, the research-model permissions, and the emergency mark on a local account. A later migration must add its tables to 5.1.
+25. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
+26. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
+27. Section 5.1 lists every table up to migration 0040. Migrations 0026 to 0028, 0031 and 0034 add no tables: a queue admission time, the teaching-rights permissions and an admin contact setting, the removal of the prompt retention setting, the research-model permissions, and the emergency mark on a local account. A later migration must add its tables to 5.1.

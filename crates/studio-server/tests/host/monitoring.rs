@@ -19,7 +19,10 @@ use studio_plugin::{Clock, Plugin};
 use studio_ports::fakes::{RecordedMetrics, ScriptedInference};
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{ModelId, Tier};
-use studio_ports::metrics::{GpuMetric, MetricsError, Point, ServingMetric};
+use studio_ports::metrics::{
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuUnit, MetricsError, NodeUsage, PodMemory,
+    PodName, Point, Reading, ServingMetric,
+};
 use studio_server::runner::{JobOutcome, JobRunner};
 use time::Duration;
 
@@ -564,5 +567,171 @@ async fn faculty_cannot_read_history() -> TestResult {
         .await?;
 
     assert_eq!(answer.status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+const GIB: f64 = 1_073_741_824.0;
+
+fn chat_engine() -> PodName {
+    PodName {
+        namespace: NAMESPACE.to_owned(),
+        pod: "student-llm-5d9f7-x2k9q".to_owned(),
+        container: Some("vllm".to_owned()),
+    }
+}
+
+fn gpu_unit(device: GpuDevice, used_gib: f64, free_gib: f64, holders: Vec<PodName>) -> GpuUnit {
+    GpuUnit {
+        device,
+        product: Some("NVIDIA RTX PRO 6000".to_owned()),
+        profile: None,
+        memory_used_bytes: Reading::Value(used_gib * GIB),
+        memory_free_bytes: Reading::Value(free_gib * GIB),
+        memory_reserved_bytes: Reading::Value(0.5 * GIB),
+        activity_percent: Reading::Value(4.0),
+        temperature_celsius: Reading::Value(51.0),
+        power_watts: Reading::Value(140.0),
+        holders,
+    }
+}
+
+fn gpu_node(name: &str, used_gib: f64) -> Result<NodeUsage, Box<dyn Error>> {
+    Ok(NodeUsage {
+        node: NodeName::new(name)?,
+        memory_total_bytes: Reading::Value(512.0 * GIB),
+        memory_available_bytes: Reading::Value((512.0 - used_gib) * GIB),
+        cpu_busy_percent: Reading::Value(25.0),
+        cpu_count: Reading::Value(128.0),
+        top_pods: vec![PodMemory {
+            pod: chat_engine(),
+            memory_bytes: 18.0 * GIB,
+        }],
+    })
+}
+
+#[tokio::test]
+async fn overview_totals_memory_and_names_who_holds_each_gpu() -> TestResult {
+    let monitored = monitored(true).await?;
+    let worker_1 = NodeName::new("worker-1")?;
+    let worker_2 = NodeName::new("worker-2")?;
+    monitored.metrics.record_cluster(ClusterSnapshot {
+        gpus: vec![
+            GpuUnit {
+                profile: Some("2g.48gb".to_owned()),
+                ..gpu_unit(
+                    GpuDevice::mig(worker_1.clone(), 0, 1),
+                    43.0,
+                    4.5,
+                    vec![chat_engine()],
+                )
+            },
+            gpu_unit(GpuDevice::whole(worker_2.clone(), 1), 0.0, 95.5, Vec::new()),
+        ],
+        nodes: vec![gpu_node("worker-1", 112.0)?, gpu_node("worker-2", 212.0)?],
+        serving_collected: false,
+    });
+
+    let overview = monitored.get("/api/monitoring/overview").await?;
+
+    assert_eq!(overview["problem"], Value::Null);
+    assert_eq!(overview["summary"]["gpu_memory_used_bytes"], 44.0 * GIB);
+    assert_eq!(overview["summary"]["gpu_memory_total_bytes"], 144.0 * GIB);
+    assert_eq!(
+        overview["summary"]["gpu_node_memory_used_bytes"],
+        324.0 * GIB
+    );
+    assert_eq!(
+        overview["summary"]["gpu_node_memory_total_bytes"],
+        1024.0 * GIB
+    );
+    assert_eq!(overview["summary"]["devices_total"], 6);
+    assert_eq!(overview["summary"]["devices_in_use"], 5);
+    let held = overview["devices"]
+        .as_array()
+        .and_then(|devices| {
+            devices
+                .iter()
+                .find(|card| card["mig_instance"] == 1 && card["index"] == 0)
+        })
+        .ok_or("no slice")?;
+    assert_eq!(held["use"], "serving");
+    assert_eq!(
+        held["use_label"],
+        format!("Student chat model ({TEACHING_MODEL})")
+    );
+    assert_eq!(
+        held["pods"],
+        json!([{ "namespace": NAMESPACE, "pod": "student-llm-5d9f7-x2k9q" }])
+    );
+    assert_eq!(held["profile"], "2g.48gb");
+    let idle = overview["devices"]
+        .as_array()
+        .and_then(|devices| {
+            devices
+                .iter()
+                .find(|card| card["node"] == "worker-2" && card["index"] == 1)
+        })
+        .ok_or("no whole gpu")?;
+    assert_eq!(idle["use_label"], "Free");
+    assert_eq!(
+        overview["nodes"][0]["top_pods"][0]["pod"],
+        "student-llm-5d9f7-x2k9q"
+    );
+    assert!(
+        overview["notes"][0]
+            .as_str()
+            .is_some_and(|note| note.contains("not scraped by Prometheus"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn overview_says_why_it_has_no_figures_when_prometheus_is_down() -> TestResult {
+    let monitored = monitored(true).await?;
+    monitored
+        .metrics
+        .faults()
+        .fail_every_call(MetricsError::Unavailable("connection refused".to_owned()));
+
+    let overview = monitored.get("/api/monitoring/overview").await?;
+
+    assert!(
+        overview["problem"]
+            .as_str()
+            .is_some_and(|problem| problem.contains("connection refused"))
+    );
+    assert_eq!(overview["summary"]["gpu_memory_used_bytes"], Value::Null);
+    assert_eq!(overview["summary"]["cpu_busy_percent"], Value::Null);
+    assert_eq!(overview["devices"].as_array().map(Vec::len), Some(6));
+    assert_eq!(overview["notes"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn history_carries_the_cluster_totals() -> TestResult {
+    let monitored = monitored(true).await?;
+    let now = monitored.host.clock.now();
+    monitored.metrics.record_cluster_total(
+        ClusterMetric::GpuMemoryUsed,
+        [
+            Point {
+                at: now - Duration::seconds(15),
+                value: 130.0 * GIB,
+            },
+            Point {
+                at: now,
+                value: 131.0 * GIB,
+            },
+        ],
+    );
+
+    let history = monitored.get("/api/monitoring/history?range=1h").await?;
+
+    let used = history["cluster"]["gpu_memory_used_bytes"]
+        .as_array()
+        .ok_or("no series")?;
+    assert_eq!(used.len(), 2);
+    assert_eq!(used[1][1], 131.0 * GIB);
+    assert_eq!(history["cluster"]["cpu_busy_percent"], json!([]));
     Ok(())
 }

@@ -87,7 +87,7 @@ describe('shell chrome', () => {
     const nav = await screen.findByRole('navigation', { name: 'Studio' });
     await user.click(within(nav).getByRole('button', { name: 'Collapse navigation' }));
 
-    for (const name of ['Home', 'Labs']) {
+    for (const name of ['Home', 'My labs']) {
       expect(within(nav).getByRole('link', { name })).toHaveAttribute('title', name);
     }
   });
