@@ -245,31 +245,15 @@ describe("connections", () => {
     expect(
       screen.queryByLabelText("Alertmanager token"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Saved changes wait for a restart"),
-    ).not.toBeInTheDocument();
   });
 
-  it("saves_a_token_without_showing_it_and_offers_a_restart", async () => {
+  it("saves_a_token_without_showing_it_and_says_it_is_in_use", async () => {
     const sent: ConnectionForm[] = [];
-    let current = cards;
     server.use(
-      http.get("*/api/settings/connections", () =>
-        HttpResponse.json({ cards: current }),
-      ),
       http.put("*/api/settings/connections/prometheus", async ({ request }) => {
         sent.push((await request.json()) as ConnectionForm);
-        current = cards.map((card) =>
-          card.connection === "prometheus"
-            ? { ...card, waiting_for_restart: true }
-            : card,
-        );
-        return HttpResponse.json(current[2]);
+        return HttpResponse.json(cards[2]);
       }),
-      http.post(
-        "*/api/settings/restart",
-        () => new HttpResponse(null, { status: 202 }),
-      ),
     );
     const { user } = renderStudio({
       plugins,
@@ -287,7 +271,7 @@ describe("connections", () => {
     await user.click(within(prometheus).getByRole("button", { name: "Save" }));
 
     expect(
-      await screen.findByText("Saved changes wait for a restart"),
+      await screen.findByText("Prometheus saved and in use."),
     ).toBeInTheDocument();
     expect(sent).toEqual([
       { address: "https://prometheus.example.edu", token: "fixture-token" },
@@ -297,13 +281,7 @@ describe("connections", () => {
         screen.getByRole("form", { name: "Prometheus connection" }),
       ).getByLabelText("Prometheus token"),
     ).toHaveValue("");
-    await user.click(
-      screen.getByRole("button", { name: "Restart the studio" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Restart now" }));
-    expect(
-      await screen.findByText(/The studio is restarting/),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/restart/i)).not.toBeInTheDocument();
   });
 
   it("reports_a_check_in_plain_words", async () => {
