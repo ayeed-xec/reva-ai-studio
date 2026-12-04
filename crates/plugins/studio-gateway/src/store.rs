@@ -6,8 +6,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::{
-    AccessKey, Caps, ClassUsage, KeyName, LabCaps, LabId, LabToken, NewUsage, Outcome, PerClass,
-    PersonalCaps, Priority, Settings,
+    AccessKey, Caps, ClassUsage, KeyName, LabCaps, LabId, LabToken, ModelOff, NewUsage, Outcome,
+    PerClass, PersonalCaps, Priority, RequestKind, Settings,
 };
 use crate::error::GatewayError;
 
@@ -442,18 +442,19 @@ pub async fn insert_usage(
 ) -> Result<(), GatewayError> {
     sqlx::query!(
         "INSERT INTO gateway_usage (
-            id, user_id, lab_id, priority, model, outcome,
+            id, user_id, lab_id, priority, model, kind, outcome,
             requested_completion_tokens, granted_completion_tokens, prompt_tokens, completion_tokens,
             queue_wait_ms, first_token_ms, duration_ms, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)",
         usage.id,
         usage.user.as_uuid(),
         usage.lab.as_ref().map(LabId::as_str),
         usage.priority as Priority,
         usage.model,
+        usage.kind as RequestKind,
         usage.outcome as Outcome,
         usage.requested_completion_tokens.map(stored).transpose()?,
-        stored(usage.granted_completion_tokens)?,
+        usage.granted_completion_tokens.map(stored).transpose()?,
         count(usage.prompt_tokens),
         count(usage.completion_tokens),
         count(usage.queue_wait_ms),
@@ -502,6 +503,41 @@ pub async fn usage_since(
             p95_first_token_ms: row.p95_first_token_ms,
         })
         .collect())
+}
+
+pub async fn models_off(executor: impl PgExecutor<'_>) -> Result<Vec<ModelOff>, GatewayError> {
+    Ok(sqlx::query_as!(
+        ModelOff,
+        "SELECT model, turned_off_at FROM gateway_models_off ORDER BY model"
+    )
+    .fetch_all(executor)
+    .await?)
+}
+
+pub async fn turn_model_off(
+    executor: impl PgExecutor<'_>,
+    model: &str,
+    by: UserId,
+    at: OffsetDateTime,
+) -> Result<(), GatewayError> {
+    sqlx::query!(
+        "INSERT INTO gateway_models_off (model, turned_off_by, turned_off_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (model) DO NOTHING",
+        model,
+        by.as_uuid(),
+        at,
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn turn_model_on(executor: impl PgExecutor<'_>, model: &str) -> Result<(), GatewayError> {
+    sqlx::query!("DELETE FROM gateway_models_off WHERE model = $1", model)
+        .execute(executor)
+        .await?;
+    Ok(())
 }
 
 fn positive(column: &'static str, value: i32) -> Result<NonZeroU32, GatewayError> {

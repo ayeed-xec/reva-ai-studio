@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
-import { playgroundModelsQuery } from './api';
+import { chatModels, playgroundModelsQuery } from './api';
 import { Playground } from './Playground';
 
 export default function PlaygroundPage() {
@@ -14,16 +14,17 @@ export default function PlaygroundPage() {
         subtitle="Try the class model with the same length limits your labs use. You do not need an access key; the studio signs you in. Live classes and graded work are answered first."
       />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
-        {(list) =>
-          list.length === 0 ? (
+        {(served) => {
+          const list = chatModels(served);
+          return list.length === 0 ? (
             <EmptyState
               title="The class model is not available right now"
               detail="Try again later, or tell the AI Lab administrators."
             />
           ) : (
             <Playground models={list.map((model) => model.id)} />
-          )
-        }
+          );
+        }}
       </QueryStatus>
     </>
   );

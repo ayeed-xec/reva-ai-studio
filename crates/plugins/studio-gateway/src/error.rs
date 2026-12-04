@@ -6,11 +6,12 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use studio_plugin::Problem;
-use studio_ports::inference::InferenceError;
+use studio_ports::inference::{InferenceError, ModelId};
 use studio_ports::labs::LabAccessError;
 
 use crate::domain::{
-    InvalidKeyName, InvalidLabId, InvalidSettings, MAX_ACTIVE_ACCESS_KEYS, PromptOverCap,
+    EmbeddingInputRefused, InvalidKeyName, InvalidLabId, InvalidSettings, MAX_ACTIVE_ACCESS_KEYS,
+    PromptOverCap,
 };
 use crate::scheduler::Refusal;
 
@@ -67,6 +68,16 @@ pub enum GatewayError {
     InvalidSettings(#[from] InvalidSettings),
     #[error("{0}")]
     NotFound(String),
+    #[error(
+        "An administrator has turned off {0} for now. Choose another model from the model list."
+    )]
+    ModelOff(ModelId),
+    #[error(
+        "{0} is a chat model, so it cannot make embeddings. Use a model marked Embeddings in the model list."
+    )]
+    NotAnEmbeddingModel(ModelId),
+    #[error(transparent)]
+    EmbeddingInput(#[from] EmbeddingInputRefused),
 }
 
 impl From<PromptOverCap> for GatewayError {
@@ -112,7 +123,15 @@ impl GatewayError {
             Self::Inference(InferenceError::Interrupted(_)) => {
                 (StatusCode::BAD_GATEWAY, "answer_interrupted")
             }
-            Self::InvalidRequest(_) => (StatusCode::BAD_REQUEST, "invalid_request"),
+            Self::EmbeddingInput(EmbeddingInputRefused::TooMany(_)) => {
+                (StatusCode::PAYLOAD_TOO_LARGE, "too_many_inputs")
+            }
+            Self::EmbeddingInput(EmbeddingInputRefused::TooLong { .. }) => {
+                (StatusCode::PAYLOAD_TOO_LARGE, "input_too_long")
+            }
+            Self::InvalidRequest(_) | Self::EmbeddingInput(_) => {
+                (StatusCode::BAD_REQUEST, "invalid_request")
+            }
             Self::InvalidLab(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_lab"),
             Self::InvalidKeyName(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_key_name"),
             Self::TooManyAccessKeys => (StatusCode::CONFLICT, "too_many_access_keys"),
@@ -125,6 +144,8 @@ impl GatewayError {
             Self::UpstreamTimeout(_) => (StatusCode::GATEWAY_TIMEOUT, "upstream_timeout"),
             Self::InvalidSettings(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
+            Self::ModelOff(_) => (StatusCode::FORBIDDEN, "model_turned_off"),
+            Self::NotAnEmbeddingModel(_) => (StatusCode::BAD_REQUEST, "not_an_embedding_model"),
         }
     }
 

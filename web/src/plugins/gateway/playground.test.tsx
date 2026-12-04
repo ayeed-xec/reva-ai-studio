@@ -23,7 +23,7 @@ function serveModels(ids: readonly string[]) {
   return http.get('*/api/gateway/v1/models', () =>
     HttpResponse.json({
       object: 'list',
-      data: ids.map((id) => ({ id, object: 'model', created: 0, owned_by: 'reva-ai-studio' })),
+      data: ids.map((id) => ({ id, object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'chat' })),
     }),
   );
 }
@@ -144,6 +144,28 @@ describe('playground', () => {
       'Class model',
     ]);
     expect(screen.getByText(/with the same length limits as your labs/)).toBeInTheDocument();
+  });
+
+  it('leaves_embedding_models_out_of_the_model_picker', async () => {
+    server.use(
+      http.get('*/api/gateway/v1/models', () =>
+        HttpResponse.json({
+          object: 'list',
+          data: [
+            { id: 'meta-llama/Llama-3.1-8B-Instruct', object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'chat' },
+            { id: model, object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'chat' },
+            { id: 'bge-small-en-v1.5', object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'embedding' },
+          ],
+        }),
+      ),
+    );
+    renderStudio({ plugins, nav: playgroundNav, path });
+
+    const picker = await screen.findByRole('combobox', { name: 'Choose a model' });
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Llama 3.1 8B',
+      'Class model',
+    ]);
   });
 
   it('starts_with_a_clear_empty_answer_panel', async () => {

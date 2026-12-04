@@ -24,13 +24,16 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+reqwest.workspace = true
 studio-auth = { path = "../../studio-auth" }
+studio-cluster = { path = "../../studio-cluster" }
 studio-db = { path = "../../studio-db" }
 studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes"] }
 studio-server = { path = "../../studio-server" }
 tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true, features = ["util"] }
+url.workspace = true
 
 [lints]
 workspace = true

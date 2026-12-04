@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use studio_ports::inference::{
-    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Role, Usage,
+    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Role, Usage,
 };
 
 const DETAIL_LIMIT: usize = 300;
@@ -108,10 +108,11 @@ pub(super) struct ModelCard {
 #[derive(Debug, Deserialize)]
 pub(super) struct EmbeddingList {
     data: Vec<EmbeddingItem>,
+    usage: Option<UsageBody>,
 }
 
 impl EmbeddingList {
-    pub(super) fn into_ordered(self, inputs: usize) -> Option<Vec<Embedding>> {
+    pub(super) fn into_ordered(self, inputs: usize) -> Option<Embeddings> {
         if self.data.len() != inputs {
             return None;
         }
@@ -121,7 +122,10 @@ impl EmbeddingList {
                 values: item.embedding,
             });
         }
-        slots.into_iter().collect()
+        Some(Embeddings {
+            vectors: slots.into_iter().collect::<Option<_>>()?,
+            prompt_tokens: self.usage.map(|usage| usage.prompt_tokens),
+        })
     }
 }
 
@@ -245,17 +249,21 @@ mod tests {
     #[test]
     fn orders_embeddings_by_index_and_refuses_a_missing_one() -> serde_json::Result<()> {
         let list = |json: &str| serde_json::from_str::<EmbeddingList>(json);
-        let shuffled =
-            list(r#"{"data":[{"index":1,"embedding":[0.5]},{"index":0,"embedding":[0.25]}]}"#)?;
+        let shuffled = list(
+            r#"{"data":[{"index":1,"embedding":[0.5]},{"index":0,"embedding":[0.25]}],"usage":{"prompt_tokens":7,"total_tokens":7}}"#,
+        )?;
         let gapped =
             list(r#"{"data":[{"index":0,"embedding":[0.5]},{"index":2,"embedding":[0.25]}]}"#)?;
 
         assert_eq!(
             shuffled.into_ordered(2),
-            Some(vec![
-                Embedding { values: vec![0.25] },
-                Embedding { values: vec![0.5] }
-            ])
+            Some(Embeddings {
+                vectors: vec![
+                    Embedding { values: vec![0.25] },
+                    Embedding { values: vec![0.5] }
+                ],
+                prompt_tokens: Some(7),
+            })
         );
         assert_eq!(gapped.into_ordered(2), None);
         Ok(())

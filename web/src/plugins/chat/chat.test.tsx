@@ -40,7 +40,10 @@ describe('chat', () => {
 
   it('offers_plain_model_names_and_never_the_raw_id', async () => {
     server.use(
-      serveApi('/api/chat/models', { models: [{ id: 'meta-llama/Llama-3.1-8B-Instruct' }, { id: 'reva-student-chat' }] }),
+      serveApi('/api/chat/models', {
+        models: [{ id: 'meta-llama/Llama-3.1-8B-Instruct' }, { id: 'reva-student-chat' }],
+        embedding_models: [],
+      }),
     );
     renderStudio({ plugins, path: '/chat' });
 
@@ -85,7 +88,7 @@ describe('chat', () => {
   });
 
   it('says_when_no_model_is_served', async () => {
-    server.use(serveApi('/api/chat/models', { models: [] }));
+    server.use(serveApi('/api/chat/models', { models: [], embedding_models: [] }));
     renderStudio({ plugins, path: '/chat' });
 
     expect(await screen.findByRole('heading', { name: 'The class model is not available right now' })).toBeInTheDocument();
@@ -116,8 +119,19 @@ describe('models', () => {
     expect(within(table).getByText(studentModel)).toBeInTheDocument();
   });
 
+  it('marks_the_embedding_models_apart_from_the_chat_models', async () => {
+    server.use(
+      serveApi('/api/chat/models', { models: [{ id: studentModel }], embedding_models: [{ id: 'bge-small-en-v1.5' }] }),
+    );
+    renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
+
+    const table = await screen.findByRole('table', { name: 'Models for classes' });
+    expect(within(table).getByRole('row', { name: new RegExp(studentModel) })).toHaveTextContent('Chat');
+    expect(within(table).getByRole('row', { name: /bge-small-en-v1\.5/ })).toHaveTextContent('Embeddings');
+  });
+
   it('says_when_no_model_is_served', async () => {
-    server.use(serveApi('/api/chat/models', { models: [] }));
+    server.use(serveApi('/api/chat/models', { models: [], embedding_models: [] }));
     renderStudio({ plugins, path: '/models' });
 
     expect(await screen.findByRole('heading', { name: 'The class model is not available right now' })).toBeInTheDocument();

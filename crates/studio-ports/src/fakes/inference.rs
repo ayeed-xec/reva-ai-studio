@@ -8,7 +8,7 @@ use futures::stream::{self, StreamExt};
 
 use super::Faults;
 use crate::inference::{
-    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Finish, FinishReason,
+    ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Finish, FinishReason,
     InferenceBackend, InferenceError, ModelId, ModelInfo, ModelKind, StreamEvent, Tier,
     TokenStream, Usage,
 };
@@ -188,13 +188,22 @@ impl InferenceBackend for ScriptedInference {
         &self,
         tier: Tier,
         request: EmbeddingRequest,
-    ) -> Result<Vec<Embedding>, InferenceError> {
+    ) -> Result<Embeddings, InferenceError> {
         self.faults.admit().await?;
         self.require(tier, &request.model, ModelKind::Embedding)?;
-        Ok(request
-            .inputs
-            .iter()
-            .map(|input| embedding_of(input))
-            .collect())
+        Ok(Embeddings {
+            vectors: request
+                .inputs
+                .iter()
+                .map(|input| embedding_of(input))
+                .collect(),
+            prompt_tokens: Some(
+                request
+                    .inputs
+                    .iter()
+                    .map(|input| word_count(input))
+                    .fold(0, u32::saturating_add),
+            ),
+        })
     }
 }

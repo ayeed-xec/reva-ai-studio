@@ -8,8 +8,8 @@ use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use studio_plugin::Problem;
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, FinishReason, InferenceBackend, InferenceError, ModelId, ModelKind,
-    Role, StreamEvent, Tier,
+    ChatMessage, ChatRequest, FinishReason, InferenceBackend, InferenceError, ModelId, ModelInfo,
+    ModelKind, Role, StreamEvent, Tier,
 };
 
 const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(1023);
@@ -22,6 +22,7 @@ type Inference = Arc<dyn InferenceBackend>;
 #[derive(Serialize)]
 pub(crate) struct ModelList {
     models: Vec<Model>,
+    embedding_models: Vec<Model>,
 }
 
 #[derive(Serialize)]
@@ -73,14 +74,20 @@ pub(crate) async fn models(
         .models(Tier::Student)
         .await
         .map_err(|error| refused(&error))?;
-    Ok(Json(ModelList {
-        models: models
+    let (chat, embedding): (Vec<_>, Vec<_>) = models
+        .into_iter()
+        .partition(|model| model.kind == ModelKind::Chat);
+    let cards = |models: Vec<ModelInfo>| {
+        models
             .into_iter()
-            .filter(|model| model.kind == ModelKind::Chat)
             .map(|model| Model {
                 id: model.id.as_str().to_owned(),
             })
-            .collect(),
+            .collect()
+    };
+    Ok(Json(ModelList {
+        models: cards(chat),
+        embedding_models: cards(embedding),
     }))
 }
 
