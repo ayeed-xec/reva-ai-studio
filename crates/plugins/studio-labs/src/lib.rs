@@ -41,6 +41,7 @@ pub const CREATE: Permission = Permission::new("labs.create");
 pub const MANAGE_TEAM: Permission = Permission::new("labs.manage_team");
 pub const BROWSE_LIBRARY: Permission = Permission::new("labs.browse_library");
 pub const MANAGE_LIBRARY: Permission = Permission::new("labs.manage_library");
+pub const EDIT_LIBRARY: Permission = Permission::new("labs.edit_library");
 
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 pub const MAX_BUNDLE_BYTES: usize = 100 * 1024 * 1024;
@@ -93,6 +94,7 @@ impl Plugin for Labs {
             MANAGE_TEAM,
             BROWSE_LIBRARY,
             MANAGE_LIBRARY,
+            EDIT_LIBRARY,
         ]
     }
 
@@ -240,6 +242,22 @@ fn library_routes(routes: Routes, files: Extension<Arc<dyn BlobStore>>) -> Route
             "/library/labs/{id}/versions/{version}/use",
             BROWSE_LIBRARY,
             post(library::http::use_lab).layer(files.clone()),
+        )
+        .route(
+            "/library/labs/{id}/versions",
+            EDIT_LIBRARY,
+            post(library::http::edit.layer(DefaultBodyLimit::max(3 * MAX_FILE_BYTES)))
+                .layer(files.clone()),
+        )
+        .route(
+            "/library/labs/{id}/versions/{version}/restore",
+            EDIT_LIBRARY,
+            post(library::http::restore).layer(files.clone()),
+        )
+        .route(
+            "/library/labs/{id}/history",
+            BROWSE_LIBRARY,
+            get(library::http::history).layer(files.clone()),
         )
         .route(
             "/library/labs/{id}/compare",

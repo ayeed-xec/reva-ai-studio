@@ -1,4 +1,5 @@
 mod bundle;
+mod history;
 pub(crate) mod http;
 mod manifest;
 mod notebook;

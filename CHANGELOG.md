@@ -4,6 +4,10 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## Unreleased
 
+### Faculty
+
+- **Edit library labs and see their history**: faculty and administrators edit a library lab such as C01 from its page; saving adds the next library version and never changes earlier ones. A new History tab lists every upload, edit, restore, hide and show with who did it, their role and when, the changed details, and the files added, removed or changed, with a line diff for the starter notebook only; solutions and hidden checks are named, never shown. Any older version can be restored, and the restore is recorded as its own change (migration 0057, new permission `labs.edit_library` for faculty and admins).
+
 ### For every role
 
 - **Datasets page loads again**: the web asked for `/api/datasets` while the plugin serves its list at `/api/datasets/datasets`, so the page said it could not be loaded. The web and the API document now use the plugin's address, a host test checks that every plugin address in the API document is served, and the Kaggle panel says Kaggle is not switched on instead of showing an error when the kaggle plugin is off.
