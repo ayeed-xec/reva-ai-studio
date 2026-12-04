@@ -7,6 +7,7 @@ Every change that reaches `main` is listed here under the release that first shi
 ### Admin
 
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0050, new permission `monitoring.view_usage` for admins).
+- **Langfuse on the cluster**: Helm values for Langfuse (chart 2.3.2) in `reva-observability`, with PostgreSQL, ClickHouse, Valkey and an S3 store on `longhorn`, no GPU, sign-up and phoning home off, and secrets made on the cluster. Install, upgrade, backup and rollback steps and the IT and MiPhi checklist are in `deploy/langfuse/README.md`. Not applied: the operator installs it after approval.
 
 ## v1.0.0-rc.1 (not tagged yet)
 

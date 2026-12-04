@@ -911,6 +911,10 @@ Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **
 - Each key is sealed as `kaggle.key.<user id>` in `studio_secrets`. **Disconnect Kaggle** removes it. Kaggle keys do not expire, so a person who suspects theirs leaked makes a new token on kaggle.com and connects again.
 - Turn it off: switch Kaggle off on **Administration, Features**, or remove `"kaggle"` from `[plugins] enabled` and restart. Saved keys stay sealed until each person disconnects; their names all start with `kaggle.key.`.
 
+### 11.7 Langfuse
+
+Model-call traces go to a Langfuse on the MiPhi cluster. Installing, upgrading, backing it up and rolling it back, and the IT and MiPhi checklist, are in [deploy/langfuse/README.md](../deploy/langfuse/README.md). Sending is switched on and off, sampled, and stripped of prompt and answer text on **Administration, Settings, Connections, Langfuse**, without a restart. If Langfuse is down the studio drops traces and counts them in `studio_langfuse_dropped_total`; chat is never slowed or failed by it.
+
 ## 12. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.
