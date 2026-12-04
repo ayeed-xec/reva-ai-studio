@@ -128,7 +128,7 @@ function connectionProblem(card: Schemas['ConnectionCard']) {
   if (card.token !== null && card.token.from === 'missing') {
     return 'No access token saved';
   }
-  return card.waiting_for_restart ? 'Waiting for a restart' : null;
+  return null;
 }
 
 export function ConnectionsCard() {

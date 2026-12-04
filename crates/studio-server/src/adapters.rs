@@ -4,7 +4,7 @@ use std::time::Duration;
 use sqlx::PgPool;
 use studio_auth::secret::{Credential, SecretFileError, SecretSource, SecretString};
 use studio_booking::Booking;
-use studio_booking::aidaptiv::{Aidaptiv, Connect};
+use studio_booking::aidaptiv::{Aidaptiv, ClusterAccounts, Connect};
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
@@ -66,6 +66,7 @@ use crate::config::{
 };
 use crate::grants::{AllowanceGrants, ApprovedGrants};
 use crate::kaggle::{IntakeShelf, LabFolderBridge};
+use crate::live::{Clients, ClusterClients, Live};
 use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp, SecretsNotSetUp};
 use crate::notebooks::PgLabShelf;
 use crate::private_models::PrivateEngines;
@@ -91,6 +92,7 @@ pub struct Ports {
     pub work: Arc<dyn WorkProgress>,
     pub pool: PgPool,
     pub placement: Option<Placement>,
+    pub live: Clients,
 }
 
 pub struct Placement {
@@ -229,6 +231,7 @@ pub fn optional_plugins_and_models(
         pool,
         secrets.clone(),
         &mut plugins,
+        &ports.live.cluster,
     )?;
     if wants("notebooks") {
         let section = required(&mut config.notebooks, "notebooks", "notebooks")?;
@@ -404,6 +407,7 @@ fn cluster_console(
     pool: &PgPool,
     secrets: Option<Arc<dyn SecretSource>>,
     plugins: &mut Vec<Box<dyn Plugin>>,
+    cluster: &ClusterClients,
 ) -> Result<Option<Aidaptiv>, AdapterError> {
     let wants_aidaptiv = booking.is_some_and(|section| section.aidaptiv.enabled);
     let Some(section) = section else {
@@ -415,24 +419,52 @@ fn cluster_console(
     };
     let section = required(section, "clusterops", "clusterops")?;
     let fine_tuning = wants_aidaptiv
-        .then(|| aidaptiv(&section, pool))
+        .then(|| aidaptiv(&section, pool, cluster))
         .transpose()?;
-    let console = Console::connect(section)?;
-    let console = match secrets {
-        Some(secrets) => console.with_secrets(secrets),
-        None => console,
-    };
-    plugins.push(Box::new(Clusterops::new(console)));
+    let console = Live::new(Arc::new(console(section, secrets)?));
+    plugins.push(Box::new(Clusterops::sharing(console.shared())));
+    let _ = cluster.console.set(console);
     Ok(fine_tuning)
 }
 
-fn aidaptiv(section: &ClusteropsConfig, pool: &PgPool) -> Result<Aidaptiv, AdapterError> {
+fn console(
+    section: ClusteropsConfig,
+    secrets: Option<Arc<dyn SecretSource>>,
+) -> Result<Console, AdapterError> {
+    let console = Console::connect(section)?;
+    Ok(match secrets {
+        Some(secrets) => console.with_secrets(secrets),
+        None => console,
+    })
+}
+
+type AidaptivClients = (Arc<dyn FinetuneSpace>, Arc<dyn ClusterAccounts>);
+
+fn aidaptiv_clients(
+    section: &ClusteropsConfig,
+    pool: &PgPool,
+) -> Result<AidaptivClients, AdapterError> {
     let token = || section.token_file.read().map_err(ConsoleError::from);
     let cluster = ClusterClient::new(&section.api_url, token()?)?;
     let rancher = RancherClient::new(&section.rancher_url, token()?)?;
+    Ok((
+        Arc::new(KubernetesFinetune::new(cluster)),
+        Arc::new(RancherAccounts::new(pool.clone(), rancher)),
+    ))
+}
+
+fn aidaptiv(
+    section: &ClusteropsConfig,
+    pool: &PgPool,
+    cluster: &ClusterClients,
+) -> Result<Aidaptiv, AdapterError> {
+    let (space, accounts) = aidaptiv_clients(section, pool)?;
+    let (space, accounts) = (Live::new(space), Live::new(accounts));
+    let _ = cluster.space.set(space.clone());
+    let _ = cluster.accounts.set(accounts.clone());
     Ok(Aidaptiv {
-        space: Arc::new(KubernetesFinetune::new(cluster)),
-        accounts: Arc::new(RancherAccounts::new(pool.clone(), rancher)),
+        space: Arc::new(space),
+        accounts: Arc::new(accounts),
         connect: Connect {
             host: section.session_host.clone(),
             port: section.session_port,
@@ -506,7 +538,10 @@ fn dataset_library(
     match (&config.compute, mirrored) {
         (Some(compute), true) => {
             datasets = datasets.with_sync(SyncAccess {
-                compute: compute_provider(compute)?,
+                compute: match &ports.placement {
+                    Some(placement) => Arc::clone(&placement.compute),
+                    None => compute_provider(compute)?,
+                },
                 public_url: config.server.public_url.clone(),
             })?;
         }
@@ -611,14 +646,19 @@ impl Ports {
         notifications: &MessagingConfig,
         pool: &PgPool,
     ) -> Result<Self, AdapterError> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .build()?;
+        let http = http()?;
         let courier = Courier::from_config(notifications, http.clone())?;
         let roster: Arc<dyn Roster> = Arc::new(ClassLists::new(pool.clone()));
+        let live = Clients {
+            inference: Live::new(inference_backend(inference, http.clone())?),
+            metrics: Live::new(metrics_source(metrics, http)?),
+            compute: None,
+            cluster: ClusterClients::default(),
+        };
         Ok(Self {
-            inference: inference_backend(inference, http.clone())?,
-            metrics: metrics_source(metrics, http)?,
+            inference: Arc::new(live.inference.clone()),
+            metrics: Arc::new(live.metrics.clone()),
+            live,
             blobs: blob_store(blobs),
             teams_channels: courier.teams_channels(),
             notifier: Arc::new(courier),
@@ -629,6 +669,67 @@ impl Ports {
             roster,
             placement: None,
         })
+    }
+}
+
+fn http() -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()
+}
+
+pub struct Fresh {
+    inference: Arc<dyn InferenceBackend>,
+    metrics: Arc<dyn MetricsSource>,
+    compute: Option<Arc<dyn ComputeProvider>>,
+    console: Option<Console>,
+    aidaptiv: Option<AidaptivClients>,
+}
+
+pub fn fresh(
+    config: &mut Config,
+    clients: &Clients,
+    pool: &PgPool,
+    secrets: Arc<dyn SecretSource>,
+) -> Result<Fresh, AdapterError> {
+    let http = http()?;
+    let section = config.clusterops.take();
+    Ok(Fresh {
+        inference: inference_backend(config.inference.as_ref(), http.clone())?,
+        metrics: metrics_source(config.metrics.as_ref(), http)?,
+        compute: match (&clients.compute, &config.compute) {
+            (Some(_), Some(compute)) => Some(compute_provider(compute)?),
+            _ => None,
+        },
+        aidaptiv: match (clients.cluster.space.get(), &section) {
+            (Some(_), Some(section)) => Some(aidaptiv_clients(section, pool)?),
+            _ => None,
+        },
+        console: match (clients.cluster.console.get(), section) {
+            (Some(_), Some(section)) => Some(console(section, Some(secrets))?),
+            _ => None,
+        },
+    })
+}
+
+impl Fresh {
+    pub fn swap_into(self, clients: &Clients) {
+        clients.inference.swap(self.inference);
+        clients.metrics.swap(self.metrics);
+        if let (Some(live), Some(compute)) = (&clients.compute, self.compute) {
+            live.swap(compute);
+        }
+        if let (Some(live), Some(console)) = (clients.cluster.console.get(), self.console) {
+            live.swap(Arc::new(console));
+        }
+        if let Some((space, accounts)) = self.aidaptiv {
+            if let Some(live) = clients.cluster.space.get() {
+                live.swap(space);
+            }
+            if let Some(live) = clients.cluster.accounts.get() {
+                live.swap(accounts);
+            }
+        }
     }
 }
 

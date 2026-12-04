@@ -30266,8 +30266,7 @@
           "address",
           "address_from",
           "saved",
-          "token",
-          "waiting_for_restart"
+          "token"
         ],
         "additionalProperties": false,
         "properties": {
@@ -30307,9 +30306,6 @@
                 "type": "null"
               }
             ]
-          },
-          "waiting_for_restart": {
-            "type": "boolean"
           }
         }
       },

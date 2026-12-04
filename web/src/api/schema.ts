@@ -6332,7 +6332,6 @@ export interface components {
             address_from: "file" | "studio" | "missing";
             saved: components["schemas"]["SettingSaved"] | null;
             token: components["schemas"]["ConnectionToken"] | null;
-            waiting_for_restart: boolean;
         };
         ConnectionsView: {
             cards: components["schemas"]["ConnectionCard"][];
