@@ -245,7 +245,7 @@ describe("gpu monitoring", () => {
     server.use(
       serveApi("/api/monitoring/workloads", {
         problem:
-          "Workload placement needs the cluster connection, which is not configured on this server yet.",
+          "Workload placement needs the cluster connection from the [compute] section of studio.toml, and this server has no [compute] section.",
         workloads: [],
       }),
     );

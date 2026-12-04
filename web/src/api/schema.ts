@@ -4316,12 +4316,17 @@ export interface components {
         Allocation: {
             read_at: string;
             last_reconciled_at: string | null;
+            unread_namespaces: components["schemas"]["UnreadNamespace"][];
             slices: components["schemas"]["AllocatedSlice"][];
             bookings: components["schemas"]["HeldBooking"][];
             standby: components["schemas"]["HeldBooking"][];
             drift: components["schemas"]["Drift"][];
             lending: components["schemas"]["LendingSwitches"];
             loans: components["schemas"]["Loan"][];
+        };
+        UnreadNamespace: {
+            namespace: string;
+            reason: string;
         };
         AllocatedSlice: {
             id: string;
@@ -4332,6 +4337,7 @@ export interface components {
             pool: components["schemas"]["BookingPool"];
             purpose: string;
             bookable: boolean;
+            checked: boolean;
             drift: boolean;
             holding: components["schemas"]["HeldBooking"] | null;
         };

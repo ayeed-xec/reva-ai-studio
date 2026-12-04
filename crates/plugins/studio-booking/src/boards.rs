@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use sqlx::PgPool;
+use studio_compute::node::UnreadNamespace;
 use studio_plugin::UserId;
 use time::{Duration, OffsetDateTime, Time};
 use uuid::Uuid;
@@ -35,6 +36,7 @@ pub struct AllocationOverview {
     pub standby: Vec<Booking>,
     pub drift: Vec<DriftRow>,
     pub last_reconciled_at: Option<OffsetDateTime>,
+    pub unread: Vec<UnreadNamespace>,
     pub switches: Switches,
     pub loans: Vec<Loan>,
     pub names: HashMap<Uuid, String>,
@@ -124,11 +126,12 @@ pub async fn allocation(
         .collect();
     let today = store::bookings_overlapping(db, midnight, midnight + Duration::DAY).await?;
     Ok(AllocationOverview {
-        slices: store::slices_in_service(db).await?,
+        slices: desk.settings.slices.iter().map(SliceRow::from).collect(),
         today,
         standby: store::bookings_in_state(db, BookingState::Standby).await?,
         drift: store::drift(db).await?,
         last_reconciled_at: store::last_reconciliation(db).await?,
+        unread: desk.last_check.unread(),
         switches: lending::switches(db).await?,
         loans: lending::loans(db, now).await?,
         names,

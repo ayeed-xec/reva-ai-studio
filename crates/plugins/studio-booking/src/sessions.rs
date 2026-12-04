@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use studio_compute::labels::Labels;
 use studio_compute::names::{ImageRef, LabelKey, LabelValue, Namespace, WorkloadName};
-use studio_compute::node::GpuNode;
+use studio_compute::node::GpuReading;
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::{GpuRequest, Workload, WorkloadKind, WorkloadSpec};
 use studio_plugin::UserId;
@@ -105,6 +105,9 @@ pub async fn running(
     .await
 }
 
-pub async fn nodes(compute: &dyn ComputeProvider) -> Result<Vec<GpuNode>, ComputeError> {
-    answer(compute.gpu_nodes(), ComputeError::Unavailable).await
+pub async fn nodes(
+    compute: &dyn ComputeProvider,
+    namespaces: &[Namespace],
+) -> Result<GpuReading, ComputeError> {
+    answer(compute.gpu_nodes(namespaces), ComputeError::Unavailable).await
 }

@@ -9,7 +9,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::{BookingId, Minutes, Pool};
-use studio_booking::reconcile;
+use studio_booking::reconcile::{self, LastCheck};
 use studio_booking::settings::{BookingConfig, GridConfig, SessionConfig, Settings, SliceConfig};
 use studio_booking::{BOOK_RESEARCHER_SLICE, Booking, MANAGE};
 use studio_compute::fakes::InMemoryCompute;
@@ -41,6 +41,7 @@ pub struct Studio {
     pub metrics: Arc<RecordedMetrics>,
     pub grants: Arc<InMemoryGrants>,
     pub clock: Arc<ManualClock>,
+    pub last_check: Arc<LastCheck>,
 }
 
 impl Studio {
@@ -56,6 +57,12 @@ impl Studio {
         let mut booking = config(student_slices);
         booking.researcher.slot_hours = NonZeroU8::MIN.saturating_add(2);
         Self::build(booking, advertised).await
+    }
+
+    pub async fn reconciling_also(namespace: &str) -> Result<Self, Box<dyn Error>> {
+        let mut booking = config(&["S3"]);
+        booking.reconcile_namespaces.push(namespace.to_owned());
+        Self::build(booking, 1).await
     }
 
     pub async fn new(student_slices: &[&str], advertised: u32) -> Result<Self, Box<dyn Error>> {
@@ -77,6 +84,7 @@ impl Studio {
             metrics: Arc::new(RecordedMetrics::new()),
             grants: Arc::new(InMemoryGrants::default()),
             clock: Arc::new(ManualClock::starting_at(at(9, 0))),
+            last_check: Arc::new(LastCheck::default()),
         };
         reconcile::seed_slices(&studio.desk(), studio.pool(), studio.now()).await?;
         Ok(studio)
@@ -88,6 +96,7 @@ impl Studio {
             compute: Arc::clone(&self.compute) as _,
             metrics: Arc::clone(&self.metrics) as _,
             grants: Arc::clone(&self.grants) as _,
+            last_check: Arc::clone(&self.last_check),
         }
     }
 

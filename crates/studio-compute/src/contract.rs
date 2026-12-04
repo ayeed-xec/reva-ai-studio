@@ -27,7 +27,7 @@ pub async fn run(
 ) -> Result<(), ContractViolation> {
     let session = spec(fixture, "contract-session", WorkloadKind::Session, "a")?;
     let job = spec(fixture, "contract-job", WorkloadKind::BatchJob, "b")?;
-    nodes_report_consistent_capacity(provider).await?;
+    nodes_report_consistent_capacity(provider, fixture).await?;
     created_workload_reads_back(provider, &session).await?;
     duplicate_workload_is_refused(provider, &session).await?;
     labels_select_listed_workloads(provider, &session, &job).await?;
@@ -38,9 +38,17 @@ pub async fn run(
 
 async fn nodes_report_consistent_capacity(
     provider: &dyn ComputeProvider,
+    fixture: &ComputeFixture,
 ) -> Result<(), ContractViolation> {
     const CHECK: &str = "nodes_report_consistent_capacity";
-    let nodes = provider.gpu_nodes().await.during(CHECK)?;
+    let reading = provider
+        .gpu_nodes(std::slice::from_ref(&fixture.allowed))
+        .await
+        .during(CHECK)?;
+    ensure(reading.unread.is_empty(), CHECK, || {
+        "the allowed namespace could not be read".to_owned()
+    })?;
+    let nodes = reading.nodes;
     ensure(!nodes.is_empty(), CHECK, || {
         "no GPU nodes were listed".to_owned()
     })?;

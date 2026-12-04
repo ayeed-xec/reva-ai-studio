@@ -163,7 +163,7 @@ What that means:
 What to use instead (advice, to be agreed with MiPhi, who own Rancher):
 
 1. Create a Rancher user that is not a person, for example `reva-studio`, with global role User-Base only, so that it can do nothing outside the projects and clusters it is given.
-2. Give that user only the project roles Studio needs: for the router, the Inference tier roles it serves. `inference-auth` runs a Kubernetes access review for each tier's router (`student-router`, `researcher-router`, API group `production-stack.vllm.ai`, namespace `reva-inference`), so the user behind the router token needs Inference Student, and Inference Researcher too once `[inference.researcher]` is set, or Inference - All Tiers. People never need their own Rancher key to call a model: Studio access keys reach both tiers through this one user; for the Kubernetes API, namespaced roles in `reva-finetune`, `reva-sessions` (and `reva-notebooks` in stage 2), plus read of nodes, and read of pods in all namespaces (open question WP-10 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)); for metrics, read of Prometheus through the proxy.
+2. Give that user only the project roles Studio needs: for the router, the Inference tier roles it serves. `inference-auth` runs a Kubernetes access review for each tier's router (`student-router`, `researcher-router`, API group `production-stack.vllm.ai`, namespace `reva-inference`), so the user behind the router token needs Inference Student, and Inference Researcher too once `[inference.researcher]` is set, or Inference - All Tiers. People never need their own Rancher key to call a model: Studio access keys reach both tiers through this one user; for the Kubernetes API, namespaced roles in `reva-finetune`, `reva-sessions` (and `reva-notebooks` in stage 2), plus read of nodes, and read of pods in `reva-inference` if its GPUs should be counted (open question WP-10 in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)); Studio never lists pods across all namespaces; for metrics, read of Prometheus through the proxy.
 3. Create the API key for that user with a scope of cluster `local`, not "No Scope", and a short life you can manage (90 days is fine; calendar the renewal).
 4. Use separate keys, in separate files, for separate jobs, so that the console key is not also the router key: router key, metrics key, compute key (for booking, fine-tune and queue), console key. The console key is the only one that needs the cluster console's rights and, if `clusterops` user management is wanted, the right to call `/v3`; hold back every console right you do not intend to use. A cluster-scoped key may not be allowed to call Rancher's global `/v3` user endpoints: confirm on the Rancher version in use **[verify]**; if not, keep `dry_run_only = true` and manage users in Rancher.
 5. Leave `[clusterops] dry_run_only = true` until the key is scoped and MiPhi have agreed which changes Studio may make. Turn it off per decision, not by default.
@@ -527,7 +527,7 @@ No local fallback exists in production: if Entra is unreachable no one can sign 
 | `endpoint` | The student router base URL (`/student/v1`). Everyone reaches its models |
 | `token_file` | The router key (a Rancher API key). Secret |
 | `default_model` | Model Chat selects first. Set it explicitly rather than rely on the router's list order |
-| `embedding_models` | Models that are embedders, so they are not offered for chat. The router does not report a model's task |
+| `embedding_models` | Models that are embedders, so they are not offered for chat. The router does not report a model's task. The lists of `[inference]` and `[inference.researcher]` apply to both tiers, and well-known embedder names (`bge-`, `e5-`, `gte-`, `all-minilm`, `all-mpnet`, or `embed` anywhere) are recognised without being listed |
 | `[inference.researcher]` | Optional. `endpoint` (the researcher router base URL, `/researcher/v1`), `token_file` (its key; the same file as the student router's is fine when one Rancher user holds both tier roles) and `embedding_models`. People holding the permission `gateway.use_research_models` (the built-in Researcher role) reach these models too, through the Playground, signed-in calls and their access keys; lab tokens stay on the student tier. Without this table the researcher tier is the student router, so researchers see the student models only. `--check-config` reads both token files and refuses a plain `http` endpoint |
 
 **`[metrics]`**
@@ -575,6 +575,7 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `base_url`, `kubernetes_path` | Rancher front door and the cluster's proxy path |
 | `token_file` | Rancher API key. Secret |
 | `namespaces` | The only namespaces Studio will create or delete workloads in. A request for any other namespace never leaves Studio |
+| `gpu_namespaces` | Optional. More namespaces whose running pods hold GPUs, such as `reva-inference`. Studio only reads them, to count GPUs in use. Studio never lists pods across the whole cluster: it reads `namespaces`, these, the booking `reconcile_namespaces` and the queue `namespace`. A namespace the key may not read is named on the GPU allocation page instead of stopping the check |
 | `gpu_resources` | Resource names counted as GPUs |
 
 **`[grading]`**: `adapter = "docker"` runs each submission in a container on the Studio host; `image` is the grader image (name and tag). `fake` scores nothing and is for tests. Needs Docker access for the service user (4.2).
@@ -590,7 +591,7 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `[booking.researcher]` | `opens_hour`, `closes_hour` (local hours) and `slot_hours`. Only researchers book; students fine-tune in the class pool |
 | `slices` | The bookable units: `id`, `node`, `gpu`, `mig_instance`, `size_gb`, `pool`, `resource` (the Kubernetes resource name the device plugin advertises), `purpose`, `bookable`. A unit the cluster does not advertise shows as drift |
 | `[booking.sessions]` | What a booking starts: `namespace`, `image`, `command`, `memory_mib`, `stop_grace_seconds` (time to save work before a stop) |
-| `reconcile_namespaces` | Where Studio looks for workloads that hold a slice without a booking |
+| `reconcile_namespaces` | Where Studio looks for workloads that hold a slice without a booking. A namespace the compute key may not read is listed on the GPU allocation page, and the check goes on with the others |
 
 **`[finetune]`**: `namespace`, `trainer_image` and `trainer_command` (must run as a non-root user, no added capabilities), `artefact_root` (where runs write adapters and checkpoints), `memory_mib`, and `models`, the base models people can choose. `[finetune.student_pool]` turns on class fine-tuning for students: `node`, `slice_resource` and `slices` (the MIG instances), `slice_memory_gib`, `budget_gib` (the most one run may need), `runs_per_slice`, `run_minutes`, `max_steps`, `daily_minutes`, `runner_command`, `runner_memory_mib`, `dataset_max_kib`, `utc_offset` and `models` (ids from `models`). It needs `artefact_claim`. Setup and rollback are in RUNBOOK 9.8.
 
@@ -773,7 +774,7 @@ IT:
 MiPhi:
 
 16. Does a cluster-scoped Rancher key work for Studio's reads and writes (section 4.3), and can the global `/v3` calls be given to a separate key?
-17. Can the Rancher user for Studio list pods in all namespaces (OPEN_QUESTIONS WP-10)?
+17. Can the Rancher user for Studio list pods in `reva-inference`, so the GPU check counts the model servers (OPEN_QUESTIONS WP-10)?
 18. Studio now calls `/researcher/v1` with its own router user (section 4.3). Has that user been given Inference Researcher on the Inference project?
 19. Do router, engine and cache logs store prompt text, and for how long?
 20. How `worker-1` keeps its MIG instances after a reboot, so `worker-2` GPU 0 can do the same (RUNBOOK 9.8); the MIG instance ids behind `[monitoring] gpus`.

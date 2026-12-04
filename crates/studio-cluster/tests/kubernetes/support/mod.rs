@@ -37,6 +37,7 @@ pub fn settings(fake: &FakeKubernetes) -> KubernetesSettings {
         kubernetes_path: API_PATH.to_owned(),
         token_file: PathBuf::from("/etc/reva-studio/rancher_token").into(),
         namespaces: vec![NAMESPACE.to_owned(), "reva-notebooks".to_owned()],
+        gpu_namespaces: vec!["llm-serving".to_owned()],
         gpu_resources: vec!["nvidia.com/gpu".to_owned(), MIG.to_owned()],
     }
 }
