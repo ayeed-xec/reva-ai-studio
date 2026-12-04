@@ -4,6 +4,10 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## Unreleased
 
+### Faculty
+
+- **Edit library labs and see their history**: faculty and administrators edit a library lab such as C01 from its page; saving adds the next library version and never changes earlier ones. A new History tab lists every upload, edit, restore, hide and show with who did it, their role and when, the changed details, and the files added, removed or changed, with a line diff for the starter notebook only; solutions and hidden checks are named, never shown. Any older version can be restored, and the restore is recorded as its own change (migration 0057, new permission `labs.edit_library` for faculty and admins).
+
 ### For every role
 
 - **Datasets page loads again**: the web asked for `/api/datasets` while the plugin serves its list at `/api/datasets/datasets`, so the page said it could not be loaded. The web and the API document now use the plugin's address, a host test checks that every plugin address in the API document is served, and the Kaggle panel says Kaggle is not switched on instead of showing an error when the kaggle plugin is off.
@@ -19,7 +23,9 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Fixes
 
+- **Queue**: a job is handed to the cluster only if its time limit ends before the next booked GPU session that needs a share, so a 72-hour job admitted at 07:59 no longer holds a share through three days of bookings (audit H-BK4). The job board says the job waits for that.
 - **Booking**: a session is marked started, and charged, only once its pod is `Running`. Before that the booking says the session is waiting for a free GPU share and is not charged; a session that never ran before the booking ended is charged nothing (audit H-BK2). A session pod that fails, finishes or loses its node mid-booking is deleted and started again by the booking clock, and the minutes it was down are not charged. **Start session** replaces a failed pod instead of doing nothing (H-BK5). Migration 0052 adds three columns to `booking_bookings`.
+- **Fine-tuning**: starting a run creates its job before it closes the booking's session, so a run the cluster refuses no longer leaves the holder with neither a session nor a run (audit M-FT2). A run whose pod is still `Pending` after 30 minutes fails with a message saying it never got its GPU or storage, and a run still `Pending` when the booking ends says it never started, instead of "Stopped because the booking ended" (M-FT1).
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
 
 - **Cluster console, readiness**: **Ready to leave practice mode?** now checks every cluster right the model and serving steps use (29 checks, up from 15), including `get customresourcedefinitions`, `list services`, PVC and PV reads, `cacheservers` and the deletes that replacing an engine needs. `deploy/cluster/rancher/studio-roles.yaml` and RUNBOOK 9.13 list the same set.

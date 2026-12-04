@@ -66,17 +66,20 @@ pub async fn active_for(
         .map_err(unavailable)
 }
 
-pub async fn due_without_session(
+pub async fn booked_between(
     pool: &PgPool,
     resource: &ResourceName,
-    now: OffsetDateTime,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
 ) -> Result<u32, BookingsUnavailable> {
     let due: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM booking_bookings b JOIN booking_slices s ON s.id = b.slice_id \
-         WHERE b.state = 'confirmed' AND s.resource = $1 AND b.starts_at <= $2 AND $2 < b.ends_at",
+         WHERE (b.state = 'confirmed' OR (b.state = 'active' AND b.session_started_at IS NULL)) \
+         AND s.resource = $1 AND b.starts_at < $3 AND b.ends_at > $2",
     )
     .bind(resource.as_str())
-    .bind(now)
+    .bind(from)
+    .bind(to)
     .fetch_one(pool)
     .await
     .map_err(|error| BookingsUnavailable(error.to_string()))?;

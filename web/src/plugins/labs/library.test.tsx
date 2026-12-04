@@ -7,7 +7,7 @@ import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type { LabDetail } from './api';
-import type { LibraryLabSummary, LibraryLabVersion, LibraryList } from './libraryApi';
+import type { LibraryLabHistory, LibraryLabSummary, LibraryLabVersion, LibraryList } from './libraryApi';
 
 const facultyNav: ShellNav = {
   person: { display_name: 'Priya Nair', roles: ['Faculty'] },
@@ -31,11 +31,13 @@ const adminNav: ShellNav = {
   ],
 };
 
-function renderAs(nav: ShellNav, path: string) {
+function renderAs(nav: ShellNav, path: string, rights?: string[]) {
   const admin = nav.person.roles.includes('Admin');
-  const everywhere = admin
-    ? ['labs.create', 'labs.browse_library', 'labs.manage_library', 'people.manage_cohorts']
-    : ['labs.create', 'labs.browse_library'];
+  const everywhere =
+    rights ??
+    (admin
+      ? ['labs.create', 'labs.browse_library', 'labs.edit_library', 'labs.manage_library', 'people.manage_cohorts']
+      : ['labs.create', 'labs.browse_library', 'labs.edit_library']);
   server.use(
     serveApi('/api/auth/me', {
       id: '00000000-0000-7000-8000-0000000000aa',
@@ -562,5 +564,133 @@ describe('lab copied from the library', () => {
 
     await screen.findByRole('heading', { level: 1, name: /Sentiment of Kannada reviews/ });
     expect(screen.queryByRole('region', { name: 'From the lab library' })).not.toBeInTheDocument();
+  });
+});
+
+describe('editing a library lab', () => {
+  it('saves_an_edit_as_a_new_library_version', async () => {
+    let posted: unknown;
+    server.use(
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion),
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/3`, {
+        ...sentimentVersion,
+        version: 3,
+        versions: [1, 2, 3],
+        latest_version: 3,
+        manifest: { ...sentimentVersion.manifest, version: 3, title: 'Kannada review sentiment' },
+      }),
+      http.post(`*/api/labs/library/labs/${sentiment.id}/versions`, async ({ request }) => {
+        posted = await request.json();
+        return HttpResponse.json({ id: sentiment.id, version: 3 }, { status: 201 });
+      }),
+    );
+    const { user, router } = renderAs(facultyNav, `/teaching/library/${sentiment.id}?version=2`);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const form = screen.getByRole('form', { name: `Edit ${sentiment.id}` });
+    const title = within(form).getByRole('textbox', { name: 'Title' });
+    await user.clear(title);
+    await user.type(title, 'Kannada review sentiment');
+    await user.upload(
+      within(form).getByLabelText('Hidden grading checks (checks.py)'),
+      new File(['def check_accuracy(points=10):\n    assert True\n'], 'checks.py', { type: 'text/x-python' }),
+    );
+    await user.click(within(form).getByRole('button', { name: 'Save as a new version' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kannada review sentiment' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?version=3');
+    expect(posted).toEqual({
+      base_version: 2,
+      manifest: { ...sentimentVersion.manifest, title: 'Kannada review sentiment' },
+      checks: 'def check_accuracy(points=10):\n    assert True\n',
+    });
+  });
+
+  it('lists_who_changed_what_and_restores_an_older_version', async () => {
+    const history: LibraryLabHistory = {
+      id: sentiment.id,
+      can_edit: true,
+      events: [
+        {
+          kind: 'edit',
+          version: 2,
+          restored_from: null,
+          file_name: null,
+          by: { name: 'Priya Nair', roles: ['Faculty'] },
+          at: '2026-12-01T05:30:00Z',
+          changes: [{ field: 'Title', before: 'Kannada sentiment', after: 'Sentiment of Kannada reviews' }],
+          files: [
+            {
+              name: 'starter.ipynb',
+              change: 'changed',
+              diff: [
+                { kind: 'skipped', text: '4' },
+                { kind: 'removed', text: 'reviews = None' },
+                { kind: 'added', text: 'reviews = pd.read_csv(path)' },
+              ],
+            },
+            { name: 'checks.py', change: 'changed', diff: null },
+          ],
+        },
+        {
+          kind: 'upload',
+          version: 1,
+          restored_from: null,
+          file_name: 'reva-labs.zip',
+          by: { name: 'Asha Rao', roles: ['Admin'] },
+          at: '2026-11-20T05:30:00Z',
+          changes: [],
+          files: [],
+        },
+      ],
+    };
+    let restored = false;
+    server.use(
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion),
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/3`, { ...sentimentVersion, version: 3 }),
+      serveApi(`/api/labs/library/labs/${sentiment.id}/history`, history),
+      http.post(`*/api/labs/library/labs/${sentiment.id}/versions/1/restore`, () => {
+        restored = true;
+        return HttpResponse.json({ id: sentiment.id, version: 3 }, { status: 201 });
+      }),
+    );
+    const { user, router } = renderAs(facultyNav, `/teaching/library/${sentiment.id}?version=2`);
+
+    await user.click(await screen.findByRole('tab', { name: 'History' }));
+    const changes = await screen.findByRole('list', { name: 'Changes' });
+    expect(within(changes).getByRole('heading', { name: 'Version 2 saved from an edit' })).toBeInTheDocument();
+    expect(within(changes).getByText(/Priya Nair \(Faculty\)/)).toBeInTheDocument();
+    expect(within(changes).getByRole('heading', { name: 'Version 1 uploaded in reva-labs.zip' })).toBeInTheDocument();
+    expect(within(changes).getByRole('cell', { name: 'Sentiment of Kannada reviews' })).toBeInTheDocument();
+    const diff = within(changes).getByLabelText('Starter notebook changes');
+    expect(diff).toHaveTextContent('- reviews = None');
+    expect(diff).toHaveTextContent('+ reviews = pd.read_csv(path)');
+    expect(diff).toHaveTextContent('… 4 unchanged lines');
+    expect(within(changes).getByText('Its contents are never shown here.')).toBeInTheDocument();
+    expect(within(changes).queryByRole('button', { name: 'Restore version 2' })).not.toBeInTheDocument();
+
+    await user.click(within(changes).getByRole('button', { name: 'Restore version 1' }));
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?version=3');
+    });
+    expect(restored).toBe(true);
+  });
+
+  it('shows_no_edit_button_or_history_to_people_without_the_rights', async () => {
+    server.use(serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion));
+    renderAs(facultyNav, `/teaching/library/${sentiment.id}?version=2`, ['labs.open']);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sentiment of Kannada reviews' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'History' })).not.toBeInTheDocument();
+  });
+
+  it('shows_the_history_but_no_edit_button_to_someone_who_may_only_browse', async () => {
+    server.use(serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion));
+    renderAs(facultyNav, `/teaching/library/${sentiment.id}?version=2`, ['labs.browse_library']);
+
+    expect(await screen.findByRole('tab', { name: 'History' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 });

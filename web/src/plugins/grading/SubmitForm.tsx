@@ -3,7 +3,7 @@ import { Button } from '../../ui/Button';
 import { Field, TextInput } from '../../ui/Field';
 import { useToasts } from '../../ui/toasts';
 import { isNotebook, useSubmitNotebook } from './api';
-import { readText } from './readText';
+import { readText } from '../../ui/readText';
 
 const NOT_A_NOTEBOOK = 'This file is not a Jupyter notebook. Choose the .ipynb file of your lab.';
 
