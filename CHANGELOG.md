@@ -6,6 +6,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Admin
 
+- **Administration, Connections**: a saved connection is checked and then used at once, with no restart. This covers the Rancher cluster, both model routers, Prometheus, Alertmanager and Hugging Face, address and token. An address or token that does not answer is refused and the studio keeps the connection it had; a request already running finishes on the old one. Each switch is written to the audit log as `SWAP`. The restart panel is gone from the page.
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0053, new permission `monitoring.view_usage` for admins).
 
 ### Fixes
@@ -17,6 +18,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 - **Cluster console, readiness**: **Ready to leave practice mode?** now checks every cluster right the model and serving steps use (29 checks, up from 15), including `get customresourcedefinitions`, `list services`, PVC and PV reads, `cacheservers` and the deletes that replacing an engine needs. `deploy/cluster/rancher/studio-roles.yaml` and RUNBOOK 9.13 list the same set.
 - **Cluster console, Model files and serving**: a missing `pods/log` right no longer breaks the Model files page or every model and serving preview. Folder checks say **Log not readable (permission)** and downloads say so in their note. A missing `get customresourcedefinitions` right no longer stops the Model serving page: it lists the engines and marks the add-on check **Unknown**.
+- **Cluster console, Hugging Face downloads**: the saved token goes into a secret made for that one download, which is deleted when the download ends. The shared `reva-hf-token` secret is no longer written, so delete it on the cluster (RUNBOOK 9.13). A download can name its own token secret only if the name starts with `hf-`, so no other secret in `reva-inference` reaches a helper. Downloads arrive in a hidden `.partial` folder and take their name only when complete, so a failed download no longer looks ready, and a retry resumes it instead of being refused.
 
 ### Fixes
 

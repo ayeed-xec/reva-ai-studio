@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { answerOf, completed, studioApi } from "../../api/client";
+import { answerOf, studioApi } from "../../api/client";
 import type { components } from "../../api/schema";
 
 type Schemas = components["schemas"];
@@ -66,10 +66,6 @@ export function checkConnection(
       params: { path: { connection } },
     }),
   );
-}
-
-export function restartStudio(): Promise<void> {
-  return completed(studioApi.POST("/api/settings/restart"));
 }
 
 export function formatMoment(at: string): string {
