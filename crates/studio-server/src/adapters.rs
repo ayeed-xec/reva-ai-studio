@@ -38,6 +38,8 @@ use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
 use studio_models::{Models, ModelsParts, Settings as ModelsSettings};
 use studio_notebooks::{HubConnection, Notebooks};
+use studio_observability::IntCounter;
+use studio_observability::langfuse::{Langfuse, LangfuseSettings};
 use studio_people::{ClassLists, GrantLedger};
 use studio_plugin::{Plugin, SystemClock};
 use studio_ports::blobs::BlobStore;
@@ -53,6 +55,7 @@ use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;
 use studio_ports::submissions::Submissions;
+use studio_ports::traces::{ModelTrace, ModelTraces};
 use studio_ports::value::{InvalidValue, SecretText};
 use studio_queue::Queue;
 use studio_queue::config::Settings as QueueSettings;
@@ -62,7 +65,7 @@ use crate::aidaptiv::RancherAccounts;
 use crate::bookings::PgBookings;
 use crate::config::{
     BlobsConfig, ComputeConfig, Config, GpuConfig, GradingConfig, GrantsConfig, InferenceConfig,
-    MetricsConfig, NotebooksConfig,
+    LangfuseConfig, MetricsConfig, NotebooksConfig,
 };
 use crate::grants::{AllowanceGrants, ApprovedGrants};
 use crate::kaggle::{IntakeShelf, LabFolderBridge};
@@ -70,6 +73,7 @@ use crate::live::{Clients, ClusterClients, Live};
 use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp, SecretsNotSetUp};
 use crate::notebooks::PgLabShelf;
 use crate::private_models::PrivateEngines;
+use crate::store;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const FAKE_CHAT_MODEL: &str = "fake-student-chat";
@@ -123,6 +127,12 @@ pub fn placement(config: Option<&ComputeConfig>) -> Result<Option<Placement>, Ad
 pub enum AdapterError {
     #[error("the cluster HTTP client could not be built: {0}")]
     HttpClient(#[from] reqwest::Error),
+    #[error("telemetry.langfuse.secret_key_file: {0}")]
+    LangfuseSecret(SecretFileError),
+    #[error(
+        "telemetry.langfuse.sample_rate must be from 0 to 1, such as 0.25 for one call in four"
+    )]
+    LangfuseSampleRate,
     #[error("metrics.token_file: {0}")]
     ClusterToken(#[from] SecretFileError),
     #[error("metrics.endpoint: {0}")]
@@ -668,6 +678,75 @@ impl Ports {
             placement: None,
         })
     }
+}
+
+struct WithPeople {
+    pool: PgPool,
+    inner: Arc<dyn ModelTraces>,
+}
+
+impl ModelTraces for WithPeople {
+    fn enabled(&self) -> bool {
+        self.inner.enabled()
+    }
+
+    fn captures_content(&self) -> bool {
+        self.inner.captures_content()
+    }
+
+    fn record(&self, mut trace: ModelTrace) {
+        if !self.inner.enabled() {
+            return;
+        }
+        let pool = self.pool.clone();
+        let inner = Arc::clone(&self.inner);
+        tokio::spawn(async move {
+            match store::trace_people(&pool, trace.user).await {
+                Ok((role, cohort)) => {
+                    trace.role = role;
+                    trace.cohort = cohort;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, request = %trace.id, "the role and batch of a traced call could not be read");
+                }
+            }
+            inner.record(trace);
+        });
+    }
+}
+
+pub fn with_people(pool: PgPool, traces: Arc<dyn ModelTraces>) -> Arc<dyn ModelTraces> {
+    Arc::new(WithPeople {
+        pool,
+        inner: traces,
+    })
+}
+
+pub fn langfuse(
+    config: Option<&LangfuseConfig>,
+    dropped: IntCounter,
+) -> Result<Arc<Langfuse>, AdapterError> {
+    let settings = config
+        .map(|config| {
+            if !(0.0..=1.0).contains(&config.sample_rate) {
+                return Err(AdapterError::LangfuseSampleRate);
+            }
+            let secret = SecretString::from_file(&config.secret_key_file)
+                .map_err(AdapterError::LangfuseSecret)?;
+            Ok(LangfuseSettings {
+                enabled: config.enabled,
+                host: config.host.clone(),
+                public_key: config.public_key.trim().to_owned(),
+                secret_key: SecretText::new(secret.expose()),
+                sample_rate: config.sample_rate,
+                capture_content: config.capture_content,
+            })
+        })
+        .transpose()?;
+    let http = reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()?;
+    Ok(Langfuse::start(http, settings, dropped))
 }
 
 fn http() -> Result<reqwest::Client, reqwest::Error> {

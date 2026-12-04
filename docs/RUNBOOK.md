@@ -455,7 +455,7 @@ kubectl get clusterqueue researcher-pool -o jsonpath='{.status.conditions[?(@.ty
 kubectl -n reva-finetune get localqueue researcher-jobs
 ```
 
-The ClusterQueue prints `True`. Its quota is the three free 48 GB shares on `worker-1` (the fourth holds the research model), 48 CPUs and 192 GiB of memory. The flavor sends every admitted job to nodes labelled `reva.miphi.ai/workload=researcher`. The studio itself hands a job to Kueue only when the shares are free and not held by a booking that is due, so Kueue is the second guard, not the first.
+The ClusterQueue prints `True`. Its quota is the three free 48 GB shares on `worker-1` (the fourth holds the research model), 48 CPUs and 192 GiB of memory. The flavor sends every admitted job to nodes labelled `reva.miphi.ai/workload=researcher`. The studio itself hands a job to Kueue only when the shares are free and the job's time limit (`max_run_hours`) ends before the next booked GPU session that would need one of them, so a queued job never holds a share a booking was promised. Kueue is the second guard, not the first. A long job therefore waits while bookings are close together; the job board says so.
 
 Rollback: `kubectl delete -f deploy/cluster/kueue/local-queue.yaml -f deploy/cluster/kueue/cluster-queue.yaml -f deploy/cluster/kueue/resource-flavor.yaml`.
 
@@ -591,7 +591,7 @@ Rollback: take the three names out of `[plugins] enabled`, restart, and remove w
 ### 9.7 Check each feature once
 
 1. **Booking.** Book R1 for now as a researcher and check in. `kubectl -n reva-finetune get pods -l studio.reva.edu.in/booking -o wide` shows `booking-<id>` `Running` on `worker-1`. Students do not book; they fine-tune in the class pool (9.8).
-2. **Fine-tune.** In the researcher's active R1 booking, start a LoRA run of `Qwen/Qwen2.5-0.5B` on a dataset from 9.1. The form warns that the session closes while the run uses the GPU; after starting, `booking-<id>` is gone and the run's pod is on `worker-1` with `/data/models` and `/data/datasets` mounted read-only. `kubectl -n reva-finetune get jobs -l studio.reva.edu.in/finetune-run` shows the job, and `kubectl -n reva-finetune logs -l studio.reva.edu.in/finetune-run --tail=20` prints one `epoch` line per epoch. When it succeeds, the run page lists the adapter under `/artefacts/finetune/<run id>/adapter`. The session does not come back by itself: press **Start session** on the booking and `booking-<id>` runs again until the booking ends.
+2. **Fine-tune.** In the researcher's active R1 booking, start a LoRA run of `Qwen/Qwen2.5-0.5B` on a dataset from 9.1. The form warns that the session closes while the run uses the GPU; after starting, `booking-<id>` is gone and the run's pod is on `worker-1` with `/data/models` and `/data/datasets` mounted read-only. `kubectl -n reva-finetune get jobs -l studio.reva.edu.in/finetune-run` shows the job, and `kubectl -n reva-finetune logs -l studio.reva.edu.in/finetune-run --tail=20` prints one `epoch` line per epoch. When it succeeds, the run page lists the adapter under `/artefacts/finetune/<run id>/adapter`. The session does not come back by itself: press **Start session** on the booking and `booking-<id>` runs again until the booking ends. The studio creates the run's job first and closes the session only once the cluster has taken it, so a run the cluster refuses (the start answers 503) leaves the session running. A run whose pod is still `Pending` after 30 minutes is marked **Failed** with "The run waited 30 minutes for the GPU or a storage folder it needs and never started" and its job is deleted; one still `Pending` when the booking ends is **Stopped** with "The run never started before the booking ended".
 3. **Queue.** Submit a 1-share job with the `reva-pytorch:0.2.0` image and a short command. `kubectl -n reva-finetune get workloads.kueue.x-k8s.io` shows it admitted, and its pod runs on `worker-1` with `CHECKPOINT_DIR` under `/checkpoints/<user id>/`.
 
 A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are taken: by a booking session (each active booking holds one share, used by its session pod or by a fine-tune run, which closes the session first), by a research model, or by queued jobs. A session started again while a run is still going waits for the run to end.
@@ -933,7 +933,17 @@ Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **
 - Each key is sealed as `kaggle.key.<user id>` in `studio_secrets`. **Disconnect Kaggle** removes it. Kaggle keys do not expire, so a person who suspects theirs leaked makes a new token on kaggle.com and connects again.
 - Turn it off: switch Kaggle off on **Administration, Features**, or remove `"kaggle"` from `[plugins] enabled` and restart. Saved keys stay sealed until each person disconnects; their names all start with `kaggle.key.`.
 
-### 11.7 Langfuse
+### 11.7 Insights
+
+**Insights** shows management how the studio is used: active people, top users, students' labs and grades, faculty and researchers' use, and AI requests per model, over chosen dates and filtered by role, batch, programme and model. No page shows chat contents.
+
+- Turn it on: add `"insights"` to `[plugins] enabled` and restart. Give managers the **Management** role on **Access**: it holds `insights.view`, which shows people by pseudonym (`P-` and ten characters). Only `insights.view_people`, which admins hold, shows names and emails.
+- The pages read rollup tables (`insights_*`), never the raw tables. A job, `insights.refresh`, rebuilds them every 15 minutes. The first visit to the page starts it. The first run fills the last 400 days, and later runs redo the last 7. **Figures as of** at the top of the page says when it last ran; if that is more than 30 minutes old, look for `insights.refresh` in `journalctl --user -u studio-server`.
+- Each Monday the refresh queues `insights.summarise`, which asks `Qwen3.8-27B-FP8` on the researcher tier for a summary of the week before. It sends only totals for the week and the week before, by model, lab title and programme: no names, ids, prompts or chat text. If the router is down the job fails and retries; the other pages are not affected.
+- AI usage is read from the gateway's records (`origin = 'studio'` in `insights_ai_daily`). A Langfuse source would add its own rows with another origin.
+- Turn it off: remove `"insights"` from `[plugins] enabled` and restart. The rollup tables stay until migration 0056 is rolled back.
+
+### 11.8 Langfuse
 
 Model-call traces go to a Langfuse on the MiPhi cluster. Installing, upgrading, backing it up and rolling it back, and the IT and MiPhi checklist, are in [deploy/langfuse/README.md](../deploy/langfuse/README.md). Sending is switched on and off, sampled, and stripped of prompt and answer text on **Administration, Settings, Connections, Langfuse**, without a restart. If Langfuse is down the studio drops traces and counts them in `studio_langfuse_dropped_total`; chat is never slowed or failed by it.
 

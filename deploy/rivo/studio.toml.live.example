@@ -196,3 +196,11 @@ helper_image = "ghcr.io/ayeed-xec/reva-helper:<VERSION>@sha256:<DIGEST>"
 upload_dir = "/var/lib/reva-studio/model-uploads"
 max_upload_gib = 500
 gpu_memory_gib = 96
+
+[telemetry.langfuse]
+enabled = false
+host = "https://langfuse.gpu.reva.edu.in"
+public_key = "pk-lf-<from the reva-langfuse-init Secret>"
+secret_key_file = "__HOME__/reva-studio/secrets/langfuse_secret_key"
+sample_rate = 1.0
+capture_content = true

@@ -164,8 +164,11 @@ pub(crate) async fn start(
     )
     .map_err(FinetuneError::Spec)?;
     let manifest = serde_json::to_value(job.manifest()).map_err(FinetuneError::Encode)?;
-    within(trainer.bookings.close_session(booking.id)).await?;
     within(trainer.compute.create_workload(job.workload())).await?;
+    if let Err(error) = within(trainer.bookings.close_session(booking.id)).await {
+        remove_workload(trainer, &job.workload().namespace, &job.workload().name).await;
+        return Err(error);
+    }
     let recorded = store::insert_run(
         state.db.pool(),
         &NewRun {
@@ -354,7 +357,7 @@ async fn observe(
     );
     let mut transaction = state.db.pool().begin().await?;
     let mut applied = None;
-    if let Some(mut change) = domain::observe(run.state, phase, active) {
+    if let Some(mut change) = domain::observe(run.state, phase, active, now - run.started_at) {
         if let Some(finished) = &finished {
             report::explain(&mut change, finished);
         }

@@ -30,6 +30,7 @@ pub mod notebooks;
 pub mod notifier;
 pub mod roster;
 pub mod submissions;
+pub mod traces;
 pub mod value;
 
 #[cfg(feature = "contract")]

@@ -172,6 +172,11 @@ A faculty lab copied from version 1 stays on version 1. When version 2 arrives, 
 says **A newer library version is available** with a **Compare** link. Nothing is ever
 overwritten automatically; faculty copy the new version when they choose.
 
+Faculty and administrators can also edit a library lab in the studio, or restore an older
+version. Each edit or restore is saved as the next version, records who made it, and appears
+in the lab's **History** with the upload, hide and show events. A later bundle for that lab
+must have a version above the newest one, including edited versions.
+
 ## Making the zip
 
 From the folder that holds `library.json`:
@@ -198,5 +203,6 @@ On macOS, select them and choose **Compress**.
 |-----------------------|-----------------------|-------------------------------------------------|
 | `labs.browse_library` | Faculty, Admin        | Browse, preview, compare and copy library labs. |
 | `labs.manage_library` | Admin                 | Upload bundles, see upload history, hide labs.  |
+| `labs.edit_library`   | Faculty, Admin        | Edit library labs as new versions and restore old ones. |
 
 Copying also needs `labs.create`, the same right needed to create a lab from scratch.
