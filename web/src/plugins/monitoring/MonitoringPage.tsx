@@ -1,4 +1,5 @@
 import { useRights } from "../../shell/useRights";
+import { ButtonLink } from "../../ui/Button";
 import { PageHead } from "../../ui/PageHead";
 import { AidaptivCard } from "./AidaptivCard";
 import { AlertsPanel } from "./AlertsPanel";
@@ -16,6 +17,13 @@ export default function MonitoringPage() {
       <PageHead
         title="Monitoring and alerts"
         subtitle="GPU memory and who is using each GPU, memory and CPU on every node, and firing alerts. Read from Prometheus and the cluster every 15 seconds."
+        actions={
+          rights.everywhere("monitoring.view_usage") ? (
+            <ButtonLink to="/admin/monitoring/usage">
+              GPU usage by person
+            </ButtonLink>
+          ) : null
+        }
       />
       <div className="flex flex-col gap-4">
         <ClusterSummary />

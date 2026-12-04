@@ -61,6 +61,9 @@ pub trait MetricsSource: Send + Sync {
         metric: ClusterMetric,
         query: &RangeQuery,
     ) -> Result<Vec<Point>, MetricsError>;
+
+    /// GPU memory each pod held, summed over the `window` before now.
+    async fn gpu_memory_by_pod(&self, window: Duration) -> Result<Vec<PodGpuMemory>, MetricsError>;
 }
 
 /// A cluster-wide total kept as history.
@@ -167,6 +170,15 @@ pub struct PodMemory {
     pub pod: PodName,
     /// Its working set, in bytes.
     pub memory_bytes: f64,
+}
+
+/// The GPU memory one pod held over a window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PodGpuMemory {
+    /// The pod.
+    pub pod: PodName,
+    /// Memory held, summed over time, in byte-hours.
+    pub byte_hours: f64,
 }
 
 /// A per-device GPU measurement.

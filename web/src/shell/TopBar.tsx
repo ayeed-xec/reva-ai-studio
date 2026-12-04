@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Pill } from '../ui/Pill';
 import { initials } from './persona';
-import revaLogo from './reva-university-logo.png';
+import revaLogo from './reva-university-logo.svg';
 
 interface TopBarProps {
   person: Person | undefined;
@@ -31,7 +31,7 @@ export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSign
         <Icon name="menu" />
       </button>
       <Link to="/" aria-label="REVA AI Studio home" className="flex min-w-0 items-center gap-3 rounded-box no-underline">
-        <img src={revaLogo} alt="REVA University" width="251" height="30" className="h-6 w-auto shrink-0 brightness-0 sm:h-7.5" />
+        <img src={revaLogo} alt="REVA University" width="108" height="30" className="h-7 w-auto shrink-0 sm:h-9" />
         <span className="hidden border-l border-line-strong pl-3 text-sm font-semibold whitespace-nowrap text-ink sm:inline">
           AI Studio
         </span>

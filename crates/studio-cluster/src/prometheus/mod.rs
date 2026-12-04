@@ -9,8 +9,8 @@ use studio_auth::secret::SecretString;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::ModelId;
 use studio_ports::metrics::{
-    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
-    RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource,
+    PodGpuMemory, PodName, Point, RangeQuery, Reading, ServingMetric,
 };
 use url::Url;
 
@@ -124,5 +124,27 @@ impl MetricsSource for PrometheusSource {
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    async fn gpu_memory_by_pod(
+        &self,
+        window: std::time::Duration,
+    ) -> Result<Vec<PodGpuMemory>, MetricsError> {
+        Ok(self
+            .api
+            .instant(&promql::gpu_memory_by_pod(window))
+            .await?
+            .into_iter()
+            .filter_map(|sample| {
+                Some(PodGpuMemory {
+                    pod: PodName {
+                        namespace: sample.labels.get(promql::NAMESPACE_LABEL)?.clone(),
+                        pod: sample.labels.get(promql::POD_LABEL)?.clone(),
+                        container: None,
+                    },
+                    byte_hours: sample.value * promql::BYTES_PER_MEBIBYTE,
+                })
+            })
+            .collect())
     }
 }

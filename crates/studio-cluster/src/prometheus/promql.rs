@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::ModelId;
@@ -27,6 +28,8 @@ pub(super) const TOP_PODS_PER_NODE: u8 = 5;
 const MODEL_LABEL: &str = "model_name";
 const PERCENT: u8 = 100;
 const CPU_WINDOW: &str = "5m";
+const MEMORY_STEP: Duration = Duration::from_secs(300);
+const SECONDS_PER_HOUR: u64 = 3600;
 const HOST_NAMES: &str = "on (instance) group_left (nodename) node_uname_info";
 
 pub(super) fn gpu_by_device(metric: GpuMetric) -> String {
@@ -61,6 +64,15 @@ pub(super) fn node_cpu_count() -> String {
 pub(super) fn top_pods_by_memory() -> String {
     format!(
         "topk by ({KUBE_NODE_LABEL}) ({TOP_PODS_PER_NODE}, sum by ({NAMESPACE_LABEL}, {POD_LABEL}) (container_memory_working_set_bytes{{container!=\"\", container!=\"POD\"}}) * on ({NAMESPACE_LABEL}, {POD_LABEL}) group_left ({KUBE_NODE_LABEL}) max by ({NAMESPACE_LABEL}, {POD_LABEL}, {KUBE_NODE_LABEL}) (kube_pod_info))"
+    )
+}
+
+pub(super) fn gpu_memory_by_pod(window: Duration) -> String {
+    format!(
+        "sum by ({NAMESPACE_LABEL}, {POD_LABEL}) (sum_over_time({FB_USED}{{{POD_LABEL}!=\"\"}}[{}s:{}s])) * {} / {SECONDS_PER_HOUR}",
+        window.as_secs(),
+        MEMORY_STEP.as_secs(),
+        MEMORY_STEP.as_secs()
     )
 }
 
@@ -217,6 +229,14 @@ mod tests {
                 r#"(container_memory_working_set_bytes{container!="", container!="POD"}) "#,
                 "* on (namespace, pod) group_left (node) max by (namespace, pod, node) (kube_pod_info))"
             )
+        );
+    }
+
+    #[test]
+    fn pod_gpu_memory_is_sampled_every_five_minutes_and_summed_into_mebibyte_hours() {
+        assert_eq!(
+            gpu_memory_by_pod(Duration::from_secs(864_000)),
+            r#"sum by (namespace, pod) (sum_over_time(DCGM_FI_DEV_FB_USED{pod!=""}[864000s:300s])) * 300 / 3600"#
         );
     }
 

@@ -5,6 +5,7 @@ mod declared;
 mod events;
 mod extensions;
 mod features;
+mod gpu_usage;
 mod grants;
 mod health;
 mod jobs;

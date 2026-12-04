@@ -132,6 +132,7 @@ async fn inference_latency_delays_first_token_and_interval_paces_the_rest() -> T
         messages: vec![ChatMessage {
             role: Role::User,
             content: "Spell abc".to_owned(),
+            images: Vec::new(),
         }],
         max_tokens: 16.try_into()?,
     };

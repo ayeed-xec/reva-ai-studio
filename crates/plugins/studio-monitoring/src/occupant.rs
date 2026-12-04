@@ -10,6 +10,7 @@ const EXPERIMENT_PREFIX: &str = "experiment-";
 const CLASS_FINETUNE_PREFIX: &str = "finetune-class-gpu-";
 const FINETUNE_PREFIX: &str = "finetune-";
 const NOTEBOOK_PREFIX: &str = "jupyter-";
+const AIDAPTIV_JOB_PREFIX: &str = "aidaptiv-job-";
 const EMBEDDER_MARK: &str = "embed";
 const FREE_BELOW_BYTES: f64 = 1_073_741_824.0;
 
@@ -110,6 +111,14 @@ pub(crate) fn describe(
     Occupant { kind, label }
 }
 
+pub(crate) fn started_by_studio(pod: &PodName) -> bool {
+    pod.pod.starts_with(AIDAPTIV_JOB_PREFIX)
+        || matches!(
+            one(pod, &ServedModels::default()).0,
+            Use::Serving | Use::Booking | Use::Training
+        )
+}
+
 fn one(pod: &PodName, served: &ServedModels) -> (Use, String) {
     let name = pod.pod.as_str();
     if pod.namespace == INFERENCE_NAMESPACE {
@@ -197,6 +206,25 @@ mod tests {
                 label: "Student chat model (Llama-3.2-1B)".to_owned(),
             }
         );
+    }
+
+    #[test]
+    fn only_pods_the_studio_did_not_start_are_unattributed() {
+        let studio = [
+            pod(INFERENCE_NAMESPACE, "student-llm-5d9f7-x2k9q"),
+            pod("reva-finetune", "finetune-class-gpu-0-abcde"),
+            pod("reva-finetune", "finetune-0190c4a2"),
+            pod("reva-sessions", "booking-0190c4a2"),
+            pod("reva-research", "experiment-0190c4a2"),
+            pod("reva-finetune", "aidaptiv-job-0190c4a2"),
+        ];
+        let others = [
+            pod("reva-finetune", "aidaptiv-test-researcher"),
+            pod("jupyterhub", "jupyter-asha"),
+        ];
+
+        assert!(studio.iter().all(started_by_studio));
+        assert!(!others.iter().any(started_by_studio));
     }
 
     #[test]

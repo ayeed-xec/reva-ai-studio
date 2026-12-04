@@ -459,6 +459,221 @@
         }
       }
     },
+    "/api/monitoring/usage": {
+      "get": {
+        "operationId": "getGpuUsageByPerson",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "description": "Chart buckets: day or week.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GPU-hours per person and per kind of GPU in the period, from the studio's own booking and fine-tuning records, with a day or week series of GPU-hours and distinct people. A session still running counts up to now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuUsageReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date or range is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The usage records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/usage/export": {
+      "get": {
+        "operationId": "exportGpuUsageByPerson",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period, India time. Defaults to 29 days before to.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period, India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "description": "Chart buckets: day or week.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The per-person table as CSV: person_id, name, email, role, batches, one gpu_hours_<kind> column per kind of GPU used, total_gpu_hours, sessions, last_used_at. Each export is written to the audit log.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date or range is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The usage records or the audit log could not be read or written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/usage/unattributed": {
+      "get": {
+        "operationId": "getUnattributedGpuUse",
+        "responses": {
+          "200": {
+            "description": "GPU memory each pod held over the last window_days, from Prometheus, leaving out the studio's own model servers and Jobs. Not tied to a person and limited to Prometheus retention; problem says why the query failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnattributedBoard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/monitoring/alerts": {
       "get": {
         "operationId": "getAlertBoard",
@@ -34723,6 +34938,198 @@
           "can_mark": {
             "type": "boolean",
             "description": "You may ask for it: aiDAPTIV is on, you hold datasets.store_more, and the dataset is Mine: shared and not hidden. Everyone who uses aiDAPTIV sees the same folder, so private datasets never go there."
+          }
+        }
+      },
+      "GpuUsePoint": {
+        "type": "object",
+        "required": [
+          "start",
+          "gpu_hours",
+          "people"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the bucket, India time."
+          },
+          "gpu_hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct people who used a GPU in the bucket."
+          }
+        }
+      },
+      "PersonGpuUse": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "email",
+          "role",
+          "batches",
+          "gpu_hours",
+          "total_gpu_hours",
+          "sessions",
+          "last_used_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "description": "admin, faculty, researcher or student."
+          },
+          "batches": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The classes or batches the person is enrolled in, comma separated."
+          },
+          "gpu_hours": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "GPU-hours by kind of GPU: gpu for a whole GPU, a MIG profile such as mig-2g.48gb, or aidaptiv."
+          },
+          "total_gpu_hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Booked sessions and fine-tuning runs."
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GpuUsageReport": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "bucket",
+          "people",
+          "gpu_hours",
+          "sessions",
+          "series",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week"
+            ]
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct people who used a GPU in the period."
+          },
+          "gpu_hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuUsePoint"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonGpuUse"
+            }
+          }
+        }
+      },
+      "UnattributedPod": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod",
+          "memory_byte_hours"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          },
+          "memory_byte_hours": {
+            "type": "number",
+            "format": "double",
+            "description": "GPU memory held, summed over time, in byte-hours."
+          }
+        }
+      },
+      "UnattributedBoard": {
+        "type": "object",
+        "required": [
+          "window_days",
+          "problem",
+          "pods"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "window_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnattributedPod"
+            }
           }
         }
       },
