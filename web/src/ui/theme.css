@@ -15,6 +15,7 @@
   --color-line-strong: #d0d4db;
   --color-bg: #ffffff;
   --color-side: #f7f7f8;
+  --color-canvas: #fafafb;
   --color-hover: #eef0f3;
   --color-brand: #ee780a;
   --color-brand-2: #f48120;
@@ -53,6 +54,7 @@
   --radius-pill: 999px;
 
   --shadow-*: initial;
+  --shadow-card: 0 1px 2px 0 rgb(22 25 34 / 0.05), 0 1px 3px 0 rgb(22 25 34 / 0.04);
   --inset-shadow-*: initial;
   --drop-shadow-*: initial;
   --text-shadow-*: initial;
@@ -73,6 +75,16 @@
     line-height: var(--text-base--line-height);
     color: var(--color-text);
     background-color: var(--color-bg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   :focus-visible {

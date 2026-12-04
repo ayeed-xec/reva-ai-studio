@@ -21,7 +21,7 @@ describe('lazy plugin pages', () => {
     const { user, labs, monitoring } = studentStudio('/');
 
     const nav = await screen.findByRole('navigation', { name: 'Studio' });
-    await user.click(await within(nav).findByRole('link', { name: 'Labs' }));
+    await user.click(await within(nav).findByRole('link', { name: 'My labs' }));
     await screen.findByRole('heading', { level: 1, name: 'Labs' });
     await user.click(within(nav).getByRole('link', { name: 'Home' }));
     await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' });

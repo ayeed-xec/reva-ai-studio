@@ -9,7 +9,7 @@ const tones: Record<PillTone, string> = {
 };
 
 interface PillProps {
-  tone?: PillTone;
+  tone?: PillTone | undefined;
   children: string;
 }
 
