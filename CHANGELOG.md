@@ -11,6 +11,7 @@ Every change that reaches `main` is listed here under the release that first shi
 ### Fixes
 
 - **Booking**: a session is marked started, and charged, only once its pod is `Running`. Before that the booking says the session is waiting for a free GPU share and is not charged; a session that never ran before the booking ended is charged nothing (audit H-BK2). A session pod that fails, finishes or loses its node mid-booking is deleted and started again by the booking clock, and the minutes it was down are not charged. **Start session** replaces a failed pod instead of doing nothing (H-BK5). Migration 0052 adds three columns to `booking_bookings`.
+- **Booking**: a booking is refused when the GPU shares bookings can use at that time are all taken, counting live pods outside bookings (a research model, a stray pod, a queued job) as well as other bookings; check-in waits, uncharged, while such a pod holds the share. Before, a third booking on `worker-1` was confirmed and its session sat `Pending` (audit H-BK1).
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Numbers 0051 and 0052 are left for open pull requests.
 
 ### Fixes

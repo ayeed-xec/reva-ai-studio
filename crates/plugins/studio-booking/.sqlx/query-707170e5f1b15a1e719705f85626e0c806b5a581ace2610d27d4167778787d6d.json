@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\"\n           FROM booking_bookings held\n           JOIN booking_slices s ON s.id = held.slice_id\n           WHERE s.node = $1 AND s.resource = $2\n             AND held.state = ANY($3)\n             AND held.starts_at < $5 AND held.ends_at > $4\n             AND held.id IS DISTINCT FROM $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "booking_state[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "booking_state",
+                  "kind": {
+                    "Enum": [
+                      "standby",
+                      "confirmed",
+                      "active",
+                      "completed",
+                      "released",
+                      "cancelled",
+                      "reclaimed"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "707170e5f1b15a1e719705f85626e0c806b5a581ace2610d27d4167778787d6d"
+}
