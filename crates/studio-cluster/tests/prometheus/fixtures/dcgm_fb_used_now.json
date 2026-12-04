@@ -1,0 +1,112 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "Hostname": "worker-1",
+     "gpu": "0",
+     "GPU_I_ID": "1",
+     "GPU_I_PROFILE": "2g.48gb",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-aaaa0",
+     "namespace": "reva-inference",
+     "pod": "student-llm-5d9f7-x2k9q",
+     "container": "vllm"
+    },
+    "value": [
+     1796202000.123,
+     "44000"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-1",
+     "gpu": "0",
+     "GPU_I_ID": "2",
+     "GPU_I_PROFILE": "2g.48gb",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-aaaa0"
+    },
+    "value": [
+     1796202000.123,
+     "0"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-1",
+     "gpu": "1",
+     "GPU_I_ID": "1",
+     "GPU_I_PROFILE": "2g.48gb",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-aaaa1",
+     "namespace": "reva-finetune",
+     "pod": "booking-b-0193",
+     "container": "session"
+    },
+    "value": [
+     1796202000.123,
+     "12288"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-1",
+     "gpu": "1",
+     "GPU_I_ID": "2",
+     "GPU_I_PROFILE": "2g.48gb",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-aaaa1"
+    },
+    "value": [
+     1796202000.123,
+     "0"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-2",
+     "gpu": "0",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-bbbb0",
+     "namespace": "reva-inference",
+     "pod": "researcher-llm-6c4f2-p8w1m",
+     "container": "vllm"
+    },
+    "value": [
+     1796202000.123,
+     "87000"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-2",
+     "gpu": "0",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-bbbb0",
+     "namespace": "reva-inference",
+     "pod": "researcher-embed-7b9d-k2j4h",
+     "container": "embed"
+    },
+    "value": [
+     1796202000.123,
+     "87000"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-2",
+     "gpu": "1",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-bbbb1"
+    },
+    "value": [
+     1796202000.123,
+     "0"
+    ]
+   }
+  ]
+ }
+}

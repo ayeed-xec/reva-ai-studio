@@ -14,12 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::inference::{
-    ChatMessage, FinishReason, InferenceError, ModelId, ModelKind, Role, StreamEvent, Usage,
+    ChatMessage, FinishReason, InferenceError, ModelId, ModelInfo, ModelKind, Role, StreamEvent,
+    Usage,
 };
 
 use crate::error::{GatewayError, OpenAiDetail, OpenAiError};
 use crate::gateway::Gateway;
-use crate::service::{self, Answer, EmbeddingAsk, Question};
+use crate::service::{self, Answer, Credentials, EmbeddingAsk, Question};
 use crate::{store, tiers};
 
 const QUEUE_WAIT_HEADER: HeaderName = HeaderName::from_static("x-studio-queue-wait-ms");
@@ -187,14 +188,33 @@ pub async fn models(
     caller: Caller,
     headers: HeaderMap,
 ) -> Result<Json<ModelList>, OpenAiError> {
-    let tiers = tiers::reachable(&caller, lab_token(&headers).is_some());
+    let with_token = lab_token(&headers).is_some();
+    let tiers = tiers::reachable(&caller, with_token);
     let off = store::models_off(state.db.pool()).await?;
-    let served = tiers::offered(&*gateway.inference, tiers, &off).await?;
+    let mut served = Vec::new();
+    for (_, model) in tiers::offered(&*gateway.inference, tiers, &off).await? {
+        if !gateway.private.withheld(&model.id).await? {
+            served.push(model);
+        }
+    }
+    if !with_token {
+        let owned = gateway.private.owned(caller.user()).await?;
+        let mut private: Vec<ModelInfo> = owned
+            .into_iter()
+            .filter(|id| !served.iter().any(|model| model.id == *id))
+            .map(|id| ModelInfo {
+                id,
+                kind: ModelKind::Chat,
+            })
+            .collect();
+        private.append(&mut served);
+        served = private;
+    }
     Ok(Json(ModelList {
         object: "list",
         data: served
             .into_iter()
-            .map(|(_, model)| ModelCard {
+            .map(|model| ModelCard {
                 id: model.id.as_str().to_owned(),
                 object: "model",
                 created: 0,
@@ -223,7 +243,7 @@ pub async fn embeddings(
             .map_err(|error| GatewayError::InvalidRequest(format!("{error}.")))?,
         inputs: texts(body.input)?,
     };
-    let embedded = service::embed(&gateway, &state, &caller, lab_token(&headers), ask).await?;
+    let embedded = service::embed(&gateway, &state, &caller, credentials(&headers), ask).await?;
     let queue_wait =
         HeaderValue::from(u64::try_from(embedded.queue_wait.as_millis()).unwrap_or(u64::MAX));
     let mut response = Json(EmbeddingList {
@@ -303,7 +323,7 @@ pub async fn chat_completions(
         &gateway,
         &state,
         &caller,
-        lab_token(&headers),
+        credentials(&headers),
         question(body)?,
     )
     .await?;
@@ -326,6 +346,16 @@ fn lab_token(headers: &HeaderMap) -> Option<&str> {
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(service::lab_token_of)
+}
+
+fn credentials(headers: &HeaderMap) -> Credentials<'_> {
+    let authorization = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    Credentials {
+        lab_token: authorization.and_then(service::lab_token_of),
+        access_key: authorization.and_then(service::access_key_of),
+    }
 }
 
 fn question(body: ChatCompletionBody) -> Result<Question, GatewayError> {

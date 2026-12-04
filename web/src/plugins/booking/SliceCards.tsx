@@ -45,6 +45,7 @@ function SliceCard({ slice, busy, onRelease }: SliceCardProps) {
           <p className="text-xs text-muted">{slice.purpose}</p>
         </div>
         <div className="flex flex-wrap justify-end gap-1">
+          {slice.checked ? null : <Pill tone="neutral">Not checked yet</Pill>}
           {slice.drift ? <Pill tone="err">Drift</Pill> : null}
           <Pill tone={look.tone}>{look.label}</Pill>
         </div>

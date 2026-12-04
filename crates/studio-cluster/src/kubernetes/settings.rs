@@ -15,6 +15,8 @@ pub struct KubernetesSettings {
     pub kubernetes_path: String,
     pub token_file: Credential,
     pub namespaces: Vec<String>,
+    #[serde(default)]
+    pub gpu_namespaces: Vec<String>,
     pub gpu_resources: Vec<String>,
 }
 
@@ -58,6 +60,11 @@ impl KubernetesSettings {
         if namespaces.is_empty() {
             return Err(SettingsError::NoNamespaces);
         }
+        let gpu_namespaces = self
+            .gpu_namespaces
+            .iter()
+            .map(Namespace::new)
+            .collect::<Result<_, _>>()?;
         let gpu_resources = self
             .gpu_resources
             .iter()
@@ -77,6 +84,7 @@ impl KubernetesSettings {
         Ok(KubernetesProvider::new(
             ApiClient::new(&root, token)?,
             AllowedNamespaces::new(namespaces),
+            gpu_namespaces,
             gpu_resources,
         ))
     }

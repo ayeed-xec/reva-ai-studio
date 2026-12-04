@@ -3,7 +3,8 @@ import { Button } from '../../ui/Button';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
-import type { BookingAction, BookingBoard } from './api';
+import { Segmented } from '../../ui/Segmented';
+import type { AidaptivOffer, BookingAction, BookingBoard, BookingKind } from './api';
 import { BookingList } from './BookingList';
 import { borrowedNote, clockTime, duration, poolNames, shareName, sizesOf, slotSummary, span, stateLabels, weekday } from './format';
 import { SlicesNow } from './SlicesNow';
@@ -13,9 +14,38 @@ interface HolderDeskProps {
   board: BookingBoard;
   busy: boolean;
   showSlices: boolean;
-  onBook: (startsAt: string) => void;
+  onBook: (startsAt: string, kind: BookingKind) => void;
   onJoinStandby: () => void;
   onAct: (id: string, action: BookingAction) => void;
+}
+
+const kinds: readonly { value: BookingKind; label: string }[] = [
+  { value: 'gpu', label: 'GPU session' },
+  { value: 'aidaptiv', label: 'aiDAPTIV session' },
+];
+
+function aidaptivLine(offer: AidaptivOffer) {
+  return offer.free === null || offer.total === null
+    ? 'aiDAPTIV: free sessions not known right now'
+    : `aiDAPTIV: ${String(offer.free)} of ${String(offer.total)} free`;
+}
+
+function AidaptivChoice({
+  offer,
+  kind,
+  onChange,
+}: {
+  offer: AidaptivOffer;
+  kind: BookingKind;
+  onChange: (kind: BookingKind) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p className="text-sm text-text">{aidaptivLine(offer)}</p>
+      {offer.can_book ? <Segmented label="Booking type" options={kinds} value={kind} onChange={onChange} /> : null}
+      {offer.note === null ? null : <p className="text-sm text-muted">{offer.note}</p>}
+    </div>
+  );
 }
 
 function BookingRules({ slotMinutes, borrowFrom }: { slotMinutes: number; borrowFrom: BookingBoard['borrow_from'] }) {
@@ -41,6 +71,8 @@ function BookingRules({ slotMinutes, borrowFrom }: { slotMinutes: number; borrow
 
 export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onAct }: HolderDeskProps) {
   const [chosen, setChosen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<BookingKind>('gpu');
+  const kind: BookingKind = board.aidaptiv?.can_book === true ? picked : 'gpu';
   const bookable = board.slices.filter((slice) => slice.status !== 'not_bookable');
   const firstBookable = bookable.at(0);
   if (firstBookable === undefined) {
@@ -85,6 +117,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
           <SlicesNow slices={board.slices} />
         </Panel>
       ) : null}
+      {board.aidaptiv === null ? null : <AidaptivChoice offer={board.aidaptiv} kind={kind} onChange={setPicked} />}
       <ol className="flex list-decimal flex-col gap-0.5 pl-5 text-sm text-text">
         <li>Pick a time in the table.</li>
         <li>Press Book this time.</li>
@@ -114,7 +147,13 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
                     ? 'No time selected'
                     : `Selected ${weekday(selected.starts_at)} ${span(selected.starts_at, selected.ends_at)}`}
                 </p>
-                {selected?.status === 'full' && board.borrow_from !== null ? (
+                {kind === 'aidaptiv' ? (
+                  <p className="text-sm text-muted">
+                    An aiDAPTIV session uses your GPU time like any booking. Once you check in, the command to connect
+                    appears under My bookings.
+                  </p>
+                ) : null}
+                {selected?.status === 'full' && board.borrow_from !== null && kind === 'gpu' ? (
                   <p className="text-sm text-warn">{borrowedNote(board.borrow_from)}</p>
                 ) : null}
               </div>
@@ -127,7 +166,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
                   disabled={busy || selected === null}
                   onClick={() => {
                     if (selected !== null) {
-                      onBook(selected.starts_at);
+                      onBook(selected.starts_at, kind);
                     }
                   }}
                 >

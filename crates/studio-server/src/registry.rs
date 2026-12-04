@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use studio_chat::Chat;
+use studio_gateway::{NoPrivateModels, PrivateModels};
 use studio_labs::Labs;
 use studio_monitoring::Monitoring;
 use studio_notifications::Notifications;
@@ -18,21 +19,28 @@ pub fn compiled_in(
     ports: &Ports,
     gpus: Vec<GpuDevice>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
-    compiled_in_with(ports, gpus, People::new())
+    compiled_in_with(ports, gpus, People::new(), Arc::new(NoPrivateModels))
 }
 
 pub fn compiled_in_with(
     ports: &Ports,
     gpus: Vec<GpuDevice>,
     people: People,
+    private: Arc<dyn PrivateModels>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
-    let gateway =
-        studio_gateway::Gateway::new(Arc::clone(&ports.inference), Arc::clone(&ports.labs));
+    let gateway = studio_gateway::Gateway::with_private_models(
+        Arc::clone(&ports.inference),
+        Arc::clone(&ports.labs),
+        private,
+    );
     let model_use = Arc::new(gateway.class_model_usage(ports.pool.clone()));
     Ok(vec![
         Box::new(studio_access::Access),
         Box::new(studio_admin::Admin::new(Arc::clone(&ports.inference))),
-        Box::new(Chat::new(Arc::clone(&ports.inference))),
+        Box::new(Chat::new(
+            Arc::clone(&ports.inference),
+            gateway.chat_meter(),
+        )),
         Box::new(Labs::new(
             Arc::clone(&ports.blobs),
             Arc::clone(&ports.roster),
@@ -41,11 +49,7 @@ pub fn compiled_in_with(
             model_use,
         )),
         Box::new(gateway),
-        Box::new(Monitoring::new(
-            Arc::clone(&ports.metrics),
-            Arc::clone(&ports.inference),
-            gpus,
-        )),
+        Box::new(monitoring(ports, gpus)),
         Box::new(Notifications::new(
             Arc::clone(&ports.notifier),
             ports.teams_channels.clone(),
@@ -55,6 +59,19 @@ pub fn compiled_in_with(
         Box::new(people),
         Box::new(Releases::bundled()?),
     ])
+}
+
+fn monitoring(ports: &Ports, gpus: Vec<GpuDevice>) -> Monitoring {
+    let monitoring = Monitoring::new(
+        Arc::clone(&ports.metrics),
+        Arc::clone(&ports.inference),
+        gpus,
+    );
+    match &ports.placement {
+        Some(placement) => monitoring
+            .placing_workloads(Arc::clone(&placement.compute), placement.namespaces.clone()),
+        None => monitoring,
+    }
 }
 
 const RESERVED_IDS: [&str; 4] = ["shell", "ext", "auth", "settings"];

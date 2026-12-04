@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE kaggle_runs SET status = $2, failure = $3, checked_at = $4, updated_at = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21c70b28a66d1e59469f773a863cf8e786f28da85f08e04e2ee47df379e7ddde"
+}

@@ -5,12 +5,12 @@ use thiserror::Error;
 
 use crate::labels::Labels;
 use crate::names::{Namespace, WorkloadName};
-use crate::node::GpuNode;
+use crate::node::GpuReading;
 use crate::workload::{Workload, WorkloadSpec};
 
 #[async_trait]
 pub trait ComputeProvider: Send + Sync {
-    async fn gpu_nodes(&self) -> Result<Vec<GpuNode>, ComputeError>;
+    async fn gpu_nodes(&self, namespaces: &[Namespace]) -> Result<GpuReading, ComputeError>;
 
     async fn create_workload(&self, spec: &WorkloadSpec) -> Result<Workload, ComputeError>;
 

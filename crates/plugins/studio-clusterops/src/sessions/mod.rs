@@ -1,4 +1,5 @@
 mod actions;
+mod capacity;
 mod template;
 
 use std::collections::BTreeMap;
@@ -13,6 +14,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 pub(crate) use actions::{edit_settings, edit_template, restart, stop};
+pub(crate) use capacity::capacity;
 
 use crate::config::Console;
 use crate::error::ConsoleFailure;
@@ -20,13 +22,11 @@ use crate::nodes::gpu_label;
 use crate::objects::Pod;
 use crate::troubleshoot::{Health, diagnose};
 
-pub(crate) const NAMESPACE: &str = "reva-finetune";
-pub(crate) const SETTINGS_MAP: &str = "finetune-config";
-pub(crate) const TEMPLATE_MAP: &str = "finetune-pod-template";
+pub(crate) use studio_compute::finetune::{
+    HOME_PREFIX, NAMESPACE, POD_PREFIX, SETTINGS_MAP, TEMPLATE_KEY, TEMPLATE_MAP,
+};
+
 pub(crate) const PREEMPT_KEY: &str = "preempt_inference";
-pub(crate) const HOME_PREFIX: &str = "finetune-home-";
-const POD_PREFIX: &str = "aidaptiv-";
-const TEMPLATE_KEY: &str = "pod.yaml";
 const SECONDS_PER_MINUTE: i64 = 60;
 const SECONDS_PER_HOUR: i64 = 3600;
 const SECONDS_PER_DAY: i64 = 86_400;

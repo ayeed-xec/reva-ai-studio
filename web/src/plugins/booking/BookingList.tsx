@@ -80,8 +80,20 @@ export function BookingList({ bookings, busy, sizes, onAct }: BookingListProps) 
       {bookings.map((booking) => (
         <li key={booking.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
           <div>
-            <p className="text-sm font-medium text-ink">{slotSummary(booking, sizes)}</p>
+            <p className="text-sm font-medium text-ink">
+              {booking.kind === 'aidaptiv' ? `aiDAPTIV session, ${slotSummary(booking, sizes)}` : slotSummary(booking, sizes)}
+            </p>
             <p className="text-xs text-muted">{detail(booking)}</p>
+            {booking.connect_command === null ? null : (
+              <p className="text-xs text-text">
+                Connect with <code className="font-mono">{booking.connect_command}</code>
+              </p>
+            )}
+            {booking.session_note === null ? null : (
+              <p role="status" className="text-xs text-warn">
+                {booking.session_note}
+              </p>
+            )}
             {booking.loan === null ? null : (
               <p className="text-xs text-muted">{borrowedNote(booking.loan.lender_pool)}</p>
             )}

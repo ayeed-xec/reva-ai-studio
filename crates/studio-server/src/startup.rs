@@ -97,22 +97,23 @@ pub fn registry(
     pool: &PgPool,
     onedrive: OneDriveLink,
 ) -> anyhow::Result<Registry> {
-    let ports = Ports::from_config(
+    let mut ports = Ports::from_config(
         config.inference.as_ref(),
         config.metrics.as_ref(),
         &config.blobs,
         &config.notifications,
         pool,
     )?;
+    ports.placement = adapters::placement(config.compute.as_ref())?;
     let people = if config.plugins.enabled.iter().any(|id| id == "clusterops") {
         People::with_cluster_access()
     } else {
         People::new()
     };
-    let optional = adapters::optional_plugins(config, &ports, pool, onedrive)?;
+    let optional = adapters::optional_plugins_and_models(config, &ports, pool, onedrive)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let mut available = registry::compiled_in_with(&ports, gpus, people)?;
-    available.extend(optional);
+    let mut available = registry::compiled_in_with(&ports, gpus, people, optional.private)?;
+    available.extend(optional.plugins);
     Ok(Registry::enabled(available, &config.plugins.enabled)?)
 }
 

@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
@@ -6,17 +7,21 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
-use studio_ports::inference::{ChatMessage, ChatRequest, Embedding, EmbeddingRequest, ModelId};
+use studio_ports::inference::{
+    ChatMessage, ChatRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
+    ModelId, Tier,
+};
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
 use time::OffsetDateTime;
 use tokio::time::Instant;
 use uuid::Uuid;
 
+use crate::budget;
 use crate::domain::{
     AccessKey, Grant, KeyLifetime, KeyName, LabId, LabToken, MAX_ACTIVE_ACCESS_KEYS, Outcome,
-    Priority, RequestKind, Settings, embedding_input_tokens, estimated_tokens, fit_conversation,
-    granted_completion_tokens,
+    Priority, RequestKind, Settings, Source, embedding_input_tokens, estimated_tokens,
+    fit_conversation, granted_completion_tokens,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
@@ -71,13 +76,14 @@ pub async fn answer(
     gateway: &Gateway,
     state: &PluginState,
     caller: &Caller,
-    lab_token: Option<&str>,
+    credentials: Credentials<'_>,
     question: Question,
 ) -> Result<Answer, GatewayError> {
+    let lab_token = credentials.lab_token;
     let arrived = Instant::now();
     let created = state.clock.now();
     let pool = state.db.pool();
-    ensure_model_on(pool, &question.model).await?;
+    let private = chat_engine(gateway, pool, caller, lab_token.is_some(), &question.model).await?;
     let settings = gateway.settings(pool).await?;
     let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
@@ -91,23 +97,41 @@ pub async fn answer(
     let messages = fit_conversation(question.messages, grant.caps.prompt_tokens)?;
     let granted = granted_completion_tokens(question.requested, grant.caps.completion_tokens);
     let id = Uuid::now_v7();
-    let draft = Draft {
-        pool: pool.clone(),
+    let prompt_estimate = messages
+        .iter()
+        .map(|message| estimated_tokens(&message.content))
+        .fold(0, u32::saturating_add);
+    let source = chat_source(grant.lab.is_some(), credentials.access_key.is_some());
+    let mut draft = Draft {
+        state: state.clone(),
         id,
         user: caller.user(),
         lab: grant.lab,
-        priority: grant.priority,
+        priority: Some(grant.priority),
         model: question.model.as_str().to_owned(),
         kind: RequestKind::Chat,
+        source,
+        tier: None,
+        access_key: access_key_id(pool, credentials.access_key).await?,
+        hold: None,
         requested: question.requested,
         granted: Some(granted),
-        prompt_estimate: messages
-            .iter()
-            .map(|message| estimated_tokens(&message.content))
-            .fold(0, u32::saturating_add),
+        prompt_estimate,
         arrived,
         at: created,
     };
+    let granted =
+        match budget::reserve(state, caller.user(), created, prompt_estimate, granted).await {
+            Ok(budgeted) => {
+                draft.hold = budgeted.hold;
+                draft.granted = Some(budgeted.output);
+                budgeted.output
+            }
+            Err(refusal) => {
+                draft.unanswered(Outcome::Refused, arrived.elapsed());
+                return Err(refusal);
+            }
+        };
     let admission = match gateway.scheduler.admit(caller.user(), grant.priority).await {
         Ok(admission) => admission,
         Err(refusal) => {
@@ -122,7 +146,11 @@ pub async fn answer(
     };
     let tiers = tiers::reachable(caller, lab_token.is_some());
     let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
+        if let Some(engine) = private {
+            return engine.chat(Tier::Researcher, request).await;
+        }
         let tier = tiers::serving(&*gateway.inference, tiers, &request.model).await?;
+        draft.tier = Some(tier);
         gateway.inference.chat(tier, request).await
     })
     .await;
@@ -142,41 +170,83 @@ pub async fn answer(
         model: question.model,
         created,
         granted,
-        tokens: MeteredStream::new(tokens, admission.permit, draft, admission.waited),
+        tokens: MeteredStream::new(tokens, Some(admission.permit), draft, admission.waited),
     })
+}
+
+fn chat_source(lab: bool, access_key: bool) -> Source {
+    if lab {
+        Source::Lab
+    } else if access_key {
+        Source::ApiKey
+    } else {
+        Source::Playground
+    }
+}
+
+async fn chat_engine(
+    gateway: &Gateway,
+    pool: &PgPool,
+    caller: &Caller,
+    lab: bool,
+    model: &ModelId,
+) -> Result<Option<Arc<dyn InferenceBackend>>, GatewayError> {
+    let private = if lab {
+        None
+    } else {
+        gateway.private.engine(caller.user(), model).await?
+    };
+    if private.is_none() {
+        ensure_model_on(pool, model).await?;
+        ensure_not_withheld(gateway, model).await?;
+    }
+    Ok(private)
 }
 
 pub async fn embed(
     gateway: &Gateway,
     state: &PluginState,
     caller: &Caller,
-    lab_token: Option<&str>,
+    credentials: Credentials<'_>,
     ask: EmbeddingAsk,
 ) -> Result<Embedded, GatewayError> {
+    let lab_token = credentials.lab_token;
     let arrived = Instant::now();
     let created = state.clock.now();
     let pool = state.db.pool();
     let estimate = embedding_input_tokens(&ask.inputs)?;
     ensure_model_on(pool, &ask.model).await?;
+    ensure_not_withheld(gateway, &ask.model).await?;
     let settings = gateway.settings(pool).await?;
     let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
         ensure_lab_open(gateway, caller, lab, created).await?;
     }
-    let draft = Draft {
-        pool: pool.clone(),
+    let mut draft = Draft {
+        state: state.clone(),
         id: Uuid::now_v7(),
         user: caller.user(),
         lab: grant.lab,
-        priority: grant.priority,
+        priority: Some(grant.priority),
         model: ask.model.as_str().to_owned(),
         kind: RequestKind::Embedding,
+        source: Source::Embeddings,
+        tier: None,
+        access_key: access_key_id(pool, credentials.access_key).await?,
+        hold: None,
         requested: None,
         granted: None,
         prompt_estimate: estimate,
         arrived,
         at: created,
     };
+    match budget::reserve(state, caller.user(), created, estimate, NonZeroU32::MIN).await {
+        Ok(budgeted) => draft.hold = budgeted.hold,
+        Err(refusal) => {
+            draft.unanswered(Outcome::Refused, arrived.elapsed());
+            return Err(refusal);
+        }
+    }
     let admission = match gateway.scheduler.admit(caller.user(), grant.priority).await {
         Ok(admission) => admission,
         Err(refusal) => {
@@ -191,6 +261,7 @@ pub async fn embed(
     };
     let answered = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
         let tier = tiers::embedding_tier(&*gateway.inference, tiers, &request.model).await?;
+        draft.tier = Some(tier);
         Ok::<_, GatewayError>(gateway.inference.embed(tier, request).await?)
     })
     .await;
@@ -217,10 +288,40 @@ pub async fn embed(
     })
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct Credentials<'a> {
+    pub lab_token: Option<&'a str>,
+    pub access_key: Option<&'a str>,
+}
+
+async fn access_key_id(pool: &PgPool, secret: Option<&str>) -> Result<Option<Uuid>, GatewayError> {
+    match secret {
+        Some(secret) if secret.starts_with(KEY_PREFIX) => {
+            store::access_key_id(pool, &digest(secret)).await
+        }
+        _ => Ok(None),
+    }
+}
+
+pub fn access_key_of(authorization: &str) -> Option<&str> {
+    authorization
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+        .filter(|key| key.starts_with(KEY_PREFIX))
+}
+
 async fn ensure_model_on(pool: &PgPool, model: &ModelId) -> Result<(), GatewayError> {
     let off = store::models_off(pool).await?;
     if off.iter().any(|entry| entry.model == model.as_str()) {
         Err(GatewayError::ModelOff(model.clone()))
+    } else {
+        Ok(())
+    }
+}
+
+async fn ensure_not_withheld(gateway: &Gateway, model: &ModelId) -> Result<(), GatewayError> {
+    if gateway.private.withheld(model).await? {
+        Err(InferenceError::ModelNotFound(model.clone()).into())
     } else {
         Ok(())
     }

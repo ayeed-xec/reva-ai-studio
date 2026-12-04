@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gateway_budget_spend (user_id, period, starts_on, top_up_tokens, updated_at)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (user_id, period, starts_on) DO UPDATE SET\n            top_up_tokens = gateway_budget_spend.top_up_tokens + EXCLUDED.top_up_tokens,\n            updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "gateway_budget_period",
+            "kind": {
+              "Enum": [
+                "day",
+                "month"
+              ]
+            }
+          }
+        },
+        "Date",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "30cb011386eecf43dbfa677a0cd13042dc7aaea06c6da2ae4ece80a61746dc91"
+}

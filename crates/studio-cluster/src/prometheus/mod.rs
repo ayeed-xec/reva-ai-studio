@@ -1,4 +1,5 @@
 mod api;
+mod cluster;
 mod promql;
 
 use std::collections::HashMap;
@@ -8,7 +9,8 @@ use studio_auth::secret::SecretString;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::ModelId;
 use studio_ports::metrics::{
-    GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
+    RangeQuery, Reading, ServingMetric,
 };
 use url::Url;
 
@@ -94,5 +96,33 @@ impl MetricsSource for PrometheusSource {
         Ok(samples
             .first()
             .map_or(Reading::NoData, |sample| Reading::Value(sample.value)))
+    }
+
+    async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError> {
+        cluster::read(&self.api).await
+    }
+
+    async fn cluster_range(
+        &self,
+        metric: ClusterMetric,
+        query: &RangeQuery,
+    ) -> Result<Vec<Point>, MetricsError> {
+        Ok(self
+            .api
+            .range(&promql::cluster_total(metric), query)
+            .await?
+            .into_iter()
+            .next()
+            .map(|series| {
+                series
+                    .points
+                    .into_iter()
+                    .map(|point| Point {
+                        value: promql::cluster_total_in_port_unit(metric, point.value),
+                        ..point
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 }

@@ -31,7 +31,7 @@ const classes: readonly NumberSpec[] = [
 
 const gpuChoices = [
   { value: 'no', label: 'No, CPU notebooks only' },
-  { value: 'yes', label: 'Yes, on a booked slice' },
+  { value: 'yes', label: 'Yes, in the class fine-tuning pool during lab windows' },
 ] as const;
 
 function draftOf(settings: PlatformSettings): Draft {

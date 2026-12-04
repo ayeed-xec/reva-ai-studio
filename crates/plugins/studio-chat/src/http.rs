@@ -1,16 +1,18 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::{Extension, Json};
 use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use studio_plugin::Problem;
+use studio_plugin::{Caller, PluginState, Problem};
 use studio_ports::inference::{
     ChatMessage, ChatRequest, FinishReason, InferenceBackend, InferenceError, ModelId, ModelInfo,
     ModelKind, Role, StreamEvent, Tier,
 };
+use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 
 const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(1023);
 const MAX_CONVERSATION_CHARS: usize = 32_000;
@@ -18,6 +20,7 @@ const NOT_REACHABLE: &str = "The model is not reachable right now. Try again in 
 const NO_MODEL: &str = "No model is available right now. Try again in a minute.";
 
 type Inference = Arc<dyn InferenceBackend>;
+type Meter = Arc<dyn ChatMeter<PluginState>>;
 
 #[derive(Serialize)]
 pub(crate) struct ModelList {
@@ -93,14 +96,24 @@ pub(crate) async fn models(
 
 pub(crate) async fn complete(
     Extension(inference): Extension<Inference>,
+    Extension(meter): Extension<Meter>,
+    State(state): State<PluginState>,
+    caller: Caller,
     Json(conversation): Json<Conversation>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, axum::Error>>>, Problem> {
     let model = chosen_model(&inference, conversation.model.as_deref()).await?;
     let request = chat_request(model, conversation)?;
-    let answer = inference
-        .chat(Tier::Student, request)
+    let answer = meter
+        .chat(
+            &state,
+            MeteredChat {
+                user: caller.user().as_uuid(),
+                tier: Tier::Student,
+                request,
+            },
+        )
         .await
-        .map_err(|error| refused(&error))?;
+        .map_err(|error| not_metered(&error))?;
     Ok(Sse::new(answer.map(|event| sse_event(&event))).keep_alive(KeepAlive::default()))
 }
 
@@ -197,6 +210,22 @@ fn refused(error: &InferenceError) -> Problem {
         InferenceError::Interrupted(_) => (StatusCode::BAD_GATEWAY, "answer_interrupted"),
     };
     Problem::new(status, code, plain(error))
+}
+
+fn not_metered(error: &MeteringError) -> Problem {
+    match error {
+        MeteringError::OverBudget { message, .. } => Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "budget_exhausted",
+            message.clone(),
+        ),
+        MeteringError::Unavailable(_) => Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "usage_unavailable",
+            "Your token budget could not be checked right now. Try again in a minute.",
+        ),
+        MeteringError::Inference(error) => refused(error),
+    }
 }
 
 fn plain(error: &InferenceError) -> String {

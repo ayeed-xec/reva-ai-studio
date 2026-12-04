@@ -40,12 +40,32 @@ max_file_gib = 10
 
 [datasets.onedrive]
 
+[models]
+root = "/var/lib/reva-studio/models"
+claim = "researcher-models"
+namespace = "reva-finetune"
+engine_image = "vllm/vllm-openai:v0.10.1"
+copy_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:3d6aa1786063e33e10db33324ab3cc97e8c6fefc3cef9ef940eb1753797cdbf3"
+quota_gib = 200
+max_model_gib = 60
+share_gib = 48
+
+[[models.publish]]
+tier = "researcher"
+node = "worker-1"
+claim = "finetune-models"
+serving_root = "/data/models"
+
+[kaggle]
+max_output_mib = 1024
+
 [compute]
 adapter = "kubernetes"
 base_url = "https://cluster.example.org"
 kubernetes_path = "/k8s/clusters/local/"
 token_file = "__HOME__/reva-studio/config/cluster_token"
 namespaces = ["reva-finetune"]
+gpu_namespaces = ["reva-inference"]
 gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb", "nvidia.com/mig-1g.24gb"]
 
 [grading]
@@ -76,6 +96,9 @@ image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0@sha256:7a756937550ab7a59b1c42e
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
+
+[booking.aidaptiv]
+enabled = false
 
 [finetune]
 namespace = "reva-finetune"
@@ -130,7 +153,8 @@ alertmanager = "cattle-monitoring-system/alertmanager:9093"
 prometheus = "cattle-monitoring-system/prometheus:9090"
 grafana_url = "https://grafana.example.org"
 rancher_url = "https://cluster.example.org"
-session_host = "gpu.example.org"
+session_host = "10.37.0.16"
+session_port = 32222
 
 [clusterops.serving]
 tiers = ["student", "researcher"]

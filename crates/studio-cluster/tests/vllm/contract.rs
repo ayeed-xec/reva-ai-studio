@@ -1,7 +1,11 @@
 use studio_ports::contract::inference::{InferenceFixture, run};
 use studio_ports::inference::{InferenceBackend, ModelKind, Tier};
 
-use crate::support::{RESEARCHER_KEY, STUDENT_KEY, Seen, TestResult, model, started};
+use studio_cluster::vllm::VllmRouter;
+
+use crate::support::{
+    MockRouter, RESEARCHER_KEY, STUDENT_KEY, Seen, TestResult, config, model, started, tiers,
+};
 
 #[tokio::test]
 async fn router_meets_the_inference_contract_on_both_tiers() -> TestResult {
@@ -75,6 +79,30 @@ async fn treats_a_model_named_embed_as_an_embedding_model_without_being_told() -
         .collect();
 
     assert_eq!(kinds, [ModelKind::Chat, ModelKind::Embedding]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn known_embedding_families_are_embedding_models_on_every_tier() -> TestResult {
+    let mut served = tiers();
+    for (_, tier) in &mut served {
+        tier.embedding_models = vec!["bge-small-en-v1.5"];
+    }
+    let mock = MockRouter::start(served).await?;
+    let mut settings = config(mock.base())?;
+    settings.student.embedding_models.clear();
+    settings.researcher.embedding_models.clear();
+    let router = VllmRouter::new(reqwest::Client::new(), settings)?;
+
+    for tier in [Tier::Student, Tier::Researcher] {
+        let embedder = router
+            .models(tier)
+            .await?
+            .into_iter()
+            .find(|info| info.id.as_str() == "bge-small-en-v1.5")
+            .ok_or("the embedding model was not listed")?;
+        assert_eq!(embedder.kind, ModelKind::Embedding);
+    }
     Ok(())
 }
 
