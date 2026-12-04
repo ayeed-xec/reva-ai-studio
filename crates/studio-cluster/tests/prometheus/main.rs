@@ -1,3 +1,4 @@
+mod cluster;
 mod contract;
 mod failures;
 mod fake;

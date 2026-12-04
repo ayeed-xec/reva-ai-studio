@@ -8,7 +8,8 @@ use studio_ports::inference::{
     ModelId, ModelInfo, Tier, TokenStream,
 };
 use studio_ports::metrics::{
-    GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
+    RangeQuery, Reading, ServingMetric,
 };
 use studio_ports::roster::PersonId;
 use uuid::Uuid;
@@ -121,6 +122,18 @@ impl MetricsSource for PrometheusNotSetUp {
         _metric: ServingMetric,
         _model: &ModelId,
     ) -> Result<Reading, MetricsError> {
+        Err(MetricsError::Unavailable(PROMETHEUS.to_owned()))
+    }
+
+    async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError> {
+        Err(MetricsError::Unavailable(PROMETHEUS.to_owned()))
+    }
+
+    async fn cluster_range(
+        &self,
+        _metric: ClusterMetric,
+        _query: &RangeQuery,
+    ) -> Result<Vec<Point>, MetricsError> {
         Err(MetricsError::Unavailable(PROMETHEUS.to_owned()))
     }
 }

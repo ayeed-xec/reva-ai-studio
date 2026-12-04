@@ -243,6 +243,43 @@
         }
       }
     },
+    "/api/monitoring/overview": {
+      "get": {
+        "operationId": "getMonitoringOverview",
+        "responses": {
+          "200": {
+            "description": "The whole cluster now: GPU memory used against total with reserved memory counted as used, memory and CPU on the nodes, one card per GPU unit with who holds it in plain words, and the largest pods by memory on each node. A figure Prometheus could not give is null, problem says why the snapshot failed, and notes explain series that are not collected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/monitoring/gpus": {
       "get": {
         "operationId": "getGpuBoard",
@@ -14856,7 +14893,8 @@
           "start",
           "end",
           "problem",
-          "units"
+          "units",
+          "cluster"
         ],
         "additionalProperties": false,
         "properties": {
@@ -14887,6 +14925,9 @@
             "items": {
               "$ref": "#/components/schemas/UnitSeries"
             }
+          },
+          "cluster": {
+            "$ref": "#/components/schemas/ClusterSeries"
           }
         }
       },
@@ -27528,6 +27569,339 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "MonitoringOverview": {
+        "type": "object",
+        "required": [
+          "read_at",
+          "problem",
+          "summary",
+          "devices",
+          "nodes",
+          "serving_collected",
+          "notes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ClusterSummary"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuDeviceCard"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NodeCard"
+            }
+          },
+          "serving_collected": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ClusterSummary": {
+        "type": "object",
+        "required": [
+          "gpu_memory_used_bytes",
+          "gpu_memory_total_bytes",
+          "gpu_node_memory_used_bytes",
+          "gpu_node_memory_total_bytes",
+          "devices_total",
+          "devices_in_use",
+          "cpu_busy_percent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "gpu_memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_node_memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_node_memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "devices_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "devices_in_use": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cpu_busy_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "GpuUse": {
+        "type": "string",
+        "enum": [
+          "free",
+          "serving",
+          "booking",
+          "training",
+          "notebook",
+          "other",
+          "unknown"
+        ]
+      },
+      "GpuDeviceCard": {
+        "type": "object",
+        "required": [
+          "node",
+          "index",
+          "mig_instance",
+          "profile",
+          "product",
+          "memory_used_bytes",
+          "memory_reserved_bytes",
+          "memory_total_bytes",
+          "activity_percent",
+          "temperature_celsius",
+          "power_watts",
+          "use",
+          "use_label",
+          "pods"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mig_instance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memory_reserved_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "activity_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "temperature_celsius": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "power_watts": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "use": {
+            "$ref": "#/components/schemas/GpuUse"
+          },
+          "use_label": {
+            "type": "string"
+          },
+          "pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuHolderPod"
+            }
+          }
+        }
+      },
+      "GpuHolderPod": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          }
+        }
+      },
+      "NodeCard": {
+        "type": "object",
+        "required": [
+          "node",
+          "has_gpus",
+          "memory_used_bytes",
+          "memory_total_bytes",
+          "cpu_busy_percent",
+          "cpu_count",
+          "top_pods"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "has_gpus": {
+            "type": "boolean"
+          },
+          "memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpu_busy_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpu_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "top_pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PodMemoryCard"
+            }
+          }
+        }
+      },
+      "PodMemoryCard": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod",
+          "memory_bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          },
+          "memory_bytes": {
+            "type": "number"
+          }
+        }
+      },
+      "ClusterSeries": {
+        "type": "object",
+        "required": [
+          "gpu_memory_used_bytes",
+          "gpu_memory_total_bytes",
+          "gpu_node_memory_used_bytes",
+          "cpu_busy_percent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "gpu_memory_used_bytes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "gpu_memory_total_bytes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "gpu_node_memory_used_bytes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "cpu_busy_percent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
           }
         }
       }

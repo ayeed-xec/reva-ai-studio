@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use studio_ports::gpu::{GpuDevice, NodeName};
-use studio_ports::metrics::{GpuMetric, MetricsSource, Point, RangeQuery};
+use studio_ports::metrics::{ClusterMetric, GpuMetric, MetricsSource, Point, RangeQuery};
 
 use crate::fake::{FakePrometheus, Fixture, MEBIBYTE, TestResult, fixture_time};
 
@@ -98,5 +98,44 @@ async fn memory_range_of_a_mig_instance_is_in_bytes() -> TestResult {
             (120, 31744.0 * MEBIBYTE),
         ])?
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn cluster_gpu_memory_history_is_in_bytes() -> TestResult {
+    let prometheus = FakePrometheus::start(vec![Fixture::range(
+        "DCGM_FI_DEV_FB_RESERVED",
+        include_str!("fixtures/cluster_gpu_memory_range.json"),
+    )])
+    .await?;
+    let window = RangeQuery::new(fixture_time(0)?, fixture_time(120)?, MINUTE)?;
+
+    let samples = prometheus
+        .source()?
+        .cluster_range(ClusterMetric::GpuMemoryUsed, &window)
+        .await?;
+
+    assert_eq!(
+        samples,
+        points(&[
+            (0, 180_000.0 * MEBIBYTE),
+            (60, 182_000.0 * MEBIBYTE),
+            (120, 184_400.0 * MEBIBYTE),
+        ])?
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn cluster_history_without_series_is_empty() -> TestResult {
+    let prometheus = FakePrometheus::start(Vec::new()).await?;
+    let window = RangeQuery::new(fixture_time(0)?, fixture_time(120)?, MINUTE)?;
+
+    let samples = prometheus
+        .source()?
+        .cluster_range(ClusterMetric::CpuBusy, &window)
+        .await?;
+
+    assert!(samples.is_empty());
     Ok(())
 }

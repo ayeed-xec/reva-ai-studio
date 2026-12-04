@@ -11,9 +11,22 @@ type SeriesField =
   | "memory_used_bytes"
   | "temperature_celsius"
   | "power_watts";
+type ClusterField =
+  | "gpu_memory_used_bytes"
+  | "gpu_memory_total_bytes"
+  | "gpu_node_memory_used_bytes"
+  | "cpu_busy_percent";
 export type HistoryRange = Schemas["HistoryRange"];
 export type UnitSeries = Omit<Schemas["UnitSeries"], SeriesField> & Record<SeriesField, Sample[]>;
-export type HistoryBoard = Omit<Schemas["HistoryBoard"], "units"> & { units: UnitSeries[] };
+export type ClusterSeries = Record<ClusterField, Sample[]>;
+export type HistoryBoard = Omit<Schemas["HistoryBoard"], "units" | "cluster"> & {
+  units: UnitSeries[];
+  cluster: ClusterSeries;
+};
+export type MonitoringOverview = Schemas["MonitoringOverview"];
+export type ClusterSummary = Schemas["ClusterSummary"];
+export type GpuDeviceCard = Schemas["GpuDeviceCard"];
+export type NodeCard = Schemas["NodeCard"];
 
 function samples(pairs: readonly (readonly (number | null)[])[]): Sample[] {
   return pairs.map(([at, value]) => [at ?? 0, value ?? null]);
@@ -26,6 +39,12 @@ export type AlertBoard = Schemas["AlertBoard"];
 export type AlertCard = Schemas["AlertCard"];
 
 const refreshEvery = 15 * 1000;
+
+export const overviewQuery = queryOptions({
+  queryKey: ["monitoring", "overview"],
+  queryFn: () => answerOf(studioApi.GET("/api/monitoring/overview")),
+  refetchInterval: refreshEvery,
+});
 
 export const gpuBoardQuery = queryOptions({
   queryKey: ["monitoring", "gpus"],
@@ -51,6 +70,12 @@ export const historyQuery = (range: HistoryRange) =>
           temperature_celsius: samples(unit.temperature_celsius),
           power_watts: samples(unit.power_watts),
         })),
+        cluster: {
+          gpu_memory_used_bytes: samples(board.cluster.gpu_memory_used_bytes),
+          gpu_memory_total_bytes: samples(board.cluster.gpu_memory_total_bytes),
+          gpu_node_memory_used_bytes: samples(board.cluster.gpu_node_memory_used_bytes),
+          cpu_busy_percent: samples(board.cluster.cpu_busy_percent),
+        },
       };
     },
     refetchInterval: 30 * 1000,

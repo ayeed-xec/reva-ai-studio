@@ -95,6 +95,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMonitoringOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/gpus": {
         parameters: {
             query?: never;
@@ -3342,6 +3358,7 @@ export interface components {
             end: string;
             problem: string | null;
             units: components["schemas"]["UnitSeries"][];
+            cluster: components["schemas"]["ClusterSeries"];
         };
         UnitSeries: {
             node: string;
@@ -5847,6 +5864,65 @@ export interface components {
             installation: components["schemas"]["Installation"];
             credentials: components["schemas"]["InstallationCredentials"] | null;
         };
+        MonitoringOverview: {
+            read_at: string;
+            problem: string | null;
+            summary: components["schemas"]["ClusterSummary"];
+            devices: components["schemas"]["GpuDeviceCard"][];
+            nodes: components["schemas"]["NodeCard"][];
+            serving_collected: boolean;
+            notes: string[];
+        };
+        ClusterSummary: {
+            gpu_memory_used_bytes: number | null;
+            gpu_memory_total_bytes: number | null;
+            gpu_node_memory_used_bytes: number | null;
+            gpu_node_memory_total_bytes: number | null;
+            devices_total: number;
+            devices_in_use: number;
+            cpu_busy_percent: number | null;
+        };
+        GpuUse: "free" | "serving" | "booking" | "training" | "notebook" | "other" | "unknown";
+        GpuDeviceCard: {
+            node: string;
+            index: number;
+            mig_instance: number | null;
+            profile: string | null;
+            product: string | null;
+            memory_used_bytes: number | null;
+            memory_reserved_bytes: number | null;
+            memory_total_bytes: number | null;
+            activity_percent: number | null;
+            temperature_celsius: number | null;
+            power_watts: number | null;
+            use: components["schemas"]["GpuUse"];
+            use_label: string;
+            pods: components["schemas"]["GpuHolderPod"][];
+        };
+        GpuHolderPod: {
+            namespace: string;
+            pod: string;
+        };
+        NodeCard: {
+            node: string;
+            has_gpus: boolean;
+            memory_used_bytes: number | null;
+            memory_total_bytes: number | null;
+            cpu_busy_percent: number | null;
+            cpu_count: number | null;
+            top_pods: components["schemas"]["PodMemoryCard"][];
+        };
+        PodMemoryCard: {
+            namespace: string;
+            pod: string;
+            memory_bytes: number;
+        };
+        ClusterSeries: {
+            gpu_memory_used_bytes: components["schemas"]["HistorySample"][];
+            gpu_memory_total_bytes: components["schemas"]["HistorySample"][];
+            gpu_node_memory_used_bytes: components["schemas"]["HistorySample"][];
+            cpu_busy_percent: components["schemas"]["HistorySample"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -6069,6 +6145,41 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMonitoringOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringOverview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
