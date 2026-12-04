@@ -19,6 +19,10 @@ export type LibraryBundleProblem = Schemas['LibraryBundleProblem'];
 export type LibraryUpload = Schemas['LibraryUpload'];
 export type LabLibrarySource = Schemas['LabLibrarySource'];
 export type UseLibraryLab = Schemas['UseLibraryLab'];
+export type LibraryLabEdit = Schemas['LibraryLabEdit'];
+export type LibraryLabHistory = Schemas['LibraryLabHistory'];
+export type LibraryLabEvent = Schemas['LibraryLabEvent'];
+export type LibraryFileChange = Schemas['LibraryFileChange'];
 
 type LibraryQuery = NonNullable<operations['listLibraryLabs']['parameters']['query']>;
 
@@ -95,6 +99,19 @@ export function copyLibraryLab(id: string, version: number, lab: UseLibraryLab) 
   );
 }
 
+export function libraryHistoryQuery(id: string) {
+  return queryOptions({
+    queryKey: ['labs', 'library', 'history', id],
+    queryFn: () => answerOf(studioApi.GET('/api/labs/library/labs/{id}/history', { params: { path: { id } } })),
+  });
+}
+
+export function restoreLibraryLab(id: string, version: number) {
+  return answerOf(
+    studioApi.POST('/api/labs/library/labs/{id}/versions/{version}/restore', { params: { path: { id, version } } }),
+  );
+}
+
 export function setLibraryLabHidden(id: string, hidden: boolean) {
   return completed(studioApi.PUT('/api/labs/library/labs/{id}/hidden', { params: { path: { id } }, body: { hidden } }));
 }
@@ -149,4 +166,19 @@ export async function uploadBundle(file: File): Promise<LibraryUploadReport> {
     throw new StudioApiError(413, tooLarge);
   }
   throw refusal(response, body);
+}
+
+export async function saveLibraryLab(id: string, edit: LibraryLabEdit) {
+  const { data, error, response } = await studioApi.POST('/api/labs/library/labs/{id}/versions', {
+    params: { path: { id } },
+    body: edit,
+  });
+  if (response.ok && data !== undefined) {
+    return data;
+  }
+  const problems = problemsOf(error);
+  if (response.status === 422 && problems !== null && problems.length > 0) {
+    throw new BundleRefused(response.status, (error as { message: string }).message, problems);
+  }
+  throw refusal(response, error);
 }

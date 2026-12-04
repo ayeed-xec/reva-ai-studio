@@ -47,14 +47,21 @@ impl Plugin for Chat {
 
     fn routes(&self) -> Routes {
         let inference = Extension(Arc::clone(&self.inference));
+        let meter = Extension(Arc::clone(&self.meter));
         Routes::new()
-            .route("/models", USE, get(http::models).layer(inference.clone()))
+            .route(
+                "/models",
+                USE,
+                get(http::models)
+                    .layer::<_, Infallible>(inference.clone())
+                    .layer::<_, Infallible>(meter.clone()),
+            )
             .route(
                 "/completions",
                 USE,
                 post(http::complete)
                     .layer::<_, Infallible>(inference)
-                    .layer::<_, Infallible>(Extension(Arc::clone(&self.meter))),
+                    .layer::<_, Infallible>(meter),
             )
     }
 

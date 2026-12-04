@@ -3151,7 +3151,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets": {
+    "/api/datasets/datasets": {
         parameters: {
             query?: never;
             header?: never;
@@ -3167,7 +3167,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}": {
+    "/api/datasets/datasets/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3183,7 +3183,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/versions": {
+    "/api/datasets/datasets/{id}/versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -3199,7 +3199,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/preview": {
+    "/api/datasets/datasets/{id}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -3215,7 +3215,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/versions/{version}/images/{name}": {
+    "/api/datasets/datasets/{id}/versions/{version}/images/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3231,7 +3231,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/notebook": {
+    "/api/datasets/datasets/{id}/notebook": {
         parameters: {
             query?: never;
             header?: never;
@@ -3247,7 +3247,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/hide": {
+    "/api/datasets/datasets/{id}/hide": {
         parameters: {
             query?: never;
             header?: never;
@@ -3263,7 +3263,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/show": {
+    "/api/datasets/datasets/{id}/show": {
         parameters: {
             query?: never;
             header?: never;
@@ -3919,7 +3919,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/aidaptiv": {
+    "/api/datasets/datasets/{id}/aidaptiv": {
         parameters: {
             query?: never;
             header?: never;
@@ -3935,7 +3935,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/sync/retry": {
+    "/api/datasets/datasets/{id}/sync/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -3959,6 +3959,182 @@ export interface paths {
             cookie?: never;
         };
         get: operations["downloadDatasetSyncFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsFilters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/top-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsTopUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsStudents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/faculty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsFaculty"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/researchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsResearchers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsAi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/labs/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editLibraryLab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/labs/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreLibraryLab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labs/library/labs/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["libraryLabHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6332,7 +6508,6 @@ export interface components {
             address_from: "file" | "studio" | "missing";
             saved: components["schemas"]["SettingSaved"] | null;
             token: components["schemas"]["ConnectionToken"] | null;
-            waiting_for_restart: boolean;
         };
         ConnectionsView: {
             cards: components["schemas"]["ConnectionCard"][];
@@ -7244,6 +7419,219 @@ export interface components {
             window_days: number;
             problem: string | null;
             pods: components["schemas"]["UnattributedPod"][];
+        };
+        InsightsCohort: {
+            id: string;
+            name: string;
+            department: string | null;
+        };
+        InsightsFilters: {
+            refreshed_at: string | null;
+            names_shown: boolean;
+            roles: string[];
+            cohorts: components["schemas"]["InsightsCohort"][];
+            departments: string[];
+            models: string[];
+        };
+        InsightsTotals: {
+            active_users: number;
+            new_users: number;
+            sessions: number;
+            gpu_hours: number;
+            chat_turns: number;
+            requests: number;
+        };
+        InsightsDay: {
+            day: string;
+            active: number;
+            weekly_active: number;
+            monthly_active: number;
+            new_users: number;
+            sessions: number;
+            gpu_hours: number;
+        };
+        InsightsRetentionWeek: {
+            week: string;
+            active: number;
+            returning: number;
+            previous: number;
+        };
+        InsightsOverview: {
+            from: string;
+            to: string;
+            totals: components["schemas"]["InsightsTotals"];
+            series: components["schemas"]["InsightsDay"][];
+            retention: components["schemas"]["InsightsRetentionWeek"][];
+        };
+        InsightsPerson: {
+            key: string;
+            name: string | null;
+            email: string | null;
+            role: string;
+            departments: string | null;
+            cohorts: string | null;
+        };
+        InsightsTopUser: {
+            person: components["schemas"]["InsightsPerson"];
+            chat_turns: number;
+            tokens: number;
+            gpu_hours: number;
+            labs_completed: number;
+            finetune_runs: number;
+        };
+        InsightsTopUsers: {
+            by: "chat_turns" | "tokens" | "gpu_hours" | "labs_completed" | "finetune_runs";
+            rows: components["schemas"]["InsightsTopUser"][];
+        };
+        InsightsLabTotals: {
+            starts: number;
+            completions: number;
+            students_started: number;
+            students_completed: number;
+            task_minutes: number;
+        };
+        InsightsLab: {
+            lab_id: string;
+            title: string;
+            starts: number;
+            completions: number;
+            task_minutes: number;
+            students: number;
+            abandoned: number;
+        };
+        InsightsDepartmentChat: {
+            department: string;
+            chat_turns: number;
+            people: number;
+        };
+        InsightsTeaching: {
+            tutor_turns: number;
+            chat_turns: number;
+            students_chatting: number;
+        };
+        InsightsGradeWeek: {
+            week: string;
+            graded: number;
+            points_earned: number;
+            points_possible: number;
+        };
+        InsightsStudents: {
+            totals: components["schemas"]["InsightsLabTotals"];
+            labs: components["schemas"]["InsightsLab"][];
+            chat_by_department: components["schemas"]["InsightsDepartmentChat"][];
+            teaching: components["schemas"]["InsightsTeaching"];
+            grades: components["schemas"]["InsightsGradeWeek"][];
+        };
+        InsightsFacultyMember: {
+            person: components["schemas"]["InsightsPerson"];
+            labs_authored: number;
+            lab_edits: number;
+            assignments: number;
+            class_slots: number;
+            class_hours: number;
+        };
+        InsightsClass: {
+            cohort_id: string;
+            cohort: string;
+            department: string | null;
+            enrolled: number;
+            active: number;
+            lab_completions: number;
+            chat_turns: number;
+            points_earned: number;
+            points_possible: number;
+        };
+        InsightsFaculty: {
+            rows: components["schemas"]["InsightsFacultyMember"][];
+            classes: components["schemas"]["InsightsClass"][];
+        };
+        InsightsModel: {
+            model: string;
+            requests: number;
+            errors: number;
+            input_tokens: number;
+            output_tokens: number;
+            people: number;
+            error_rate: number | null;
+            p50_ms?: number | null;
+            p95_ms?: number | null;
+        };
+        InsightsResearcher: {
+            person: components["schemas"]["InsightsPerson"];
+            gpu_hours: number;
+            bookings: number;
+            finetune_runs: number;
+            finetune_succeeded: number;
+            finetune_failed: number;
+            datasets: number;
+            requests: number;
+        };
+        InsightsResearchers: {
+            rows: components["schemas"]["InsightsResearcher"][];
+            models: components["schemas"]["InsightsModel"][];
+        };
+        InsightsHour: {
+            weekday: number;
+            hour: number;
+            requests: number;
+        };
+        InsightsAttachment: {
+            kind: string;
+            attachments: number;
+            people: number;
+        };
+        InsightsAi: {
+            models: components["schemas"]["InsightsModel"][];
+            peak_hours: components["schemas"]["InsightsHour"][];
+            attachments: components["schemas"]["InsightsAttachment"][];
+        };
+        InsightsSummary: {
+            week: string;
+            model: string;
+            text: string;
+            created_at: string;
+        };
+        InsightsSummaries: {
+            summaries: components["schemas"]["InsightsSummary"][];
+        };
+        LibraryLabEdit: {
+            base_version: number;
+            manifest: components["schemas"]["LibraryManifest"];
+            starter?: string;
+            solution?: string;
+            checks?: string;
+        };
+        LibraryLabSaved: {
+            id: string;
+            version: number;
+        };
+        LibraryDiffLine: {
+            kind: "same" | "added" | "removed" | "skipped";
+            text: string;
+        };
+        LibraryFileChange: {
+            name: "starter.ipynb" | "solution.ipynb" | "checks.py";
+            change: "added" | "removed" | "changed";
+            diff: components["schemas"]["LibraryDiffLine"][] | null;
+        };
+        LibraryPerson: {
+            name: string;
+            roles: string[];
+        };
+        LibraryLabEvent: {
+            kind: "upload" | "edit" | "restore" | "hidden" | "shown";
+            version: number | null;
+            restored_from: number | null;
+            file_name: string | null;
+            by: components["schemas"]["LibraryPerson"] | null;
+            at: string;
+            changes: components["schemas"]["LibraryChange"][];
+            files: components["schemas"]["LibraryFileChange"][];
+        };
+        LibraryLabHistory: {
+            id: string;
+            can_edit: boolean;
+            events: components["schemas"]["LibraryLabEvent"][];
         };
     };
     responses: never;
@@ -21590,6 +21978,629 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsFilters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsFilters"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsOverview: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                role?: "student" | "faculty" | "researcher" | "admin" | "management";
+                cohort?: string;
+                department?: string;
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsOverview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsTopUsers: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                role?: "student" | "faculty" | "researcher" | "admin" | "management";
+                cohort?: string;
+                department?: string;
+                model?: string;
+                by?: "chat_turns" | "tokens" | "gpu_hours" | "labs_completed" | "finetune_runs";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsTopUsers"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsStudents: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                role?: "student" | "faculty" | "researcher" | "admin" | "management";
+                cohort?: string;
+                department?: string;
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsStudents"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsFaculty: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                role?: "student" | "faculty" | "researcher" | "admin" | "management";
+                cohort?: string;
+                department?: string;
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsFaculty"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsResearchers: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                role?: "student" | "faculty" | "researcher" | "admin" | "management";
+                cohort?: string;
+                department?: string;
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsResearchers"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsAi: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                role?: "student" | "faculty" | "researcher" | "admin" | "management";
+                cohort?: string;
+                department?: string;
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsAi"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsSummaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsSummaries"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    editLibraryLab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryLabEdit"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLabSaved"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBundleRefused"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreLibraryLab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLabSaved"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    libraryLabHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLabHistory"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

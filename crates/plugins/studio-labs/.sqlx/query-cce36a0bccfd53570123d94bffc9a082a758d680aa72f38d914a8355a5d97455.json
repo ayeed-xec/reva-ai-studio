@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.version, v.change AS \"change: ChangeKind\", v.created_by, v.restored_from,\n                  u.file_name AS \"file_name?\", v.manifest AS \"manifest: Json<LibraryManifest>\",\n                  v.starter_sha256, v.solution_sha256, v.checks_sha256, v.created_at\n           FROM labs_library_versions v\n           LEFT JOIN labs_library_uploads u ON u.id = v.upload_id\n           WHERE v.library_id = $1\n           ORDER BY v.version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "change: ChangeKind",
+        "type_info": {
+          "Custom": {
+            "name": "labs_library_change",
+            "kind": {
+              "Enum": [
+                "upload",
+                "edit",
+                "restore"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "restored_from",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "file_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "manifest: Json<LibraryManifest>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "starter_sha256",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "solution_sha256",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "checks_sha256",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "cce36a0bccfd53570123d94bffc9a082a758d680aa72f38d914a8355a5d97455"
+}

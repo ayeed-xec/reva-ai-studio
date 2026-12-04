@@ -309,6 +309,24 @@ async fn a_run_mounts_nothing_when_no_claim_is_configured() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_run_the_cluster_refuses_leaves_the_bookings_session_running() -> TestResult {
+    let lab = lab().await?;
+    let researcher = lab.researcher().await?;
+    let booking = lab.book_now(&researcher, Slice::WholeGpu)?;
+    lab.compute
+        .faults()
+        .fail_every_call(ComputeError::Unavailable("connection refused".to_owned()));
+
+    let refused = lab
+        .start(&researcher, &run_request(booking, "lora", SMALL_MODEL))
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(lab.bookings.closed_sessions(), []);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_run_takes_over_the_gpu_from_its_bookings_session() -> TestResult {
     let lab = lab().await?;
     let researcher = lab.researcher().await?;

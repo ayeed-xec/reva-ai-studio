@@ -10,15 +10,18 @@ use studio_auth::sealed::{SealedSecrets, SealingKey};
 use studio_auth::secret::{SecretSource, SecretString};
 use studio_datasets::EntraApp;
 use studio_extensions::{InstallationSecrets, SigningKeys};
+use studio_observability::IntCounter;
 use studio_people::People;
 use studio_plugin::Clock;
+use studio_ports::traces::{ModelTraces, NoTraces};
 
 use crate::adapters::{self, OneDriveLink, Ports};
 use crate::config::Config;
 use crate::identity::{self, SignInSources};
+use crate::live::{Clients, Live};
 use crate::registry::{self, Registry};
 use crate::settings::sign_in::{ActiveSignIn, SignInMode};
-use crate::settings::{self, FromFile, Restart, Settings, Setup};
+use crate::settings::{self, FromFile, Reconnect, Restart, Settings, Setup};
 
 pub async fn assemble(
     config: &mut Config,
@@ -26,6 +29,7 @@ pub async fn assemble(
     pool: &PgPool,
     clock: Arc<dyn Clock>,
     restart: Restart,
+    dropped_traces: IntCounter,
 ) -> anyhow::Result<(Registry, AuthState, Settings)> {
     let secrets: Arc<dyn SecretSource> = Arc::new(
         SealedSecrets::open(pool.clone(), &config.secret_store_key(config_path))
@@ -42,7 +46,13 @@ pub async fn assemble(
         app: entra_app(saved_sign_in.as_ref(), config.identity.as_ref()),
         secrets: Some(Arc::clone(&secrets)),
     };
-    let registry = registry(config, pool, onedrive)?;
+    let langfuse = adapters::langfuse(config.telemetry.langfuse.as_ref(), dropped_traces)?;
+    let (registry, clients) = registry(
+        config,
+        pool,
+        onedrive,
+        adapters::with_people(pool.clone(), langfuse),
+    )?;
     let emergency_admin = config
         .emergency_admin
         .as_ref()
@@ -67,6 +77,10 @@ pub async fn assemble(
         from_file,
         emergency_admin,
         restart,
+        reconnect: Some(Reconnect {
+            config_path: config_path.to_owned(),
+            clients,
+        }),
     })?;
     Ok((registry, auth, settings))
 }
@@ -96,7 +110,8 @@ pub fn registry(
     config: &mut Config,
     pool: &PgPool,
     onedrive: OneDriveLink,
-) -> anyhow::Result<Registry> {
+    traces: Arc<dyn ModelTraces>,
+) -> anyhow::Result<(Registry, Clients)> {
     let mut ports = Ports::from_config(
         config.inference.as_ref(),
         config.metrics.as_ref(),
@@ -105,6 +120,11 @@ pub fn registry(
         pool,
     )?;
     ports.placement = adapters::placement(config.compute.as_ref())?;
+    if let Some(placement) = &mut ports.placement {
+        let compute = Live::new(Arc::clone(&placement.compute));
+        placement.compute = Arc::new(compute.clone());
+        ports.live.compute = Some(compute);
+    }
     let people = if config.plugins.enabled.iter().any(|id| id == "clusterops") {
         People::with_cluster_access()
     } else {
@@ -112,9 +132,12 @@ pub fn registry(
     };
     let optional = adapters::optional_plugins_and_models(config, &ports, pool, onedrive)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let mut available = registry::compiled_in_with(&ports, gpus, people, optional.private)?;
+    let mut available = registry::compiled_in_with(&ports, gpus, people, optional.private, traces)?;
     available.extend(optional.plugins);
-    Ok(Registry::enabled(available, &config.plugins.enabled)?)
+    Ok((
+        Registry::enabled(available, &config.plugins.enabled)?,
+        ports.live,
+    ))
 }
 
 pub fn check_config(path: &Path) -> anyhow::Result<()> {
@@ -139,7 +162,11 @@ pub fn check_config(path: &Path) -> anyhow::Result<()> {
         None
     };
     let onedrive = OneDriveLink { app: None, secrets };
-    registry(&mut config, &pool, onedrive)?;
+    if let Some(langfuse) = &config.telemetry.langfuse {
+        SecretString::from_file(&langfuse.secret_key_file)
+            .context("telemetry.langfuse.secret_key_file")?;
+    }
+    registry(&mut config, &pool, onedrive, Arc::new(NoTraces))?;
     Ok(())
 }
 

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { StudioApiError } from '../../api/client';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { useRights } from '../../shell/useRights';
 import { Button } from '../../ui/Button';
@@ -313,6 +314,16 @@ export function KagglePanel() {
 
   if (!rights.everywhere('kaggle.use')) {
     return null;
+  }
+  if (status.error instanceof StudioApiError && status.error.status === 404) {
+    return (
+      <Panel title="Import from Kaggle">
+        <p className="text-sm text-muted">
+          Kaggle is not switched on in this studio. Ask the AI Lab administrators if you need to import datasets from
+          Kaggle.
+        </p>
+      </Panel>
+    );
   }
   return (
     <Panel
