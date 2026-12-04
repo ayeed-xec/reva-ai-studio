@@ -371,10 +371,46 @@ pub async fn tiered_chat_host() -> Result<Host, Box<dyn Error>> {
         studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()));
     let meter = gateway.chat_meter();
     host(vec![
-        Box::new(Chat::new(inference, meter)),
+        Box::new(Chat::new(inference, meter, Arc::new(InMemoryRoster::new()))),
         Box::new(gateway),
     ])
     .await
+}
+
+pub struct TeachingChat {
+    pub host: Host,
+    pub inference: Arc<ScriptedInference>,
+    pub roster: Arc<InMemoryRoster>,
+}
+
+pub async fn teaching_chat_host() -> Result<TeachingChat, Box<dyn Error>> {
+    let inference = Arc::new(
+        ScriptedInference::new()
+            .with_chat_model(Tier::Student, ModelId::new(STUDENT_MODEL)?)
+            .with_reply(["Hi."]),
+    );
+    let roster = Arc::new(InMemoryRoster::new());
+    let gateway =
+        studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()));
+    let meter = gateway.chat_meter();
+    let host = host(vec![
+        Box::new(Chat::new(inference.clone(), meter, roster.clone())),
+        Box::new(gateway),
+        Box::new(Labs::new(
+            Arc::new(InMemoryBlobStore::new()),
+            roster.clone(),
+            Arc::new(InMemorySubmissions::new()),
+            Arc::new(InMemoryWorkProgress::new()),
+            Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
+        )),
+        Box::new(People::new()),
+    ])
+    .await?;
+    Ok(TeachingChat {
+        host,
+        inference,
+        roster,
+    })
 }
 
 pub async fn usage_tiers(
@@ -414,6 +450,7 @@ pub async fn r0_host() -> Result<R0, Box<dyn Error>> {
             inference.clone(),
             studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()))
                 .chat_meter(),
+            Arc::new(InMemoryRoster::new()),
         )),
         Box::new(Monitoring::new(
             metrics.clone(),

@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 mod http;
+mod store;
+mod teaching;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -10,6 +12,7 @@ use axum::routing::{get, post};
 use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes};
 use studio_ports::inference::InferenceBackend;
 use studio_ports::metering::ChatMeter;
+use studio_ports::roster::Roster;
 
 pub const USE: Permission = Permission::new("chat.use");
 const USE_RESEARCH_MODELS: Permission = Permission::new("gateway.use_research_models");
@@ -17,14 +20,20 @@ const USE_RESEARCH_MODELS: Permission = Permission::new("gateway.use_research_mo
 pub struct Chat {
     inference: Arc<dyn InferenceBackend>,
     meter: Arc<dyn ChatMeter<PluginState>>,
+    roster: Arc<dyn Roster>,
 }
 
 impl Chat {
     pub fn new(
         inference: Arc<dyn InferenceBackend>,
         meter: Arc<dyn ChatMeter<PluginState>>,
+        roster: Arc<dyn Roster>,
     ) -> Self {
-        Self { inference, meter }
+        Self {
+            inference,
+            meter,
+            roster,
+        }
     }
 }
 
@@ -61,7 +70,13 @@ impl Plugin for Chat {
                 USE,
                 post(http::complete)
                     .layer::<_, Infallible>(inference)
-                    .layer::<_, Infallible>(meter),
+                    .layer::<_, Infallible>(meter)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/tutoring/batches/{batch}",
+                USE,
+                get(teaching::batch).put(teaching::set_batch),
             )
     }
 

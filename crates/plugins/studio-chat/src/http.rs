@@ -15,6 +15,7 @@ use studio_ports::inference::{
 use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 
 use crate::USE_RESEARCH_MODELS;
+use crate::teaching::{Batches, system_prompt};
 
 const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(1023);
 const MAX_CONVERSATION_CHARS: usize = 32_000;
@@ -142,6 +143,7 @@ async fn offered(
 pub(crate) async fn complete(
     Extension(inference): Extension<Inference>,
     Extension(meter): Extension<Meter>,
+    Extension(roster): Extension<Batches>,
     State(state): State<PluginState>,
     caller: Caller,
     Json(conversation): Json<Conversation>,
@@ -154,7 +156,14 @@ pub(crate) async fn complete(
         conversation.model.as_deref(),
     )
     .await?;
-    let request = chat_request(model, conversation)?;
+    let mut request = chat_request(model, conversation)?;
+    request.messages.insert(
+        0,
+        ChatMessage {
+            role: Role::System,
+            content: system_prompt(&state, &roster, &caller).await?,
+        },
+    );
     let answer = meter
         .chat(
             &state,

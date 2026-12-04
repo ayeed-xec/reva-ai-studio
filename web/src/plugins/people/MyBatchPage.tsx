@@ -10,6 +10,7 @@ import { cohortSubtitle, facultyNames } from './describe';
 import { EnrolmentTable } from './EnrolmentTable';
 import { useLabsOfBatches } from './labsOfBatches';
 import { RosterImport } from './RosterImport';
+import { TutorPanel } from './TutorPanel';
 import { useCanImport } from './useTeachingRole';
 
 const moment = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -83,6 +84,7 @@ export default function MyBatchPage() {
           />
           <ClassList cohort={cohort} enrolments={enrolments} />
           <BatchLabs cohort={cohort} />
+          <TutorPanel batch={cohort.id} batchName={cohort.name} />
         </>
       )}
     </QueryStatus>
