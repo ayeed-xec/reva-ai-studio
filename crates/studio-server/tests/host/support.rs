@@ -355,9 +355,14 @@ pub async fn tiered_chat_host() -> Result<Host, Box<dyn Error>> {
             .with_embedding_model(Tier::Researcher, embed)
             .with_reply(["Hi", " there."]),
     );
-    let meter = studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()))
-        .chat_meter();
-    host(vec![Box::new(Chat::new(inference, meter))]).await
+    let gateway =
+        studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()));
+    let meter = gateway.chat_meter();
+    host(vec![
+        Box::new(Chat::new(inference, meter)),
+        Box::new(gateway),
+    ])
+    .await
 }
 
 pub async fn usage_tiers(
