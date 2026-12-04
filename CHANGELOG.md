@@ -1,0 +1,71 @@
+# Changelog
+
+Every change that reaches `main` is listed here under the release that first ships it. Pull request numbers refer to `ayeed-xec/reva-ai-studio`. How to upgrade is in [docs/RUNBOOK.md](docs/RUNBOOK.md) section 6.
+
+## v1.0.0-rc.1 (not tagged yet)
+
+Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0049 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
+
+### For every role
+
+- The navigation is grouped by task, and each role has a home page that shows what needs them (#84).
+- Student wording across the pages, per-namespace GPU reads, monitoring placement, embedding models and the gateway usage label (#88).
+
+### Admin
+
+- **Administration, Features**: switch plugins on and off and set their policies without editing files. Dataset sharing, storage per role and OneDrive import are set here too (migration 0040).
+- **Monitoring**: GPU monitoring is rebuilt around memory totals, who holds each GPU, and node RAM and CPU (#86).
+- **Model gateway**: every model call is metered. There are token usage reports and daily or monthly budgets per role, batch or person (#91, migration 0046). Embedding calls go through the gateway too, and an admin can turn a model off (EMB-1, migration 0041).
+- **Cluster console**: add a model from Hugging Face or upload one from the admin's computer. It is copied to every server of a tier and checked, then served by replacing an engine's model or by adding an engine (#92, #95, migration 0048). The overview's **Ready to leave practice mode?** panel checks the helper image, cluster rights, `data_dir` and the upload folder.
+- **Studio keys**: the rights the live Rancher key holds are recorded (#89).
+- The emergency administrator account `studio.emergency` is marked as such in the database (migration 0034).
+
+### Faculty
+
+- **Lab library**: upload a lab bundle, browse the library, and copy a lab into a class (migration 0039).
+- **Notebook versions**: student lab notebooks keep earlier versions, taken by hand, on submit, when a session ends and before a restore (migration 0037).
+
+### Student
+
+- **Datasets**: a personal dataset library, **Add to notebook**, and **Import from OneDrive** (DS-1, migration 0038).
+- **Kaggle**: connect your own Kaggle account, import Kaggle datasets, and run a lab notebook on your own Kaggle GPU (#85, migration 0042).
+- In the class pool, students fine-tune models during lab windows (migration 0044 updates the role description).
+
+### Researcher
+
+- **My models**: add a model, test it privately on a booking, and share it after an admin approves (#90, migration 0045).
+- **aiDAPTIV sessions**: a capacity view, and aiDAPTIV sessions started from a booking (#87, AID-1, migration 0043).
+- **aiDAPTIV fine-tuning runs**: guided LoRA or full fine-tunes on MiPhi's aiDAPTIV engine, queued through Kueue, with progress read from the log (#93, AID-2, migration 0047).
+- **Datasets on the GPU cluster**: every dataset version is copied to the cluster by short Jobs, and shared datasets to aiDAPTIV too. rivo needs no NFS mount (#94, DS-2, migration 0049).
+
+### Hardening
+
+- SEC-2 closes the open security review findings ([docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md)).
+- Grant charges are kept in parts, one per request they draw on (migration 0035). Queue admission takes a lease, so two servers cannot admit the same job (migration 0036).
+- WP-50 load test report ([docs/LOAD_TEST_REPORT.md](docs/LOAD_TEST_REPORT.md)). The 300-user run against the live host is still to be done on rc.1.
+- FIX-1 v1.0 polish: an undeclared permission, OneDrive disconnect, stale documents, and navigation smoke tests.
+
+### Configuration
+
+[deploy/rivo/studio.toml.live.example](deploy/rivo/studio.toml.live.example) is the live host's file for rc.1. The sections that are new or changed since v0.4.0 are `[datasets]`, `[models]`, `[kaggle]`, `[booking.aidaptiv]`, `[finetune.aidaptiv]`, `[clusterops]` (`dry_run_only`, `session_host`, `gpu_namespaces` under `[compute]`) and `[clusterops.serving]`. `studio-server --check-config` must pass before the restart.
+
+### Database migrations
+
+| Migration | What it adds | Notes for the upgrade |
+|---|---|---|
+| 0034_emergency_account | Marks the emergency administrator account | Updates one row |
+| 0035_grant_charge_parts | Grant charges in parts | Splits every existing charge once |
+| 0036_queue_admission_lease | Queue admission lease | New table |
+| 0037_notebooks_versions | Notebook versions | New tables |
+| 0038_datasets | Datasets, versions and their audit | New tables |
+| 0039_lab_library | Lab library | New tables |
+| 0040_feature_switches | Feature switches and the history of changes | New tables |
+| 0041_gateway_embeddings | Embedding calls in the gateway, models turned off | Adds a column with a default to `gateway_usage` |
+| 0042_kaggle | Kaggle accounts, imports and runs | New tables, new allowed dataset origin |
+| 0043_booking_aidaptiv | aiDAPTIV sessions on bookings | New table |
+| 0044_student_role_wording | Student role description | Updates one row |
+| 0045_models | Researchers' models, engines and share requests | New tables |
+| 0046_gateway_usage_budgets | Usage source on every gateway call, daily totals, budgets | Rewrites every row of `gateway_usage` and fills `gateway_usage_daily` from it. The only migration whose time grows with the data |
+| 0047_finetune_aidaptiv | aiDAPTIV engine on fine-tune runs, one offload drive per run | New enum values and one permission row |
+| 0048_clusterops_model_uploads | Console model uploads and copies | New tables |
+| 0049_dataset_syncs | Dataset copies to the cluster and to aiDAPTIV | New tables. The first time anyone opens the Datasets page, a copy of every existing version is queued |

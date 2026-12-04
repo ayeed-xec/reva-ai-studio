@@ -162,3 +162,53 @@ fn checks_the_extension_signing_key_and_secret_files() -> TestResult {
     assert!(accepted.status.success());
     Ok(())
 }
+
+fn models_extra(dir: &Path) -> String {
+    format!(
+        r#"
+[secret_store]
+key_file = "{dir}/secret_store.key"
+
+[plugins]
+enabled = ["models"]
+
+[compute]
+adapter = "fake"
+namespaces = ["reva-finetune"]
+
+[models]
+root = "{dir}"
+claim = "researcher-models"
+namespace = "reva-finetune"
+engine_image = "vllm/vllm-openai:v0.10.1"
+copy_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0"
+"#,
+        dir = dir.display()
+    )
+}
+
+#[test]
+fn accepts_the_models_plugin_with_the_secret_store_key() -> TestResult {
+    let dir = healthy_dir()?;
+    write(
+        &dir.join("secret_store.key"),
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n",
+        0o600,
+    )?;
+    let output = check(&dir, &models_extra(&dir))?;
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(output.status.success(), "{stderr}");
+    assert_eq!(String::from_utf8(output.stdout)?, "config OK\n");
+    Ok(())
+}
+
+#[test]
+fn rejects_a_malformed_secret_store_key_with_its_setting() -> TestResult {
+    let dir = healthy_dir()?;
+    write(&dir.join("secret_store.key"), "not a key\n", 0o600)?;
+    let output = check(&dir, &models_extra(&dir))?;
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(stderr.contains("secret_store.key_file"), "{stderr}");
+    Ok(())
+}
