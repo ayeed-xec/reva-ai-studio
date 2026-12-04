@@ -19,6 +19,7 @@ use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierR
 use studio_clusterops::Clusterops;
 use studio_clusterops::config::{ClusteropsConfig, Console, ConsoleError};
 use studio_compute::fakes::InMemoryCompute;
+use studio_compute::finetune::FinetuneSpace;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_datasets::{
@@ -277,25 +278,14 @@ pub fn optional_plugins_and_models(
             plugins.push(Box::new(plugin));
         }
         if finetune {
-            let settings = required(&mut config.finetune, "finetune", "finetune")?;
-            if settings
-                .aidaptiv
-                .as_ref()
-                .is_some_and(|aidaptiv| aidaptiv.enabled)
-                && finetune_space.is_none()
-            {
-                return Err(AdapterError::AidaptivJobsNeedSessions);
-            }
-            let bookings = bookings_for(pool, &compute, sessions.as_ref());
-            plugins.push(Box::new(Finetune::new(
-                FinetuneSettings::try_from(settings)?,
+            plugins.push(Box::new(finetune_plugin(
+                config,
+                ports,
+                bookings_for(pool, &compute, sessions.as_ref()),
                 Arc::clone(&compute),
-                Arc::new(bookings),
-                Arc::clone(&ports.metrics),
-                Arc::clone(&ports.roster),
                 Arc::clone(&library),
                 finetune_space,
-            )));
+            )?));
         }
         if models {
             let plugin = models_plugin(
@@ -342,6 +332,34 @@ fn booking_plugin(
             aidaptiv,
         }),
         template,
+    ))
+}
+
+fn finetune_plugin(
+    config: &mut Config,
+    ports: &Ports,
+    bookings: PgBookings,
+    compute: Arc<dyn ComputeProvider>,
+    library: Arc<dyn DatasetLibrary>,
+    space: Option<Arc<dyn FinetuneSpace>>,
+) -> Result<Finetune, AdapterError> {
+    let settings = required(&mut config.finetune, "finetune", "finetune")?;
+    if settings
+        .aidaptiv
+        .as_ref()
+        .is_some_and(|aidaptiv| aidaptiv.enabled)
+        && space.is_none()
+    {
+        return Err(AdapterError::AidaptivJobsNeedSessions);
+    }
+    Ok(Finetune::new(
+        FinetuneSettings::try_from(settings)?,
+        compute,
+        Arc::new(bookings),
+        Arc::clone(&ports.metrics),
+        Arc::clone(&ports.roster),
+        library,
+        space,
     ))
 }
 
