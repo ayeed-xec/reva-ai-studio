@@ -316,7 +316,7 @@ mod tests {
         assert_eq!(config.plugins.enabled, Vec::<String>::new());
         assert_eq!(config.server.web_dir, None);
         assert!(matches!(config.inference, Some(InferenceConfig::Fake)));
-        assert!(config.monitoring.gpus.is_empty());
+        assert_eq!(config.monitoring.gpus.len(), 0);
         Ok(())
     }
 

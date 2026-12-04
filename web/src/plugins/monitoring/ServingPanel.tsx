@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { QueryStatus } from "../../shell/QueryStatus";
 import { Panel } from "../../ui/Panel";
 import { Table, type Column } from "../../ui/Table";
-import { servingBoardQuery, type ServingBoard, type ServingCard } from "./api";
+import { overviewQuery, servingBoardQuery, type ServingBoard, type ServingCard } from "./api";
 import { reading, requests, seconds } from "./format";
 import { ProblemNotice } from "./ProblemNotice";
 
@@ -31,10 +31,13 @@ const columns: readonly Column<ServingCard>[] = [
   },
 ];
 
-function Serving({ board }: { board: ServingBoard }) {
+export const servingNotCollected =
+  "Serving metrics are not collected yet: the inference pods are not scraped by Prometheus, so latency and queue depth have no data.";
+
+function Serving({ board, collected }: { board: ServingBoard; collected: boolean }) {
   return (
     <div className="flex flex-col gap-3">
-      <ProblemNotice problem={board.problem} />
+      <ProblemNotice problem={board.problem ?? (collected ? null : servingNotCollected)} />
       {board.models.length === 0 ? (
         board.problem === null ? (
           <p className="text-sm text-muted">The model routers list no chat models.</p>
@@ -53,6 +56,8 @@ function Serving({ board }: { board: ServingBoard }) {
 
 export function ServingPanel() {
   const board = useQuery(servingBoardQuery);
+  const overview = useQuery(overviewQuery);
+  const collected = overview.data?.serving_collected ?? true;
   return (
     <Panel title="Model serving latency and queue">
       <QueryStatus
@@ -60,7 +65,7 @@ export function ServingPanel() {
         loading="Reading the serving metrics"
         failure="The serving metrics could not be read"
       >
-        {(data) => <Serving board={data} />}
+        {(data) => <Serving board={data} collected={collected} />}
       </QueryStatus>
     </Panel>
   );

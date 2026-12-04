@@ -1,0 +1,35 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "nodename": "cp-1"
+    },
+    "value": [
+     1796202000.123,
+     "21474836480"
+    ]
+   },
+   {
+    "metric": {
+     "nodename": "worker-1"
+    },
+    "value": [
+     1796202000.123,
+     "429496729600"
+    ]
+   },
+   {
+    "metric": {
+     "nodename": "worker-2"
+    },
+    "value": [
+     1796202000.123,
+     "322122547200"
+    ]
+   }
+  ]
+ }
+}

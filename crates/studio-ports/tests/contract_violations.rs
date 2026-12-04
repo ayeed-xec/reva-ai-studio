@@ -13,7 +13,8 @@ use studio_ports::inference::{
     ModelId, ModelInfo, StreamEvent, Tier, TokenStream,
 };
 use studio_ports::metrics::{
-    GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
+    RangeQuery, Reading, ServingMetric,
 };
 use time::OffsetDateTime;
 
@@ -89,6 +90,18 @@ impl MetricsSource for ZeroForMissing {
         model: &ModelId,
     ) -> Result<Reading, MetricsError> {
         self.0.serving_now(metric, model).await
+    }
+
+    async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError> {
+        self.0.cluster_now().await
+    }
+
+    async fn cluster_range(
+        &self,
+        metric: ClusterMetric,
+        query: &RangeQuery,
+    ) -> Result<Vec<Point>, MetricsError> {
+        self.0.cluster_range(metric, query).await
     }
 }
 
