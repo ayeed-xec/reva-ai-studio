@@ -695,6 +695,7 @@ Check: on **Learn, Datasets**, **Connect OneDrive**, sign in with Microsoft and 
 - Each person's Microsoft permission (a refresh token) is kept sealed in the secret store as `datasets.onedrive.<user id>`. **Disconnect OneDrive** removes it. If Microsoft stops accepting it (password change, consent withdrawn, 90 days unused) the studio removes it and asks the person to connect again.
 - A copy that fails says why on the Datasets page and leaves nothing behind. Copies count towards the person's storage and stop at the limit.
 - Turn it off: remove `[datasets.onedrive]` and restart. Saved permissions stay sealed in `studio_secrets` until each person disconnects; their names all start with `datasets.onedrive.`.
+- Pause it without a restart: turn off **People can import from OneDrive** on **Administration, Features** (11.5). Nobody can connect or start a copy, copies already running finish, and people already connected still see **Disconnect OneDrive** on the Datasets page.
 ### 11.5 Turn a feature on or off
 
 `studio.toml` `[plugins] enabled` decides which features are available; **Administration, Features** decides whether each available one is on, and sets its rules. The screen wins for on and off; it cannot add a feature that `studio.toml` does not list. Changes apply at once, with no restart, and stay across restarts.

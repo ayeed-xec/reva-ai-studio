@@ -297,10 +297,7 @@ fn register(plugin: Arc<dyn Plugin>) -> Result<Registered, RegistryError> {
     })
 }
 
-fn check_policies(
-    plugin: &'static str,
-    policies: &'static [PolicyField],
-) -> Result<(), RegistryError> {
+fn check_policies(plugin: &'static str, policies: &[PolicyField]) -> Result<(), RegistryError> {
     let mut keys = BTreeSet::new();
     for field in policies {
         let key = field.key;
