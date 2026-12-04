@@ -114,24 +114,26 @@ pub(crate) async fn status(
         drive_owner: None,
         connected_at: None,
     };
-    if !state.policy().flag(&ONEDRIVE) {
-        return Ok(off(DriveState::Off));
-    }
+    let switched_on = state.policy().flag(&ONEDRIVE);
     match (&desk.onedrive, &desk.settings.onedrive) {
-        (None, None) => return Ok(off(DriveState::Off)),
-        (None, Some(_)) => return Ok(off(DriveState::NeedsMicrosoftSignIn)),
+        (None, Some(_)) if switched_on => return Ok(off(DriveState::NeedsMicrosoftSignIn)),
+        (None, _) => return Ok(off(DriveState::Off)),
         (Some(_), _) => {}
     }
-    Ok(
-        match store::link(state.db.pool(), caller.user().as_uuid()).await? {
-            Some(link) => OneDriveStatus {
-                state: DriveState::Connected,
-                drive_owner: Some(link.drive_owner),
-                connected_at: Some(link.connected_at),
+    let link = store::link(state.db.pool(), caller.user().as_uuid()).await?;
+    Ok(match (link, switched_on) {
+        (Some(link), on) => OneDriveStatus {
+            state: if on {
+                DriveState::Connected
+            } else {
+                DriveState::Off
             },
-            None => off(DriveState::NotConnected),
+            drive_owner: Some(link.drive_owner),
+            connected_at: Some(link.connected_at),
         },
-    )
+        (None, true) => off(DriveState::NotConnected),
+        (None, false) => off(DriveState::Off),
+    })
 }
 
 pub(crate) fn random_state() -> Result<String, getrandom::Error> {

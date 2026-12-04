@@ -469,6 +469,36 @@ describe('OneDrive', () => {
     await screen.findByRole('table', { name: 'Datasets' });
     expect(screen.queryByRole('heading', { name: 'Import from OneDrive' })).not.toBeInTheDocument();
   });
+
+  it('still_lets_a_connected_person_disconnect_when_onedrive_import_is_off', async () => {
+    let disconnected = false;
+    server.use(
+      person(['datasets.use']),
+      serveApi('/api/datasets', list),
+      http.get('*/api/datasets/onedrive', () =>
+        HttpResponse.json(
+          disconnected
+            ? { state: 'off', drive_owner: null, connected_at: null }
+            : { state: 'off', drive_owner: 'Diya Patel', connected_at: '2026-12-02T09:00:00Z' },
+        ),
+      ),
+      http.delete('*/api/datasets/onedrive', () => {
+        disconnected = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/datasets' });
+
+    expect(await screen.findByText(/Your administrator has turned off OneDrive import/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect OneDrive' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Disconnect OneDrive' }));
+
+    expect(await screen.findByText(/OneDrive is disconnected/)).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Import from OneDrive' })).not.toBeInTheDocument();
+    });
+    expect(disconnected).toBe(true);
+  });
 });
 
 describe('dataset storage (admin)', () => {
