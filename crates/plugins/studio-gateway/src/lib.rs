@@ -8,6 +8,7 @@ mod jobs;
 mod live;
 mod metering;
 mod openai;
+mod private;
 mod scheduler;
 mod service;
 mod store;
@@ -24,6 +25,7 @@ use studio_ports::inference::InferenceBackend;
 use studio_ports::labs::LabAccess;
 
 pub use live::ClassModelUsage;
+pub use private::{NoPrivateModels, PrivateModels};
 
 use crate::gateway::Gateway as Shared;
 
@@ -41,6 +43,16 @@ impl Gateway {
     pub fn new(inference: Arc<dyn InferenceBackend>, labs: Arc<dyn LabAccess>) -> Self {
         Self {
             shared: Arc::new(Shared::new(inference, labs)),
+        }
+    }
+
+    pub fn with_private_models(
+        inference: Arc<dyn InferenceBackend>,
+        labs: Arc<dyn LabAccess>,
+        private: Arc<dyn PrivateModels>,
+    ) -> Self {
+        Self {
+            shared: Arc::new(Shared::with_private(inference, labs, private)),
         }
     }
 }

@@ -180,6 +180,20 @@ describe('model serving', () => {
     }
   });
 
+  it('opens_the_add_engine_form_filled_in_from_an_approved_researcher_model', async () => {
+    server.use(serveApi('/api/clusterops/serving', serving));
+    renderStudio({
+      plugins,
+      nav,
+      path: '/clusterops/serving?add=student&engine=qwen-tutor&model_url=%2Fdata%2Fmodels%2Fqwen-tutor&served_name=qwen-tutor',
+    });
+
+    const form = await screen.findByRole('form', { name: 'Add an engine to the student tier' });
+    expect(within(form).getByLabelText(/^Engine name/)).toHaveValue('qwen-tutor');
+    expect(within(form).getByLabelText(/^Model folder or Hugging Face name/)).toHaveValue('/data/models/qwen-tutor');
+    expect(within(form).getByLabelText(/^Name people see/)).toHaveValue('qwen-tutor');
+  });
+
   it('lists_model_folders_and_offers_to_delete_only_unused_ones', async () => {
     server.use(
       serveApi('/api/clusterops/models', {

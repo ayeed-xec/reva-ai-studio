@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use studio_chat::Chat;
+use studio_gateway::{NoPrivateModels, PrivateModels};
 use studio_labs::Labs;
 use studio_monitoring::Monitoring;
 use studio_notifications::Notifications;
@@ -18,16 +19,20 @@ pub fn compiled_in(
     ports: &Ports,
     gpus: Vec<GpuDevice>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
-    compiled_in_with(ports, gpus, People::new())
+    compiled_in_with(ports, gpus, People::new(), Arc::new(NoPrivateModels))
 }
 
 pub fn compiled_in_with(
     ports: &Ports,
     gpus: Vec<GpuDevice>,
     people: People,
+    private: Arc<dyn PrivateModels>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
-    let gateway =
-        studio_gateway::Gateway::new(Arc::clone(&ports.inference), Arc::clone(&ports.labs));
+    let gateway = studio_gateway::Gateway::with_private_models(
+        Arc::clone(&ports.inference),
+        Arc::clone(&ports.labs),
+        private,
+    );
     let model_use = Arc::new(gateway.class_model_usage(ports.pool.clone()));
     Ok(vec![
         Box::new(studio_access::Access),

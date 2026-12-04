@@ -61,6 +61,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'finetune.open_lab_window': { label: 'Open a class fine-tuning window for a batch', group: 'GPU booking' },
   'finetune.run': { label: 'Fine-tune a small model on the class GPU', group: 'GPU booking' },
   'finetune.run_research': { label: 'Fine-tune research models', group: 'GPU booking' },
+  'models.own': { label: 'Add your own models and test them on your booked GPU', group: 'GPU booking' },
   'people.list_users': { label: 'See everyone who has signed in', group: 'People' },
   'people.manage_cohorts': { label: 'Create batches and choose who teaches them', group: 'People' },
   'people.request_compute': { label: 'Ask for more GPU hours', group: 'People' },
@@ -84,6 +85,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'monitoring.view': { label: 'Watch the health of the GPUs', group: 'Administration' },
   'monitoring.acknowledge': { label: 'Acknowledge GPU alerts', group: 'Administration' },
   'datasets.oversee': { label: 'Decide dataset storage requests and see storage use', group: 'Administration' },
+  'models.review': { label: 'Decide requests to share researchers\' own models', group: 'Administration' },
   'notifications.configure': { label: 'Edit notification wording and read the delivery log', group: 'Administration' },
   'roles.view': { label: 'See roles and who holds them', group: 'Administration' },
   'roles.manage': {

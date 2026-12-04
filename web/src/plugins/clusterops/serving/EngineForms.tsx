@@ -40,10 +40,16 @@ function model(engine: string, draft: ModelDraft): ClusterEngineModel {
   };
 }
 
-function startingDraft(engine: ClusterEngine | undefined): ModelDraft {
+export interface AddPrefill {
+  engine: string;
+  modelUrl: string;
+  servedName: string;
+}
+
+function startingDraft(engine: ClusterEngine | undefined, prefill?: AddPrefill): ModelDraft {
   return {
-    modelUrl: '',
-    servedName: '',
+    modelUrl: prefill?.modelUrl ?? '',
+    servedName: prefill?.servedName ?? '',
     memory: String(engine?.gpu_memory_percent ?? ''),
     longest: String(engine?.longest_request ?? ''),
     parser: engine?.tool_parser ?? '',
@@ -220,10 +226,15 @@ export function SwitchForm({ engine, onReview, onCancel }: FormProps & { engine:
   );
 }
 
-export function AddForm({ tier, onReview, onCancel }: FormProps & { tier: ClusterTier }) {
-  const [name, setName] = useState('');
+export function AddForm({
+  tier,
+  prefill,
+  onReview,
+  onCancel,
+}: FormProps & { tier: ClusterTier; prefill?: AddPrefill }) {
+  const [name, setName] = useState(prefill?.engine ?? '');
   const [copyFrom, setCopyFrom] = useState(tier.engines[0]?.name ?? '');
-  const [draft, setDraft] = useState(startingDraft(undefined));
+  const [draft, setDraft] = useState(startingDraft(undefined, prefill));
   return (
     <Shell
       title={`Add an engine to the ${tier.name} tier`}
