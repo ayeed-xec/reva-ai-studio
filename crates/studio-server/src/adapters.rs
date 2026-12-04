@@ -183,10 +183,7 @@ pub fn optional_plugins(
         )?));
     }
     if grading {
-        let section = config.grading.take().ok_or(AdapterError::NotConfigured {
-            plugin: "grading",
-            section: "grading",
-        })?;
+        let section = required(&mut config.grading, "grading", "grading")?;
         plugins.push(Box::new(Grading::new(
             Arc::clone(&ports.blobs),
             grading_runner(&section)?,
@@ -207,14 +204,8 @@ pub fn optional_plugins(
             })?)?;
         let mut sessions = None;
         if booking {
-            let settings = config.booking.take().ok_or(AdapterError::NotConfigured {
-                plugin: "booking",
-                section: "booking",
-            })?;
-            let grants = config.grants.take().ok_or(AdapterError::NotConfigured {
-                plugin: "booking",
-                section: "grants",
-            })?;
+            let settings = required(&mut config.booking, "booking", "booking")?;
+            let grants = required(&mut config.grants, "booking", "grants")?;
             let settings = BookingSettings::try_from(settings)?;
             sessions = Some(settings.sessions.clone());
             plugins.push(Box::new(Booking::new(Desk {
@@ -226,10 +217,7 @@ pub fn optional_plugins(
             })));
         }
         if finetune {
-            let settings = config.finetune.take().ok_or(AdapterError::NotConfigured {
-                plugin: "finetune",
-                section: "finetune",
-            })?;
+            let settings = required(&mut config.finetune, "finetune", "finetune")?;
             let bookings = match sessions {
                 Some(template) => {
                     PgBookings::new(pool.clone()).closing_sessions(Arc::clone(&compute), template)
@@ -246,10 +234,7 @@ pub fn optional_plugins(
             )));
         }
         if queue {
-            let settings = config.queue.take().ok_or(AdapterError::NotConfigured {
-                plugin: "queue",
-                section: "queue",
-            })?;
+            let settings = required(&mut config.queue, "queue", "queue")?;
             plugins.push(Box::new(Queue::new(
                 QueueSettings::try_from(settings)?,
                 compute,
