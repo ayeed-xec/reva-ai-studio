@@ -198,6 +198,37 @@ async fn chat_lists_researcher_models_only_to_those_who_may_use_them() -> TestRe
 }
 
 #[tokio::test]
+async fn chat_leaves_out_and_refuses_a_model_the_admin_turned_off() -> TestResult {
+    let host = tiered_chat_host().await?;
+    sqlx::query(
+        "INSERT INTO gateway_models_off (model, turned_off_by, turned_off_at) VALUES ($1, gen_random_uuid(), now())",
+    )
+    .bind(RESEARCH_MODEL)
+    .execute(host.pool())
+    .await?;
+    let cookie = host.sign_in(Researcher).await?;
+    let body = json!({
+        "model": RESEARCH_MODEL,
+        "messages": [{ "role": "user", "content": "Hello" }],
+    });
+
+    let listed = host
+        .send_as(&cookie, Method::GET, "/api/chat/models", None)
+        .await?;
+    let asked = host
+        .send_as(&cookie, Method::POST, "/api/chat/completions", Some(&body))
+        .await?;
+
+    assert_eq!(
+        listed.json()?["models"],
+        json!([{ "id": STUDENT_MODEL, "tier": "student" }])
+    );
+    assert_ne!(asked.status, StatusCode::OK, "{}", asked.text);
+    assert!(!asked.text.contains("event: done"), "{}", asked.text);
+    Ok(())
+}
+
+#[tokio::test]
 async fn chat_refuses_a_researcher_model_to_a_student() -> TestResult {
     let host = tiered_chat_host().await?;
     let cookie = host.sign_in(Student).await?;

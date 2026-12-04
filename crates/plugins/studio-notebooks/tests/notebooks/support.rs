@@ -22,6 +22,7 @@ use studio_ports::fakes::{
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::notebooks::HubUserName;
 use studio_server::adapters::Ports;
+use studio_server::live::Clients;
 use studio_server::registry::{Registry, compiled_in};
 use studio_server::{HostState, router};
 use tokio::net::TcpListener;
@@ -179,13 +180,17 @@ pub async fn studio_with(
         [OPEN, Permission::new("gateway.use")],
     );
     signed_up(&database, student.user(), "Asha Rao").await?;
-    let ports = Ports {
-        inference: Arc::new(
+    let live = Clients::of(
+        Arc::new(
             ScriptedInference::new()
                 .with_chat_model(Tier::Student, ModelId::new(MODEL)?)
                 .with_reply(["Hello", " from the class model."]),
         ),
-        metrics: Arc::new(RecordedMetrics::new()),
+        Arc::new(RecordedMetrics::new()),
+    );
+    let ports = Ports {
+        inference: Arc::new(live.inference.clone()),
+        metrics: Arc::new(live.metrics.clone()),
         blobs: files.clone(),
         notifier: Arc::new(CollectingNotifier::new()),
         teams_channels: Vec::new(),
@@ -195,6 +200,7 @@ pub async fn studio_with(
         work: Arc::new(InMemoryWorkProgress::new()),
         pool: database.db().pool().clone(),
         placement: None,
+        live,
     };
     let mut plugins = compiled_in(&ports, Vec::new())?;
     plugins.push(Box::new(notebooks));

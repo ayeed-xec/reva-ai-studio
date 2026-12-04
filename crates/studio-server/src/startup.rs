@@ -18,9 +18,10 @@ use studio_ports::traces::{ModelTraces, NoTraces};
 use crate::adapters::{self, OneDriveLink, Ports};
 use crate::config::Config;
 use crate::identity::{self, SignInSources};
+use crate::live::{Clients, Live};
 use crate::registry::{self, Registry};
 use crate::settings::sign_in::{ActiveSignIn, SignInMode};
-use crate::settings::{self, FromFile, Restart, Settings, Setup};
+use crate::settings::{self, FromFile, Reconnect, Restart, Settings, Setup};
 
 pub async fn assemble(
     config: &mut Config,
@@ -46,7 +47,7 @@ pub async fn assemble(
         secrets: Some(Arc::clone(&secrets)),
     };
     let langfuse = adapters::langfuse(config.telemetry.langfuse.as_ref(), dropped_traces)?;
-    let registry = registry(
+    let (registry, clients) = registry(
         config,
         pool,
         onedrive,
@@ -76,6 +77,10 @@ pub async fn assemble(
         from_file,
         emergency_admin,
         restart,
+        reconnect: Some(Reconnect {
+            config_path: config_path.to_owned(),
+            clients,
+        }),
     })?;
     Ok((registry, auth, settings))
 }
@@ -106,7 +111,7 @@ pub fn registry(
     pool: &PgPool,
     onedrive: OneDriveLink,
     traces: Arc<dyn ModelTraces>,
-) -> anyhow::Result<Registry> {
+) -> anyhow::Result<(Registry, Clients)> {
     let mut ports = Ports::from_config(
         config.inference.as_ref(),
         config.metrics.as_ref(),
@@ -115,6 +120,11 @@ pub fn registry(
         pool,
     )?;
     ports.placement = adapters::placement(config.compute.as_ref())?;
+    if let Some(placement) = &mut ports.placement {
+        let compute = Live::new(Arc::clone(&placement.compute));
+        placement.compute = Arc::new(compute.clone());
+        ports.live.compute = Some(compute);
+    }
     let people = if config.plugins.enabled.iter().any(|id| id == "clusterops") {
         People::with_cluster_access()
     } else {
@@ -124,7 +134,10 @@ pub fn registry(
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
     let mut available = registry::compiled_in_with(&ports, gpus, people, optional.private, traces)?;
     available.extend(optional.plugins);
-    Ok(Registry::enabled(available, &config.plugins.enabled)?)
+    Ok((
+        Registry::enabled(available, &config.plugins.enabled)?,
+        ports.live,
+    ))
 }
 
 pub fn check_config(path: &Path) -> anyhow::Result<()> {

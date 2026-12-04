@@ -16,13 +16,23 @@ const nav: ShellNav = {
     section.title === 'Administration'
       ? {
           ...section,
-          entries: [...section.entries, { plugin: 'clusterops', path: '/clusterops', label: 'Cluster console' }],
+          entries: [
+            ...section.entries,
+            {
+              plugin: 'clusterops',
+              path: '/clusterops',
+              label: 'Cluster console',
+            },
+          ],
         }
       : section,
   ),
 };
 
-const lakshmi = { id: '0190c4a2-1111-7000-8000-000000000001', display_name: 'Lakshmi Anand' };
+const lakshmi = {
+  id: '0190c4a2-1111-7000-8000-000000000001',
+  display_name: 'Lakshmi Anand',
+};
 
 const embeddingCheck: ClusterModelCheck = {
   ready: true,
@@ -100,7 +110,78 @@ function picked(path: string, content: string) {
   return file;
 }
 
+function applying(outcome: 'done' | 'dry_run') {
+  return http.post('*/api/clusterops/actions/apply', () =>
+    HttpResponse.json({
+      id: '0190c4a2-9999-7000-8000-000000000009',
+      by: lakshmi,
+      kind: 'download_model',
+      target: 'worker-2',
+      reason: 'New model',
+      risk: 'normal',
+      outcome,
+      detail: outcome === 'dry_run' ? 'Checked only: nothing was sent to the cluster.' : 'The download started.',
+      before: {},
+      after: {},
+      at: '2026-12-03T09:00:00Z',
+    }),
+  );
+}
+
+async function downloadThroughTheWizard(outcome: 'done' | 'dry_run') {
+  const seen: ClusterAction[] = [];
+  server.use(
+    serveApi('/api/clusterops/areas', {
+      dry_run_only: outcome === 'dry_run',
+      areas: [],
+    }),
+    serveApi('/api/clusterops/models', files()),
+    serveApi('/api/clusterops/models/uploads', {
+      enabled: true,
+      largest_bytes: 0,
+      uploads: [],
+    }),
+    previewing(seen),
+    applying(outcome),
+  );
+  const { user } = renderStudio({
+    plugins,
+    nav,
+    path: '/clusterops/models/add?tier=student',
+  });
+  await user.type(await screen.findByLabelText('Hugging Face name'), 'Qwen/Qwen2.5-7B-Instruct');
+  await user.type(screen.getByLabelText('Folder name'), 'qwen2.5-7b');
+  expect(screen.queryByRole('button', { name: /Next/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Review download' }));
+  expect(await screen.findByText('Review download_model')).toBeInTheDocument();
+  expect(screen.getByText(/Practice mode: none of this will happen/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Next: wait for the files' })).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText(/Why are you making this change/), 'New model');
+  await user.click(screen.getByRole('button', { name: 'Check this change' }));
+  expect(seen[0]).toEqual({
+    kind: 'download_model',
+    server: 'worker-2',
+    repository: 'Qwen/Qwen2.5-7B-Instruct',
+    folder: 'qwen2.5-7b',
+    dataset: false,
+    token_secret: null,
+  });
+}
+
 describe('adding a model', () => {
+  it('offers_no_next_step_until_a_download_is_sent_and_says_practice_mode_sent_nothing', async () => {
+    await downloadThroughTheWizard('dry_run');
+
+    expect((await screen.findAllByText(/Nothing was sent. Turn off practice mode/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Next: wait for the files' })).not.toBeInTheDocument();
+  });
+
+  it('moves_on_to_the_files_once_a_download_is_sent', async () => {
+    await downloadThroughTheWizard('done');
+
+    expect(await screen.findByRole('button', { name: 'Next: wait for the files' })).toBeInTheDocument();
+  });
+
   it('says_the_folder_log_is_not_readable_instead_of_saying_there_are_no_folders', async () => {
     server.use(
       serveApi('/api/clusterops/models', files({ at: '2026-12-03T09:00:00Z', state: 'unreadable', folders: [] })),
@@ -143,11 +224,17 @@ describe('adding a model', () => {
           },
         ],
       }),
-      serveApi('/api/clusterops/models/uploads', { enabled: true, largest_bytes: 0, uploads: [] }),
+      serveApi('/api/clusterops/models/uploads', {
+        enabled: true,
+        largest_bytes: 0,
+        uploads: [],
+      }),
     );
     renderStudio({ plugins, nav, path: '/clusterops/models' });
 
-    const transfers = await screen.findByRole('table', { name: /Recent downloads and copies/ });
+    const transfers = await screen.findByRole('table', {
+      name: /Recent downloads and copies/,
+    });
     expect(within(transfers).getByText('llama-3.1-8b')).toBeInTheDocument();
     expect(within(transfers).getByText('In progress')).toBeInTheDocument();
     const folders = screen.getByRole('table', { name: /Last checked/ });
@@ -157,8 +244,16 @@ describe('adding a model', () => {
   });
 
   it('uploads_a_folder_in_parts_resumes_where_the_studio_stands_and_offers_the_copy', async () => {
-    const sizes: Record<string, number> = { 'config.json': 26, 'model.safetensors': 12, 'tokenizer.json': 2 };
-    const received: Record<string, number> = { 'config.json': 0, 'model.safetensors': 0, 'tokenizer.json': 0 };
+    const sizes: Record<string, number> = {
+      'config.json': 26,
+      'model.safetensors': 12,
+      'tokenizer.json': 2,
+    };
+    const received: Record<string, number> = {
+      'config.json': 0,
+      'model.safetensors': 0,
+      'tokenizer.json': 0,
+    };
     const parts: string[] = [];
     let started = false;
     let refusedOnce = false;
@@ -172,8 +267,19 @@ describe('adding a model', () => {
         total_bytes: total,
         received_bytes: arrived,
         complete: arrived === total,
-        files: Object.entries(sizes).map(([path, bytes]) => ({ path, bytes, received: received[path] ?? 0 })),
-        check: arrived === total ? { ...embeddingCheck, embedding: false, architecture: 'LlamaForCausalLM' } : null,
+        files: Object.entries(sizes).map(([path, bytes]) => ({
+          path,
+          bytes,
+          received: received[path] ?? 0,
+        })),
+        check:
+          arrived === total
+            ? {
+                ...embeddingCheck,
+                embedding: false,
+                architecture: 'LlamaForCausalLM',
+              }
+            : null,
         copies: [],
         by: lakshmi,
         at: '2026-12-03T09:00:00Z',
@@ -182,7 +288,11 @@ describe('adding a model', () => {
     server.use(
       serveApi('/api/clusterops/models', files()),
       http.get('*/api/clusterops/models/uploads', () =>
-        HttpResponse.json({ enabled: true, largest_bytes: 500, uploads: started ? [upload()] : [] }),
+        HttpResponse.json({
+          enabled: true,
+          largest_bytes: 500,
+          uploads: started ? [upload()] : [],
+        }),
       ),
       http.post('*/api/clusterops/models/uploads', () => {
         started = true;
@@ -198,7 +308,10 @@ describe('adding a model', () => {
           refusedOnce = true;
           received[path] = 4;
           return HttpResponse.json(
-            { code: 'upload_out_of_step', message: 'The studio has 4 bytes of model.safetensors.' },
+            {
+              code: 'upload_out_of_step',
+              message: 'The studio has 4 bytes of model.safetensors.',
+            },
             { status: 409 },
           );
         }
@@ -207,7 +320,11 @@ describe('adding a model', () => {
       }),
       previewing(seen),
     );
-    const { user } = renderStudio({ plugins, nav, path: '/clusterops/models/add?tier=student' });
+    const { user } = renderStudio({
+      plugins,
+      nav,
+      path: '/clusterops/models/add?tier=student',
+    });
 
     await user.click(await screen.findByRole('radio', { name: 'Upload from this computer' }));
     await user.upload(screen.getByLabelText('Model folder'), [
@@ -231,7 +348,11 @@ describe('adding a model', () => {
     await user.click(screen.getByRole('button', { name: 'Review copy to the student tier' }));
     expect(await screen.findByText('Review copy_uploaded_model')).toBeInTheDocument();
     expect(seen).toEqual([
-      { kind: 'copy_uploaded_model', upload: '0190c4a2-8888-7000-8000-000000000008', tier: 'student' },
+      {
+        kind: 'copy_uploaded_model',
+        upload: '0190c4a2-8888-7000-8000-000000000008',
+        tier: 'student',
+      },
     ]);
   });
 
@@ -264,7 +385,9 @@ describe('adding a model', () => {
       path: '/clusterops/models/add?step=serve&tier=student&folder=bge-m3',
     });
 
-    const form = await screen.findByRole('form', { name: 'Switch the model of student-embed' });
+    const form = await screen.findByRole('form', {
+      name: 'Switch the model of student-embed',
+    });
     expect(within(form).getByLabelText('Model folder or Hugging Face name')).toHaveValue('/data/models/bge-m3');
     expect(within(form).getByRole('checkbox', { name: /Embedding model/ })).toBeChecked();
     await user.click(within(form).getByRole('button', { name: 'Review model switch' }));
@@ -272,7 +395,12 @@ describe('adding a model', () => {
     expect(await screen.findByText('Review switch_model')).toBeInTheDocument();
     expect(seen[0]).toMatchObject({
       kind: 'switch_model',
-      model: { engine: 'student-embed', model_url: '/data/models/bge-m3', served_name: 'bge-m3', embedding: true },
+      model: {
+        engine: 'student-embed',
+        model_url: '/data/models/bge-m3',
+        served_name: 'bge-m3',
+        embedding: true,
+      },
     });
   });
 
@@ -286,7 +414,11 @@ describe('adding a model', () => {
         message: 'The student router lists /data/models/bge-m3.',
       }),
     );
-    renderStudio({ plugins, nav, path: '/clusterops/models/add?step=check&tier=student&folder=bge-m3' });
+    renderStudio({
+      plugins,
+      nav,
+      path: '/clusterops/models/add?step=check&tier=student&folder=bge-m3',
+    });
 
     expect(await screen.findByText('Serving')).toBeInTheDocument();
     expect(

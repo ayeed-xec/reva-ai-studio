@@ -245,7 +245,7 @@ pub(crate) async fn observe(
                 None
             }),
     };
-    let mut change = domain::observe(run.state, phase.as_ref(), true);
+    let mut change = domain::observe(run.state, phase.as_ref(), true, time::Duration::ZERO);
     if let (Some(change), Some(problem)) = (
         change
             .as_mut()
