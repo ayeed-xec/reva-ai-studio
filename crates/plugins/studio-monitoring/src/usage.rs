@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::fleet::Fleet;
 use crate::occupant;
+use crate::store;
 
 const IST: UtcOffset = match UtcOffset::from_hms(5, 30, 0) {
     Ok(offset) => offset,
@@ -26,19 +27,6 @@ const RETENTION_DAYS: u64 = 10;
 const SECONDS_PER_DAY: u64 = 86_400;
 const EXPORT_PATH: &str = "/api/monitoring/usage/export";
 const REQUEST_ID: &str = "x-request-id";
-
-const SPANS: &str = "WITH period AS (
-        SELECT ($1::date)::timestamp AT TIME ZONE 'Asia/Kolkata' AS opens,
-               least(($2::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata', $3) AS closes
-    ),
-    spans AS (
-        SELECT s.user_id, s.gpu,
-               greatest(s.started_at, p.opens) AS starts,
-               least(coalesce(s.ended_at, $3), p.closes) AS ends
-        FROM monitoring_gpu_spans s, period p
-        WHERE s.started_at < p.closes AND coalesce(s.ended_at, $3) > p.opens
-          AND least(coalesce(s.ended_at, $3), p.closes) > greatest(s.started_at, p.opens)
-    )";
 
 #[derive(Deserialize, Default)]
 pub(crate) struct UsageQuery {
@@ -54,7 +42,7 @@ pub(crate) enum Bucket {
 }
 
 impl Bucket {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Day => "day",
             Self::Week => "week",
@@ -119,19 +107,6 @@ fn unavailable(error: &dyn std::fmt::Display) -> Problem {
     )
 }
 
-#[derive(FromRow)]
-struct UseRow {
-    user_id: Uuid,
-    name: Option<String>,
-    email: Option<String>,
-    role: Option<String>,
-    batches: Option<String>,
-    gpu: String,
-    hours: f64,
-    sessions: i64,
-    last_used_at: OffsetDateTime,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub(crate) struct PersonUse {
     pub(crate) user_id: Uuid,
@@ -170,22 +145,7 @@ pub(crate) async fn people(
     period: Period,
     now: OffsetDateTime,
 ) -> Result<Vec<PersonUse>, sqlx::Error> {
-    let sql = format!(
-        "{SPANS}
-        SELECT g.user_id, p.display_name AS name, p.email, p.role, p.batches, g.gpu,
-               g.hours, g.sessions, g.last_used_at
-        FROM (SELECT user_id, gpu,
-                     extract(epoch FROM sum(ends - starts))::float8 / 3600 AS hours,
-                     count(*) AS sessions, max(ends) AS last_used_at
-              FROM spans GROUP BY user_id, gpu) g
-        LEFT JOIN monitoring_people p ON p.user_id = g.user_id"
-    );
-    let rows = sqlx::query_as::<_, UseRow>(&sql)
-        .bind(period.from)
-        .bind(period.to)
-        .bind(now)
-        .fetch_all(pool)
-        .await?;
+    let rows = store::usage_rows(pool, period.from, period.to, now).await?;
     let mut people: BTreeMap<Uuid, PersonUse> = BTreeMap::new();
     for row in rows {
         let person = people.entry(row.user_id).or_insert_with(|| PersonUse {
@@ -219,30 +179,7 @@ pub(crate) async fn series(
     period: Period,
     now: OffsetDateTime,
 ) -> Result<Vec<UsePoint>, sqlx::Error> {
-    let sql = format!(
-        "{SPANS},
-        buckets AS (
-            SELECT local::date AS day,
-                   local AT TIME ZONE 'Asia/Kolkata' AS opens,
-                   (local + ('1 ' || $4)::interval) AT TIME ZONE 'Asia/Kolkata' AS closes
-            FROM generate_series(date_trunc($4, $1::date::timestamp), $2::date::timestamp,
-                                 ('1 ' || $4)::interval) AS local
-        )
-        SELECT to_char(b.day, 'YYYY-MM-DD') AS start,
-               coalesce(extract(epoch FROM sum(least(s.ends, b.closes) - greatest(s.starts, b.opens)))::float8 / 3600, 0)
-                   AS gpu_hours,
-               count(DISTINCT s.user_id) AS people
-        FROM buckets b
-        LEFT JOIN spans s ON s.starts < b.closes AND s.ends > b.opens
-        GROUP BY b.day ORDER BY b.day"
-    );
-    sqlx::query_as::<_, UsePoint>(&sql)
-        .bind(period.from)
-        .bind(period.to)
-        .bind(now)
-        .bind(period.bucket.name())
-        .fetch_all(pool)
-        .await
+    store::usage_series(pool, period.from, period.to, now, period.bucket.name()).await
 }
 
 pub(crate) async fn report(
