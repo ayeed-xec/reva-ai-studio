@@ -7,7 +7,8 @@ use super::{Faults, lock};
 use crate::gpu::GpuDevice;
 use crate::inference::ModelId;
 use crate::metrics::{
-    GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
+    RangeQuery, Reading, ServingMetric,
 };
 
 /// A metrics source that answers from series recorded by the test.
@@ -35,6 +36,8 @@ pub struct RecordedMetrics {
 struct Series {
     gpu: HashMap<(GpuDevice, GpuMetric), Vec<Point>>,
     serving: HashMap<(ModelId, ServingMetric), f64>,
+    cluster: ClusterSnapshot,
+    totals: HashMap<ClusterMetric, Vec<Point>>,
 }
 
 impl RecordedMetrics {
@@ -65,6 +68,23 @@ impl RecordedMetrics {
         lock(&self.series)
             .serving
             .insert((model.clone(), metric), value);
+    }
+
+    /// Sets what [`MetricsSource::cluster_now`] answers.
+    pub fn record_cluster(&self, snapshot: ClusterSnapshot) {
+        lock(&self.series).cluster = snapshot;
+    }
+
+    /// Adds `points` to the history of a cluster-wide total.
+    pub fn record_cluster_total(
+        &self,
+        metric: ClusterMetric,
+        points: impl IntoIterator<Item = Point>,
+    ) {
+        let mut series = lock(&self.series);
+        let recorded = series.totals.entry(metric).or_default();
+        recorded.extend(points);
+        recorded.sort_by_key(|point| point.at);
     }
 
     /// The latency and failures applied to each call.
@@ -132,5 +152,29 @@ impl MetricsSource for RecordedMetrics {
             .serving
             .get(&(model.clone(), metric))
             .map_or(Reading::NoData, |value| Reading::Value(*value)))
+    }
+
+    async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError> {
+        self.faults.admit().await?;
+        Ok(lock(&self.series).cluster.clone())
+    }
+
+    async fn cluster_range(
+        &self,
+        metric: ClusterMetric,
+        query: &RangeQuery,
+    ) -> Result<Vec<Point>, MetricsError> {
+        self.faults.admit().await?;
+        Ok(lock(&self.series)
+            .totals
+            .get(&metric)
+            .map(|points| {
+                points
+                    .iter()
+                    .filter(|point| query.contains(point.at))
+                    .copied()
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 }

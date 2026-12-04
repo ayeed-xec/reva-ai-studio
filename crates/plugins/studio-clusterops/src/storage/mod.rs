@@ -20,7 +20,8 @@ use model::{Claim, LonghornNode, LonghornSnapshot, LonghornVolume, Usage, Volume
 pub(crate) const LONGHORN_NAMESPACE: &str = "longhorn-system";
 const MONITORING_NAMESPACE: &str = "cattle-monitoring-system";
 const LONGHORN_NODES: Kind = Kind::custom("longhorn.io", "v1beta2", "nodes", true);
-const USED_BYTES: &str = "/api/v1/query?query=kubelet_volume_stats_used_bytes";
+pub(crate) const USED_BYTES: &str = "kubelet_volume_stats_used_bytes";
+pub(crate) const CAPACITY_BYTES: &str = "kubelet_volume_stats_capacity_bytes";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -142,10 +143,16 @@ async fn longhorn(console: &Console) -> Result<Longhorn, ClusterError> {
     })
 }
 
-async fn used_bytes(console: &Console) -> Result<BTreeMap<(String, String), u64>, ClusterError> {
+pub(crate) async fn volume_stat(
+    console: &Console,
+    metric: &str,
+) -> Result<BTreeMap<(String, String), u64>, ClusterError> {
     let usage: Usage = console
         .cluster
-        .service_get(&console.prometheus, USED_BYTES)
+        .service_get(
+            &console.prometheus,
+            &format!("/api/v1/query?query={metric}"),
+        )
         .await?;
     Ok(usage
         .data
@@ -200,7 +207,10 @@ pub(crate) async fn volumes(
         .list(Kind::PERSISTENT_VOLUMES, None, &[])
         .await?;
     let longhorn = warn_unreadable("Longhorn", longhorn(&console).await);
-    let usage = warn_unreadable("the storage usage figures", used_bytes(&console).await);
+    let usage = warn_unreadable(
+        "the storage usage figures",
+        volume_stat(&console, USED_BYTES).await,
+    );
     let names = owners(&console).await;
     let volumes = claims
         .iter()

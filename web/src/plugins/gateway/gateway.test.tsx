@@ -112,6 +112,14 @@ describe('model gateway', () => {
     ]);
   });
 
+  it('says_the_usage_covers_playground_and_lab_calls_but_not_the_chat_page', async () => {
+    server.use(...serveGateway());
+    renderStudio({ plugins, nav: adminNav, path });
+
+    const usage = await screen.findByRole('region', { name: 'Last 24 hours: playground and lab calls only' });
+    expect(within(usage).getByText(/Questions asked on the Chat page .* are not counted here/)).toBeInTheDocument();
+  });
+
   it('saves_new_limits_and_confirms', async () => {
     let saved: unknown;
     server.use(

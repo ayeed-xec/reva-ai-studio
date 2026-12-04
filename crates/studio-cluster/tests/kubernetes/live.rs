@@ -21,6 +21,7 @@ fn live_cluster() -> TestResult<(KubernetesProvider, Namespace)> {
         kubernetes_path: variable("STUDIO_LIVE_KUBERNETES_PATH")?,
         token_file: PathBuf::new().into(),
         namespaces: vec![namespace.clone()],
+        gpu_namespaces: Vec::new(),
         gpu_resources: variable("STUDIO_LIVE_GPU_RESOURCES")?
             .split(',')
             .map(|resource| resource.trim().to_owned())
@@ -34,7 +35,7 @@ fn live_cluster() -> TestResult<(KubernetesProvider, Namespace)> {
 async fn live_cluster_lists_gpu_nodes_within_their_capacity() -> TestResult {
     let (provider, _) = live_cluster()?;
 
-    let nodes = provider.gpu_nodes().await?;
+    let nodes = provider.gpu_nodes(&[]).await?.nodes;
 
     assert!(
         !nodes.is_empty(),

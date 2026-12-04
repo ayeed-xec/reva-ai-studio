@@ -207,6 +207,8 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
             "finetune.open_lab_window",
             "finetune.run",
             "gateway.view_own_usage",
+            "kaggle.gpu",
+            "kaggle.use",
             "labs.browse_library",
             "labs.create",
             "notifications.set_preferences",

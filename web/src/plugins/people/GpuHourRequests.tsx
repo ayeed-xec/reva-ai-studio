@@ -155,8 +155,9 @@ export function GpuHourRequests() {
           GPU hours
         </h2>
         <p className="text-sm text-muted">
-          Requests from students. Choose how many hours to give and the date they must be used by, or decline with a
-          note. The student is told either way.
+          Requests for hours on the bookable research GPUs. Choose how many hours to give and the date they must be used
+          by, or decline with a note. The person who asked is told either way. Students do not need hours for class
+          fine-tuning: they use the class pool during lab windows.
         </p>
       </div>
       <QueryStatus query={requests} loading="Loading requests" failure="The requests could not be loaded">
@@ -169,7 +170,7 @@ export function GpuHourRequests() {
                 {open.length === 0 ? (
                   <EmptyState
                     title="Nothing is waiting"
-                    detail="New requests from students appear here. There is nothing for you to do right now."
+                    detail="New requests appear here. There is nothing for you to do right now."
                   />
                 ) : (
                   <ul className="grid gap-3">

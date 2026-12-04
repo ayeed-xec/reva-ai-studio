@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO booking_aidaptiv\n               (booking_id, rancher_user_id, cluster_username, pod_name, created_at, updated_at)\n           VALUES ($1, $2, $3, $4, $5, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "507efd961a4432c6cad338a197f9a193ec3eab62dec05fbf114d1a1ee04b52f9"
+}

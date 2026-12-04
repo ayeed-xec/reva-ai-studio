@@ -1,0 +1,30 @@
+import { queryOptions } from '@tanstack/react-query';
+import { answerOf, studioApi } from '../../api/client';
+import type { components } from '../../api/schema';
+
+export type Schemas = components['schemas'];
+
+function homeQuery<T>(name: string, fetch: () => Promise<T>) {
+  return queryOptions({ queryKey: ['home', name], queryFn: fetch, retry: false });
+}
+
+export const homeQueries = {
+  approvals: homeQuery('approvals', () => answerOf(studioApi.GET('/api/people/grants/approvals'))),
+  gpus: homeQuery('gpus', () => answerOf(studioApi.GET('/api/monitoring/gpus'))),
+  alerts: homeQuery('alerts', () => answerOf(studioApi.GET('/api/monitoring/alerts'))),
+  connections: homeQuery('connections', () => answerOf(studioApi.GET('/api/settings/connections'))),
+  clusterChecks: homeQuery('cluster-checks', () => answerOf(studioApi.GET('/api/clusterops/monitoring/checks'))),
+  trainingQueue: homeQuery('training-queue', () => answerOf(studioApi.GET('/api/queue/waiting'))),
+  users: homeQuery('users', () => answerOf(studioApi.GET('/api/people/users'))),
+  batches: homeQuery('batches', () => answerOf(studioApi.GET('/api/people/cohorts'))),
+  authoredLabs: homeQuery('authored-labs', () => answerOf(studioApi.GET('/api/labs/labs'))),
+  classSlots: homeQuery('class-slots', () => answerOf(studioApi.GET('/api/labs/class-slots'))),
+  gradingQueue: homeQuery('grading-queue', () => answerOf(studioApi.GET('/api/grading/assignments'))),
+  endorsements: homeQuery('endorsements', () => answerOf(studioApi.GET('/api/people/grants/endorsements'))),
+  assignedLabs: homeQuery('assigned-labs', () => answerOf(studioApi.GET('/api/labs/assigned'))),
+  myGrants: homeQuery('my-grants', () => answerOf(studioApi.GET('/api/people/grants/mine'))),
+  myGrades: homeQuery('my-grades', () => answerOf(studioApi.GET('/api/grading/my/assignments'))),
+  researchBoard: homeQuery('research-board', () => answerOf(studioApi.GET('/api/booking/researcher/board'))),
+  myJobs: homeQuery('my-jobs', () => answerOf(studioApi.GET('/api/queue/board'))),
+  myRuns: homeQuery('my-runs', () => answerOf(studioApi.GET('/api/finetune/runs'))),
+};

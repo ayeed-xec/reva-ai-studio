@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT booking_id, rancher_user_id, cluster_username, pod_name, offload_claim,\n                  started_at, stopped_at, problem\n           FROM booking_aidaptiv\n           WHERE booking_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "booking_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "rancher_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "cluster_username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "pod_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "offload_claim",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "stopped_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "problem",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "5ee7bbdd0a944563793c7673ffc59c4862ae3600f3b331eec9dcb452c6e498f7"
+}

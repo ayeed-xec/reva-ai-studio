@@ -2,97 +2,274 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
-import { r0AdminNav, r0StudentNav } from '../../mocks/navigation';
+import { facultyNav, learnerNav, liveAdminNav, r0StudentNav, researcherNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 
-function groupTitles() {
-  return within(screen.getByRole('main'))
-    .getAllByRole('region')
-    .map((region) => within(region).getByRole('heading').textContent);
-}
-
-function person(roles: string[], permissions: string[]) {
-  return serveApi('/api/auth/me', {
-    id: '0190c4a2-3333-7000-8000-000000000003',
-    display_name: 'Test Person',
-    roles,
-    permissions,
-    everywhere: permissions,
-    labs: [],
-    batches: [],
-  });
-}
-
 const home = { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] };
 
-const facultyAndResearcherNav: ShellNav = {
-  person: { display_name: 'Priya Nair', roles: ['Faculty', 'Researcher'] },
-  sections: [
-    home,
-    { title: 'Teaching', entries: [{ plugin: 'labs', path: '/teaching/labs', label: 'Lab builder' }] },
-    { title: 'Compute', entries: [{ plugin: 'booking', path: '/research', label: 'Research home' }] },
-  ],
-};
+function inDays(days: number) {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function blockTitles() {
+  return within(screen.getByRole('main'))
+    .getAllByRole('heading', { level: 2 })
+    .map((heading) => heading.textContent);
+}
+
+function card(name: string) {
+  return screen.findByRole('region', { name });
+}
 
 describe('role homes', () => {
-  it('a_student_home_offers_chat_under_learning', async () => {
-    renderStudio({ plugins, nav: r0StudentNav });
-
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' })).toBeInTheDocument();
-    expect(screen.getByText('Student workspace')).toBeInTheDocument();
-    expect(await screen.findByRole('region', { name: 'Learning' })).toBeInTheDocument();
-    expect(groupTitles()).toEqual(['Your next step', 'Learning']);
-  });
-
-  it('shows_one_next_step_card_chosen_from_the_first_group', async () => {
-    server.use(person(['Admin'], ['people.list_users', 'monitoring.view', 'chat.use']));
-    renderStudio({ plugins, nav: r0AdminNav });
-
-    const next = await screen.findByRole('region', { name: 'Your next step' });
-    expect(within(next).getByRole('link', { name: 'Check who can do what' })).toHaveAttribute('href', '/admin/users');
-    expect(screen.getAllByRole('region', { name: 'Your next step' })).toHaveLength(1);
-  });
-
-  it('a_person_with_faculty_and_researcher_roles_sees_both_card_groups', async () => {
+  it('shows_an_admin_what_needs_them_now', async () => {
     server.use(
-      person(['Faculty', 'Researcher'], ['labs.author', 'booking.book_researcher_slice', 'shell.navigate']),
+      serveApi('/api/people/grants/approvals', {
+        requests: [
+          {
+            id: 'r1',
+            student_id: 's1',
+            student_name: 'Meera Rao',
+            batch: 'CSE 3A',
+            hours: 4,
+            slice_gb: 10,
+            reason: 'Final project',
+            status: 'endorsed',
+            requested_at: '2026-12-01T09:00:00Z',
+            endorsed_by: 'Priya Nair',
+            endorsed_at: '2026-12-01T10:00:00Z',
+            granted_hours: null,
+            expires_at: null,
+            decided_at: null,
+            decision_note: null,
+          },
+        ],
+      }),
+      serveApi('/api/monitoring/alerts', {
+        checked_at: '2026-12-01T09:00:00Z',
+        alerts: [
+          {
+            id: 'a1',
+            rule: 'gpu_temperature',
+            subject: 'worker-2 GPU 0',
+            threshold: 85,
+            latest_value: 91,
+            peak_value: 92,
+            fired_at: '2026-12-01T08:50:00Z',
+            last_seen_at: '2026-12-01T09:00:00Z',
+            acknowledged_at: null,
+          },
+        ],
+      }),
     );
-    renderStudio({ plugins, nav: facultyAndResearcherNav });
+    renderStudio({ plugins, nav: liveAdminNav });
 
-    await screen.findByRole('region', { name: 'Teaching' });
-    expect(groupTitles()).toEqual(['Your next step', 'Teaching', 'Research']);
-    expect(screen.getByText('Faculty and Researcher workspace')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Book a GPU for research/ })).toHaveAttribute('href', '/research');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome, Lakshmi' })).toBeInTheDocument();
+    const requests = await card('Requests to approve');
+    expect(await within(requests).findByText('1 person is waiting for GPU time.')).toBeInTheDocument();
+    expect(within(requests).getByRole('link', { name: /Meera Rao/ })).toHaveAttribute('href', '/admin/requests');
+    expect(within(requests).getByText('Faculty agreed')).toBeInTheDocument();
+    const alerts = await card('Alerts');
+    expect(await within(alerts).findByText('1 firing')).toBeInTheDocument();
+    expect(within(alerts).getByText('GPU running hot')).toBeInTheDocument();
+    const gpus = await card('GPUs right now');
+    expect(await within(gpus).findByText(/GPU units busy/)).toBeInTheDocument();
+    expect(await card('Connections')).toBeInTheDocument();
+    expect(await card('Training queue')).toBeInTheDocument();
   });
 
-  it('builds_cards_from_permissions_and_hides_areas_the_person_does_not_hold', async () => {
-    server.use(person(['Student'], ['labs.open']));
+  it('walks_an_admin_through_setting_up_a_class', async () => {
+    server.use(
+      serveApi('/api/people/cohorts', {
+        cohorts: [{ id: 'b1', name: 'CSE 3A', programme: null, year_of_study: 3, enrolled: 40, faculty: [] }],
+      }),
+    );
+    renderStudio({ plugins, nav: liveAdminNav });
+
+    const guide = await card('Set up a class');
+    expect(await within(guide).findByText('3 of 4 done')).toBeInTheDocument();
+    const steps = within(guide).getAllByRole('listitem');
+    expect(steps.map((step) => step.querySelector('span.font-semibold')?.textContent)).toEqual([
+      'Add people (done)',
+      'Create a batch (done)',
+      'Import students (done)',
+      'Assign faculty (next step)',
+    ]);
+    expect(steps[3]).toHaveAttribute('aria-current', 'step');
+    expect(within(guide).getByRole('link', { name: 'Assign faculty' })).toHaveAttribute('href', '/admin/batches/b1');
+  });
+
+  it('shows_faculty_their_grading_drafts_and_next_class', async () => {
+    server.use(
+      serveApi('/api/grading/assignments', {
+        assignments: [
+          {
+            assignment_id: 'g1',
+            lab_id: 'l1',
+            batch_id: 'b1',
+            due_at: inDays(-1),
+            title: 'Linear regression',
+            time_limit_seconds: 600,
+            points_possible: 10,
+            released_at: null,
+            students: 40,
+            enrolled: 40,
+            waiting: 12,
+            can_release: true,
+            can_extend: true,
+          },
+        ],
+      }),
+      serveApi('/api/labs/labs', {
+        labs: [
+          {
+            id: 'l2',
+            slug: 'cnn',
+            title: 'Image classifier',
+            latest_version: 2,
+            latest_published: false,
+            assignments: 0,
+            team: [],
+            batches: [],
+          },
+        ],
+      }),
+      serveApi('/api/labs/class-slots', {
+        class_slots: [{ id: 'c1', cohort_id: 'b1', name: 'CSE 3A lab hour', starts_at: inDays(1), ends_at: inDays(1.05) }],
+      }),
+    );
+    renderStudio({ plugins, nav: facultyNav });
+
+    const grading = await card('Work to grade');
+    expect(await within(grading).findByText('12 submissions are waiting for you.')).toBeInTheDocument();
+    expect(within(grading).getByRole('link', { name: /Linear regression/ })).toHaveAttribute('href', '/grading/review/g1');
+    const drafts = await card('Labs to publish');
+    expect(await within(drafts).findByRole('link', { name: /Image classifier/ })).toHaveAttribute('href', '/teaching/labs/l2');
+    const next = await card('Next class');
+    expect(await within(next).findByText(/CSE 3A lab hour/)).toBeInTheDocument();
+    const guide = await card('Run a lab with your class');
+    expect(await within(guide).findByText('1 of 3 done')).toBeInTheDocument();
+    expect(within(guide).getByRole('link', { name: 'Publish a lab' })).toHaveAttribute('href', '/teaching/labs/l2');
+  });
+
+  it('shows_a_student_their_labs_with_due_dates_and_gpu_time', async () => {
+    server.use(
+      serveApi('/api/labs/assigned', {
+        labs: [
+          {
+            assignment_id: 'a1',
+            slug: 'regression',
+            title: 'Linear regression',
+            version: 1,
+            rung: 'cpu_only',
+            runtime: 'browser',
+            opens_at: inDays(-3),
+            due_at: inDays(1),
+            class_slot: null,
+            lab_id: 'l1',
+            cohort_id: 'b1',
+            batch_name: 'CSE 3A',
+            status: 'not_started',
+          },
+        ],
+      }),
+      serveApi('/api/people/grants/mine', {
+        balance: { granted_minutes: 240, used_minutes: 90, remaining_minutes: 150, next_expiry: null },
+        requests: [],
+      }),
+    );
+    renderStudio({ plugins, nav: learnerNav });
+
+    const labs = await card('My labs');
+    const lab = await within(labs).findByRole('link', { name: /Linear regression/ });
+    expect(lab).toHaveAttribute('href', '/labs/a1');
+    expect(within(lab).getByText('Due soon')).toBeInTheDocument();
+    const gpu = await card('My GPU time');
+    expect(await within(gpu).findByText('2 h 30 min left')).toBeInTheDocument();
+    const guide = await card('Do your next lab: Linear regression');
+    expect(within(guide).getByRole('link', { name: 'Open the lab' })).toHaveAttribute('href', '/labs/a1');
+    expect(within(guide).getByRole('link', { name: 'Submit your work' })).toHaveAttribute('href', '/grading/assignments/a1');
+    expect(screen.queryByRole('region', { name: 'Work to grade' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Requests to approve' })).not.toBeInTheDocument();
+  });
+
+  it('shows_a_researcher_their_bookings_and_runs', async () => {
+    server.use(
+      serveApi('/api/booking/researcher/board', {
+        read_at: '2026-12-01T09:00:00Z',
+        pool: 'researcher',
+        slot_minutes: 60,
+        available_minutes: 600,
+        borrow_from: null,
+        days: [],
+        slices: [],
+        bookings: [],
+      }),
+      serveApi('/api/queue/board', {
+        jobs: [],
+        windows: [],
+        images: [],
+        pool_shares: 4,
+        max_run_hours: 12,
+        checkpoint_base: '/checkpoints',
+        free_shares: 2,
+        cluster_reachable: true,
+      }),
+    );
+    renderStudio({ plugins, nav: researcherNav });
+
+    const bookings = await card('My GPU bookings');
+    expect(await within(bookings).findByText('Nothing booked. You can book up to 10 h.')).toBeInTheDocument();
+    expect(within(bookings).getByRole('link', { name: 'Book a GPU' })).toHaveAttribute('href', '/research');
+    expect(await card('My training jobs')).toBeInTheDocument();
+    const runs = await card('My fine-tune runs');
+    expect(await within(runs).findByRole('link', { name: 'Start a fine-tune run' })).toHaveAttribute(
+      'href',
+      '/finetune/new',
+    );
+    expect(blockTitles()).toEqual(['Your research']);
+  });
+
+  it('gives_a_person_with_two_roles_one_block_per_role', async () => {
     const nav: ShellNav = {
-      person: { display_name: 'Aarav Sharma', roles: ['Student'] },
-      sections: [home, { title: 'Learn', entries: [{ plugin: 'labs', path: '/labs', label: 'Labs' }] }],
+      person: { display_name: 'Priya Nair', roles: ['Faculty', 'Researcher'] },
+      sections: [...facultyNav.sections, ...researcherNav.sections.slice(1)],
     };
+    server.use(failApi('/api/booking/researcher/board', 403, 'no'), failApi('/api/queue/board', 403, 'no'));
     renderStudio({ plugins, nav });
 
-    expect(await screen.findAllByRole('link', { name: /Open your labs/ })).toHaveLength(2);
-    expect(screen.queryByRole('link', { name: /Chat with the class model/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Teaching' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Faculty and Researcher workspace')).toBeInTheDocument();
+    await card('Work to grade');
+    expect(blockTitles()).toEqual(['Your teaching', 'Your research']);
+  });
+
+  it('hides_a_card_the_server_refuses_and_offers_a_retry_when_one_fails', async () => {
+    server.use(
+      failApi('/api/labs/class-slots', 403, 'Not yours'),
+      failApi('/api/grading/assignments', 503, 'Grading is restarting. Try again in a minute.'),
+    );
+    renderStudio({ plugins, nav: facultyNav });
+
+    const grading = await card('Work to grade');
+    expect(await within(grading).findByText('Grading is restarting. Try again in a minute.')).toBeInTheDocument();
+    expect(within(grading).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    await card('Labs to publish');
+    expect(screen.queryByRole('region', { name: 'Next class' })).not.toBeInTheDocument();
+  });
+
+  it('offers_one_next_action_when_nothing_needs_the_person', async () => {
+    renderStudio({ plugins, nav: r0StudentNav });
+
+    expect(await screen.findByText('Nothing needs you right now')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Chat' })).toHaveAttribute('href', '/chat');
   });
 
   it('says_what_to_do_when_no_area_is_open_yet', async () => {
-    server.use(person([], ['shell.navigate']));
     renderStudio({ plugins, nav: { person: { display_name: 'New Person', roles: [] }, sections: [home] } });
 
     expect(await screen.findByText('No studio areas are open to you yet')).toBeInTheDocument();
     expect(screen.getByText(/give your account a role/)).toBeInTheDocument();
-  });
-
-  it('shows_a_retry_when_the_permissions_cannot_be_read', async () => {
-    server.use(failApi('/api/auth/me', 503, 'The studio could not read your account. Try again in a minute.'));
-    renderStudio({ plugins, nav: r0StudentNav });
-
-    expect(await screen.findByText('Your workspace could not be loaded')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

@@ -42,6 +42,21 @@ pub struct SliceRow {
     pub bookable: bool,
 }
 
+impl From<&Slice> for SliceRow {
+    fn from(slice: &Slice) -> Self {
+        Self {
+            id: slice.id.to_string(),
+            node: slice.node.as_str().to_owned(),
+            gpu_index: i32::from(slice.gpu_index),
+            mig_instance: slice.mig_instance.map(i32::from),
+            size_gb: i32::from(slice.size_gb.get()),
+            pool: slice.pool,
+            purpose: slice.purpose.clone(),
+            bookable: slice.bookable,
+        }
+    }
+}
+
 pub struct DriftRow {
     pub kind: DriftKind,
     pub detail: String,

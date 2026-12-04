@@ -6,12 +6,13 @@ use serde::{Deserialize, Serialize};
 use studio_compute::workload::WorkloadPhase;
 use studio_plugin::{Caller, PluginState, Problem};
 use studio_ports::inference::Tier;
-use studio_ports::metrics::{GpuMetric, GpuReading, MetricsError, Point, Reading};
+use studio_ports::metrics::{ClusterSnapshot, GpuMetric, GpuReading, MetricsError, Point, Reading};
 use time::OffsetDateTime;
 
 use crate::domain::{AlertId, Rule};
 use crate::fleet::{Fleet, PlacedWorkload, ServingReadings};
 use crate::history::{Range, Sample, with_gaps};
+use crate::overview::{self, Overview};
 use crate::service::{self, MonitoringError};
 use crate::store::AlertRow;
 
@@ -49,6 +50,24 @@ pub(crate) struct HistoryBoard {
     end: OffsetDateTime,
     problem: Option<String>,
     units: Vec<UnitSeries>,
+    cluster: ClusterSeries,
+}
+
+#[derive(Serialize)]
+struct ClusterSeries {
+    gpu_memory_used_bytes: Vec<Sample>,
+    gpu_memory_total_bytes: Vec<Sample>,
+    gpu_node_memory_used_bytes: Vec<Sample>,
+    cpu_busy_percent: Vec<Sample>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct OverviewBoard {
+    #[serde(with = "time::serde::rfc3339")]
+    read_at: OffsetDateTime,
+    problem: Option<String>,
+    #[serde(flatten)]
+    overview: Overview,
 }
 
 #[derive(Serialize)]
@@ -155,6 +174,28 @@ pub(crate) async fn gpus(
     })
 }
 
+pub(crate) async fn overview(
+    State(state): State<PluginState>,
+    Extension(fleet): Extension<Fleet>,
+) -> Json<OverviewBoard> {
+    let (snapshot, served) = futures::join!(fleet.cluster_now(), fleet.served_by_tier());
+    let (snapshot, problem) = match snapshot {
+        Ok(snapshot) => (snapshot, None),
+        Err(error) => (
+            ClusterSnapshot {
+                serving_collected: true,
+                ..ClusterSnapshot::default()
+            },
+            Some(error.to_string()),
+        ),
+    };
+    Json(OverviewBoard {
+        read_at: state.clock.now(),
+        problem,
+        overview: overview::build(snapshot, fleet.devices(), &served),
+    })
+}
+
 pub(crate) async fn history(
     State(state): State<PluginState>,
     Extension(fleet): Extension<Fleet>,
@@ -163,7 +204,8 @@ pub(crate) async fn history(
     let Query(HistoryParams { range }) = params.map_err(|_| unknown_range())?;
     let end = state.clock.now();
     let query = range.query(end).ok_or_else(unknown_range)?;
-    let answer = fleet.history(&query).await;
+    let (answer, (cluster, cluster_problem)) =
+        futures::join!(fleet.history(&query), fleet.cluster_history(&query));
     let step = range.step();
     let series = |points: &[Point]| with_gaps(points, step);
     Ok(Json(HistoryBoard {
@@ -171,7 +213,13 @@ pub(crate) async fn history(
         step_seconds: step.as_secs(),
         start: query.start(),
         end,
-        problem: answer.problem,
+        problem: answer.problem.or(cluster_problem),
+        cluster: ClusterSeries {
+            gpu_memory_used_bytes: series(&cluster.gpu_memory_used),
+            gpu_memory_total_bytes: series(&cluster.gpu_memory_total),
+            gpu_node_memory_used_bytes: series(&cluster.gpu_node_memory_used),
+            cpu_busy_percent: series(&cluster.cpu_busy),
+        },
         units: answer
             .found
             .iter()

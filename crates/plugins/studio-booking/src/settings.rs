@@ -24,6 +24,30 @@ pub struct BookingConfig {
     pub slices: Vec<SliceConfig>,
     pub sessions: SessionConfig,
     pub reconcile_namespaces: Vec<String>,
+    #[serde(default)]
+    pub aidaptiv: AidaptivConfig,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AidaptivConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "aidaptiv_stop_grace")]
+    pub stop_grace_seconds: u64,
+}
+
+impl Default for AidaptivConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            stop_grace_seconds: aidaptiv_stop_grace(),
+        }
+    }
+}
+
+fn aidaptiv_stop_grace() -> u64 {
+    30
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,6 +89,13 @@ pub struct Settings {
     pub slices: Vec<Slice>,
     pub sessions: SessionTemplate,
     pub reconcile_namespaces: Vec<Namespace>,
+    pub aidaptiv: AidaptivSettings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AidaptivSettings {
+    pub enabled: bool,
+    pub stop_grace: Duration,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -134,6 +165,10 @@ impl TryFrom<BookingConfig> for Settings {
                 .into_iter()
                 .map(Namespace::new)
                 .collect::<Result<_, _>>()?,
+            aidaptiv: AidaptivSettings {
+                enabled: config.aidaptiv.enabled,
+                stop_grace: Duration::from_secs(config.aidaptiv.stop_grace_seconds),
+            },
         })
     }
 }

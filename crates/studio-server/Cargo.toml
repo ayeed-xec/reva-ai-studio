@@ -27,6 +27,7 @@ studio-extensions = { path = "../studio-extensions" }
 studio-finetune = { path = "../plugins/studio-finetune" }
 studio-gateway = { path = "../plugins/studio-gateway" }
 studio-grading = { path = "../plugins/studio-grading" }
+studio-kaggle = { path = "../plugins/studio-kaggle" }
 studio-labs = { path = "../plugins/studio-labs" }
 studio-messaging = { path = "../studio-messaging" }
 studio-monitoring = { path = "../plugins/studio-monitoring" }

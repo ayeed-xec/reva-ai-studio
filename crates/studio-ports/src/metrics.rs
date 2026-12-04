@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::gpu::GpuDevice;
+use crate::gpu::{GpuDevice, NodeName};
 use crate::inference::ModelId;
 use crate::value::InvalidValue;
 
@@ -50,6 +50,123 @@ pub trait MetricsSource: Send + Sync {
         metric: ServingMetric,
         model: &ModelId,
     ) -> Result<Reading, MetricsError>;
+
+    /// Every GPU unit and node the metrics service sees now, with who holds
+    /// each unit and which pods use the most memory on each node.
+    async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError>;
+
+    /// The values of a cluster-wide total over `query`, oldest first.
+    async fn cluster_range(
+        &self,
+        metric: ClusterMetric,
+        query: &RangeQuery,
+    ) -> Result<Vec<Point>, MetricsError>;
+}
+
+/// A cluster-wide total kept as history.
+///
+/// ```
+/// use studio_ports::metrics::ClusterMetric;
+///
+/// assert_ne!(ClusterMetric::GpuMemoryUsed, ClusterMetric::GpuMemoryTotal);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClusterMetric {
+    /// GPU memory in use or reserved on every unit, in bytes.
+    GpuMemoryUsed,
+    /// GPU memory on every unit, in bytes.
+    GpuMemoryTotal,
+    /// Memory in use on the nodes that have GPUs, in bytes.
+    GpuNodeMemoryUsed,
+    /// Share of CPU time spent busy across every node, from 0 to 100.
+    CpuBusy,
+}
+
+/// What the metrics service sees across the cluster at one moment.
+///
+/// ```
+/// use studio_ports::metrics::ClusterSnapshot;
+///
+/// let empty = ClusterSnapshot::default();
+/// assert!(empty.gpus.is_empty() && !empty.serving_collected);
+/// ```
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ClusterSnapshot {
+    /// Each GPU unit, a whole GPU or a MIG slice.
+    pub gpus: Vec<GpuUnit>,
+    /// Each node with memory and CPU readings.
+    pub nodes: Vec<NodeUsage>,
+    /// Whether the model servers' own metrics are collected at all.
+    pub serving_collected: bool,
+}
+
+/// One GPU unit as the metrics service sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GpuUnit {
+    /// The unit.
+    pub device: GpuDevice,
+    /// The GPU's product name, such as `NVIDIA RTX PRO 6000`.
+    pub product: Option<String>,
+    /// The MIG profile of a slice, such as `2g.48gb`.
+    pub profile: Option<String>,
+    /// Memory in use by programs, in bytes.
+    pub memory_used_bytes: Reading,
+    /// Memory free, in bytes.
+    pub memory_free_bytes: Reading,
+    /// Memory the driver keeps for itself, in bytes.
+    pub memory_reserved_bytes: Reading,
+    /// Share of time the unit's engines were busy, from 0 to 100.
+    pub activity_percent: Reading,
+    /// Temperature in degrees Celsius.
+    pub temperature_celsius: Reading,
+    /// Power draw in watts.
+    pub power_watts: Reading,
+    /// The pods holding the unit; empty when no pod holds it.
+    pub holders: Vec<PodName>,
+}
+
+/// A pod and the container in it.
+///
+/// ```
+/// use studio_ports::metrics::PodName;
+///
+/// let pod = PodName { namespace: "reva-inference".to_owned(), pod: "student-llm-0".to_owned(), container: None };
+/// assert_eq!(pod.namespace, "reva-inference");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PodName {
+    /// The pod's namespace.
+    pub namespace: String,
+    /// The pod's name.
+    pub pod: String,
+    /// The container, when the metric names one.
+    pub container: Option<String>,
+}
+
+/// Memory and CPU on one node.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeUsage {
+    /// The node.
+    pub node: NodeName,
+    /// Memory installed, in bytes.
+    pub memory_total_bytes: Reading,
+    /// Memory programs can still take, in bytes.
+    pub memory_available_bytes: Reading,
+    /// Share of CPU time spent busy over five minutes, from 0 to 100.
+    pub cpu_busy_percent: Reading,
+    /// Logical CPUs.
+    pub cpu_count: Reading,
+    /// The pods using the most memory, largest first.
+    pub top_pods: Vec<PodMemory>,
+}
+
+/// The memory one pod uses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PodMemory {
+    /// The pod.
+    pub pod: PodName,
+    /// Its working set, in bytes.
+    pub memory_bytes: f64,
 }
 
 /// A per-device GPU measurement.

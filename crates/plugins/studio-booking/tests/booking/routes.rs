@@ -164,6 +164,55 @@ async fn a_researcher_books_a_four_hour_session_on_their_own_pool() -> TestResul
 }
 
 #[tokio::test]
+async fn the_allocation_board_lists_configured_slices_before_the_first_check() -> TestResult {
+    let studio = Studio::new(&["S3", "S4"], 2).await?;
+    let lab_admin = admin(studio.person("Lab Admin", Pool::Researcher).await?);
+    sqlx::query("UPDATE booking_slices SET in_service = false")
+        .execute(studio.pool())
+        .await?;
+
+    let (status, board) = studio
+        .send(&lab_admin, Method::GET, "/allocation", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::OK);
+    let slices: Vec<(&str, bool)> = board["slices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|slice| Some((slice["id"].as_str()?, slice["checked"].as_bool()?)))
+        .collect();
+    assert_eq!(
+        slices,
+        [
+            ("T0", false),
+            ("S3", false),
+            ("S4", false),
+            ("R1", false),
+            ("R2", false)
+        ]
+    );
+    assert_eq!(board["last_reconciled_at"], Value::Null);
+    assert_eq!(board["unread_namespaces"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_allocation_board_names_namespaces_the_check_could_not_read() -> TestResult {
+    let studio = Studio::reconciling_also("reva-inference").await?;
+    let lab_admin = admin(studio.person("Lab Admin", Pool::Researcher).await?);
+    reconcile::reconcile(&studio.desk(), studio.pool(), studio.now()).await?;
+
+    let (_, board) = studio
+        .send(&lab_admin, Method::GET, "/allocation", None)
+        .await?;
+
+    assert_eq!(board["unread_namespaces"][0]["namespace"], "reva-inference");
+    assert_eq!(board["slices"][0]["checked"], true);
+    Ok(())
+}
+
+#[tokio::test]
 async fn the_allocation_board_names_who_holds_each_slice_and_the_drift() -> TestResult {
     let studio = Studio::new(&["S3", "S4"], 1).await?;
     let lab_admin = admin(studio.person("Lab Admin", Pool::Researcher).await?);

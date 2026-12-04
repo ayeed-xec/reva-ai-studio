@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { StudioApiError } from '../../api/client';
+import { NotebookPanels } from '../../shell/Panels';
+import type { LabFile } from '../../shell/plugin';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -16,7 +18,7 @@ import {
   type NotebookPage as Notebook,
   type RestoredNotebookVersion,
 } from './api';
-import { byteSize, readNotebook, saveAll, writeNotebook } from './jupyter';
+import { byteSize, putFiles, readNotebook, saveAll, writeNotebook } from './jupyter';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { VersionsPanel } from './VersionsPanel';
 
@@ -88,6 +90,11 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
     setLoaded(false);
     setFrameKey((key) => key + 1);
   }, []);
+
+  const place = useCallback(
+    (files: readonly LabFile[]) => putFiles(frame.current, files),
+    [],
+  );
 
   useEffect(() => {
     if (!showing || onServer || file === null) {
@@ -276,6 +283,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
         />
       ) : null}
       {onServer ? null : <AskModelPanel />}
+      <NotebookPanels lab={lab} onServer={onServer} current={current} place={place} />
     </div>
   );
 }

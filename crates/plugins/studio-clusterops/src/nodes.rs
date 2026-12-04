@@ -10,7 +10,7 @@ use crate::error::ConsoleFailure;
 use crate::objects::{Node, Pod, whole_count};
 use crate::troubleshoot::{Health, diagnose};
 
-const ACTIVE_PODS: &str = "status.phase!=Succeeded,status.phase!=Failed";
+pub(crate) const ACTIVE_PODS: &str = "status.phase!=Succeeded,status.phase!=Failed";
 
 #[derive(Debug, Serialize)]
 pub(crate) struct GpuUse {

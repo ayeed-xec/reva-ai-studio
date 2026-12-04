@@ -44,11 +44,7 @@ pub fn compiled_in_with(
             model_use,
         )),
         Box::new(gateway),
-        Box::new(Monitoring::new(
-            Arc::clone(&ports.metrics),
-            Arc::clone(&ports.inference),
-            gpus,
-        )),
+        Box::new(monitoring(ports, gpus)),
         Box::new(Notifications::new(
             Arc::clone(&ports.notifier),
             ports.teams_channels.clone(),
@@ -58,6 +54,19 @@ pub fn compiled_in_with(
         Box::new(people),
         Box::new(Releases::bundled()?),
     ])
+}
+
+fn monitoring(ports: &Ports, gpus: Vec<GpuDevice>) -> Monitoring {
+    let monitoring = Monitoring::new(
+        Arc::clone(&ports.metrics),
+        Arc::clone(&ports.inference),
+        gpus,
+    );
+    match &ports.placement {
+        Some(placement) => monitoring
+            .placing_workloads(Arc::clone(&placement.compute), placement.namespaces.clone()),
+        None => monitoring,
+    }
 }
 
 const RESERVED_IDS: [&str; 4] = ["shell", "ext", "auth", "settings"];

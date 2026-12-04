@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::PgPool;
 use studio_compute::names::WorkloadName;
@@ -6,6 +6,7 @@ use studio_ports::metrics::{GpuMetric, MetricsError, RangeQuery};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::aidaptiv;
 use crate::deadline::answer;
 use crate::desk::Desk;
 use crate::domain::booking::Booking;
@@ -45,8 +46,15 @@ pub async fn apply_time_rules(
             run.released += 1;
         }
     }
-    for booking in store::bookings_in_state(db, BookingState::Active).await? {
-        let Some(event) = due(desk, &booking, now).await else {
+    let active = store::bookings_in_state(db, BookingState::Active).await?;
+    let ids: Vec<Uuid> = active.iter().map(|booking| booking.id.as_uuid()).collect();
+    let fine_tuning: BTreeSet<BookingId> = aidaptiv::store::rows(db, &ids)
+        .await?
+        .into_iter()
+        .map(|row| row.booking)
+        .collect();
+    for booking in active {
+        let Some(event) = due(desk, &booking, fine_tuning.contains(&booking.id), now).await else {
             continue;
         };
         match service::apply_if_due(desk, db, booking.id, event, now)
@@ -67,12 +75,20 @@ pub async fn apply_time_rules(
     Ok(run)
 }
 
-async fn due(desk: &Desk, booking: &Booking, now: OffsetDateTime) -> Option<Event> {
+async fn due(
+    desk: &Desk,
+    booking: &Booking,
+    fine_tuning: bool,
+    now: OffsetDateTime,
+) -> Option<Event> {
     let Stage::Active(slot, session) = booking.stage else {
         return None;
     };
     if now >= slot.end() {
         return Some(Event::SlotEnded);
+    }
+    if fine_tuning {
+        return None;
     }
     let idle = idleness(desk, booking, session.started_at?, now).await;
     (idle >= IDLE_LIMIT).then_some(Event::Reclaim { idle_for: idle })
@@ -111,6 +127,7 @@ async fn converge_sessions(
     now: OffsetDateTime,
     run: &mut ClockRun,
 ) -> Result<(), BookingError> {
+    run.sessions_stopped += aidaptiv::converge(desk, db, now).await?;
     let workloads = match sessions::running(
         desk.compute.as_ref(),
         &desk.settings.sessions.namespace,

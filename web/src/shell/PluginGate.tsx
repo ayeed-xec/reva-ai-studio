@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Outlet } from 'react-router';
-import { DeniedState, LoadingState } from '../ui/states';
+import { DeniedState, PageSkeleton } from '../ui/states';
 import { useWorkspace } from './workspace';
 
 export function PluginGate({ pluginId }: { pluginId: string }) {
@@ -11,7 +11,7 @@ export function PluginGate({ pluginId }: { pluginId: string }) {
     );
   }
   return (
-    <Suspense fallback={<LoadingState label="Loading page" />}>
+    <Suspense fallback={<PageSkeleton label="Loading page" />}>
       <Outlet />
     </Suspense>
   );

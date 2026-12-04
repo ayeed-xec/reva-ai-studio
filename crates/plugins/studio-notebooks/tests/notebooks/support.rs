@@ -112,13 +112,7 @@ pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Fai
     studio_with(hub_url, installed, Vec::new()).await
 }
 
-pub async fn studio_with(
-    hub_url: Option<Url>,
-    installed: bool,
-    extra: Vec<Box<dyn Plugin>>,
-) -> Result<Studio, Failure> {
-    let database = TestDb::new().await?;
-    let files = Arc::new(InMemoryBlobStore::new());
+async fn seed_files(files: &InMemoryBlobStore) -> Result<(), Failure> {
     let folder = year_one_files()?;
     files
         .put(&folder.join("intro.ipynb")?, br#"{"cells": []}"#.to_vec())
@@ -144,6 +138,17 @@ pub async fn studio_with(
             br#"{"cells": []}"#.to_vec(),
         )
         .await?;
+    Ok(())
+}
+
+pub async fn studio_with(
+    hub_url: Option<Url>,
+    installed: bool,
+    extra: Vec<Box<dyn Plugin>>,
+) -> Result<Studio, Failure> {
+    let database = TestDb::new().await?;
+    let files = Arc::new(InMemoryBlobStore::new());
+    seed_files(&files).await?;
     let browser = std::env::temp_dir().join(format!("reva-lite-{}", Uuid::now_v7()));
     std::fs::create_dir_all(browser.join("lab"))?;
     if installed {
@@ -189,6 +194,7 @@ pub async fn studio_with(
         submissions: Arc::new(InMemorySubmissions::new()),
         work: Arc::new(InMemoryWorkProgress::new()),
         pool: database.db().pool().clone(),
+        placement: None,
     };
     let mut plugins = compiled_in(&ports, Vec::new())?;
     plugins.push(Box::new(notebooks));

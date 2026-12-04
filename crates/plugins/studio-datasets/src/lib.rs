@@ -6,6 +6,7 @@ mod drive;
 mod error;
 mod files;
 mod http;
+mod intake;
 mod library;
 mod onedrive;
 mod preview;
@@ -23,6 +24,7 @@ use studio_ports::roster::Roster;
 use url::Url;
 
 pub use crate::config::{DatasetsConfig, OneDriveConfig, Settings, SettingsError};
+pub use crate::intake::{Intake, IntakeDetails, IntakeError, Kept, Opened, Room};
 pub use crate::library::Library;
 pub use crate::onedrive::EntraApp;
 

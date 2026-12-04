@@ -1,0 +1,52 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "Hostname": "worker-1",
+     "gpu": "0"
+    },
+    "value": [
+     1796202000.123,
+     "121.5"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-1",
+     "gpu": "1"
+    },
+    "value": [
+     1796202000.123,
+     "233"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-2",
+     "gpu": "0",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-bbbb0"
+    },
+    "value": [
+     1796202000.123,
+     "280.5"
+    ]
+   },
+   {
+    "metric": {
+     "Hostname": "worker-2",
+     "gpu": "1",
+     "modelName": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+     "UUID": "GPU-bbbb1"
+    },
+    "value": [
+     1796202000.123,
+     "35"
+    ]
+   }
+  ]
+ }
+}

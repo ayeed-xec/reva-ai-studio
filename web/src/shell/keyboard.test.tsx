@@ -33,7 +33,7 @@ describe('keyboard navigation of the shell', () => {
       screen.getByRole('link', { name: 'REVA AI Studio home' }),
       screen.getByRole('button', { name: 'Sign out' }),
       within(nav).getByRole('link', { name: 'Home' }),
-      within(nav).getByRole('link', { name: 'Labs' }),
+      within(nav).getByRole('link', { name: 'My labs' }),
     ];
     for (const element of expected) {
       await user.tab();
@@ -46,12 +46,12 @@ describe('keyboard navigation of the shell', () => {
     const nav = await screen.findByRole('navigation', { name: 'Studio' });
     await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' });
 
-    within(nav).getByRole('link', { name: 'Labs' }).focus();
+    within(nav).getByRole('link', { name: 'My labs' }).focus();
     await user.keyboard('{Enter}');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Labs' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
-    expect(within(nav).getByRole('link', { name: 'Labs' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'My labs' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('escape_closes_the_navigation_menu_and_returns_focus_to_its_button', async () => {
