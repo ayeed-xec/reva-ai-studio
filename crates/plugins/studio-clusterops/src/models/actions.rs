@@ -12,19 +12,19 @@ use super::{
     FOLDER, FolderKind, HF_TOKEN_NAME, PURPOSE, SCAN, SERVER, find, latest_scan, runtimes,
     tier_of_server, uploads,
 };
-use crate::actions::{Call, Draft, Object, Refusal};
+use crate::actions::{Call, Draft, Refusal};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::nodes;
 use crate::objects::Node;
 use crate::serving;
 
-const SAVED_TOKEN_SECRET: &str = "reva-hf-token";
+const TOKEN_SECRET_PREFIX: &str = "hf-";
 const TOKEN_KEY: &str = "HF_TOKEN";
 const RECEIVER: &str = include_str!("receive.py");
 const RECEIVER_PORT: u16 = 8080;
 const COPY_DEADLINE_SECONDS: u64 = 172_800;
-const DOWNLOAD_SCRIPT: &str = "mkdir -p \"$DEST\" || exit 1\nset -- hf download \"$REPOSITORY\" --local-dir \"$DEST\"\nif [ \"$KIND\" = dataset ]; then set -- \"$@\" --repo-type dataset; fi\n\"$@\" &\nrunning=$!\nwhile kill -0 \"$running\" 2>/dev/null; do\n  printf 'progress\\t%s\\n' \"$(du -sk \"$DEST\" | cut -f1)\"\n  sleep 15\ndone\nwait \"$running\"\nfinished=$?\nprintf 'progress\\t%s\\n' \"$(du -sk \"$DEST\" | cut -f1)\"\nexit \"$finished\"\n";
+const DOWNLOAD_SCRIPT: &str = "if [ -e \"$DEST\" ]; then echo \"$DEST is already there\" >&2; exit 1; fi\nPART=\"$(dirname \"$DEST\")/.$(basename \"$DEST\").partial\"\nmkdir -p \"$PART\" || exit 1\nset -- hf download \"$REPOSITORY\" --local-dir \"$PART\"\nif [ \"$KIND\" = dataset ]; then set -- \"$@\" --repo-type dataset; fi\n\"$@\" &\nrunning=$!\nwhile kill -0 \"$running\" 2>/dev/null; do\n  printf 'progress\\t%s\\n' \"$(du -sk \"$PART\" | cut -f1)\"\n  sleep 15\ndone\nwait \"$running\"\nfinished=$?\nprintf 'progress\\t%s\\n' \"$(du -sk \"$PART\" | cut -f1)\"\n[ \"$finished\" -eq 0 ] || exit \"$finished\"\nmv \"$PART\" \"$DEST\"\n";
 
 const KEEP_FINISHED_SECONDS: u32 = 604_800;
 const LONGEST_FOLDER: usize = 128;
@@ -109,10 +109,10 @@ pub(crate) async fn download(
     if !valid_folder(folder) {
         return Err(not_a_folder(folder).into());
     }
-    if token_secret.is_some_and(|secret| !valid_object_name(secret)) {
-        return Err(Refusal::Invalid(
-            "Give the name of the cluster secret that holds the Hugging Face token, such as hf-token, or leave it empty for a public model.".to_owned(),
-        )
+    if token_secret.is_some_and(|secret| !allowed_token_secret(secret)) {
+        return Err(Refusal::Invalid(format!(
+            "Give the name of the cluster secret that holds the Hugging Face token. It must start with {TOKEN_SECRET_PREFIX}, such as hf-token, so no other secret is handed to the helper. Leave it empty for a public model or the saved token."
+        ))
         .into());
     }
     let tier = serving_server(console, server).await?;
@@ -127,6 +127,7 @@ pub(crate) async fn download(
     }
     let path = format!("/data/{}/{folder}", subfolder(kind));
     let saved = saved_token(console, token_secret).await?;
+    let name = format!("{DOWNLOAD}-{}", now.unix_timestamp());
     let mut env = json!([
         { "name": "REPOSITORY", "value": repository },
         { "name": "DEST", "value": path },
@@ -137,7 +138,7 @@ pub(crate) async fn download(
     {
         entries.push(json!({
             "name": TOKEN_KEY,
-            "valueFrom": { "secretKeyRef": { "name": SAVED_TOKEN_SECRET, "key": TOKEN_KEY } },
+            "valueFrom": { "secretKeyRef": { "name": name, "key": TOKEN_KEY } },
         }));
     }
     let job = helper(
@@ -147,7 +148,7 @@ pub(crate) async fn download(
             env,
             folder: Some(folder),
             ..Helper::new(
-                format!("{DOWNLOAD}-{}", now.unix_timestamp()),
+                name.clone(),
                 server,
                 DOWNLOAD,
                 &["sh", "-c", DOWNLOAD_SCRIPT],
@@ -155,7 +156,7 @@ pub(crate) async fn download(
         },
     );
     let token_line = token_words(token_secret, saved.is_some());
-    let mut calls: Vec<Call> = saved.iter().map(token_call).collect();
+    let mut calls: Vec<Call> = saved.iter().map(|token| token_call(&name, token)).collect();
     calls.push(Call::Create {
         kind: Kind::JOBS,
         namespace: Some(serving::NAMESPACE.to_owned()),
@@ -168,7 +169,7 @@ pub(crate) async fn download(
                 "A helper program on {server} downloads {repository} from Hugging Face into {}.",
                 host_path(console, kind, folder)
             ),
-            "Large models take an hour or more. The download goes on if you close this page; its progress shows on the Model files page, and Check folder sizes afterwards checks the files.".to_owned(),
+            "Large models take an hour or more. The download goes on if you close this page; its progress shows on the Model files page, and Check folder sizes afterwards checks the files. The files arrive in a hidden .partial folder and take their name only when the whole download has finished, so a failed download never looks ready; start it again to resume.".to_owned(),
             token_line,
         ],
         json!({ "server": server, "folder": host_path(console, kind, folder), "there": false }),
@@ -191,17 +192,18 @@ async fn saved_token(
     }
 }
 
-fn token_call(token: &SecretString) -> Call {
-    Call::Apply {
-        target: Object {
-            kind: Kind::SECRETS,
-            namespace: Some(serving::NAMESPACE.to_owned()),
-            name: SAVED_TOKEN_SECRET.to_owned(),
-        },
+fn allowed_token_secret(secret: &str) -> bool {
+    valid_object_name(secret) && secret.starts_with(TOKEN_SECRET_PREFIX)
+}
+
+fn token_call(name: &str, token: &SecretString) -> Call {
+    Call::Create {
+        kind: Kind::SECRETS,
+        namespace: Some(serving::NAMESPACE.to_owned()),
         body: json!({
             "apiVersion": "v1",
             "kind": "Secret",
-            "metadata": { "name": SAVED_TOKEN_SECRET, "namespace": serving::NAMESPACE },
+            "metadata": { "name": name, "namespace": serving::NAMESPACE, "labels": { PURPOSE: DOWNLOAD } },
             "type": "Opaque",
             "stringData": { TOKEN_KEY: token.expose() },
         }),
@@ -214,7 +216,7 @@ fn token_words(token_secret: Option<&str>, saved: bool) -> String {
             "It signs in with the token kept in the cluster secret {secret}. The studio never reads or stores the token."
         ),
         (None, true) => format!(
-            "It signs in with the Hugging Face token saved under Settings, Connections. The console copies the token into the cluster secret {SAVED_TOKEN_SECRET}, which the helper reads as {TOKEN_KEY}; the token never appears in a command, on this page or in the change history."
+            "It signs in with the Hugging Face token saved under Settings, Connections. The console copies the token into a cluster secret for this download only, which the helper reads as {TOKEN_KEY} and which is removed when the download ends; the token never appears in a command, on this page or in the change history."
         ),
         (None, false) => "It downloads without signing in, which works only for public models. For a gated model, save a Hugging Face token under Settings, Connections first.".to_owned(),
     }
@@ -542,6 +544,14 @@ fn valid_object_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hands_only_hugging_face_secrets_to_the_helper() {
+        assert!(allowed_token_secret("hf-token"));
+        assert!(!allowed_token_secret("model-copy-1796115600"));
+        assert!(!allowed_token_secret("reva-studio-db"));
+        assert!(!allowed_token_secret("hf-"));
+    }
 
     #[test]
     fn accepts_only_plain_folder_and_model_names() {

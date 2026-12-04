@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::io::SeekFrom;
 use std::num::NonZeroU32;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use reqwest::Method;
@@ -20,6 +19,7 @@ use super::store::{self, CopyRow, CopyState};
 use super::transfers::{PULL_FAILURES, waiting_reason};
 use super::uploads::{PlannedFile, files_of, signed, staged_file};
 use crate::config::Console;
+use crate::current::{SharedConsole, current};
 use crate::objects::Pod;
 use crate::serving;
 
@@ -120,9 +120,9 @@ async fn enqueue(state: &PluginState, copy: Uuid, round: u32) {
     }
 }
 
-pub(crate) fn handler(console: Arc<Console>) -> JobHandler {
+pub(crate) fn handler(console: SharedConsole) -> JobHandler {
     JobHandler::new(move |job: Push, state: PluginState| {
-        let console = Arc::clone(&console);
+        let console = current(&console);
         async move { run(&console, &state, job).await }
     })
 }

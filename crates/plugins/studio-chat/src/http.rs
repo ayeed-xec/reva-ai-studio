@@ -78,12 +78,15 @@ struct Failure {
 
 pub(crate) async fn models(
     Extension(inference): Extension<Inference>,
+    Extension(meter): Extension<Meter>,
+    State(state): State<PluginState>,
     caller: Caller,
 ) -> Result<Json<ModelList>, Problem> {
-    let (chat, embedding): (Vec<_>, Vec<_>) = offered(&inference, reachable(&caller))
-        .await?
-        .into_iter()
-        .partition(|(_, model)| model.kind == ModelKind::Chat);
+    let (chat, embedding): (Vec<_>, Vec<_>) =
+        offered(&inference, &meter, &state, reachable(&caller))
+            .await?
+            .into_iter()
+            .partition(|(_, model)| model.kind == ModelKind::Chat);
     let cards = |models: Vec<(Tier, ModelInfo)>| {
         models
             .into_iter()
@@ -110,7 +113,12 @@ fn reachable(caller: &Caller) -> &'static [Tier] {
     }
 }
 
-async fn offered(inference: &Inference, tiers: &[Tier]) -> Result<Vec<(Tier, ModelInfo)>, Problem> {
+async fn offered(
+    inference: &Inference,
+    meter: &Meter,
+    state: &PluginState,
+    tiers: &[Tier],
+) -> Result<Vec<(Tier, ModelInfo)>, Problem> {
     let mut offered: Vec<(Tier, ModelInfo)> = Vec::new();
     for &tier in tiers {
         let listed = match inference.models(tier).await {
@@ -119,7 +127,12 @@ async fn offered(inference: &Inference, tiers: &[Tier]) -> Result<Vec<(Tier, Mod
             Err(error) => return Err(refused(&error)),
         };
         for model in listed {
-            if !offered.iter().any(|(_, seen)| seen.id == model.id) {
+            if !offered.iter().any(|(_, seen)| seen.id == model.id)
+                && meter
+                    .available(state, &model.id)
+                    .await
+                    .map_err(|error| not_metered(&error))?
+            {
                 offered.push((tier, model));
             }
         }
@@ -135,7 +148,14 @@ pub(crate) async fn complete(
     caller: Caller,
     Json(conversation): Json<Conversation>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, axum::Error>>>, Problem> {
-    let (tier, model) = chosen_model(&inference, &caller, conversation.model.as_deref()).await?;
+    let (tier, model) = chosen_model(
+        &inference,
+        &meter,
+        &state,
+        &caller,
+        conversation.model.as_deref(),
+    )
+    .await?;
     let mut request = chat_request(model, conversation)?;
     request.messages.insert(
         0,
@@ -160,10 +180,12 @@ pub(crate) async fn complete(
 
 async fn chosen_model(
     inference: &Inference,
+    meter: &Meter,
+    state: &PluginState,
     caller: &Caller,
     named: Option<&str>,
 ) -> Result<(Tier, ModelId), Problem> {
-    let mut chat = offered(inference, reachable(caller))
+    let mut chat = offered(inference, meter, state, reachable(caller))
         .await?
         .into_iter()
         .filter(|(_, model)| model.kind == ModelKind::Chat);

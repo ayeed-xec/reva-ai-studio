@@ -216,3 +216,40 @@ async fn answers_not_found_for_an_id_that_is_not_a_run() -> TestResult {
     assert_eq!(answer.body["code"], "run_not_found");
     Ok(())
 }
+#[tokio::test]
+async fn a_run_that_never_got_a_gpu_fails_after_thirty_minutes() -> TestResult {
+    let lab = lab().await?;
+    let holder = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
+    lab.clock.advance(Duration::minutes(29));
+    assert_eq!(lab.detail(&holder, &run).await?.body["state"], "starting");
+
+    lab.clock.advance(Duration::minutes(2));
+    let detail = lab.detail(&holder, &run).await?.body;
+
+    assert_eq!(detail["state"], "failed");
+    assert_eq!(
+        detail["outcome"],
+        "The run waited 30 minutes for the GPU or a storage folder it needs and never started, so it was stopped. Start it again once the GPU is free."
+    );
+    assert_eq!(lab.compute.deletions().len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_run_still_waiting_when_the_booking_ends_says_it_never_started() -> TestResult {
+    let lab = lab().await?;
+    let holder = lab.researcher().await?;
+    let run = started_run(&lab, &holder).await?;
+    set_phase(&lab, &run, WorkloadPhase::Pending)?;
+    lab.clock.advance(Duration::minutes(91));
+
+    let detail = lab.detail(&holder, &run).await?.body;
+
+    assert_eq!(detail["state"], "stopped");
+    assert_eq!(
+        detail["outcome"],
+        "The run never started before the booking ended: the GPU or a storage folder it needs was not available. Nothing was trained; start it again in your next booking."
+    );
+    Ok(())
+}

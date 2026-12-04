@@ -176,7 +176,13 @@ async fn a_download_is_a_job_pinned_to_the_server_that_reads_the_token_secret_by
         job["containers"][0]["command"][2]
             .as_str()
             .unwrap_or_default()
-            .contains("hf download \"$REPOSITORY\" --local-dir \"$DEST\"")
+            .contains("hf download \"$REPOSITORY\" --local-dir \"$PART\"")
+    );
+    assert!(
+        job["containers"][0]["command"][2]
+            .as_str()
+            .unwrap_or_default()
+            .contains("mv \"$PART\" \"$DEST\"")
     );
     assert_eq!(
         job["containers"][0]["env"],
@@ -232,9 +238,9 @@ async fn a_saved_token_reaches_the_download_through_a_cluster_secret_only() -> T
         "token_secret": null,
     });
     studio.cluster.answer(
-        Method::PATCH,
-        "/api/v1/namespaces/reva-inference/secrets/reva-hf-token",
-        StatusCode::OK,
+        Method::POST,
+        "/api/v1/namespaces/reva-inference/secrets",
+        StatusCode::CREATED,
         json!({}),
     );
     studio
@@ -266,12 +272,16 @@ async fn a_saved_token_reaches_the_download_through_a_cluster_secret_only() -> T
     assert_eq!(applied, StatusCode::OK, "{record}");
     let writes = studio.cluster.writes();
     assert_eq!(writes.len(), 2);
-    assert_eq!(writes[0].method, Method::PATCH);
+    assert_eq!(writes[0].method, Method::POST);
+    assert_eq!(
+        writes[0].body["metadata"]["name"],
+        "model-download-1796115600"
+    );
     assert_eq!(writes[0].body["stringData"]["HF_TOKEN"], token);
     let env = &writes[1].body["spec"]["template"]["spec"]["containers"][0]["env"];
     assert_eq!(
         env[3],
-        json!({ "name": "HF_TOKEN", "valueFrom": { "secretKeyRef": { "name": "reva-hf-token", "key": "HF_TOKEN" } } })
+        json!({ "name": "HF_TOKEN", "valueFrom": { "secretKeyRef": { "name": "model-download-1796115600", "key": "HF_TOKEN" } } })
     );
     assert!(!writes[1].body.to_string().contains(token));
     assert_eq!(files["hugging_face_token"], true);
@@ -299,12 +309,60 @@ async fn refuses_to_download_over_a_folder_or_to_a_server_outside_the_tiers() ->
     let (there, body) = preview(&studio, download("worker-2", "phi-3")).await?;
     let (outside, _) = preview(&studio, download("cp-1", "qwen-new")).await?;
     let (bad_name, _) = preview(&studio, download("worker-2", "../etc")).await?;
+    let mut other_secret = download("worker-2", "qwen-new");
+    other_secret["token_secret"] = json!("model-copy-1796115600");
+    let (not_hugging_face, refusal) = preview(&studio, other_secret).await?;
 
     assert_eq!(there, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "nothing_to_change");
     assert_eq!(outside, StatusCode::CONFLICT);
     assert_eq!(bad_name, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        not_hugging_face,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{refusal}"
+    );
     assert_eq!(studio.cluster.writes().len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_finished_download_removes_its_token_secret() -> TestResult {
+    let studio = Studio::start().await?;
+    student_server(&studio);
+    let job = json!({
+        "metadata": {
+            "name": "model-download-1796115600",
+            "labels": { "reva.studio/purpose": "model-download", "reva.studio/server": "worker-2" },
+            "annotations": { "reva.studio/folder": "llama-3.1-8b" },
+            "creationTimestamp": "2026-12-03T09:00:00Z",
+        },
+        "status": { "succeeded": 1 },
+    });
+    studio
+        .cluster
+        .answer(Method::GET, JOBS, StatusCode::OK, json!({ "items": [job] }));
+    studio.cluster.answer(
+        Method::DELETE,
+        "/api/v1/namespaces/reva-inference/secrets/model-download-1796115600",
+        StatusCode::OK,
+        json!({}),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, files) = studio
+        .send(false, &operator(user), Method::GET, "/models", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::OK, "{files}");
+    assert_eq!(files["transfers"][0]["state"], "done");
+    let writes = studio.cluster.writes();
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].method, Method::DELETE);
+    assert_eq!(
+        writes[0].path,
+        "/k8s/clusters/local/api/v1/namespaces/reva-inference/secrets/model-download-1796115600"
+    );
     Ok(())
 }
 

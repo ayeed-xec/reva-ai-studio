@@ -81,6 +81,8 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
     fullControl: true,
   },
   'settings.features': { label: 'Turn studio features on and off and set their rules', group: 'Administration' },
+  'insights.view': { label: 'See platform insights, with people shown by pseudonym', group: 'Administration' },
+  'insights.view_people': { label: 'See people\'s names and emails in insights', group: 'Administration' },
   'extensions.install': { label: 'Add add-ons to the studio, when the add-on rules allow it', group: 'Administration' },
   'admin.view_audit': { label: 'Read the audit log', group: 'Administration' },
   'labs.manage_library': { label: 'Upload lab bundles to the lab library and hide labs', group: 'Administration' },

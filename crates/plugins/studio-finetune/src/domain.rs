@@ -9,6 +9,9 @@ const STOPPED_BY_OWNER: &str = "Stopped at your request. Checkpoints written so 
 const LEFT_THE_QUEUE: &str = "Taken out of the queue at your request before it started.";
 const STOPPED_AT_BOOKING_END: &str =
     "Stopped because the booking ended. Checkpoints written so far are kept.";
+const NEVER_STARTED_IN_BOOKING: &str = "The run never started before the booking ended: the GPU or a storage folder it needs was not available. Nothing was trained; start it again in your next booking.";
+const NEVER_GOT_A_GPU: &str = "The run waited 30 minutes for the GPU or a storage folder it needs and never started, so it was stopped. Start it again once the GPU is free.";
+pub(crate) const LONGEST_START: time::Duration = time::Duration::minutes(30);
 const WORKLOAD_LOST: &str = "The training job is no longer on the cluster, so the run cannot finish. Start a new run to train again.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -158,9 +161,20 @@ pub(crate) fn observe(
     state: RunState,
     workload: Option<&WorkloadPhase>,
     booking_active: bool,
+    waited: time::Duration,
 ) -> Option<Change> {
     if !state.is_live() {
         return None;
+    }
+    if !booking_active
+        && state == RunState::Starting
+        && matches!(workload, None | Some(WorkloadPhase::Pending))
+    {
+        return Some(Change::ending(
+            RunState::Stopped,
+            NEVER_STARTED_IN_BOOKING,
+            true,
+        ));
     }
     if !booking_active {
         return Some(Change::ending(
@@ -171,6 +185,9 @@ pub(crate) fn observe(
     }
     let change = match workload {
         None => Change::ending(RunState::Failed, WORKLOAD_LOST, false),
+        Some(WorkloadPhase::Pending) if state == RunState::Starting && waited >= LONGEST_START => {
+            Change::ending(RunState::Failed, NEVER_GOT_A_GPU, true)
+        }
         Some(WorkloadPhase::Pending | WorkloadPhase::Terminating) => return None,
         Some(WorkloadPhase::Running) => Change::to(RunState::Running),
         Some(WorkloadPhase::Succeeded) => Change::to(RunState::Succeeded),
