@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO datasets_syncs (target, path, dataset_id, version, folder, bytes, files, want,\n                                     state, running, workload, token_hash, attempts, error,\n                                     next_at, started_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)\n         ON CONFLICT (target, path) DO UPDATE\n         SET dataset_id = $3, version = $4, folder = $5, bytes = $6, files = $7, want = $8,\n             state = $9, running = $10, workload = $11, token_hash = $12, attempts = $13,\n             error = $14, next_at = $15, started_at = $16, updated_at = $17",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Int8",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e80d0ab81e9d5c3c3b30702d2795f1e4a8e73fa715f81be1ca628c56f8c28246"
+}

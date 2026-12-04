@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.slug, e.owner_id, e.kind, e.name, e.description, e.source, e.licence,\n                  e.personal_data, e.hidden_at, e.hidden_reason, e.created_at, e.updated_at,\n                  v.version AS \"version?\", v.bytes AS \"bytes?\",\n                  v.files AS \"files?\", v.format AS \"format?\",\n                  EXISTS (SELECT 1 FROM datasets_in_notebooks n\n                          WHERE n.dataset_id = e.id AND n.owner_id = $1) AS \"in_notebook!\"\n           FROM datasets_entries e\n           LEFT JOIN LATERAL (SELECT version, bytes, files, format FROM datasets_versions\n                              WHERE dataset_id = e.id ORDER BY version DESC LIMIT 1) v ON true\n           WHERE e.id = $2",
+  "query": "SELECT e.id, e.slug, e.owner_id, e.kind, e.name, e.description, e.source, e.licence,\n                  e.personal_data, e.hidden_at, e.hidden_reason, e.created_at, e.updated_at,\n                  v.version AS \"version?\", v.bytes AS \"bytes?\",\n                  v.files AS \"files?\", v.format AS \"format?\",\n                  EXISTS (SELECT 1 FROM datasets_in_notebooks n\n                          WHERE n.dataset_id = e.id AND n.owner_id = $1) AS \"in_notebook!\",\n                  EXISTS (SELECT 1 FROM datasets_in_aidaptiv a\n                          WHERE a.dataset_id = e.id AND a.person_id = $1) AS \"in_aidaptiv!\"\n           FROM datasets_entries e\n           LEFT JOIN LATERAL (SELECT version, bytes, files, format FROM datasets_versions\n                              WHERE dataset_id = e.id ORDER BY version DESC LIMIT 1) v ON true\n           WHERE e.owner_id = $1 OR e.kind <> 'private'\n           ORDER BY e.updated_at DESC, e.id",
   "describe": {
     "columns": [
       {
@@ -92,11 +92,15 @@
         "ordinal": 17,
         "name": "in_notebook!",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 18,
+        "name": "in_aidaptiv!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Uuid"
       ]
     },
@@ -118,8 +122,9 @@
       false,
       false,
       false,
+      null,
       null
     ]
   },
-  "hash": "fe6c46ea5fa2f4dbc55d556ea63da5014bea8e3aba36453bfef5e8f8e533dc75"
+  "hash": "93cddb4c7eb8f00ef64ccff74ef5de856180ffb70bd911e990feefa1ca982e1a"
 }

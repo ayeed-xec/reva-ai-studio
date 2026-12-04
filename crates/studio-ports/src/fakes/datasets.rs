@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -33,6 +33,7 @@ pub struct InMemoryDatasets {
     notebooks: Mutex<BTreeMap<PersonId, Vec<MountedDataset>>>,
     shared: Mutex<BTreeMap<PersonId, Vec<MountedDataset>>>,
     small: Mutex<BTreeMap<PersonId, Vec<(SmallDataset, String)>>>,
+    copying: Mutex<BTreeSet<DatasetSlug>>,
     claim: Option<String>,
     faults: Faults<DatasetError>,
 }
@@ -45,6 +46,7 @@ impl InMemoryDatasets {
             notebooks: Mutex::new(BTreeMap::new()),
             shared: Mutex::new(BTreeMap::new()),
             small: Mutex::new(BTreeMap::new()),
+            copying: Mutex::new(BTreeSet::new()),
             claim: None,
             faults: Faults::new(),
         }
@@ -76,6 +78,16 @@ impl InMemoryDatasets {
             .entry(person)
             .or_default()
             .push((dataset, content.to_owned()));
+    }
+
+    /// Marks `slug` as still being copied to the cluster, so jobs that name it wait.
+    pub fn copying(&self, slug: &DatasetSlug) {
+        lock(&self.copying).insert(slug.clone());
+    }
+
+    /// Marks `slug` as copied to the cluster again.
+    pub fn copied(&self, slug: &DatasetSlug) {
+        lock(&self.copying).remove(slug);
     }
 
     /// The latency and failures applied to each call.
@@ -111,14 +123,19 @@ impl DatasetLibrary for InMemoryDatasets {
     ) -> Result<Vec<MountedDataset>, DatasetError> {
         self.faults.admit().await?;
         let shared = lock(&self.shared).get(&person).cloned().unwrap_or_default();
+        let copying = lock(&self.copying).clone();
         slugs
             .iter()
             .map(|slug| {
-                shared
+                let found = shared
                     .iter()
                     .find(|dataset| &dataset.slug == slug)
                     .cloned()
-                    .ok_or_else(|| DatasetError::NotVisible(slug.clone()))
+                    .ok_or_else(|| DatasetError::NotVisible(slug.clone()))?;
+                if copying.contains(slug) {
+                    return Err(DatasetError::NotReady(slug.clone()));
+                }
+                Ok(found)
             })
             .collect()
     }

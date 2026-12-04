@@ -136,7 +136,7 @@ pub(crate) async fn status(
     })
 }
 
-fn random_state() -> Result<String, getrandom::Error> {
+pub(crate) fn random_state() -> Result<String, getrandom::Error> {
     let mut bytes = [0_u8; 32];
     getrandom::fill(&mut bytes)?;
     Ok(bytes

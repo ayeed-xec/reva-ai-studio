@@ -8,6 +8,7 @@ export type DatasetKind = Schemas['DatasetKind'];
 export type DatasetList = Schemas['DatasetList'];
 export type DatasetDetail = Schemas['DatasetDetail'];
 export type DatasetDetails = Schemas['DatasetDetails'];
+export type DatasetSync = Schemas['DatasetSync'];
 export type DatasetPreview = Schemas['DatasetPreview'];
 export type Storage = Schemas['DatasetStorage'];
 export type StorageRequest = Schemas['DatasetStorageRequest'];
@@ -49,10 +50,18 @@ export const datasetsQuery = queryOptions({
   queryFn: () => answerOf(studioApi.GET('/api/datasets')),
 });
 
+export function isSyncMoving(sync: DatasetSync | null) {
+  return sync !== null && sync.status !== 'ready' && sync.status !== 'failed';
+}
+
 export function datasetQuery(id: string) {
   return queryOptions({
     queryKey: [...datasetsKey, id],
     queryFn: () => answerOf(studioApi.GET('/api/datasets/{id}', { params: { path: { id } } })),
+    refetchInterval: (query) => {
+      const detail = query.state.data;
+      return detail !== undefined && (isSyncMoving(detail.gpu) || isSyncMoving(detail.aidaptiv)) ? LIVE_REFRESH : false;
+    },
   });
 }
 
@@ -177,6 +186,19 @@ export function setInNotebook(id: string, wanted: boolean) {
       ? studioApi.PUT('/api/datasets/{id}/notebook', options)
       : studioApi.DELETE('/api/datasets/{id}/notebook', options),
   );
+}
+
+export function setInAidaptiv(id: string, wanted: boolean) {
+  const options = { params: { path: { id } } };
+  return completed(
+    wanted
+      ? studioApi.PUT('/api/datasets/{id}/aidaptiv', options)
+      : studioApi.DELETE('/api/datasets/{id}/aidaptiv', options),
+  );
+}
+
+export function retrySync(id: string) {
+  return completed(studioApi.POST('/api/datasets/{id}/sync/retry', { params: { path: { id } } }));
 }
 
 export function setHidden(id: string, hidden: boolean, reason: string) {

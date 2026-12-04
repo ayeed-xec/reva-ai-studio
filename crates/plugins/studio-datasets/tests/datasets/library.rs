@@ -123,6 +123,7 @@ async fn jobs_attach_only_datasets_the_person_can_see() -> TestResult {
         .await?;
     let open = DatasetSlug::new(open)?;
     let closed = DatasetSlug::new(closed)?;
+    studio.copied().await?;
 
     let attached = studio
         .library

@@ -13,6 +13,8 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       securityContext:
+        supplementalGroups:
+          - 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -21,7 +23,7 @@ spec:
           command:
             - sh
             - -c
-            - chmod 2775 /claims/checkpoints /claims/artefacts && chown 10001:10001 /claims/checkpoints /claims/artefacts && ls -ld /claims/checkpoints /claims/artefacts
+            - chmod 2775 /claims/checkpoints /claims/artefacts /claims/datasets && chown 10001:10001 /claims/checkpoints /claims/artefacts /claims/datasets && chgrp 10001 /claims/aidaptiv && chmod g+rwxs /claims/aidaptiv && install -d -o 10001 -g 10001 -m 2755 /claims/aidaptiv/studio && ls -ld /claims/checkpoints /claims/artefacts /claims/datasets /claims/aidaptiv /claims/aidaptiv/studio
           securityContext:
             runAsUser: 0
             runAsGroup: 0
@@ -44,6 +46,10 @@ spec:
               mountPath: /claims/checkpoints
             - name: artefacts
               mountPath: /claims/artefacts
+            - name: datasets
+              mountPath: /claims/datasets
+            - name: aidaptiv
+              mountPath: /claims/aidaptiv
       volumes:
         - name: checkpoints
           persistentVolumeClaim:
@@ -51,3 +57,9 @@ spec:
         - name: artefacts
           persistentVolumeClaim:
             claimName: finetune-artefacts
+        - name: datasets
+          persistentVolumeClaim:
+            claimName: studio-datasets
+        - name: aidaptiv
+          persistentVolumeClaim:
+            claimName: finetune-datasets

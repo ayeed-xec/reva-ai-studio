@@ -37,6 +37,8 @@ pub(crate) enum QueueError {
     Encode(serde_json::Error),
     #[error("the dataset library could not be read: {0}")]
     Library(String),
+    #[error("{0}")]
+    NotReady(String),
 }
 
 impl QueueError {
@@ -106,6 +108,9 @@ impl QueueError {
                 "datasets_unavailable",
                 "The Datasets library could not be read just now. Try again in a minute.",
             ),
+            Self::NotReady(message) => {
+                Problem::new(StatusCode::CONFLICT, "dataset_not_ready", message.clone())
+            }
         }
     }
 }

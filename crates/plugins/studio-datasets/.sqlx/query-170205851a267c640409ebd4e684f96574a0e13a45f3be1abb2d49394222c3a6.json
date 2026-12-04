@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT MIN(CASE WHEN state = 'running' THEN updated_at ELSE next_at END) AS \"next?\"\n           FROM datasets_syncs\n           WHERE target = ANY($1)\n             AND (state IN ('pending', 'running')\n                  OR (state = 'failed' AND attempts < $2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "next?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "170205851a267c640409ebd4e684f96574a0e13a45f3be1abb2d49394222c3a6"
+}

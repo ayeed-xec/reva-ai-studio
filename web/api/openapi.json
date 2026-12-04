@@ -8357,7 +8357,7 @@
             }
           },
           "409": {
-            "description": "The job needs more than one GPU share and no approved whole-GPU window covers it (code needs_whole_gpu_window), or another live job uses the checkpoint folder (code checkpoint_folder_busy).",
+            "description": "The job needs more than one GPU share and no approved whole-GPU window covers it (code needs_whole_gpu_window), or another live job uses the checkpoint folder (code checkpoint_folder_busy), or a dataset it names is still being copied to the GPU cluster (code dataset_not_ready).",
             "content": {
               "application/json": {
                 "schema": {
@@ -17791,6 +17791,216 @@
           },
           "504": {
             "description": "The cluster did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{id}/aidaptiv": {
+      "put": {
+        "operationId": "addDatasetToAidaptiv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The newest version is copied to studio/<slug>/v<N> on the aiDAPTIV dataset claim, which aiDAPTIV pods see under /data/datasets/."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV copies are off, the dataset is private or hidden, or it has no files yet (code dataset_refused).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeDatasetFromAidaptiv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Your mark is removed; the copy goes away once nobody else wants it and the dataset is not Shared (REVA)."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV copies are off (code dataset_refused).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{id}/sync/retry": {
+      "post": {
+        "operationId": "retryDatasetSync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Copies that failed for good are tried again now."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/sync/files": {
+      "get": {
+        "operationId": "downloadDatasetSyncFiles",
+        "description": "Used only by the studio's own copy jobs on the GPU cluster: they send the one-time token the studio gave them as Authorization: Bearer <token> and receive the version's files as one tar archive.",
+        "responses": {
+          "200": {
+            "description": "The version's files as a tar archive.",
+            "content": {
+              "application/x-tar": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session or copy token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The token is not one a running copy job holds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -30479,6 +30689,7 @@
           "files",
           "format",
           "in_notebook",
+          "aidaptiv",
           "notebook_path",
           "batches",
           "created_at",
@@ -30549,6 +30760,9 @@
           },
           "in_notebook": {
             "type": "boolean"
+          },
+          "aidaptiv": {
+            "$ref": "#/components/schemas/DatasetAidaptiv"
           },
           "notebook_path": {
             "type": "string",
@@ -30701,7 +30915,8 @@
           "files",
           "format",
           "origin",
-          "created_at"
+          "created_at",
+          "gpu"
         ],
         "additionalProperties": false,
         "properties": {
@@ -30728,6 +30943,17 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasetSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The copy of this version on the GPU cluster, shown to the owner and admins; null for others or when the studio has no GPU cluster claim."
           }
         }
       },
@@ -30765,7 +30991,10 @@
         "required": [
           "dataset",
           "versions",
-          "history"
+          "history",
+          "gpu",
+          "aidaptiv",
+          "can_retry_sync"
         ],
         "additionalProperties": false,
         "properties": {
@@ -30783,6 +31012,32 @@
             "items": {
               "$ref": "#/components/schemas/DatasetHistory"
             }
+          },
+          "gpu": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasetSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The GPU cluster copy of the newest version. GPU jobs that name the dataset wait until it reads ready."
+          },
+          "aidaptiv": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatasetSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The aiDAPTIV copy of the newest version, for Shared (REVA) datasets and those someone marked for aiDAPTIV."
+          },
+          "can_retry_sync": {
+            "type": "boolean",
+            "description": "A copy failed for good and you may press Try again."
           }
         }
       },
@@ -34131,6 +34386,68 @@
           "job": {
             "type": "object",
             "additionalProperties": true
+          }
+        }
+      },
+      "DatasetSyncStatus": {
+        "type": "string",
+        "enum": [
+          "copying",
+          "ready",
+          "retrying",
+          "failed",
+          "removing"
+        ],
+        "description": "Where a copy of one dataset version stands: being copied, ready, failed and tried again by itself, failed for good until someone presses Try again, or being removed."
+      },
+      "DatasetSync": {
+        "type": "object",
+        "required": [
+          "status",
+          "words",
+          "reason",
+          "path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DatasetSyncStatus"
+          },
+          "words": {
+            "type": "string",
+            "description": "The status in plain words, such as Ready for GPU jobs."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last copy failed, shown to the owner and admins only."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where aiDAPTIV pods see the files, such as /data/datasets/studio/<slug>/v2; null for the GPU cluster copy."
+          }
+        }
+      },
+      "DatasetAidaptiv": {
+        "type": "object",
+        "required": [
+          "marked",
+          "can_mark"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "marked": {
+            "type": "boolean",
+            "description": "You asked for this dataset to be copied to aiDAPTIV."
+          },
+          "can_mark": {
+            "type": "boolean",
+            "description": "You may ask for it: aiDAPTIV is on, you hold datasets.store_more, and the dataset is Mine: shared and not hidden. Everyone who uses aiDAPTIV sees the same folder, so private datasets never go there."
           }
         }
       }

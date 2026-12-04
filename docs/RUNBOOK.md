@@ -605,31 +605,51 @@ Check: in a running booking session, `curl -sS -o /dev/null -w '%{http_code}' ht
 Rollback: `kubectl delete -f deploy/cluster/finetune-networkpolicy.yaml`.
 ### 9.10 Datasets
 
-The Datasets page keeps everyone's datasets on one ReadWriteMany claim, `studio-datasets` in `reva-finetune` (2 TiB, `longhorn`). The studio writes the files through a folder on rivo, `[datasets] root`; notebooks on rivo see the same folder, and queued jobs and class runs mount the claim read-only with a `subPath`, so all three must be the same storage. Without `claim` the studio still works on the rivo folder alone (uploads and notebooks), but a job that names a dataset is refused with a plain message.
+The Datasets page keeps every dataset in a folder on rivo, `[datasets] root`. Uploads and OneDrive copies are written there, and notebooks on rivo see the same folder. rivo does not mount anything from the cluster: the studio copies each version to the cluster by itself, one way, so GPU jobs never read across the network.
 
-1. Create the claim (it is in `deploy/cluster/storage/claims.yaml` with the others):
+- **GPU cluster copy.** Every version of every dataset is copied to the ReadWriteMany claim `studio-datasets` in `reva-finetune` (2 TiB, class `reva-datasets`) as `<dataset id>/v<N>/`. Queued jobs mount the claim read-only with that `subPath` at `/datasets/<name>/`.
+- **aiDAPTIV copy.** Shared (REVA) datasets, and Mine: shared datasets that someone with `datasets.store_more` marked **Use in aiDAPTIV**, are also copied to the `finetune-datasets` claim (the local volume on `worker-1`, `/mnt/reva-data/datasets` on the host) as `studio/<name>/v<N>/`. aiDAPTIV pods see it read-only at `/data/datasets/studio/<name>/v<N>/`. Only the newest version is kept there. Every aiDAPTIV user sees the same folder, so private and hidden datasets never go there (the page says so). Hiding, deleting or unmarking a dataset removes its aiDAPTIV copy.
+- **How a copy runs.** For each copy the studio starts a short Job in `reva-finetune` with the helper image (`ghcr.io/ayeed-xec/reva-helper`, labelled `studio.reva.edu.in/dataset-sync`). The Job downloads the version from `<public_url>/api/datasets/sync/files` as one archive, using a one-time token that only works while that Job runs. It writes into `<folder>.partial`, checks the number of files and bytes, then renames it into place. The aiDAPTIV copy is pinned to `worker-1`. Removals are Jobs too. At most four run at once.
+- **What people see.** The owner and admins see, on the dataset's page, **Being copied to the GPU cluster**, **Ready for GPU jobs**, or a failure with its reason. A failed copy is tried again by itself after 1, 2, 4, 8 and 16 minutes, then waits for someone to press **Try again** on the page. A queued job that names a dataset that is not ready yet is refused at submit with "still being copied to the GPU cluster" (409 `dataset_not_ready`). One that was already queued waits at admission without holding up the jobs behind it. Class runs read their small dataset from rivo, so they never wait.
+
+1. Check the storage MiPhi created (these are in `deploy/cluster/storage/claims.yaml` so a rebuilt cluster gets the same): the class `reva-datasets` (Longhorn, 2 replicas, `Retain`, expandable), the Longhorn recurring job `reva-datasets-daily` (a snapshot at 21:00 UTC, 7 kept) and the claim.
 
    ```bash
-   kubectl apply -f deploy/cluster/storage/claims.yaml
-   kubectl -n reva-finetune get pvc studio-datasets
+   kubectl get storageclass reva-datasets
+   kubectl -n longhorn-system get recurringjobs.longhorn.io reva-datasets-daily
+   kubectl -n reva-finetune get pvc studio-datasets finetune-datasets
    ```
 
-   It shows `Bound`.
-2. Mount the claim's share on rivo at `/var/lib/reva-studio/datasets`. Longhorn exports a ReadWriteMany volume over NFS from its share manager; `kubectl -n longhorn-system get svc | grep "$(kubectl -n reva-finetune get pvc studio-datasets -o jsonpath='{.spec.volumeName}')"` shows its address. Whether rivo can reach that address, and the mount options, are for MiPhi (IT_HANDOVER 11). The folder must be writable by the user `studio-server` runs as and readable by `reva-hub`. Until it is mounted, a local folder works for uploads and notebooks.
-3. In `studio.toml`, add `"datasets"` to `[plugins] enabled` and the `[datasets]` section from `deploy/rivo/studio.toml.example`. `student_quota_gib` and `researcher_quota_gib` are the storage each person gets (students 2 GB; researchers, faculty and admins 50 GB); `max_file_gib` is the largest single file. Leave out `[datasets.onedrive]` until 11.4 is done.
+   Both claims show `Bound`. On a new cluster, `kubectl apply -f deploy/cluster/storage/claims.yaml` creates them. A storage class cannot be changed in place: if `apply` reports that its parameters differ, leave the existing one.
+2. Give the folders to the image user (10001): `kubectl apply -f deploy/cluster/storage/prepare-claims.yaml` as in 9.4, then read its log. Besides the two claims in 9.4 it shows `studio-datasets` as `drwxrwsr-x 10001 10001`, the root of `finetune-datasets` with group 10001 and the set-group bit (its owner is unchanged), and `finetune-datasets/studio` as `drwxr-sr-x 10001 10001`. Without the group on the root, Kubernetes would change the group of every file on that local volume each time a copy Job starts.
+3. In `studio.toml`, add `"datasets"` to `[plugins] enabled` and the `[datasets]` section from `deploy/rivo/studio.toml.example`. Copies need `[compute]` (9.5) and `public_url`.
+   - `claim` (default `studio-datasets`) is the GPU cluster claim; `aidaptiv_claim` (default `finetune-datasets`) is aiDAPTIV's. Set either to `""` to turn that copy off. With `claim = ""`, a job that names a dataset is refused with a plain message. Both must be valid claim names and must differ.
+   - `aidaptiv_node` (default `worker-1`) is the node that holds the aiDAPTIV volume. `namespace` (default `reva-finetune`) is where the claims and copy Jobs are. `helper_image` defaults to the pinned helper image.
+   - `student_quota_gib` and `researcher_quota_gib` are the storage each person gets (students 2 GB; researchers, faculty and admins 50 GB); `max_file_gib` is the largest single file. Leave out `[datasets.onedrive]` until 11.4 is done.
 4. Put `STUDIO_DATASET_ROOT=/var/lib/reva-studio/datasets` (the same folder as `root`) in `/etc/reva-studio/jupyterhub.env` and restart the hub, so **Add to notebook** can mount datasets at `~/datasets/<name>/`.
-5. Install the nginx site from the release (`deploy/reva-studio.conf`): uploads to `/api/datasets/uploads/` are streamed to the studio, up to 10 GB a file. `sudo nginx -t && sudo systemctl reload nginx`.
-6. `studio-server --check-config`, then `systemctl --user restart studio-server.service`.
+5. Install the nginx site from the release (`deploy/reva-studio.conf`). Uploads to `/api/datasets/uploads/` are streamed to the studio, up to 10 GB a file. `/api/datasets/sync/files` streams archives to the copy Jobs for up to six hours. `sudo nginx -t && sudo systemctl reload nginx`.
+6. `studio-server --check-config`, then `systemctl --user restart studio-server.service`. After an upgrade from a version without copies, the first time anyone opens the Datasets page the studio queues a copy of every existing dataset; expect one Job per version, four at a time.
 
-Check: sign in as a student, open **Learn, Datasets**, **Add a dataset** with a small CSV and save it. The page shows the first rows. **Add to notebook**, start a notebook server, and `ls ~/datasets/<name>/` lists the file. As a researcher, queue a job with the dataset's short name under **Datasets**; inside the job `ls /datasets/<name>/` lists it. As an admin, **Administration, Dataset storage** shows the student's use.
+Check: sign in as a student, open **Learn, Datasets**, **Add a dataset** with a small CSV and save it. The page shows the first rows, and under **GPU copies** **Being copied to the GPU cluster**, then **Ready for GPU jobs** within a few minutes (`kubectl -n reva-finetune get jobs -l studio.reva.edu.in/dataset-sync` shows the Job while it runs). **Add to notebook**, start a notebook server, and `ls ~/datasets/<name>/` lists the file. As a researcher, queue a job with the dataset's short name under **Datasets**; inside the job `ls /datasets/<name>/` lists it. As faculty, add a Shared (REVA) dataset: its page shows **Ready in aiDAPTIV** and the path, and in an aiDAPTIV pod `ls /data/datasets/studio/<name>/v1/` lists it. As an admin, **Administration, Dataset storage** shows the student's use.
+
+A copy that keeps failing: the page shows the reason to the owner and admins. Common ones are the claim being full (expand it: the class allows it), the Job not reaching `<public_url>` (the `studio-workloads-egress` policy in 9.9 allows 443; the helper image must trust rivo's certificate), and the files on rivo changing during the copy. `kubectl -n reva-finetune logs job/<name>` shows the Job's own words. Press **Try again** once fixed.
 
 Storage requests: a person asks for more on the Datasets page. The request appears on **Administration, Requests** for anyone with `datasets.oversee` (Admin). Approving adds the amount asked for on top of their usual limit.
 
 Hidden datasets: faculty and admins can hide any shared dataset with a reason. Only its owner then sees it, and the dataset lists who hid it and why. Every hide and show is also a row in `datasets_audit`.
 
-The dataset files are not in `studio-backup`: they live on the Longhorn volume, which MiPhi backs up with the cluster's other volumes. The records (names, versions, who may see what) are in the database and are backed up.
+Backups: the dataset files are deliberately not in `studio-backup`, which stays small enough to restore in minutes. There are two copies of every version:
 
-Rollback: remove `"datasets"` from `[plugins] enabled` and restart. The pages and the notebook mounts go; the files and records stay. Removing the claim with `kubectl` removes the files too.
+- the rivo folder `[datasets] root`, which is the one the studio writes;
+- the `studio-datasets` volume, which holds two Longhorn replicas on different nodes plus seven daily snapshots.
+
+The records (names, versions, who may see what, the copy state) are in the database and are in `studio-backup`. The aiDAPTIV folder is not a backup: it holds only the newest version of some datasets.
+
+- **To rebuild the rivo folder from the cluster**, scale nothing down. Run a Job like `prepare-studio-claims` that mounts `studio-datasets` read-only, `tar` the folders out with `kubectl exec ... -- tar -C /claim -cf - . | tar -C /var/lib/reva-studio/datasets -xf -`, and restart the studio.
+- **To restore one deleted version on the cluster**, revert the volume to a snapshot in the Longhorn UI, or clone a snapshot to a new volume and copy the folder.
+- **After the rivo folder is restored from elsewhere**, run `UPDATE datasets_syncs SET state = 'pending', attempts = 0, next_at = now() WHERE state <> 'running';` in `psql`. The next pass copies everything again.
+
+Rollback: remove `"datasets"` from `[plugins] enabled` and restart. The pages and the notebook mounts go, and copies stop; the files and records stay. To take the studio's folder out of aiDAPTIV, delete `studio/` on `finetune-datasets`. Removing `studio-datasets` with `kubectl` does not remove its volume (the class keeps it, `Retain`); delete the Longhorn volume by hand only if nothing on it is worth keeping.
 
 ### 9.11 aiDAPTIV sessions from a booking
 

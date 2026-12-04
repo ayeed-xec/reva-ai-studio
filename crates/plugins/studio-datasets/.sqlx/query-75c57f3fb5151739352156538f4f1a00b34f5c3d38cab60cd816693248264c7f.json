@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE datasets_syncs SET state = 'pending', attempts = 0, next_at = $2, updated_at = $2\n         WHERE dataset_id = $1 AND state = 'failed'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75c57f3fb5151739352156538f4f1a00b34f5c3d38cab60cd816693248264c7f"
+}
