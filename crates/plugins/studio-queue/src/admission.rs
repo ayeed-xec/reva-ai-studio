@@ -88,6 +88,7 @@ async fn admit_held(
 ) -> Result<usize, QueueError> {
     let db = state.db.pool();
     let mut held = 0;
+    let mut waiting = 0;
     for job in jobs {
         let now = state.clock.now();
         let needs = u32::try_from(job.gpu_shares).unwrap_or(u32::MAX);
@@ -106,6 +107,10 @@ async fn admit_held(
         match send(state, desk, job, now).await {
             Ok(true) => room.free -= needs,
             Ok(false) => {}
+            Err(QueueError::NotReady(reason)) => {
+                tracing::info!(job = %job.id, %reason, "a queued job waits for its dataset to reach the cluster");
+                waiting += 1;
+            }
             Err(error) if error.is_upstream() => {
                 tracing::warn!(job = %job.id, %error, "a queued job could not be handed to the cluster");
                 pass.cluster_reachable = false;
@@ -114,7 +119,7 @@ async fn admit_held(
             Err(error) => return Err(error),
         }
     }
-    Ok(held)
+    Ok(held + waiting)
 }
 
 async fn pool_use(

@@ -130,13 +130,17 @@ impl DatasetLibrary for Library {
             .filter(|(_, seen)| *seen)
             .map(|(row, _)| (row.slug.clone(), row))
             .collect();
+        let needs_copy = self.claim.is_some();
         slugs
             .iter()
             .map(|slug| {
-                usable
+                let row = usable
                     .remove(&slug.to_string())
-                    .ok_or_else(|| DatasetError::NotVisible(slug.clone()))
-                    .and_then(mounted)
+                    .ok_or_else(|| DatasetError::NotVisible(slug.clone()))?;
+                if needs_copy && !row.ready {
+                    return Err(DatasetError::NotReady(slug.clone()));
+                }
+                mounted(row)
             })
             .collect()
     }

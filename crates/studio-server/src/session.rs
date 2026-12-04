@@ -6,6 +6,7 @@ use studio_auth::error::AuthError;
 use studio_auth::http::AuthState;
 use studio_auth::service;
 use studio_auth::session::Principal;
+use studio_datasets::SYNC_PATH;
 use studio_plugin::{Caller, Catalogue, PluginState, UserId};
 
 use crate::settings::FeatureList;
@@ -39,13 +40,19 @@ impl Sessions {
         self.features.admit(&self.plugin.features, principal)
     }
 
-    async fn key_principal(&self, secret: &str) -> Option<Principal> {
+    async fn key_principal(&self, key: &Key) -> Option<Principal> {
         let now = self.plugin.clock.now();
         let pool = self.plugin.db.pool();
-        let user = studio_gateway::access_key_owner(pool, secret, now)
-            .await
-            .ok()??;
-        let user = studio_auth::user::UserId::from_uuid(user.as_uuid());
+        let user = match key {
+            Key::Gateway(secret) => studio_gateway::access_key_owner(pool, secret, now)
+                .await
+                .ok()??
+                .as_uuid(),
+            Key::DatasetCopy(secret) => studio_datasets::sync_token_owner(pool, secret, now)
+                .await
+                .ok()??,
+        };
+        let user = studio_auth::user::UserId::from_uuid(user);
         service::principal_of_user(pool, user, now).await.ok()?
     }
 }
@@ -56,12 +63,24 @@ impl FromRef<Sessions> for AuthState {
     }
 }
 
-fn key_secret(request: &Request) -> Option<String> {
-    if !request.uri().path().starts_with(KEY_PATH) {
+enum Key {
+    Gateway(String),
+    DatasetCopy(String),
+}
+
+fn key_secret(request: &Request) -> Option<Key> {
+    let path = request.uri().path();
+    let gateway = path.starts_with(KEY_PATH);
+    if !gateway && path != SYNC_PATH {
         return None;
     }
     let authorization = request.headers().get(AUTHORIZATION)?.to_str().ok()?;
-    Some(authorization.strip_prefix("Bearer ")?.trim().to_owned())
+    let secret = authorization.strip_prefix("Bearer ")?.trim().to_owned();
+    Some(if gateway {
+        Key::Gateway(secret)
+    } else {
+        Key::DatasetCopy(secret)
+    })
 }
 
 pub(crate) async fn identify(

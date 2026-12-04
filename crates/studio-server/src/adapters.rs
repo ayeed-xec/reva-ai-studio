@@ -18,7 +18,7 @@ use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_datasets::{
     CALLBACK_PATH, Datasets, EntraApp, Library, OneDriveAccess, OneDriveSetupError,
-    Settings as DatasetsSettings,
+    Settings as DatasetsSettings, SyncAccess, SyncSetupError,
 };
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
@@ -135,6 +135,8 @@ pub enum AdapterError {
     DatasetsOneDrive(#[from] OneDriveSetupError),
     #[error("server.public_url cannot carry the OneDrive return address: {0}")]
     OneDriveRedirect(#[from] url::ParseError),
+    #[error(transparent)]
+    DatasetsSync(#[from] SyncSetupError),
 }
 
 pub fn optional_plugins(
@@ -278,11 +280,21 @@ fn dataset_library(
         }),
         _ => None,
     };
-    plugins.push(Box::new(Datasets::new(
-        settings,
-        Arc::clone(&ports.roster),
-        access,
-    )?));
+    let mirrored = settings.claim().is_some() || settings.aidaptiv_claim().is_some();
+    let mut datasets = Datasets::new(settings, Arc::clone(&ports.roster), access)?;
+    match (&config.compute, mirrored) {
+        (Some(compute), true) => {
+            datasets = datasets.with_sync(SyncAccess {
+                compute: compute_provider(compute)?,
+                public_url: config.server.public_url.clone(),
+            })?;
+        }
+        (None, true) => tracing::warn!(
+            "datasets are not copied to the GPU cluster: [datasets] names a claim but studio.toml has no [compute] section, so jobs that name a dataset wait"
+        ),
+        (_, false) => {}
+    }
+    plugins.push(Box::new(datasets));
     Ok(library)
 }
 

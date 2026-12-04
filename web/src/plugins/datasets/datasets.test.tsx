@@ -60,6 +60,7 @@ function dataset(changes: Partial<Dataset>): Dataset {
     files: 1,
     format: 'csv',
     in_notebook: false,
+    aidaptiv: { marked: false, can_mark: false },
     notebook_path: '~/datasets/kannada-reviews/',
     batches: [],
     created_at: '2026-12-01T08:00:00Z',
@@ -109,8 +110,13 @@ const notConnected: OneDriveStatus = { state: 'not_connected', drive_owner: null
 function detail(changes: Partial<Dataset> = {}): DatasetDetail {
   return {
     dataset: dataset(changes),
-    versions: [{ version: 1, bytes: 40960, files: 1, format: 'csv', origin: 'upload', created_at: '2026-12-01T08:00:00Z' }],
+    versions: [
+      { version: 1, bytes: 40960, files: 1, format: 'csv', origin: 'upload', created_at: '2026-12-01T08:00:00Z', gpu: null },
+    ],
     history: [],
+    gpu: null,
+    aidaptiv: null,
+    can_retry_sync: false,
   };
 }
 
@@ -309,6 +315,58 @@ describe('one dataset', () => {
 
     expect(await screen.findByText('Saved as version 2. Earlier versions are kept.')).toBeInTheDocument();
     expect(version).toEqual({ upload_id: uploadId });
+  });
+
+  it('says_when_the_dataset_is_ready_for_gpu_jobs_and_offers_try_again', async () => {
+    let retried = false;
+    const failed = {
+      status: 'failed' as const,
+      words: 'The copy to the GPU cluster failed several times. Press Try again, or ask an admin to look at the reason.',
+      reason: 'the claim is full',
+      path: null,
+    };
+    server.use(
+      person(['datasets.use']),
+      serveApi(`/api/datasets/${mineId}`, { ...detail(), gpu: failed, can_retry_sync: true }),
+      serveApi(`/api/datasets/${mineId}/preview`, preview),
+      http.post(`*/api/datasets/${mineId}/sync/retry`, () => {
+        retried = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: `/datasets/${mineId}` });
+
+    expect(await screen.findByText(failed.words)).toBeInTheDocument();
+    expect(screen.getByText('Reason: the claim is full')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('The copy of Kannada reviews is being tried again.')).toBeInTheDocument();
+    expect(retried).toBe(true);
+  });
+
+  it('offers_aidaptiv_for_shared_datasets_and_says_why_private_ones_cannot_go', async () => {
+    let marked = false;
+    const shared = detail({ kind: 'shared', licence: 'CC BY 4.0', aidaptiv: { marked: false, can_mark: true } });
+    server.use(
+      person(['datasets.use', 'datasets.store_more']),
+      serveApi(`/api/datasets/${mineId}`, {
+        ...shared,
+        gpu: { status: 'ready', words: 'Ready for GPU jobs', reason: null, path: null },
+      }),
+      serveApi(`/api/datasets/${mineId}/preview`, preview),
+      http.put(`*/api/datasets/${mineId}/aidaptiv`, () => {
+        marked = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: `/datasets/${mineId}` });
+
+    expect(await screen.findByText('Ready for GPU jobs')).toBeInTheDocument();
+    expect(screen.getByText(/Everyone who uses aiDAPTIV sees the same dataset folder/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Use in aiDAPTIV' }));
+
+    expect(await screen.findByText('Kannada reviews is being copied to the aiDAPTIV dataset folder.')).toBeInTheDocument();
+    expect(marked).toBe(true);
   });
 
   it('lets_faculty_hide_a_shared_dataset_with_a_reason', async () => {

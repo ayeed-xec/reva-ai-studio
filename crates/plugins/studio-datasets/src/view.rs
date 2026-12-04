@@ -3,6 +3,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::Kind;
+use crate::sync::SyncStatus;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,11 +119,18 @@ pub(crate) struct DatasetView {
     pub(crate) format: Option<String>,
     pub(crate) in_notebook: bool,
     pub(crate) notebook_path: String,
+    pub(crate) aidaptiv: AidaptivChoice,
     pub(crate) batches: Vec<BatchView>,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) updated_at: OffsetDateTime,
+}
+
+#[derive(Serialize)]
+pub(crate) struct AidaptivChoice {
+    pub(crate) marked: bool,
+    pub(crate) can_mark: bool,
 }
 
 #[derive(Serialize)]
@@ -140,6 +148,15 @@ pub(crate) struct VersionView {
     pub(crate) origin: String,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) created_at: OffsetDateTime,
+    pub(crate) gpu: Option<SyncView>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SyncView {
+    pub(crate) status: SyncStatus,
+    pub(crate) words: String,
+    pub(crate) reason: Option<String>,
+    pub(crate) path: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -156,6 +173,9 @@ pub(crate) struct DatasetDetail {
     pub(crate) dataset: DatasetView,
     pub(crate) versions: Vec<VersionView>,
     pub(crate) history: Vec<HistoryView>,
+    pub(crate) gpu: Option<SyncView>,
+    pub(crate) aidaptiv: Option<SyncView>,
+    pub(crate) can_retry_sync: bool,
 }
 
 #[derive(Serialize)]

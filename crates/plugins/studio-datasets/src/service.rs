@@ -19,12 +19,14 @@ use crate::error::DatasetsError;
 use crate::files::{Received, RelativePath, Shelf};
 use crate::preview::{self, Preview};
 use crate::store::{self, EntryRow, NewEntry, NewVersion, RequestRow};
+use crate::sync::{self as rules, SyncStatus, Target as Place};
+use crate::syncing::{self, Mirror};
 use crate::view::{
-    BatchView, DatasetDetail, DatasetView, DecisionDraft, DetailsDraft, HistoryView,
-    PersonUsageView, RequestView, Storage, StorageDraft, UploadStarted, UsageList, VersionView,
-    YourRights,
+    AidaptivChoice, BatchView, DatasetDetail, DatasetView, DecisionDraft, DetailsDraft,
+    HistoryView, PersonUsageView, RequestView, Storage, StorageDraft, UploadStarted, UsageList,
+    VersionView, YourRights,
 };
-use crate::{PUBLISH, STORE_MORE, STUDENTS_SHARE};
+use crate::{OVERSEE, PUBLISH, STORE_MORE, STUDENTS_SHARE};
 
 pub(crate) type Outcome<T> = Result<T, DatasetsError>;
 
@@ -41,6 +43,7 @@ pub(crate) struct Desk {
     pub(crate) shelf: Shelf,
     pub(crate) roster: Arc<dyn Roster>,
     pub(crate) onedrive: Option<Linked>,
+    pub(crate) mirror: Option<Mirror>,
     pub(crate) student_quota: PolicyField,
     pub(crate) researcher_quota: PolicyField,
 }
@@ -209,6 +212,11 @@ struct Labels<'a> {
     names: &'a HashMap<Uuid, String>,
     batches: &'a BTreeMap<Uuid, String>,
     audiences: &'a HashMap<Uuid, Vec<Uuid>>,
+    aidaptiv: bool,
+}
+
+fn aidaptiv_open(desk: &Desk, caller: &Caller) -> bool {
+    syncing::targets(desk).aidaptiv && caller.holds(STORE_MORE)
 }
 
 fn view(row: EntryRow, labels: &Labels<'_>, viewer: &Viewer) -> DatasetView {
@@ -256,6 +264,12 @@ fn view(row: EntryRow, labels: &Labels<'_>, viewer: &Viewer) -> DatasetView {
         files: row.files.map_or(0, count),
         format: row.format,
         in_notebook: row.in_notebook,
+        aidaptiv: AidaptivChoice {
+            marked: row.in_aidaptiv,
+            can_mark: labels.aidaptiv
+                && kind == Kind::Shared
+                && rules::aidaptiv_allowed(kind, row.hidden_at.is_some()).is_ok(),
+        },
         batches,
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -283,6 +297,7 @@ pub(crate) async fn list(
         names: &names,
         batches: &batches,
         audiences: &audiences,
+        aidaptiv: aidaptiv_open(desk, caller),
     };
     Ok(rows
         .into_iter()
@@ -338,12 +353,32 @@ pub(crate) async fn detail(
         names: &names,
         batches: &batches,
         audiences: &audiences,
+        aidaptiv: aidaptiv_open(desk, caller),
     };
+    let looks_after = mine || caller.holds(OVERSEE);
+    let syncs = store::syncs_of(state.db.pool(), id).await?;
+    let mut statuses = syncing::views(&syncs, looks_after);
+    let newest = row.version;
+    let shown_in_aidaptiv = looks_after || row.in_aidaptiv || Kind::parse(&row.kind) == Kind::Reva;
+    let can_retry_sync = looks_after
+        && statuses
+            .values()
+            .any(|status| status.status == SyncStatus::Failed);
+    let gpu = newest
+        .and_then(|newest| statuses.get(&(Place::Cluster, newest)).cloned())
+        .filter(|_| looks_after);
+    let aidaptiv = newest
+        .and_then(|newest| statuses.remove(&(Place::Aidaptiv, newest)))
+        .filter(|_| shown_in_aidaptiv);
     Ok(DatasetDetail {
         dataset: view(row, &labels, &viewer),
         versions: versions
             .into_iter()
             .map(|version| VersionView {
+                gpu: statuses
+                    .get(&(Place::Cluster, version.version))
+                    .cloned()
+                    .filter(|_| looks_after),
                 version: count(version.version),
                 bytes: unsigned(version.bytes),
                 files: count(version.files),
@@ -353,6 +388,9 @@ pub(crate) async fn detail(
             })
             .collect(),
         history,
+        gpu,
+        aidaptiv,
+        can_retry_sync,
     })
 }
 
@@ -576,6 +614,7 @@ pub(crate) async fn save_upload(
     )
     .await?;
     store::delete_upload(&mut *transaction, upload).await?;
+    syncing::reconcile(&mut transaction, desk, id, now).await?;
     desk.shelf.settle(upload, &folder).await?;
     if let Err(error) = transaction.commit().await {
         if let Err(undo) = desk.shelf.unsettle(upload, &folder).await {
@@ -594,6 +633,7 @@ pub(crate) async fn save_upload(
 
 pub(crate) async fn update(
     state: &PluginState,
+    desk: &Desk,
     caller: &Caller,
     id: Uuid,
     draft: DetailsDraft,
@@ -620,6 +660,7 @@ pub(crate) async fn update(
     } else {
         store::clear_batches(&mut *transaction, id).await?;
     }
+    syncing::reconcile(&mut transaction, desk, id, state.clock.now()).await?;
     transaction.commit().await?;
     Ok(())
 }
@@ -647,6 +688,7 @@ pub(crate) async fn delete(
     let mut transaction = state.db.pool().begin().await?;
     owned(&mut transaction, id, caller).await?;
     store::delete_entry(&mut *transaction, id).await?;
+    syncing::reconcile(&mut transaction, desk, id, state.clock.now()).await?;
     transaction.commit().await?;
     if let Err(error) = desk.shelf.remove_dataset(id).await {
         tracing::warn!(dataset = %id, %error, "a deleted dataset's files could not be removed");
@@ -656,6 +698,7 @@ pub(crate) async fn delete(
 
 pub(crate) async fn set_hidden(
     state: &PluginState,
+    desk: &Desk,
     caller: &Caller,
     id: Uuid,
     reason: &str,
@@ -711,8 +754,62 @@ pub(crate) async fn set_hidden(
         now,
     )
     .await?;
+    syncing::reconcile(&mut transaction, desk, id, now).await?;
     transaction.commit().await?;
     Ok(())
+}
+
+pub(crate) async fn set_in_aidaptiv(
+    state: &PluginState,
+    desk: &Desk,
+    caller: &Caller,
+    id: Uuid,
+    wanted: bool,
+) -> Outcome<()> {
+    if !syncing::targets(desk).aidaptiv {
+        return Err(DatasetsError::Refused(
+            "Copying datasets to aiDAPTIV is not turned on for this studio.".to_owned(),
+        ));
+    }
+    let person = caller.user().as_uuid();
+    let now = state.clock.now();
+    if wanted {
+        let viewer = desk.viewer(caller).await?;
+        let (row, _) = visible_entry(state, &viewer, id).await?;
+        rules::aidaptiv_allowed(Kind::parse(&row.kind), row.hidden_at.is_some())
+            .map_err(|refusal| DatasetsError::Refused(refusal.to_string()))?;
+        if row.version.is_none() {
+            return Err(DatasetsError::Refused(
+                "This dataset has no files yet.".to_owned(),
+            ));
+        }
+    }
+    let mut transaction = state.db.pool().begin().await?;
+    if wanted {
+        store::mark_for_aidaptiv(&mut *transaction, person, id, now).await?;
+    } else {
+        store::unmark_for_aidaptiv(&mut *transaction, person, id).await?;
+    }
+    syncing::reconcile(&mut transaction, desk, id, now).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+pub(crate) async fn retry_sync(
+    state: &PluginState,
+    desk: &Desk,
+    caller: &Caller,
+    id: Uuid,
+) -> Outcome<()> {
+    let viewer = desk.viewer(caller).await?;
+    let (row, _) = visible_entry(state, &viewer, id).await?;
+    if row.owner_id != viewer.id && !caller.holds(OVERSEE) {
+        return Err(DatasetsError::NotAllowed(
+            "Only the person who added this dataset, or an admin, can try its copy again."
+                .to_owned(),
+        ));
+    }
+    syncing::retry(state, desk, id).await
 }
 
 pub(crate) async fn set_in_notebook(

@@ -410,3 +410,63 @@ async fn a_job_mounts_the_library_datasets_it_asks_for_read_only() -> TestResult
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_job_waits_while_its_dataset_is_copied_to_the_cluster_and_others_go_ahead() -> TestResult
+{
+    let lab = lab(2).await?;
+    lab.bookings.set(2);
+    let researcher = lab.researcher().await?;
+    let other = lab.researcher().await?;
+    let slug = DatasetSlug::new("quiz-marks")?;
+    lab.library.share(
+        PersonId::from_uuid(researcher.caller.user().as_uuid()),
+        MountedDataset {
+            slug: slug.clone(),
+            folder: "0193a1c4-5b6e-7c00-8d00-0000000000d1/v2".to_owned(),
+            version: 2,
+        },
+    );
+    let mut request = job("with-data", 1);
+    request["datasets"] = json!(["quiz-marks"]);
+    let waiting = lab.submitted(&researcher, &request).await?;
+    lab.clock.advance(time::Duration::minutes(1));
+    let plain = lab.submitted(&other, &job("plain-run", 1)).await?;
+    lab.library.copying(&slug);
+    lab.bookings.set(0);
+
+    lab.admit().await?;
+
+    let names = |workloads: Vec<studio_compute::workload::Workload>| {
+        workloads
+            .into_iter()
+            .map(|workload| workload.spec.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(lab.workloads().await?),
+        vec![workload_name(&plain, 1)?]
+    );
+    assert_eq!(
+        lab.job_on_board(&researcher, &waiting).await?["state"],
+        "waiting"
+    );
+
+    let mut again = job("with-data-again", 1);
+    again["datasets"] = json!(["quiz-marks"]);
+    let refused = lab.post(&researcher, "/jobs", &again).await?;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    assert!(
+        refused
+            .message()
+            .contains("still being copied to the GPU cluster"),
+        "{}",
+        refused.message()
+    );
+
+    lab.library.copied(&slug);
+    lab.admit().await?;
+
+    assert!(names(lab.workloads().await?).contains(&workload_name(&waiting, 1)?));
+    Ok(())
+}

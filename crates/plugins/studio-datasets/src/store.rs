@@ -23,6 +23,7 @@ pub(crate) struct EntryRow {
     pub(crate) files: Option<i32>,
     pub(crate) format: Option<String>,
     pub(crate) in_notebook: bool,
+    pub(crate) in_aidaptiv: bool,
 }
 
 pub(crate) struct MountRow {
@@ -33,6 +34,7 @@ pub(crate) struct MountRow {
     pub(crate) hidden: bool,
     pub(crate) folder: String,
     pub(crate) version: i32,
+    pub(crate) ready: bool,
 }
 
 pub(crate) struct SmallRow {
@@ -155,7 +157,9 @@ pub(crate) async fn visible_candidates(
                   v.version AS "version?", v.bytes AS "bytes?",
                   v.files AS "files?", v.format AS "format?",
                   EXISTS (SELECT 1 FROM datasets_in_notebooks n
-                          WHERE n.dataset_id = e.id AND n.owner_id = $1) AS "in_notebook!"
+                          WHERE n.dataset_id = e.id AND n.owner_id = $1) AS "in_notebook!",
+                  EXISTS (SELECT 1 FROM datasets_in_aidaptiv a
+                          WHERE a.dataset_id = e.id AND a.person_id = $1) AS "in_aidaptiv!"
            FROM datasets_entries e
            LEFT JOIN LATERAL (SELECT version, bytes, files, format FROM datasets_versions
                               WHERE dataset_id = e.id ORDER BY version DESC LIMIT 1) v ON true
@@ -179,7 +183,9 @@ pub(crate) async fn entry(
                   v.version AS "version?", v.bytes AS "bytes?",
                   v.files AS "files?", v.format AS "format?",
                   EXISTS (SELECT 1 FROM datasets_in_notebooks n
-                          WHERE n.dataset_id = e.id AND n.owner_id = $1) AS "in_notebook!"
+                          WHERE n.dataset_id = e.id AND n.owner_id = $1) AS "in_notebook!",
+                  EXISTS (SELECT 1 FROM datasets_in_aidaptiv a
+                          WHERE a.dataset_id = e.id AND a.person_id = $1) AS "in_aidaptiv!"
            FROM datasets_entries e
            LEFT JOIN LATERAL (SELECT version, bytes, files, format FROM datasets_versions
                               WHERE dataset_id = e.id ORDER BY version DESC LIMIT 1) v ON true
@@ -214,7 +220,10 @@ pub(crate) async fn notebook_mounts(
     sqlx::query_as!(
         MountRow,
         r#"SELECT e.id, e.slug, e.owner_id, e.kind, (e.hidden_at IS NOT NULL) AS "hidden!",
-                  v.folder, v.version
+                  v.folder, v.version,
+                  EXISTS (SELECT 1 FROM datasets_syncs s
+                          WHERE s.target = 'cluster' AND s.path = v.folder AND s.dataset_id = e.id
+                            AND s.want = 'copy' AND s.state = 'done') AS "ready!"
            FROM datasets_in_notebooks n
            JOIN datasets_entries e ON e.id = n.dataset_id
            JOIN LATERAL (SELECT folder, version FROM datasets_versions
@@ -234,7 +243,10 @@ pub(crate) async fn mounts_by_slug(
     sqlx::query_as!(
         MountRow,
         r#"SELECT e.id, e.slug, e.owner_id, e.kind, (e.hidden_at IS NOT NULL) AS "hidden!",
-                  v.folder, v.version
+                  v.folder, v.version,
+                  EXISTS (SELECT 1 FROM datasets_syncs s
+                          WHERE s.target = 'cluster' AND s.path = v.folder AND s.dataset_id = e.id
+                            AND s.want = 'copy' AND s.state = 'done') AS "ready!"
            FROM datasets_entries e
            JOIN LATERAL (SELECT folder, version FROM datasets_versions
                          WHERE dataset_id = e.id ORDER BY version DESC LIMIT 1) v ON true
@@ -915,6 +927,309 @@ pub(crate) async fn set_import(
         message,
         dataset,
         at,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) struct SyncRow {
+    pub(crate) target: String,
+    pub(crate) path: String,
+    pub(crate) dataset_id: Uuid,
+    pub(crate) version: i32,
+    pub(crate) folder: String,
+    pub(crate) bytes: i64,
+    pub(crate) files: i32,
+    pub(crate) want: String,
+    pub(crate) state: String,
+    pub(crate) running: Option<String>,
+    pub(crate) workload: Option<String>,
+    pub(crate) token_hash: Option<String>,
+    pub(crate) attempts: i32,
+    pub(crate) error: Option<String>,
+    pub(crate) next_at: OffsetDateTime,
+    pub(crate) started_at: Option<OffsetDateTime>,
+    pub(crate) updated_at: OffsetDateTime,
+}
+
+pub(crate) struct SyncFacts {
+    pub(crate) kind: String,
+    pub(crate) slug: String,
+    pub(crate) hidden: bool,
+    pub(crate) marked: bool,
+}
+
+pub(crate) async fn sync_facts(
+    executor: impl PgExecutor<'_>,
+    dataset: Uuid,
+) -> Result<Option<SyncFacts>, sqlx::Error> {
+    sqlx::query_as!(
+        SyncFacts,
+        r#"SELECT e.kind, e.slug, (e.hidden_at IS NOT NULL) AS "hidden!",
+                  EXISTS (SELECT 1 FROM datasets_in_aidaptiv a WHERE a.dataset_id = e.id) AS "marked!"
+           FROM datasets_entries e WHERE e.id = $1
+           FOR UPDATE OF e"#,
+        dataset,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn syncs_for_update(
+    executor: impl PgExecutor<'_>,
+    dataset: Uuid,
+    targets: &[String],
+    paths: &[String],
+) -> Result<Vec<SyncRow>, sqlx::Error> {
+    sqlx::query_as!(
+        SyncRow,
+        r#"SELECT target, path, dataset_id, version, folder, bytes, files, want, state, running,
+                  workload, token_hash, attempts, error, next_at, started_at, updated_at
+           FROM datasets_syncs
+           WHERE dataset_id = $1
+              OR (target, path) IN (SELECT * FROM UNNEST($2::text[], $3::text[]))
+           ORDER BY target, path
+           FOR UPDATE"#,
+        dataset,
+        targets,
+        paths,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn syncs_of(
+    executor: impl PgExecutor<'_>,
+    dataset: Uuid,
+) -> Result<Vec<SyncRow>, sqlx::Error> {
+    sqlx::query_as!(
+        SyncRow,
+        r#"SELECT target, path, dataset_id, version, folder, bytes, files, want, state, running,
+                  workload, token_hash, attempts, error, next_at, started_at, updated_at
+           FROM datasets_syncs WHERE dataset_id = $1
+           ORDER BY target, version DESC"#,
+        dataset,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn save_sync(
+    executor: impl PgExecutor<'_>,
+    row: &SyncRow,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO datasets_syncs (target, path, dataset_id, version, folder, bytes, files, want,
+                                     state, running, workload, token_hash, attempts, error,
+                                     next_at, started_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         ON CONFLICT (target, path) DO UPDATE
+         SET dataset_id = $3, version = $4, folder = $5, bytes = $6, files = $7, want = $8,
+             state = $9, running = $10, workload = $11, token_hash = $12, attempts = $13,
+             error = $14, next_at = $15, started_at = $16, updated_at = $17",
+        row.target,
+        row.path,
+        row.dataset_id,
+        row.version,
+        row.folder,
+        row.bytes,
+        row.files,
+        row.want,
+        row.state,
+        row.running,
+        row.workload,
+        row.token_hash,
+        row.attempts,
+        row.error,
+        row.next_at,
+        row.started_at,
+        row.updated_at,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn forget_sync(
+    executor: impl PgExecutor<'_>,
+    target: &str,
+    path: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM datasets_syncs WHERE target = $1 AND path = $2",
+        target,
+        path,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn running_syncs(
+    executor: impl PgExecutor<'_>,
+    targets: &[String],
+) -> Result<Vec<SyncRow>, sqlx::Error> {
+    sqlx::query_as!(
+        SyncRow,
+        r#"SELECT target, path, dataset_id, version, folder, bytes, files, want, state, running,
+                  workload, token_hash, attempts, error, next_at, started_at, updated_at
+           FROM datasets_syncs WHERE state = 'running' AND target = ANY($1)
+           ORDER BY started_at"#,
+        targets,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn sync_by_workload_for_update(
+    executor: impl PgExecutor<'_>,
+    workload: &str,
+) -> Result<Option<SyncRow>, sqlx::Error> {
+    sqlx::query_as!(
+        SyncRow,
+        r#"SELECT target, path, dataset_id, version, folder, bytes, files, want, state, running,
+                  workload, token_hash, attempts, error, next_at, started_at, updated_at
+           FROM datasets_syncs WHERE workload = $1 AND state = 'running'
+           FOR UPDATE"#,
+        workload,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn due_syncs_for_update(
+    executor: impl PgExecutor<'_>,
+    targets: &[String],
+    now: OffsetDateTime,
+    max_attempts: i32,
+    limit: i64,
+) -> Result<Vec<SyncRow>, sqlx::Error> {
+    sqlx::query_as!(
+        SyncRow,
+        r#"SELECT target, path, dataset_id, version, folder, bytes, files, want, state, running,
+                  workload, token_hash, attempts, error, next_at, started_at, updated_at
+           FROM datasets_syncs
+           WHERE target = ANY($1) AND next_at <= $2
+             AND (state = 'pending' OR (state = 'failed' AND attempts < $3))
+           ORDER BY next_at, target, path
+           LIMIT $4
+           FOR UPDATE SKIP LOCKED"#,
+        targets,
+        now,
+        max_attempts,
+        limit,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn next_sync_at(
+    executor: impl PgExecutor<'_>,
+    targets: &[String],
+    max_attempts: i32,
+) -> Result<Option<OffsetDateTime>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT MIN(CASE WHEN state = 'running' THEN updated_at ELSE next_at END) AS "next?"
+           FROM datasets_syncs
+           WHERE target = ANY($1)
+             AND (state IN ('pending', 'running')
+                  OR (state = 'failed' AND attempts < $2))"#,
+        targets,
+        max_attempts,
+    )
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn copying_sync_by_token(
+    executor: impl PgExecutor<'_>,
+    token_hash: &str,
+) -> Result<Option<SyncRow>, sqlx::Error> {
+    sqlx::query_as!(
+        SyncRow,
+        r#"SELECT target, path, dataset_id, version, folder, bytes, files, want, state, running,
+                  workload, token_hash, attempts, error, next_at, started_at, updated_at
+           FROM datasets_syncs
+           WHERE token_hash = $1 AND state = 'running' AND running = 'copy'"#,
+        token_hash,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn sync_token_owner(
+    executor: impl PgExecutor<'_>,
+    token_hash: &str,
+    started_after: OffsetDateTime,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT e.owner_id FROM datasets_syncs s
+         JOIN datasets_entries e ON e.id = s.dataset_id
+         WHERE s.token_hash = $1 AND s.state = 'running' AND s.running = 'copy'
+           AND s.started_at > $2",
+        token_hash,
+        started_after,
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn retry_syncs(
+    executor: impl PgExecutor<'_>,
+    dataset: Uuid,
+    now: OffsetDateTime,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE datasets_syncs SET state = 'pending', attempts = 0, next_at = $2, updated_at = $2
+         WHERE dataset_id = $1 AND state = 'failed'",
+        dataset,
+        now,
+    )
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected())
+}
+
+pub(crate) async fn datasets_to_reconcile(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM datasets_entries
+           UNION
+           SELECT dataset_id FROM datasets_syncs"#,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn mark_for_aidaptiv(
+    executor: impl PgExecutor<'_>,
+    person: Uuid,
+    dataset: Uuid,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO datasets_in_aidaptiv (person_id, dataset_id, added_at) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+        person,
+        dataset,
+        at,
+    )
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn unmark_for_aidaptiv(
+    executor: impl PgExecutor<'_>,
+    person: Uuid,
+    dataset: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM datasets_in_aidaptiv WHERE person_id = $1 AND dataset_id = $2",
+        person,
+        dataset,
     )
     .execute(executor)
     .await

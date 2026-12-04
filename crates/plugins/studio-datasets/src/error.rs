@@ -39,6 +39,8 @@ pub(crate) enum DatasetsError {
     Jobs(#[from] JobQueueError),
     #[error("a OneDrive sign-in key could not be made: {0}")]
     Random(#[from] getrandom::Error),
+    #[error("the copy to the GPU cluster could not be queued: {0}")]
+    Enqueue(#[from] studio_db::DbError),
 }
 
 impl DatasetsError {
@@ -77,7 +79,8 @@ impl DatasetsError {
             | Self::People(_)
             | Self::Secrets(_)
             | Self::Jobs(_)
-            | Self::Random(_) => Problem::new(
+            | Self::Random(_)
+            | Self::Enqueue(_) => Problem::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "datasets_unavailable",
                 UNAVAILABLE,

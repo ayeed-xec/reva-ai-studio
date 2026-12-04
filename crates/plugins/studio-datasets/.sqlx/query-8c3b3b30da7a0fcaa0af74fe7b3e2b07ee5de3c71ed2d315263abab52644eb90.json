@@ -1,0 +1,120 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target, path, dataset_id, version, folder, bytes, files, want, state, running,\n                  workload, token_hash, attempts, error, next_at, started_at, updated_at\n           FROM datasets_syncs\n           WHERE dataset_id = $1\n              OR (target, path) IN (SELECT * FROM UNNEST($2::text[], $3::text[]))\n           ORDER BY target, path\n           FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "path",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "dataset_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "version",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "folder",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "bytes",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "files",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "want",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "state",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "running",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "workload",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "token_hash",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 13,
+        "name": "error",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "next_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "8c3b3b30da7a0fcaa0af74fe7b3e2b07ee5de3c71ed2d315263abab52644eb90"
+}
