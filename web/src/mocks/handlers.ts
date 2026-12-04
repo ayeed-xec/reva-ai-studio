@@ -94,6 +94,21 @@ export const handlers = [
   serveApi("/api/clusterops/sessions/capacity", aidaptivCapacity),
   serveApi("/api/people/users", { users }),
   serveApi("/api/releases/status", releasePlan),
+  serveApi("/api/people/grants/approvals", { requests: [] }),
+  serveApi("/api/people/grants/endorsements", { requests: [] }),
+  serveApi("/api/people/grants/mine", {
+    balance: { granted_minutes: 0, used_minutes: 0, remaining_minutes: 0, next_expiry: null },
+    requests: [],
+  }),
+  serveApi("/api/people/cohorts", { cohorts: [] }),
+  serveApi("/api/settings/connections", { cards: [] }),
+  serveApi("/api/clusterops/monitoring/checks", { checks: [] }),
+  serveApi("/api/queue/waiting", { free_shares: null, booked_shares: null, jobs: [] }),
+  serveApi("/api/labs/labs", { labs: [] }),
+  serveApi("/api/labs/class-slots", { class_slots: [] }),
+  serveApi("/api/grading/assignments", { assignments: [] }),
+  serveApi("/api/grading/my/assignments", { assignments: [] }),
+  serveApi("/api/finetune/runs", { runs: [], cluster_reachable: true }),
 ];
 
 export function resetMockSession() {

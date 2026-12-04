@@ -6,7 +6,7 @@ Students can keep up to 20 versions of each lab notebook. The studio also keeps 
 
 ### See a student's versions
 
-1. Go to **Grading** and open the assignment.
+1. Go to **Grade work** under Teaching and open the assignment.
 2. Press **Versions** next to the student.
 3. Press **Open** on a version to read it, with its outputs.
 

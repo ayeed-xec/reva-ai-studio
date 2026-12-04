@@ -90,3 +90,102 @@ export const r0AdminNav: ShellNav = {
     r0About,
   ],
 };
+
+export const liveAdminNav: ShellNav = {
+  person: { display_name: "Lakshmi Anand", roles: ["Admin"] },
+  sections: [
+    r0Home,
+    {
+      title: "AI",
+      entries: [
+        { plugin: "chat", path: "/chat", label: "Chat" },
+        { plugin: "chat", path: "/models", label: "Models" },
+      ],
+    },
+    {
+      title: "Teaching",
+      entries: [{ plugin: "grading", path: "/grading/review", label: "Grading" }],
+    },
+    {
+      title: "Account",
+      entries: [{ plugin: "notifications", path: "/settings/notifications", label: "Notifications" }],
+    },
+    {
+      title: "Administration",
+      entries: [
+        { plugin: "admin", path: "/admin/settings", label: "Settings" },
+        { plugin: "admin", path: "/admin/models", label: "Model catalogue" },
+        { plugin: "admin", path: "/admin/audit", label: "Audit log" },
+        { plugin: "gateway", path: "/admin/gateway", label: "Model gateway" },
+        { plugin: "monitoring", path: "/admin/monitoring", label: "GPU monitoring" },
+        { plugin: "notifications", path: "/admin/notifications/templates", label: "Notification templates" },
+        { plugin: "notifications", path: "/admin/notifications/deliveries", label: "Notification log" },
+        { plugin: "people", path: "/admin/users", label: "People" },
+        { plugin: "people", path: "/admin/batches", label: "Batches" },
+        { plugin: "people", path: "/admin/requests", label: "Requests" },
+        { plugin: "clusterops", path: "/clusterops", label: "Cluster console" },
+        { plugin: "booking", path: "/admin/allocation", label: "GPU allocation" },
+        { plugin: "queue", path: "/admin/training-queue", label: "Waiting training jobs" },
+        { plugin: "settings", path: "/admin/settings/sign-in", label: "Sign-in" },
+        { plugin: "settings", path: "/admin/settings/connections", label: "Connections" },
+        { plugin: "settings", path: "/admin/settings/features", label: "Features" },
+      ],
+    },
+    {
+      title: "Advanced",
+      entries: [{ plugin: "access", path: "/admin/access", label: "Role permissions" }],
+    },
+    r0About,
+  ],
+};
+
+export const facultyNav: ShellNav = {
+  person: { display_name: "Priya Nair", roles: ["Faculty"] },
+  sections: [
+    r0Home,
+    {
+      title: "Teaching",
+      entries: [
+        { plugin: "labs", path: "/teaching/labs", label: "Labs" },
+        { plugin: "labs", path: "/teaching/library", label: "Lab library" },
+        { plugin: "grading", path: "/grading/review", label: "Grading" },
+        { plugin: "people", path: "/batches", label: "My batches" },
+      ],
+    },
+    r0About,
+  ],
+};
+
+export const learnerNav: ShellNav = {
+  person: { display_name: "Aarav Sharma", roles: ["Student"] },
+  sections: [
+    r0Home,
+    {
+      title: "Learn",
+      entries: [
+        { plugin: "labs", path: "/labs", label: "My labs" },
+        { plugin: "grading", path: "/grading", label: "Grades" },
+      ],
+    },
+    {
+      title: "Compute",
+      entries: [{ plugin: "people", path: "/gpu-hours", label: "Request GPU hours" }],
+    },
+    r0About,
+  ],
+};
+
+export const researcherNav: ShellNav = {
+  person: { display_name: "Diya Patel", roles: ["Researcher"] },
+  sections: [
+    r0Home,
+    {
+      title: "Compute",
+      entries: [
+        { plugin: "booking", path: "/research", label: "Research home" },
+        { plugin: "queue", path: "/experiments", label: "My experiments" },
+        { plugin: "finetune", path: "/finetune", label: "Fine-tune" },
+      ],
+    },
+  ],
+};
