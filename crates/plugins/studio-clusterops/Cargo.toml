@@ -14,6 +14,7 @@ sha2.workspace = true
 sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-cluster = { path = "../../studio-cluster" }
+studio-compute = { path = "../../studio-compute" }
 studio-plugin = { path = "../../studio-plugin" }
 thiserror.workspace = true
 time.workspace = true

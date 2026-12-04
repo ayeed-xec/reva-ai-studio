@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from "msw";
 import type { ShellNav } from "../api/client";
 import { r0StudentNav } from "./navigation";
-import { gpuBoard, historyBoard, overview, releasePlan, studentModel, tokenEvents, users } from "./r0";
+import { aidaptivCapacity, gpuBoard, historyBoard, overview, releasePlan, studentModel, tokenEvents, users } from "./r0";
 
 export function serveShellNav(nav: ShellNav) {
   return http.get("*/api/shell/nav", () => HttpResponse.json(nav));
@@ -92,6 +92,7 @@ export const handlers = [
   serveApi("/api/monitoring/workloads", { problem: null, workloads: [] }),
   serveApi("/api/monitoring/serving", { problem: null, models: [] }),
   serveApi("/api/monitoring/alerts", { checked_at: null, alerts: [] }),
+  serveApi("/api/clusterops/sessions/capacity", aidaptivCapacity),
   serveApi("/api/people/users", { users }),
   serveApi("/api/releases/status", releasePlan),
 ];

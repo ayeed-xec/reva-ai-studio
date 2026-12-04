@@ -37,6 +37,7 @@ export type ServingBoard = Schemas["ServingBoard"];
 export type ServingCard = Schemas["ServingCard"];
 export type AlertBoard = Schemas["AlertBoard"];
 export type AlertCard = Schemas["AlertCard"];
+export type ClusterCapacity = Schemas["ClusterCapacity"];
 
 const refreshEvery = 15 * 1000;
 
@@ -107,3 +108,9 @@ export function acknowledgeAlert(id: string): Promise<AlertCard> {
     }),
   );
 }
+
+export const aidaptivCapacityQuery = queryOptions({
+  queryKey: ["monitoring", "aidaptiv-capacity"],
+  queryFn: () => answerOf(studioApi.GET("/api/clusterops/sessions/capacity")),
+  refetchInterval: refreshEvery,
+});

@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT session.booking_id, session.rancher_user_id, session.cluster_username,\n                  session.pod_name, session.offload_claim, session.started_at,\n                  session.stopped_at, session.problem\n           FROM booking_aidaptiv session\n           JOIN booking_bookings booking ON booking.id = session.booking_id\n           WHERE session.started_at IS NOT NULL\n             AND session.stopped_at IS NULL\n             AND booking.state NOT IN ('standby', 'confirmed', 'active')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "booking_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "rancher_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "cluster_username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "pod_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "offload_claim",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "stopped_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "problem",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "681114f0b72629719e04c5898472f65c77e384260d18e2aa6fa826156384648a"
+}

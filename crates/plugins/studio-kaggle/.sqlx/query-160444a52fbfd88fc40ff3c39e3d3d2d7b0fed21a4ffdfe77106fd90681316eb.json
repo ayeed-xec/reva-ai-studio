@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE kaggle_runs\n         SET output_status = 'pulled', output_files = $2, output_bytes = $3,\n             output_folder = $4, output_message = $5, updated_at = $6\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "160444a52fbfd88fc40ff3c39e3d3d2d7b0fed21a4ffdfe77106fd90681316eb"
+}

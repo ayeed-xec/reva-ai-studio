@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_aidaptiv\n           SET offload_claim = COALESCE($2, offload_claim),\n               started_at = COALESCE(started_at, $3),\n               problem = NULL,\n               updated_at = $3\n           WHERE booking_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a76792b1cb49be8f07bcbdddae4b28a3152386b41e4b019f461da750dd58662"
+}

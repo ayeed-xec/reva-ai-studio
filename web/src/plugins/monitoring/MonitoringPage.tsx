@@ -1,4 +1,6 @@
+import { useRights } from "../../shell/useRights";
 import { PageHead } from "../../ui/PageHead";
+import { AidaptivCard } from "./AidaptivCard";
 import { AlertsPanel } from "./AlertsPanel";
 import { ClusterSummary } from "./ClusterSummary";
 import { DevicesSection } from "./DevicesSection";
@@ -8,6 +10,7 @@ import { ServingPanel } from "./ServingPanel";
 import { WorkloadsPanel } from "./WorkloadsPanel";
 
 export default function MonitoringPage() {
+  const rights = useRights();
   return (
     <>
       <PageHead
@@ -20,6 +23,7 @@ export default function MonitoringPage() {
         <DevicesSection />
         <NodesPanel />
         <HistorySection />
+        {rights.everywhere("clusterops.read") ? <AidaptivCard /> : null}
         <WorkloadsPanel />
         <ServingPanel />
       </div>

@@ -271,6 +271,35 @@ export function historyBoard(range: string | null): Schemas["HistoryBoard"] {
   };
 }
 
+export const aidaptivCapacity: Schemas["ClusterCapacity"] = {
+  sessions: {
+    total: 4,
+    in_use: 1,
+    free: 3,
+    holders: [
+      { slot: "finetune-offload-slot-1", user: "ravi" },
+      { slot: "finetune-offload-slot-2", user: null },
+      { slot: "finetune-offload-slot-3", user: null },
+      { slot: "finetune-offload-slot-4", user: null },
+    ],
+    without_slot: [],
+  },
+  slices: {
+    servers: ["worker-1"],
+    total: 4,
+    researcher_model: 1,
+    bookings: 1,
+    aidaptiv: 1,
+    other: 1,
+    free: 0,
+  },
+  drives: [
+    { claim: "finetune-offload-slot-1", used_bytes: 412_000_000_000, capacity_bytes: 1_000_000_000_000 },
+    { claim: "finetune-offload-slot-2", used_bytes: null, capacity_bytes: null },
+  ],
+  dashboard: "https://grafana.example.test/dashboards?query=NVMe%20Offload",
+};
+
 export const users: Schemas["UserSummary"][] = [
   {
     id: "0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8a01",

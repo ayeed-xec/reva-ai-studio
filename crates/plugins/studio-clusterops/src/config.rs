@@ -18,6 +18,8 @@ pub struct ClusteropsConfig {
     pub alertmanager: ServiceRef,
     pub prometheus: ServiceRef,
     pub grafana_url: Url,
+    #[serde(default)]
+    pub offload_dashboard: Option<Url>,
     pub rancher_url: Url,
     #[serde(default = "local_cluster")]
     pub rancher_cluster: String,
@@ -68,6 +70,7 @@ pub struct Console {
     pub(crate) alertmanager: ServiceRef,
     pub(crate) prometheus: ServiceRef,
     pub(crate) grafana_url: Url,
+    pub(crate) offload_dashboard: Option<Url>,
     pub(crate) rancher: RancherClient,
     pub(crate) rancher_cluster: String,
     pub(crate) session_host: String,
@@ -117,6 +120,7 @@ impl Console {
             alertmanager: config.alertmanager,
             prometheus: config.prometheus,
             grafana_url: config.grafana_url,
+            offload_dashboard: config.offload_dashboard,
             serving: config.serving,
         })
     }

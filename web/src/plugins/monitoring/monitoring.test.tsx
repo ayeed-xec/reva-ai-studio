@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { failApi, holdApi, serveApi } from "../../mocks/handlers";
 import { r0AdminNav, r0FacultyNav, r0StudentNav } from "../../mocks/navigation";
-import { historyBoard, overview } from "../../mocks/r0";
+import { aidaptivCapacity, historyBoard, overview } from "../../mocks/r0";
 import { server } from "../../mocks/server";
 import { renderStudio } from "../../test/renderStudio";
 import { plugins } from "..";
@@ -485,5 +485,53 @@ describe("workloads, serving and alerts", () => {
     expect(
       await screen.findByRole("heading", { name: "You do not have access to this page" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("aidaptiv capacity", () => {
+  const me = {
+    id: "0190c4a2-3333-7000-8000-000000000001",
+    display_name: "Meera Iyer",
+    roles: ["Admin"],
+    permissions: ["shell.navigate", "clusterops.read"],
+    everywhere: ["shell.navigate", "clusterops.read"],
+    labs: [],
+    batches: [],
+  };
+
+  it("shows_free_aidaptiv_sessions_to_people_who_can_read_the_cluster", async () => {
+    server.use(serveApi("/api/auth/me", me));
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const card = await panel("aiDAPTIV fine-tuning capacity");
+    expect(await within(card).findByText("3 of 4")).toBeInTheDocument();
+    expect(within(card).getByText("0 of 4 free")).toBeInTheDocument();
+    expect(within(card).getByText("Model 1, bookings 1, aiDAPTIV 1")).toBeInTheDocument();
+    expect(within(card).getByText("41% used")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "See who holds each session" })).toHaveAttribute(
+      "href",
+      "/clusterops/sessions",
+    );
+  });
+
+  it("says_not_reported_when_no_offload_drive_reports_its_space", async () => {
+    server.use(
+      serveApi("/api/auth/me", me),
+      serveApi("/api/clusterops/sessions/capacity", {
+        ...aidaptivCapacity,
+        drives: [{ claim: "finetune-offload-slot-1", used_bytes: null, capacity_bytes: null }],
+      }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const card = await panel("aiDAPTIV fine-tuning capacity");
+    expect(await within(card).findByText("Not reported")).toBeInTheDocument();
+  });
+
+  it("is_hidden_from_people_who_cannot_read_the_cluster", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    expect(await panel("Cluster history")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "aiDAPTIV fine-tuning capacity" })).not.toBeInTheDocument();
   });
 });
