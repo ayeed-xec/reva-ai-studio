@@ -26,7 +26,7 @@ It never uses SSH to the cluster, never uses a person's Rancher login, and never
 
 **What can do the most damage if its credential leaks.** The Rancher API key (it is a no-scope key, so it carries every right of the Rancher user who created it), the database password, the notebook hub token, and anyone who can run Docker on the host (root-equivalent). Section 4 lists each and how to reduce it.
 
-**What is kept.** Names, roll numbers and e-mail addresses of enrolled students, submissions and scores, who did what (audit), and usage counts. Studio stores no chat or prompt text. Nothing is deleted automatically. Section 5.
+**What is kept.** Names, roll numbers and e-mail addresses of enrolled students, submissions and scores, who did what (audit), and usage counts. Studio stores no chat or prompt text; when `[telemetry.langfuse]` is on, the Langfuse on the MiPhi cluster keeps prompts and answers unless an administrator turns content capture off (deploy/langfuse/README.md). Nothing is deleted automatically. Section 5.
 
 ## 2. Components and listening ports
 

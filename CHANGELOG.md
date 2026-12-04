@@ -7,6 +7,7 @@ Every change that reaches `main` is listed here under the release that first shi
 ### Admin
 
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0053, new permission `monitoring.view_usage` for admins).
+- **Model-call traces in Langfuse**: every chat turn, playground, lab and access-key request and embedding call is sent as one trace to a self-hosted Langfuse, with the studio's user id (never an e-mail address or name), role, batch, model, router tier, prompt and answer tokens, latency, time to first token, outcome and error, and the prompt and answer text unless `capture_content = false`. Set it up in `[telemetry.langfuse]` in `studio.toml` (`enabled`, `host`, `public_key`, `secret_key_file`, `sample_rate`, `capture_content`). Traces are sent in batches from a bounded queue over OTLP; when Langfuse is slow or down they are dropped and counted in `studio_langfuse_dropped_total`, and chat is never slowed or failed.
 
 ### Fixes
 

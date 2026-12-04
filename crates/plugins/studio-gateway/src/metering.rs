@@ -4,14 +4,17 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use std::collections::BTreeMap;
+use std::fmt::Display;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use studio_plugin::{IdempotencyKey, Job, PluginState, UserId};
 use studio_ports::inference::{
-    FinishReason, InferenceError, StreamEvent, Tier, TokenStream, Usage,
+    ChatMessage, FinishReason, InferenceError, Role, StreamEvent, Tier, TokenStream, Usage,
 };
+use studio_ports::traces::{ModelTrace, ModelTraces};
 use time::OffsetDateTime;
 use tokio::time::{Instant, Sleep};
 use uuid::Uuid;
@@ -50,6 +53,52 @@ pub struct Draft {
     pub prompt_estimate: u32,
     pub arrived: Instant,
     pub at: OffsetDateTime,
+    pub trace: Trace,
+}
+
+pub struct Trace {
+    sink: Arc<dyn ModelTraces>,
+    prompt: Option<String>,
+    completion: Option<String>,
+    error: Option<String>,
+}
+
+impl Trace {
+    pub fn new(sink: &Arc<dyn ModelTraces>, prompt: impl FnOnce() -> String) -> Self {
+        let content = sink.enabled() && sink.captures_content();
+        Self {
+            sink: Arc::clone(sink),
+            prompt: content.then(prompt),
+            completion: content.then(String::new),
+            error: None,
+        }
+    }
+}
+
+pub fn chat_prompt(messages: &[ChatMessage]) -> String {
+    serde_json::Value::Array(
+        messages
+            .iter()
+            .map(|message| {
+                serde_json::json!({
+                    "role": match message.role {
+                        Role::System => "system",
+                        Role::User => "user",
+                        Role::Assistant => "assistant",
+                    },
+                    "content": message.content,
+                })
+            })
+            .collect(),
+    )
+    .to_string()
+}
+
+fn label(value: impl Serialize) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 #[derive(Clone, Copy)]
@@ -61,6 +110,17 @@ struct Measured {
 }
 
 impl Draft {
+    #[must_use]
+    pub fn because(mut self, error: &impl Display) -> Self {
+        self.trace.error = Some(error.to_string());
+        self
+    }
+
+    pub fn ended<E: Display>(self, outcome: Outcome, queue_wait: Duration, error: E) -> E {
+        self.because(&error).unanswered(outcome, queue_wait);
+        error
+    }
+
     pub fn unanswered(self, outcome: Outcome, queue_wait: Duration) {
         let usage = Usage {
             prompt_tokens: self.prompt_estimate,
@@ -87,6 +147,37 @@ impl Draft {
     }
 
     fn record(self, measured: Measured) {
+        let duration = self.arrived.elapsed();
+        let trace = self.trace.sink.enabled().then(|| {
+            (
+                Arc::clone(&self.trace.sink),
+                ModelTrace {
+                    id: self.id,
+                    user: self.user.as_uuid(),
+                    role: None,
+                    cohort: None,
+                    source: label(self.source),
+                    kind: match self.kind {
+                        RequestKind::Chat => "chat",
+                        RequestKind::Embedding => "embedding",
+                    }
+                    .to_owned(),
+                    model: self.model.clone(),
+                    tier: self.tier,
+                    at: self.at,
+                    duration,
+                    queue_wait: measured.queue_wait,
+                    first_token: measured.first_token,
+                    prompt_tokens: measured.usage.prompt_tokens,
+                    completion_tokens: measured.usage.completion_tokens,
+                    outcome: label(measured.outcome),
+                    error: self.trace.error,
+                    attachments: Vec::new(),
+                    prompt: self.trace.prompt,
+                    completion: self.trace.completion,
+                },
+            )
+        });
         let windows = Windows::at(self.at);
         let hold = self.hold.unwrap_or_default();
         let usage = NewUsage {
@@ -110,7 +201,7 @@ impl Draft {
             completion_tokens: measured.usage.completion_tokens,
             queue_wait_ms: millis(measured.queue_wait),
             first_token_ms: measured.first_token.map(millis),
-            duration_ms: millis(self.arrived.elapsed()),
+            duration_ms: millis(duration),
             at: self.at,
         };
         let state = self.state;
@@ -120,6 +211,9 @@ impl Draft {
                     if let Err(error) = settle(&state, &usage, &hold, windows).await {
                         tracing::warn!(%error, request = %usage.id, "a gateway usage row could not be written");
                     }
+                    if let Some((sink, trace)) = trace {
+                        send_trace(&state, sink.as_ref(), trace).await;
+                    }
                 });
             }
             Err(error) => {
@@ -127,6 +221,19 @@ impl Draft {
             }
         }
     }
+}
+
+async fn send_trace(state: &PluginState, sink: &dyn ModelTraces, mut trace: ModelTrace) {
+    match store::trace_people(state.db.pool(), trace.user).await {
+        Ok((role, cohort)) => {
+            trace.role = role;
+            trace.cohort = cohort;
+        }
+        Err(error) => {
+            tracing::warn!(%error, request = %trace.id, "the role and batch of a traced call could not be read");
+        }
+    }
+    sink.record(trace);
 }
 
 async fn settle(
@@ -214,7 +321,14 @@ impl MeteredStream {
 
     fn observe(&mut self, event: &Result<StreamEvent, InferenceError>) {
         match event {
-            Ok(StreamEvent::Token(_)) => {
+            Ok(StreamEvent::Token(text)) => {
+                if let Some(completion) = self
+                    .draft
+                    .as_mut()
+                    .and_then(|draft| draft.trace.completion.as_mut())
+                {
+                    completion.push_str(text);
+                }
                 if self.first_token.is_none() {
                     self.first_token = self.draft.as_ref().map(|draft| draft.arrived.elapsed());
                 }
@@ -228,7 +342,12 @@ impl MeteredStream {
                 };
                 self.settle(outcome, Some(finish.usage));
             }
-            Err(_) => self.settle(Outcome::Failed, None),
+            Err(error) => {
+                if let Some(draft) = self.draft.as_mut() {
+                    draft.trace.error = Some(error.to_string());
+                }
+                self.settle(Outcome::Failed, None);
+            }
         }
     }
 

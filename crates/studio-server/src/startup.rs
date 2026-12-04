@@ -10,8 +10,10 @@ use studio_auth::sealed::{SealedSecrets, SealingKey};
 use studio_auth::secret::{SecretSource, SecretString};
 use studio_datasets::EntraApp;
 use studio_extensions::{InstallationSecrets, SigningKeys};
+use studio_observability::IntCounter;
 use studio_people::People;
 use studio_plugin::Clock;
+use studio_ports::traces::{ModelTraces, NoTraces};
 
 use crate::adapters::{self, OneDriveLink, Ports};
 use crate::config::Config;
@@ -26,6 +28,7 @@ pub async fn assemble(
     pool: &PgPool,
     clock: Arc<dyn Clock>,
     restart: Restart,
+    dropped_traces: IntCounter,
 ) -> anyhow::Result<(Registry, AuthState, Settings)> {
     let secrets: Arc<dyn SecretSource> = Arc::new(
         SealedSecrets::open(pool.clone(), &config.secret_store_key(config_path))
@@ -42,7 +45,8 @@ pub async fn assemble(
         app: entra_app(saved_sign_in.as_ref(), config.identity.as_ref()),
         secrets: Some(Arc::clone(&secrets)),
     };
-    let registry = registry(config, pool, onedrive)?;
+    let langfuse = adapters::langfuse(config.telemetry.langfuse.as_ref(), dropped_traces)?;
+    let registry = registry(config, pool, onedrive, langfuse)?;
     let emergency_admin = config
         .emergency_admin
         .as_ref()
@@ -96,6 +100,7 @@ pub fn registry(
     config: &mut Config,
     pool: &PgPool,
     onedrive: OneDriveLink,
+    traces: Arc<dyn ModelTraces>,
 ) -> anyhow::Result<Registry> {
     let mut ports = Ports::from_config(
         config.inference.as_ref(),
@@ -112,7 +117,7 @@ pub fn registry(
     };
     let optional = adapters::optional_plugins_and_models(config, &ports, pool, onedrive)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let mut available = registry::compiled_in_with(&ports, gpus, people, optional.private)?;
+    let mut available = registry::compiled_in_with(&ports, gpus, people, optional.private, traces)?;
     available.extend(optional.plugins);
     Ok(Registry::enabled(available, &config.plugins.enabled)?)
 }
@@ -139,7 +144,11 @@ pub fn check_config(path: &Path) -> anyhow::Result<()> {
         None
     };
     let onedrive = OneDriveLink { app: None, secrets };
-    registry(&mut config, &pool, onedrive)?;
+    if let Some(langfuse) = &config.telemetry.langfuse {
+        SecretString::from_file(&langfuse.secret_key_file)
+            .context("telemetry.langfuse.secret_key_file")?;
+    }
+    registry(&mut config, &pool, onedrive, Arc::new(NoTraces))?;
     Ok(())
 }
 

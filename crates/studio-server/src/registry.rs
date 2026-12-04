@@ -11,6 +11,7 @@ use studio_plugin::{
     Catalogue, JobHandler, NavEntry, Permission, Plugin, PolicyField, Routes, Subscription,
 };
 use studio_ports::gpu::GpuDevice;
+use studio_ports::traces::{ModelTraces, NoTraces};
 use studio_releases::Releases;
 
 use crate::adapters::Ports;
@@ -19,7 +20,13 @@ pub fn compiled_in(
     ports: &Ports,
     gpus: Vec<GpuDevice>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
-    compiled_in_with(ports, gpus, People::new(), Arc::new(NoPrivateModels))
+    compiled_in_with(
+        ports,
+        gpus,
+        People::new(),
+        Arc::new(NoPrivateModels),
+        Arc::new(NoTraces),
+    )
 }
 
 pub fn compiled_in_with(
@@ -27,11 +34,13 @@ pub fn compiled_in_with(
     gpus: Vec<GpuDevice>,
     people: People,
     private: Arc<dyn PrivateModels>,
+    traces: Arc<dyn ModelTraces>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
-    let gateway = studio_gateway::Gateway::with_private_models(
+    let gateway = studio_gateway::Gateway::with_traces(
         Arc::clone(&ports.inference),
         Arc::clone(&ports.labs),
         private,
+        traces,
     );
     let model_use = Arc::new(gateway.class_model_usage(ports.pool.clone()));
     Ok(vec![

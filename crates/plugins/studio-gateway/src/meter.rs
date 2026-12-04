@@ -12,7 +12,7 @@ use crate::budget;
 use crate::domain::{Outcome, RequestKind, Source, estimated_tokens};
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
-use crate::metering::{Draft, MeteredStream};
+use crate::metering::{Draft, MeteredStream, Trace, chat_prompt};
 
 pub struct GatewayMeter {
     gateway: Arc<Gateway>,
@@ -71,6 +71,7 @@ impl ChatMeter<PluginState> for GatewayMeter {
             prompt_estimate,
             arrived,
             at,
+            trace: Trace::new(&self.gateway.traces, || chat_prompt(&request.messages)),
         };
         match budget::reserve(state, user, at, prompt_estimate, request.max_tokens).await {
             Ok(budgeted) => {
@@ -79,7 +80,9 @@ impl ChatMeter<PluginState> for GatewayMeter {
                 request.max_tokens = budgeted.output;
             }
             Err(error) => {
-                draft.unanswered(Outcome::Refused, arrived.elapsed());
+                draft
+                    .because(&error)
+                    .unanswered(Outcome::Refused, arrived.elapsed());
                 return Err(refused(error));
             }
         }
@@ -91,7 +94,9 @@ impl ChatMeter<PluginState> for GatewayMeter {
                 Duration::ZERO,
             ))),
             Err(error) => {
-                draft.unanswered(Outcome::Failed, Duration::ZERO);
+                draft
+                    .because(&error)
+                    .unanswered(Outcome::Failed, Duration::ZERO);
                 Err(MeteringError::Inference(error))
             }
         }
