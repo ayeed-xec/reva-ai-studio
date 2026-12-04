@@ -2,6 +2,10 @@
 
 use std::time::Duration;
 
+pub mod langfuse;
+
+pub use prometheus::IntCounter;
+
 use prometheus::{
     Histogram, HistogramOpts, HistogramVec, IntCounterVec, IntGauge, Opts, Registry, TextEncoder,
 };
@@ -23,6 +27,7 @@ pub struct Metrics {
     request_seconds: HistogramVec,
     queued_jobs: IntGauge,
     job_lag_seconds: Histogram,
+    langfuse_dropped: IntCounter,
 }
 
 impl Metrics {
@@ -58,7 +63,17 @@ impl Metrics {
             "studio_http_request_duration_seconds",
             request_seconds.clone(),
         )?;
+        let langfuse_dropped = IntCounter::new(
+            "studio_langfuse_dropped_total",
+            "Model-call traces dropped because Langfuse was slow, down or refused them",
+        )
+        .map_err(|source| register_error("studio_langfuse_dropped_total", source))?;
         register(&registry, "studio_jobs_queued", queued_jobs.clone())?;
+        register(
+            &registry,
+            "studio_langfuse_dropped_total",
+            langfuse_dropped.clone(),
+        )?;
         register(&registry, "studio_job_lag_seconds", job_lag_seconds.clone())?;
 
         Ok(Self {
@@ -67,6 +82,7 @@ impl Metrics {
             request_seconds,
             queued_jobs,
             job_lag_seconds,
+            langfuse_dropped,
         })
     }
 
@@ -85,6 +101,10 @@ impl Metrics {
 
     pub fn observe_job_lag(&self, lag: Duration) {
         self.job_lag_seconds.observe(lag.as_secs_f64());
+    }
+
+    pub fn langfuse_dropped(&self) -> IntCounter {
+        self.langfuse_dropped.clone()
     }
 
     pub fn render(&self) -> Result<String, MetricsError> {
