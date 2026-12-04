@@ -60,6 +60,19 @@ changed. Your lab is never changed for you. To take the new version, open it in 
 and choose **Use this lab** again. That makes a new lab; your old lab and its published work
 stay as they are.
 
+## Edit a library lab
+
+Faculty and administrators see **Edit** on the newest version of a library lab. Change the
+details, or choose a new starter notebook, solution notebook or `checks.py` to replace one,
+then **Save as a new version**. The lab gets the next version number; the version you started
+from stays as it was, and labs already copied from the library do not change. If someone
+saved a newer version while you were editing, the studio asks you to open it and edit again.
+
+The **History** tab lists every upload, edit, restore, hide and show: who did it, their role,
+when, which details changed, and which files were added, removed or changed. A changed starter
+notebook shows the changed lines. Solutions and hidden checks are only named, never shown.
+**Restore version N** saves that version again as the newest one; the restore is recorded too.
+
 ## Questions
 
 | Question                                  | Answer                                                                           |

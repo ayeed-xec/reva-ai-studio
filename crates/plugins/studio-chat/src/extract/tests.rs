@@ -207,7 +207,7 @@ fn a_pdf_gives_the_text_of_each_page() -> Outcome {
         extracted.text
     );
     assert!(extracted.text.contains("Hooke"), "{}", extracted.text);
-    assert!(extracted.images.is_empty());
+    assert_eq!(extracted.images.len(), 0);
     Ok(())
 }
 

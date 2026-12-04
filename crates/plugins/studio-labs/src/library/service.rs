@@ -15,7 +15,7 @@ use crate::error::LabError;
 use crate::library::bundle::{self, BundleLab, Problem};
 use crate::library::manifest::{LibraryManifest, Status, Track};
 use crate::library::notebook::{self, Notebook};
-use crate::library::store::{self, NewUpload, NewVersion, UploadRow, VersionRow};
+use crate::library::store::{self, ChangeKind, NewUpload, NewVersion, UploadRow, VersionRow};
 use crate::library::zip::{self, Limits};
 use crate::service::{self as labs, LibraryCopy};
 use crate::team::Acting;
@@ -45,6 +45,18 @@ pub enum LibraryError {
     CannotCreate,
     #[error("the bundle was not added to the library")]
     Refused(Vec<Problem>),
+    #[error("the change was not saved")]
+    EditRefused(Vec<Problem>),
+    #[error(
+        "Only faculty and administrators can change library labs. Ask the AI Lab administrators if you need to."
+    )]
+    CannotEdit,
+    #[error(
+        "Someone saved version {0} of this lab while you were editing. Open the newest version and make your change again."
+    )]
+    Moved(u32),
+    #[error("Nothing changed, so no new version was saved.")]
+    NothingChanged,
     #[error(transparent)]
     Lab(#[from] LabError),
 }
@@ -138,11 +150,11 @@ pub struct Choice<'a> {
     pub title: &'a str,
 }
 
-fn library_key(id: &str, version: i32, name: &str) -> Result<BlobKey, InvalidValue> {
+pub(crate) fn library_key(id: &str, version: i32, name: &str) -> Result<BlobKey, InvalidValue> {
     BlobKey::new(format!("library/{id}/v{version}/{name}"))
 }
 
-fn stored_version(version: u32) -> Result<i32, LibraryError> {
+pub(crate) fn stored_version(version: u32) -> Result<i32, LibraryError> {
     i32::try_from(version).map_err(|_| LibraryError::NotFound)
 }
 
@@ -154,7 +166,7 @@ fn sees_hidden(caller: &Caller) -> bool {
     caller.holds(MANAGE_LIBRARY)
 }
 
-async fn visible_version(
+pub(crate) async fn visible_version(
     state: &PluginState,
     caller: &Caller,
     id: &str,
@@ -184,7 +196,7 @@ fn file_name(name: Option<&str>) -> String {
     name.chars().take(200).collect()
 }
 
-async fn store_files(
+pub(crate) async fn store_files(
     blobs: &dyn BlobStore,
     lab: &BundleLab,
     version: i32,
@@ -304,7 +316,10 @@ pub async fn upload(
                 solution_sha256: lab.solution.as_deref().map(bundle::sha256),
                 checks_sha256: lab.checks.as_deref().map(bundle::sha256),
                 content_sha256: content,
-                upload: report.id,
+                change: ChangeKind::Upload,
+                created_by: caller.user(),
+                upload: Some(report.id),
+                restored_from: None,
                 at,
             },
         )
@@ -500,7 +515,7 @@ fn numbered(lines: &[String]) -> String {
         .join("\n")
 }
 
-fn fields(manifest: &LibraryManifest) -> Vec<(&'static str, String)> {
+pub(crate) fn fields(manifest: &LibraryManifest) -> Vec<(&'static str, String)> {
     let status = match manifest.status {
         Status::Ready => "Ready",
         Status::Planned => "Planned",
@@ -564,12 +579,20 @@ pub async fn compare(
     })
 }
 
-pub async fn hide(state: &PluginState, id: &str, hidden: bool) -> Result<(), LibraryError> {
-    if store::set_hidden(state.db.pool(), id, hidden, state.clock.now()).await? {
-        Ok(())
-    } else {
-        Err(LibraryError::NotFound)
+pub async fn hide(
+    state: &PluginState,
+    caller: &Caller,
+    id: &str,
+    hidden: bool,
+) -> Result<(), LibraryError> {
+    let at = state.clock.now();
+    let mut tx = state.db.pool().begin().await?;
+    if !store::set_hidden(&mut *tx, id, hidden, at).await? {
+        return Err(LibraryError::NotFound);
     }
+    store::insert_visibility(&mut *tx, id, hidden, caller.user(), at).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub struct Upload {

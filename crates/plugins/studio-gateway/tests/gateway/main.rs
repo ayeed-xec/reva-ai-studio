@@ -10,6 +10,7 @@ mod openai;
 mod private_models;
 mod support;
 mod tiers;
+mod traces;
 mod usage_visibility;
 #[allow(dead_code, unused_imports)]
 #[path = "../../../../studio-cluster/tests/vllm/support/mod.rs"]

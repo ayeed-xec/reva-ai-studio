@@ -71,7 +71,7 @@ async fn an_attached_table_reaches_the_model_as_text() -> TestResult {
         "{}",
         question.content
     );
-    assert!(question.images.is_empty());
+    assert_eq!(question.images, Vec::<String>::new());
 
     let audited: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_events WHERE path = '/api/chat/attachments' AND status = 200",
@@ -107,7 +107,7 @@ async fn images_go_only_to_a_vision_model() -> TestResult {
         .chats()
         .pop()
         .ok_or("no chat reached the model")?;
-    assert!(sent.messages[1].images.is_empty());
+    assert_eq!(sent.messages[1].images, Vec::<String>::new());
     assert!(sent.messages[1].content.contains("cannot read images"));
 
     let models = chat
