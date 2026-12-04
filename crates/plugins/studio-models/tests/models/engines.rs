@@ -137,7 +137,7 @@ async fn an_engine_needs_a_booking_the_researcher_holds_now_with_enough_memory()
 
     expect(&borrowed, StatusCode::CONFLICT)?;
     expect(&cramped, StatusCode::CONFLICT)?;
-    assert!(studio.bookings.closed().is_empty());
+    assert_eq!(studio.bookings.closed(), Vec::<Uuid>::new());
     Ok(())
 }
 

@@ -106,7 +106,7 @@ async fn only_the_owner_can_call_a_private_engine() -> TestResult {
         Some("http://10.42.0.7:8000/v1".to_owned())
     );
     assert!(others.is_none());
-    assert!(others_list.is_empty());
+    assert_eq!(others_list.len(), 0);
     assert_eq!(owners_list, ["private/qwen-tutor"]);
     Ok(())
 }

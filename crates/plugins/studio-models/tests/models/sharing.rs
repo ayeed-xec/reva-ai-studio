@@ -277,7 +277,7 @@ async fn a_declined_request_closes_with_a_note_and_a_failed_copy_waits_again() -
     );
     expect(&silent, StatusCode::UNPROCESSABLE_ENTITY)?;
     expect(&declined, StatusCode::NO_CONTENT)?;
-    assert!(after.is_empty());
+    assert_eq!(after.len(), 0);
     expect(&again, StatusCode::CREATED)?;
     Ok(())
 }
