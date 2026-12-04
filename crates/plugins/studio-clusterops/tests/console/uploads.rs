@@ -442,3 +442,46 @@ async fn readiness_names_what_blocks_leaving_practice_mode() -> TestResult {
     assert_eq!(verdict("helper_ran"), "unknown");
     Ok(())
 }
+
+#[tokio::test]
+async fn readiness_asks_for_every_right_model_serving_uses() -> TestResult {
+    let studio = Studio::start().await?;
+    student_server(&studio);
+    shared_volume(&studio);
+    studio.cluster.answer(
+        Method::POST,
+        "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews",
+        StatusCode::CREATED,
+        json!({ "status": { "allowed": false } }),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, readiness) = studio
+        .send(true, &operator(user), Method::GET, "/readiness", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::OK, "{readiness}");
+    let rbac = readiness["findings"]
+        .as_array()
+        .and_then(|findings| findings.iter().find(|finding| finding["id"] == "rbac"))
+        .map_or(Value::Null, Clone::clone);
+    assert_eq!(rbac["verdict"], "blocked");
+    let detail = rbac["detail"].as_str().unwrap_or_default();
+    for right in [
+        "get pods/log",
+        "list services",
+        "get persistentvolumeclaims",
+        "list persistentvolumeclaims",
+        "get persistentvolumes",
+        "get customresourcedefinitions",
+        "list vllmruntimes",
+        "get cacheservers",
+        "patch cacheservers",
+        "delete deployments",
+        "delete services",
+        "delete pods",
+    ] {
+        assert!(detail.contains(right), "{right} missing from {detail}");
+    }
+    Ok(())
+}

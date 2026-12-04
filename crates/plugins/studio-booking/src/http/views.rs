@@ -98,8 +98,20 @@ impl From<&Booking> for BookingView {
             loan: None,
             kind: BookingKind::Gpu,
             connect_command: None,
-            session_note: None,
+            session_note: session_note(booking.stage).map(str::to_owned),
         }
+    }
+}
+
+pub const WAITING_FOR_A_SHARE: &str =
+    "Your session starts as soon as a GPU share is free. You are not charged until it is running.";
+pub const SESSION_DOWN: &str = "Your session stopped, so the studio is starting it again. You are not charged until it is back.";
+
+fn session_note(stage: Stage) -> Option<&'static str> {
+    match stage {
+        Stage::Active(_, session) if session.started_at.is_none() => Some(WAITING_FOR_A_SHARE),
+        Stage::Active(_, session) if session.lost_at.is_some() => Some(SESSION_DOWN),
+        _ => None,
     }
 }
 

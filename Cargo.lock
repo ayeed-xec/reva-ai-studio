@@ -2782,6 +2782,7 @@ name = "studio-monitoring"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "csv",
  "futures",
  "serde",
  "serde_json",

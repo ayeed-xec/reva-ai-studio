@@ -7,8 +7,8 @@ use super::{Faults, lock};
 use crate::gpu::GpuDevice;
 use crate::inference::ModelId;
 use crate::metrics::{
-    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
-    RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource,
+    PodGpuMemory, Point, RangeQuery, Reading, ServingMetric,
 };
 
 /// A metrics source that answers from series recorded by the test.
@@ -38,6 +38,7 @@ struct Series {
     serving: HashMap<(ModelId, ServingMetric), f64>,
     cluster: ClusterSnapshot,
     totals: HashMap<ClusterMetric, Vec<Point>>,
+    pods: Vec<PodGpuMemory>,
 }
 
 impl RecordedMetrics {
@@ -85,6 +86,11 @@ impl RecordedMetrics {
         let recorded = series.totals.entry(metric).or_default();
         recorded.extend(points);
         recorded.sort_by_key(|point| point.at);
+    }
+
+    /// Sets what [`MetricsSource::gpu_memory_by_pod`] answers.
+    pub fn record_pod_gpu_memory(&self, pods: impl IntoIterator<Item = PodGpuMemory>) {
+        lock(&self.series).pods = pods.into_iter().collect();
     }
 
     /// The latency and failures applied to each call.
@@ -176,5 +182,13 @@ impl MetricsSource for RecordedMetrics {
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    async fn gpu_memory_by_pod(
+        &self,
+        _window: std::time::Duration,
+    ) -> Result<Vec<PodGpuMemory>, MetricsError> {
+        self.faults.admit().await?;
+        Ok(lock(&self.series).pods.clone())
     }
 }

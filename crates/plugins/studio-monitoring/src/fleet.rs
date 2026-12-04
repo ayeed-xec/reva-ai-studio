@@ -9,8 +9,8 @@ use studio_compute::workload::Workload;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{InferenceBackend, ModelId, ModelKind, Tier};
 use studio_ports::metrics::{
-    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
-    RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource,
+    PodGpuMemory, Point, RangeQuery, Reading, ServingMetric,
 };
 
 use crate::domain::{self, Observation, Rule};
@@ -111,6 +111,13 @@ impl Fleet {
 
     pub(crate) async fn gpu_now(&self, metric: GpuMetric) -> Result<Vec<GpuReading>, MetricsError> {
         self.metrics.gpu_now(metric, &self.devices).await
+    }
+
+    pub(crate) async fn gpu_memory_by_pod(
+        &self,
+        window: std::time::Duration,
+    ) -> Result<Vec<PodGpuMemory>, MetricsError> {
+        self.metrics.gpu_memory_by_pod(window).await
     }
 
     pub(crate) async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError> {

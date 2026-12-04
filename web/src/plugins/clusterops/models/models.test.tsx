@@ -101,6 +101,18 @@ function picked(path: string, content: string) {
 }
 
 describe('adding a model', () => {
+  it('says_the_folder_log_is_not_readable_instead_of_saying_there_are_no_folders', async () => {
+    server.use(
+      serveApi('/api/clusterops/models', files({ at: '2026-12-03T09:00:00Z', state: 'unreadable', folders: [] })),
+      serveApi('/api/clusterops/models/uploads', { enabled: true, largest_bytes: 0, uploads: [] }),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops/models' });
+
+    expect(await screen.findByText(/Log not readable \(permission\)/)).toBeInTheDocument();
+    expect(screen.getByText(/may not read its log \(pods\/log\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/No model or dataset folders were found/)).not.toBeInTheDocument();
+  });
+
   it('shows_transfers_checks_and_embedding_models_on_the_model_files_page', async () => {
     server.use(
       serveApi('/api/clusterops/models', {
