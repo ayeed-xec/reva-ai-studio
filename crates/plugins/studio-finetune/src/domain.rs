@@ -64,6 +64,23 @@ pub(crate) enum Refusal {
         "Researchers fine-tune inside their GPU bookings. Choose one of your bookings to start the run."
     )]
     ResearchInBooking,
+    #[error(
+        "aiDAPTIV runs are for researchers. Use a class fine-tune run, or ask the AI Lab administrators for researcher access."
+    )]
+    AidaptivForResearchers,
+    #[error(
+        "All {total} aiDAPTIV SSD slots are in use by other runs and sessions. Try again when one finishes, or use the Standard engine for a smaller model."
+    )]
+    OffloadFull { total: usize },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "finetune_engine", rename_all = "lowercase")]
+pub(crate) enum Engine {
+    #[default]
+    Standard,
+    Aidaptiv,
 }
 
 pub(crate) fn admit(
@@ -182,6 +199,7 @@ pub(crate) fn stop(state: RunState) -> Option<Change> {
 pub(crate) enum ArtefactKind {
     Adapter,
     Checkpoints,
+    Weights,
 }
 
 impl ArtefactKind {
@@ -189,6 +207,7 @@ impl ArtefactKind {
         match self {
             Self::Adapter => "adapter",
             Self::Checkpoints => "checkpoints",
+            Self::Weights => "weights",
         }
     }
 }
@@ -207,6 +226,8 @@ pub(crate) fn artefacts(state: RunState) -> &'static [ArtefactKind] {
 pub(crate) enum Metric {
     GpuMemoryUsedBytes,
     GpuUtilisationPercent,
+    TrainingLoss,
+    TrainingStep,
 }
 
 fn clock(at: &OffsetDateTime) -> String {

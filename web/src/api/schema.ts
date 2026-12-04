@@ -1551,6 +1551,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finetune/aidaptiv/dry-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dryRunAidaptivJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finetune/class-runs": {
         parameters: {
             query?: never;
@@ -4301,7 +4317,7 @@ export interface components {
         NotificationDeliveryLog: {
             deliveries: components["schemas"]["NotificationDelivery"][];
         };
-        FinetuneTemplate: "lora" | "qlora";
+        FinetuneTemplate: "lora" | "qlora" | "full";
         FinetuneRunState: "waiting" | "starting" | "running" | "succeeded" | "failed" | "stopped";
         FinetuneRunOptions: {
             scope: "student" | "research";
@@ -4310,6 +4326,7 @@ export interface components {
             bookings: components["schemas"]["FinetuneBookingOption"][];
             class: components["schemas"]["FinetuneClassOptions"] | null;
             can_open_lab_windows: boolean;
+            aidaptiv: components["schemas"]["FinetuneAidaptivOption"] | null;
         };
         FinetuneTemplateOption: {
             id: components["schemas"]["FinetuneTemplate"];
@@ -4320,6 +4337,8 @@ export interface components {
             id: string;
             label: string;
             parameters_millions: number;
+            lora_gib: number;
+            full_gib: number;
         };
         FinetuneBookingOption: {
             id: string;
@@ -4330,12 +4349,15 @@ export interface components {
         };
         FinetuneNewRun: {
             name: string;
-            booking_id: string;
+            booking_id?: string | null;
             template: components["schemas"]["FinetuneTemplate"];
             base_model: string;
             dataset: string;
             lora_rank: 4 | 8 | 16 | 32 | 64;
             epochs: number;
+            engine?: components["schemas"]["FinetuneEngine"];
+            data?: components["schemas"]["FinetuneDataRecipe"] | null;
+            max_seq_len?: 512 | 1024 | 2048 | 4096 | 8192 | null;
         };
         FinetuneRunStarted: {
             id: string;
@@ -4352,6 +4374,7 @@ export interface components {
             state: components["schemas"]["FinetuneRunState"];
             started_at: string;
             finished_at: string | null;
+            engine: components["schemas"]["FinetuneEngine"];
         };
         FinetuneRunDetail: {
             id: string;
@@ -4380,14 +4403,16 @@ export interface components {
             artefacts: components["schemas"]["FinetuneArtefact"][];
             cluster_reachable: boolean;
             queue: components["schemas"]["FinetuneQueuePlace"] | null;
+            engine: components["schemas"]["FinetuneEngine"];
+            offload_claim: string | null;
         };
         FinetuneMetricSample: {
-            metric: "gpu_memory_used_bytes" | "gpu_utilisation_percent";
+            metric: "gpu_memory_used_bytes" | "gpu_utilisation_percent" | "training_loss" | "training_step";
             value: number;
             recorded_at: string;
         };
         FinetuneArtefact: {
-            kind: "adapter" | "checkpoints";
+            kind: "adapter" | "checkpoints" | "weights";
             location: string;
         };
         BookingPool: "student" | "researcher";
@@ -6110,6 +6135,34 @@ export interface components {
             claim: string;
             used_bytes: number | null;
             capacity_bytes: number | null;
+        };
+        FinetuneEngine: "standard" | "aidaptiv";
+        FinetuneAidaptivOption: {
+            slice_memory_gib: number;
+            free_slots: number | null;
+            total_slots: number | null;
+            templates: components["schemas"]["FinetuneTemplate"][];
+        };
+        FinetuneDataRecipe: {
+            strategy: "qa" | "rag" | "pretrain";
+            question_key?: string | null;
+            answer_key?: string | null;
+            rag_keys?: string[];
+            text_key?: string | null;
+            system_prompt?: string | null;
+            user_prompt?: string | null;
+        };
+        FinetuneAidaptivDryRun: {
+            job_name: string;
+            offload_claim: string;
+            files: {
+                env: string;
+                exp: string;
+                dataset: string;
+            };
+            job: {
+                [key: string]: unknown;
+            };
         };
     };
     responses: never;
@@ -11590,6 +11643,77 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dryRunAidaptivJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinetuneNewRun"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinetuneAidaptivDryRun"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

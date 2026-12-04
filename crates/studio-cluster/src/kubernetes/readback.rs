@@ -241,7 +241,7 @@ fn pod_phase(pod: &Pod) -> WorkloadPhase {
     }
 }
 
-fn job_phase(job: &Job) -> WorkloadPhase {
+pub(crate) fn job_phase(job: &Job) -> WorkloadPhase {
     if job.metadata.deletion_timestamp.is_some() {
         return WorkloadPhase::Terminating;
     }

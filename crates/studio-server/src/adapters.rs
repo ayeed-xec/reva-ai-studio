@@ -137,6 +137,10 @@ pub enum AdapterError {
         "[booking.aidaptiv] enabled = true needs the clusterops plugin and its [clusterops] section, which hold the cluster address and the SSH connect details"
     )]
     AidaptivNeedsClusterops,
+    #[error(
+        "[finetune.aidaptiv] needs [booking.aidaptiv] enabled = true and the clusterops plugin, which reach the aiDAPTIV SSD slots"
+    )]
+    AidaptivJobsNeedSessions,
     #[error("notebooks.hub.token_file: {0}")]
     NotebookHubToken(SecretFileError),
     #[error("notebooks.hub.url: {0}")]
@@ -202,6 +206,9 @@ pub fn optional_plugins(
                 },
                 section: "compute",
             })?)?;
+        let finetune_space = fine_tuning
+            .as_ref()
+            .map(|aidaptiv| Arc::clone(&aidaptiv.space));
         let mut sessions = None;
         if booking {
             let settings = required(&mut config.booking, "booking", "booking")?;
@@ -218,6 +225,14 @@ pub fn optional_plugins(
         }
         if finetune {
             let settings = required(&mut config.finetune, "finetune", "finetune")?;
+            if settings
+                .aidaptiv
+                .as_ref()
+                .is_some_and(|aidaptiv| aidaptiv.enabled)
+                && finetune_space.is_none()
+            {
+                return Err(AdapterError::AidaptivJobsNeedSessions);
+            }
             let bookings = match sessions {
                 Some(template) => {
                     PgBookings::new(pool.clone()).closing_sessions(Arc::clone(&compute), template)
@@ -231,6 +246,7 @@ pub fn optional_plugins(
                 Arc::clone(&ports.metrics),
                 Arc::clone(&ports.roster),
                 Arc::clone(&library),
+                finetune_space,
             )));
         }
         if queue {

@@ -4,10 +4,11 @@ use sqlx::types::Json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::domain::RunState;
+use crate::domain::{Engine, RunState};
 use crate::job::JobManifest;
 use crate::run::RunId;
 use crate::store::TrackedRun;
+use crate::template::Template;
 
 const ONE_ACTIVE_CLASS_RUN: &str = "finetune_runs_one_active_class_run_idx";
 const ONE_NAME_PER_OWNER: &str = "finetune_datasets_owner_id_name_key";
@@ -139,7 +140,8 @@ pub(crate) async fn active_run_of(
 ) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar!(
         "SELECT name FROM finetune_runs
-         WHERE owner_id = $1 AND booking_id IS NULL AND state IN ('waiting', 'starting', 'running')",
+         WHERE owner_id = $1 AND booking_id IS NULL AND engine = 'standard'
+           AND state IN ('waiting', 'starting', 'running')",
         owner,
     )
     .fetch_optional(executor)
@@ -166,8 +168,10 @@ pub(crate) async fn live_class_runs(
 ) -> Result<Vec<TrackedRun>, sqlx::Error> {
     sqlx::query_as!(
         TrackedRun,
-        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState"
-           FROM finetune_runs WHERE booking_id IS NULL AND state IN ('starting', 'running')"#,
+        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState",
+                  engine AS "engine: Engine", template AS "template: Template"
+           FROM finetune_runs
+           WHERE booking_id IS NULL AND engine = 'standard' AND state IN ('starting', 'running')"#,
     )
     .fetch_all(executor)
     .await
@@ -180,7 +184,8 @@ pub(crate) async fn admitted_runs(
         AdmittedRun,
         r#"SELECT class_slice AS "class_slice!", reserved_mib AS "reserved_mib!",
                   admitted_at AS "admitted_at!", time_limit_minutes AS "time_limit_minutes!"
-           FROM finetune_runs WHERE booking_id IS NULL AND state IN ('starting', 'running')"#,
+           FROM finetune_runs
+           WHERE booking_id IS NULL AND engine = 'standard' AND state IN ('starting', 'running')"#,
     )
     .fetch_all(executor)
     .await

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT class_slice AS \"class_slice!\", reserved_mib AS \"reserved_mib!\",\n                  admitted_at AS \"admitted_at!\", time_limit_minutes AS \"time_limit_minutes!\"\n           FROM finetune_runs WHERE booking_id IS NULL AND state IN ('starting', 'running')",
+  "query": "SELECT class_slice AS \"class_slice!\", reserved_mib AS \"reserved_mib!\",\n                  admitted_at AS \"admitted_at!\", time_limit_minutes AS \"time_limit_minutes!\"\n           FROM finetune_runs\n           WHERE booking_id IS NULL AND engine = 'standard' AND state IN ('starting', 'running')",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       true
     ]
   },
-  "hash": "2dcebe0aa52f4404e403bf1dcb7d772006eaeff85726c73daf70b1a93ac728d4"
+  "hash": "2c8a082b3dde05657ba596a4d2a54ce809fb3e3f20077fc3e958d6da267038dd"
 }

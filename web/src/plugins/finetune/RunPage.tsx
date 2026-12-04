@@ -6,7 +6,7 @@ import { PageHead } from '../../ui/PageHead';
 import { useToasts } from '../../ui/toasts';
 import { isLive, optionsKey, runQuery, runsKey, stopRun, type RunDetail } from './api';
 import { ClassLimits, QueueNotice, RunResults } from './ClassResults';
-import { Artefacts, GpuReadings, JobSpecification, RunFacts } from './RunDetails';
+import { Artefacts, GpuReadings, JobSpecification, RunFacts, TrainingProgress } from './RunDetails';
 import { ClusterNotice, templateLabels } from './RunState';
 
 function StopButton({ run }: { run: RunDetail }) {
@@ -45,7 +45,7 @@ export default function RunPage() {
   return (
     <QueryStatus query={run} loading="Loading the run" failure="The run could not be loaded">
       {(detail) => {
-        const classRun = detail.booking_id === null;
+        const classRun = detail.booking_id === null && detail.engine === 'standard';
         return (
           <div className="flex flex-col gap-4">
             <PageHead
@@ -70,7 +70,11 @@ export default function RunPage() {
             ) : (
               <>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(380px,1fr))] gap-4">
-                  <GpuReadings samples={detail.metrics} />
+                  {detail.engine === 'aidaptiv' ? (
+                    <TrainingProgress samples={detail.metrics} />
+                  ) : (
+                    <GpuReadings samples={detail.metrics} />
+                  )}
                   <Artefacts artefacts={detail.artefacts} />
                 </div>
                 <JobSpecification run={detail} />

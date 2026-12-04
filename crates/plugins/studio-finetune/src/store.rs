@@ -5,17 +5,19 @@ use sqlx::types::Json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::domain::{ArtefactKind, Change, Metric, RunState};
-use crate::job::JobManifest;
+use crate::domain::{ArtefactKind, Change, Engine, Metric, RunState};
 use crate::run::RunId;
 use crate::template::Template;
 
 const ONE_LIVE_RUN_PER_BOOKING: &str = "finetune_runs_one_live_per_booking_idx";
+const ONE_RUN_PER_OFFLOAD_SLOT: &str = "finetune_runs_one_run_per_offload_slot_idx";
 
 pub(crate) struct NewRun<'a> {
     pub(crate) id: RunId,
     pub(crate) owner: Uuid,
-    pub(crate) booking: Uuid,
+    pub(crate) booking: Option<Uuid>,
+    pub(crate) engine: Engine,
+    pub(crate) offload_claim: Option<&'a str>,
     pub(crate) name: &'a str,
     pub(crate) template: Template,
     pub(crate) base_model: &'a str,
@@ -23,7 +25,7 @@ pub(crate) struct NewRun<'a> {
     pub(crate) lora_rank: i32,
     pub(crate) epochs: i32,
     pub(crate) namespace: &'a str,
-    pub(crate) job_spec: &'a JobManifest,
+    pub(crate) job_spec: &'a Value,
     pub(crate) started_at: OffsetDateTime,
 }
 
@@ -33,6 +35,14 @@ pub(crate) struct TrackedRun {
     pub(crate) booking_id: Option<Uuid>,
     pub(crate) namespace: String,
     pub(crate) state: RunState,
+    pub(crate) engine: Engine,
+    pub(crate) template: Template,
+}
+
+impl TrackedRun {
+    pub(crate) fn is_class(&self) -> bool {
+        self.engine == Engine::Standard && self.booking_id.is_none()
+    }
 }
 
 #[derive(Serialize)]
@@ -40,6 +50,7 @@ pub(crate) struct RunSummary {
     pub(crate) id: RunId,
     pub(crate) name: String,
     pub(crate) template: Template,
+    pub(crate) engine: Engine,
     pub(crate) base_model: String,
     pub(crate) state: RunState,
     #[serde(with = "time::serde::rfc3339")]
@@ -73,6 +84,8 @@ pub(crate) struct RunRecord {
     pub(crate) admitted_at: Option<OffsetDateTime>,
     pub(crate) time_limit_minutes: Option<i32>,
     pub(crate) report: Option<Value>,
+    pub(crate) engine: Engine,
+    pub(crate) offload_claim: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -95,8 +108,9 @@ pub(crate) async fn insert_run(
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO finetune_runs (id, owner_id, booking_id, name, template, base_model, dataset,
-                                    lora_rank, epochs, namespace, job_spec, state, started_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'starting', $12)",
+                                    lora_rank, epochs, namespace, job_spec, state, started_at,
+                                    engine, offload_claim)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'starting', $12, $13, $14)",
         run.id.as_uuid(),
         run.owner,
         run.booking,
@@ -109,6 +123,8 @@ pub(crate) async fn insert_run(
         run.namespace,
         Json(run.job_spec) as _,
         run.started_at,
+        run.engine as Engine,
+        run.offload_claim,
     )
     .execute(executor)
     .await
@@ -135,13 +151,21 @@ pub(crate) fn is_second_live_run(error: &sqlx::Error) -> bool {
         == Some(ONE_LIVE_RUN_PER_BOOKING)
 }
 
+pub(crate) fn is_slot_taken(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|error| error.constraint())
+        == Some(ONE_RUN_PER_OFFLOAD_SLOT)
+}
+
 pub(crate) async fn runs_of(
     executor: impl PgExecutor<'_>,
     owner: Uuid,
 ) -> Result<Vec<RunSummary>, sqlx::Error> {
     sqlx::query_as!(
         RunSummary,
-        r#"SELECT id AS "id: RunId", name, template AS "template: Template", base_model,
+        r#"SELECT id AS "id: RunId", name, template AS "template: Template",
+                  engine AS "engine: Engine", base_model,
                   state AS "state: RunState", started_at, finished_at
            FROM finetune_runs WHERE owner_id = $1
            ORDER BY started_at DESC, id DESC"#,
@@ -157,7 +181,8 @@ pub(crate) async fn live_runs_of(
 ) -> Result<Vec<TrackedRun>, sqlx::Error> {
     sqlx::query_as!(
         TrackedRun,
-        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState"
+        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState",
+                  engine AS "engine: Engine", template AS "template: Template"
            FROM finetune_runs WHERE owner_id = $1 AND state IN ('waiting', 'starting', 'running')"#,
         owner,
     )
@@ -172,7 +197,8 @@ pub(crate) async fn tracked_run(
 ) -> Result<Option<TrackedRun>, sqlx::Error> {
     sqlx::query_as!(
         TrackedRun,
-        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState"
+        r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState",
+                  engine AS "engine: Engine", template AS "template: Template"
            FROM finetune_runs WHERE id = $1 AND owner_id = $2"#,
         id.as_uuid(),
         owner,
@@ -191,7 +217,8 @@ pub(crate) async fn run_of(
         r#"SELECT id AS "id: RunId", booking_id, name, template AS "template: Template",
                   base_model, dataset, lora_rank, epochs, namespace, job_spec,
                   state AS "state: RunState", outcome, started_at, finished_at, reserved_mib,
-                  micro_batch, seq_len, admitted_at, time_limit_minutes, report
+                  micro_batch, seq_len, admitted_at, time_limit_minutes, report,
+                  engine AS "engine: Engine", offload_claim
            FROM finetune_runs WHERE id = $1 AND owner_id = $2"#,
         id.as_uuid(),
         owner,

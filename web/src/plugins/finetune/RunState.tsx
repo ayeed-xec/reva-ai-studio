@@ -23,6 +23,7 @@ const stateTones: Record<RunState, PillTone> = {
 export const templateLabels: Record<Template, string> = {
   lora: 'LoRA',
   qlora: 'QLoRA',
+  full: 'Full fine-tune',
 };
 
 export function RunStatePill({ state }: { state: RunState }) {

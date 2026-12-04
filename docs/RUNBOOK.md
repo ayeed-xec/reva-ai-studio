@@ -653,6 +653,36 @@ What the researcher sees: students never see aiDAPTIV. A researcher without clus
 
 Rollback: switch **Researchers can book aiDAPTIV sessions** off on the Features screen. New aiDAPTIV bookings stop at once; bookings already made still start and stop as booked. To stop everything, set `enabled = false` in `[booking.aidaptiv]`, restart, and delete what is left with `kubectl -n reva-finetune delete pod aidaptiv-<user>` for each session that should not keep running. Home folders are not deleted.
 
+### 9.12 aiDAPTIV fine-tuning runs
+
+Researchers can train a model too large for their GPU booking on MiPhi's aiDAPTIV engine: a GPU share plus an SSD offload drive. In **Compute, Fine-tune, New run** they choose **aiDAPTIV (GPU + SSD offload, for large models)**; the form suggests it when the model's estimated memory is above the GPU share. aiDAPTIV runs LoRA or a full fine-tune and needs no booking. Students never see it.
+
+What Studio creates for each run, in `reva-finetune`:
+
+- A Job `aidaptiv-job-<run id>` (the run id without its dashes) labelled `kueue.x-k8s.io/queue-name: researcher-jobs`, created suspended so Kueue admits it. It asks for one `nvidia.com/mig-2g.48gb`, runs on the nodes labelled `reva.miphi.ai/workload=researcher`, pulls the image `IfNotPresent`, never retries, and is stopped at `max_hours`. Finished Jobs are deleted after 7 days.
+- The pod is privileged. Studio's start script reads the kubelet's device record (mounted read-only at `/run/reva-gpu/kubelet_internal_checkpoint`), finds the one GPU share Kubernetes gave this pod, removes every other `/dev/nvidiaN`, and makes `CUDA_VISIBLE_DEVICES` "0" mean that share. If it cannot be sure, it stops before training and the run fails with the reason. Its log lines start with `reva: `.
+- One SSD offload drive: the first free `finetune-offload-slot-N`, mounted at `/data/offload`. Bookings' aiDAPTIV sessions (9.11) and runs share the four drives: queued and running Jobs hold their drive, so the two together never use more than four. The run writes to `/data/offload/<run id>` and removes it when it ends.
+- The models and datasets folders read-only; outputs go to the researcher's artefacts folder under `artefact_root/<run id>` (LoRA adapters and checkpoints, or the full model's weights).
+- `env_config`, `exp_config` and the dataset settings are written by Studio from typed, checked fields, never from text the researcher types as YAML, and passed to `/usr/bin/miphiai --env_config ... --exp_config ...`.
+
+1. **Before turning it on.** 9.11 works (`[booking.aidaptiv] enabled = true`, `[clusterops]` set), Kueue's `researcher-jobs` queue exists (9.3), and MiPhi have said which image to use and that the pod may be privileged.
+2. **Settings.** In `studio.toml` fill in `[finetune.aidaptiv]` (IT_HANDOVER 7.1) and set `enabled = true`. `[finetune]` needs `artefact_claim`, `datasets_claim` and `models_claim`. Run `studio-server --check-config`, then `systemctl --user restart studio-server.service`. The studio does not start if `[finetune.aidaptiv]` is on without 9.11.
+3. **Look at the Job before any researcher runs it.** Admins hold **Preview the large-model training job before it runs** (`finetune.inspect_jobs`). Signed in as an admin, copy the `__Host-studio_session` cookie from the browser and run:
+
+   ```bash
+   curl -sS -X POST https://<studio host>/api/finetune/aidaptiv/dry-run \
+     -H 'Content-Type: application/json' -H 'Origin: https://<studio host>' \
+     --cookie '__Host-studio_session=<cookie>' \
+     -d '{"name":"check","engine":"aidaptiv","template":"lora","base_model":"<model id>","dataset":"<dataset path>","lora_rank":16,"epochs":1,"data":{"strategy":"qa","question_key":"question","answer_key":"answer"}}'
+   ```
+
+   It answers with the Job name, the offload drive it would use, the three config files and the Job itself, and starts nothing. Ask MiPhi to compare `files.exp` with their template; change `[finetune.aidaptiv.training]` and repeat until they agree.
+4. **Check once.** As a researcher, start a small LoRA run on aiDAPTIV. `kubectl -n reva-finetune get job aidaptiv-job-<run id>` is admitted and its pod `Running`; `kubectl -n reva-finetune logs job/aidaptiv-job-<run id> | grep '^reva: '` says which GPU share it pinned. The run page shows **Training progress** (step and loss, read from the log every minute). When it ends the artefacts are listed and **Cluster console, Fine-tuning sessions** shows the drive free again.
+
+If a run fails, its page gives the reason from the last `reva: ` line when there is one; otherwise read `kubectl -n reva-finetune logs job/aidaptiv-job-<run id>`. **Stop** on the run page deletes the Job and its pod (the drive is free within the grace time).
+
+Rollback: set `enabled = false` in `[finetune.aidaptiv]` and restart. New aiDAPTIV runs are refused; runs already started keep going until they end. To stop them: `kubectl -n reva-finetune delete job -l app.kubernetes.io/managed-by=reva-ai-studio,studio.reva.edu.in/engine=aidaptiv` then delete their pods (`kubectl -n reva-finetune delete pod -l batch.kubernetes.io/job-name=aidaptiv-job-<run id>`). Remove leftover `/data/offload/<run id>` folders on the drive only if the run never reached its own clean-up.
+
 ## 10. Model API keys
 
 Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.

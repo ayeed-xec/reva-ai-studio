@@ -358,8 +358,13 @@ async fn refuses_settings_outside_the_template() -> TestResult {
         ("name", json!("  "), "Give the run a name"),
         (
             "template",
-            json!("full"),
+            json!("dora"),
             "The run request could not be read",
+        ),
+        (
+            "template",
+            json!("full"),
+            "Full fine-tuning runs on the aiDAPTIV engine",
         ),
     ];
 

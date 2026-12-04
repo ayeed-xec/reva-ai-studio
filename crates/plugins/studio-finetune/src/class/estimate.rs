@@ -3,6 +3,7 @@ use crate::template::Template;
 const RUNTIME_OVERHEAD_MIB: u64 = 1_024;
 const QUANTISED_MIB_PER_BILLION: u64 = 717;
 const HALF_PRECISION_MIB_PER_BILLION: u64 = 2_048;
+const FULL_TRAINING_MIB_PER_BILLION: u64 = 16_384;
 const ADAPTER_PARAMETERS_PER_RANK_DIVISOR: u64 = 87;
 const ACTIVATION_BASE_MIB: u64 = 614;
 const ACTIVATION_MIB_PER_BILLION: u64 = 1_229;
@@ -24,9 +25,14 @@ pub(crate) fn vram_mib(recipe: &Recipe) -> u32 {
     let per_billion = match recipe.template {
         Template::Qlora => QUANTISED_MIB_PER_BILLION,
         Template::Lora => HALF_PRECISION_MIB_PER_BILLION,
+        Template::Full => FULL_TRAINING_MIB_PER_BILLION,
     };
     let weights = millions * per_billion / 1_000;
-    let adapters = millions * u64::from(recipe.lora_rank) / ADAPTER_PARAMETERS_PER_RANK_DIVISOR;
+    let adapters = if recipe.template == Template::Full {
+        0
+    } else {
+        millions * u64::from(recipe.lora_rank) / ADAPTER_PARAMETERS_PER_RANK_DIVISOR
+    };
     let tokens = u64::from(recipe.micro_batch) * u64::from(recipe.seq_len);
     let per_unit = ACTIVATION_BASE_MIB + millions * ACTIVATION_MIB_PER_BILLION / 1_000;
     let activations = tokens * per_unit / TOKENS_PER_ACTIVATION_UNIT;
@@ -75,6 +81,11 @@ mod tests {
     fn one_billion_parameters_in_sixteen_bit_lora_need_eight_to_twelve_gigabytes() {
         assert_between(&recipe(1_000, Template::Lora), 8, 12);
         assert_between(&recipe(1_236, Template::Lora), 8, 12);
+    }
+
+    #[test]
+    fn eight_billion_parameters_in_full_fine_tuning_need_far_more_than_one_gpu_share() {
+        assert_between(&recipe(8_030, Template::Full), 160, 200);
     }
 
     #[test]

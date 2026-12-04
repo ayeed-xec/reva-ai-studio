@@ -49,12 +49,15 @@ function studentOptions(changes: Partial<ClassOptions> = {}, teacher = false): R
     bookings: [],
     class: { ...classOptions, ...changes },
     can_open_lab_windows: teacher,
+    aidaptiv: null,
   };
 }
 
 const waiting: RunDetail = {
   id: runId,
   booking_id: null,
+  engine: 'standard',
+  offload_claim: null,
   name: 'quiz-qlora-1',
   template: 'qlora',
   base_model: 'Qwen/Qwen2.5-0.5B',

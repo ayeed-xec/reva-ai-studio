@@ -58,6 +58,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
     group: 'GPU booking',
     fullControl: true,
   },
+  'finetune.inspect_jobs': { label: 'Preview the large-model training job before it runs', group: 'GPU booking' },
   'finetune.open_lab_window': { label: 'Open a class fine-tuning window for a batch', group: 'GPU booking' },
   'finetune.run': { label: 'Fine-tune a small model on the class GPU', group: 'GPU booking' },
   'finetune.run_research': { label: 'Fine-tune research models', group: 'GPU booking' },

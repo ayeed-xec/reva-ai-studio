@@ -3,6 +3,7 @@ use std::slice;
 use std::sync::Arc;
 use std::time::Duration;
 
+use studio_compute::finetune::FinetuneSpace;
 use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
 use studio_compute::workload::WorkloadPhase;
@@ -14,20 +15,22 @@ use studio_ports::roster::Roster;
 use studio_ports::value::InvalidValue;
 use time::OffsetDateTime;
 
+use crate::aidaptiv::files::DataRecipe;
+use crate::aidaptiv::service as aidaptiv;
 use crate::booking::{BookingId, Bookings};
 use crate::class::{admission, report, service as class};
 use crate::config::Settings;
-use crate::domain::{self, Metric, Refusal, RunScope, RunState};
+use crate::domain::{self, ArtefactKind, Engine, Metric, Refusal, RunScope, RunState};
 use crate::error::FinetuneError;
 use crate::job::{RunPlan, TrainingJob};
 use crate::run::RunId;
 use crate::store::{self, NewRun, TrackedRun};
-use crate::template::{DatasetName, Epochs, LoraRank, Template};
+use crate::template::{BaseModel, DatasetName, Epochs, LoraRank, Template};
 use crate::view::{RunDetail, RunList, RunOptions};
 use crate::{OPEN_LAB_WINDOW, RUN_RESEARCH};
 
 pub(crate) const OUTBOUND_TIMEOUT: Duration = Duration::from_secs(10);
-const STOP_GRACE: Duration = Duration::from_secs(120);
+pub(crate) const STOP_GRACE: Duration = Duration::from_secs(120);
 const MAX_NAME_CHARS: usize = 80;
 const SAMPLED: [(Metric, GpuMetric); 2] = [
     (Metric::GpuMemoryUsedBytes, GpuMetric::MemoryUsed),
@@ -41,16 +44,53 @@ pub(crate) struct Trainer {
     pub(crate) metrics: Arc<dyn MetricsSource>,
     pub(crate) roster: Arc<dyn Roster>,
     pub(crate) library: Arc<dyn DatasetLibrary>,
+    pub(crate) space: Option<Arc<dyn FinetuneSpace>>,
 }
 
 pub(crate) struct RunRequest {
     pub(crate) name: String,
-    pub(crate) booking: BookingId,
+    pub(crate) engine: Engine,
+    pub(crate) booking: Option<BookingId>,
     pub(crate) template: Template,
     pub(crate) base_model: String,
     pub(crate) dataset: String,
     pub(crate) lora_rank: u32,
     pub(crate) epochs: u32,
+    pub(crate) data: Option<DataRecipe>,
+    pub(crate) max_seq_len: Option<u32>,
+}
+
+pub(crate) struct Checked<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) model: &'a BaseModel,
+    pub(crate) dataset: DatasetName,
+    pub(crate) rank: LoraRank,
+    pub(crate) epochs: Epochs,
+}
+
+impl<'a> Checked<'a> {
+    pub(crate) fn of(trainer: &'a Trainer, request: &'a RunRequest) -> Result<Self, FinetuneError> {
+        let invalid = |error: InvalidValue| FinetuneError::Invalid(error.to_string());
+        let name = request.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
+            return Err(FinetuneError::Invalid(format!(
+                "Give the run a name of 1 to {MAX_NAME_CHARS} characters, such as headlines-lora-2."
+            )));
+        }
+        let model = trainer.settings.model(&request.base_model).ok_or_else(|| {
+            FinetuneError::Invalid(format!(
+                "{} is not in the base model catalogue. Choose one of the listed models.",
+                request.base_model
+            ))
+        })?;
+        Ok(Self {
+            name,
+            model,
+            dataset: DatasetName::new(request.dataset.clone()).map_err(invalid)?,
+            rank: LoraRank::new(request.lora_rank).map_err(invalid)?,
+            epochs: Epochs::new(request.epochs).map_err(invalid)?,
+        })
+    }
 }
 
 pub(crate) async fn options(
@@ -71,6 +111,7 @@ pub(crate) async fn options(
             &trainer.settings.models,
             &bookings,
             can_open_lab_windows,
+            aidaptiv::option(trainer).await,
         ));
     }
     let class = class::options(state, trainer, caller).await?;
@@ -83,24 +124,24 @@ pub(crate) async fn start(
     caller: &Caller,
     request: RunRequest,
 ) -> Result<RunId, FinetuneError> {
-    let invalid = |error: InvalidValue| FinetuneError::Invalid(error.to_string());
-    let name = request.name.trim();
-    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
-        return Err(FinetuneError::Invalid(format!(
-            "Give the run a name of 1 to {MAX_NAME_CHARS} characters, such as headlines-lora-2."
-        )));
+    if request.engine == Engine::Aidaptiv {
+        return aidaptiv::start(state, trainer, caller, &request).await;
     }
-    let model = trainer.settings.model(&request.base_model).ok_or_else(|| {
-        FinetuneError::Invalid(format!(
-            "{} is not in the base model catalogue. Choose one of the listed models.",
-            request.base_model
-        ))
-    })?;
-    let dataset = DatasetName::new(request.dataset).map_err(invalid)?;
-    let rank = LoraRank::new(request.lora_rank).map_err(invalid)?;
-    let epochs = Epochs::new(request.epochs).map_err(invalid)?;
+    let Checked {
+        name,
+        model,
+        dataset,
+        rank,
+        epochs,
+    } = Checked::of(trainer, &request)?;
+    if request.template == Template::Full {
+        return Err(FinetuneError::Invalid(
+            "Full fine-tuning runs on the aiDAPTIV engine. Choose aiDAPTIV, or train LoRA or QLoRA adapters here.".to_owned(),
+        ));
+    }
+    let booking_id = request.booking.ok_or(Refusal::ResearchInBooking)?;
     let now = state.clock.now();
-    let found = within(trainer.bookings.booking(request.booking)).await?;
+    let found = within(trainer.bookings.booking(booking_id)).await?;
     let booking = domain::admit(caller.user(), found.as_ref(), now)?;
     if let Some(run) = store::live_run_in_booking(state.db.pool(), booking.id.as_uuid()).await? {
         return Err(Refusal::BookingBusy { run }.into());
@@ -122,7 +163,7 @@ pub(crate) async fn start(
         &trainer.settings,
     )
     .map_err(FinetuneError::Spec)?;
-    let manifest = job.manifest();
+    let manifest = serde_json::to_value(job.manifest()).map_err(FinetuneError::Encode)?;
     within(trainer.bookings.close_session(booking.id)).await?;
     within(trainer.compute.create_workload(job.workload())).await?;
     let recorded = store::insert_run(
@@ -130,7 +171,9 @@ pub(crate) async fn start(
         &NewRun {
             id: run,
             owner: caller.user().as_uuid(),
-            booking: booking.id.as_uuid(),
+            booking: Some(booking.id.as_uuid()),
+            engine: Engine::Standard,
+            offload_claim: None,
             name,
             template: request.template,
             base_model: model.name.as_str(),
@@ -165,10 +208,10 @@ pub(crate) async fn list(
     let owner = caller.user();
     let live = store::live_runs_of(state.db.pool(), owner.as_uuid()).await?;
     let mut cluster_reachable = true;
-    if live.iter().any(|run| run.booking_id.is_none()) {
+    if live.iter().any(TrackedRun::is_class) {
         cluster_reachable &= class::admit_now(state, trainer).await;
     }
-    for run in live.iter().filter(|run| run.booking_id.is_some()) {
+    for run in live.iter().filter(|run| !run.is_class()) {
         cluster_reachable &= observe_reporting(state, trainer, run).await?;
     }
     Ok(RunList {
@@ -188,14 +231,14 @@ pub(crate) async fn detail(
     let tracked = store::tracked_run(pool, id, owner.as_uuid())
         .await?
         .ok_or(FinetuneError::NotFound)?;
-    let cluster_reachable = match (tracked.state, tracked.booking_id) {
-        (RunState::Waiting, _) | (RunState::Starting | RunState::Running, None) => {
-            class::admit_now(state, trainer).await
-        }
-        (RunState::Starting | RunState::Running, Some(_)) => {
+    let cluster_reachable = match tracked.state {
+        RunState::Starting | RunState::Running if !tracked.is_class() => {
             observe_reporting(state, trainer, &tracked).await?
         }
-        (RunState::Succeeded | RunState::Failed | RunState::Stopped, _) => true,
+        RunState::Waiting | RunState::Starting | RunState::Running => {
+            class::admit_now(state, trainer).await
+        }
+        RunState::Succeeded | RunState::Failed | RunState::Stopped => true,
     };
     let run = store::run_of(pool, id, owner.as_uuid())
         .await?
@@ -224,7 +267,9 @@ pub(crate) async fn stop(
         .await?
         .ok_or(FinetuneError::NotFound)?;
     let change = domain::stop(tracked.state).ok_or(FinetuneError::AlreadyFinished)?;
-    if change.remove_workload {
+    if change.remove_workload && tracked.engine == Engine::Aidaptiv {
+        aidaptiv::stop_job(trainer, tracked.id).await?;
+    } else if change.remove_workload {
         let (namespace, name) = workload_of(&tracked)?;
         within(
             trainer
@@ -243,10 +288,10 @@ pub(crate) async fn stop(
     )
     .await?
     {
-        record_artefacts(&mut transaction, trainer, id, change.state).await?;
+        record_artefacts(&mut transaction, trainer, &tracked, change.state).await?;
     }
     transaction.commit().await?;
-    if tracked.booking_id.is_none() {
+    if tracked.is_class() {
         class::admit_now(state, trainer).await;
     }
     Ok(())
@@ -280,6 +325,9 @@ async fn observe(
     trainer: &Trainer,
     run: &TrackedRun,
 ) -> Result<(), FinetuneError> {
+    if run.engine == Engine::Aidaptiv {
+        return aidaptiv::observe(state, trainer, run).await;
+    }
     let (namespace, name) = workload_of(run)?;
     let workload = within(trainer.compute.workload(&namespace, &name)).await?;
     let now = state.clock.now();
@@ -311,7 +359,7 @@ async fn observe(
             report::explain(&mut change, finished);
         }
         if store::transition(&mut *transaction, run.id, run.state, &change, now).await? {
-            record_artefacts(&mut transaction, trainer, run.id, change.state).await?;
+            record_artefacts(&mut transaction, trainer, run, change.state).await?;
             if let Some(finished) = &finished {
                 report::record(&mut *transaction, run.id, finished).await?;
             }
@@ -329,15 +377,19 @@ async fn observe(
     Ok(())
 }
 
-async fn record_artefacts(
+pub(crate) async fn record_artefacts(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     trainer: &Trainer,
-    run: RunId,
+    run: &TrackedRun,
     state: RunState,
 ) -> Result<(), FinetuneError> {
-    for &kind in domain::artefacts(state) {
-        let location = run.artefact(&trainer.settings.artefact_root, kind);
-        store::insert_artefact(&mut **transaction, run, kind, &location).await?;
+    let kinds: &[ArtefactKind] = match run.engine {
+        Engine::Standard => domain::artefacts(state),
+        Engine::Aidaptiv => aidaptiv::artefacts(run, state),
+    };
+    for &kind in kinds {
+        let location = run.id.artefact(&trainer.settings.artefact_root, kind);
+        store::insert_artefact(&mut **transaction, run.id, kind, &location).await?;
     }
     Ok(())
 }
@@ -395,7 +447,7 @@ pub(crate) fn column_integer(value: u32) -> Result<i32, FinetuneError> {
         .map_err(|_| FinetuneError::Invalid(format!("{value} is larger than a run can record")))
 }
 
-fn start_of_minute(now: OffsetDateTime) -> OffsetDateTime {
+pub(crate) fn start_of_minute(now: OffsetDateTime) -> OffsetDateTime {
     now.saturating_sub(
         time::Duration::seconds(i64::from(now.second()))
             + time::Duration::nanoseconds(i64::from(now.nanosecond())),
