@@ -3966,6 +3966,7 @@ export interface components {
         };
         ChatModel: {
             id: string;
+            tier: "student" | "researcher";
         };
         Conversation: {
             model: string;

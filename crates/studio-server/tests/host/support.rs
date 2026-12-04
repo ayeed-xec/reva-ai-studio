@@ -343,6 +343,44 @@ pub struct R0 {
 }
 
 pub const STUDENT_MODEL: &str = "fixture-student-chat";
+pub const RESEARCH_MODEL: &str = "fixture-research-chat";
+
+pub async fn tiered_chat_host() -> Result<Host, Box<dyn Error>> {
+    let embed = ModelId::new("fixture-embed")?;
+    let inference = Arc::new(
+        ScriptedInference::new()
+            .with_chat_model(Tier::Student, ModelId::new(STUDENT_MODEL)?)
+            .with_embedding_model(Tier::Student, embed.clone())
+            .with_chat_model(Tier::Researcher, ModelId::new(RESEARCH_MODEL)?)
+            .with_embedding_model(Tier::Researcher, embed)
+            .with_reply(["Hi", " there."]),
+    );
+    let gateway =
+        studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()));
+    let meter = gateway.chat_meter();
+    host(vec![
+        Box::new(Chat::new(inference, meter)),
+        Box::new(gateway),
+    ])
+    .await
+}
+
+pub async fn usage_tiers(
+    host: &Host,
+    expected: usize,
+) -> Result<Vec<(String, Option<String>)>, Box<dyn Error>> {
+    let started = tokio::time::Instant::now();
+    loop {
+        let rows: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT model, tier FROM gateway_usage")
+                .fetch_all(host.pool())
+                .await?;
+        if rows.len() >= expected || started.elapsed() > std::time::Duration::from_secs(5) {
+            return Ok(rows);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
 
 pub async fn r0_host() -> Result<R0, Box<dyn Error>> {
     let inference = Arc::new(

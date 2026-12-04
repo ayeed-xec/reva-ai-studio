@@ -4,6 +4,7 @@ import { streamAnswer, type ChatMessage } from './api';
 export type TurnStatus = 'streaming' | 'complete' | 'cut_short' | 'stopped' | 'failed';
 
 export interface Turn {
+  model: string;
   question: string;
   answer: string;
   status: TurnStatus;
@@ -31,7 +32,7 @@ export function useChat(model: string) {
     const abort = new AbortController();
     controller.current = abort;
     const messages: ChatMessage[] = [...history(turns), { role: 'user', content: question }];
-    setTurns((current) => [...current, { question, answer: '', status: 'streaming' }]);
+    setTurns((current) => [...current, { model, question, answer: '', status: 'streaming' }]);
     try {
       const done = await streamAnswer(model, messages, {
         signal: abort.signal,

@@ -1,21 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { PageHead } from '../../ui/PageHead';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { classModelsQuery } from './api';
-import { modelName } from './modelName';
+import { modelName, tierName } from './modelName';
 
 export default function ModelsPage() {
   const models = useQuery(classModelsQuery);
   return (
     <>
-      <PageHead title="Models" subtitle="The models your classes can chat with, and the ones that make embeddings." />
+      <PageHead title="Models" subtitle="The models you can chat with, and the ones that make embeddings. Student models are open to every class; researcher models are listed only for people who may use them." />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {({ models: chat, embedding_models: embedding }) => {
           const list = [
-            ...chat.map((model) => ({ id: model.id, use: 'Chat' })),
-            ...embedding.map((model) => ({ id: model.id, use: 'Embeddings' })),
+            ...chat.map((model) => ({ ...model, use: 'Chat' })),
+            ...embedding.map((model) => ({ ...model, use: 'Embeddings' })),
           ];
           return list.length === 0 ? (
             <EmptyState
@@ -28,9 +29,20 @@ export default function ModelsPage() {
               rows={list}
               rowKey={(model) => model.id}
               columns={[
-                { header: 'Name', cell: (model) => modelName(model.id) },
+                {
+                  header: 'Name',
+                  cell: (model) =>
+                    model.use === 'Chat' ? (
+                      <Link className="text-sm font-medium text-action" to={`/chat?model=${encodeURIComponent(model.id)}`}>
+                        {modelName(model.id)}
+                      </Link>
+                    ) : (
+                      modelName(model.id)
+                    ),
+                },
                 { header: 'Model id', cell: (model) => <span className="font-mono">{model.id}</span> },
                 { header: 'Used for', cell: (model) => model.use },
+                { header: 'Tier', cell: (model) => tierName[model.tier] },
               ]}
             />
           );

@@ -4,7 +4,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## v1.0.0-rc.1 (not tagged yet)
 
-Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0049 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
+Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
 
 ### For every role
 
@@ -37,6 +37,7 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 - **aiDAPTIV sessions**: a capacity view, and aiDAPTIV sessions started from a booking (#87, AID-1, migration 0043).
 - **aiDAPTIV fine-tuning runs**: guided LoRA or full fine-tunes on MiPhi's aiDAPTIV engine, queued through Kueue, with progress read from the log (#93, AID-2, migration 0047).
 - **Datasets on the GPU cluster**: every dataset version is copied to the cluster by short Jobs, and shared datasets to aiDAPTIV too. rivo needs no NFS mount (#94, DS-2, migration 0049).
+- **Chat and Available models** list the researcher-tier models next to the student ones, each marked with its tier, for researchers and admins (people holding `gateway.use_research_models`). Chat meters a researcher model's answers on the researcher tier and refuses one to anyone else with 403. The Researcher role gains `chat.use` and the Admin role gains `gateway.use_research_models` (migration 0050).
 
 ### Hardening
 
@@ -69,3 +70,4 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 | 0047_finetune_aidaptiv | aiDAPTIV engine on fine-tune runs, one offload drive per run | New enum values and one permission row |
 | 0048_clusterops_model_uploads | Console model uploads and copies | New tables |
 | 0049_dataset_syncs | Dataset copies to the cluster and to aiDAPTIV | New tables. The first time anyone opens the Datasets page, a copy of every existing version is queued |
+| 0050_chat_research_models | `chat.use` for Researcher, `gateway.use_research_models` for Admin | Two permission rows |

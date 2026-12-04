@@ -1,11 +1,19 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { failApi, holdApi, serveApi, streamChat } from '../../mocks/handlers';
-import { r0FacultyNav } from '../../mocks/navigation';
+import { r0AdminNav, r0FacultyNav, r0StudentNav } from '../../mocks/navigation';
 import { studentModel } from '../../mocks/r0';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
+
+const mixed = {
+  models: [
+    { id: 'Llama-3.2-1B-Instruct', tier: 'student' },
+    { id: 'Qwen3.8-27B-FP8', tier: 'researcher' },
+  ],
+  embedding_models: [],
+};
 
 describe('chat', () => {
   it('shows_loading_while_the_models_are_fetched', async () => {
@@ -41,7 +49,10 @@ describe('chat', () => {
   it('offers_plain_model_names_and_never_the_raw_id', async () => {
     server.use(
       serveApi('/api/chat/models', {
-        models: [{ id: 'meta-llama/Llama-3.1-8B-Instruct' }, { id: 'reva-student-chat' }],
+        models: [
+          { id: 'meta-llama/Llama-3.1-8B-Instruct', tier: 'student' },
+          { id: 'reva-student-chat', tier: 'student' },
+        ],
         embedding_models: [],
       }),
     );
@@ -49,17 +60,94 @@ describe('chat', () => {
 
     const picker = await screen.findByRole('combobox', { name: 'Choose a model' });
     expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Llama 3.1 8B',
-      'Class model',
+      'Llama 3.1 8B (Student)',
+      'Class model (Student)',
     ]);
     expect(screen.queryByText(/meta-llama/)).toBeNull();
   });
 
-  it('calls_a_single_model_the_class_model', async () => {
+  it('offers_student_and_researcher_models_with_their_tier_and_starts_on_the_student_one', async () => {
+    server.use(
+      serveApi('/api/chat/models', {
+        models: [
+          { id: 'Llama-3.2-1B-Instruct', tier: 'student' },
+          { id: 'Qwen3.8-27B-FP8', tier: 'researcher' },
+        ],
+        embedding_models: [],
+      }),
+    );
+    renderStudio({ plugins, path: '/chat' });
+
+    const picker = await screen.findByRole('combobox', { name: 'Choose a model' });
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Llama 3.2 1B (Student)',
+      'Qwen3.8 27B FP8 (Researcher)',
+    ]);
+    expect(picker).toHaveValue('Llama-3.2-1B-Instruct');
+  });
+
+  it('calls_a_single_model_the_class_model_and_still_shows_it', async () => {
     renderStudio({ plugins, path: '/chat' });
 
     expect(await screen.findByText(/Answers come from the class model\./)).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Choose a model' })).toBeNull();
+    expect(screen.getByText('Class model (Student)')).toBeInTheDocument();
+  });
+
+  it('names_the_model_for_a_student_as_the_class_model', async () => {
+    server.use(serveApi('/api/chat/models', { models: [{ id: 'Llama-3.2-1B-Instruct', tier: 'student' }], embedding_models: [] }));
+    renderStudio({ plugins, nav: r0StudentNav, path: '/chat' });
+
+    expect(await screen.findByText('Llama 3.2 1B (Student)')).toBeInTheDocument();
+    expect(screen.getByText(/Answers come from the class model, Llama 3\.2 1B\./)).toBeInTheDocument();
+    expect(screen.getByText(/Ask the class model, Llama 3\.2 1B anything/)).toBeInTheDocument();
+  });
+
+  it('names_the_selected_model_for_an_admin_without_calling_it_the_class_model', async () => {
+    server.use(serveApi('/api/chat/models', mixed));
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: '/chat' });
+
+    expect(await screen.findByText(/Answers come from Llama 3\.2 1B\./)).toBeInTheDocument();
+    expect(screen.getByText(/Ask Llama 3\.2 1B anything/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Choose a model' }), 'Qwen3.8-27B-FP8');
+
+    expect(screen.getByText(/Answers come from Qwen3\.8 27B FP8\./)).toBeInTheDocument();
+    expect(screen.getByText(/Ask Qwen3\.8 27B FP8 anything/)).toBeInTheDocument();
+    expect(screen.queryByText(/class model/)).toBeNull();
+  });
+
+  it('labels_each_answer_with_its_model_and_keeps_the_conversation_when_switching', async () => {
+    server.use(serveApi('/api/chat/models', mixed));
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: '/chat' });
+
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'First question');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    const conversation = await screen.findByRole('list', { name: 'Conversation' });
+    await within(conversation).findByText('Gradient descent steps downhill.');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Choose a model' }), 'Qwen3.8-27B-FP8');
+    expect(screen.getByText(/Switching keeps this conversation/)).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Second question');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await within(conversation).findByText('Second question');
+    const [first, second] = within(conversation).getAllByRole('listitem');
+    expect(first).toHaveTextContent(/First question.*Llama 3\.2 1B/);
+    expect(second).toHaveTextContent(/Second question.*Qwen3\.8 27B FP8/);
+  });
+
+  it('preselects_the_model_named_in_the_address', async () => {
+    server.use(serveApi('/api/chat/models', mixed));
+    renderStudio({ plugins, nav: r0AdminNav, path: '/chat?model=Qwen3.8-27B-FP8' });
+
+    expect(await screen.findByRole('combobox', { name: 'Choose a model' })).toHaveValue('Qwen3.8-27B-FP8');
+  });
+
+  it('ignores_an_address_model_the_caller_may_not_use', async () => {
+    server.use(serveApi('/api/chat/models', { models: [mixed.models[0]], embedding_models: [] }));
+    renderStudio({ plugins, nav: r0StudentNav, path: '/chat?model=Qwen3.8-27B-FP8' });
+
+    expect(await screen.findByText('Llama 3.2 1B (Student)')).toBeInTheDocument();
+    expect(screen.queryByText(/Qwen/)).toBeNull();
   });
 
   it('says_when_the_answer_reached_the_length_limit', async () => {
@@ -121,13 +209,47 @@ describe('models', () => {
 
   it('marks_the_embedding_models_apart_from_the_chat_models', async () => {
     server.use(
-      serveApi('/api/chat/models', { models: [{ id: studentModel }], embedding_models: [{ id: 'bge-small-en-v1.5' }] }),
+      serveApi('/api/chat/models', {
+        models: [{ id: studentModel, tier: 'student' }],
+        embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }],
+      }),
     );
     renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
 
     const table = await screen.findByRole('table', { name: 'Models for classes' });
     expect(within(table).getByRole('row', { name: new RegExp(studentModel) })).toHaveTextContent('Chat');
     expect(within(table).getByRole('row', { name: /bge-small-en-v1\.5/ })).toHaveTextContent('Embeddings');
+  });
+
+  it('shows_the_tier_of_each_model', async () => {
+    server.use(
+      serveApi('/api/chat/models', {
+        models: [
+          { id: 'Llama-3.2-1B-Instruct', tier: 'student' },
+          { id: 'Qwen3.8-27B-FP8', tier: 'researcher' },
+        ],
+        embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }],
+      }),
+    );
+    renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
+
+    const table = await screen.findByRole('table', { name: 'Models for classes' });
+    expect(within(table).getByRole('columnheader', { name: 'Tier' })).toBeInTheDocument();
+    expect(within(table).getByRole('row', { name: /Llama-3\.2-1B-Instruct/ })).toHaveTextContent('Student');
+    expect(within(table).getByRole('row', { name: /Qwen3\.8-27B-FP8/ })).toHaveTextContent('Researcher');
+    expect(within(table).getByRole('row', { name: /bge-small-en-v1\.5/ })).toHaveTextContent('Student');
+  });
+
+  it('links_each_chat_model_to_chat_with_it_chosen', async () => {
+    server.use(
+      serveApi('/api/chat/models', { ...mixed, embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }] }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path: '/models' });
+
+    const table = await screen.findByRole('table', { name: 'Models for classes' });
+    expect(within(table).getByRole('link', { name: 'Qwen3.8 27B FP8' })).toHaveAttribute('href', '/chat?model=Qwen3.8-27B-FP8');
+    expect(within(table).getByRole('link', { name: 'Llama 3.2 1B' })).toHaveAttribute('href', '/chat?model=Llama-3.2-1B-Instruct');
+    expect(within(table).queryByRole('link', { name: /bge/i })).toBeNull();
   });
 
   it('says_when_no_model_is_served', async () => {

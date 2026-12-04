@@ -5,6 +5,7 @@ import type { components } from '../../api/schema';
 type Schemas = components['schemas'];
 export type ChatMessage = Schemas['ChatMessage'];
 export type ChatDone = Schemas['ChatDone'];
+export type ChatModel = Schemas['ChatModel'];
 type ChatToken = Schemas['ChatToken'];
 type ChatFailure = Schemas['ChatFailure'];
 

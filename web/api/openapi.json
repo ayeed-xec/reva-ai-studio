@@ -114,7 +114,7 @@
         "operationId": "getChatModels",
         "responses": {
           "200": {
-            "description": "Models served on the student tier: chat models in models, embedding models apart in embedding_models.",
+            "description": "The models the caller may chat with, each marked with its tier: the student tier for everyone, and the researcher tier as well for holders of gateway.use_research_models. Chat models are in models, student tier first, and embedding models apart in embedding_models; a model both tiers serve is listed once, on the student tier.",
             "content": {
               "application/json": {
                 "schema": {
@@ -191,7 +191,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person lacks the permission this route requires, or chose a researcher-tier model without holding gateway.use_research_models.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18209,12 +18209,20 @@
       "ChatModel": {
         "type": "object",
         "required": [
-          "id"
+          "id",
+          "tier"
         ],
         "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "student",
+              "researcher"
+            ]
           }
         }
       },

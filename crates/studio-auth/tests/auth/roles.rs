@@ -177,6 +177,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "extensions.install",
                 "finetune.inspect_jobs",
                 "gateway.configure",
+                "gateway.use_research_models",
                 "gateway.view_own_usage",
                 "grading.extend",
                 "grading.release",
@@ -269,6 +270,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             &[
                 "booking.book_researcher_slice",
                 "booking.queue_job",
+                "chat.use",
                 "datasets.store_more",
                 "datasets.use",
                 "finetune.run",
