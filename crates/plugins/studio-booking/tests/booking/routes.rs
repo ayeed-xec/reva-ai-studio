@@ -1,13 +1,13 @@
 use std::error::Error;
-use std::time::Duration;
 
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use studio_booking::domain::names::Pool;
-use studio_booking::{Booking, clock, reconcile};
+use studio_booking::domain::names::{BookingId, Pool};
+use studio_booking::{Booking, clock, reconcile, service};
 use studio_compute::labels::Labels;
 use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
+use studio_compute::workload::WorkloadPhase;
 use studio_plugin::Plugin;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -379,10 +379,14 @@ async fn a_closed_session_stays_closed_until_the_holder_starts_it_again() -> Tes
     let every = Labels::new();
     let sessions = || studio.compute.list_workloads(&namespace, &every);
     let session = sessions().await?.pop().ok_or("no session started")?;
-    studio
-        .compute
-        .delete_workload(&namespace, &session.spec.name, Duration::ZERO)
-        .await?;
+    service::close_session(
+        studio.pool(),
+        studio.compute.as_ref(),
+        &studio.settings.sessions,
+        BookingId::from_uuid(id.parse()?),
+        studio.now(),
+    )
+    .await?;
     studio.move_to(at(12, 5));
 
     clock::apply_time_rules(&studio.desk(), studio.pool(), studio.now()).await?;
@@ -397,6 +401,41 @@ async fn a_closed_session_stays_closed_until_the_holder_starts_it_again() -> Tes
         .map(|workload| workload.spec.name)
         .collect();
     assert_eq!(names, [session.spec.name]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_session_waiting_for_a_gpu_share_says_it_is_not_charged() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    studio
+        .compute
+        .start_new_workloads_as(WorkloadPhase::Pending);
+    let diya = researcher(studio.person("Diya Patel", Pool::Researcher).await?);
+    let (_, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/researcher/bookings",
+            Some(json!({ "starts_at": at(12, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+    let id = booked["id"].as_str().ok_or("no booking id")?;
+    studio.move_to(at(12, 0));
+
+    let (_, checked_in) = studio
+        .send(
+            &diya,
+            Method::POST,
+            &format!("/researcher/bookings/{id}/check-in"),
+            None,
+        )
+        .await?;
+
+    assert_eq!(checked_in["session_started_at"], Value::Null);
+    assert_eq!(
+        checked_in["session_note"],
+        "Your session starts as soon as a GPU share is free. You are not charged until it is running."
+    );
     Ok(())
 }
 

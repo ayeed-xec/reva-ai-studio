@@ -13889,7 +13889,7 @@
         }
       }
     },
-    "/api/datasets": {
+    "/api/datasets/datasets": {
       "get": {
         "operationId": "listDatasets",
         "responses": {
@@ -14002,7 +14002,7 @@
         }
       }
     },
-    "/api/datasets/{id}": {
+    "/api/datasets/datasets/{id}": {
       "get": {
         "operationId": "getDataset",
         "parameters": [
@@ -14188,7 +14188,7 @@
         }
       }
     },
-    "/api/datasets/{id}/versions": {
+    "/api/datasets/datasets/{id}/versions": {
       "post": {
         "operationId": "addDatasetVersion",
         "parameters": [
@@ -14256,7 +14256,7 @@
         }
       }
     },
-    "/api/datasets/{id}/preview": {
+    "/api/datasets/datasets/{id}/preview": {
       "get": {
         "operationId": "previewDataset",
         "parameters": [
@@ -14323,7 +14323,7 @@
         }
       }
     },
-    "/api/datasets/{id}/versions/{version}/images/{name}": {
+    "/api/datasets/datasets/{id}/versions/{version}/images/{name}": {
       "get": {
         "operationId": "datasetImage",
         "parameters": [
@@ -14399,7 +14399,7 @@
         }
       }
     },
-    "/api/datasets/{id}/notebook": {
+    "/api/datasets/datasets/{id}/notebook": {
       "put": {
         "operationId": "addDatasetToNotebook",
         "parameters": [
@@ -14499,7 +14499,7 @@
         }
       }
     },
-    "/api/datasets/{id}/hide": {
+    "/api/datasets/datasets/{id}/hide": {
       "post": {
         "operationId": "hideDataset",
         "parameters": [
@@ -14580,7 +14580,7 @@
         }
       }
     },
-    "/api/datasets/{id}/show": {
+    "/api/datasets/datasets/{id}/show": {
       "post": {
         "operationId": "showDataset",
         "parameters": [
@@ -18017,7 +18017,7 @@
         }
       }
     },
-    "/api/datasets/{id}/aidaptiv": {
+    "/api/datasets/datasets/{id}/aidaptiv": {
       "put": {
         "operationId": "addDatasetToAidaptiv",
         "parameters": [
@@ -18137,7 +18137,7 @@
         }
       }
     },
-    "/api/datasets/{id}/sync/retry": {
+    "/api/datasets/datasets/{id}/sync/retry": {
       "post": {
         "operationId": "retryDatasetSync",
         "parameters": [
@@ -27021,7 +27021,8 @@
             "enum": [
               "running",
               "done",
-              "failed"
+              "failed",
+              "unreadable"
             ]
           },
           "folders": {
@@ -30266,8 +30267,7 @@
           "address",
           "address_from",
           "saved",
-          "token",
-          "waiting_for_restart"
+          "token"
         ],
         "additionalProperties": false,
         "properties": {
@@ -30307,9 +30307,6 @@
                 "type": "null"
               }
             ]
-          },
-          "waiting_for_restart": {
-            "type": "boolean"
           }
         }
       },

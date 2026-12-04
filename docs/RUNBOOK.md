@@ -47,7 +47,7 @@ journalctl --user -u studio-server.service -n 100 --no-pager | grep -i -E 'route
 
 A 200 means the router is up and the problem is on our side (go to section 1). A timeout, a connection error or a 5xx means the router or the network path to it is down.
 
-**Action:** the router belongs to MiPhi. Tell them it is down and quote the status code. Nothing needs restarting on this host. If the status is 401 or 403, the router key has been rotated or revoked; ask MiPhi for a new key, put it in the secret file named in `studio.toml` (mode 0600), and run `systemctl --user restart studio-server.service`.
+**Action:** the router belongs to MiPhi. Tell them it is down and quote the status code. Nothing needs restarting on this host. If the status is 401 or 403, the router key has been rotated or revoked; ask MiPhi for a new key and save it on **Administration, Connections** (section 11.2); it is used at once, with no restart. A key kept only in the secret file named in `studio.toml` (mode 0600) is read when the service starts, so after changing that file run `systemctl --user restart studio-server.service`.
 
 ### 2.2 Prometheus is down, or its token has expired
 
@@ -62,7 +62,7 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat 
 
 Replace `TOKEN_FILE` and `ENDPOINT` with the two values from the file. 200 means Prometheus answers. 401 or 403 means the token expired. A timeout or 5xx means Prometheus is down.
 
-**Action:** for an expired token, ask MiPhi for a new one, write it to the token file (mode 0600), and run `systemctl --user restart studio-server.service`. If Prometheus is down, ask MiPhi to restart it. Alerts that depend on it stay quiet until it returns, so check the cluster by other means meanwhile.
+**Action:** for an expired token, ask MiPhi for a new one and save it on **Administration, Connections, Prometheus** (section 11.2); it is used at once. If the token is kept only in the token file, write it there (mode 0600) and run `systemctl --user restart studio-server.service`. If Prometheus is down, ask MiPhi to restart it. Alerts that depend on it stay quiet until it returns, so check the cluster by other means meanwhile.
 
 ### 2.3 JupyterHub is down
 
@@ -596,6 +596,8 @@ Rollback: take the three names out of `[plugins] enabled`, restart, and remove w
 
 A pod stuck in `Pending` with `Insufficient nvidia.com/...` means the shares are taken: by a booking session (each active booking holds one share, used by its session pod or by a fine-tune run, which closes the session first), by a research model, or by queued jobs. A session started again while a run is still going waits for the run to end.
 
+Booked time is charged only while the booking's GPU is in use: from the minute the session pod (or a fine-tune run or model on the booking) is `Running`, not from check-in. While the pod is `Pending` the booking says "Your session starts as soon as a GPU share is free. You are not charged until it is running." A session that is still `Pending` when the booking ends is charged nothing. If a running session pod fails, finishes, or its node stops reporting, the booking clock deletes it within a minute and starts it again (journal: `the booked session is no longer running`), and the minutes until it runs again are not charged. A session closed by a fine-tune run or a model is not started again by the clock: the holder presses **Start session**.
+
 ### 9.8 Class fine-tuning on worker-2
 
 Students fine-tune small models without booking. `worker-2` GPU 0 is split into four 24 GB MIG instances (`nvidia.com/mig-1g.24gb`). The studio keeps one runner pod per instance, `finetune-class-gpu-0` to `finetune-class-gpu-3`, and packs up to four student runs into each by their estimated memory, in a fair queue: runs from a batch with an open lab window go first, then the oldest. GPU 1 keeps the student model and is not touched. Do this in a change window: it needs GPU 0 empty.
@@ -748,10 +750,29 @@ What the studio needs for this:
 
    `data_dir` is the folder on each GPU server that holds `models/`; on rivo it is `/mnt/reva-data`. `upload_dir` is on the studio host and must have room for the largest model; leave it out to turn uploads off. `gpu_memory_gib` is the memory of one GPU and is used only to warn when a model will not fit.
 2. **nginx.** Uploads are sent in 16 MiB parts. `deploy/rivo/nginx/reva-studio.conf` has a location for `/api/clusterops/models/uploads/` that allows 64 MiB bodies and does not buffer them. Copy it into the live site and run `sudo nginx -t && sudo systemctl reload nginx`.
-3. **Cluster rights.** Load `deploy/cluster/rancher/studio-roles.yaml` again (`kubectl apply -f`). It adds `reva-studio-console-models`, which is bound in `reva-inference` only: `kubectl create rolebinding reva-studio-console-models -n reva-inference --clusterrole=reva-studio-console-models --user=<console user id>`. The console write roles also gained `persistentvolumes` and `persistentvolumeclaims` create, for adding an engine's model volume (`docs/SECURITY_REVIEW.md`, steps 7 and 8).
-4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into the secret `reva-hf-token` in `reva-inference`, and the helper reads it as the `HF_TOKEN` environment variable. It is never on a command line, in the change history or in a log.
+3. **Cluster rights.** Load `deploy/cluster/rancher/studio-roles.yaml` again (`kubectl apply -f`). It adds `reva-studio-console-models`, which is bound in `reva-inference` only: `kubectl create rolebinding reva-studio-console-models -n reva-inference --clusterrole=reva-studio-console-models --user=<console user id>`. The console write roles also gained `persistentvolumes` and `persistentvolumeclaims` create, for adding an engine's model volume (`docs/SECURITY_REVIEW.md`, steps 7 and 8). Since v1.0.0-rc.2 the models role also deletes `pods`, `services` and `deployments` and gets and patches `cacheservers` in `reva-inference` (replacing an engine), and the cluster read role gets `customresourcedefinitions` (the Model serving page). The full set the readiness panel checks, in `reva-inference` unless marked cluster-wide:
 
-Then restart the studio and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
+   | Resource | Verbs |
+   |---|---|
+   | `jobs` | create, list |
+   | `pods` | list, delete |
+   | `pods/log` | get |
+   | `pods/proxy` | get, create, update |
+   | `services` | list, delete |
+   | `services/proxy` | get |
+   | `secrets` | create, patch, delete |
+   | `vllmruntimes` | list, create, patch, delete |
+   | `cacheservers` | get, patch |
+   | `deployments` | list, delete |
+   | `persistentvolumeclaims` | get, list, create |
+   | `persistentvolumes` (cluster-wide) | get, create |
+   | `customresourcedefinitions` (cluster-wide) | get |
+   | `nodes` (cluster-wide) | list |
+
+   Ask the cluster administrator for all of them at once. Without `pods/log` the Model files page still loads, but folder checks show **Log not readable** and downloads show no progress. Without `customresourcedefinitions` the Model serving page still lists the engines and marks the add-on check **Unknown**.
+4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into a secret named after that download (`model-download-<time>`) in `reva-inference`. The helper reads it as the `HF_TOKEN` environment variable, and the console deletes the secret when the Model files page next sees the download finished. It is never on a command line, in the change history or in a log. Since v1.0.0-rc.2 the shared secret `reva-hf-token` is no longer used: delete it if it exists (`kubectl delete secret reva-hf-token -n reva-inference`). A download that names its own token secret must use a name starting with `hf-`. Downloads arrive in a hidden `.<folder>.partial` folder and take the folder's name only when complete, so a failed download never looks ready and a retry resumes it.
+
+Then restart the studio so it reads the `studio.toml` changes from step 1 (the Hugging Face token needs no restart), and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
 
 | Check | What it looks at | When it blocks |
 |---|---|---|
@@ -835,7 +856,8 @@ If single sign-on breaks, sign in as the emergency administrator (the sign-in pa
 
 1. **Administration, Connections**. Enter the address (the class model router and the researcher model router each have their own card) and paste a new token if it changed, then **Save**.
 2. **Check connection** makes one harmless read and says, in one sentence, whether it worked.
-3. A saved connection is used after a restart. The Hugging Face card is the exception: its token is used by the next model download without a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
+3. **Save** first makes the same read as **Check connection** with the new address and token. If it fails, nothing is saved, the page says why, and the studio keeps the connection it had. If it works, the studio uses the new values at once, with no restart: the next request goes to the new address, and a request already running finishes on the old one. The audit log shows the save as `PUT /api/settings/connections/<name>` followed by `SWAP /api/settings/connections/<key>/in-use`.
+4. Values kept in `studio.toml` or its token files are read when the service starts. After changing those files, run `systemctl --user restart studio-server.service`.
 
 ### 11.3 The key file
 

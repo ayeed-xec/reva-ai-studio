@@ -10,6 +10,7 @@ import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
 import { ChangePanel } from '../actions/ChangePanel';
 import {
+  areasQuery,
   discardUpload,
   gigabytes,
   modelFilesQuery,
@@ -34,6 +35,7 @@ const scanWords = {
   running: 'Checking the folders now',
   done: 'Last checked',
   failed: 'The last folder check failed',
+  unreadable: 'Log not readable (permission). Last checked',
 };
 
 function size(kilobytes: number) {
@@ -44,6 +46,17 @@ function size(kilobytes: number) {
 export default function ModelsPage() {
   const files = useQuery(modelFilesQuery);
   const [change, setChange] = useState<ClusterAction | null>(null);
+  const practice = useQuery(areasQuery).data?.dry_run_only === true;
+  const panel =
+    change === null ? null : (
+      <ChangePanel
+        action={change}
+        onClose={() => {
+          setChange(null);
+        }}
+      />
+    );
+  const downloading = change?.kind === 'download_model';
   return (
     <>
       <PageHead
@@ -56,14 +69,7 @@ export default function ModelsPage() {
         }
       />
       <ConsoleLinks />
-      {change === null ? null : (
-        <ChangePanel
-          action={change}
-          onClose={() => {
-            setChange(null);
-          }}
-        />
-      )}
+      {downloading ? null : panel}
       <QueryStatus query={files} loading="Loading the model folders" failure="The model folders could not be loaded">
         {(found) =>
           found.servers.length === 0 ? (
@@ -82,8 +88,9 @@ export default function ModelsPage() {
               {found.servers.map((server) => (
                 <ServerFolders key={server.server} server={server} onChange={setChange} />
               ))}
-              <Uploads />
+              <Uploads practice={practice} />
               <DownloadForm servers={found.servers} tokenSaved={found.hugging_face_token} onChange={setChange} />
+              {downloading ? panel : null}
             </>
           )
         }
@@ -173,7 +180,11 @@ function ServerFolders({
       ) : scan.folders.length === 0 ? (
         <EmptyState
           title={`${scanWords[scan.state]}: ${scan.at}`}
-          detail="No model or dataset folders were found. Choose Add a model to download one from Hugging Face or upload one from your computer."
+          detail={
+            scan.state === 'unreadable'
+              ? "The check ran, but the studio's cluster account may not read its log (pods/log), so the folders cannot be listed. Ask the cluster administrator for get pods/log (RUNBOOK 9.13)."
+              : 'No model or dataset folders were found. Choose Add a model to download one from Hugging Face or upload one from your computer.'
+          }
         />
       ) : (
         <Table
@@ -227,7 +238,7 @@ function Transfers({ transfers }: { transfers: ClusterTransfer[] }) {
   );
 }
 
-function Uploads() {
+function Uploads({ practice }: { practice: boolean }) {
   const uploads = useQuery(uploadsQuery);
   const queryClient = useQueryClient();
   const discard = useMutation({
@@ -252,7 +263,9 @@ function Uploads() {
       header: 'Copies',
       cell: (upload: ClusterUpload) =>
         upload.copies.length === 0
-          ? 'Not copied yet'
+          ? practice
+            ? 'Not copied: practice mode sends nothing'
+            : 'Not copied yet'
           : upload.copies.map((copy) => `${copy.server}: ${copy.state}`).join(', '),
     },
     {

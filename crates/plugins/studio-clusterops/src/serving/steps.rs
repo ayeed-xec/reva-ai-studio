@@ -7,6 +7,7 @@ use super::view::finished_note;
 use super::{NAMESPACE, Scene, engine};
 use crate::actions::{self, Call, Object};
 use crate::config::Console;
+use crate::models;
 
 const CACHE_SERVERS: Kind =
     Kind::custom("production-stack.vllm.ai", "v1alpha1", "cacheservers", true);
@@ -226,9 +227,7 @@ fn locate(value: &Value, key: &str) -> Option<Vec<String>> {
 async fn check(console: &Console, scene: &Scene, row: &ChangeRow) -> Result<String, String> {
     let cache = format!("{}-cache", row.tier);
     if let Some(pod) = scene.running(&cache).first() {
-        let log = console
-            .cluster
-            .logs(NAMESPACE, &pod.metadata.name, None, CACHE_LOG_LINES)
+        let log = models::readable_log(console, &pod.metadata.name, CACHE_LOG_LINES)
             .await
             .map_err(|error| error.to_string())?
             .unwrap_or_default();

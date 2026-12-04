@@ -3151,7 +3151,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets": {
+    "/api/datasets/datasets": {
         parameters: {
             query?: never;
             header?: never;
@@ -3167,7 +3167,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}": {
+    "/api/datasets/datasets/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3183,7 +3183,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/versions": {
+    "/api/datasets/datasets/{id}/versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -3199,7 +3199,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/preview": {
+    "/api/datasets/datasets/{id}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -3215,7 +3215,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/versions/{version}/images/{name}": {
+    "/api/datasets/datasets/{id}/versions/{version}/images/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3231,7 +3231,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/notebook": {
+    "/api/datasets/datasets/{id}/notebook": {
         parameters: {
             query?: never;
             header?: never;
@@ -3247,7 +3247,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/hide": {
+    "/api/datasets/datasets/{id}/hide": {
         parameters: {
             query?: never;
             header?: never;
@@ -3263,7 +3263,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/show": {
+    "/api/datasets/datasets/{id}/show": {
         parameters: {
             query?: never;
             header?: never;
@@ -3919,7 +3919,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/aidaptiv": {
+    "/api/datasets/datasets/{id}/aidaptiv": {
         parameters: {
             query?: never;
             header?: never;
@@ -3935,7 +3935,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/datasets/{id}/sync/retry": {
+    "/api/datasets/datasets/{id}/sync/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -5695,7 +5695,7 @@ export interface components {
         };
         ClusterFolderScan: {
             at: string;
-            state: "running" | "done" | "failed";
+            state: "running" | "done" | "failed" | "unreadable";
             folders: components["schemas"]["ClusterFolder"][];
         };
         ClusterServerFiles: {
@@ -6332,7 +6332,6 @@ export interface components {
             address_from: "file" | "studio" | "missing";
             saved: components["schemas"]["SettingSaved"] | null;
             token: components["schemas"]["ConnectionToken"] | null;
-            waiting_for_restart: boolean;
         };
         ConnectionsView: {
             cards: components["schemas"]["ConnectionCard"][];

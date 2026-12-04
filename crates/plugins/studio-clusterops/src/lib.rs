@@ -4,6 +4,7 @@ mod access;
 mod actions;
 mod areas;
 pub mod config;
+mod current;
 mod error;
 mod http;
 mod models;
@@ -20,32 +21,35 @@ mod storage;
 mod store;
 mod troubleshoot;
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
-use axum::Extension;
 use axum::routing::{delete, get, post, put};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 
 pub use crate::access::{cluster_username, is_active};
 use crate::config::Console;
+use crate::current::Current;
+pub use crate::current::SharedConsole;
 
 pub const READ: Permission = Permission::new("clusterops.read");
 pub const WRITE: Permission = Permission::new("clusterops.write");
 pub const HIGH_RISK: Permission = Permission::new("clusterops.high_risk");
 
 pub struct Clusterops {
-    console: Arc<Console>,
+    console: SharedConsole,
 }
 
 impl Clusterops {
     pub fn new(console: Console) -> Self {
-        Self {
-            console: Arc::new(console),
-        }
+        Self::sharing(Arc::new(RwLock::new(Arc::new(console))))
+    }
+
+    pub fn sharing(console: SharedConsole) -> Self {
+        Self { console }
     }
 }
 
-fn model_routes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes {
+fn model_routes(console: &Current, routes: Routes) -> Routes {
     routes
         .route(
             "/models/uploads",
@@ -79,7 +83,7 @@ fn model_routes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes {
         )
 }
 
-fn account_changes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes {
+fn account_changes(console: &Current, routes: Routes) -> Routes {
     routes
         .route(
             "/access/accounts/{user}/role",
@@ -111,7 +115,7 @@ impl Plugin for Clusterops {
     }
 
     fn routes(&self) -> Routes {
-        let console = Extension(Arc::clone(&self.console));
+        let console = Current(Arc::clone(&self.console));
         model_routes(&console, account_changes(&console, Routes::new()))
             .route("/areas", READ, get(http::areas).layer(console.clone()))
             .route("/nodes", READ, get(nodes::servers).layer(console.clone()))
