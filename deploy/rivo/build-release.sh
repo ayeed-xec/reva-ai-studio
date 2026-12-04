@@ -38,7 +38,7 @@ python3 -m venv "$stage/lite" && "$stage/lite/bin/pip" install --quiet 'jupyterl
 install -m 0755 deploy/rivo/install.sh deploy/rivo/postgres-setup.sh deploy/rivo/restore-rehearsal.sh deploy/rivo/smoke-test.sh "$stage/$name/deploy/"
 install -m 0644 deploy/rivo/nginx/reva-studio.conf "$stage/$name/deploy/"
 install -m 0644 deploy/rivo/studio-server.service deploy/rivo/studio-pg.service \
-  deploy/rivo/studio-backup.service deploy/rivo/studio-backup.timer deploy/rivo/studio.toml.example "$stage/$name/deploy/"
+  deploy/rivo/studio-backup.service deploy/rivo/studio-backup.timer deploy/rivo/studio.toml.example deploy/rivo/studio.toml.live.example "$stage/$name/deploy/"
 printf '%s\n' "$version" > "$stage/$name/VERSION"
 
 mkdir -p "$out"

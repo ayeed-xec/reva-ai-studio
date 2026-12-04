@@ -138,6 +138,11 @@ pub(crate) struct Sealed {
 }
 
 impl SealedSecrets {
+    #[must_use]
+    pub fn with_key(pool: PgPool, key: SealingKey) -> Self {
+        Self { pool, key }
+    }
+
     pub async fn open(pool: PgPool, key_file: &Path) -> Result<Self, SecretStoreError> {
         let key = if key_file.exists() {
             SealingKey::load(key_file)?

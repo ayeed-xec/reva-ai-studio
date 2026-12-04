@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use studio_auth::config::IdentityConfig;
 use studio_auth::http::AuthState;
-use studio_auth::sealed::SealedSecrets;
+use studio_auth::sealed::{SealedSecrets, SealingKey};
 use studio_auth::secret::{SecretSource, SecretString};
 use studio_datasets::EntraApp;
 use studio_extensions::{InstallationSecrets, SigningKeys};
@@ -131,7 +131,15 @@ pub fn check_config(path: &Path) -> anyhow::Result<()> {
         InstallationSecrets::load(&extensions.secret_file).context("extensions.secret_file")?;
     }
     let pool = PgPoolOptions::new().connect_lazy(&url)?;
-    registry(&mut config, &pool, OneDriveLink::default())?;
+    let key_file = config.secret_store_key(path);
+    let secrets: Option<Arc<dyn SecretSource>> = if key_file.exists() {
+        let key = SealingKey::load(&key_file).context("secret_store.key_file")?;
+        Some(Arc::new(SealedSecrets::with_key(pool.clone(), key)))
+    } else {
+        None
+    };
+    let onedrive = OneDriveLink { app: None, secrets };
+    registry(&mut config, &pool, onedrive)?;
     Ok(())
 }
 

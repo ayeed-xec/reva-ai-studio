@@ -266,6 +266,44 @@ Rolling back the program is not always enough, because `studio-server` applies i
 
 To tell whether a release added migrations, compare the migration version in the pre-upgrade archive's `manifest.json` (`tar -xOf ARCHIVE manifest.json | grep migration_version`) with the new release: if the release notes list a new migration, or the number differs after the upgrade, it did.
 
+### 6.1 Upgrade from v0.4.0 to v1.0.0-rc.1
+
+v0.4.0 ends at migration 0033. rc.1 applies 0034 to 0049 when it starts, all in one go. 0045 to 0049 come from the last pull requests before rc.1: researchers' models, usage budgets, aiDAPTIV runs, console uploads and dataset copies. [CHANGELOG.md](../CHANGELOG.md) says what each migration does. Only 0046 takes time in proportion to the data: it rewrites every row of `gateway_usage` and builds `gateway_usage_daily` from it. No migration drops data, but v0.4.0 cannot run on the result, so the backup in step 1 is the way back.
+
+Do the steps in this order, as the deploy user on rivo.
+
+1. **Backup first.** Take a backup and check it before touching anything else:
+
+   ```bash
+   systemctl --user start studio-backup.service
+   journalctl --user -u studio-backup.service -n 5 --no-pager
+   tar -xOf "$(ls -t ~/reva-studio/backups/*.tar | head -1)" manifest.json | grep migration_version
+   ```
+
+   The version must be 33. Write down the archive name: step 9 restores it. Copy it off the host (section 3.3) and run the restore rehearsal (section 5) on it. Do not start an upgrade from a backup that has not been shown to restore.
+2. **Size of the usage table.** `psql "$(cat ~/reva-studio/config/database_url)" -c 'SELECT count(*) FROM gateway_usage'`. Under a few million rows 0046 takes seconds. Above that, upgrade outside class hours: the studio is not ready until every migration has run, and `install.sh` puts v0.4.0 back by itself if `/readyz` does not answer within 60 seconds (step 9 then applies).
+3. **The new `studio.toml`.** Unpack the rc.1 tarball somewhere apart (`mkdir ~/rc1 && tar -xzf reva-studio-v1.0.0-rc.1.tar.gz -C ~/rc1 --strip-components=1`). Start from `~/rc1/deploy/studio.toml.live.example` (in the repository, `deploy/rivo/studio.toml.live.example`) and carry over what is specific to the live host from the current file: `public_url`, `[identity]`, `[notifications]`, `[inference]`, `base_url` and `api_url`, `rancher_url`, `grafana_url`, and the image digests the cluster already pulls. Keep `[plugins] enabled` to what the live host should run. The rc.1 values are:
+   - `[clusterops]`: `dry_run_only = false` and `session_host = "10.37.0.16"`. Keep `dry_run_only = true` until the readiness panel in 9.13 has nothing blocking and MiPhi agree.
+   - `[compute]`: `gpu_namespaces = ["reva-inference"]`.
+   - `helper_image` in `[clusterops.serving]` and `[datasets]`, and `copy_image` in `[models]`: `ghcr.io/ayeed-xec/reva-helper:<VERSION>@sha256:<DIGEST>` from the rc.1 run of the images workflow (section 8).
+   - `[datasets]` (9.10), `[models]` (9.12) and `[kaggle]` (11.6).
+   - `[booking.aidaptiv]` and `[finetune.aidaptiv]` stay `enabled = false` until MiPhi agree (9.11, 9.14).
+
+   Save it as `~/reva-studio/config/studio.toml.rc1` with `__HOME__` replaced, and check it with the new program: `~/rc1/bin/studio-server --check-config ~/reva-studio/config/studio.toml.rc1`. Fix everything it reports before going on.
+4. **Cluster side.** For each feature turned on, do its 9.x section first: the storage claims and `prepare-claims.yaml` (9.10, 9.12), `studio-roles.yaml` and the `reva-studio-console-models` binding (9.13), and the network policy (9.9, 9.12).
+5. **nginx.** Install `deploy/reva-studio.conf` from the tarball. It adds the locations for dataset uploads and copies, model parts, console uploads and Kaggle runs. `sudo nginx -t && sudo systemctl reload nginx`.
+6. **Swap the configuration.** `mv ~/reva-studio/config/studio.toml ~/reva-studio/config/studio.toml.v0.4.0 && mv ~/reva-studio/config/studio.toml.rc1 ~/reva-studio/config/studio.toml`.
+7. **Install.** `~/reva-studio/current/deploy/install.sh reva-studio-v1.0.0-rc.1.tar.gz`. `journalctl --user -u studio-server.service -n 50 --no-pager` shows the migrations being applied.
+8. **Check.** `/readyz` answers 200 and `psql "$(cat ~/reva-studio/config/database_url)" -c 'SELECT max(version) FROM _sqlx_migrations'` answers 49. Run `~/reva-studio/current/deploy/smoke-test.sh`, sign in as each persona, read the readiness panel on **Cluster console, Overview**, then take a fresh backup and run the restore rehearsal (section 5) on it.
+9. **Rollback.** Rolling back the program alone is not safe after this upgrade (see the table above). To take rc.1 out:
+   1. `systemctl --user stop studio-server.service`.
+   2. Restore the archive from step 1 into a new database and make it live (section 4). That copy is at migration 33.
+   3. Put the old configuration back: `mv ~/reva-studio/config/studio.toml.v0.4.0 ~/reva-studio/config/studio.toml`.
+   4. `~/reva-studio/current/deploy/install.sh --rollback` to switch to v0.4.0, then check `/readyz`.
+   5. Remove what rc.1 started on the cluster: dataset copy Jobs (`kubectl -n reva-finetune delete jobs -l studio.reva.edu.in/dataset-sync`), private model pods (9.12) and aiDAPTIV pods or Jobs (9.11, 9.14). Claims and their data stay.
+
+   Anything entered between the backup and the rollback is lost; tell people the time of the backup. If `install.sh` put v0.4.0 back by itself because rc.1 never became ready, some migrations may already have run: do sub-steps 1 to 3 all the same before relying on v0.4.0.
+
 ## 7. First-party extensions
 
 Every release carries three extensions the team wrote with the Rust extension SDK: **Lab feedback** (`labfeedback`, port 8811), **Notices** (`notices`, port 8812) and **Office hours** (`officehours`, port 8813). Each is its own program in `~/reva-studio/current/bin/` with a systemd user unit in `~/reva-studio/current/deploy/extensions/`. Each listens on `127.0.0.1` only; people reach its pages through the studio. [EXTENSIONS_GUIDE.md](EXTENSIONS_GUIDE.md) explains what they do and how they are built.
