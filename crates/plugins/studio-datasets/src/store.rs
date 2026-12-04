@@ -969,7 +969,7 @@ pub(crate) async fn sync_facts(
         r#"SELECT e.kind, e.slug, (e.hidden_at IS NOT NULL) AS "hidden!",
                   EXISTS (SELECT 1 FROM datasets_in_aidaptiv a WHERE a.dataset_id = e.id) AS "marked!"
            FROM datasets_entries e WHERE e.id = $1
-           FOR UPDATE OF e"#,
+           FOR UPDATE"#,
         dataset,
     )
     .fetch_optional(executor)
@@ -1114,7 +1114,7 @@ pub(crate) async fn due_syncs_for_update(
              AND (state = 'pending' OR (state = 'failed' AND attempts < $3))
            ORDER BY next_at, target, path
            LIMIT $4
-           FOR UPDATE SKIP LOCKED"#,
+           FOR UPDATE"#,
         targets,
         now,
         max_attempts,
