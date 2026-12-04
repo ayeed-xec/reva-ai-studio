@@ -7,6 +7,7 @@ mod features;
 mod gpu_usage;
 mod grants;
 mod health;
+mod insights;
 mod jobs;
 mod live_class;
 mod monitoring;
