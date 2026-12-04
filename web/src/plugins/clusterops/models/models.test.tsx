@@ -100,7 +100,69 @@ function picked(path: string, content: string) {
   return file;
 }
 
+function applying(outcome: 'done' | 'dry_run') {
+  return http.post('*/api/clusterops/actions/apply', () =>
+    HttpResponse.json({
+      id: '0190c4a2-9999-7000-8000-000000000009',
+      by: lakshmi,
+      kind: 'download_model',
+      target: 'worker-2',
+      reason: 'New model',
+      risk: 'normal',
+      outcome,
+      detail: outcome === 'dry_run' ? 'Checked only: nothing was sent to the cluster.' : 'The download started.',
+      before: {},
+      after: {},
+      at: '2026-12-03T09:00:00Z',
+    }),
+  );
+}
+
+async function downloadThroughTheWizard(outcome: 'done' | 'dry_run') {
+  const seen: ClusterAction[] = [];
+  server.use(
+    serveApi('/api/clusterops/areas', { dry_run_only: outcome === 'dry_run', areas: [] }),
+    serveApi('/api/clusterops/models', files()),
+    serveApi('/api/clusterops/models/uploads', { enabled: true, largest_bytes: 0, uploads: [] }),
+    previewing(seen),
+    applying(outcome),
+  );
+  const { user } = renderStudio({ plugins, nav, path: '/clusterops/models/add?tier=student' });
+  await user.type(await screen.findByLabelText('Hugging Face name'), 'Qwen/Qwen2.5-7B-Instruct');
+  await user.type(screen.getByLabelText('Folder name'), 'qwen2.5-7b');
+  expect(screen.queryByRole('button', { name: /Next/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Review download' }));
+  expect(await screen.findByText('Review download_model')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Next: wait for the files' })).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText(/Why are you making this change/), 'New model');
+  await user.click(screen.getByRole('button', { name: 'Check this change' }));
+  expect(seen).toEqual([
+    {
+      kind: 'download_model',
+      server: 'worker-2',
+      repository: 'Qwen/Qwen2.5-7B-Instruct',
+      folder: 'qwen2.5-7b',
+      dataset: false,
+      token_secret: null,
+    },
+  ]);
+}
+
 describe('adding a model', () => {
+  it('offers_no_next_step_until_a_download_is_sent_and_says_practice_mode_sent_nothing', async () => {
+    await downloadThroughTheWizard('dry_run');
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/Nothing was sent. Turn off practice mode/);
+    expect(screen.getByText(/Practice mode: none of this will happen/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next: wait for the files' })).not.toBeInTheDocument();
+  });
+
+  it('moves_on_to_the_files_once_a_download_is_sent', async () => {
+    await downloadThroughTheWizard('done');
+
+    expect(await screen.findByRole('button', { name: 'Next: wait for the files' })).toBeInTheDocument();
+  });
+
   it('shows_transfers_checks_and_embedding_models_on_the_model_files_page', async () => {
     server.use(
       serveApi('/api/clusterops/models', {

@@ -8,6 +8,11 @@ Every change that reaches `main` is listed here under the release that first shi
 
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0050, new permission `monitoring.view_usage` for admins).
 
+### Fixes
+
+- **Cluster console, Add a model**: the wizard's main button is now **Review download**, and **Next: wait for the files** appears only after a download was actually sent. Before, the main button moved on without downloading anything, which is why a Hugging Face model never appeared. In practice mode the wizard says that nothing was sent.
+- **Cluster console, practice mode**: every console page shows a **Console practice mode (console actions only)** bar, which says that fine-tuning, bookings and the queue are not covered and start real jobs. Change reviews say that none of the listed effects happen. The Files, Check and upload copy texts no longer promise results that practice mode never delivers. Model files opens the download review next to its form.
+
 ## v1.0.0-rc.1 (not tagged yet)
 
 Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0050 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
