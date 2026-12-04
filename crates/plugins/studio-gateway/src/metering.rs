@@ -3,29 +3,48 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicI32, Ordering};
+
 use futures::{Stream, StreamExt};
-use sqlx::PgPool;
-use studio_plugin::UserId;
-use studio_ports::inference::{FinishReason, InferenceError, StreamEvent, TokenStream, Usage};
+use serde::{Deserialize, Serialize};
+use studio_plugin::{IdempotencyKey, Job, PluginState, UserId};
+use studio_ports::inference::{
+    FinishReason, InferenceError, StreamEvent, Tier, TokenStream, Usage,
+};
 use time::OffsetDateTime;
 use tokio::time::{Instant, Sleep};
 use uuid::Uuid;
 
-use crate::domain::NewUsage;
-use crate::domain::{LabId, Outcome, Priority, RequestKind};
+use crate::budget::{self, Hold, Period, Windows};
+use crate::domain::{LabId, NewUsage, Outcome, Priority, RequestKind, Source};
+use crate::error::GatewayError;
 use crate::scheduler::Permit;
 use crate::store;
+
+static PRUNE_ASKED_ON: AtomicI32 = AtomicI32::new(0);
+
+#[derive(Serialize, Deserialize)]
+pub struct PruneUsage;
+
+impl Job for PruneUsage {
+    const KIND: &'static str = "gateway.prune_usage";
+}
 
 const IDLE_LIMIT: Duration = Duration::from_secs(60);
 
 pub struct Draft {
-    pub pool: PgPool,
+    pub state: PluginState,
     pub id: Uuid,
     pub user: UserId,
     pub lab: Option<LabId>,
-    pub priority: Priority,
+    pub priority: Option<Priority>,
     pub model: String,
     pub kind: RequestKind,
+    pub source: Source,
+    pub tier: Option<Tier>,
+    pub access_key: Option<Uuid>,
+    pub hold: Option<Hold>,
     pub requested: Option<NonZeroU32>,
     pub granted: Option<NonZeroU32>,
     pub prompt_estimate: u32,
@@ -68,11 +87,20 @@ impl Draft {
     }
 
     fn record(self, measured: Measured) {
+        let windows = Windows::at(self.at);
+        let hold = self.hold.unwrap_or_default();
         let usage = NewUsage {
             id: self.id,
             user: self.user,
             lab: self.lab,
             priority: self.priority,
+            source: self.source,
+            tier: self.tier,
+            access_key: self.access_key,
+            day: windows.day,
+            month: windows.month,
+            reserved_day: hold.reserved(Period::Day),
+            reserved_month: hold.reserved(Period::Month),
             model: self.model,
             kind: self.kind,
             outcome: measured.outcome,
@@ -85,11 +113,11 @@ impl Draft {
             duration_ms: millis(self.arrived.elapsed()),
             at: self.at,
         };
-        let pool = self.pool;
+        let state = self.state;
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
                 runtime.spawn(async move {
-                    if let Err(error) = store::insert_usage(&pool, &usage).await {
+                    if let Err(error) = settle(&state, &usage, &hold, windows).await {
                         tracing::warn!(%error, request = %usage.id, "a gateway usage row could not be written");
                     }
                 });
@@ -98,6 +126,37 @@ impl Draft {
                 tracing::warn!(%error, request = %usage.id, "a gateway usage row was dropped outside the runtime");
             }
         }
+    }
+}
+
+async fn settle(
+    state: &PluginState,
+    usage: &NewUsage,
+    hold: &Hold,
+    windows: Windows,
+) -> Result<(), GatewayError> {
+    let totals = store::insert_usage(state.db.pool(), usage).await?;
+    if !hold.rules.is_empty() {
+        let totals: BTreeMap<Period, budget::Spend> = totals
+            .into_iter()
+            .map(|total| (total.period, total.spend))
+            .collect();
+        budget::warn_crossed(state, usage.user, hold, &totals, windows, state.clock.now()).await?;
+    }
+    ask_for_pruning(state, windows).await;
+    Ok(())
+}
+
+async fn ask_for_pruning(state: &PluginState, windows: Windows) {
+    let day = windows.day.to_julian_day();
+    if PRUNE_ASKED_ON.swap(day, Ordering::Relaxed) == day {
+        return;
+    }
+    let Ok(key) = IdempotencyKey::new(format!("gateway-prune-usage-{}", windows.day)) else {
+        return;
+    };
+    if let Err(error) = state.jobs.enqueue(&PruneUsage, &key).await {
+        tracing::warn!(%error, "the usage pruning job could not be queued");
     }
 }
 
@@ -116,10 +175,15 @@ pub struct MeteredStream {
 }
 
 impl MeteredStream {
-    pub fn new(tokens: TokenStream, permit: Permit, draft: Draft, queue_wait: Duration) -> Self {
+    pub fn new(
+        tokens: TokenStream,
+        permit: Option<Permit>,
+        draft: Draft,
+        queue_wait: Duration,
+    ) -> Self {
         Self {
             tokens,
-            permit: Some(permit),
+            permit,
             draft: Some(draft),
             queue_wait,
             first_token: None,

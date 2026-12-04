@@ -78,6 +78,13 @@ pub enum GatewayError {
     NotAnEmbeddingModel(ModelId),
     #[error(transparent)]
     EmbeddingInput(#[from] EmbeddingInputRefused),
+    #[error("{message}")]
+    OverBudget {
+        message: String,
+        retry_after: Duration,
+    },
+    #[error("{0}")]
+    Forbidden(String),
 }
 
 impl From<PromptOverCap> for GatewayError {
@@ -146,6 +153,8 @@ impl GatewayError {
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
             Self::ModelOff(_) => (StatusCode::FORBIDDEN, "model_turned_off"),
             Self::NotAnEmbeddingModel(_) => (StatusCode::BAD_REQUEST, "not_an_embedding_model"),
+            Self::OverBudget { .. } => (StatusCode::TOO_MANY_REQUESTS, "budget_exhausted"),
+            Self::Forbidden(_) => (StatusCode::FORBIDDEN, "not_yours_to_see"),
         }
     }
 
@@ -173,7 +182,9 @@ impl GatewayError {
 
     fn retry_after(&self) -> Option<u64> {
         match self {
-            Self::QueueFull { retry_after, .. } => Some(retry_seconds(*retry_after)),
+            Self::QueueFull { retry_after, .. } | Self::OverBudget { retry_after, .. } => {
+                Some(retry_seconds(*retry_after))
+            }
             Self::InFlight { .. } => Some(1),
             _ => None,
         }

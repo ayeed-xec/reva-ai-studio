@@ -2,22 +2,28 @@
 
 mod http;
 
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::Extension;
 use axum::routing::{get, post};
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes};
 use studio_ports::inference::InferenceBackend;
+use studio_ports::metering::ChatMeter;
 
 pub const USE: Permission = Permission::new("chat.use");
 
 pub struct Chat {
     inference: Arc<dyn InferenceBackend>,
+    meter: Arc<dyn ChatMeter<PluginState>>,
 }
 
 impl Chat {
-    pub fn new(inference: Arc<dyn InferenceBackend>) -> Self {
-        Self { inference }
+    pub fn new(
+        inference: Arc<dyn InferenceBackend>,
+        meter: Arc<dyn ChatMeter<PluginState>>,
+    ) -> Self {
+        Self { inference, meter }
     }
 }
 
@@ -42,7 +48,13 @@ impl Plugin for Chat {
         let inference = Extension(Arc::clone(&self.inference));
         Routes::new()
             .route("/models", USE, get(http::models).layer(inference.clone()))
-            .route("/completions", USE, post(http::complete).layer(inference))
+            .route(
+                "/completions",
+                USE,
+                post(http::complete)
+                    .layer::<_, Infallible>(inference)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.meter))),
+            )
     }
 
     fn nav(&self) -> &'static [NavEntry] {

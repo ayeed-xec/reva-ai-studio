@@ -1,11 +1,14 @@
 #![forbid(unsafe_code)]
 
+mod budget;
+mod budget_http;
 mod domain;
 mod error;
 mod gateway;
 mod http;
 mod jobs;
 mod live;
+mod meter;
 mod metering;
 mod openai;
 mod private;
@@ -13,6 +16,8 @@ mod scheduler;
 mod service;
 mod store;
 mod tiers;
+mod usage;
+mod usage_http;
 
 use std::sync::Arc;
 
@@ -20,9 +25,12 @@ use axum::Extension;
 use axum::routing::{delete, get, post, put};
 use sqlx::PgPool;
 use studio_plugin::events::NotebookStopped;
-use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
+use studio_plugin::{
+    JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
+};
 use studio_ports::inference::InferenceBackend;
 use studio_ports::labs::LabAccess;
+use studio_ports::metering::ChatMeter;
 
 pub use live::ClassModelUsage;
 pub use private::{NoPrivateModels, PrivateModels};
@@ -34,6 +42,9 @@ pub use crate::service::access_key_owner;
 pub const USE: Permission = Permission::new("gateway.use");
 pub const CONFIGURE: Permission = Permission::new("gateway.configure");
 pub const USE_RESEARCH_MODELS: Permission = Permission::new("gateway.use_research_models");
+pub const VIEW_OWN_USAGE: Permission = Permission::new("gateway.view_own_usage");
+pub const VIEW_BATCH_USAGE: Permission = Permission::new("gateway.view_batch_usage");
+pub use budget::ENFORCE_BUDGETS;
 
 pub struct Gateway {
     shared: Arc<Shared>,
@@ -61,6 +72,10 @@ impl Gateway {
     pub fn class_model_usage(&self, pool: PgPool) -> ClassModelUsage {
         ClassModelUsage::new(pool, Arc::clone(&self.shared))
     }
+
+    pub fn chat_meter(&self) -> Arc<dyn ChatMeter<PluginState>> {
+        Arc::new(meter::GatewayMeter::new(Arc::clone(&self.shared)))
+    }
 }
 
 impl Plugin for Gateway {
@@ -77,7 +92,21 @@ impl Plugin for Gateway {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[USE, CONFIGURE, USE_RESEARCH_MODELS]
+        &[
+            USE,
+            CONFIGURE,
+            USE_RESEARCH_MODELS,
+            VIEW_OWN_USAGE,
+            VIEW_BATCH_USAGE,
+        ]
+    }
+
+    fn scoped_permissions(&self) -> &'static [Permission] {
+        &[VIEW_BATCH_USAGE]
+    }
+
+    fn policies(&self) -> &'static [PolicyField] {
+        &[budget::ENFORCE_BUDGETS, budget::RAW_USAGE_DAYS]
     }
 
     fn routes(&self) -> Routes {
@@ -145,6 +174,35 @@ impl Plugin for Gateway {
             )
             .route("/queue", CONFIGURE, get(http::queue).layer(shared))
             .route("/usage", CONFIGURE, get(http::usage))
+            .route("/usage/me", VIEW_OWN_USAGE, get(usage_http::mine))
+            .route("/usage/report", VIEW_OWN_USAGE, get(usage_http::report))
+            .route("/usage/export", VIEW_OWN_USAGE, get(usage_http::export))
+            .route(
+                "/usage/people/{user}",
+                VIEW_OWN_USAGE,
+                get(usage_http::person),
+            )
+            .route(
+                "/budgets",
+                CONFIGURE,
+                get(budget_http::book).put(budget_http::save),
+            )
+            .route("/budgets/{id}", CONFIGURE, delete(budget_http::remove))
+            .route(
+                "/budgets/people/{user}",
+                CONFIGURE,
+                get(budget_http::person),
+            )
+            .route(
+                "/budgets/people/{user}/top-up",
+                CONFIGURE,
+                post(budget_http::top_up),
+            )
+            .route(
+                "/budgets/people/{user}/lift",
+                CONFIGURE,
+                post(budget_http::lift),
+            )
             .route("/warm-up", CONFIGURE, post(http::warm_up))
     }
 
@@ -163,9 +221,33 @@ impl Plugin for Gateway {
                 permission: USE,
             },
             NavEntry {
+                section: "AI",
+                label: "My usage",
+                path: "/usage",
+                permission: VIEW_OWN_USAGE,
+            },
+            NavEntry {
+                section: "Teaching",
+                label: "Batch usage",
+                path: "/teaching/usage",
+                permission: VIEW_BATCH_USAGE,
+            },
+            NavEntry {
                 section: "Administration",
                 label: "Model gateway",
                 path: "/admin/gateway",
+                permission: CONFIGURE,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Token usage",
+                path: "/admin/usage",
+                permission: CONFIGURE,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Token budgets",
+                path: "/admin/budgets",
                 permission: CONFIGURE,
             },
         ]

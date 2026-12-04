@@ -28,9 +28,9 @@ async fn usage(
     sqlx::query(
         "INSERT INTO gateway_usage
              (id, user_id, lab_id, priority, model, outcome, granted_completion_tokens,
-              prompt_tokens, completion_tokens, queue_wait_ms, duration_ms, created_at, updated_at)
+              prompt_tokens, completion_tokens, queue_wait_ms, duration_ms, source, created_at, updated_at)
          VALUES ($1, $2, 'g09-sentiment', $3::gateway_priority, 'student-chat', 'completed',
-                 128, 20, 40, 5, 900, $4, $4)",
+                 128, 20, 40, 5, 900, 'lab', $4, $4)",
     )
     .bind(Uuid::now_v7())
     .bind(user)

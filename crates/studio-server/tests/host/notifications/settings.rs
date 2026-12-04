@@ -156,6 +156,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
         topics,
         [
             "booking.confirmed",
+            "gateway.budget_warning",
             "grading.released",
             "models.request_decided",
             "people.request_decided",
@@ -164,7 +165,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "teaching.new_lab",
         ]
     );
-    assert_eq!(list["templates"][1]["subject"], "{{lab}} is graded");
+    assert_eq!(list["templates"][2]["subject"], "{{lab}} is graded");
     Ok(())
 }
 

@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.action, c.target, c.before, c.after, c.reason, c.changed_by,\n                  u.display_name AS \"changed_by_name?\", c.changed_at\n           FROM gateway_budget_changes c\n           LEFT JOIN gateway_people u ON u.user_id = c.changed_by\n           ORDER BY c.changed_at DESC, c.id DESC\n           LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "action",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "target",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "before",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "after",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "changed_by",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "changed_by_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "changed_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "22edc0472af8306e8e7324c2ea0588a2a3e3206b8bda69dd680139d47943a399"
+}
