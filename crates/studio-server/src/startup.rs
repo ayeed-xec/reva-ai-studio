@@ -46,7 +46,12 @@ pub async fn assemble(
         secrets: Some(Arc::clone(&secrets)),
     };
     let langfuse = adapters::langfuse(config.telemetry.langfuse.as_ref(), dropped_traces)?;
-    let registry = registry(config, pool, onedrive, langfuse)?;
+    let registry = registry(
+        config,
+        pool,
+        onedrive,
+        adapters::with_people(pool.clone(), langfuse),
+    )?;
     let emergency_admin = config
         .emergency_admin
         .as_ref()

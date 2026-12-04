@@ -133,8 +133,6 @@ async fn chat_playground_and_embedding_calls_are_traced_with_who_asked_and_how_i
     assert!(chat.prompt_tokens > 0);
     assert!(chat.first_token.is_some());
     assert!(chat.first_token <= Some(chat.duration));
-    assert_eq!(chat.role.as_deref(), Some("student"));
-    assert_eq!(chat.cohort.as_deref(), Some(BATCH));
     assert!(
         chat.prompt
             .as_deref()
@@ -145,10 +143,6 @@ async fn chat_playground_and_embedding_calls_are_traced_with_who_asked_and_how_i
     let sources: Vec<&str> = all.iter().map(|trace| trace.source.as_str()).collect();
     assert_eq!(sources, ["chat", "playground", "embeddings"]);
     assert_eq!(all[2].kind, "embedding");
-    assert!(
-        all.iter()
-            .all(|trace| trace.cohort.as_deref() == Some(BATCH))
-    );
     Ok(())
 }
 
@@ -167,7 +161,6 @@ async fn no_e_mail_address_or_name_of_the_person_reaches_langfuse() -> TestResul
     assert!(!sent.contains("asha.rao"));
     assert!(!sent.contains(NAME));
     assert!(sent.contains(&student.user().as_uuid().to_string()));
-    assert!(sent.contains(BATCH));
     Ok(())
 }
 

@@ -647,22 +647,3 @@ fn stored(value: NonZeroU32) -> Result<i32, GatewayError> {
 fn count(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
-
-pub async fn trace_people(
-    executor: impl PgExecutor<'_>,
-    user: Uuid,
-) -> Result<(Option<String>, Option<String>), GatewayError> {
-    Ok(sqlx::query_as(
-        "SELECT \
-           (SELECT string_agg(DISTINCT r.key, ',' ORDER BY r.key) FROM role_assignments a \
-              JOIN roles r ON r.id = a.role_id \
-             WHERE a.user_id = $1 AND (a.expires_at IS NULL OR a.expires_at > now())), \
-           (SELECT string_agg(DISTINCT c.name, ',' ORDER BY c.name) FROM users u \
-              JOIN people_enrolments e ON lower(e.email) = lower(u.email) \
-              JOIN people_cohorts c ON c.id = e.cohort_id \
-             WHERE u.id = $1)",
-    )
-    .bind(user)
-    .fetch_one(executor)
-    .await?)
-}

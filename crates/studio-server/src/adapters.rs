@@ -55,6 +55,7 @@ use studio_ports::metrics::MetricsSource;
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;
 use studio_ports::submissions::Submissions;
+use studio_ports::traces::{ModelTrace, ModelTraces};
 use studio_ports::value::{InvalidValue, SecretText};
 use studio_queue::Queue;
 use studio_queue::config::Settings as QueueSettings;
@@ -71,6 +72,7 @@ use crate::kaggle::{IntakeShelf, LabFolderBridge};
 use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp, SecretsNotSetUp};
 use crate::notebooks::PgLabShelf;
 use crate::private_models::PrivateEngines;
+use crate::store;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const FAKE_CHAT_MODEL: &str = "fake-student-chat";
@@ -638,6 +640,48 @@ impl Ports {
             placement: None,
         })
     }
+}
+
+struct WithPeople {
+    pool: PgPool,
+    inner: Arc<dyn ModelTraces>,
+}
+
+impl ModelTraces for WithPeople {
+    fn enabled(&self) -> bool {
+        self.inner.enabled()
+    }
+
+    fn captures_content(&self) -> bool {
+        self.inner.captures_content()
+    }
+
+    fn record(&self, mut trace: ModelTrace) {
+        if !self.inner.enabled() {
+            return;
+        }
+        let pool = self.pool.clone();
+        let inner = Arc::clone(&self.inner);
+        tokio::spawn(async move {
+            match store::trace_people(&pool, trace.user).await {
+                Ok((role, cohort)) => {
+                    trace.role = role;
+                    trace.cohort = cohort;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, request = %trace.id, "the role and batch of a traced call could not be read");
+                }
+            }
+            inner.record(trace);
+        });
+    }
+}
+
+pub fn with_people(pool: PgPool, traces: Arc<dyn ModelTraces>) -> Arc<dyn ModelTraces> {
+    Arc::new(WithPeople {
+        pool,
+        inner: traces,
+    })
 }
 
 pub fn langfuse(

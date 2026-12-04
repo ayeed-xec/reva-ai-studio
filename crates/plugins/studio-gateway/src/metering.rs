@@ -212,7 +212,7 @@ impl Draft {
                         tracing::warn!(%error, request = %usage.id, "a gateway usage row could not be written");
                     }
                     if let Some((sink, trace)) = trace {
-                        send_trace(&state, sink.as_ref(), trace).await;
+                        sink.record(trace);
                     }
                 });
             }
@@ -221,19 +221,6 @@ impl Draft {
             }
         }
     }
-}
-
-async fn send_trace(state: &PluginState, sink: &dyn ModelTraces, mut trace: ModelTrace) {
-    match store::trace_people(state.db.pool(), trace.user).await {
-        Ok((role, cohort)) => {
-            trace.role = role;
-            trace.cohort = cohort;
-        }
-        Err(error) => {
-            tracing::warn!(%error, request = %trace.id, "the role and batch of a traced call could not be read");
-        }
-    }
-    sink.record(trace);
 }
 
 async fn settle(
