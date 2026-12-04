@@ -2,6 +2,7 @@ pub mod connections;
 mod error;
 pub mod features;
 mod file;
+pub mod langfuse;
 mod overlay;
 pub mod sign_in;
 mod store;
@@ -15,6 +16,7 @@ use axum::routing::{get, post, put};
 use sqlx::PgPool;
 use studio_auth::http::AuthState;
 use studio_auth::secret::SecretSource;
+use studio_observability::langfuse::Langfuse;
 use studio_plugin::{Clock, NavEntry, Permission, Routes};
 use time::OffsetDateTime;
 use tokio::sync::watch;
@@ -57,6 +59,7 @@ pub struct Settings {
     pub(crate) started_at: OffsetDateTime,
     pub(crate) restart: Restart,
     pub(crate) http: reqwest::Client,
+    pub(crate) langfuse: Option<Arc<Langfuse>>,
 }
 
 pub struct Setup {
@@ -111,7 +114,14 @@ impl Settings {
             from_file: Arc::new(setup.from_file),
             emergency_admin: setup.emergency_admin,
             restart: setup.restart,
+            langfuse: None,
         })
+    }
+
+    #[must_use]
+    pub fn with_langfuse(mut self, langfuse: Arc<Langfuse>) -> Self {
+        self.langfuse = Some(langfuse);
+        self
     }
 }
 
@@ -128,6 +138,8 @@ pub(crate) fn routes() -> Routes<Settings> {
             manage,
             post(connections::check),
         )
+        .route("/langfuse", manage, get(langfuse::view).put(langfuse::save))
+        .route("/langfuse/check", manage, post(langfuse::check))
         .route("/restart", manage, post(restart))
 }
 

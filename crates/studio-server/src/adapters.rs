@@ -685,10 +685,19 @@ pub fn with_people(pool: PgPool, traces: Arc<dyn ModelTraces>) -> Arc<dyn ModelT
 }
 
 pub fn langfuse(
-    config: Option<&LangfuseConfig>,
+    settings: Option<LangfuseSettings>,
     dropped: IntCounter,
 ) -> Result<Arc<Langfuse>, AdapterError> {
-    let settings = config
+    let http = reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()?;
+    Ok(Langfuse::start(http, settings, dropped))
+}
+
+pub fn langfuse_settings(
+    config: Option<&LangfuseConfig>,
+) -> Result<Option<LangfuseSettings>, AdapterError> {
+    config
         .map(|config| {
             if !(0.0..=1.0).contains(&config.sample_rate) {
                 return Err(AdapterError::LangfuseSampleRate);
@@ -704,11 +713,7 @@ pub fn langfuse(
                 capture_content: config.capture_content,
             })
         })
-        .transpose()?;
-    let http = reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .build()?;
-    Ok(Langfuse::start(http, settings, dropped))
+        .transpose()
 }
 
 fn blob_store(config: &BlobsConfig) -> Arc<dyn BlobStore> {

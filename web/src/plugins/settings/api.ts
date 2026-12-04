@@ -12,6 +12,8 @@ export type ConnectionCard = Schemas["ConnectionCard"];
 export type ConnectionForm = Schemas["ConnectionForm"];
 export type ConnectionCheck = Schemas["ConnectionCheck"];
 export type Origin = ConnectionCard["address_from"];
+export type LangfuseView = Schemas["LangfuseView"];
+export type LangfuseForm = Schemas["LangfuseForm"];
 export type FeatureCard = Schemas["FeatureCard"];
 export type FeaturePolicy = Schemas["FeaturePolicy"];
 export type FeatureForm = Schemas["FeatureForm"];
@@ -66,6 +68,19 @@ export function checkConnection(
       params: { path: { connection } },
     }),
   );
+}
+
+export const langfuseQuery = queryOptions({
+  queryKey: ["settings", "langfuse"],
+  queryFn: () => answerOf(studioApi.GET("/api/settings/langfuse")),
+});
+
+export function saveLangfuse(form: LangfuseForm): Promise<LangfuseView> {
+  return answerOf(studioApi.PUT("/api/settings/langfuse", { body: form }));
+}
+
+export function checkLangfuse(): Promise<ConnectionCheck> {
+  return answerOf(studioApi.POST("/api/settings/langfuse/check"));
 }
 
 export function restartStudio(): Promise<void> {

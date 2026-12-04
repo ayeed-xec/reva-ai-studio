@@ -10,6 +10,7 @@ import {
   type ConnectionCard as Card,
 } from "./api";
 import { ConnectionCard } from "./ConnectionCard";
+import { LangfuseCard } from "./LangfuseCard";
 
 function RestartPanel() {
   const [asked, setAsked] = useState(false);
@@ -100,6 +101,7 @@ export default function ConnectionsPage() {
       >
         {(loaded) => <Cards cards={loaded} />}
       </QueryStatus>
+      <LangfuseCard />
     </>
   );
 }

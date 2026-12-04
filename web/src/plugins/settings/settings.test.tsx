@@ -7,6 +7,7 @@ import { renderStudio } from "../../test/renderStudio";
 import { plugins } from "..";
 import type {
   ConnectionForm,
+  LangfuseForm,
   SignInSettingsForm,
   SignInSettingsView,
 } from "./api";
@@ -14,6 +15,7 @@ import {
   cards,
   entraDraft,
   fromFile,
+  langfuseOff,
   settingsHandlers,
   settingsNav,
 } from "./settings.fixtures";
@@ -231,7 +233,7 @@ describe("connections", () => {
     expect(
       within(router).getByRole("button", { name: "Check connection" }),
     ).toBeDisabled();
-    expect(screen.getByText("Not set")).toBeInTheDocument();
+    expect(screen.getAllByText("Not set")).toHaveLength(2);
     const researcher = screen.getByRole("form", {
       name: "Researcher model router connection",
     });
@@ -331,6 +333,95 @@ describe("connections", () => {
 
     expect(await within(cluster).findByRole("status")).toHaveTextContent(
       "did not accept the token",
+    );
+  });
+});
+
+describe("langfuse", () => {
+  it("saves_the_settings_with_a_write_only_secret_and_checks_them", async () => {
+    const sent: LangfuseForm[] = [];
+    server.use(
+      http.put("*/api/settings/langfuse", async ({ request }) => {
+        const form = (await request.json()) as LangfuseForm;
+        sent.push(form);
+        return HttpResponse.json({
+          ...langfuseOff,
+          enabled: form.enabled,
+          host: form.host,
+          public_key: form.public_key,
+          sample_rate: form.sample_rate,
+          capture_content: form.capture_content,
+          from: "studio",
+          saved: { saved_at: "2026-12-05T09:00:00Z", saved_by: "Admin" },
+          secret_key: {
+            from: "studio",
+            set: { set_at: "2026-12-05T09:00:00Z", set_by: "Admin" },
+          },
+        });
+      }),
+      http.post("*/api/settings/langfuse/check", () =>
+        HttpResponse.json({
+          connected: true,
+          message:
+            "Connected. Langfuse at langfuse.gpu.reva.edu.in accepted the project keys.",
+        }),
+      ),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: settingsNav,
+      path: connections,
+    });
+
+    const card = await screen.findByRole("form", {
+      name: "Langfuse connection",
+    });
+    expect(
+      within(card).getByRole("button", { name: "Check connection" }),
+    ).toBeDisabled();
+    await user.click(
+      within(card).getByRole("checkbox", {
+        name: "Send model-call traces to Langfuse",
+      }),
+    );
+    await user.type(
+      within(card).getByLabelText("Langfuse address"),
+      "https://langfuse.gpu.reva.edu.in",
+    );
+    await user.type(within(card).getByLabelText("Public key"), "pk-lf-1");
+    await user.type(within(card).getByLabelText("Secret key"), "sk-lf-1");
+    await user.clear(within(card).getByLabelText("Share of calls to send"));
+    await user.type(
+      within(card).getByLabelText("Share of calls to send"),
+      "0.25",
+    );
+    await user.click(
+      within(card).getByRole("checkbox", {
+        name: "Keep prompt and answer text",
+      }),
+    );
+    await user.click(within(card).getByRole("button", { name: "Save" }));
+
+    const saved = await screen.findByRole("form", {
+      name: "Langfuse connection",
+    });
+    expect(await within(saved).findByText(/Set on/)).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        enabled: true,
+        host: "https://langfuse.gpu.reva.edu.in",
+        public_key: "pk-lf-1",
+        secret_key: "sk-lf-1",
+        sample_rate: 0.25,
+        capture_content: false,
+      },
+    ]);
+    expect(within(saved).getByLabelText("Secret key")).toHaveValue("");
+    await user.click(
+      within(saved).getByRole("button", { name: "Check connection" }),
+    );
+    expect(await within(saved).findByRole("status")).toHaveTextContent(
+      "accepted the project keys",
     );
   });
 });

@@ -44,7 +44,7 @@ struct SavedAddress {
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Origin {
+pub(crate) enum Origin {
     File,
     Studio,
     Missing,
@@ -75,6 +75,12 @@ struct TokenCard {
 pub(crate) struct CheckResult {
     connected: bool,
     message: String,
+}
+
+impl CheckResult {
+    pub(crate) fn new(connected: bool, message: String) -> Self {
+        Self { connected, message }
+    }
 }
 
 impl Connection {
