@@ -649,12 +649,10 @@ impl Ports {
         let http = http()?;
         let courier = Courier::from_config(notifications, http.clone())?;
         let roster: Arc<dyn Roster> = Arc::new(ClassLists::new(pool.clone()));
-        let live = Clients {
-            inference: Live::new(inference_backend(inference, http.clone())?),
-            metrics: Live::new(metrics_source(metrics, http)?),
-            compute: None,
-            cluster: ClusterClients::default(),
-        };
+        let live = Clients::of(
+            inference_backend(inference, http.clone())?,
+            metrics_source(metrics, http)?,
+        );
         Ok(Self {
             inference: Arc::new(live.inference.clone()),
             metrics: Arc::new(live.metrics.clone()),

@@ -55,6 +55,17 @@ pub struct Clients {
     pub cluster: ClusterClients,
 }
 
+impl Clients {
+    pub fn of(inference: Arc<dyn InferenceBackend>, metrics: Arc<dyn MetricsSource>) -> Self {
+        Self {
+            inference: Live::new(inference),
+            metrics: Live::new(metrics),
+            compute: None,
+            cluster: ClusterClients::default(),
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct ClusterClients {
     pub console: Arc<OnceLock<Live<Console>>>,
