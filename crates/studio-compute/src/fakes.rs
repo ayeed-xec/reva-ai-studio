@@ -23,6 +23,7 @@ pub struct InMemoryCompute {
 struct Cluster {
     workloads: BTreeMap<(Namespace, WorkloadName), Workload>,
     deletions: Vec<Deletion>,
+    new_phase: Option<WorkloadPhase>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +61,10 @@ impl InMemoryCompute {
             .get_mut(&(namespace.clone(), name.clone()))
             .map(|workload| workload.phase = phase)
             .is_some()
+    }
+
+    pub fn start_new_workloads_as(&self, phase: WorkloadPhase) {
+        self.lock().new_phase = Some(phase);
     }
 
     pub fn set_address(&self, namespace: &Namespace, name: &WorkloadName, address: &str) -> bool {
@@ -145,7 +150,7 @@ impl ComputeProvider for InMemoryCompute {
         }
         let workload = Workload {
             spec: spec.clone(),
-            phase: WorkloadPhase::Pending,
+            phase: cluster.new_phase.clone().unwrap_or(WorkloadPhase::Pending),
             scheduled_on: spec.pinned_node.clone(),
             report: None,
             address: None,

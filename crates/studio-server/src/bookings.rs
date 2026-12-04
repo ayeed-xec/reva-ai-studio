@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use sqlx::PgPool;
-use studio_booking::sessions::{self, SessionTemplate};
+use studio_booking::sessions::SessionTemplate;
 use studio_compute::names::ResourceName;
 use studio_compute::provider::ComputeProvider;
 use studio_finetune::booking::{Booking, BookingId, Bookings, BookingsError};
@@ -56,9 +56,15 @@ impl Bookings for PgBookings {
             return Ok(());
         };
         let booking = studio_booking::domain::names::BookingId::from_uuid(id.as_uuid());
-        sessions::stop(compute.as_ref(), template, booking)
-            .await
-            .map_err(|error| BookingsError::Unavailable(error.to_string()))
+        studio_booking::service::close_session(
+            &self.pool,
+            compute.as_ref(),
+            template,
+            booking,
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .map_err(|error| BookingsError::Unavailable(error.to_string()))
     }
 }
 

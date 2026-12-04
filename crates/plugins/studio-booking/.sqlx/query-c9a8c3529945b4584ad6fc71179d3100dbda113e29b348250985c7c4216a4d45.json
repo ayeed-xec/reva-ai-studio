@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,\n                  created_at\n           FROM booking_bookings\n           WHERE state = 'standby' AND pool = $1\n           ORDER BY created_at\n           FOR UPDATE",
+  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,\n                  minutes_lost, ended_at, charged_at, created_at\n           FROM booking_bookings\n           WHERE id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -75,33 +75,33 @@
       },
       {
         "ordinal": 9,
-        "name": "ended_at",
+        "name": "session_lost_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 10,
+        "name": "minutes_lost",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "charged_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        {
-          "Custom": {
-            "name": "booking_pool",
-            "kind": {
-              "Enum": [
-                "student",
-                "researcher"
-              ]
-            }
-          }
-        }
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -115,9 +115,11 @@
       true,
       true,
       true,
+      false,
+      true,
       true,
       false
     ]
   },
-  "hash": "5816d6ee77d5732817ebd441b45a2c31993e6963a0661260e1d086886ebfe50d"
+  "hash": "c9a8c3529945b4584ad6fc71179d3100dbda113e29b348250985c7c4216a4d45"
 }

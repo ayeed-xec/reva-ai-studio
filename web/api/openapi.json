@@ -27021,7 +27021,8 @@
             "enum": [
               "running",
               "done",
-              "failed"
+              "failed",
+              "unreadable"
             ]
           },
           "folders": {

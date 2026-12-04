@@ -19,6 +19,7 @@ use studio_compute::fakes::{InMemoryCompute, InMemoryFinetune};
 use studio_compute::finetune::FinetuneSettings;
 use studio_compute::names::{Namespace, ResourceName};
 use studio_compute::node::{GpuNode, GpuResource};
+use studio_compute::workload::WorkloadPhase;
 use studio_db::TestDb;
 use studio_plugin::{Caller, Clock, EventBus, Features, ManualClock, Plugin, PluginState, UserId};
 use studio_ports::fakes::RecordedMetrics;
@@ -118,6 +119,7 @@ impl Studio {
                 &[("nvidia.com/gpu", 1), (STUDENT_RESOURCE, advertised)],
             )?)
             .with_node(node(RESEARCH_NODE, &[(RESEARCH_RESOURCE, 4)])?);
+        compute.start_new_workloads_as(WorkloadPhase::Running);
         let studio = Self {
             db: TestDb::new().await?,
             settings,

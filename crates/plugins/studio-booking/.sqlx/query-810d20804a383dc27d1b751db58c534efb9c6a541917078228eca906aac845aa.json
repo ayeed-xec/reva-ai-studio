@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,\n                  created_at\n           FROM booking_bookings\n           WHERE id = $1\n           FOR UPDATE",
+  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,\n                  minutes_lost, ended_at, charged_at, created_at\n           FROM booking_bookings\n           WHERE id = $1\n           FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -75,16 +75,26 @@
       },
       {
         "ordinal": 9,
-        "name": "ended_at",
+        "name": "session_lost_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 10,
+        "name": "minutes_lost",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "charged_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
@@ -105,9 +115,11 @@
       true,
       true,
       true,
+      false,
+      true,
       true,
       false
     ]
   },
-  "hash": "038650db28b678a0972b6a8c8017f9bb9d63998463bdb7fd421cfe5ef80f7962"
+  "hash": "810d20804a383dc27d1b751db58c534efb9c6a541917078228eca906aac845aa"
 }
