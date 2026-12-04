@@ -20,7 +20,7 @@ use studio_ports::inference::{
 
 use crate::error::{GatewayError, OpenAiDetail, OpenAiError};
 use crate::gateway::Gateway;
-use crate::service::{self, Answer, EmbeddingAsk, Question};
+use crate::service::{self, Answer, Credentials, EmbeddingAsk, Question};
 use crate::{store, tiers};
 
 const QUEUE_WAIT_HEADER: HeaderName = HeaderName::from_static("x-studio-queue-wait-ms");
@@ -243,7 +243,7 @@ pub async fn embeddings(
             .map_err(|error| GatewayError::InvalidRequest(format!("{error}.")))?,
         inputs: texts(body.input)?,
     };
-    let embedded = service::embed(&gateway, &state, &caller, lab_token(&headers), ask).await?;
+    let embedded = service::embed(&gateway, &state, &caller, credentials(&headers), ask).await?;
     let queue_wait =
         HeaderValue::from(u64::try_from(embedded.queue_wait.as_millis()).unwrap_or(u64::MAX));
     let mut response = Json(EmbeddingList {
@@ -323,7 +323,7 @@ pub async fn chat_completions(
         &gateway,
         &state,
         &caller,
-        lab_token(&headers),
+        credentials(&headers),
         question(body)?,
     )
     .await?;
@@ -346,6 +346,16 @@ fn lab_token(headers: &HeaderMap) -> Option<&str> {
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(service::lab_token_of)
+}
+
+fn credentials(headers: &HeaderMap) -> Credentials<'_> {
+    let authorization = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    Credentials {
+        lab_token: authorization.and_then(service::lab_token_of),
+        access_key: authorization.and_then(service::access_key_of),
+    }
 }
 
 fn question(body: ChatCompletionBody) -> Result<Question, GatewayError> {

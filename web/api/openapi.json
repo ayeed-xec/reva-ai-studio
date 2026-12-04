@@ -5564,6 +5564,544 @@
         }
       }
     },
+    "/api/gateway/usage/me": {
+      "get": {
+        "operationId": "getMyTokenUsage",
+        "responses": {
+          "200": {
+            "description": "The signed-in person's tokens today and this month, by model and source, and their budgets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyUsage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/usage/report": {
+      "get": {
+        "operationId": "getTokenUsageReport",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UsageSource"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lab",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batch",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tokens over time and broken down, for the people the caller may see: everyone for admins, their batches for faculty, themselves otherwise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date, range or grouping is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/usage/export": {
+      "get": {
+        "operationId": "exportTokenUsage",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UsageSource"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lab",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batch",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daily usage rows as CSV: day, person_id, name, role, source, model, lab, requests, refused, input_tokens, output_tokens.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date or range is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/usage/people/{user}": {
+      "get": {
+        "operationId": "getPersonTokenUsage",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UsageSource"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lab",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batch",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One person's usage, recent requests and budgets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonUsage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person is outside the caller's batches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/budgets": {
+      "get": {
+        "operationId": "getTokenBudgets",
+        "responses": {
+          "200": {
+            "description": "Every budget, whether budgets are enforced, and the latest changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetBook"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveTokenBudget",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenBudgetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved budget; a budget for the same target and period is replaced.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenBudget"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The limit, warning level, role or reason is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The batch no longer exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/budgets/{id}": {
+      "delete": {
+        "operationId": "deleteTokenBudget",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The budget is removed."
+          },
+          "404": {
+            "description": "There is no such budget.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/budgets/people/{user}": {
+      "get": {
+        "operationId": "getPersonBudgets",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The budgets that apply to the person now and how much is left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonBudgets"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/budgets/people/{user}/top-up": {
+      "post": {
+        "operationId": "topUpPersonBudget",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetTopUpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Extra tokens for the current day or month.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonBudgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The amount or reason is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/budgets/people/{user}/lift": {
+      "post": {
+        "operationId": "liftPersonBudget",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetLiftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cap is lifted, or put back, for the current day or month.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonBudgets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/gateway/warm-up": {
       "post": {
         "operationId": "warmUpModels",
@@ -20068,6 +20606,714 @@
             "items": {
               "$ref": "#/components/schemas/ClassUsage"
             }
+          }
+        }
+      },
+      "UsageSource": {
+        "type": "string",
+        "enum": [
+          "chat",
+          "playground",
+          "lab",
+          "api_key",
+          "embeddings"
+        ]
+      },
+      "BudgetPeriod": {
+        "type": "string",
+        "enum": [
+          "day",
+          "month"
+        ]
+      },
+      "BudgetMeasure": {
+        "type": "string",
+        "enum": [
+          "input",
+          "output",
+          "total"
+        ]
+      },
+      "BudgetScope": {
+        "type": "string",
+        "enum": [
+          "role",
+          "batch",
+          "person"
+        ]
+      },
+      "UsageTotals": {
+        "type": "object",
+        "required": [
+          "requests",
+          "refused",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UsageSlice": {
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "requests",
+          "refused",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UsagePoint": {
+        "type": "object",
+        "required": [
+          "start",
+          "requests",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UsageReport": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "bucket",
+          "totals",
+          "series",
+          "by_source",
+          "by_model",
+          "by_lab",
+          "by_role",
+          "by_batch",
+          "top_people"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsagePoint"
+            }
+          },
+          "by_source": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          },
+          "by_model": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          },
+          "by_lab": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          },
+          "by_role": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          },
+          "by_batch": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          },
+          "top_people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          }
+        }
+      },
+      "UsageRequest": {
+        "type": "object",
+        "required": [
+          "at",
+          "source",
+          "model",
+          "lab_id",
+          "outcome",
+          "input_tokens",
+          "output_tokens",
+          "duration_ms"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/UsageSource"
+          },
+          "model": {
+            "type": "string"
+          },
+          "lab_id": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "input_tokens": {
+            "type": "integer"
+          },
+          "output_tokens": {
+            "type": "integer"
+          },
+          "duration_ms": {
+            "type": "integer"
+          }
+        }
+      },
+      "BudgetStatus": {
+        "type": "object",
+        "required": [
+          "period",
+          "measure",
+          "set_for",
+          "limit_tokens",
+          "top_up_tokens",
+          "used_tokens",
+          "remaining_tokens",
+          "percent_used",
+          "warn_percent",
+          "lifted",
+          "resets_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod"
+          },
+          "measure": {
+            "$ref": "#/components/schemas/BudgetMeasure"
+          },
+          "set_for": {
+            "$ref": "#/components/schemas/BudgetScope"
+          },
+          "limit_tokens": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top_up_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "remaining_tokens": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percent_used": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warn_percent": {
+            "type": "integer"
+          },
+          "lifted": {
+            "type": "boolean"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MyUsage": {
+        "type": "object",
+        "required": [
+          "today",
+          "this_month",
+          "days",
+          "by_model",
+          "by_source",
+          "budgets",
+          "enforced"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "this_month": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsagePoint"
+            }
+          },
+          "by_model": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          },
+          "by_source": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageSlice"
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetStatus"
+            }
+          },
+          "enforced": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PersonUsage": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "report",
+          "recent",
+          "budgets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "report": {
+            "$ref": "#/components/schemas/UsageReport"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRequest"
+            }
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetStatus"
+            }
+          }
+        }
+      },
+      "PersonBudgets": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "budgets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetStatus"
+            }
+          }
+        }
+      },
+      "BudgetTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "role"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "role"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "faculty",
+                  "researcher",
+                  "student"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "batch"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "person"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "TokenBudget": {
+        "type": "object",
+        "required": [
+          "id",
+          "target",
+          "target_name",
+          "period",
+          "measure",
+          "limit_tokens",
+          "warn_percent",
+          "reason",
+          "updated_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "$ref": "#/components/schemas/BudgetTarget"
+          },
+          "target_name": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod"
+          },
+          "measure": {
+            "$ref": "#/components/schemas/BudgetMeasure"
+          },
+          "limit_tokens": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warn_percent": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TokenBudgetRequest": {
+        "type": "object",
+        "required": [
+          "target",
+          "period",
+          "measure",
+          "limit_tokens",
+          "warn_percent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/BudgetTarget"
+          },
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod"
+          },
+          "measure": {
+            "$ref": "#/components/schemas/BudgetMeasure"
+          },
+          "limit_tokens": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warn_percent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "BudgetChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "target",
+          "before",
+          "after",
+          "reason",
+          "changed_by",
+          "changed_by_name",
+          "changed_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "set",
+              "removed",
+              "top_up",
+              "lifted"
+            ]
+          },
+          "target": {},
+          "before": {},
+          "after": {},
+          "reason": {
+            "type": "string"
+          },
+          "changed_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "changed_by_name": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BudgetBook": {
+        "type": "object",
+        "required": [
+          "enforced",
+          "budgets",
+          "changes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "enforced": {
+            "type": "boolean"
+          },
+          "budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenBudget"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetChange"
+            }
+          }
+        }
+      },
+      "BudgetTopUpRequest": {
+        "type": "object",
+        "required": [
+          "period",
+          "tokens",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod"
+          },
+          "tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "BudgetLiftRequest": {
+        "type": "object",
+        "required": [
+          "period",
+          "lifted",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod"
+          },
+          "lifted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },

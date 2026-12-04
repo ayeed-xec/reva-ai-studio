@@ -1215,6 +1215,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gateway/usage/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyTokenUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/usage/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTokenUsageReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/usage/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportTokenUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/usage/people/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPersonTokenUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTokenBudgets"];
+        put: operations["saveTokenBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteTokenBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/people/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPersonBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/people/{user}/top-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["topUpPersonBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/budgets/people/{user}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["liftPersonBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gateway/warm-up": {
         parameters: {
             query?: never;
@@ -4313,6 +4457,140 @@ export interface components {
         GatewayUsage: {
             since: string;
             classes: components["schemas"]["ClassUsage"][];
+        };
+        UsageSource: "chat" | "playground" | "lab" | "api_key" | "embeddings";
+        BudgetPeriod: "day" | "month";
+        BudgetMeasure: "input" | "output" | "total";
+        BudgetScope: "role" | "batch" | "person";
+        UsageTotals: {
+            requests: number;
+            refused: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        UsageSlice: {
+            key: string;
+            label: string;
+            requests: number;
+            refused: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        UsagePoint: {
+            start: string;
+            requests: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        UsageReport: {
+            from: string;
+            to: string;
+            bucket: "day" | "week" | "month";
+            totals: components["schemas"]["UsageTotals"];
+            series: components["schemas"]["UsagePoint"][];
+            by_source: components["schemas"]["UsageSlice"][];
+            by_model: components["schemas"]["UsageSlice"][];
+            by_lab: components["schemas"]["UsageSlice"][];
+            by_role: components["schemas"]["UsageSlice"][];
+            by_batch: components["schemas"]["UsageSlice"][];
+            top_people: components["schemas"]["UsageSlice"][];
+        };
+        UsageRequest: {
+            at: string;
+            source: components["schemas"]["UsageSource"];
+            model: string;
+            lab_id: string | null;
+            outcome: string;
+            input_tokens: number;
+            output_tokens: number;
+            duration_ms: number;
+        };
+        BudgetStatus: {
+            period: components["schemas"]["BudgetPeriod"];
+            measure: components["schemas"]["BudgetMeasure"];
+            set_for: components["schemas"]["BudgetScope"];
+            limit_tokens: number | null;
+            top_up_tokens: number;
+            used_tokens: number;
+            remaining_tokens: number | null;
+            percent_used: number | null;
+            warn_percent: number;
+            lifted: boolean;
+            resets_at: string;
+        };
+        MyUsage: {
+            today: components["schemas"]["UsageTotals"];
+            this_month: components["schemas"]["UsageTotals"];
+            days: components["schemas"]["UsagePoint"][];
+            by_model: components["schemas"]["UsageSlice"][];
+            by_source: components["schemas"]["UsageSlice"][];
+            budgets: components["schemas"]["BudgetStatus"][];
+            enforced: boolean;
+        };
+        PersonUsage: {
+            user_id: string;
+            report: components["schemas"]["UsageReport"];
+            recent: components["schemas"]["UsageRequest"][];
+            budgets: components["schemas"]["BudgetStatus"][];
+        };
+        PersonBudgets: {
+            user_id: string;
+            budgets: components["schemas"]["BudgetStatus"][];
+        };
+        BudgetTarget: {
+            kind: "role";
+            role: "admin" | "faculty" | "researcher" | "student";
+        } | {
+            kind: "batch";
+            id: string;
+        } | {
+            kind: "person";
+            id: string;
+        };
+        TokenBudget: {
+            id: string;
+            target: components["schemas"]["BudgetTarget"];
+            target_name: string;
+            period: components["schemas"]["BudgetPeriod"];
+            measure: components["schemas"]["BudgetMeasure"];
+            limit_tokens: number | null;
+            warn_percent: number;
+            reason: string;
+            updated_at: string;
+        };
+        TokenBudgetRequest: {
+            target: components["schemas"]["BudgetTarget"];
+            period: components["schemas"]["BudgetPeriod"];
+            measure: components["schemas"]["BudgetMeasure"];
+            limit_tokens: number | null;
+            warn_percent: number;
+            reason?: string;
+        };
+        BudgetChange: {
+            id: string;
+            action: "set" | "removed" | "top_up" | "lifted";
+            target: unknown;
+            before: unknown;
+            after: unknown;
+            reason: string;
+            changed_by: string;
+            changed_by_name: string | null;
+            changed_at: string;
+        };
+        BudgetBook: {
+            enforced: boolean;
+            budgets: components["schemas"]["TokenBudget"][];
+            changes: components["schemas"]["BudgetChange"][];
+        };
+        BudgetTopUpRequest: {
+            period: components["schemas"]["BudgetPeriod"];
+            tokens: number;
+            reason: string;
+        };
+        BudgetLiftRequest: {
+            period: components["schemas"]["BudgetPeriod"];
+            lifted: boolean;
+            reason: string;
         };
         Notebook: {
             [key: string]: unknown;
@@ -11019,6 +11297,309 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GatewayUsage"];
+                };
+            };
+        };
+    };
+    getMyTokenUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyUsage"];
+                };
+            };
+        };
+    };
+    getTokenUsageReport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                bucket?: "day" | "week" | "month";
+                source?: components["schemas"]["UsageSource"];
+                model?: string;
+                lab?: string;
+                role?: string;
+                batch?: string;
+                user?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportTokenUsage: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                bucket?: "day" | "week" | "month";
+                source?: components["schemas"]["UsageSource"];
+                model?: string;
+                lab?: string;
+                role?: string;
+                batch?: string;
+                user?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPersonTokenUsage: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                bucket?: "day" | "week" | "month";
+                source?: components["schemas"]["UsageSource"];
+                model?: string;
+                lab?: string;
+                role?: string;
+                batch?: string;
+            };
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonUsage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getTokenBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetBook"];
+                };
+            };
+        };
+    };
+    saveTokenBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenBudgetRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenBudget"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteTokenBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPersonBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBudgets"];
+                };
+            };
+        };
+    };
+    topUpPersonBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetTopUpRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBudgets"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    liftPersonBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetLiftRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBudgets"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

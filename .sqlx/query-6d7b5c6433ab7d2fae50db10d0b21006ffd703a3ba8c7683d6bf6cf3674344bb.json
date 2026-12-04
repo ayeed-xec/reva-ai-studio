@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM gateway_budgets\n         WHERE scope = $1 AND period = $5\n           AND (role = $2 OR $2 IS NULL)\n           AND (batch_id = $3 OR $3 IS NULL)\n           AND (user_id = $4 OR $4 IS NULL)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "gateway_budget_scope",
+            "kind": {
+              "Enum": [
+                "role",
+                "batch",
+                "person"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "gateway_budget_period",
+            "kind": {
+              "Enum": [
+                "day",
+                "month"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6d7b5c6433ab7d2fae50db10d0b21006ffd703a3ba8c7683d6bf6cf3674344bb"
+}

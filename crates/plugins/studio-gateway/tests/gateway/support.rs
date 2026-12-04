@@ -13,13 +13,15 @@ use studio_auth::secret::SecretString;
 use studio_auth::service::create_local_account;
 use studio_db::TestDb;
 use studio_gateway::{
-    CONFIGURE, ClassModelUsage, Gateway, NoPrivateModels, PrivateModels, USE, USE_RESEARCH_MODELS,
+    CONFIGURE, ClassModelUsage, ENFORCE_BUDGETS, Gateway, NoPrivateModels, PrivateModels, USE,
+    USE_RESEARCH_MODELS, VIEW_OWN_USAGE,
 };
 use studio_observability::Metrics;
 use studio_plugin::{Caller, Clock, EventBus, JobHandler, ManualClock, PluginState, UserId};
 use studio_ports::fakes::{InMemoryLabAccess, ScriptedInference};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::labs::LabAccess;
+use studio_ports::metering::ChatMeter;
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
 use time::OffsetDateTime;
@@ -40,6 +42,7 @@ pub struct Lab {
     pub clock: Arc<ManualClock>,
     pub jobs: Vec<JobHandler>,
     pub usage: ClassModelUsage,
+    pub meter: Arc<dyn ChatMeter<PluginState>>,
     database: TestDb,
 }
 
@@ -91,7 +94,10 @@ pub fn researcher() -> Caller {
 }
 
 pub fn admin() -> Caller {
-    Caller::new(UserId::from_uuid(Uuid::now_v7()), [CONFIGURE])
+    Caller::new(
+        UserId::from_uuid(Uuid::now_v7()),
+        [CONFIGURE, VIEW_OWN_USAGE],
+    )
 }
 
 pub fn question(text: &str) -> Value {
@@ -129,6 +135,7 @@ pub async fn lab_with_private(
     let database = TestDb::new().await?;
     let gateway = Gateway::with_private_models(backend, labs, private);
     let usage = gateway.class_model_usage(database.db().pool().clone());
+    let meter = gateway.chat_meter();
     let registry = Registry::new(vec![Box::new(gateway)])?;
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
@@ -151,6 +158,7 @@ pub async fn lab_with_private(
         clock,
         jobs: registry.jobs(),
         usage,
+        meter,
         database,
     })
 }
@@ -352,11 +360,117 @@ impl Lab {
             .ok_or_else(|| "the minted token has no secret".into())
     }
 
+    pub fn pool(&self) -> &sqlx::PgPool {
+        self.database.db().pool()
+    }
+
+    pub fn enforce_budgets(&self, on: bool) -> Result<(), Failure> {
+        self.state.features.set(&ENFORCE_BUDGETS, &json!(on))?;
+        Ok(())
+    }
+
+    pub async fn set_budget(&self, budget: &Value) -> Result<Value, Failure> {
+        let saved = self
+            .call(&admin(), Method::PUT, "/api/gateway/budgets", Some(budget))
+            .await?;
+        if saved.status != StatusCode::OK {
+            return Err(format!("the budget was refused: {}", saved.text).into());
+        }
+        Ok(saved.json()?)
+    }
+
+    pub async fn person_in(
+        &self,
+        role: &str,
+        batch: Option<Uuid>,
+        permissions: &[studio_plugin::Permission],
+    ) -> Result<Caller, Failure> {
+        let id = Uuid::now_v7();
+        let email = format!("{}@reva.test", id.simple());
+        sqlx::query("INSERT INTO users (id, display_name, email) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(format!("{role} {}", &id.simple().to_string()[24..]))
+            .bind(&email)
+            .execute(self.pool())
+            .await?;
+        sqlx::query(
+            "INSERT INTO role_assignments (id, user_id, role_id, scope, source)
+             SELECT gen_random_uuid(), $1, id, 'global', 'system' FROM roles WHERE key = $2",
+        )
+        .bind(id)
+        .bind(role)
+        .execute(self.pool())
+        .await?;
+        if let Some(batch) = batch {
+            sqlx::query(
+                "INSERT INTO people_enrolments (id, cohort_id, roll_number, display_name, email)
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(batch)
+            .bind(id.simple().to_string())
+            .bind("Enrolled student")
+            .bind(&email)
+            .execute(self.pool())
+            .await?;
+        }
+        Ok(Caller::new(
+            UserId::from_uuid(id),
+            permissions.iter().copied().chain([USE, VIEW_OWN_USAGE]),
+        ))
+    }
+
+    pub async fn batch(&self, name: &str) -> Result<Uuid, Failure> {
+        let id = Uuid::now_v7();
+        sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, $2, 1)")
+            .bind(id)
+            .bind(name)
+            .execute(self.pool())
+            .await?;
+        Ok(id)
+    }
+
+    pub async fn sources(&self, expected: usize) -> Result<Vec<SourceRow>, Failure> {
+        let started = tokio::time::Instant::now();
+        loop {
+            let rows: Vec<SourceRow> = sqlx::query_as(
+                "SELECT user_id, source::text AS source, tier, access_key_id, outcome::text AS outcome,
+                        prompt_tokens, completion_tokens
+                 FROM gateway_usage ORDER BY created_at, id",
+            )
+            .fetch_all(self.pool())
+            .await?;
+            if rows.len() >= expected || started.elapsed() > USAGE_WAIT {
+                return Ok(rows);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    pub async fn settled(&self, user: Uuid, requests: i64) -> Result<(), Failure> {
+        let started = tokio::time::Instant::now();
+        loop {
+            let seen: i64 = sqlx::query_scalar(
+                "SELECT coalesce(sum(requests), 0)::bigint FROM gateway_usage_daily WHERE user_id = $1",
+            )
+            .bind(user)
+            .fetch_one(self.pool())
+            .await?;
+            if seen >= requests {
+                return Ok(());
+            }
+            if started.elapsed() > USAGE_WAIT {
+                return Err(format!("only {seen} of {requests} requests were recorded").into());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     pub async fn usage_rows(&self, expected: usize) -> Result<Vec<UsageRow>, Failure> {
         let started = tokio::time::Instant::now();
         loop {
             let rows: Vec<UsageRow> = sqlx::query_as(
-                "SELECT user_id, lab_id, priority::text AS priority, outcome::text AS outcome,
+                "SELECT user_id, lab_id, coalesce(priority::text, 'chat') AS priority, outcome::text AS outcome,
                         requested_completion_tokens, granted_completion_tokens, completion_tokens
                  FROM gateway_usage ORDER BY created_at, id",
             )
@@ -368,6 +482,17 @@ impl Lab {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct SourceRow {
+    pub user_id: Uuid,
+    pub source: String,
+    pub tier: Option<String>,
+    pub access_key_id: Option<Uuid>,
+    pub outcome: String,
+    pub prompt_tokens: i32,
+    pub completion_tokens: i32,
 }
 
 #[derive(Debug, sqlx::FromRow)]
