@@ -116,7 +116,7 @@ pub trait Plugin: Send + Sync + 'static {
         ""
     }
 
-    fn policies(&self) -> &'static [PolicyField] {
+    fn policies(&self) -> &[PolicyField] {
         &[]
     }
 

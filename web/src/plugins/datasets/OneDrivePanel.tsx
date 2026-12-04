@@ -195,14 +195,15 @@ export function OneDrivePanel() {
     },
   });
 
-  if (status.data?.state === 'off') {
+  const linked = typeof status.data?.drive_owner === 'string';
+  if (status.data?.state === 'off' && !linked) {
     return null;
   }
   return (
     <Panel
       title="Import from OneDrive"
       actions={
-        status.data?.state === 'connected' ? (
+        linked ? (
           <Button
             disabled={disconnect.isPending}
             onClick={() => {
@@ -218,7 +219,12 @@ export function OneDrivePanel() {
         {(drive) => {
           switch (drive.state) {
             case 'off':
-              return null;
+              return (
+                <p className="text-sm text-muted">
+                  Your administrator has turned off OneDrive import. The studio still keeps your Microsoft permission
+                  for {drive.drive_owner ?? 'your OneDrive'} until you disconnect.
+                </p>
+              );
             case 'needs_microsoft_sign_in':
               return (
                 <p className="text-sm text-muted">
