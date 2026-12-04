@@ -4,7 +4,7 @@ import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
 import { Table } from '../../ui/Table';
-import type { Allocation, BookingPool, Drift, HeldBooking } from './api';
+import type { Allocation, BookingPool, Drift, HeldBooking, UnreadNamespace } from './api';
 import { clockTime, span, stateLabels } from './format';
 import { LendingPanel } from './LendingPanel';
 import { SliceCards } from './SliceCards';
@@ -45,6 +45,24 @@ function DriftReport({ drift, checkedAt }: { drift: readonly Drift[]; checkedAt:
   );
 }
 
+function UnreadNamespaces({ unread }: { unread: readonly UnreadNamespace[] }) {
+  return (
+    <Panel title="Namespaces the check could not read">
+      <p className="mb-2 text-sm text-text">
+        GPUs used by programs in these namespaces are not counted, so the drift report may miss them.
+      </p>
+      <ul className="flex flex-col divide-y divide-line">
+        {unread.map((entry) => (
+          <li key={entry.namespace} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
+            <span className="text-sm font-semibold text-ink">{entry.namespace}</span>
+            <span className="text-sm text-muted">{entry.reason}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 interface AllocationViewProps {
   allocation: Allocation;
   busy: boolean;
@@ -57,7 +75,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
     return (
       <EmptyState
         title="No GPU slices are configured"
-        detail="List the slices under [booking] slices in studio.toml. They appear here after the next check against the cluster."
+        detail="List the slices under [booking] slices in studio.toml and restart the studio."
       />
     );
   }
@@ -82,6 +100,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
           }
         />
       </KpiRow>
+      {allocation.unread_namespaces.length === 0 ? null : <UnreadNamespaces unread={allocation.unread_namespaces} />}
       <SliceCards slices={allocation.slices} busy={busy} onRelease={onRelease} />
       <Panel title="Bookings today" flush>
         {allocation.bookings.length === 0 ? (

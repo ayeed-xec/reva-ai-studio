@@ -212,7 +212,7 @@ impl Cluster {
         match (rest, method) {
             ([], &Method::GET) => {
                 let selector = query.get("labelSelector").map_or("", String::as_str);
-                let items: Vec<Value> = self
+                let mut items: Vec<Value> = self
                     .objects
                     .iter()
                     .filter(|((held, space, _), object)| {
@@ -220,6 +220,19 @@ impl Cluster {
                     })
                     .map(|(_, object)| object.clone())
                     .collect();
+                if let Some(fields) = query.get("fieldSelector")
+                    && kind == Kind::Pod
+                {
+                    let running = active_pods(&self.all_pods, fields);
+                    items.extend(
+                        running["items"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|pod| pod["metadata"]["namespace"] == namespace)
+                            .cloned(),
+                    );
+                }
                 ok(json!({ "kind": "List", "apiVersion": "v1", "metadata": {}, "items": items }))
             }
             ([], &Method::POST) => self.create(kind, namespace, body),

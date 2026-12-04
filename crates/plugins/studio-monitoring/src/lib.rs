@@ -5,6 +5,8 @@ mod fleet;
 mod history;
 mod http;
 mod jobs;
+mod occupant;
+mod overview;
 mod service;
 mod store;
 
@@ -61,7 +63,7 @@ impl Plugin for Monitoring {
     }
 
     fn summary(&self) -> &'static str {
-        "Shows how busy and healthy the GPUs are and raises alerts."
+        "Shows GPU memory, who holds each GPU, node memory and CPU, and raises alerts."
     }
 
     fn permissions(&self) -> &'static [Permission] {
@@ -71,6 +73,7 @@ impl Plugin for Monitoring {
     fn routes(&self) -> Routes {
         let fleet = Extension(self.fleet.clone());
         Routes::new()
+            .route("/overview", VIEW, get(http::overview).layer(fleet.clone()))
             .route("/gpus", VIEW, get(http::gpus).layer(fleet.clone()))
             .route("/history", VIEW, get(http::history).layer(fleet.clone()))
             .route(

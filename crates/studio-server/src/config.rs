@@ -13,6 +13,7 @@ use studio_extensions::ExtensionsConfig;
 use studio_finetune::config::FinetuneConfig;
 use studio_kaggle::KaggleConfig;
 use studio_messaging::config::MessagingConfig;
+use studio_models::ModelsConfig;
 use studio_queue::config::QueueConfig;
 use url::Url;
 
@@ -59,6 +60,7 @@ pub struct Config {
     #[serde(default)]
     pub datasets: Option<DatasetsConfig>,
     #[serde(default)]
+    pub models: Option<ModelsConfig>,
     pub kaggle: Option<KaggleConfig>,
     #[serde(default)]
     pub extensions: Option<ExtensionsConfig>,
@@ -316,7 +318,7 @@ mod tests {
         assert_eq!(config.plugins.enabled, Vec::<String>::new());
         assert_eq!(config.server.web_dir, None);
         assert!(matches!(config.inference, Some(InferenceConfig::Fake)));
-        assert!(config.monitoring.gpus.is_empty());
+        assert_eq!(config.monitoring.gpus.len(), 0);
         Ok(())
     }
 

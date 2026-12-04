@@ -28,6 +28,24 @@ impl Operation {
     }
 }
 
+const EMBEDDER_FAMILIES: [&str; 6] = [
+    "bge-",
+    "e5-",
+    "gte-",
+    "multilingual-e5",
+    "all-minilm",
+    "all-mpnet",
+];
+
+fn embedder_name(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let model = name.rsplit('/').next().unwrap_or(&name);
+    model.contains("embed")
+        || EMBEDDER_FAMILIES
+            .iter()
+            .any(|family| model.starts_with(family))
+}
+
 pub(super) struct Route {
     tier: &'static str,
     models: Url,
@@ -76,7 +94,8 @@ impl Route {
             .filter_map(|card| match ModelId::new(card.id) {
                 Ok(id) => Some(ModelInfo {
                     kind: if self.embedding_models.contains(&id)
-                        || id.as_str().to_lowercase().contains("embed")
+                        || embedder_name(id.as_str())
+                        || card.root.as_deref().is_some_and(embedder_name)
                     {
                         ModelKind::Embedding
                     } else {

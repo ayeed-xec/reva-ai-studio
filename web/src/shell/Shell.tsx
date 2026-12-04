@@ -3,8 +3,9 @@ import { useEffect, useId, useMemo, useRef, type MouseEvent, type RefObject } fr
 import { Outlet, useLocation } from 'react-router';
 import { signOut } from '../api/client';
 import { Toaster } from '../ui/Toaster';
-import { ErrorState, LoadingState } from '../ui/states';
+import { ErrorState, PageSkeleton } from '../ui/states';
 import { describeNavFailure, isSignedOut } from './failure';
+import { PageTrail } from './PageTrail';
 import type { StudioPlugin } from './plugin';
 import { Sidebar } from './Sidebar';
 import { SignIn } from './SignIn';
@@ -97,10 +98,11 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
       );
     }
     if (workspace === null) {
-      return <LoadingState label="Loading your workspace" />;
+      return <PageSkeleton label="Loading your workspace" />;
     }
     return (
       <WorkspaceContext.Provider value={workspace}>
+        <PageTrail />
         <Outlet />
       </WorkspaceContext.Provider>
     );
@@ -141,10 +143,12 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
           id="main"
           ref={main}
           tabIndex={-1}
-          className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-7 focus:outline-none"
+          className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-canvas px-4 pt-5 pb-8 focus:outline-none sm:px-6"
         >
-          {content()}
-          {workspace === null ? null : <AdminContact />}
+          <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5">
+            {content()}
+            {workspace === null ? null : <AdminContact />}
+          </div>
         </main>
       </div>
       <Toaster />

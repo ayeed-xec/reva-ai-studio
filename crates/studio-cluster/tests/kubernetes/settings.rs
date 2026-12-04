@@ -36,9 +36,9 @@ async fn cluster_section_of_studio_toml_connects_with_the_token_file() -> TestRe
     );
 
     let settings: KubernetesSettings = toml::from_str(&text)?;
-    let nodes = settings.connect()?.gpu_nodes().await?;
+    let reading = settings.connect()?.gpu_nodes(&[]).await?;
 
-    assert_eq!(nodes.len(), 3);
+    assert_eq!(reading.nodes.len(), 3);
     Ok(())
 }
 

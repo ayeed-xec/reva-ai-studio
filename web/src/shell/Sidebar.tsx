@@ -1,7 +1,7 @@
 import { useId } from 'react';
-import { NavLink } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Icon } from '../ui/Icon';
-import type { WorkspaceSection } from './workspace';
+import { whereYouAre, type WorkspaceLink, type WorkspaceSection } from './workspace';
 
 interface SidebarProps {
   id: string;
@@ -18,11 +18,12 @@ const linkClass = `relative flex h-9 items-center gap-2.5 rounded-box px-2.5 tex
 
 interface SectionProps {
   section: WorkspaceSection;
+  current: WorkspaceLink | undefined;
   collapsed: boolean;
   onNavigate: () => void;
 }
 
-function SidebarSection({ section, collapsed, onNavigate }: SectionProps) {
+function SidebarSection({ section, current, collapsed, onNavigate }: SectionProps) {
   const titleId = useId();
   return (
     <div>
@@ -40,16 +41,16 @@ function SidebarSection({ section, collapsed, onNavigate }: SectionProps) {
       >
         {section.links.map((link) => (
           <li key={`${link.plugin} ${link.path}`}>
-            <NavLink
+            <Link
               to={link.path}
-              end={link.path === '/'}
+              aria-current={link === current ? 'page' : undefined}
               onClick={onNavigate}
               title={collapsed ? link.label : undefined}
               className={`${linkClass} ${collapsed ? 'md:justify-center md:px-0' : ''}`}
             >
               <Icon name={link.icon} />
               <span className={collapsed ? 'md:sr-only' : ''}>{link.label}</span>
-            </NavLink>
+            </Link>
           </li>
         ))}
       </ul>
@@ -58,15 +59,17 @@ function SidebarSection({ section, collapsed, onNavigate }: SectionProps) {
 }
 
 export function Sidebar({ id, sections, open, collapsed, onNavigate, onToggleCollapsed }: SidebarProps) {
+  const { pathname } = useLocation();
+  const current = whereYouAre(sections, pathname)?.link;
   const label = collapsed ? 'Expand navigation' : 'Collapse navigation';
   return (
     <nav
       id={id}
       aria-label="Studio"
-      className={`${open ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-20 w-58 shrink-0 flex-col gap-px overflow-y-auto border-r border-line bg-side px-2 py-2.5 transition-[width] duration-200 motion-reduce:transition-none md:static md:flex ${collapsed ? 'md:w-14' : 'md:w-58'}`}
+      className={`${open ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-20 w-64 shrink-0 flex-col gap-px overflow-y-auto border-r border-line bg-side px-2 py-2.5 transition-[width] duration-200 motion-reduce:transition-none md:static md:flex ${collapsed ? 'md:w-14' : 'md:w-64'}`}
     >
       {sections.map((section) => (
-        <SidebarSection key={section.title ?? ''} section={section} collapsed={collapsed} onNavigate={onNavigate} />
+        <SidebarSection key={section.title ?? ''} section={section} current={current} collapsed={collapsed} onNavigate={onNavigate} />
       ))}
       <button
         type="button"

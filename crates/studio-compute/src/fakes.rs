@@ -8,7 +8,7 @@ use studio_ports::fakes::Faults;
 use crate::finetune::{FinetuneSettings, FinetuneSpace, HomeClaim, SessionPod};
 use crate::labels::Labels;
 use crate::names::{Namespace, WorkloadName};
-use crate::node::GpuNode;
+use crate::node::{GpuNode, GpuReading, UnreadNamespace};
 use crate::provider::{ComputeError, ComputeProvider};
 use crate::workload::{Workload, WorkloadPhase, WorkloadSpec};
 
@@ -62,6 +62,14 @@ impl InMemoryCompute {
             .is_some()
     }
 
+    pub fn set_address(&self, namespace: &Namespace, name: &WorkloadName, address: &str) -> bool {
+        self.lock()
+            .workloads
+            .get_mut(&(namespace.clone(), name.clone()))
+            .map(|workload| workload.address = Some(address.to_owned()))
+            .is_some()
+    }
+
     pub fn finish(
         &self,
         namespace: &Namespace,
@@ -104,9 +112,24 @@ impl InMemoryCompute {
 
 #[async_trait]
 impl ComputeProvider for InMemoryCompute {
-    async fn gpu_nodes(&self) -> Result<Vec<GpuNode>, ComputeError> {
+    async fn gpu_nodes(&self, namespaces: &[Namespace]) -> Result<GpuReading, ComputeError> {
         self.faults.admit().await?;
-        Ok(self.nodes.clone())
+        Ok(GpuReading {
+            nodes: self.nodes.clone(),
+            unread: namespaces
+                .iter()
+                .filter(|namespace| !self.namespaces.contains(*namespace))
+                .map(|namespace| UnreadNamespace {
+                    namespace: namespace.clone(),
+                    reason: ComputeError::Forbidden {
+                        verb: "list".to_owned(),
+                        resource: "pods".to_owned(),
+                        scope: format!("namespace `{namespace}`"),
+                    }
+                    .to_string(),
+                })
+                .collect(),
+        })
     }
 
     async fn create_workload(&self, spec: &WorkloadSpec) -> Result<Workload, ComputeError> {
@@ -125,6 +148,7 @@ impl ComputeProvider for InMemoryCompute {
             phase: WorkloadPhase::Pending,
             scheduled_on: spec.pinned_node.clone(),
             report: None,
+            address: None,
         };
         cluster.workloads.insert(key, workload.clone());
         Ok(workload)

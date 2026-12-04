@@ -7,6 +7,7 @@ use crate::aidaptiv::Aidaptiv;
 use crate::domain::names::SliceId;
 use crate::domain::slice::Slice;
 use crate::grants::GrantBalance;
+use crate::reconcile::LastCheck;
 use crate::settings::Settings;
 
 pub struct Desk {
@@ -14,6 +15,7 @@ pub struct Desk {
     pub compute: Arc<dyn ComputeProvider>,
     pub metrics: Arc<dyn MetricsSource>,
     pub grants: Arc<dyn GrantBalance>,
+    pub last_check: Arc<LastCheck>,
     pub aidaptiv: Option<Aidaptiv>,
 }
 

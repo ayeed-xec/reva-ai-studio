@@ -33,6 +33,7 @@ const running: HeldBooking = {
 const allocation: Allocation = {
   read_at: '2026-12-03T05:00:00Z',
   last_reconciled_at: '2026-12-03T04:59:00Z',
+  unread_namespaces: [],
   slices: [
     {
       id: 'T0',
@@ -43,6 +44,7 @@ const allocation: Allocation = {
       pool: 'student',
       purpose: 'Teaching model',
       bookable: false,
+      checked: true,
       drift: false,
       holding: null,
     },
@@ -55,6 +57,7 @@ const allocation: Allocation = {
       pool: 'student',
       purpose: 'Student bookings',
       bookable: true,
+      checked: true,
       drift: false,
       holding: running,
     },
@@ -67,6 +70,7 @@ const allocation: Allocation = {
       pool: 'student',
       purpose: 'Student bookings',
       bookable: true,
+      checked: true,
       drift: true,
       holding: null,
     },
@@ -79,6 +83,7 @@ const allocation: Allocation = {
       pool: 'researcher',
       purpose: 'Researcher sessions',
       bookable: true,
+      checked: true,
       drift: false,
       holding: null,
     },
@@ -242,6 +247,41 @@ describe('gpu allocation', () => {
     renderStudio({ plugins, nav: adminNav, path });
 
     expect(await screen.findByText('The slices have not been checked against the cluster yet.')).toBeInTheDocument();
+  });
+
+  it('marks_each_configured_slice_as_not_checked_before_the_first_check', async () => {
+    server.use(
+      serveApi(allocationPath, {
+        ...allocation,
+        last_reconciled_at: null,
+        drift: [],
+        slices: allocation.slices.map((slice) => ({ ...slice, checked: false, drift: false, holding: null })),
+      }),
+    );
+    renderStudio({ plugins, nav: adminNav, path });
+
+    const slice = await screen.findByRole('region', { name: 'R1 · 48 GB' });
+    expect(within(slice).getByText('Not checked yet')).toBeInTheDocument();
+  });
+
+  it('names_the_namespaces_the_cluster_check_could_not_read', async () => {
+    server.use(
+      serveApi(allocationPath, {
+        ...allocation,
+        unread_namespaces: [
+          {
+            namespace: 'reva-inference',
+            reason:
+              'the service account may not list pods in namespace `reva-inference`; ask the cluster administrator to grant that permission',
+          },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: adminNav, path });
+
+    const notice = await screen.findByRole('region', { name: 'Namespaces the check could not read' });
+    expect(within(notice).getByText('reva-inference')).toBeInTheDocument();
+    expect(within(notice).getByText(/ask the cluster administrator to grant that permission/)).toBeInTheDocument();
   });
 
   it('says_when_no_slices_are_configured', async () => {

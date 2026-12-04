@@ -5,6 +5,18 @@ export function reading(value: number | null, format: (value: number) => string)
 }
 
 export const gibibytes = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
+export function share(used: number | null, total: number | null) {
+  if (used === null || total === null) {
+    return noData;
+  }
+  return `${(used / 1024 ** 3).toFixed(1)} of ${gibibytes(total)}`;
+}
+
+export function deviceTitle(device: { node: string; index: number; mig_instance: number | null }) {
+  const gpu = `${device.node} · GPU ${String(device.index)}`;
+  return device.mig_instance === null ? gpu : `${gpu} · MIG ${String(device.mig_instance)}`;
+}
+
 export const percent = (value: number) => `${value.toFixed(0)}%`;
 export const celsius = (value: number) => `${value.toFixed(0)} °C`;
 export const watts = (value: number) => `${value.toFixed(0)} W`;

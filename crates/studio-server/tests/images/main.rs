@@ -6,6 +6,7 @@ use studio_booking::settings::BookingConfig;
 use studio_clusterops::config::ClusteropsConfig;
 use studio_datasets::{DatasetsConfig, Settings as DatasetsSettings};
 use studio_finetune::config::FinetuneConfig;
+use studio_models::{ModelsConfig, Settings as ModelsSettings};
 use studio_queue::config::QueueConfig;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -37,7 +38,7 @@ fn named_images(text: &str) -> Vec<String> {
 #[test]
 fn every_image_the_example_config_names_has_a_dockerfile() -> TestResult {
     let images = named_images(&example()?);
-    assert_eq!(images.len(), 5);
+    assert_eq!(images.len(), 6);
     for image in images {
         let dockerfile = repository_root()?
             .join("deploy/images")
@@ -71,7 +72,7 @@ fn every_studio_image_in_the_example_config_and_the_prepare_job_is_pinned_by_dig
         fs::read_to_string(repository_root()?.join("deploy/cluster/storage/prepare-claims.yaml"))?;
     let config = image_references(&example()?);
     let job = image_references(&prepare);
-    assert_eq!(config.len(), 5);
+    assert_eq!(config.len(), 6);
     assert_eq!(job.len(), 1);
     for reference in config.iter().chain(&job) {
         assert!(
@@ -235,5 +236,34 @@ fn the_finetune_policy_lets_sessions_in_only_from_the_proxy() -> TestResult {
     assert_eq!(froms, 1);
     assert!(!text.contains("cidr: 0.0.0.0/0\n      ports"));
     assert!(text.contains("- 10.0.0.0/8"));
+    Ok(())
+}
+
+#[test]
+fn the_example_models_section_is_a_valid_models_config() -> TestResult {
+    let table: toml::Table = example()?.parse()?;
+    let section = table
+        .get("models")
+        .ok_or("the example has no [models] section")?
+        .clone();
+    let config: ModelsConfig = section.try_into()?;
+    assert_eq!(config.claim, "researcher-models");
+    assert_eq!(config.publish.len(), 1);
+    ModelsSettings::try_from(config)?;
+    Ok(())
+}
+
+#[test]
+fn private_models_take_traffic_only_from_the_studio_host() -> TestResult {
+    let text =
+        fs::read_to_string(repository_root()?.join("deploy/cluster/finetune-networkpolicy.yaml"))?;
+    let policy = text
+        .split("\n---\n")
+        .find(|document| document.contains("name: private-models-from-the-studio-only"))
+        .ok_or("the private model ingress policy is missing")?;
+    assert!(policy.contains("key: studio.reva.edu.in/private-model"));
+    assert_eq!(policy.matches("- from:").count(), 1);
+    assert!(policy.contains("cidr: 192.0.2.10/32"));
+    assert!(policy.contains("port: 8000"));
     Ok(())
 }

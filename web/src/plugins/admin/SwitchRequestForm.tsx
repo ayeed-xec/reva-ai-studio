@@ -7,14 +7,27 @@ import { requestSwitch, routerTiers, switchesQuery, tierLabels, type RouterTier,
 
 const tierChoices = routerTiers.map((tier) => ({ value: tier, label: `${tierLabels[tier]} tier` }));
 
+type ModelUse = TierModels['models'][number]['kind'];
+
+const useChoices: { value: ModelUse; label: string }[] = [
+  { value: 'chat', label: 'Chat and completions' },
+  { value: 'embedding', label: 'Embeddings' },
+];
+
+const switchToHints: Record<ModelUse, string> = {
+  chat: 'The name the router will serve it under, such as student-chat-14b.',
+  embedding: 'The name of the embeddings model the router will serve, such as bge-base-en-v1.5.',
+};
+
 export function SwitchRequestForm({ tiers }: { tiers: readonly TierModels[] }) {
   const queryClient = useQueryClient();
   const showToast = useToasts((state) => state.show);
   const [tier, setTier] = useState<RouterTier>('student');
+  const [use, setUse] = useState<ModelUse>('chat');
   const [current, setCurrent] = useState('');
   const [requested, setRequested] = useState('');
   const [reason, setReason] = useState('');
-  const served = tiers.find((listed) => listed.tier === tier)?.models ?? [];
+  const served = (tiers.find((listed) => listed.tier === tier)?.models ?? []).filter((model) => model.kind === use);
   const currentChoices = [
     { value: '', label: 'Nothing, add a new model' },
     ...served.map((model) => ({ value: model.id, label: model.id })),
@@ -46,7 +59,7 @@ export function SwitchRequestForm({ tiers }: { tiers: readonly TierModels[] }) {
 
   return (
     <form aria-label="Request a model switch" onSubmit={submit} className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Router tier">
           {(control) => (
             <Select
@@ -55,6 +68,19 @@ export function SwitchRequestForm({ tiers }: { tiers: readonly TierModels[] }) {
               value={tier}
               onChange={(event) => {
                 setTier(routerTiers.find((listed) => listed === event.target.value) ?? 'student');
+                setCurrent('');
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Model use">
+          {(control) => (
+            <Select
+              {...control}
+              options={useChoices}
+              value={use}
+              onChange={(event) => {
+                setUse(useChoices.find((choice) => choice.value === event.target.value)?.value ?? 'chat');
                 setCurrent('');
               }}
             />
@@ -72,7 +98,7 @@ export function SwitchRequestForm({ tiers }: { tiers: readonly TierModels[] }) {
             />
           )}
         </Field>
-        <Field label="Switch to" hint="The name the router will serve it under, such as student-chat-14b.">
+        <Field label="Switch to" hint={switchToHints[use]}>
           {(control) => (
             <TextInput
               {...control}

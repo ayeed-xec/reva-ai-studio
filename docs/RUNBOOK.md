@@ -444,17 +444,17 @@ Rollback: `kubectl -n reva-finetune delete job prepare-studio-claims --ignore-no
 
 ### 9.5 Check the studio's cluster key
 
-The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs, in `reva-finetune`, create, get, list and delete on pods and jobs; at cluster scope, list of nodes and of pods in all namespaces (to count free GPU shares). On the studio host, with `kubectl` installed:
+The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs, in `reva-finetune`, create, get, list and delete on pods and jobs; at cluster scope, list of nodes. It does not need to list pods in all namespaces: Studio counts GPU use by listing pods in each namespace it knows (`[compute] namespaces` and `gpu_namespaces`, `[booking] reconcile_namespaces`, `[queue] namespace`). A namespace the key may not read, such as `reva-inference` when that is held by another key, is named on the GPU allocation page and its GPUs are not counted. On the studio host, with `kubectl` installed:
 
 ```bash
 for check in "create pods" "delete pods" "create jobs" "delete jobs" "list jobs"; do
   kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i $check -n reva-finetune
 done
 kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list nodes
-kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods --all-namespaces
+kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods -n reva-finetune
 ```
 
-Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes and pods) before going on.
+Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes) before going on.
 
 ### 9.6 Turn the features on in the studio
 
@@ -537,7 +537,7 @@ utc_offset = "+05:30"
 images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0@sha256:eb29911ebc15e99fcbf87c8dfac241be95df97ae80d49aba97455d8038f52617"]
 ```
 
-Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. Leave out `[finetune.student_pool]` and `nvidia.com/mig-1g.24gb` until section 9.8 is done. `[grants] approved` has no other setting: researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
+Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. Leave out `[finetune.student_pool]` and `nvidia.com/mig-1g.24gb` until section 9.8 is done. `[grants] approved` has no other setting: researchers start with no hours, ask for them on **Ask for GPU time**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
 
 Then:
 
@@ -653,7 +653,24 @@ What the researcher sees: students never see aiDAPTIV. A researcher without clus
 
 Rollback: switch **Researchers can book aiDAPTIV sessions** off on the Features screen. New aiDAPTIV bookings stop at once; bookings already made still start and stop as booked. To stop everything, set `enabled = false` in `[booking.aidaptiv]`, restart, and delete what is left with `kubectl -n reva-finetune delete pod aidaptiv-<user>` for each session that should not keep running. Home folders are not deleted.
 
-### 9.12 aiDAPTIV fine-tuning runs
+### 9.12 Researchers' own models
+
+Researchers add a model from Hugging Face or from their computer on **Compute, My models**, test it on their own booked share (R1 to R3), and ask for it to be shared. Their files live on one ReadWriteMany claim, `researcher-models` in `reva-finetune` (2 TiB, `longhorn`), written through `[models] root` on rivo, like datasets in 9.10. During a booking, **Start on my booking** runs vLLM on that share as `private-model-<id>`; the studio's model gateway sends that researcher's calls for `private/<name>` straight to the pod's address on port 8000 with a key only the studio holds. Nobody else can see or call it, and the pod stops when the booking ends. Starting it closes the booking's notebook session; the session comes back with **Start session** once the model is stopped.
+
+1. Create the claim (it is in `deploy/cluster/storage/claims.yaml`): `kubectl apply -f deploy/cluster/storage/claims.yaml`, then `kubectl -n reva-finetune get pvc researcher-models` shows `Bound`.
+2. Mount the claim's share on rivo at `/var/lib/reva-studio/models`, as in 9.10 step 2. It must be writable by the user `studio-server` runs as.
+3. The studio calls the pod by its address, so rivo must reach pod addresses in `reva-finetune` on port 8000 (IT_HANDOVER 11). `deploy/cluster/finetune-networkpolicy.yaml` has `private-models-from-the-studio-only`, which lets only the studio host (`192.0.2.10/32`, change it as in 9.9) in on 8000. Apply the file again: `kubectl apply -f deploy/cluster/finetune-networkpolicy.yaml`.
+4. In `studio.toml`, add `"models"` to `[plugins] enabled` and the `[models]` section from `deploy/rivo/studio.toml.example`. `[[models.publish]]` for `researcher` copies approved models into `finetune-models` on `worker-1`, which is `/mnt/reva-data/models` there; the engine then sees it under `/data/models/<name>`. Add a target for `student` only when a claim for the student models folder on `worker-2` exists.
+5. Install the nginx site from the release (`deploy/reva-studio.conf`): model files are sent in 8 MB parts to `/api/models/models/<id>/files/`, which the site allows up to 16 MB a part. `sudo nginx -t && sudo systemctl reload nginx`.
+6. `studio-server --check-config`, then `systemctl --user restart studio-server.service`.
+
+Check: as a researcher with a booking that is running, add `Qwen/Qwen2.5-0.5B-Instruct` from Hugging Face. The model page lists its checks (config, architecture, tokenizer, size, GPU memory) and becomes **Ready**. **Start on my booking**: `kubectl -n reva-finetune get pods -l studio.reva.edu.in/private-model -o wide` shows the pod on `worker-1`, and after a few minutes **Ask your model** answers. As another researcher, calling `private/<name>` through `/api/gateway/v1` answers 404.
+
+Sharing: **Ask to share it** sends a card (name, source, licence, who may use it, why). It appears on **Administration, Requests** for anyone with `models.review` (Admin). **Approve** copies the files to the tier's models folder (a job `model-copy-<id>`, pinned to `worker-1`); when it is done the request shows **Turn it on in the cluster console**, which opens **Add an engine** filled in. Add, review and apply it as any other serving change (practice mode applies). The request shows **Shared** once the tier lists the model. **Decline** and **Stop sharing** need a note, and the researcher is told each decision. **Stop sharing** blocks calls at once; remove the engine in the cluster console to free its GPU memory. Students can be offered a model only when **Administration, Features** allows student sharing.
+
+Rollback: remove `"models"` from `[plugins] enabled` and restart. Private engines stop when their booking ends; delete any left with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/private-model`. The files and records stay.
+
+### 9.13 aiDAPTIV fine-tuning runs
 
 Researchers can train a model too large for their GPU booking on MiPhi's aiDAPTIV engine: a GPU share plus an SSD offload drive. In **Compute, Fine-tune, New run** they choose **aiDAPTIV (GPU + SSD offload, for large models)**; the form suggests it when the model's estimated memory is above the GPU share. aiDAPTIV runs LoRA or a full fine-tune and needs no booking. Students never see it.
 

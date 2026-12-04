@@ -39,6 +39,8 @@ Regenerates `src/api/schema.ts` from `api/openapi.json`. A test fails when the t
 
 The shell shows a link only when the server's navigation has an entry with the same plugin id and path as an item in the manifest's `nav`. A plugin with no server entry for the signed-in person is answered with the access-denied state and its pages are never downloaded.
 
+3. Give the page a place in `src/shell/navMap.ts`: the group it belongs to, a plain name, and, for pages that belong together, a family that joins them under one menu link with tabs. A path with no place keeps the server's section and label. `docs/guides/NAVIGATION.md` shows the map for each role.
+
 ## Rules the tests enforce
 
 - No comments in TypeScript source.

@@ -2,9 +2,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::Value;
 use studio_auth::roles;
+use studio_auth::sealed::SealedSecrets;
 use studio_db::TestDb;
 use studio_server::adapters::{OneDriveLink, Ports, optional_plugins};
 use studio_server::config::Config;
@@ -38,7 +40,7 @@ const EVERY_PLUGIN: &str = r#"
     adapter = "fake"
 
     [plugins]
-    enabled = ["grading", "booking", "finetune", "queue", "notebooks", "datasets", "clusterops", "kaggle"]
+    enabled = ["grading", "booking", "finetune", "queue", "notebooks", "datasets", "clusterops", "models", "kaggle"]
 
     [compute]
     adapter = "fake"
@@ -104,6 +106,13 @@ const EVERY_PLUGIN: &str = r#"
     researcher_quota_gib = 50
     max_file_gib = 10
 
+    [models]
+    root = "/var/lib/reva-studio/models"
+    claim = "researcher-models"
+    namespace = "reva-finetune"
+    engine_image = "vllm/vllm-openai:v0.10.1"
+    copy_image = "registry.example.org/reva/helper:1"
+
     [clusterops]
     api_url = "https://cluster.example.org"
     token_file = "__TOKEN__"
@@ -130,11 +139,13 @@ fn cluster_token() -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(path)
 }
 
-fn every_plugin(database: &TestDb) -> Result<Registry, Box<dyn std::error::Error>> {
+async fn every_plugin(database: &TestDb) -> Result<Registry, Box<dyn std::error::Error>> {
     let token = cluster_token()?;
     let text = EVERY_PLUGIN.replace("__TOKEN__", &token.display().to_string());
     let mut config = Config::parse(&text, Path::new("studio.toml"))?;
     let pool = database.db().pool();
+    let key = std::env::temp_dir().join(format!("studio-declared-key-{}", Uuid::new_v4()));
+    let secrets = SealedSecrets::open(pool.clone(), &key).await?;
     let ports = Ports::from_config(
         config.inference.as_ref(),
         config.metrics.as_ref(),
@@ -147,8 +158,12 @@ fn every_plugin(database: &TestDb) -> Result<Registry, Box<dyn std::error::Error
         &mut config,
         &ports,
         pool,
-        OneDriveLink::default(),
+        OneDriveLink {
+            app: None,
+            secrets: Some(Arc::new(secrets)),
+        },
     )?);
+    fs::remove_file(key)?;
     let registry = Registry::new(available);
     fs::remove_file(token)?;
     Ok(registry?)
@@ -157,7 +172,7 @@ fn every_plugin(database: &TestDb) -> Result<Registry, Box<dyn std::error::Error
 #[tokio::test]
 async fn every_permission_a_built_in_role_grants_is_declared_by_a_plugin() -> TestResult {
     let database = TestDb::new().await?;
-    let registry = every_plugin(&database)?;
+    let registry = every_plugin(&database).await?;
 
     let unknown = roles::unknown_permissions(database.db().pool(), &registry.catalogue()).await?;
 
@@ -168,7 +183,7 @@ async fn every_permission_a_built_in_role_grants_is_declared_by_a_plugin() -> Te
 #[tokio::test]
 async fn every_permission_an_extension_may_request_is_declared_by_a_plugin() -> TestResult {
     let database = TestDb::new().await?;
-    let registry = every_plugin(&database)?;
+    let registry = every_plugin(&database).await?;
     let catalogue = registry.catalogue();
     let schema: Value = serde_json::from_str(MANIFEST_SCHEMA)?;
     let names = schema
@@ -202,7 +217,7 @@ fn web_routes() -> Result<String, Box<dyn std::error::Error>> {
 #[tokio::test]
 async fn every_menu_entry_opens_a_page_of_the_web_app() -> TestResult {
     let database = TestDb::new().await?;
-    let registry = every_plugin(&database)?;
+    let registry = every_plugin(&database).await?;
     let routes = web_routes()?;
 
     let dead: BTreeSet<&str> = registry

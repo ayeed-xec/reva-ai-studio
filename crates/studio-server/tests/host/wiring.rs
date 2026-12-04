@@ -5,7 +5,7 @@ use studio_db::TestDb;
 use studio_finetune::booking::{BookingId, Bookings};
 use studio_plugin::UserId;
 use studio_ports::roster::BatchId;
-use studio_server::adapters::{OneDriveLink, Ports, optional_plugins};
+use studio_server::adapters::{OneDriveLink, Ports, optional_plugins, placement};
 use studio_server::bookings::PgBookings;
 use studio_server::config::Config;
 use studio_server::registry::{self, Registry};
@@ -280,6 +280,52 @@ async fn the_host_reads_class_lists_from_the_people_records() -> TestResult {
         .await?;
 
     assert_eq!(students, []);
+    Ok(())
+}
+
+async fn workload_problem(text: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let config = parse(text)?;
+    let database = TestDb::new().await?;
+    let mut ports = Ports::from_config(
+        config.inference.as_ref(),
+        config.metrics.as_ref(),
+        &config.blobs,
+        &config.notifications,
+        database.db().pool(),
+    )?;
+    ports.placement = placement(config.compute.as_ref())?;
+    let host = host(registry::compiled_in(&ports, Vec::new())?).await?;
+    let board = host
+        .send(
+            Method::GET,
+            "/api/monitoring/workloads",
+            Some(caller(&[studio_monitoring::VIEW])),
+            None,
+        )
+        .await?;
+    assert_eq!(board.status, StatusCode::OK, "{}", board.text);
+    let body: serde_json::Value = serde_json::from_str(&board.text)?;
+    Ok(body["problem"].clone())
+}
+
+#[tokio::test]
+async fn monitoring_places_workloads_through_the_compute_connection() -> TestResult {
+    let problem = workload_problem(&format!("{BASE}{SECTIONS}")).await?;
+
+    assert_eq!(problem, serde_json::Value::Null);
+    Ok(())
+}
+
+#[tokio::test]
+async fn monitoring_names_the_missing_compute_section() -> TestResult {
+    let problem = workload_problem(BASE).await?;
+
+    assert!(
+        problem
+            .as_str()
+            .is_some_and(|text| text.contains("[compute] section")),
+        "{problem}"
+    );
     Ok(())
 }
 

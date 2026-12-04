@@ -63,6 +63,7 @@ impl Reader<'_> {
             phase: pod_phase(pod),
             scheduled_on: node_of(pod),
             report: report_of(pod),
+            address: pod.status.pod_ip.clone().filter(|ip| !ip.is_empty()),
         })
     }
 
@@ -88,6 +89,7 @@ impl Reader<'_> {
             phase: job_phase(job),
             scheduled_on: own_pods().find_map(node_of),
             report: own_pods().find_map(report_of),
+            address: own_pods().find_map(|pod| pod.status.pod_ip.clone()),
         })
     }
 

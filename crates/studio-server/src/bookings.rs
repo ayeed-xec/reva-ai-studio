@@ -6,6 +6,7 @@ use studio_booking::sessions::{self, SessionTemplate};
 use studio_compute::names::ResourceName;
 use studio_compute::provider::ComputeProvider;
 use studio_finetune::booking::{Booking, BookingId, Bookings, BookingsError};
+use studio_models::booking as models;
 use studio_plugin::UserId;
 use studio_queue::bookings::{BookedShares, BookingsUnavailable};
 use time::OffsetDateTime;
@@ -69,5 +70,54 @@ impl BookedShares for PgBookings {
         now: OffsetDateTime,
     ) -> Result<u32, BookingsUnavailable> {
         store::due_without_session(&self.pool, resource, now).await
+    }
+}
+
+fn for_models(booking: Booking) -> models::Booking {
+    models::Booking {
+        id: booking.id.as_uuid(),
+        holder: booking.holder,
+        starts_at: booking.starts_at,
+        ends_at: booking.ends_at,
+        slice: booking.slice.label,
+        node: booking.slice.device.node,
+        resource: booking.slice.resource,
+        memory_gib: booking.slice.memory_gib,
+    }
+}
+
+fn models_error(error: BookingsError) -> models::BookingsError {
+    match error {
+        BookingsError::Unavailable(reason) => models::BookingsError::Unavailable(reason),
+    }
+}
+
+#[async_trait]
+impl models::Bookings for PgBookings {
+    async fn booking(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<Option<models::Booking>, models::BookingsError> {
+        Bookings::booking(self, BookingId::from_uuid(id))
+            .await
+            .map(|found| found.map(for_models))
+            .map_err(models_error)
+    }
+
+    async fn active_for(
+        &self,
+        holder: UserId,
+        now: OffsetDateTime,
+    ) -> Result<Vec<models::Booking>, models::BookingsError> {
+        Bookings::active_for(self, holder, now)
+            .await
+            .map(|found| found.into_iter().map(for_models).collect())
+            .map_err(models_error)
+    }
+
+    async fn close_session(&self, id: uuid::Uuid) -> Result<(), models::BookingsError> {
+        Bookings::close_session(self, BookingId::from_uuid(id))
+            .await
+            .map_err(models_error)
     }
 }

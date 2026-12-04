@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { failApi, holdApi, serveApi } from "../../mocks/handlers";
 import { r0AdminNav, r0FacultyNav, r0StudentNav } from "../../mocks/navigation";
-import { aidaptivCapacity, gpuBoard, historyBoard } from "../../mocks/r0";
+import { aidaptivCapacity, historyBoard, overview } from "../../mocks/r0";
 import { server } from "../../mocks/server";
 import { renderStudio } from "../../test/renderStudio";
 import { plugins } from "..";
@@ -11,7 +11,7 @@ import {
   historyQuery,
   type AlertBoard,
   type AlertCard,
-  type GpuBoard,
+  type MonitoringOverview,
   type ServingBoard,
   type WorkloadBoard,
 } from "./api";
@@ -34,16 +34,32 @@ const hotGpu: AlertCard = {
 
 const firing: AlertBoard = { checked_at: "2026-12-01T09:05:00Z", alerts: [hotGpu] };
 
-const unpluggedGpus: GpuBoard = {
-  ...gpuBoard,
+const unpluggedOverview: MonitoringOverview = {
+  ...overview,
   problem: unplugged,
-  gpus: gpuBoard.gpus.map((gpu) => ({
-    ...gpu,
+  summary: {
+    ...overview.summary,
+    gpu_memory_used_bytes: null,
+    gpu_memory_total_bytes: null,
+    gpu_node_memory_used_bytes: null,
+    gpu_node_memory_total_bytes: null,
+    cpu_busy_percent: null,
+  },
+  devices: overview.devices.map((device) => ({
+    ...device,
     memory_used_bytes: null,
-    utilisation_percent: null,
+    memory_reserved_bytes: null,
+    memory_total_bytes: null,
+    activity_percent: null,
     temperature_celsius: null,
     power_watts: null,
+    use: "unknown",
+    use_label: "Not known: no memory reading",
+    pods: [],
   })),
+  nodes: [],
+  notes: [],
+  serving_collected: true,
 };
 
 const unpluggedServing: ServingBoard = {
@@ -84,9 +100,10 @@ describe("gpu history", () => {
   it("draws_utilisation_over_memory_with_temperature_and_power_sparklines_per_unit", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const history = await panel("GPU history");
+    const history = await panel("History");
     const cards = await within(history).findAllByRole("article");
     expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+      "Cluster history",
       "worker-2 · GPU 0 history",
       "worker-2 · GPU 1 history",
       "worker-1 · GPU 0 · MIG 1 history",
@@ -97,11 +114,11 @@ describe("gpu history", () => {
     const first = screen.getByRole("article", { name: "worker-2 · GPU 0 history" });
     const charts = within(first).getAllByRole("img");
     expect(charts.map((chart) => chart.getAttribute("aria-label")?.split(". ")[0])).toEqual([
-      "Utilisation over memory used on worker-2 · GPU 0",
+      "Activity over memory used on worker-2 · GPU 0",
       "Temperature of worker-2 · GPU 0",
       "Power of worker-2 · GPU 0",
     ]);
-    expect(charts[0]).toHaveAccessibleName(/Utilisation: minimum \d+%, maximum \d+%, latest \d+%/);
+    expect(charts[0]).toHaveAccessibleName(/Activity: minimum \d+%, maximum \d+%, latest \d+%/);
     expect(charts[0]).toHaveAccessibleName(/Memory used: minimum [\d.]+ GiB, maximum/);
   });
 
@@ -112,7 +129,7 @@ describe("gpu history", () => {
     expect(within(first).getAllByText("no data")).toHaveLength(1);
     const missing = screen.getByRole("article", { name: "worker-1 · GPU 1 · MIG 2 history" });
     expect(within(missing).getAllByRole("img")[0]).toHaveAccessibleName(
-      /Memory used: no data. Utilisation: no data/,
+      /Memory used: no data. Activity: no data/,
     );
     expect(within(missing).getAllByText("No data")).toHaveLength(2);
   });
@@ -120,13 +137,13 @@ describe("gpu history", () => {
   it("summarises_the_fleet_in_four_figures", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const history = await panel("GPU history");
+    const history = await panel("History");
     await within(history).findAllByRole("article");
     for (const label of [
-      "Fleet utilisation",
+      "Average activity",
       "Peak temperature",
       "Total power",
-      "Memory in use",
+      "GPU memory now",
     ]) {
       const figure = within(history).getByText(label).parentElement;
       expect(figure).not.toHaveTextContent("No data");
@@ -144,7 +161,7 @@ describe("gpu history", () => {
     });
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const history = await panel("GPU history");
+    const history = await panel("History");
     const ranges = within(history).getByRole("group", { name: "Time range" });
     expect(within(ranges).getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(
       ["1h", "6h", "24h", "7d"],
@@ -169,8 +186,18 @@ describe("gpu history", () => {
     );
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const history = await panel("GPU history");
+    const history = await panel("History");
     expect(await within(history).findByText(/no history/)).toBeInTheDocument();
+  });
+
+  it("charts_the_share_of_gpu_memory_in_use_and_cpu_for_the_whole_cluster", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const cluster = await screen.findByRole("article", { name: "Cluster history" });
+    const charts = within(cluster).getAllByRole("img");
+    expect(charts[0]).toHaveAccessibleName(/GPU memory in use: minimum 7\d%, maximum 7\d%/);
+    expect(charts[0]).toHaveAccessibleName(/CPU busy: minimum 3\d%/);
+    expect(charts[1]).toHaveAccessibleName(/GPU memory in use of the cluster/);
   });
 
   it("asks_for_fresh_history_every_30_seconds", () => {
@@ -178,47 +205,45 @@ describe("gpu history", () => {
   });
 });
 
-describe("gpu monitoring", () => {
-  it("shows_a_card_per_gpu_with_its_four_readings", async () => {
+describe("cluster at a glance", () => {
+  it("shows_gpu_memory_host_memory_units_in_use_and_cpu", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const first = await panel("worker-2 · GPU 0");
-    expect(within(first).getByText("20.0 GiB")).toBeInTheDocument();
-    expect(within(first).getByText("87%")).toBeInTheDocument();
-    expect(within(first).getByRole("meter", { name: "Utilisation" })).toHaveAttribute("value", "87");
-    expect(within(first).getByText("64 °C")).toBeInTheDocument();
-    expect(within(first).getByText("281 W")).toBeInTheDocument();
-    expect(screen.getAllByRole("region", { name: /GPU \d$/ })).toHaveLength(4);
+    const summary = await panel("Cluster at a glance");
+    expect(await within(summary).findByText("271.0 of 382.0 GiB")).toBeInTheDocument();
+    expect(within(summary).getByRole("meter", { name: "GPU memory in use" })).toHaveAttribute(
+      "value",
+      String(271 * 1024 ** 3),
+    );
+    expect(within(summary).getByText("324.0 of 1024.0 GiB")).toBeInTheDocument();
+    expect(within(summary).getByText("4 of 6")).toBeInTheDocument();
+    expect(within(summary).getByText("2 units are free")).toBeInTheDocument();
+    expect(within(summary).getByText("38%")).toBeInTheDocument();
   });
 
-  it("lists_the_mig_slices_inside_their_gpu_card", async () => {
+  it("explains_why_serving_metrics_are_missing", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const card = await panel("worker-1 · GPU 0");
+    const summary = await panel("Cluster at a glance");
+    const notes = await within(summary).findByRole("list", { name: "Missing data" });
+    expect(notes).toHaveTextContent(/inference pods are not scraped by Prometheus/);
+    const serving = await panel("Model serving latency and queue");
     expect(
-      within(card)
-        .getAllByRole("region")
-        .map((slice) => slice.getAttribute("aria-label")),
-    ).toEqual(["MIG 1", "MIG 2"]);
+      await within(serving).findByText(/inference pods are not scraped by Prometheus/),
+    ).toBeInTheDocument();
   });
 
-  it("shows_no_data_for_a_missing_series", async () => {
-    renderStudio({ plugins, nav: r0AdminNav, path });
-
-    const card = await panel("worker-1 · GPU 1");
-    const mig = within(card).getByRole("region", { name: "MIG 2" });
-    expect(within(mig).getAllByText("No data")).toHaveLength(4);
-    expect(within(mig).queryByRole("meter")).not.toBeInTheDocument();
-  });
-
-  it("shows_no_data_on_every_panel_when_the_metrics_service_is_unplugged", async () => {
+  it("shows_no_data_instead_of_zeros_when_the_metrics_service_is_unplugged", async () => {
     server.use(
-      serveApi("/api/monitoring/gpus", unpluggedGpus),
+      serveApi("/api/monitoring/overview", unpluggedOverview),
       serveApi("/api/monitoring/serving", unpluggedServing),
     );
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const first = await panel("worker-2 · GPU 0");
+    const summary = await panel("Cluster at a glance");
+    expect(await within(summary).findAllByText("No data")).toHaveLength(3);
+    expect(within(summary).queryByRole("meter", { name: "GPU memory in use" })).not.toBeInTheDocument();
+    const first = screen.getByRole("article", { name: "worker-2 · GPU 0" });
     expect(within(first).getAllByText("No data")).toHaveLength(4);
     expect(within(first).queryByText("0%")).not.toBeInTheDocument();
     const serving = await panel("Model serving latency and queue");
@@ -229,6 +254,109 @@ describe("gpu monitoring", () => {
     ).toHaveLength(2);
   });
 
+  it("shows_loading_while_the_metrics_are_read", async () => {
+    server.use(holdApi("/api/monitoring/overview"));
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    expect(await screen.findByText("Reading the cluster metrics")).toBeInTheDocument();
+  });
+
+  it("offers_retry_when_the_overview_cannot_be_loaded", async () => {
+    server.use(failApi("/api/monitoring/overview", 503, "The studio server is restarting."));
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const summary = await panel("Cluster at a glance");
+    const alert = await within(summary).findByRole("alert");
+    expect(alert).toHaveTextContent("The studio server is restarting.");
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("gpu units", () => {
+  it("shows_a_card_per_unit_with_memory_of_total_activity_temperature_and_power", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const units = await panel("GPU units");
+    const cards = await within(units).findAllByRole("article");
+    expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+      "worker-1 · GPU 0 · MIG 1",
+      "worker-1 · GPU 0 · MIG 2",
+      "worker-1 · GPU 1 · MIG 1",
+      "worker-1 · GPU 1 · MIG 2",
+      "worker-2 · GPU 0",
+      "worker-2 · GPU 1",
+    ]);
+    const whole = within(units).getByRole("article", { name: "worker-2 · GPU 0" });
+    expect(within(whole).getByText("85.5 of 95.0 GiB")).toBeInTheDocument();
+    expect(within(whole).getByRole("meter", { name: "Activity" })).toHaveAttribute("value", "41");
+    expect(within(whole).getByText("61 °C")).toBeInTheDocument();
+    expect(within(whole).getByText("281 W")).toBeInTheDocument();
+    expect(within(whole).getByText("Includes 0.5 GiB kept by the driver")).toBeInTheDocument();
+    expect(within(whole).getByText(/Whole GPU · NVIDIA RTX PRO 6000/)).toBeInTheDocument();
+  });
+
+  it("says_who_uses_each_unit_in_plain_words", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const units = await panel("GPU units");
+    const chat = await within(units).findByRole("article", { name: "worker-1 · GPU 0 · MIG 1" });
+    expect(within(chat).getByText("Student chat model (Llama-3.2-1B)")).toBeInTheDocument();
+    expect(within(chat).getByText("reva-inference/student-llm-5d9f7-x2k9q")).toBeInTheDocument();
+    expect(within(chat).getByText("Serving")).toBeInTheDocument();
+    expect(within(chat).getByText(/MIG slice 2g.48gb/)).toBeInTheDocument();
+    const free = within(units).getByRole("article", { name: "worker-1 · GPU 0 · MIG 2" });
+    expect(within(free).getAllByText("Free")).toHaveLength(2);
+  });
+
+  it("warns_that_reserved_memory_is_not_load_on_an_idle_model_server", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const units = await panel("GPU units");
+    const idle = await within(units).findByRole("article", { name: "worker-1 · GPU 0 · MIG 1" });
+    expect(within(idle).getByText(/reserves most of this memory when it starts/)).toBeInTheDocument();
+    const busy = within(units).getByRole("article", { name: "worker-2 · GPU 0" });
+    expect(within(busy).queryByText(/reserves most of this memory/)).not.toBeInTheDocument();
+  });
+
+  it("shows_no_data_for_a_unit_without_series", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const units = await panel("GPU units");
+    const missing = await within(units).findByRole("article", { name: "worker-1 · GPU 1 · MIG 2" });
+    expect(within(missing).getAllByText("No data")).toHaveLength(4);
+    expect(within(missing).queryByRole("meter")).not.toBeInTheDocument();
+  });
+
+  it("says_where_gpus_come_from_when_none_are_found", async () => {
+    server.use(serveApi("/api/monitoring/overview", { ...overview, devices: [] }));
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    expect(
+      await screen.findByRole("heading", { name: "No GPU units were found" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("nodes", () => {
+  it("lists_memory_cpu_and_the_largest_pods_with_gpu_nodes_first", async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const nodes = await panel("Nodes");
+    const rows = await within(nodes).findAllByRole("row");
+    expect(rows.slice(1).map((row) => within(row).getAllByRole("cell")[0]?.textContent)).toEqual([
+      "worker-1",
+      "worker-2",
+      "cp-1",
+    ]);
+    const worker = within(nodes).getByRole("row", { name: /worker-2/ });
+    expect(within(worker).getByText("212.0 of 512.0 GiB")).toBeInTheDocument();
+    expect(within(worker).getByText("55% of 128 CPUs")).toBeInTheDocument();
+    expect(within(worker).getByText("reva-inference/researcher-llm-6c4f2-p8w1m")).toBeInTheDocument();
+    expect(within(worker).getByText("40.0 GiB")).toBeInTheDocument();
+  });
+});
+
+describe("workloads, serving and alerts", () => {
   it("names_the_booking_and_person_behind_each_workload", async () => {
     server.use(serveApi("/api/monitoring/workloads", booked));
     renderStudio({ plugins, nav: r0AdminNav, path });
@@ -245,7 +373,7 @@ describe("gpu monitoring", () => {
     server.use(
       serveApi("/api/monitoring/workloads", {
         problem:
-          "Workload placement needs the cluster connection, which is not configured on this server yet.",
+          "Workload placement needs the cluster connection from the [compute] section of studio.toml, and this server has no [compute] section.",
         workloads: [],
       }),
     );
@@ -333,33 +461,6 @@ describe("gpu monitoring", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows_loading_while_the_metrics_are_read", async () => {
-    server.use(holdApi("/api/monitoring/gpus"));
-    renderStudio({ plugins, nav: r0AdminNav, path });
-
-    expect(await screen.findByText("Reading the GPU metrics")).toBeInTheDocument();
-  });
-
-  it("says_how_to_add_gpus_when_none_are_watched", async () => {
-    server.use(
-      serveApi("/api/monitoring/gpus", { read_at: "2026-12-01T09:00:00Z", problem: null, gpus: [] }),
-    );
-    renderStudio({ plugins, nav: r0AdminNav, path });
-
-    expect(
-      await screen.findByRole("heading", { name: "No GPUs are being watched" }),
-    ).toBeInTheDocument();
-  });
-
-  it("offers_retry_when_the_gpu_board_cannot_be_loaded", async () => {
-    server.use(failApi("/api/monitoring/gpus", 503, "The studio server is restarting."));
-    renderStudio({ plugins, nav: r0AdminNav, path });
-
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The studio server is restarting.");
-    expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
-  });
-
   it.each([
     ["student", r0StudentNav],
     ["faculty", r0FacultyNav],
@@ -378,7 +479,7 @@ describe("gpu monitoring", () => {
   });
 
   it("shows_denied_when_the_server_refuses", async () => {
-    server.use(failApi("/api/monitoring/gpus", 403, "monitoring.view is required"));
+    server.use(failApi("/api/monitoring/overview", 403, "monitoring.view is required"));
     renderStudio({ plugins, nav: r0AdminNav, path });
 
     expect(
@@ -430,7 +531,7 @@ describe("aidaptiv capacity", () => {
   it("is_hidden_from_people_who_cannot_read_the_cluster", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    expect(await panel("GPU history")).toBeInTheDocument();
+    expect(await panel("History")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "aiDAPTIV fine-tuning capacity" })).not.toBeInTheDocument();
   });
 });

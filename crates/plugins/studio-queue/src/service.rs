@@ -391,8 +391,16 @@ async fn observe(
 }
 
 pub(crate) async fn free_shares(desk: &Experiments) -> Result<u32, QueueError> {
-    let nodes = within(desk.compute.gpu_nodes()).await?;
-    Ok(nodes
+    let reading = within(
+        desk.compute
+            .gpu_nodes(std::slice::from_ref(&desk.settings.namespace)),
+    )
+    .await?;
+    for entry in &reading.unread {
+        tracing::warn!(namespace = %entry.namespace, reason = %entry.reason, "GPU use in a namespace could not be read while counting free shares");
+    }
+    Ok(reading
+        .nodes
         .iter()
         .filter(|node| node.schedulable)
         .flat_map(|node| &node.gpus)
