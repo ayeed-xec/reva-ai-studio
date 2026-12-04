@@ -41,7 +41,7 @@ export async function savePng(name: string, svg: SVGSVGElement) {
     if (context === null) {
       return;
     }
-    context.fillStyle = '#ffffff';
+    context.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-bg');
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
     const blob = await new Promise<Blob | null>((resolve) => {
