@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 pub(crate) use calls::{Call, Object, RoleBinding, send};
 pub(crate) use plan::{Draft, Plan, execute, prepare};
@@ -125,6 +126,14 @@ pub(crate) enum Action {
     RemoveEngine {
         engine: String,
     },
+    CopyUploadedModel {
+        upload: Uuid,
+        tier: String,
+    },
+    AddModelVolume {
+        engine: String,
+        copy_from: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
@@ -175,6 +184,8 @@ pub(crate) enum Refusal {
     NotAllowed(String),
     #[error("{0}")]
     Invalid(String),
+    #[error("{0}")]
+    OutOfStep(String),
 }
 
 impl Refusal {
@@ -189,6 +200,7 @@ impl Refusal {
             Self::Busy => (StatusCode::CONFLICT, "cluster_busy"),
             Self::NotAllowed(_) => (StatusCode::CONFLICT, "not_allowed"),
             Self::Invalid(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_input"),
+            Self::OutOfStep(_) => (StatusCode::CONFLICT, "upload_out_of_step"),
         }
     }
 }
@@ -214,7 +226,9 @@ impl Action {
             | Self::ExpandVolume { .. }
             | Self::SnapshotVolume { .. }
             | Self::ScanModelFolders { .. }
-            | Self::DownloadModel { .. } => Risk::Normal,
+            | Self::DownloadModel { .. }
+            | Self::CopyUploadedModel { .. }
+            | Self::AddModelVolume { .. } => Risk::Normal,
             Self::Drain { .. }
             | Self::SetGroup { .. }
             | Self::RestartService { .. }
@@ -274,6 +288,8 @@ impl Action {
             Self::SwitchModel { .. } => "switch_model",
             Self::AddEngine { .. } => "add_engine",
             Self::RemoveEngine { .. } => "remove_engine",
+            Self::CopyUploadedModel { .. } => "copy_uploaded_model",
+            Self::AddModelVolume { .. } => "add_model_volume",
         }
     }
 
@@ -301,8 +317,10 @@ impl Action {
             Self::ScaleEngine { engine, .. }
             | Self::TuneEngine { engine, .. }
             | Self::SetToolCalling { engine, .. }
-            | Self::RemoveEngine { engine } => engine,
+            | Self::RemoveEngine { engine }
+            | Self::AddModelVolume { engine, .. } => engine,
             Self::SwitchModel { model } | Self::AddEngine { model, .. } => &model.engine,
+            Self::CopyUploadedModel { tier, .. } => tier,
         }
     }
 }

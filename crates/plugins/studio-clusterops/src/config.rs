@@ -1,5 +1,9 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
 use serde::Deserialize;
-use studio_auth::secret::{Credential, SecretFileError};
+use studio_auth::secret::{Credential, SecretFileError, SecretSource};
 use studio_cluster::kubernetes::{ClusterClient, ServiceRef};
 use studio_cluster::rancher::RancherClient;
 use url::Url;
@@ -33,6 +37,20 @@ pub struct ServingConfig {
     pub tiers: Vec<String>,
     pub data_dir: String,
     pub helper_image: String,
+    #[serde(default)]
+    pub upload_dir: Option<PathBuf>,
+    #[serde(default = "gpu_memory_gib")]
+    pub gpu_memory_gib: u32,
+    #[serde(default = "max_upload_gib")]
+    pub max_upload_gib: u32,
+}
+
+fn gpu_memory_gib() -> u32 {
+    96
+}
+
+fn max_upload_gib() -> u32 {
+    500
 }
 
 fn local_cluster() -> String {
@@ -57,7 +75,11 @@ pub enum ConsoleError {
     ServingNotWatched(&'static str),
     #[error("clusterops.serving.data_dir must be an absolute path on the GPU servers")]
     DataDirNotAbsolute,
+    #[error("clusterops.serving.upload_dir must be an absolute path on this server")]
+    UploadDirNotAbsolute,
 }
+
+const REGISTRY_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct Console {
     pub(crate) cluster: ClusterClient,
@@ -73,6 +95,9 @@ pub struct Console {
     pub(crate) session_host: String,
     pub(crate) session_port: u16,
     pub(crate) serving: ServingConfig,
+    pub(crate) secrets: Option<Arc<dyn SecretSource>>,
+    pub(crate) web: reqwest::Client,
+    pub(crate) uploading: tokio::sync::Mutex<()>,
 }
 
 impl Console {
@@ -103,6 +128,14 @@ impl Console {
         if !config.serving.data_dir.starts_with('/') {
             return Err(ConsoleError::DataDirNotAbsolute);
         }
+        if config
+            .serving
+            .upload_dir
+            .as_ref()
+            .is_some_and(|folder| !folder.is_absolute())
+        {
+            return Err(ConsoleError::UploadDirNotAbsolute);
+        }
         let rancher = RancherClient::new(&config.rancher_url, config.token_file.read()?)?;
         Ok(Self {
             rancher,
@@ -118,7 +151,18 @@ impl Console {
             prometheus: config.prometheus,
             grafana_url: config.grafana_url,
             serving: config.serving,
+            secrets: None,
+            uploading: tokio::sync::Mutex::new(()),
+            web: reqwest::Client::builder()
+                .timeout(REGISTRY_TIMEOUT)
+                .build()?,
         })
+    }
+
+    #[must_use]
+    pub fn with_secrets(mut self, secrets: Arc<dyn SecretSource>) -> Self {
+        self.secrets = Some(secrets);
+        self
     }
 
     pub(crate) fn watches(&self, namespace: &str) -> bool {

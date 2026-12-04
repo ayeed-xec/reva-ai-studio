@@ -2,12 +2,13 @@ use std::error::Error;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use axum::{Extension, Router};
 use serde_json::{Value, json};
+use studio_auth::secret::SecretSource;
 use studio_clusterops::config::{ClusteropsConfig, Console, ServingConfig};
 use studio_clusterops::{Clusterops, HIGH_RISK, READ, WRITE};
 use studio_db::TestDb;
@@ -25,6 +26,8 @@ pub type TestResult = Result<(), Box<dyn Error>>;
 pub struct Studio {
     pub db: TestDb,
     pub cluster: MockCluster,
+    pub upload_dir: PathBuf,
+    pub secrets: OnceLock<Arc<dyn SecretSource>>,
     token_file: PathBuf,
 }
 
@@ -37,11 +40,22 @@ impl Studio {
         Ok(Self {
             db: TestDb::new().await?,
             cluster: MockCluster::start().await?,
+            upload_dir: std::env::temp_dir()
+                .join(format!("clusterops-uploads-{}", Uuid::new_v4().simple())),
+            secrets: OnceLock::new(),
             token_file,
         })
     }
 
     pub fn console(&self, dry_run_only: bool) -> Result<Console, Box<dyn Error>> {
+        let console = self.bare_console(dry_run_only)?;
+        Ok(match self.secrets.get() {
+            Some(secrets) => console.with_secrets(Arc::clone(secrets)),
+            None => console,
+        })
+    }
+
+    fn bare_console(&self, dry_run_only: bool) -> Result<Console, Box<dyn Error>> {
         Ok(Console::connect(ClusteropsConfig {
             api_url: self.cluster.root.clone(),
             token_file: self.token_file.clone().into(),
@@ -63,6 +77,9 @@ impl Studio {
                 tiers: vec!["student".to_owned(), "researcher".to_owned()],
                 data_dir: "/mnt/reva-data".to_owned(),
                 helper_image: "registry.example.org/reva/model-files:1".to_owned(),
+                upload_dir: Some(self.upload_dir.clone()),
+                gpu_memory_gib: 96,
+                max_upload_gib: 1,
             },
         })?)
     }
@@ -129,6 +146,26 @@ impl Studio {
         path: &str,
         body: Option<Value>,
     ) -> Result<(StatusCode, Value), Box<dyn Error>> {
+        self.send_bytes(
+            dry_run_only,
+            caller,
+            method,
+            path,
+            body.map(|body| body.to_string().into_bytes()),
+            "application/json",
+        )
+        .await
+    }
+
+    pub async fn send_bytes(
+        &self,
+        dry_run_only: bool,
+        caller: &Caller,
+        method: Method,
+        path: &str,
+        body: Option<Vec<u8>>,
+        content_type: &str,
+    ) -> Result<(StatusCode, Value), Box<dyn Error>> {
         let mut router = Router::new();
         for route in Clusterops::new(self.console(dry_run_only)?).routes() {
             let path = route.path();
@@ -148,8 +185,8 @@ impl Studio {
         let request = Request::builder()
             .method(method)
             .uri(path)
-            .header("content-type", "application/json")
-            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))?;
+            .header("content-type", content_type)
+            .body(body.map_or_else(Body::empty, Body::from))?;
         let response = router.oneshot(request).await?;
         let status = response.status();
         let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
@@ -165,6 +202,7 @@ impl Studio {
 impl Drop for Studio {
     fn drop(&mut self) {
         fs::remove_file(&self.token_file).ok();
+        fs::remove_dir_all(&self.upload_dir).ok();
     }
 }
 

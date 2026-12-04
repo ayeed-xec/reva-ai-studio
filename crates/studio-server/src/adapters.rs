@@ -144,13 +144,19 @@ pub fn optional_plugins(
     onedrive: OneDriveLink,
 ) -> Result<Vec<Box<dyn Plugin>>, AdapterError> {
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
+    let secrets = onedrive.secrets.clone();
     let library = dataset_library(config, ports, pool, onedrive, &mut plugins)?;
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let queue = wants("queue");
     if wants("clusterops") {
         let section = required(&mut config.clusterops, "clusterops", "clusterops")?;
-        plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
+        let console = Console::connect(section)?;
+        let console = match secrets {
+            Some(secrets) => console.with_secrets(secrets),
+            None => console,
+        };
+        plugins.push(Box::new(Clusterops::new(console)));
     }
     if wants("notebooks") {
         let section = required(&mut config.notebooks, "notebooks", "notebooks")?;

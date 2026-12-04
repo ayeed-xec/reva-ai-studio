@@ -19,6 +19,7 @@ impl Kind {
     pub const PODS: Self = Self::core("pods", true);
     pub const EVENTS: Self = Self::core("events", true);
     pub const CONFIG_MAPS: Self = Self::core("configmaps", true);
+    pub const SECRETS: Self = Self::core("secrets", true);
     pub const SERVICES: Self = Self::core("services", true);
     pub const PERSISTENT_VOLUME_CLAIMS: Self = Self::core("persistentvolumeclaims", true);
     pub const DEPLOYMENTS: Self = Self::custom("apps", "v1", "deployments", true);
