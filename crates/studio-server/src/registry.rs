@@ -41,6 +41,7 @@ pub fn compiled_in_with(
             Arc::clone(&ports.inference),
             gateway.chat_meter(),
             Arc::clone(&ports.roster),
+            Arc::clone(&ports.blobs),
         )),
         Box::new(Labs::new(
             Arc::clone(&ports.blobs),

@@ -1,4 +1,5 @@
-use std::io::{Cursor, Write};
+use std::fmt::Write as _;
+use std::io::{Cursor, Write as _};
 
 use lopdf::content::{Content, Operation};
 use lopdf::{Document, Object, Stream, dictionary};
@@ -10,21 +11,23 @@ use super::{Kind, MAX_FILE_BYTES, MAX_ROWS, Refusal, extract, sniff};
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 const JPEG: &[u8] = b"\xFF\xD8\xFF\xE0\0\x10JFIF\0scan";
 
+type Outcome<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
 type Parts<'a> = &'a [(&'a str, &'a [u8])];
 
-fn archive(parts: Parts<'_>, method: CompressionMethod) -> Vec<u8> {
+fn archive(parts: Parts<'_>, method: CompressionMethod) -> Outcome<Vec<u8>> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default()
         .compression_method(method)
         .large_file(true);
     for (name, bytes) in parts {
-        writer.start_file(*name, options).expect("start a part");
-        writer.write_all(bytes).expect("write a part");
+        writer.start_file(*name, options)?;
+        writer.write_all(bytes)?;
     }
-    writer.finish().expect("finish the archive").into_inner()
+    Ok(writer.finish()?.into_inner())
 }
 
-fn workbook(sheet: &str) -> Vec<u8> {
+fn workbook(sheet: &str) -> Outcome<Vec<u8>> {
     archive(
         &[
             (
@@ -54,17 +57,18 @@ fn sheet(rows: usize) -> String {
         r#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Load (N)</t></is></c><c r="B1" t="inlineStr"><is><t>Extension (mm)</t></is></c></row>"#,
     );
     for row in 2..rows + 2 {
-        xml.push_str(&format!(
+        let _ = write!(
+            xml,
             r#"<row r="{row}"><c r="A{row}"><v>{}</v></c><c r="B{row}"><v>{}</v></c></row>"#,
             row * 10,
             row
-        ));
+        );
     }
     xml.push_str("</sheetData></worksheet>");
     xml
 }
 
-fn deck() -> Vec<u8> {
+fn deck() -> Outcome<Vec<u8>> {
     let slide = |text: &str| {
         format!(
             r#"<?xml version="1.0"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
@@ -90,11 +94,11 @@ fn deck() -> Vec<u8> {
     )
 }
 
-fn pdf(text: Option<&str>, scan: bool) -> Vec<u8> {
+fn pdf(text: Option<&str>, scan: bool) -> Outcome<Vec<u8>> {
     pdf_with(text, scan, false)
 }
 
-fn pdf_with(text: Option<&str>, scan: bool, encrypted: bool) -> Vec<u8> {
+fn pdf_with(text: Option<&str>, scan: bool, encrypted: bool) -> Outcome<Vec<u8>> {
     let mut document = Document::with_version("1.5");
     let pages_id = document.new_object_id();
     let font_id = document.add_object(dictionary! {
@@ -121,15 +125,17 @@ fn pdf_with(text: Option<&str>, scan: bool, encrypted: bool) -> Vec<u8> {
             Operation::new("ET", vec![]),
         ]
     });
-    let content = Content { operations }.encode().expect("encode the page");
+    let content = Content { operations }.encode()?;
     let content_id = document.add_object(Stream::new(dictionary! {}, content));
-    let page_id = document.add_object(dictionary! {
+    let page = document.add_object(dictionary! {
         "Type" => "Page", "Parent" => pages_id, "Contents" => content_id,
         "Resources" => resources_id, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
     });
     document.objects.insert(
         pages_id,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1 }),
+        Object::Dictionary(
+            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+        ),
     );
     let catalog_id = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
     document.trailer.set("Root", catalog_id);
@@ -141,61 +147,84 @@ fn pdf_with(text: Option<&str>, scan: bool, encrypted: bool) -> Vec<u8> {
         document.trailer.set("Encrypt", encrypt_id);
     }
     let mut bytes = Vec::new();
-    document.save_to(&mut bytes).expect("save the PDF");
-    bytes
+    document.save_to(&mut bytes)?;
+    Ok(bytes)
 }
 
 #[test]
-fn file_types_come_from_the_content_not_the_name() {
+fn file_types_come_from_the_content_not_the_name() -> Outcome {
     assert_eq!(sniff(PNG), Ok(Kind::Png));
     assert_eq!(sniff(JPEG), Ok(Kind::Jpeg));
     assert_eq!(sniff(b"RIFF\x10\0\0\0WEBPVP8 "), Ok(Kind::Webp));
-    assert_eq!(sniff(&pdf(Some("Hi"), false)), Ok(Kind::Pdf));
-    assert_eq!(sniff(&workbook(&sheet(1))), Ok(Kind::Xlsx));
-    assert_eq!(sniff(&deck()), Ok(Kind::Pptx));
+    assert_eq!(sniff(&pdf(Some("Hi"), false)?), Ok(Kind::Pdf));
+    assert_eq!(sniff(&workbook(&sheet(1))?), Ok(Kind::Xlsx));
+    assert_eq!(sniff(&deck()?), Ok(Kind::Pptx));
     assert_eq!(sniff(b"a,b\n1,2\n"), Ok(Kind::Csv));
     assert_eq!(sniff(b"MZ\x90\0\x03\0\0\0"), Err(Refusal::Unsupported));
     assert_eq!(
-        sniff(&archive(&[("word/document.xml", b"<w/>")], CompressionMethod::Stored)),
+        sniff(&archive(
+            &[("word/document.xml", b"<w/>")],
+            CompressionMethod::Stored
+        )?),
         Err(Refusal::Unsupported)
     );
-    assert_eq!(sniff(&vec![b'a'; MAX_FILE_BYTES + 1]), Err(Refusal::TooLarge));
+    assert_eq!(
+        sniff(&vec![b'a'; MAX_FILE_BYTES + 1]),
+        Err(Refusal::TooLarge)
+    );
+    Ok(())
 }
 
 #[test]
-fn images_pass_through_unchanged() {
-    let extracted = extract(Kind::Png, PNG).expect("read the image");
+fn images_pass_through_unchanged() -> Outcome {
+    let extracted = extract(Kind::Png, PNG)?;
     assert_eq!(extracted.images.len(), 1);
     assert_eq!(extracted.images[0].bytes, PNG);
-    assert!(extracted.images[0].data_url().starts_with("data:image/png;base64,"));
+    assert!(
+        extracted.images[0]
+            .data_url()
+            .starts_with("data:image/png;base64,")
+    );
     assert!(matches!(
         extract(Kind::Png, &[PNG, &vec![0; 5 * 1024 * 1024]].concat()),
         Err(Refusal::Unsafe(_))
     ));
+    Ok(())
 }
 
 #[test]
-fn a_pdf_gives_the_text_of_each_page() {
-    let extracted =
-        extract(Kind::Pdf, &pdf(Some("Hooke's law: stress is proportional to strain."), false))
-            .expect("read the PDF");
-    assert!(extracted.text.contains("--- Page 1 ---"), "{}", extracted.text);
+fn a_pdf_gives_the_text_of_each_page() -> Outcome {
+    let extracted = extract(
+        Kind::Pdf,
+        &pdf(
+            Some("Hooke's law: stress is proportional to strain."),
+            false,
+        )?,
+    )?;
+    assert!(
+        extracted.text.contains("--- Page 1 ---"),
+        "{}",
+        extracted.text
+    );
     assert!(extracted.text.contains("Hooke"), "{}", extracted.text);
     assert!(extracted.images.is_empty());
+    Ok(())
 }
 
 #[test]
-fn a_scanned_pdf_page_sends_its_image() {
-    let extracted = extract(Kind::Pdf, &pdf(None, true)).expect("read the PDF");
+fn a_scanned_pdf_page_sends_its_image() -> Outcome {
+    let extracted = extract(Kind::Pdf, &pdf(None, true)?)?;
     assert_eq!(extracted.images.len(), 1);
     assert_eq!(extracted.images[0].mime, "image/jpeg");
     assert!(extracted.text.contains("scanned image is attached"));
+    Ok(())
 }
 
 #[test]
-fn an_encrypted_pdf_is_refused() {
-    let bytes = pdf_with(Some("secret"), false, true);
+fn an_encrypted_pdf_is_refused() -> Outcome {
+    let bytes = pdf_with(Some("secret"), false, true)?;
     assert_eq!(extract(Kind::Pdf, &bytes), Err(Refusal::Encrypted));
+    Ok(())
 }
 
 #[test]
@@ -207,8 +236,8 @@ fn a_malformed_pdf_is_refused() {
 }
 
 #[test]
-fn a_workbook_becomes_a_bounded_markdown_table_with_a_summary() {
-    let extracted = extract(Kind::Xlsx, &workbook(&sheet(3))).expect("read the workbook");
+fn a_workbook_becomes_a_bounded_markdown_table_with_a_summary() -> Outcome {
+    let extracted = extract(Kind::Xlsx, &workbook(&sheet(3))?)?;
     assert!(
         extracted
             .text
@@ -221,66 +250,101 @@ fn a_workbook_becomes_a_bounded_markdown_table_with_a_summary() {
     assert!(extracted.text.contains("| 20 | 2 |"));
     assert!(extracted.text.contains("Load (N): min 20, max 40, mean 30"));
 
-    let large = extract(Kind::Xlsx, &workbook(&sheet(MAX_ROWS + 50))).expect("read the workbook");
-    assert!(large.text.contains(&format!("showing the first {MAX_ROWS} rows")));
+    let large = extract(Kind::Xlsx, &workbook(&sheet(MAX_ROWS + 50))?)?;
+    assert!(
+        large
+            .text
+            .contains(&format!("showing the first {MAX_ROWS} rows"))
+    );
     assert_eq!(large.text.matches("\n| ").count(), MAX_ROWS + 2);
+    Ok(())
 }
 
 #[test]
-fn a_malformed_workbook_is_refused() {
+fn a_malformed_workbook_is_refused() -> Outcome {
     let broken = archive(
         &[("xl/workbook.xml", b"<workbook><sheets><sheet")],
         CompressionMethod::Deflated,
-    );
+    )?;
     assert!(extract(Kind::Xlsx, &broken).is_err());
+    Ok(())
 }
 
 #[test]
-fn a_csv_file_becomes_a_table() {
-    let extracted =
-        extract(Kind::Csv, b"\xEF\xBB\xBFtime;speed\n0;1.5\n1;2.5\n").expect("read the CSV");
-    assert!(extracted.text.contains("| time | speed |"), "{}", extracted.text);
+fn a_csv_file_becomes_a_table() -> Outcome {
+    let extracted = extract(Kind::Csv, b"\xEF\xBB\xBFtime;speed\n0;1.5\n1;2.5\n")?;
+    assert!(
+        extracted.text.contains("| time | speed |"),
+        "{}",
+        extracted.text
+    );
     assert!(extracted.text.contains("speed: min 1.5, max 2.5, mean 2"));
+    Ok(())
 }
 
 #[test]
-fn a_deck_gives_slide_text_notes_and_images_but_never_external_links() {
-    let extracted = extract(Kind::Pptx, &deck()).expect("read the deck");
-    assert!(extracted.text.contains("--- Slide 1 ---\nBeam deflection & stiffness"), "{}", extracted.text);
-    assert!(extracted.text.contains("Speaker notes: Remind the class about units"));
+fn a_deck_gives_slide_text_notes_and_images_but_never_external_links() -> Outcome {
+    let extracted = extract(Kind::Pptx, &deck()?)?;
+    assert!(
+        extracted
+            .text
+            .contains("--- Slide 1 ---\nBeam deflection & stiffness"),
+        "{}",
+        extracted.text
+    );
+    assert!(
+        extracted
+            .text
+            .contains("Speaker notes: Remind the class about units")
+    );
     assert!(extracted.text.contains("--- Slide 2 ---\nWorked example"));
     assert_eq!(extracted.images.len(), 1);
     assert_eq!(extracted.images[0].bytes, PNG);
     assert!(!extracted.text.contains("macro"));
+    Ok(())
 }
 
 #[test]
-fn a_zip_bomb_is_refused() {
+fn a_zip_bomb_is_refused() -> Outcome {
     let zeros = vec![0u8; 60 * 1024 * 1024];
     let bomb = archive(
-        &[("xl/workbook.xml", b"<workbook/>"), ("xl/worksheets/sheet1.xml", &zeros)],
+        &[
+            ("xl/workbook.xml", b"<workbook/>"),
+            ("xl/worksheets/sheet1.xml", &zeros),
+        ],
         CompressionMethod::Deflated,
-    );
+    )?;
     assert!(bomb.len() < MAX_FILE_BYTES);
-    assert!(matches!(extract(Kind::Xlsx, &bomb), Err(Refusal::Unsafe(_))));
+    assert!(matches!(
+        extract(Kind::Xlsx, &bomb),
+        Err(Refusal::Unsafe(_))
+    ));
+    Ok(())
 }
 
 #[test]
-fn deeply_nested_entries_are_refused() {
+fn deeply_nested_entries_are_refused() -> Outcome {
     let name = format!("ppt/{}slide.xml", "deeper/".repeat(20));
     let nested = archive(
         &[("ppt/presentation.xml", b"<p/>"), (&name, b"<p/>")],
         CompressionMethod::Stored,
-    );
-    assert!(matches!(extract(Kind::Pptx, &nested), Err(Refusal::Unsafe(_))));
+    )?;
+    assert!(matches!(
+        extract(Kind::Pptx, &nested),
+        Err(Refusal::Unsafe(_))
+    ));
+    Ok(())
 }
 
 #[test]
-fn a_part_larger_than_it_declares_is_refused() {
+fn a_part_larger_than_it_declares_is_refused() -> Outcome {
     let mut lying = archive(
-        &[("ppt/presentation.xml", b"<p/>"), ("ppt/slides/slide1.xml", &[b'x'; 4096])],
+        &[
+            ("ppt/presentation.xml", b"<p/>"),
+            ("ppt/slides/slide1.xml", &[b'x'; 4096]),
+        ],
         CompressionMethod::Stored,
-    );
+    )?;
     let size = 4096u32.to_le_bytes();
     let smaller = 16u32.to_le_bytes();
     let mut at = 0;
@@ -290,6 +354,7 @@ fn a_part_larger_than_it_declares_is_refused() {
         at = index + 4;
     }
     assert!(extract(Kind::Pptx, &lying).is_err());
+    Ok(())
 }
 
 #[test]

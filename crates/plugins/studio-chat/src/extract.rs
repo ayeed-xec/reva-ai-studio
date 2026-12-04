@@ -84,6 +84,14 @@ pub(crate) enum Refusal {
     Malformed(String),
 }
 
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message())
+    }
+}
+
+impl std::error::Error for Refusal {}
+
 impl Refusal {
     pub(crate) fn message(&self) -> String {
         match self {
@@ -240,7 +248,9 @@ fn pdf(bytes: &[u8]) -> Result<Extracted, Refusal> {
             pages.len()
         ));
     } else {
-        extracted.notes.push(format!("It has {} pages.", pages.len()));
+        extracted
+            .notes
+            .push(format!("It has {} pages.", pages.len()));
     }
     for (&number, &id) in pages.iter().take(MAX_PAGES) {
         let text = document
@@ -281,9 +291,10 @@ fn pdf(bytes: &[u8]) -> Result<Extracted, Refusal> {
 fn csv_table(bytes: &[u8]) -> Result<Extracted, Refusal> {
     let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let first = text.split(|&byte| byte == b'\n').next().unwrap_or_default();
-    let delimiter = [b',', b';', b'\t']
-        .into_iter()
-        .max_by_key(|&delimiter| first.iter().filter(|&&byte| byte == delimiter).count())
+    let delimiter = b",;\t"
+        .iter()
+        .copied()
+        .max_by_key(|&delimiter| first.split(|&byte| byte == delimiter).count())
         .unwrap_or(b',');
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
@@ -437,13 +448,12 @@ fn guard_zip(bytes: &[u8]) -> Result<(), Refusal> {
             return Err(Refusal::Unsafe("it unpacks to far more than its size"));
         }
         let mut sink = std::io::sink();
-        let read = std::io::copy(
-            &mut (&mut entry).take(MAX_ZIP_ENTRY_BYTES + 1),
-            &mut sink,
-        )
-        .map_err(|error| Refusal::Malformed(error.to_string()))?;
+        let read = std::io::copy(&mut (&mut entry).take(MAX_ZIP_ENTRY_BYTES + 1), &mut sink)
+            .map_err(|error| Refusal::Malformed(error.to_string()))?;
         if read != declared || read > MAX_ZIP_ENTRY_BYTES {
-            return Err(Refusal::Unsafe("a part unpacks to a different size than declared"));
+            return Err(Refusal::Unsafe(
+                "a part unpacks to a different size than declared",
+            ));
         }
         total = total.saturating_add(read);
         if total > MAX_ZIP_TOTAL_BYTES {
@@ -508,17 +518,17 @@ fn deck(bytes: &[u8]) -> Result<Extracted, Refusal> {
                 if let Some(notes) = read_entry(&mut archive, &path) {
                     let notes = slide_text(&notes)?;
                     if !notes.trim().is_empty() {
-                        let _ = write!(extracted.text, "Speaker notes: {}\n", notes.trim());
+                        let _ = writeln!(extracted.text, "Speaker notes: {}", notes.trim());
                     }
                 }
-            } else if kind.ends_with("/image") && extracted.images.len() < MAX_IMAGES {
-                if let Some(bytes) = read_entry(&mut archive, &path)
-                    && bytes.len() <= MAX_IMAGE_BYTES
-                    && let Some(mime) = image_type(&bytes)
-                    && !extracted.images.iter().any(|image| image.bytes == bytes)
-                {
-                    extracted.images.push(Image { mime, bytes });
-                }
+            } else if kind.ends_with("/image")
+                && extracted.images.len() < MAX_IMAGES
+                && let Some(bytes) = read_entry(&mut archive, &path)
+                && bytes.len() <= MAX_IMAGE_BYTES
+                && let Some(mime) = image_type(&bytes)
+                && !extracted.images.iter().any(|image| image.bytes == bytes)
+            {
+                extracted.images.push(Image { mime, bytes });
             }
         }
         extracted.text.push('\n');

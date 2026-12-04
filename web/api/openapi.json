@@ -201,7 +201,7 @@
             }
           },
           "413": {
-            "description": "The conversation is longer than the limit.",
+            "description": "The conversation, or the text of its attached files, is longer than the limit, or it has too many attachments.",
             "content": {
               "application/json": {
                 "schema": {
@@ -232,6 +232,16 @@
           },
           "503": {
             "description": "The inference service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "An attached file is no longer kept, or belongs to someone else (attachment_expired).",
             "content": {
               "application/json": {
                 "schema": {
@@ -18134,6 +18144,105 @@
           }
         }
       }
+    },
+    "/api/chat/attachments": {
+      "post": {
+        "operationId": "attachToChat",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The file name to show; the type is read from the content."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file is stored for 24 hours and its text and images were extracted: PDF text per page (with the scanned image of a page that has little text), xlsx and csv sheets as bounded Markdown tables with a summary, pptx slide text, speaker notes and pictures, images unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAttachment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than 20 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content is not a PDF, PNG, JPEG, WebP, xlsx, csv or pptx file (attachment_unsupported).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is password-protected (attachment_encrypted), unsafe to unpack (attachment_unsafe) or unreadable (attachment_unreadable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file could not be stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -18333,7 +18442,8 @@
         "type": "object",
         "required": [
           "id",
-          "tier"
+          "tier",
+          "vision"
         ],
         "additionalProperties": false,
         "properties": {
@@ -18346,6 +18456,10 @@
               "student",
               "researcher"
             ]
+          },
+          "vision": {
+            "type": "boolean",
+            "description": "Whether the model reads images. Set by the operator in [inference] vision_models. Images go only to such a model; for any other the attached files' text is sent with a note."
           }
         }
       },
@@ -18385,6 +18499,15 @@
           },
           "content": {
             "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids from POST /api/chat/attachments, on user messages only. At most 10 in one conversation."
           }
         }
       },
@@ -34635,6 +34758,55 @@
         "properties": {
           "strictness": {
             "$ref": "#/components/schemas/TutorStrictness"
+          }
+        }
+      },
+      "ChatAttachment": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "notes",
+          "images",
+          "characters"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "png",
+              "jpeg",
+              "webp",
+              "xlsx",
+              "pptx",
+              "csv"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "images": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Images that go to a vision model: the image itself, scanned PDF pages, pictures on slides."
+          },
+          "characters": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Characters of text extracted for the model."
           }
         }
       }

@@ -13,8 +13,10 @@ use studio_ports::inference::{
     ModelKind, Role, StreamEvent, Tier,
 };
 use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
+use uuid::Uuid;
 
 use crate::USE_RESEARCH_MODELS;
+use crate::attachments::{self, Blobs};
 use crate::teaching::{Batches, system_prompt};
 
 const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(1023);
@@ -37,6 +39,7 @@ pub(crate) struct ModelList {
 struct Model {
     id: String,
     tier: &'static str,
+    vision: bool,
 }
 
 #[derive(Deserialize)]
@@ -50,6 +53,8 @@ pub(crate) struct Conversation {
 struct Message {
     role: Speaker,
     content: String,
+    #[serde(default)]
+    attachments: Vec<Uuid>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -89,6 +94,7 @@ pub(crate) async fn models(
             .into_iter()
             .map(|(tier, model)| Model {
                 id: model.id.as_str().to_owned(),
+                vision: model.vision,
                 tier: match tier {
                     Tier::Student => "student",
                     Tier::Researcher => "researcher",
@@ -131,12 +137,35 @@ pub(crate) async fn complete(
     Extension(inference): Extension<Inference>,
     Extension(meter): Extension<Meter>,
     Extension(roster): Extension<Batches>,
+    Extension(blobs): Extension<Blobs>,
     State(state): State<PluginState>,
     caller: Caller,
     Json(conversation): Json<Conversation>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, axum::Error>>>, Problem> {
-    let (tier, model) = chosen_model(&inference, &caller, conversation.model.as_deref()).await?;
+    let (tier, model, vision) =
+        chosen_model(&inference, &caller, conversation.model.as_deref()).await?;
+    let attached = attached(&conversation)?;
     let mut request = chat_request(model, conversation)?;
+    let mut characters = 0;
+    for (index, ids) in attached {
+        let message = &mut request.messages[index];
+        for loaded in attachments::load(&state, &blobs, &caller, &ids, vision).await? {
+            characters += loaded.text.chars().count();
+            message.content.push_str("\n\n");
+            message.content.push_str(&loaded.text);
+            message.images.extend(loaded.images);
+        }
+    }
+    if characters > attachments::MAX_ATTACHED_CHARS {
+        return Err(Problem::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "attachments_too_long",
+            format!(
+                "The attached files hold {characters} characters of text; the limit is {}. Attach fewer files or start a new chat.",
+                attachments::MAX_ATTACHED_CHARS
+            ),
+        ));
+    }
     request.messages.insert(
         0,
         ChatMessage {
@@ -159,11 +188,38 @@ pub(crate) async fn complete(
     Ok(Sse::new(answer.map(|event| sse_event(&event))).keep_alive(KeepAlive::default()))
 }
 
+fn attached(conversation: &Conversation) -> Result<Vec<(usize, Vec<Uuid>)>, Problem> {
+    let attached: Vec<(usize, Vec<Uuid>)> = conversation
+        .messages
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| message.role == Speaker::User && !message.attachments.is_empty())
+        .map(|(index, message)| (index, message.attachments.clone()))
+        .collect();
+    let total: usize = attached.iter().map(|(_, ids)| ids.len()).sum();
+    if attached
+        .iter()
+        .any(|(_, ids)| ids.len() > attachments::MAX_PER_MESSAGE)
+        || total > attachments::MAX_PER_CONVERSATION
+    {
+        return Err(Problem::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_many_attachments",
+            format!(
+                "Attach at most {} files to a message and {} to a chat.",
+                attachments::MAX_PER_MESSAGE,
+                attachments::MAX_PER_CONVERSATION
+            ),
+        ));
+    }
+    Ok(attached)
+}
+
 async fn chosen_model(
     inference: &Inference,
     caller: &Caller,
     named: Option<&str>,
-) -> Result<(Tier, ModelId), Problem> {
+) -> Result<(Tier, ModelId, bool), Problem> {
     let mut chat = offered(inference, reachable(caller))
         .await?
         .into_iter()
@@ -171,7 +227,7 @@ async fn chosen_model(
     let Some(name) = named else {
         return chat
             .next()
-            .map(|(tier, model)| (tier, model.id))
+            .map(|(tier, model)| (tier, model.id, model.vision))
             .ok_or_else(|| {
                 Problem::new(
                     StatusCode::SERVICE_UNAVAILABLE,
@@ -187,8 +243,8 @@ async fn chosen_model(
             error.to_string(),
         )
     })?;
-    if let Some((tier, _)) = chat.find(|(_, model)| model.id == id) {
-        return Ok((tier, id));
+    if let Some((tier, model)) = chat.find(|(_, model)| model.id == id) {
+        return Ok((tier, id, model.vision));
     }
     let research_only = !caller.holds(USE_RESEARCH_MODELS)
         && inference
@@ -202,7 +258,7 @@ async fn chosen_model(
             "This model is for researchers. Choose a class model from the list.",
         ));
     }
-    Ok((Tier::Student, id))
+    Ok((Tier::Student, id, false))
 }
 
 fn chat_request(model: ModelId, conversation: Conversation) -> Result<ChatRequest, Problem> {

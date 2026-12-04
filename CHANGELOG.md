@@ -4,7 +4,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## v1.0.0-rc.1 (not tagged yet)
 
-Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0051 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
+Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0052 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
 
 ### For every role
 
@@ -38,6 +38,7 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 - **aiDAPTIV fine-tuning runs**: guided LoRA or full fine-tunes on MiPhi's aiDAPTIV engine, queued through Kueue, with progress read from the log (#93, AID-2, migration 0047).
 - **Datasets on the GPU cluster**: every dataset version is copied to the cluster by short Jobs, and shared datasets to aiDAPTIV too. rivo needs no NFS mount (#94, DS-2, migration 0049).
 - **Chat and Available models** list the researcher-tier models next to the student ones, each marked with its tier, for researchers and admins (people holding `gateway.use_research_models`). Chat meters a researcher model's answers on the researcher tier and refuses one to anyone else with 403. The Researcher role gains `chat.use` and the Admin role gains `gateway.use_research_models` (migration 0050).
+- **Chat attachments**: a chat message can carry up to five files (ten per conversation): PDF, PNG, JPEG, WebP, Excel (.xlsx), CSV and PowerPoint (.pptx), up to 20 MB each. The server detects the type from the content, keeps the file in the blob store for 24 hours and sends the model the text of each PDF page, each sheet as a bounded Markdown table with a numeric summary, each slide with its speaker notes, and the images. Images reach only models listed in `[inference] vision_models` (or `[inference.researcher] vision_models`); a text-only model gets the text and a notice that the images were left out. Encrypted PDFs, zip bombs, macros and external links are refused or ignored (migration 0052).
 - **Chat teaching mode**: Chat sends a system prompt chosen on the server. Students get a tutor that explains the concept, guides step by step, gives hints before answers, ends with a check question and works a similar example instead of solving a submitted assignment. Faculty, researchers and admins (holders of `labs.create` or `gateway.use_research_models`) get direct answers. Batch teachers and admins set the tutor of each batch to relaxed, standard or strict on its batch page; a student in several batches gets the strictest. The prompts are rows of `chat_prompts`, and every prompt forbids revealing lab solutions or hidden checks (migration 0051).
 
 ### Hardening
@@ -73,3 +74,4 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 | 0049_dataset_syncs | Dataset copies to the cluster and to aiDAPTIV | New tables. The first time anyone opens the Datasets page, a copy of every existing version is queued |
 | 0050_chat_research_models | `chat.use` for Researcher, `gateway.use_research_models` for Admin | Two permission rows |
 | 0051_chat_teaching | Chat system prompts and each batch's tutor strictness | New tables, four prompt rows |
+| 0052_chat_attachments | Files attached to chat messages, kept 24 hours | New table |

@@ -148,6 +148,7 @@ async fn chat_host(ports: &Ports) -> Result<crate::support::Host, Box<dyn std::e
         ports.inference.clone(),
         meter,
         Arc::new(studio_ports::fakes::InMemoryRoster::new()),
+        Arc::new(studio_ports::fakes::InMemoryBlobStore::new()),
     ))];
     host(plugins).await
 }

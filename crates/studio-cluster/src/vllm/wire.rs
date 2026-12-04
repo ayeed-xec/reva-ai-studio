@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Role, Usage,
+    ChatMessage, ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Role,
+    Usage,
 };
 
 const DETAIL_LIMIT: usize = 300;
