@@ -112,6 +112,29 @@ function plan(action: ClusterAction, summary: string): ClusterPlan {
 }
 
 describe('cluster console sessions and storage', () => {
+  it('shows_how_many_aidaptiv_sessions_are_free_and_who_holds_each_offload_drive', async () => {
+    server.use(
+      serveApi('/api/clusterops/sessions', sessionList),
+      serveApi('/api/clusterops/sessions/settings', sessionSettings),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops/sessions' });
+
+    const capacity = await screen.findByRole('region', { name: 'aiDAPTIV capacity' });
+    expect(await within(capacity).findByText('3 free')).toBeInTheDocument();
+    expect(within(capacity).getByRole('meter', { name: 'aiDAPTIV sessions in use' })).toHaveAttribute('value', '1');
+    expect(within(capacity).getByText('1 used by other work')).toBeInTheDocument();
+    const holders = within(capacity).getByRole('table', { name: 'Who holds each offload drive' });
+    expect(within(holders).getByText('ravi')).toBeInTheDocument();
+    expect(within(holders).getAllByText('Free')).toHaveLength(3);
+    const drives = within(capacity).getByRole('table', { name: 'Offload drive space' });
+    expect(within(drives).getByText('412 GB of 1000 GB')).toBeInTheDocument();
+    expect(within(drives).getByText('Not reported')).toBeInTheDocument();
+    expect(within(capacity).getByRole('link', { name: 'Open the NVMe Offload dashboard in Grafana' })).toHaveAttribute(
+      'href',
+      'https://grafana.example.test/dashboards?query=NVMe%20Offload',
+    );
+  });
+
   it('shows_sessions_with_connect_steps_and_reviews_a_restart', async () => {
     let sent: ClusterAction | undefined;
     server.use(

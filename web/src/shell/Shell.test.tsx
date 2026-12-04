@@ -30,7 +30,7 @@ describe('shell', () => {
     renderStudio({ plugins: [homePlugin, labs.plugin, submissions.plugin], nav: studentNav });
 
     const learn = await screen.findByRole('list', { name: 'Learn' });
-    expect(within(learn).getAllByRole('link').map((link) => link.textContent)).toEqual(['Labs', 'Submissions']);
+    expect(within(learn).getAllByRole('link').map((link) => link.textContent)).toEqual(['My labs', 'Submissions']);
   });
 
   it('asks_a_signed_out_person_to_sign_in', async () => {

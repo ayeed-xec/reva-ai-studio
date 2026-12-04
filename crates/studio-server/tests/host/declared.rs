@@ -40,7 +40,7 @@ const EVERY_PLUGIN: &str = r#"
     adapter = "fake"
 
     [plugins]
-    enabled = ["grading", "booking", "finetune", "queue", "notebooks", "datasets", "clusterops", "models"]
+    enabled = ["grading", "booking", "finetune", "queue", "notebooks", "datasets", "clusterops", "models", "kaggle"]
 
     [compute]
     adapter = "fake"

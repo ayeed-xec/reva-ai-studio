@@ -1,81 +1,140 @@
-import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
-import { QueryStatus } from '../../shell/QueryStatus';
+import { useId, type ReactNode } from 'react';
 import { useWorkspace } from '../../shell/workspace';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
-import { currentUserQuery } from '../../shell/useRights';
-import { cardsFor, nextStepOf } from './cards';
+import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
+import {
+  AlertsCard,
+  ConnectionsCard,
+  EndorsementsCard,
+  GpusCard,
+  GradingCard,
+  LabsToPublishCard,
+  MonitoringChecksCard,
+  MyBookingsCard,
+  MyGpuTimeCard,
+  MyGradesCard,
+  MyJobsCard,
+  MyLabsCard,
+  MyRunsCard,
+  NextClassCard,
+  RequestsCard,
+  TrainingQueueCard,
+} from './TaskCards';
 
-const leads: Readonly<Record<string, string>> = {
-  Student: 'Open your labs, submit your work and see your grades.',
-  Faculty: 'Set up your batches, build a lab, publish it and grade submissions.',
-  Researcher: 'Book a GPU and fine-tune your models.',
-  Admin: 'Watch the GPUs, decide who can do what and check the models the studio serves.',
-};
+interface Block {
+  role: string;
+  title: string;
+  guide: ReactNode;
+  cards: readonly ReactNode[];
+}
 
-function welcome(roles: readonly string[]) {
-  const lead = roles.flatMap((role) => leads[role] ?? []).join(' ');
-  return {
-    subtitle: roles.length === 0 ? 'Your workspace' : `${roles.join(' and ')} workspace`,
-    lead: lead === '' ? 'Everything your roles give you is listed below.' : lead,
+function HomeBlock({ title, guide, cards }: Omit<Block, 'role'>) {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3">
+      <h2 id={titleId} className="text-md font-semibold text-ink">
+        {title}
+      </h2>
+      {guide}
+      {cards.length === 0 ? null : (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">{cards}</div>
+      )}
+    </section>
+  );
+}
+
+function byRoles(roles: readonly string[]) {
+  const rank = (block: Block) => {
+    const held = roles.indexOf(block.role);
+    return held === -1 ? roles.length : held;
   };
+  return (left: Block, right: Block) => rank(left) - rank(right);
+}
+
+function blocksFor(open: (path: string) => boolean): Block[] {
+  const learning: Block = {
+    role: 'Student',
+    title: 'Your learning',
+    guide: open('/labs') ? <StudentLabGuide key="guide" gradingOpen={open('/grading')} /> : null,
+    cards: [
+      open('/labs') ? <MyLabsCard key="labs" /> : null,
+      open('/gpu-hours') ? <MyGpuTimeCard key="gpu-time" /> : null,
+      open('/grading') ? <MyGradesCard key="grades" /> : null,
+    ].filter((card) => card !== null),
+  };
+  const teaching: Block = {
+    role: 'Faculty',
+    title: 'Your teaching',
+    guide: open('/teaching/labs') ? (
+      <TeachingGuide key="guide" libraryOpen={open('/teaching/library')} gradingOpen={open('/grading/review')} />
+    ) : null,
+    cards: [
+      open('/grading/review') ? <GradingCard key="grading" /> : null,
+      open('/teaching/labs') ? <LabsToPublishCard key="labs" libraryOpen={open('/teaching/library')} /> : null,
+      open('/teaching/labs') ? <NextClassCard key="class" /> : null,
+      open('/endorse-hours') ? <EndorsementsCard key="endorse" /> : null,
+    ].filter((card) => card !== null),
+  };
+  const research: Block = {
+    role: 'Researcher',
+    title: 'Your research',
+    guide: null,
+    cards: [
+      open('/research') ? <MyBookingsCard key="bookings" /> : null,
+      open('/experiments') ? <MyJobsCard key="jobs" /> : null,
+      open('/finetune') ? <MyRunsCard key="runs" /> : null,
+    ].filter((card) => card !== null),
+  };
+  const running: Block = {
+    role: 'Admin',
+    title: 'Running the studio',
+    guide: open('/admin/users') && open('/admin/batches') ? <ClassSetupGuide key="guide" /> : null,
+    cards: [
+      open('/admin/requests') ? <RequestsCard key="requests" /> : null,
+      open('/admin/monitoring') ? <GpusCard key="gpus" /> : null,
+      open('/admin/monitoring') ? <AlertsCard key="alerts" /> : null,
+      open('/admin/settings/connections') ? <ConnectionsCard key="connections" /> : null,
+      open('/clusterops') ? <MonitoringChecksCard key="checks" /> : null,
+      open('/admin/training-queue') ? <TrainingQueueCard key="queue" /> : null,
+    ].filter((card) => card !== null),
+  };
+  return [learning, teaching, research, running].filter((block) => block.guide !== null || block.cards.length > 0);
+}
+
+function workspaceName(roles: readonly string[]) {
+  return roles.length === 0 ? 'Your workspace' : `${roles.join(' and ')} workspace`;
 }
 
 export default function HomePage() {
   const { person, sections } = useWorkspace();
-  const current = useQuery(currentUserQuery);
-  const openPaths = new Set(sections.flatMap((section) => section.links.map((link) => link.path)));
+  const links = sections.flatMap((section) => section.links).filter((link) => link.path !== '/');
+  const openPaths = new Set(links.flatMap((link) => link.pages.map((page) => page.path)));
   const firstName = person.display_name.trim().split(/\s+/).at(0) ?? person.display_name;
-  const { subtitle, lead } = welcome(person.roles);
+  const blocks = blocksFor((path) => openPaths.has(path)).sort(byRoles(person.roles));
+  const [firstLink] = links;
   return (
     <>
-      <PageHead title={`Welcome, ${firstName}`} subtitle={subtitle} />
-      <p className="max-w-prose text-sm text-text">{lead}</p>
-      <QueryStatus query={current} loading="Loading your workspace" failure="Your workspace could not be loaded">
-        {({ permissions }) => {
-          const groups = cardsFor(new Set(permissions), openPaths);
-          const next = nextStepOf(groups);
-          if (next === null) {
-            return (
-              <EmptyState
-                title="No studio areas are open to you yet"
-                detail="Labs, GPU booking and the other areas of REVA AI Studio appear here once your faculty member or the AI Lab administrators give your account a role."
-              />
-            );
+      <PageHead title={`Welcome, ${firstName}`} subtitle={workspaceName(person.roles)} />
+      {blocks.length > 0 ? (
+        blocks.map((block) => <HomeBlock key={block.title} title={block.title} guide={block.guide} cards={block.cards} />)
+      ) : firstLink === undefined ? (
+        <EmptyState
+          title="No studio areas are open to you yet"
+          detail="Labs, GPU booking and the other areas of REVA AI Studio appear here once your faculty member or the AI Lab administrators give your account a role."
+        />
+      ) : (
+        <EmptyState
+          title="Nothing needs you right now"
+          detail="When you have labs, classes, bookings or requests, they show up here. Everything you can open is in the menu."
+          action={
+            <ButtonLink variant="primary" to={firstLink.path}>
+              {`Open ${firstLink.label}`}
+            </ButtonLink>
           }
-          return (
-            <>
-              <Panel title="Your next step">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="max-w-prose text-sm text-text">{next.detail}</p>
-                  <ButtonLink variant="primary" to={next.path}>
-                    {next.title}
-                  </ButtonLink>
-                </div>
-              </Panel>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4">
-                {groups.map((section) => (
-                  <Panel key={section.group} title={section.group} flush>
-                    <ul>
-                      {section.cards.map((card) => (
-                        <li key={card.path} className="border-b border-line last:border-b-0">
-                          <Link to={card.path} className="flex flex-col gap-0.5 px-3.5 py-2.5 no-underline hover:bg-hover">
-                            <span className="text-sm font-medium text-ink">{card.title}</span>
-                            <span className="text-xs text-muted">{card.detail}</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </Panel>
-                ))}
-              </div>
-            </>
-          );
-        }}
-      </QueryStatus>
+        />
+      )}
     </>
   );
 }

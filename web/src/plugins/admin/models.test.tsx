@@ -132,6 +132,20 @@ describe('model catalogue', () => {
     ]);
   });
 
+  it('offers_only_models_of_the_same_use_to_switch_away_from', async () => {
+    const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
+
+    const form = await screen.findByRole('form', { name: 'Request a model switch' });
+    const current = within(form).getByRole('combobox', { name: 'Switch away from' });
+    expect(within(current).getByRole('option', { name: 'student-chat-8b' })).toBeInTheDocument();
+    expect(within(current).queryByRole('option', { name: 'student-embed' })).toBeNull();
+
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Model use' }), 'Embeddings');
+
+    expect(within(current).getByRole('option', { name: 'student-embed' })).toBeInTheDocument();
+    expect(within(current).queryByRole('option', { name: 'student-chat-8b' })).toBeNull();
+  });
+
   it('shows_why_a_switch_was_refused', async () => {
     server.use(
       failApi(

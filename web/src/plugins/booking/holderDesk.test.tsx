@@ -46,7 +46,7 @@ const studentBoard: BookingBoard = {
     { id: 'S3', size_gb: 24, purpose: 'Student bookings', status: 'free' },
     { id: 'S4', size_gb: 24, purpose: 'Student bookings', status: 'booked' },
   ],
-  bookings: [],
+  bookings: [],  aidaptiv: null,
 };
 
 const confirmed: Booking = {
@@ -62,7 +62,9 @@ const confirmed: Booking = {
   ended_at: null,
   minutes_held: null,
   created_at: '2026-12-03T03:41:00Z',
-  loan: null,
+  loan: null,  kind: 'gpu',
+  connect_command: null,
+  session_note: null,
 };
 
 const sizes = sizesOf(studentBoard);
@@ -99,7 +101,7 @@ describe('book gpu', () => {
     expect(
       await screen.findByText(`Booked ${slotSummary(confirmed, sizes)}. Press Check in (start your session) within 15 minutes of the start.`),
     ).toBeInTheDocument();
-    expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at });
+    expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at, kind: 'gpu' });
     expect(slot).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -142,7 +144,7 @@ describe('book gpu', () => {
     expect(
       await screen.findByText(/within 15 minutes of the start\. Borrowed from the research pool/),
     ).toBeInTheDocument();
-    expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at });
+    expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at, kind: 'gpu' });
   });
 
   it('tells_a_borrower_in_plain_words_when_the_gpu_is_wanted_back', async () => {
@@ -368,5 +370,88 @@ describe('research home', () => {
     expect(items[0]).toHaveTextContent('In use');
     expect(items[1]).toHaveTextContent('Free');
     expect(screen.getByRole('heading', { name: 'Pick a 4 h booking time' })).toBeInTheDocument();
+  });
+});
+
+describe('aidaptiv sessions', () => {
+  const researcherBoard: BookingBoard = {
+    ...studentBoard,
+    pool: 'researcher',
+    aidaptiv: { free: 3, total: 4, can_book: true, note: null },
+  };
+
+  it('shows_how_many_are_free_and_books_one_when_chosen', async () => {
+    let requested: unknown;
+    server.use(
+      serveApi(boardPath, researcherBoard),
+      http.post('*/api/booking/researcher/bookings', async ({ request }) => {
+        requested = await request.json();
+        return HttpResponse.json({ ...confirmed, pool: 'researcher', kind: 'aidaptiv' }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(await screen.findByText('aiDAPTIV: 3 of 4 free')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'aiDAPTIV session' }));
+    await user.click(screen.getByRole('button', { name: `${tomorrowAt(1)}: 2 free` }));
+    await user.click(screen.getByRole('button', { name: 'Book this time' }));
+
+    expect(await screen.findByText(/^Booked an aiDAPTIV session for /)).toBeInTheDocument();
+    expect(requested).toEqual({ starts_at: studentBoard.days[1]?.slots[1]?.starts_at, kind: 'aidaptiv' });
+  });
+
+  it('says_why_it_cannot_be_chosen', async () => {
+    server.use(
+      serveApi(boardPath, {
+        ...researcherBoard,
+        aidaptiv: {
+          free: 3,
+          total: 4,
+          can_book: false,
+          note: 'aiDAPTIV sessions need cluster access. Ask the AI Lab administrators to give you cluster access.',
+        },
+      }),
+    );
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(await screen.findByText('aiDAPTIV: 3 of 4 free')).toBeInTheDocument();
+    expect(screen.getByText(/need cluster access/)).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'aiDAPTIV session' })).not.toBeInTheDocument();
+  });
+
+  it('is_never_mentioned_when_not_offered', async () => {
+    server.use(serveApi(boardPath, studentBoard));
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(await screen.findByRole('button', { name: 'Book this time' })).toBeInTheDocument();
+    expect(screen.queryByText(/aiDAPTIV/)).not.toBeInTheDocument();
+  });
+
+  it('shows_the_command_to_connect_once_the_session_runs', async () => {
+    const running: Booking = {
+      ...confirmed,
+      pool: 'researcher',
+      state: 'active',
+      check_in_closes_at: null,
+      checked_in_at: '2026-12-04T04:32:00Z',
+      session_started_at: '2026-12-04T04:33:00Z',
+      kind: 'aidaptiv',
+      connect_command: 'ssh -p 32222 priya@10.37.0.16',
+    };
+    const waiting: Booking = {
+      ...running,
+      id: '0195a3c2-0000-7000-8000-000000000002',
+      session_started_at: null,
+      connect_command: null,
+      session_note: 'All 4 aiDAPTIV sessions are in use. Yours starts as soon as one ends, while your booking lasts.',
+    };
+    server.use(serveApi(boardPath, { ...researcherBoard, bookings: [running, waiting] }));
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(await screen.findByText('ssh -p 32222 priya@10.37.0.16')).toBeInTheDocument();
+    expect(
+      screen.getByText('All 4 aiDAPTIV sessions are in use. Yours starts as soon as one ends, while your booking lasts.'),
+    ).toHaveAttribute('role', 'status');
+    expect(screen.getAllByText(/^aiDAPTIV session, /)).toHaveLength(2);
   });
 });

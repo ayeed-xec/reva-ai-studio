@@ -444,17 +444,17 @@ Rollback: `kubectl -n reva-finetune delete job prepare-studio-claims --ignore-no
 
 ### 9.5 Check the studio's cluster key
 
-The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs, in `reva-finetune`, create, get, list and delete on pods and jobs; at cluster scope, list of nodes and of pods in all namespaces (to count free GPU shares). On the studio host, with `kubectl` installed:
+The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs, in `reva-finetune`, create, get, list and delete on pods and jobs; at cluster scope, list of nodes. It does not need to list pods in all namespaces: Studio counts GPU use by listing pods in each namespace it knows (`[compute] namespaces` and `gpu_namespaces`, `[booking] reconcile_namespaces`, `[queue] namespace`). A namespace the key may not read, such as `reva-inference` when that is held by another key, is named on the GPU allocation page and its GPUs are not counted. On the studio host, with `kubectl` installed:
 
 ```bash
 for check in "create pods" "delete pods" "create jobs" "delete jobs" "list jobs"; do
   kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i $check -n reva-finetune
 done
 kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list nodes
-kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods --all-namespaces
+kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods -n reva-finetune
 ```
 
-Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes and pods) before going on.
+Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes) before going on.
 
 ### 9.6 Turn the features on in the studio
 
@@ -537,7 +537,7 @@ utc_offset = "+05:30"
 images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0@sha256:eb29911ebc15e99fcbf87c8dfac241be95df97ae80d49aba97455d8038f52617"]
 ```
 
-Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. Leave out `[finetune.student_pool]` and `nvidia.com/mig-1g.24gb` until section 9.8 is done. `[grants] approved` has no other setting: researchers start with no hours, ask for them on **Request GPU hours**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
+Replace `__HOME__` with the deploy user's home folder. The `gpu` and `mig_instance` numbers of a slice only tie GPU readings to it (usage graphs and idle reclaim); the device plugin chooses which share a pod gets. Read the real numbers with `count by (Hostname, gpu, GPU_I_ID) (DCGM_FI_DEV_FB_USED)` in Prometheus and leave out the share the research model holds. Leave out `[finetune.student_pool]` and `nvidia.com/mig-1g.24gb` until section 9.8 is done. `[grants] approved` has no other setting: researchers start with no hours, ask for them on **Ask for GPU time**, and book against the hours an administrator approves. A teacher's endorsement is optional, and hours charged after approval are not refunded. The balance is kept in the database, so it survives a restart. `data_node = "worker-1"` gives the read-only models and datasets claims only to runs in a researcher booking (R1 to R3 are on `worker-1`); a run on another node gets just `finetune-artefacts` and downloads its base model.
 
 Then:
 
@@ -631,7 +631,29 @@ The dataset files are not in `studio-backup`: they live on the Longhorn volume, 
 
 Rollback: remove `"datasets"` from `[plugins] enabled` and restart. The pages and the notebook mounts go; the files and records stay. Removing the claim with `kubectl` removes the files too.
 
-### 9.11 Researchers' own models
+### 9.11 aiDAPTIV sessions from a booking
+
+MiPhi's aiDAPTIV (Phison) fine-tuning sessions run on `worker-1` in `reva-finetune`, one per offload drive. Studio can start one when a researcher checks in to a booking and stop it when the booking ends. It stays off until MiPhi agrees (the questions are in IT_HANDOVER section 11). The capacity view works without it.
+
+1. **Connect details.** In `[clusterops]` set `session_host = "10.37.0.16"`. `session_port` defaults to `32222`; leave it out unless MiPhi move the SSH port. Researchers see `ssh -p 32222 <user>@10.37.0.16` on their booking, and the cluster console shows the same address.
+2. **Check MiPhi's settings.** `kubectl -n reva-finetune get configmap finetune-config -o yaml` must list `offload_claims` (`finetune-offload-slot-1..4`, or the names separated by commas), `home_size` (such as `50Gi`), `home_storage_class` (such as `longhorn`) and `idle_timeout_seconds`. `node_label` is optional; without it the capacity view counts the slices of the servers labelled `reva.miphi.ai/workload=researcher`. `kubectl -n reva-finetune get configmap finetune-pod-template -o jsonpath='{.data.pod\.yaml}'` must use `${USER_ID}` (the researcher's cluster user name), `${HOME_CLAIM}`, `${OFFLOAD_CLAIM}` and `${IDLE_TIMEOUT_SECONDS}`, and name the pod `aidaptiv-${USER_ID}`. Studio refuses a template that leaves any other `${...}` unfilled.
+3. **Capacity view.** Open **Cluster console, Fine-tuning sessions**. The aiDAPTIV capacity panel shows the sessions in use out of the number of offload drives, who holds each drive, how the researcher server's slices are split, and how full each offload drive is. "Not reported" means Prometheus has no `kubelet_volume_stats_used_bytes` for the drive, which is normal for local volumes. The Grafana link searches for the NVMe Offload dashboard; to link the dashboard itself, set `offload_dashboard = "https://<grafana>/d/<id>"` in `[clusterops]`. Admins who can read the cluster also see a short card on **Monitoring and alerts**.
+4. **Turn on booking (only after MiPhi agree).** Add to `studio.toml`:
+
+   ```toml
+   [booking.aidaptiv]
+   enabled = true
+   stop_grace_seconds = 30
+   ```
+
+   Restart (`systemctl --user restart studio-server.service`). Then on **Administration, Features**, under Booking, switch on **Researchers can book aiDAPTIV sessions** and **Save**. Both are needed: the setting says the cluster is ready, the switch lets admins pause it without a restart. Studio's cluster key must be able to create and delete pods, and create persistent volume claims, in `reva-finetune`. `[clusterops]` must be set; the studio does not start if `[booking.aidaptiv]` is on without it.
+5. **Check once.** As a researcher whose **Cluster access** is on (People page), the booking page says "aiDAPTIV: N of 4 free". Choose **aiDAPTIV session**, book the current time and check in. `kubectl -n reva-finetune get pod aidaptiv-<user>` is `Running`, `kubectl -n reva-finetune get pvc finetune-home-<Rancher user id>` is `Bound`, and the booking shows the command to connect. Press **End session**: the pod is deleted within the grace time. The home folder is kept.
+
+What the researcher sees: students never see aiDAPTIV. A researcher without cluster access sees why they cannot choose it. If all sessions are in use at check-in, the booking says so and the session starts as soon as one ends, while the booking lasts; the studio retries every minute. The GPU idle rule does not stop an aiDAPTIV session; the template's own idle timeout does. A session someone started by hand (`aidaptiv-<user>` already running before the booking) is left alone and the booking says so.
+
+Rollback: switch **Researchers can book aiDAPTIV sessions** off on the Features screen. New aiDAPTIV bookings stop at once; bookings already made still start and stop as booked. To stop everything, set `enabled = false` in `[booking.aidaptiv]`, restart, and delete what is left with `kubectl -n reva-finetune delete pod aidaptiv-<user>` for each session that should not keep running. Home folders are not deleted.
+
+### 9.12 Researchers' own models
 
 Researchers add a model from Hugging Face or from their computer on **Compute, My models**, test it on their own booked share (R1 to R3), and ask for it to be shared. Their files live on one ReadWriteMany claim, `researcher-models` in `reva-finetune` (2 TiB, `longhorn`), written through `[models] root` on rivo, like datasets in 9.10. During a booking, **Start on my booking** runs vLLM on that share as `private-model-<id>`; the studio's model gateway sends that researcher's calls for `private/<name>` straight to the pod's address on port 8000 with a key only the studio holds. Nobody else can see or call it, and the pod stops when the booking ends. Starting it closes the booking's notebook session; the session comes back with **Start session** once the model is stopped.
 
@@ -727,6 +749,27 @@ systemctl --user restart studio-server.service
 ```
 
 Use the feature's id, the name in `[plugins] enabled` (add-ons are `extensions`). Removing the row instead also turns the feature on, and puts its rules back to their defaults. Sign-in and the settings screens belong to the server and cannot be switched off, so the emergency administrator (11.1) can always reach **Administration, Features**.
+
+### 11.6 Kaggle
+
+People connect their own Kaggle account, import Kaggle datasets into their dataset library, and run a lab's notebook on their own free Kaggle GPU (about 30 hours a week per Kaggle account). There is no college Kaggle account and nothing to register.
+
+1. Ask IT to allow outbound HTTPS from the host to `www.kaggle.com` and `storage.googleapis.com` (IT_HANDOVER 3.2 and 4.7). Check from the host:
+
+```bash
+curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://www.kaggle.com/api/v1/datasets/list
+```
+
+A `401` means Kaggle answered and only wants a key, which is right. A timeout means the host cannot reach Kaggle.
+
+2. In `studio.toml`, add `"kaggle"` to `[plugins] enabled` (with `"datasets"` for import and `"notebooks"` for GPU runs) and, if you want a different limit on pulled output, a `[kaggle]` section with `max_output_mib`. Restart. The reference nginx site already lets `POST /api/kaggle/runs` carry a 24 MB notebook; a site copied before this release needs that `location` block too, or runs from browser labs fail with `413`.
+3. On **Administration, Features**, the Kaggle card has two rules: **People can import datasets from Kaggle** (on by default) and **Who can run notebooks on their own Kaggle GPU** (researchers and students by default; researchers here means researchers, faculty and admins).
+
+Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **Connect Kaggle**, search for `iris` and **Import** a small dataset. It shows **Imported** and appears under **Mine**. On a lab's notebook page, **Run on Kaggle GPU** lists the import; tick the confirmation and run. **Open on Kaggle** opens the run; when it shows **Finished**, **Pull output** puts the files in `kaggle-output/version-<n>/` in the notebook's folder.
+
+- What people see when it fails: a dataset whose rules or licence must be accepted on kaggle.com says so, with the fix; a dataset larger than their storage left is refused before download; an unreachable Kaggle says to try again later. A failed import leaves nothing behind.
+- Each key is sealed as `kaggle.key.<user id>` in `studio_secrets`. **Disconnect Kaggle** removes it. Kaggle keys do not expire, so a person who suspects theirs leaked makes a new token on kaggle.com and connects again.
+- Turn it off: switch Kaggle off on **Administration, Features**, or remove `"kaggle"` from `[plugins] enabled` and restart. Saved keys stay sealed until each person disconnects; their names all start with `kaggle.key.`.
 
 ## 12. Contacts
 

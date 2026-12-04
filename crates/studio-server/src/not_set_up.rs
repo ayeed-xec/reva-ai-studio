@@ -1,4 +1,7 @@
 use async_trait::async_trait;
+use studio_auth::sealed::SecretStoreError;
+use studio_auth::secret::{SecretSource, SecretStamp, SecretString};
+use studio_auth::user::UserId;
 use studio_ports::datasets::{
     DatasetError, DatasetLibrary, DatasetSlug, MountedDataset, SmallDataset, SmallText,
 };
@@ -8,9 +11,11 @@ use studio_ports::inference::{
     ModelId, ModelInfo, Tier, TokenStream,
 };
 use studio_ports::metrics::{
-    GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
+    RangeQuery, Reading, ServingMetric,
 };
 use studio_ports::roster::PersonId;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 const ROUTER: &str =
@@ -122,5 +127,44 @@ impl MetricsSource for PrometheusNotSetUp {
         _model: &ModelId,
     ) -> Result<Reading, MetricsError> {
         Err(MetricsError::Unavailable(PROMETHEUS.to_owned()))
+    }
+
+    async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError> {
+        Err(MetricsError::Unavailable(PROMETHEUS.to_owned()))
+    }
+
+    async fn cluster_range(
+        &self,
+        _metric: ClusterMetric,
+        _query: &RangeQuery,
+    ) -> Result<Vec<Point>, MetricsError> {
+        Err(MetricsError::Unavailable(PROMETHEUS.to_owned()))
+    }
+}
+
+pub(crate) struct SecretsNotSetUp;
+
+#[async_trait]
+impl SecretSource for SecretsNotSetUp {
+    async fn read(&self, _name: &str) -> Result<Option<SecretString>, SecretStoreError> {
+        Ok(None)
+    }
+
+    async fn stamp(&self, _name: &str) -> Result<Option<SecretStamp>, SecretStoreError> {
+        Ok(None)
+    }
+
+    async fn write(
+        &self,
+        _name: &str,
+        _value: &SecretString,
+        _by: UserId,
+        _now: OffsetDateTime,
+    ) -> Result<(), SecretStoreError> {
+        Err(SecretStoreError::Seal)
+    }
+
+    async fn delete(&self, _name: &str) -> Result<(), SecretStoreError> {
+        Ok(())
     }
 }

@@ -4,7 +4,7 @@ Questions raised while building. Each names the work package that raised it and 
 
 ## WP-10 Rancher Kubernetes adapter
 
-- **Cluster-wide read access to pods.** GPU use on a node is the sum of the GPU requests of the pods running on it, and the vLLM servers that hold GPUs run outside REVA AI Studio's namespaces. `KubernetesProvider::gpu_nodes` therefore lists pods in all namespaces (read only, running pods only). The service account described in ARCHITECTURE section 3.3 reads nodes and metrics but not pods outside its namespaces. Can MiPhi add `list pods` at cluster scope to that role? Until then `gpu_nodes` answers that the service account may not list pods in all namespaces. Blocks: free-slice figures from the live cluster (Gate 1 live test, Wave 3).
+- **Cluster-wide read access to pods.** Resolved without it: `KubernetesProvider::gpu_nodes` now lists running pods per namespace (`[compute] namespaces` and `gpu_namespaces`, `[booking] reconcile_namespaces`, `[queue] namespace`), never across all namespaces. A namespace the compute key may not read is named on the GPU allocation page, and the GPUs its pods hold are not counted. Open: should the compute key also read `reva-inference`, where the vLLM servers hold GPUs, so free-slice figures include them?
 
 ## WP-12 Prometheus
 
@@ -20,7 +20,7 @@ Questions raised while building. Each names the work package that raised it and 
 
 ## WP-11 vLLM router
 
-1. The routers' `GET /v1/models` does not say what a model serves, so the adapter treats a model as an embedding model only when it appears in that tier's `embedding_models` setting; every other listed model is offered for chat and completions. Can the routers report each model's task (vLLM's `--task` or the model card), or should the platform keep this list? Until one of these is decided, a newly deployed embedding model appears as a chat model until it is added to `embedding_models` in the `[inference]` section of `studio.toml`.
+1. The routers' `GET /v1/models` does not say what a model serves, so the adapter treats a model as an embedding model when it appears in `embedding_models` of either tier (the lists are shared by both tiers), or when its name or root is a known embedder family (`embed`, `bge-`, `e5-`, `gte-`, `all-minilm`, `all-mpnet`); every other listed model is offered for chat and completions. Can the routers report each model's task (vLLM's `--task` or the model card), or should the platform keep this list? Until one of these is decided, a newly deployed embedding model from another family appears as a chat model until it is added to `embedding_models` in the `[inference]` section of `studio.toml`.
 2. The stream fixture in `crates/studio-cluster/tests/vllm/fixtures/` follows vLLM's documented chunk format; re-record it from each router once REVA AI Studio's router keys exist, to confirm the routers pass chunks through unchanged.
 
 ## WP-44 Fine-tune

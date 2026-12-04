@@ -1,0 +1,52 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "vector",
+  "result": [
+   {
+    "metric": {
+     "node": "worker-2",
+     "namespace": "reva-inference",
+     "pod": "researcher-llm-6c4f2-p8w1m"
+    },
+    "value": [
+     1796202000.123,
+     "42949672960"
+    ]
+   },
+   {
+    "metric": {
+     "node": "worker-2",
+     "namespace": "reva-inference",
+     "pod": "researcher-embed-7b9d-k2j4h"
+    },
+    "value": [
+     1796202000.123,
+     "6442450944"
+    ]
+   },
+   {
+    "metric": {
+     "node": "worker-1",
+     "namespace": "reva-inference",
+     "pod": "student-llm-5d9f7-x2k9q"
+    },
+    "value": [
+     1796202000.123,
+     "19327352832"
+    ]
+   },
+   {
+    "metric": {
+     "node": "worker-2",
+     "namespace": "cattle-monitoring-system",
+     "pod": "prometheus-0"
+    },
+    "value": [
+     1796202000.123,
+     "9663676416"
+    ]
+   }
+  ]
+ }
+}

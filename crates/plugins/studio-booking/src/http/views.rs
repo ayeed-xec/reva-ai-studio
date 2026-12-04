@@ -4,6 +4,7 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::aidaptiv::{AidaptivRow, BookingKind};
 use crate::domain::booking::Booking;
 use crate::domain::lending::Loan;
 use crate::domain::lifecycle::{BookingState, Ending, Stage, check_in_closes};
@@ -41,9 +42,26 @@ pub struct BookingView {
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     loan: Option<LoanNote>,
+    kind: BookingKind,
+    connect_command: Option<String>,
+    session_note: Option<String>,
 }
 
 impl BookingView {
+    #[must_use]
+    pub fn fine_tuning(self, row: Option<&AidaptivRow>, connect: Option<String>) -> Self {
+        let Some(row) = row else {
+            return self;
+        };
+        let live = matches!(self.state, BookingState::Active);
+        Self {
+            kind: BookingKind::Aidaptiv,
+            connect_command: connect.filter(|_| live),
+            session_note: row.problem.clone().filter(|_| live),
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn lent_by(self, loan: Option<&Loan>) -> Self {
         Self {
@@ -78,6 +96,9 @@ impl From<&Booking> for BookingView {
             minutes_held: booking.stage.ending().map(Ending::held),
             created_at: booking.created_at,
             loan: None,
+            kind: BookingKind::Gpu,
+            connect_command: None,
+            session_note: None,
         }
     }
 }

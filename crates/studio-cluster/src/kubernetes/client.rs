@@ -160,6 +160,20 @@ impl ClusterClient {
         read(self.send(call, &request).await?, &request).await
     }
 
+    pub async fn apply_yaml(
+        &self,
+        object: ObjectRef<'_>,
+        manifest: &str,
+    ) -> Result<Value, ClusterError> {
+        let request = object.describe("start");
+        let call = self
+            .call(Method::PATCH, &object.path()?)
+            .query(&[("fieldManager", FIELD_MANAGER)])
+            .header(CONTENT_TYPE, APPLY_PATCH)
+            .body(manifest.to_owned());
+        read(self.send(call, &request).await?, &request).await
+    }
+
     pub async fn delete(
         &self,
         object: ObjectRef<'_>,

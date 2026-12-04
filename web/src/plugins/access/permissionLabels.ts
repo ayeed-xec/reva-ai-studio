@@ -29,6 +29,8 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'notifications.set_preferences': { label: 'Choose which notifications you get', group: 'Learning' },
   'releases.view': { label: 'See what is new in the studio', group: 'Learning' },
   'datasets.use': { label: 'Add datasets, use them in notebooks and import from OneDrive', group: 'Learning' },
+  'kaggle.use': { label: 'Connect their own Kaggle account and import Kaggle datasets', group: 'Learning' },
+  'kaggle.gpu': { label: 'Run notebooks on their own Kaggle GPU quota', group: 'Learning' },
   'datasets.store_more': { label: 'Keep the larger researcher amount of dataset storage', group: 'Learning' },
   'labs.create': { label: 'Create labs', group: 'Teaching' },
   'datasets.publish': { label: 'Add Shared (REVA) datasets and hide shared datasets', group: 'Teaching' },

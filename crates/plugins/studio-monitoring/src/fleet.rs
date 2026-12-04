@@ -9,15 +9,17 @@ use studio_compute::workload::Workload;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{InferenceBackend, ModelId, ModelKind, Tier};
 use studio_ports::metrics::{
-    GpuMetric, GpuReading, MetricsError, MetricsSource, Point, RangeQuery, Reading, ServingMetric,
+    ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource, Point,
+    RangeQuery, Reading, ServingMetric,
 };
 
 use crate::domain::{self, Observation, Rule};
+use crate::occupant::ServedModels;
 
 const BOOKING_LABEL: &str = "studio.reva.edu.in/booking";
 const USER_LABEL: &str = "studio.reva.edu.in/user";
 const TIERS: [Tier; 2] = [Tier::Student, Tier::Researcher];
-const NO_CLUSTER: &str = "Workload placement needs the cluster connection, which is not configured on this server yet. GPU readings still come from Prometheus.";
+const NO_CLUSTER: &str = "Workload placement needs the cluster connection from the [compute] section of studio.toml, and this server has no [compute] section. GPU readings still come from Prometheus.";
 
 #[derive(Clone)]
 pub(crate) struct Fleet {
@@ -63,6 +65,13 @@ pub(crate) struct UnitHistory {
     pub(crate) power: Vec<Point>,
 }
 
+pub(crate) struct ClusterHistory {
+    pub(crate) gpu_memory_used: Vec<Point>,
+    pub(crate) gpu_memory_total: Vec<Point>,
+    pub(crate) gpu_node_memory_used: Vec<Point>,
+    pub(crate) cpu_busy: Vec<Point>,
+}
+
 pub(crate) struct Checked {
     pub(crate) rules: Vec<Rule>,
     pub(crate) observations: Vec<Observation>,
@@ -102,6 +111,44 @@ impl Fleet {
 
     pub(crate) async fn gpu_now(&self, metric: GpuMetric) -> Result<Vec<GpuReading>, MetricsError> {
         self.metrics.gpu_now(metric, &self.devices).await
+    }
+
+    pub(crate) async fn cluster_now(&self) -> Result<ClusterSnapshot, MetricsError> {
+        self.metrics.cluster_now().await
+    }
+
+    pub(crate) async fn served_by_tier(&self) -> ServedModels {
+        let answers = join_all(TIERS.map(|tier| self.inference.models(tier))).await;
+        let mut served = ServedModels::default();
+        for (tier, answer) in TIERS.into_iter().zip(answers) {
+            for model in answer.unwrap_or_default() {
+                served.add(tier, model.kind, model.id.to_string());
+            }
+        }
+        served
+    }
+
+    pub(crate) async fn cluster_history(
+        &self,
+        query: &RangeQuery,
+    ) -> (ClusterHistory, Option<String>) {
+        let read = |metric| self.metrics.cluster_range(metric, query);
+        let (used, installed, host, cpu) = futures::join!(
+            read(ClusterMetric::GpuMemoryUsed),
+            read(ClusterMetric::GpuMemoryTotal),
+            read(ClusterMetric::GpuNodeMemoryUsed),
+            read(ClusterMetric::CpuBusy),
+        );
+        let problem = [&used, &installed, &host, &cpu]
+            .into_iter()
+            .find_map(|answer| answer.as_ref().err().map(ToString::to_string));
+        let history = ClusterHistory {
+            gpu_memory_used: used.unwrap_or_default(),
+            gpu_memory_total: installed.unwrap_or_default(),
+            gpu_node_memory_used: host.unwrap_or_default(),
+            cpu_busy: cpu.unwrap_or_default(),
+        };
+        (history, problem)
     }
 
     pub(crate) async fn history(&self, query: &RangeQuery) -> Partial<UnitHistory> {

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_aidaptiv SET problem = $2, updated_at = $3 WHERE booking_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95e8591ed0478b5cb415529acee972c00ff18099357edf8ad2e74efc2e91bd91"
+}

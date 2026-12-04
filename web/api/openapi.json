@@ -243,6 +243,43 @@
         }
       }
     },
+    "/api/monitoring/overview": {
+      "get": {
+        "operationId": "getMonitoringOverview",
+        "responses": {
+          "200": {
+            "description": "The whole cluster now: GPU memory used against total with reserved memory counted as used, memory and CPU on the nodes, one card per GPU unit with who holds it in plain words, and the largest pods by memory on each node. A figure Prometheus could not give is null, problem says why the snapshot failed, and notes explain series that are not collected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/monitoring/gpus": {
       "get": {
         "operationId": "getGpuBoard",
@@ -7326,7 +7363,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person lacks the permission this route requires, aiDAPTIV sessions are not offered to them, or they have no cluster access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7347,6 +7384,16 @@
           },
           "422": {
             "description": "The time is not a bookable slot start, or the caller's GPU time does not cover the slot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster accounts could not be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9347,6 +9394,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClusterSessionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/sessions/capacity": {
+      "get": {
+        "operationId": "getClusterSessionCapacity",
+        "responses": {
+          "200": {
+            "description": "How many aiDAPTIV sessions are in use, who holds each offload drive, how the researcher server's slices are split and how full the offload drives are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterCapacity"
                 }
               }
             }
@@ -14529,6 +14633,736 @@
         }
       }
     },
+    "/api/kaggle/account": {
+      "get": {
+        "operationId": "kaggleAccount",
+        "responses": {
+          "200": {
+            "description": "Whether the caller connected their own Kaggle account, and what the administrator allows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleAccount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "connectKaggle",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaggleConnect"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kaggle accepted the key; it is kept sealed and never shown again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleAccount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The username or key is malformed, or Kaggle did not accept them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Kaggle could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "disconnectKaggle",
+        "responses": {
+          "204": {
+            "description": "The saved Kaggle key was deleted."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kaggle/datasets": {
+      "get": {
+        "operationId": "searchKaggleDatasets",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kaggle datasets that match, and whether each fits the caller's storage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleSearch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator turned off Kaggle import.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The caller has not connected Kaggle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Kaggle could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kaggle/imports": {
+      "get": {
+        "operationId": "listKaggleImports",
+        "responses": {
+          "200": {
+            "description": "The caller's recent Kaggle imports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleImports"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "importFromKaggle",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaggleImportAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The import started; it becomes a private dataset in the library.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleImport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator turned off Kaggle import.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kaggle has no such dataset, or it is private.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The caller has not connected Kaggle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The dataset is larger than the caller's storage left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The dataset name is not owner/name or a kaggle.com address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Kaggle could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kaggle/runs": {
+      "get": {
+        "operationId": "listKaggleRuns",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's Kaggle runs, newest first; unfinished ones are checked with Kaggle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleRuns"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator does not allow Kaggle GPU runs for their group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "runOnKaggle",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KaggleRunAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The notebook was pushed to the caller's own Kaggle account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator does not allow Kaggle GPU runs for their group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Kaggle is not connected, the notebook server is not started, or Kaggle refused the notebook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The notebook is larger than 20 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The warning was not confirmed, the notebook is not a notebook, or a chosen dataset is not imported.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Kaggle could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kaggle/runs/{id}": {
+      "get": {
+        "operationId": "kaggleRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run, checked with Kaggle if it is unfinished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator does not allow Kaggle GPU runs for their group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The caller has no run with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kaggle/runs/{id}/output": {
+      "get": {
+        "operationId": "listKaggleRunOutput",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The output files pulled back from Kaggle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleOutputFiles"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator does not allow Kaggle GPU runs for their group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The caller has no run with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "pullKaggleRunOutput",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Pulling the output started; it goes into kaggle-output/ in the notebook's folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KaggleRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator does not allow Kaggle GPU runs for their group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The caller has no run with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run has not finished, or its output is already being pulled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kaggle/runs/{id}/output/{path}": {
+      "get": {
+        "operationId": "kaggleRunOutputFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The output file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the administrator does not allow Kaggle GPU runs for their group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The run has no output file with this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models/models": {
       "get": {
         "operationId": "listMyModels",
@@ -16222,7 +17056,8 @@
           "start",
           "end",
           "problem",
-          "units"
+          "units",
+          "cluster"
         ],
         "additionalProperties": false,
         "properties": {
@@ -16253,6 +17088,9 @@
             "items": {
               "$ref": "#/components/schemas/UnitSeries"
             }
+          },
+          "cluster": {
+            "$ref": "#/components/schemas/ClusterSeries"
           }
         }
       },
@@ -20891,6 +21729,9 @@
           "starts_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BookingKind"
           }
         }
       },
@@ -20909,7 +21750,10 @@
           "ended_at",
           "minutes_held",
           "created_at",
-          "loan"
+          "loan",
+          "kind",
+          "connect_command",
+          "session_note"
         ],
         "properties": {
           "id": {
@@ -20989,6 +21833,21 @@
                 "type": "null"
               }
             ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BookingKind"
+          },
+          "connect_command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -21020,7 +21879,8 @@
           "borrow_from",
           "days",
           "slices",
-          "bookings"
+          "bookings",
+          "aidaptiv"
         ],
         "additionalProperties": false,
         "properties": {
@@ -21064,6 +21924,16 @@
             "items": {
               "$ref": "#/components/schemas/Booking"
             }
+          },
+          "aidaptiv": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AidaptivOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -21159,6 +22029,7 @@
         "required": [
           "read_at",
           "last_reconciled_at",
+          "unread_namespaces",
           "slices",
           "bookings",
           "standby",
@@ -21178,6 +22049,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "unread_namespaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnreadNamespace"
+            }
           },
           "slices": {
             "type": "array",
@@ -21214,6 +22091,22 @@
           }
         }
       },
+      "UnreadNamespace": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "AllocatedSlice": {
         "type": "object",
         "required": [
@@ -21225,6 +22118,7 @@
           "pool",
           "purpose",
           "bookable",
+          "checked",
           "drift",
           "holding"
         ],
@@ -21255,6 +22149,9 @@
             "type": "string"
           },
           "bookable": {
+            "type": "boolean"
+          },
+          "checked": {
             "type": "boolean"
           },
           "drift": {
@@ -27885,7 +28782,8 @@
             "type": "string",
             "enum": [
               "upload",
-              "onedrive"
+              "onedrive",
+              "kaggle"
             ]
           },
           "created_at": {
@@ -28895,6 +29793,1006 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "KaggleAccountState": {
+        "type": "string",
+        "enum": [
+          "not_connected",
+          "connected"
+        ]
+      },
+      "KaggleAccount": {
+        "type": "object",
+        "required": [
+          "state",
+          "username",
+          "connected_at",
+          "import_on",
+          "gpu_runs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/KaggleAccountState"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connected_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "import_on": {
+            "type": "boolean"
+          },
+          "gpu_runs": {
+            "type": "boolean"
+          }
+        }
+      },
+      "KaggleConnect": {
+        "type": "object",
+        "required": [
+          "username",
+          "key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "KaggleDataset": {
+        "type": "object",
+        "required": [
+          "reference",
+          "title",
+          "subtitle",
+          "bytes",
+          "licence",
+          "url",
+          "updated",
+          "downloads",
+          "fits"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "updated": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "downloads": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "fits": {
+            "type": "boolean"
+          }
+        }
+      },
+      "KaggleSearch": {
+        "type": "object",
+        "required": [
+          "datasets",
+          "left_bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "datasets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaggleDataset"
+            }
+          },
+          "left_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "KaggleImportAsk": {
+        "type": "object",
+        "required": [
+          "reference"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "add_to_notebook": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "KaggleImportStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "downloading",
+          "unpacking",
+          "done",
+          "failed"
+        ]
+      },
+      "KaggleImport": {
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "title",
+          "licence",
+          "bytes",
+          "received_bytes",
+          "status",
+          "message",
+          "dataset_id",
+          "notebook_path",
+          "url",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "received_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/KaggleImportStatus"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataset_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "notebook_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "KaggleImports": {
+        "type": "object",
+        "required": [
+          "imports"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "imports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaggleImport"
+            }
+          }
+        }
+      },
+      "KaggleRunAsk": {
+        "type": "object",
+        "required": [
+          "lab_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "notebook": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "gpu": {
+            "type": "boolean",
+            "default": true
+          },
+          "internet": {
+            "type": "boolean",
+            "default": false
+          },
+          "understood": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "KaggleRunStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "complete",
+          "error",
+          "cancelled"
+        ]
+      },
+      "KaggleOutputStatus": {
+        "type": "string",
+        "enum": [
+          "none",
+          "waiting",
+          "pulling",
+          "pulled",
+          "failed"
+        ]
+      },
+      "KaggleRunOutput": {
+        "type": "object",
+        "required": [
+          "status",
+          "message",
+          "files",
+          "bytes",
+          "folder"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/KaggleOutputStatus"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "KaggleRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "lab_id",
+          "lab_title",
+          "kernel",
+          "url",
+          "version",
+          "sources",
+          "gpu",
+          "internet",
+          "status",
+          "failure",
+          "finished",
+          "output",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_title": {
+            "type": "string"
+          },
+          "kernel": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gpu": {
+            "type": "boolean"
+          },
+          "internet": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KaggleRunStatus"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "output": {
+            "$ref": "#/components/schemas/KaggleRunOutput"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "KaggleRuns": {
+        "type": "object",
+        "required": [
+          "runs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaggleRun"
+            }
+          }
+        }
+      },
+      "KaggleOutputFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "KaggleOutputFiles": {
+        "type": "object",
+        "required": [
+          "folder",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaggleOutputFile"
+            }
+          }
+        }
+      },
+      "BookingKind": {
+        "type": "string",
+        "enum": [
+          "gpu",
+          "aidaptiv"
+        ],
+        "description": "gpu is an ordinary GPU session; aidaptiv is a MiPhi aiDAPTIV fine-tuning session reached over SSH."
+      },
+      "AidaptivOffer": {
+        "type": "object",
+        "required": [
+          "free",
+          "total",
+          "can_book",
+          "note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "free": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "can_book": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterCapacity": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "slices",
+          "drives",
+          "dashboard"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sessions": {
+            "$ref": "#/components/schemas/AidaptivSessionUse"
+          },
+          "slices": {
+            "$ref": "#/components/schemas/ResearcherSliceSplit"
+          },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffloadDrive"
+            }
+          },
+          "dashboard": {
+            "type": "string"
+          }
+        }
+      },
+      "AidaptivSessionUse": {
+        "type": "object",
+        "required": [
+          "total",
+          "in_use",
+          "free",
+          "holders",
+          "without_slot"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "in_use": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffloadSlotHolder"
+            }
+          },
+          "without_slot": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OffloadSlotHolder": {
+        "type": "object",
+        "required": [
+          "slot",
+          "user"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slot": {
+            "type": "string"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ResearcherSliceSplit": {
+        "type": "object",
+        "required": [
+          "servers",
+          "total",
+          "researcher_model",
+          "bookings",
+          "aidaptiv",
+          "other",
+          "free"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "researcher_model": {
+            "type": "integer"
+          },
+          "bookings": {
+            "type": "integer"
+          },
+          "aidaptiv": {
+            "type": "integer"
+          },
+          "other": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          }
+        }
+      },
+      "OffloadDrive": {
+        "type": "object",
+        "required": [
+          "claim",
+          "used_bytes",
+          "capacity_bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "used_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "capacity_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "MonitoringOverview": {
+        "type": "object",
+        "required": [
+          "read_at",
+          "problem",
+          "summary",
+          "devices",
+          "nodes",
+          "serving_collected",
+          "notes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ClusterSummary"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuDeviceCard"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NodeCard"
+            }
+          },
+          "serving_collected": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ClusterSummary": {
+        "type": "object",
+        "required": [
+          "gpu_memory_used_bytes",
+          "gpu_memory_total_bytes",
+          "gpu_node_memory_used_bytes",
+          "gpu_node_memory_total_bytes",
+          "devices_total",
+          "devices_in_use",
+          "cpu_busy_percent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "gpu_memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_node_memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_node_memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "devices_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "devices_in_use": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cpu_busy_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "GpuUse": {
+        "type": "string",
+        "enum": [
+          "free",
+          "serving",
+          "booking",
+          "training",
+          "notebook",
+          "other",
+          "unknown"
+        ]
+      },
+      "GpuDeviceCard": {
+        "type": "object",
+        "required": [
+          "node",
+          "index",
+          "mig_instance",
+          "profile",
+          "product",
+          "memory_used_bytes",
+          "memory_reserved_bytes",
+          "memory_total_bytes",
+          "activity_percent",
+          "temperature_celsius",
+          "power_watts",
+          "use",
+          "use_label",
+          "pods"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mig_instance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memory_reserved_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "activity_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "temperature_celsius": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "power_watts": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "use": {
+            "$ref": "#/components/schemas/GpuUse"
+          },
+          "use_label": {
+            "type": "string"
+          },
+          "pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuHolderPod"
+            }
+          }
+        }
+      },
+      "GpuHolderPod": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          }
+        }
+      },
+      "NodeCard": {
+        "type": "object",
+        "required": [
+          "node",
+          "has_gpus",
+          "memory_used_bytes",
+          "memory_total_bytes",
+          "cpu_busy_percent",
+          "cpu_count",
+          "top_pods"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "has_gpus": {
+            "type": "boolean"
+          },
+          "memory_used_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memory_total_bytes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpu_busy_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpu_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "top_pods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PodMemoryCard"
+            }
+          }
+        }
+      },
+      "PodMemoryCard": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "pod",
+          "memory_bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "pod": {
+            "type": "string"
+          },
+          "memory_bytes": {
+            "type": "number"
+          }
+        }
+      },
+      "ClusterSeries": {
+        "type": "object",
+        "required": [
+          "gpu_memory_used_bytes",
+          "gpu_memory_total_bytes",
+          "gpu_node_memory_used_bytes",
+          "cpu_busy_percent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "gpu_memory_used_bytes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "gpu_memory_total_bytes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "gpu_node_memory_used_bytes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
+          },
+          "cpu_busy_percent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySample"
+            }
           }
         }
       },

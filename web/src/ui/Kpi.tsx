@@ -3,7 +3,7 @@ import { Meter } from './Meter';
 
 export function KpiRow({ children }: { children: ReactNode }) {
   return (
-    <dl className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] overflow-hidden rounded-box border border-line">
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] overflow-hidden rounded-box border border-line bg-bg shadow-card">
       {children}
     </dl>
   );

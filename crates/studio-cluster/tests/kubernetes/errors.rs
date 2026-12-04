@@ -3,6 +3,7 @@ use std::time::Duration;
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 use studio_auth::secret::SecretString;
+use studio_compute::names::Namespace;
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::WorkloadKind;
 use tokio::net::TcpListener;
@@ -39,7 +40,7 @@ async fn a_refused_token_asks_for_the_service_token_to_be_renewed() -> TestResul
     let provider = settings(&fake).connect_with(SecretString::new("expired-fixture-token"))?;
 
     let error = provider
-        .gpu_nodes()
+        .gpu_nodes(&[])
         .await
         .err()
         .ok_or("the call succeeded")?;
@@ -64,7 +65,7 @@ async fn forbidden_node_listing_names_the_missing_permission() -> TestResult {
     );
 
     let error = provider(&fake)?
-        .gpu_nodes()
+        .gpu_nodes(&[])
         .await
         .err()
         .ok_or("the call succeeded")?;
@@ -78,7 +79,31 @@ async fn forbidden_node_listing_names_the_missing_permission() -> TestResult {
 }
 
 #[tokio::test]
-async fn forbidden_pod_listing_for_gpu_use_names_all_namespaces() -> TestResult {
+async fn a_namespace_whose_pods_cannot_be_listed_is_reported_not_failed() -> TestResult {
+    let fake = FakeKubernetes::start().await?;
+    fake.refuse(
+        Method::GET,
+        "/api/v1/namespaces/llm-serving/pods",
+        StatusCode::FORBIDDEN,
+        fixture("status-forbidden.json")?,
+    );
+
+    let reading = provider(&fake)?
+        .gpu_nodes(&[Namespace::new("llm-serving")?])
+        .await?;
+
+    assert_eq!(reading.nodes.len(), 3);
+    assert_eq!(reading.unread.len(), 1);
+    assert_eq!(reading.unread[0].namespace.as_str(), "llm-serving");
+    assert_eq!(
+        reading.unread[0].reason,
+        forbidden("list", "pods", "namespace `llm-serving`").to_string()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn gpu_use_is_never_read_across_all_namespaces() -> TestResult {
     let fake = FakeKubernetes::start().await?;
     fake.refuse(
         Method::GET,
@@ -87,9 +112,9 @@ async fn forbidden_pod_listing_for_gpu_use_names_all_namespaces() -> TestResult 
         fixture("status-forbidden.json")?,
     );
 
-    let error = provider(&fake)?.gpu_nodes().await.err();
+    let reading = provider(&fake)?.gpu_nodes(&[]).await?;
 
-    assert_eq!(error, Some(forbidden("list", "pods", "all namespaces")));
+    assert_eq!(reading.unread.len(), 0);
     Ok(())
 }
 
@@ -166,7 +191,7 @@ async fn a_failing_cluster_is_unavailable_and_names_the_call() -> TestResult {
         status(503, "ServiceUnavailable", "etcdserver: request timed out"),
     );
 
-    let error = provider(&fake)?.gpu_nodes().await.err();
+    let error = provider(&fake)?.gpu_nodes(&[]).await.err();
 
     let Some(ComputeError::Unavailable(detail)) = error else {
         return Err(format!("expected Unavailable, got {error:?}").into());
@@ -184,7 +209,7 @@ async fn an_unreachable_cluster_is_unavailable() -> TestResult {
     settings.base_url = Url::parse(&format!("http://localhost:{closed}"))?;
     let provider = settings.connect_with(SecretString::new("fixture-service-token"))?;
 
-    let error = provider.gpu_nodes().await.err();
+    let error = provider.gpu_nodes(&[]).await.err();
 
     assert!(matches!(error, Some(ComputeError::Unavailable(_))));
     Ok(())

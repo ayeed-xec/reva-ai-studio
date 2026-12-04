@@ -97,13 +97,14 @@ pub fn registry(
     pool: &PgPool,
     onedrive: OneDriveLink,
 ) -> anyhow::Result<Registry> {
-    let ports = Ports::from_config(
+    let mut ports = Ports::from_config(
         config.inference.as_ref(),
         config.metrics.as_ref(),
         &config.blobs,
         &config.notifications,
         pool,
     )?;
+    ports.placement = adapters::placement(config.compute.as_ref())?;
     let people = if config.plugins.enabled.iter().any(|id| id == "clusterops") {
         People::with_cluster_access()
     } else {

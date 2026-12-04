@@ -9,11 +9,12 @@ import { Segmented } from "../../ui/Segmented";
 import {
   historyQuery,
   historyRanges,
+  type ClusterSeries,
   type HistoryBoard,
   type HistoryRange,
   type UnitSeries,
 } from "./api";
-import { axisTime, celsius, gibibytes, percent, reading, watts } from "./format";
+import { axisTime, celsius, deviceTitle, gibibytes, percent, reading, watts } from "./format";
 import { ProblemNotice } from "./ProblemNotice";
 
 const spans: Record<HistoryRange, string> = {
@@ -31,10 +32,7 @@ const swatches: Record<ChartTone, string> = {
   err: "bg-err",
 };
 
-function unitTitle(unit: UnitSeries) {
-  const gpu = `${unit.node} · GPU ${String(unit.index)}`;
-  return unit.mig_instance === null ? gpu : `${gpu} · MIG ${String(unit.mig_instance)}`;
-}
+const unitTitle = deviceTitle;
 
 function latestOf(series: readonly Sample[]) {
   return summarise(series)?.latest ?? null;
@@ -44,7 +42,7 @@ function sum(values: readonly number[]) {
   return values.length === 0 ? null : values.reduce((total, value) => total + value, 0);
 }
 
-function fleetFigures(units: readonly UnitSeries[]) {
+function fleetFigures(units: readonly UnitSeries[], cluster: ClusterSeries) {
   const utilisation = units.flatMap((unit) => measured(unit.utilisation_percent));
   const temperatures = units.flatMap((unit) => measured(unit.temperature_celsius));
   const powerByGpu = new Map<string, number>();
@@ -63,22 +61,25 @@ function fleetFigures(units: readonly UnitSeries[]) {
     peakTemperature:
       temperatures.length === 0 ? null : Math.max(...temperatures.map(([, value]) => value)),
     totalPower: sum([...powerByGpu.values()]),
-    memoryInUse: sum(
-      units.flatMap((unit) => {
-        const latest = latestOf(unit.memory_used_bytes);
-        return latest === null ? [] : [latest];
-      }),
-    ),
+    memoryInUse: latestOf(cluster.gpu_memory_used_bytes),
   };
 }
 
-function FleetKpis({ units, range }: { units: readonly UnitSeries[]; range: HistoryRange }) {
-  const figures = fleetFigures(units);
+function FleetKpis({
+  units,
+  cluster,
+  range,
+}: {
+  units: readonly UnitSeries[];
+  cluster: ClusterSeries;
+  range: HistoryRange;
+}) {
+  const figures = fleetFigures(units, cluster);
   const span = spans[range];
   return (
     <KpiRow>
       <Kpi
-        label="Fleet utilisation"
+        label="Average activity"
         value={reading(figures.meanUtilisation, percent)}
         detail={`Average over ${span}`}
       />
@@ -93,9 +94,9 @@ function FleetKpis({ units, range }: { units: readonly UnitSeries[]; range: Hist
         detail="Latest, one draw per GPU"
       />
       <Kpi
-        label="Memory in use"
+        label="GPU memory now"
         value={reading(figures.memoryInUse, gibibytes)}
-        detail="Latest, all units"
+        detail="Latest, reserved memory included"
       />
     </KpiRow>
   );
@@ -155,6 +156,73 @@ function Spark({
   );
 }
 
+function shareOf(used: readonly Sample[], total: readonly Sample[]): Sample[] {
+  const installed = new Map(total.map(([at, value]) => [at, value]));
+  return used.map(([at, value]) => {
+    const whole = installed.get(at) ?? null;
+    return [at, value === null || whole === null || whole <= 0 ? null : (value / whole) * 100];
+  });
+}
+
+function ClusterCharts({ cluster, window }: { cluster: ClusterSeries; window: ChartWindow }) {
+  return (
+    <article
+      aria-label="Cluster history"
+      className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4"
+    >
+      <header className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ink">Whole cluster</h3>
+        <Legend
+          items={[
+            { name: "GPU memory in use", tone: "info" },
+            { name: "CPU busy", tone: "warn" },
+          ]}
+        />
+      </header>
+      <AreaChart
+        label="Share of GPU memory in use and CPU busy across the cluster"
+        layers={[
+          {
+            name: "CPU busy",
+            series: cluster.cpu_busy_percent,
+            tone: "warn",
+            format: percent,
+            domain: [0, 100],
+          },
+          {
+            name: "GPU memory in use",
+            series: shareOf(cluster.gpu_memory_used_bytes, cluster.gpu_memory_total_bytes),
+            tone: "info",
+            format: percent,
+            domain: [0, 100],
+          },
+        ]}
+        {...window}
+      />
+      <div className="grid grid-cols-2 gap-4">
+        <Spark
+          name="GPU memory in use"
+          unit="the cluster"
+          series={cluster.gpu_memory_used_bytes}
+          tone="info"
+          format={gibibytes}
+          fit="zero"
+          window={window}
+        />
+        <Spark
+          name="Memory on GPU nodes"
+          unit="the cluster"
+          series={cluster.gpu_node_memory_used_bytes}
+          tone="brand"
+          format={gibibytes}
+          fit="zero"
+          window={window}
+        />
+      </div>
+    </article>
+  );
+}
+
 function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
   const title = unitTitle(unit);
   return (
@@ -166,13 +234,13 @@ function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
         <h3 className="font-mono text-sm font-semibold text-ink">{title}</h3>
         <Legend
           items={[
-            { name: "Utilisation", tone: "brand" },
+            { name: "Activity", tone: "brand" },
             { name: "Memory used", tone: "info" },
           ]}
         />
       </header>
       <AreaChart
-        label={`Utilisation over memory used on ${title}`}
+        label={`Activity over memory used on ${title}`}
         layers={[
           {
             name: "Memory used",
@@ -181,7 +249,7 @@ function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
             format: gibibytes,
           },
           {
-            name: "Utilisation",
+            name: "Activity",
             series: unit.utilisation_percent,
             tone: "brand",
             format: percent,
@@ -226,7 +294,8 @@ function History({ board }: { board: HistoryBoard }) {
   return (
     <div className="flex flex-col gap-4">
       <ProblemNotice problem={board.problem} />
-      <FleetKpis units={board.units} range={board.range} />
+      <FleetKpis units={board.units} cluster={board.cluster} range={board.range} />
+      <ClusterCharts cluster={board.cluster} window={window} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
         {board.units.map((unit) => (
           <UnitCard key={unitTitle(unit)} unit={unit} window={window} />
@@ -241,7 +310,7 @@ export function HistorySection() {
   const history = useQuery(historyQuery(range));
   return (
     <Panel
-      title="GPU history"
+      title="History"
       actions={
         <Segmented
           label="Time range"
@@ -253,8 +322,8 @@ export function HistorySection() {
     >
       <QueryStatus
         query={history}
-        loading="Reading the GPU history"
-        failure="The GPU history could not be read"
+        loading="Reading the history"
+        failure="The history could not be read"
       >
         {(board) => <History board={board} />}
       </QueryStatus>
