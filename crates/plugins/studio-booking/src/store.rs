@@ -181,6 +181,41 @@ pub async fn free_slice(
         .transpose()
 }
 
+pub async fn live_on_resource(
+    connection: &mut PgConnection,
+    slice: &Slice,
+    states: &[BookingState],
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+    besides: Option<BookingId>,
+) -> Result<i64, BookingError> {
+    let key = format!(
+        "booking-shares {} {}",
+        slice.node.as_str(),
+        slice.resource.as_str()
+    );
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtext($1))", key)
+        .execute(&mut *connection)
+        .await?;
+    Ok(sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!"
+           FROM booking_bookings held
+           JOIN booking_slices s ON s.id = held.slice_id
+           WHERE s.node = $1 AND s.resource = $2
+             AND held.state = ANY($3)
+             AND held.starts_at < $5 AND held.ends_at > $4
+             AND ($6::uuid IS NULL OR held.id <> $6)"#,
+        slice.node.as_str(),
+        slice.resource.as_str(),
+        states as &[BookingState],
+        from,
+        to,
+        besides.map(BookingId::as_uuid),
+    )
+    .fetch_one(&mut *connection)
+    .await?)
+}
+
 pub async fn insert_booking(
     executor: impl PgExecutor<'_>,
     booking: &Booking,

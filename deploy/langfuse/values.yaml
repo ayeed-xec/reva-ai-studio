@@ -1,0 +1,187 @@
+langfuse:
+  logging:
+    level: info
+    format: json
+
+  salt:
+    secretKeyRef:
+      name: reva-langfuse-app
+      key: salt
+  encryptionKey:
+    secretKeyRef:
+      name: reva-langfuse-app
+      key: encryption-key
+  nextauth:
+    url: https://langfuse.gpu.reva.edu.in
+    secret:
+      secretKeyRef:
+        name: reva-langfuse-app
+        key: nextauth-secret
+
+  features:
+    telemetryEnabled: false
+    signUpDisabled: true
+    experimentalFeaturesEnabled: false
+
+  additionalEnv:
+    - name: LANGFUSE_INIT_ORG_ID
+      value: reva
+    - name: LANGFUSE_INIT_ORG_NAME
+      value: REVA University
+    - name: LANGFUSE_INIT_PROJECT_ID
+      value: reva-ai-studio
+    - name: LANGFUSE_INIT_PROJECT_NAME
+      value: REVA AI Studio
+    - name: LANGFUSE_INIT_PROJECT_PUBLIC_KEY
+      valueFrom:
+        secretKeyRef:
+          name: reva-langfuse-init
+          key: project-public-key
+    - name: LANGFUSE_INIT_PROJECT_SECRET_KEY
+      valueFrom:
+        secretKeyRef:
+          name: reva-langfuse-init
+          key: project-secret-key
+    - name: LANGFUSE_INIT_USER_EMAIL
+      valueFrom:
+        secretKeyRef:
+          name: reva-langfuse-init
+          key: admin-email
+    - name: LANGFUSE_INIT_USER_NAME
+      value: Studio administrator
+    - name: LANGFUSE_INIT_USER_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: reva-langfuse-init
+          key: admin-password
+
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: 8m
+    hosts:
+      - host: langfuse.gpu.reva.edu.in
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      enabled: true
+      secretName: langfuse-tls
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: nvidia.com/gpu.present
+                operator: NotIn
+                values: ["true"]
+
+  web:
+    replicas: 1
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: "2"
+        memory: 2Gi
+
+  worker:
+    replicas: 1
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: "2"
+        memory: 2Gi
+
+postgresql:
+  deploy: true
+  storage:
+    requestedSize: 20Gi
+    className: longhorn
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: nvidia.com/gpu.present
+                operator: NotIn
+                values: ["true"]
+
+redis:
+  deploy: true
+  dataStorage:
+    enabled: true
+    requestedSize: 4Gi
+    className: longhorn
+    keepPvc: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+clickhouse:
+  deploy: true
+  cluster:
+    replicas: 1
+    storage:
+      size: 100Gi
+      className: longhorn
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+      limits:
+        cpu: "2"
+        memory: 4Gi
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: nvidia.com/gpu.present
+                  operator: NotIn
+                  values: ["true"]
+  keeper:
+    enabled: true
+    replicas: 1
+    storage:
+      size: 5Gi
+      className: longhorn
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+s3:
+  deploy: true
+  allInOne:
+    enabled: true
+    data:
+      type: persistentVolumeClaim
+      size: 50Gi
+      storageClass: longhorn
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 2Gi

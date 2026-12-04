@@ -15,6 +15,7 @@ pub struct FromFile {
     pub sign_in: Option<SignInSettings>,
     pub connections: BTreeMap<Connection, FileConnection>,
     pub rancher_cluster: String,
+    pub langfuse: bool,
 }
 
 #[derive(Debug)]
@@ -99,6 +100,7 @@ impl FromFile {
         Self {
             sign_in: config.identity.as_ref().map(sign_in),
             connections,
+            langfuse: config.telemetry.langfuse.is_some(),
             rancher_cluster: config.clusterops.as_ref().map_or_else(
                 || DEFAULT_RANCHER_CLUSTER.to_owned(),
                 |console| console.rancher_cluster.clone(),

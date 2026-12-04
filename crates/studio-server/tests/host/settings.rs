@@ -88,6 +88,7 @@ fn file_with_entra() -> FromFile {
             },
         )]),
         rancher_cluster: "local".to_owned(),
+        langfuse: false,
     }
 }
 

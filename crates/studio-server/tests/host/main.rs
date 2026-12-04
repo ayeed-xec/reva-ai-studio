@@ -10,6 +10,7 @@ mod grants;
 mod health;
 mod insights;
 mod jobs;
+mod langfuse_card;
 mod live_class;
 mod live_settings;
 mod monitoring;
