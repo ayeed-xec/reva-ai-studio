@@ -182,7 +182,7 @@ async fn every_permission_an_extension_may_request_is_declared_by_a_plugin() -> 
         .filter(|name| catalogue.find(name).is_none())
         .collect();
 
-    assert!(!names.is_empty());
+    assert_ne!(names.len(), 0);
     assert_eq!(undeclared, BTreeSet::new());
     Ok(())
 }
@@ -217,7 +217,7 @@ async fn every_menu_entry_opens_a_page_of_the_web_app() -> TestResult {
         })
         .collect();
 
-    assert!(!registry.navigation().is_empty());
+    assert_ne!(registry.navigation().len(), 0);
     assert_eq!(dead, BTreeSet::new());
     Ok(())
 }
