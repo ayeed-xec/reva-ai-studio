@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { answerOf, completed, studioApi } from '../../api/client';
+import { answerOf, completed, StudioApiError, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
 
 type Schemas = components['schemas'];
@@ -237,6 +237,7 @@ export const modelRequestsKey = ['people', 'model-requests'] as const;
 export const modelRequestsQuery = queryOptions({
   queryKey: modelRequestsKey,
   queryFn: async () => (await answerOf(studioApi.GET('/api/models/requests'))).requests,
+  retry: (failures, error) => !(error instanceof StudioApiError && error.status === 404) && failures < 3,
   refetchInterval: (query) =>
     query.state.data?.some((request) => request.state === 'copying' || request.state === 'approved')
       ? 5000

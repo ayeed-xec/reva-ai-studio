@@ -47,7 +47,7 @@ export const kindLabels: Record<DatasetKind, string> = {
 
 export const datasetsQuery = queryOptions({
   queryKey: datasetsKey,
-  queryFn: () => answerOf(studioApi.GET('/api/datasets')),
+  queryFn: () => answerOf(studioApi.GET('/api/datasets/datasets')),
 });
 
 export function isSyncMoving(sync: DatasetSync | null) {
@@ -57,7 +57,7 @@ export function isSyncMoving(sync: DatasetSync | null) {
 export function datasetQuery(id: string) {
   return queryOptions({
     queryKey: [...datasetsKey, id],
-    queryFn: () => answerOf(studioApi.GET('/api/datasets/{id}', { params: { path: { id } } })),
+    queryFn: () => answerOf(studioApi.GET('/api/datasets/datasets/{id}', { params: { path: { id } } })),
     refetchInterval: (query) => {
       const detail = query.state.data;
       return detail !== undefined && (isSyncMoving(detail.gpu) || isSyncMoving(detail.aidaptiv)) ? LIVE_REFRESH : false;
@@ -70,7 +70,7 @@ export function previewQuery(id: string, version: number | null) {
     queryKey: [...datasetsKey, id, 'preview', version],
     queryFn: () =>
       answerOf(
-        studioApi.GET('/api/datasets/{id}/preview', {
+        studioApi.GET('/api/datasets/datasets/{id}/preview', {
           params: { path: { id }, query: version === null ? {} : { version } },
         }),
       ),
@@ -79,7 +79,7 @@ export function previewQuery(id: string, version: number | null) {
 
 export function imageUrl(id: string, version: number, name: string) {
   const path = name.split('/').map(encodeURIComponent).join('/');
-  return `/api/datasets/${encodeURIComponent(id)}/versions/${String(version)}/images/${path}`;
+  return `/api/datasets/datasets/${encodeURIComponent(id)}/versions/${String(version)}/images/${path}`;
 }
 
 export const usageQuery = queryOptions({
@@ -162,29 +162,29 @@ export function discardUpload(id: string) {
 }
 
 export function createDataset(uploadId: string, details: DatasetDetails) {
-  return answerOf(studioApi.POST('/api/datasets', { body: { upload_id: uploadId, ...details } }));
+  return answerOf(studioApi.POST('/api/datasets/datasets', { body: { upload_id: uploadId, ...details } }));
 }
 
 export function addVersion(id: string, uploadId: string) {
   return answerOf(
-    studioApi.POST('/api/datasets/{id}/versions', { params: { path: { id } }, body: { upload_id: uploadId } }),
+    studioApi.POST('/api/datasets/datasets/{id}/versions', { params: { path: { id } }, body: { upload_id: uploadId } }),
   );
 }
 
 export function updateDataset(id: string, details: DatasetDetails) {
-  return completed(studioApi.PUT('/api/datasets/{id}', { params: { path: { id } }, body: details }));
+  return completed(studioApi.PUT('/api/datasets/datasets/{id}', { params: { path: { id } }, body: details }));
 }
 
 export function deleteDataset(id: string) {
-  return completed(studioApi.DELETE('/api/datasets/{id}', { params: { path: { id } } }));
+  return completed(studioApi.DELETE('/api/datasets/datasets/{id}', { params: { path: { id } } }));
 }
 
 export function setInNotebook(id: string, wanted: boolean) {
   const options = { params: { path: { id } } };
   return completed(
     wanted
-      ? studioApi.PUT('/api/datasets/{id}/notebook', options)
-      : studioApi.DELETE('/api/datasets/{id}/notebook', options),
+      ? studioApi.PUT('/api/datasets/datasets/{id}/notebook', options)
+      : studioApi.DELETE('/api/datasets/datasets/{id}/notebook', options),
   );
 }
 
@@ -192,19 +192,19 @@ export function setInAidaptiv(id: string, wanted: boolean) {
   const options = { params: { path: { id } } };
   return completed(
     wanted
-      ? studioApi.PUT('/api/datasets/{id}/aidaptiv', options)
-      : studioApi.DELETE('/api/datasets/{id}/aidaptiv', options),
+      ? studioApi.PUT('/api/datasets/datasets/{id}/aidaptiv', options)
+      : studioApi.DELETE('/api/datasets/datasets/{id}/aidaptiv', options),
   );
 }
 
 export function retrySync(id: string) {
-  return completed(studioApi.POST('/api/datasets/{id}/sync/retry', { params: { path: { id } } }));
+  return completed(studioApi.POST('/api/datasets/datasets/{id}/sync/retry', { params: { path: { id } } }));
 }
 
 export function setHidden(id: string, hidden: boolean, reason: string) {
   const options = { params: { path: { id } }, body: { reason } };
   return completed(
-    hidden ? studioApi.POST('/api/datasets/{id}/hide', options) : studioApi.POST('/api/datasets/{id}/show', options),
+    hidden ? studioApi.POST('/api/datasets/datasets/{id}/hide', options) : studioApi.POST('/api/datasets/datasets/{id}/show', options),
   );
 }
 

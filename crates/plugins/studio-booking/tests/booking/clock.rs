@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use studio_booking::clock;
+use studio_booking::clock::{self, ClockRun};
 use studio_booking::domain::lifecycle::{Session, Stage};
 use studio_booking::domain::names::{BookingId, Minutes, Pool};
+use studio_booking::error::BookingError;
 use studio_booking::service::{self, HolderAction};
 use studio_booking::sessions::workload_name;
 use studio_compute::fakes::Deletion;
@@ -13,7 +14,8 @@ use studio_compute::names::{
     ImageRef, LabelKey, LabelValue, Namespace, ResourceName, WorkloadName,
 };
 use studio_compute::provider::{ComputeError, ComputeProvider};
-use studio_compute::workload::{WorkloadKind, WorkloadSpec};
+use studio_compute::workload::{WorkloadKind, WorkloadPhase, WorkloadSpec};
+use studio_plugin::UserId;
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::metrics::{GpuMetric, Point};
 use time::OffsetDateTime;
@@ -373,4 +375,184 @@ async fn check_in(
     )
     .await
     .map(|booking| booking.stage)
+}
+
+async fn book_and_check_in(
+    studio: &Studio,
+    minute: u8,
+) -> Result<(UserId, BookingId), Box<dyn std::error::Error>> {
+    let diya = studio.person("Diya Patel", Pool::Student).await?;
+    let booking = service::book(
+        &studio.desk(),
+        studio.pool(),
+        diya,
+        Pool::Student,
+        at(10, 0),
+        studio.now(),
+    )
+    .await?;
+    studio.move_to(at(10, minute));
+    check_in(studio, diya, booking.id).await?;
+    Ok((diya, booking.id))
+}
+
+fn set_session(studio: &Studio, booking: BookingId, phase: WorkloadPhase) -> TestResult {
+    let found =
+        studio
+            .compute
+            .set_phase(&Namespace::new(SESSIONS)?, &workload_name(booking)?, phase);
+    assert!(found);
+    Ok(())
+}
+
+async fn tick(studio: &Studio, hour: u8, minute: u8) -> Result<ClockRun, BookingError> {
+    studio.move_to(at(hour, minute));
+    clock::apply_time_rules(&studio.desk(), studio.pool(), studio.now()).await
+}
+
+async fn release(studio: &Studio, holder: UserId, booking: BookingId) -> Result<(), BookingError> {
+    service::act(
+        &studio.desk(),
+        studio.pool(),
+        holder,
+        Pool::Student,
+        booking,
+        HolderAction::Release,
+        studio.now(),
+    )
+    .await
+    .map(|_| ())
+}
+
+async fn minutes_held(studio: &Studio, booking: BookingId) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar("SELECT minutes_held FROM booking_bookings WHERE id = $1")
+        .bind(booking.as_uuid())
+        .fetch_one(studio.pool())
+        .await
+}
+
+#[tokio::test]
+async fn a_pending_session_is_not_started_or_charged_until_its_pod_runs() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    studio
+        .compute
+        .start_new_workloads_as(WorkloadPhase::Pending);
+    let (diya, booking) = book_and_check_in(&studio, 0).await?;
+
+    let waiting = tick(&studio, 10, 10).await?;
+    set_session(&studio, booking, WorkloadPhase::Running)?;
+    let running = tick(&studio, 10, 20).await?;
+    studio.move_to(at(10, 50));
+    release(&studio, diya, booking).await?;
+
+    assert_eq!((waiting.sessions_started, running.sessions_started), (0, 1));
+    assert_eq!(studio.grants.charged(booking), Some(Minutes::new(30)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_session_still_pending_when_the_booking_ends_is_charged_nothing() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    studio
+        .compute
+        .start_new_workloads_as(WorkloadPhase::Pending);
+    let (_, booking) = book_and_check_in(&studio, 5).await?;
+
+    tick(&studio, 11, 0).await?;
+    let ended = tick(&studio, 12, 0).await?;
+
+    assert_eq!(ended.completed, 1);
+    assert_eq!(studio.state_of(booking).await?, "completed");
+    assert_eq!(minutes_held(&studio, booking).await?, Some(0));
+    assert_eq!(studio.grants.charged(booking), None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lost_session_is_started_again_and_the_time_it_was_down_is_not_charged() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let (diya, booking) = book_and_check_in(&studio, 0).await?;
+    studio
+        .compute
+        .start_new_workloads_as(WorkloadPhase::Pending);
+    set_session(
+        &studio,
+        booking,
+        WorkloadPhase::Failed("the node running the pod stopped reporting its state".to_owned()),
+    )?;
+
+    let lost = tick(&studio, 10, 30).await?;
+    let relaunched = studio
+        .compute
+        .workload(&Namespace::new(SESSIONS)?, &workload_name(booking)?)
+        .await?
+        .map(|workload| workload.phase);
+    let still_down = tick(&studio, 10, 40).await?;
+    set_session(&studio, booking, WorkloadPhase::Running)?;
+    let back = tick(&studio, 10, 45).await?;
+    studio.move_to(at(11, 0));
+    release(&studio, diya, booking).await?;
+
+    assert_eq!((lost.sessions_lost, still_down.sessions_lost), (1, 0));
+    assert_eq!(back.sessions_restored, 1);
+    assert_eq!(relaunched, Some(WorkloadPhase::Pending));
+    assert_eq!(
+        studio.compute.deletions().first(),
+        Some(&Deletion {
+            namespace: Namespace::new(SESSIONS)?,
+            name: workload_name(booking)?,
+            grace: Duration::ZERO,
+        })
+    );
+    assert_eq!(studio.grants.charged(booking), Some(Minutes::new(45)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lost_session_that_never_comes_back_is_charged_only_up_to_the_loss() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let (_, booking) = book_and_check_in(&studio, 0).await?;
+    studio
+        .compute
+        .start_new_workloads_as(WorkloadPhase::Pending);
+    set_session(&studio, booking, WorkloadPhase::Succeeded)?;
+
+    tick(&studio, 11, 0).await?;
+    tick(&studio, 12, 0).await?;
+
+    assert_eq!(minutes_held(&studio, booking).await?, Some(60));
+    assert_eq!(studio.grants.charged(booking), Some(Minutes::new(60)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn starting_a_session_again_replaces_a_failed_pod() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let (diya, booking) = book_and_check_in(&studio, 0).await?;
+    set_session(
+        &studio,
+        booking,
+        WorkloadPhase::Failed("OOMKilled".to_owned()),
+    )?;
+
+    studio.move_to(at(10, 3));
+    service::act(
+        &studio.desk(),
+        studio.pool(),
+        diya,
+        Pool::Student,
+        booking,
+        HolderAction::StartSession,
+        studio.now(),
+    )
+    .await?;
+    let phase = studio
+        .compute
+        .workload(&Namespace::new(SESSIONS)?, &workload_name(booking)?)
+        .await?
+        .map(|workload| workload.phase);
+
+    assert_eq!(phase, Some(WorkloadPhase::Running));
+    assert_eq!(studio.compute.deletions().len(), 1);
+    Ok(())
 }

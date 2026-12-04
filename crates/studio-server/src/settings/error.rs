@@ -33,12 +33,14 @@ pub enum SettingsError {
     Http(#[from] reqwest::Error),
     #[error("roles given by directory groups could not be handed to the studio: {0}")]
     Roles(#[from] RoleError),
+    #[error("The studio could not put these settings in use ({0}). Nothing was saved.")]
+    NotUsable(String),
 }
 
 impl IntoResponse for SettingsError {
     fn into_response(self) -> Response {
         let (status, code) = match &self {
-            Self::Invalid(_) | Self::NoDraft => {
+            Self::Invalid(_) | Self::NoDraft | Self::NotUsable(_) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, "invalid_setting")
             }
             Self::Discovery(_) => (StatusCode::UNPROCESSABLE_ENTITY, "provider_unreachable"),

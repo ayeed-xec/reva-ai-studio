@@ -59,7 +59,7 @@ const copy: Record<ConnectionName, Copy> = {
     title: "Hugging Face",
     address: "Hugging Face address",
     addressHint:
-      "https://huggingface.co. The token lets the cluster download gated models; it is used at once, with no restart.",
+      "https://huggingface.co. The token lets the cluster download gated models; it is used at once.",
     token: "Hugging Face access token (read only)",
   },
 };
@@ -93,7 +93,7 @@ export function ConnectionCard({ card }: { card: Card }) {
     onSuccess: () => {
       setToken("");
       showToast(
-        `${words.title} saved. It is used after the next restart.`,
+        `${words.title} saved and in use.`,
         "ok",
       );
       return queryClient.invalidateQueries({
@@ -154,11 +154,6 @@ export function ConnectionCard({ card }: { card: Card }) {
             )}
           </Field>
         )}
-        {card.waiting_for_restart ? (
-          <p className="text-sm text-warn">
-            Saved, and used after the next restart.
-          </p>
-        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="primary" disabled={save.isPending}>
             {save.isPending ? "Saving" : "Save"}

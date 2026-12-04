@@ -1,17 +1,26 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use studio_auth::secret::{SecretSource, SecretStamp, SecretString};
 use studio_auth::user::UserId;
 use studio_cluster::kubernetes::ServiceRef;
+use studio_db::audit::{AuditId, NewAuditEvent};
 use studio_plugin::Caller;
+use time::OffsetDateTime;
 use url::{Host, Url};
 
 use super::store::{self, Saved};
-use super::{Settings, SettingsError};
+use super::{ID, Reconnect, Settings, SettingsError, overlay};
+use crate::adapters::{self, Fresh};
+use crate::config::Config;
+use crate::router::REQUEST_ID;
+
+const SWAP: &str = "SWAP";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -62,7 +71,6 @@ pub(crate) struct ConnectionCard {
     address_from: Origin,
     saved: Option<Saved>,
     token: Option<TokenCard>,
-    waiting_for_restart: bool,
 }
 
 #[derive(Serialize)]
@@ -209,35 +217,25 @@ async fn card(
         }
         None => None,
     };
-    let changed_since_start = saved
-        .as_ref()
-        .map(|saved| saved.saved_at)
-        .into_iter()
-        .chain(
-            token
-                .as_ref()
-                .and_then(|token| token.set.as_ref().map(|set| set.set_at)),
-        )
-        .any(|at| at > settings.started_at);
     Ok(ConnectionCard {
         connection,
         address,
         address_from,
         saved,
         token,
-        waiting_for_restart: changed_since_start && connection != Connection::HuggingFace,
     })
 }
 
 pub(crate) async fn save(
     State(settings): State<Settings>,
     caller: Caller,
+    headers: HeaderMap,
     Path(connection): Path<Connection>,
     Json(form): Json<ConnectionForm>,
 ) -> Result<Json<ConnectionCard>, SettingsError> {
     let address = connection.address(&form.address)?;
-    let now = settings.clock.now();
     let token = form.token.filter(|token| !token.expose().trim().is_empty());
+    let _one_save_at_a_time = settings.saving.lock().await;
     if connection.token_name().is_some() && token.is_none() {
         let before = effective_address(&settings, connection).await.ok();
         if before.as_deref().and_then(origin) != origin(&address) {
@@ -247,6 +245,28 @@ pub(crate) async fn save(
             )));
         }
     }
+    let sent = match &token {
+        Some(token) => Some(copy(token)),
+        None => effective_token(&settings, connection).await?,
+    };
+    let (url, sent) = target(&settings, connection, &address, sent).await?;
+    let answer = probe(&settings.http, connection, &url, sent.as_ref()).await;
+    if !answer.connected {
+        return Err(SettingsError::Invalid(format!(
+            "{} Nothing was saved; the studio keeps using the connection it had.",
+            answer.message
+        )));
+    }
+    let fresh = fresh(
+        &settings,
+        connection,
+        SavedConnection {
+            address: address.clone(),
+            token: token.as_ref().map(copy),
+        },
+    )
+    .await?;
+    let now = settings.clock.now();
     if let (Some(name), Some(token)) = (connection.token_name(), &token) {
         let by = UserId::from_uuid(caller.user().as_uuid());
         settings.secrets.write(name, token, by, now).await?;
@@ -259,7 +279,81 @@ pub(crate) async fn save(
         now,
     )
     .await?;
+    if let Some((reconnect, fresh)) = fresh {
+        fresh.swap_into(&reconnect.clients);
+        tracing::info!(
+            ?connection,
+            "a connection saved in the studio is now in use"
+        );
+        record_swap(&settings, &caller, &headers, connection, now).await;
+    }
     Ok(Json(card(&settings, connection).await?))
+}
+
+fn copy(token: &SecretString) -> SecretString {
+    SecretString::new(token.expose())
+}
+
+async fn fresh(
+    settings: &Settings,
+    connection: Connection,
+    pending: SavedConnection,
+) -> Result<Option<(Arc<Reconnect>, Fresh)>, SettingsError> {
+    let Some(reconnect) = &settings.reconnect else {
+        return Ok(None);
+    };
+    let unusable = |error: &dyn std::error::Error| SettingsError::NotUsable(error.to_string());
+    let mut config = Config::load(&reconnect.config_path).map_err(|error| unusable(&error))?;
+    let mut all = saved(&settings.pool, settings.secrets.as_ref()).await?;
+    let token = pending
+        .token
+        .or_else(|| all.remove(&connection).and_then(|before| before.token));
+    all.insert(
+        connection,
+        SavedConnection {
+            address: pending.address,
+            token,
+        },
+    );
+    overlay(&mut config, all);
+    let fresh = adapters::fresh(
+        &mut config,
+        &reconnect.clients,
+        &settings.pool,
+        Arc::clone(&settings.secrets),
+    )
+    .map_err(|error| unusable(&error))?;
+    Ok(Some((Arc::clone(reconnect), fresh)))
+}
+
+async fn record_swap(
+    settings: &Settings,
+    caller: &Caller,
+    headers: &HeaderMap,
+    connection: Connection,
+    at: OffsetDateTime,
+) {
+    let id = AuditId::generate();
+    let path = format!("/api/settings/connections/{}/in-use", connection.key());
+    let event = NewAuditEvent {
+        id,
+        request_id: headers
+            .get(REQUEST_ID)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default(),
+        actor: Some(caller.user().as_uuid()),
+        method: SWAP,
+        path: &path,
+        plugin: Some(ID),
+        at,
+    };
+    let recorded = match studio_db::store::begin_audit(&settings.pool, &event).await {
+        Ok(()) => studio_db::store::finish_audit(&settings.pool, id, 200, at).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = recorded {
+        tracing::error!(%error, %path, "the switch to a saved connection could not be recorded");
+    }
 }
 
 pub(crate) async fn check(
@@ -267,27 +361,33 @@ pub(crate) async fn check(
     Path(connection): Path<Connection>,
 ) -> Result<Json<CheckResult>, SettingsError> {
     let address = effective_address(&settings, connection).await?;
-    let (url, token) = if connection == Connection::Alertmanager {
-        let cluster = effective_address(&settings, Connection::Cluster).await?;
-        let service: ServiceRef = address
-            .parse()
-            .map_err(|_| SettingsError::Invalid(format!("{address} is not a service.")))?;
-        let root = format!(
-            "{cluster}/k8s/clusters/{}",
-            settings.from_file.rancher_cluster
-        );
-        (
-            format!("{}{}", service.proxy_url(&root), connection.check_path()),
-            effective_token(&settings, Connection::Cluster).await?,
-        )
-    } else {
-        (
-            format!("{address}/{}", connection.check_path()),
-            effective_token(&settings, connection).await?,
-        )
-    };
+    let token = effective_token(&settings, connection).await?;
+    let (url, token) = target(&settings, connection, &address, token).await?;
     Ok(Json(
         probe(&settings.http, connection, &url, token.as_ref()).await,
+    ))
+}
+
+async fn target(
+    settings: &Settings,
+    connection: Connection,
+    address: &str,
+    token: Option<SecretString>,
+) -> Result<(String, Option<SecretString>), SettingsError> {
+    if connection != Connection::Alertmanager {
+        return Ok((format!("{address}/{}", connection.check_path()), token));
+    }
+    let cluster = effective_address(settings, Connection::Cluster).await?;
+    let service: ServiceRef = address
+        .parse()
+        .map_err(|_| SettingsError::Invalid(format!("{address} is not a service.")))?;
+    let root = format!(
+        "{cluster}/k8s/clusters/{}",
+        settings.from_file.rancher_cluster
+    );
+    Ok((
+        format!("{}{}", service.proxy_url(&root), connection.check_path()),
+        effective_token(settings, Connection::Cluster).await?,
     ))
 }
 

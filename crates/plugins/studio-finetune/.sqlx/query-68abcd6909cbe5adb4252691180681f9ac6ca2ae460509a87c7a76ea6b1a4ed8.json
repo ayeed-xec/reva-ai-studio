@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: RunId\", owner_id, booking_id, namespace, state AS \"state: RunState\",\n                  engine AS \"engine: Engine\", template AS \"template: Template\"\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
+  "query": "SELECT id AS \"id: RunId\", owner_id, booking_id, namespace, state AS \"state: RunState\",\n                  engine AS \"engine: Engine\", template AS \"template: Template\", started_at\n           FROM finetune_runs WHERE owner_id = $1 AND state IN ('waiting', 'starting', 'running')",
   "describe": {
     "columns": [
       {
@@ -72,11 +72,15 @@
             }
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "started_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Uuid"
       ]
     },
@@ -87,8 +91,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "b385ea7d25011b3bfe7197acfd8f4af3478dbb3dd6af0e877302667aef19fbb7"
+  "hash": "68abcd6909cbe5adb4252691180681f9ac6ca2ae460509a87c7a76ea6b1a4ed8"
 }

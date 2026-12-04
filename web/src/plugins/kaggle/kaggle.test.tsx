@@ -70,7 +70,7 @@ function kaggleImport(changes: Partial<KaggleImport>): KaggleImport {
 
 function datasetsPage() {
   return [
-    serveApi('/api/datasets', emptyList),
+    serveApi('/api/datasets/datasets', emptyList),
     serveApi('/api/datasets/onedrive', { state: 'off', drive_owner: null, connected_at: null }),
   ];
 }
@@ -195,6 +195,18 @@ describe('kaggle on the datasets page', () => {
 
     expect(await screen.findByText('Your administrator has turned off Kaggle import.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Search Kaggle datasets')).not.toBeInTheDocument();
+  });
+
+  it('says_kaggle_is_not_switched_on_when_the_plugin_is_off', async () => {
+    server.use(
+      person(['datasets.use', 'kaggle.use']),
+      ...datasetsPage(),
+      http.get('*/api/kaggle/account', () => new HttpResponse(null, { status: 404 })),
+    );
+    renderStudio({ plugins, nav, path: '/datasets' });
+
+    expect(await screen.findByText(/Kaggle is not switched on in this studio/)).toBeInTheDocument();
+    expect(screen.queryByText('Kaggle could not be checked')).not.toBeInTheDocument();
   });
 
   it('stays_away_for_people_without_kaggle', async () => {

@@ -23,34 +23,43 @@ const REVIEWS: Kind = Kind::custom(
 const STUDIO_HELPER: &str = "reva-helper";
 const DOCKER_HUB: &str = "registry-1.docker.io";
 const MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
-const NEEDED: [(&str, &str, &str, &str, bool); 15] = [
+const VLLM: &str = "production-stack.vllm.ai";
+const NEEDED: [(&str, &str, &str, &str, bool); 29] = [
     ("create", "batch", "jobs", "", true),
     ("list", "batch", "jobs", "", true),
     ("get", "", "pods", "log", true),
     ("get", "", "pods", "proxy", true),
     ("create", "", "pods", "proxy", true),
     ("update", "", "pods", "proxy", true),
+    ("delete", "", "pods", "", true),
     ("get", "", "services", "proxy", true),
+    ("list", "", "services", "", true),
+    ("delete", "", "services", "", true),
     ("create", "", "secrets", "", true),
     ("patch", "", "secrets", "", true),
     ("delete", "", "secrets", "", true),
-    (
-        "patch",
-        "production-stack.vllm.ai",
-        "vllmruntimes",
-        "",
-        true,
-    ),
-    (
-        "create",
-        "production-stack.vllm.ai",
-        "vllmruntimes",
-        "",
-        true,
-    ),
+    ("list", VLLM, "vllmruntimes", "", true),
+    ("create", VLLM, "vllmruntimes", "", true),
+    ("patch", VLLM, "vllmruntimes", "", true),
+    ("delete", VLLM, "vllmruntimes", "", true),
+    ("get", VLLM, "cacheservers", "", true),
+    ("patch", VLLM, "cacheservers", "", true),
+    ("list", "apps", "deployments", "", true),
+    ("delete", "apps", "deployments", "", true),
+    ("get", "", "persistentvolumeclaims", "", true),
+    ("list", "", "persistentvolumeclaims", "", true),
     ("create", "", "persistentvolumeclaims", "", true),
+    ("get", "", "persistentvolumes", "", false),
     ("create", "", "persistentvolumes", "", false),
+    (
+        "get",
+        "apiextensions.k8s.io",
+        "customresourcedefinitions",
+        "",
+        false,
+    ),
     ("list", "", "nodes", "", false),
+    ("list", "", "pods", "", true),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -391,7 +400,7 @@ async fn permissions(console: &Console) -> Result<Finding, ConsoleFailure> {
         (
             Verdict::Blocked,
             format!(
-                "The studio's cluster account may not: {}. Ask the cluster administrator to add these to the studio's role (RUNBOOK, Model files and serving permissions).",
+                "The studio's cluster account may not: {}. Ask the cluster administrator to add these to the studio's role (RUNBOOK 9.13, Cluster rights).",
                 missing.join(", ")
             ),
         )

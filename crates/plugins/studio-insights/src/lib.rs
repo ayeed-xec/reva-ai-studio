@@ -1,0 +1,69 @@
+#![forbid(unsafe_code)]
+
+mod filter;
+mod refresh;
+mod report;
+mod store;
+mod summary;
+
+use std::sync::Arc;
+
+use axum::routing::get;
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_ports::inference::InferenceBackend;
+
+pub const VIEW: Permission = Permission::new("insights.view");
+pub const VIEW_PEOPLE: Permission = Permission::new("insights.view_people");
+
+pub struct Insights {
+    inference: Arc<dyn InferenceBackend>,
+}
+
+impl Insights {
+    pub fn new(inference: Arc<dyn InferenceBackend>) -> Self {
+        Self { inference }
+    }
+}
+
+impl Plugin for Insights {
+    fn id(&self) -> &'static str {
+        "insights"
+    }
+
+    fn title(&self) -> &'static str {
+        "Insights"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Shows management how the studio is used: active people, top users, each role's use, AI usage and a weekly AI-written summary."
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[VIEW, VIEW_PEOPLE]
+    }
+
+    fn routes(&self) -> Routes {
+        Routes::new()
+            .route("/filters", VIEW, get(report::filters))
+            .route("/overview", VIEW, get(report::overview))
+            .route("/top-users", VIEW, get(report::top_users))
+            .route("/students", VIEW, get(report::students))
+            .route("/faculty", VIEW, get(report::faculty))
+            .route("/researchers", VIEW, get(report::researchers))
+            .route("/ai", VIEW, get(report::ai))
+            .route("/summaries", VIEW, get(report::summaries))
+    }
+
+    fn nav(&self) -> &'static [NavEntry] {
+        &[NavEntry {
+            section: "Insights",
+            label: "Insights",
+            path: "/insights",
+            permission: VIEW,
+        }]
+    }
+
+    fn jobs(&self) -> Vec<JobHandler> {
+        refresh::handlers(&self.inference)
+    }
+}

@@ -135,7 +135,7 @@ afterEach(() => {
 
 describe('the datasets page', () => {
   it('sorts_shared_reva_mine_and_others_into_tabs_and_shows_storage', async () => {
-    server.use(person(['datasets.use']), serveApi('/api/datasets', list), serveApi('/api/datasets/onedrive', notConnected));
+    server.use(person(['datasets.use']), serveApi('/api/datasets/datasets', list), serveApi('/api/datasets/onedrive', notConnected));
     const { user } = renderStudio({ plugins, nav, path: '/datasets' });
 
     const reva = await screen.findByRole('table', { name: 'Datasets' });
@@ -154,7 +154,7 @@ describe('the datasets page', () => {
     let asked: unknown;
     server.use(
       person(['datasets.use']),
-      serveApi('/api/datasets', list),
+      serveApi('/api/datasets/datasets', list),
       serveApi('/api/datasets/onedrive', notConnected),
       http.post('*/api/datasets/storage/requests', async ({ request }) => {
         asked = await request.json();
@@ -177,7 +177,7 @@ describe('the datasets page', () => {
   it('tells_the_person_how_the_onedrive_connection_went', async () => {
     server.use(
       person(['datasets.use']),
-      serveApi('/api/datasets', list),
+      serveApi('/api/datasets/datasets', list),
       serveApi('/api/datasets/onedrive', notConnected),
     );
     renderStudio({ plugins, nav, path: '/datasets?onedrive=refused' });
@@ -201,12 +201,12 @@ describe('adding a dataset', () => {
         sent.push(`${String(params.name)}:${await request.text()}`);
         return HttpResponse.json({ bytes: 12 }, { status: 201 });
       }),
-      http.post('*/api/datasets', async ({ request }) => {
+      http.post('*/api/datasets/datasets', async ({ request }) => {
         created = await request.json();
         return HttpResponse.json({ id: mineId, slug: 'kannada-reviews' }, { status: 201 });
       }),
-      serveApi(`/api/datasets/${mineId}`, detail()),
-      serveApi(`/api/datasets/${mineId}/preview`, preview),
+      serveApi(`/api/datasets/datasets/${mineId}`, detail()),
+      serveApi(`/api/datasets/datasets/${mineId}/preview`, preview),
     );
     const { user, router } = renderStudio({ plugins, nav, path: '/datasets/new' });
 
@@ -273,9 +273,9 @@ describe('one dataset', () => {
     let added = false;
     server.use(
       person(['datasets.use']),
-      serveApi(`/api/datasets/${mineId}`, detail()),
-      serveApi(`/api/datasets/${mineId}/preview`, preview),
-      http.put(`*/api/datasets/${mineId}/notebook`, () => {
+      serveApi(`/api/datasets/datasets/${mineId}`, detail()),
+      serveApi(`/api/datasets/datasets/${mineId}/preview`, preview),
+      http.put(`*/api/datasets/datasets/${mineId}/notebook`, () => {
         added = true;
         return new HttpResponse(null, { status: 204 });
       }),
@@ -297,13 +297,13 @@ describe('one dataset', () => {
     let version: unknown;
     server.use(
       person(['datasets.use']),
-      serveApi(`/api/datasets/${mineId}`, detail()),
-      serveApi(`/api/datasets/${mineId}/preview`, preview),
+      serveApi(`/api/datasets/datasets/${mineId}`, detail()),
+      serveApi(`/api/datasets/datasets/${mineId}/preview`, preview),
       http.post('*/api/datasets/uploads', () =>
         HttpResponse.json({ id: uploadId, left_bytes: GIB, max_file_bytes: GIB }, { status: 201 }),
       ),
       http.put(`*/api/datasets/uploads/${uploadId}/files/:name`, () => HttpResponse.json({ bytes: 3 }, { status: 201 })),
-      http.post(`*/api/datasets/${mineId}/versions`, async ({ request }) => {
+      http.post(`*/api/datasets/datasets/${mineId}/versions`, async ({ request }) => {
         version = await request.json();
         return HttpResponse.json({ version: 2 }, { status: 201 });
       }),
@@ -327,9 +327,9 @@ describe('one dataset', () => {
     };
     server.use(
       person(['datasets.use']),
-      serveApi(`/api/datasets/${mineId}`, { ...detail(), gpu: failed, can_retry_sync: true }),
-      serveApi(`/api/datasets/${mineId}/preview`, preview),
-      http.post(`*/api/datasets/${mineId}/sync/retry`, () => {
+      serveApi(`/api/datasets/datasets/${mineId}`, { ...detail(), gpu: failed, can_retry_sync: true }),
+      serveApi(`/api/datasets/datasets/${mineId}/preview`, preview),
+      http.post(`*/api/datasets/datasets/${mineId}/sync/retry`, () => {
         retried = true;
         return new HttpResponse(null, { status: 204 });
       }),
@@ -349,12 +349,12 @@ describe('one dataset', () => {
     const shared = detail({ kind: 'shared', licence: 'CC BY 4.0', aidaptiv: { marked: false, can_mark: true } });
     server.use(
       person(['datasets.use', 'datasets.store_more']),
-      serveApi(`/api/datasets/${mineId}`, {
+      serveApi(`/api/datasets/datasets/${mineId}`, {
         ...shared,
         gpu: { status: 'ready', words: 'Ready for GPU jobs', reason: null, path: null },
       }),
-      serveApi(`/api/datasets/${mineId}/preview`, preview),
-      http.put(`*/api/datasets/${mineId}/aidaptiv`, () => {
+      serveApi(`/api/datasets/datasets/${mineId}/preview`, preview),
+      http.put(`*/api/datasets/datasets/${mineId}/aidaptiv`, () => {
         marked = true;
         return new HttpResponse(null, { status: 204 });
       }),
@@ -374,11 +374,11 @@ describe('one dataset', () => {
     server.use(
       person(['datasets.use', 'datasets.publish']),
       serveApi(
-        `/api/datasets/${othersId}`,
+        `/api/datasets/datasets/${othersId}`,
         detail({ id: othersId, kind: 'shared', licence: 'CC BY 4.0', owner: 'Aarav Sharma', you: { mine: false, can_hide: true } }),
       ),
-      serveApi(`/api/datasets/${othersId}/preview`, preview),
-      http.post(`*/api/datasets/${othersId}/hide`, async ({ request }) => {
+      serveApi(`/api/datasets/datasets/${othersId}/preview`, preview),
+      http.post(`*/api/datasets/datasets/${othersId}/hide`, async ({ request }) => {
         hidden = await request.json();
         return new HttpResponse(null, { status: 204 });
       }),
@@ -401,7 +401,7 @@ describe('OneDrive', () => {
     vi.spyOn(window, 'location', 'get').mockReturnValue({ origin, assign } as unknown as Location);
     server.use(
       person(['datasets.use']),
-      serveApi('/api/datasets', list),
+      serveApi('/api/datasets/datasets', list),
       serveApi('/api/datasets/onedrive', notConnected),
       http.post('*/api/datasets/onedrive/connect', () =>
         HttpResponse.json({ open: 'https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize?state=abc' }),
@@ -420,7 +420,7 @@ describe('OneDrive', () => {
     let asked: unknown;
     server.use(
       person(['datasets.use']),
-      serveApi('/api/datasets', list),
+      serveApi('/api/datasets/datasets', list),
       serveApi('/api/datasets/onedrive', { state: 'connected', drive_owner: 'Diya Patel', connected_at: '2026-12-02T09:00:00Z' }),
       http.get('*/api/datasets/onedrive/items', ({ request }) =>
         HttpResponse.json({
@@ -461,7 +461,7 @@ describe('OneDrive', () => {
   it('stays_out_of_the_way_when_onedrive_import_is_off', async () => {
     server.use(
       person(['datasets.use']),
-      serveApi('/api/datasets', list),
+      serveApi('/api/datasets/datasets', list),
       serveApi('/api/datasets/onedrive', { state: 'off', drive_owner: null, connected_at: null }),
     );
     renderStudio({ plugins, nav, path: '/datasets' });
@@ -474,7 +474,7 @@ describe('OneDrive', () => {
     let disconnected = false;
     server.use(
       person(['datasets.use']),
-      serveApi('/api/datasets', list),
+      serveApi('/api/datasets/datasets', list),
       http.get('*/api/datasets/onedrive', () =>
         HttpResponse.json(
           disconnected

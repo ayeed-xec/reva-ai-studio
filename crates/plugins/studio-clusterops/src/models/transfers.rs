@@ -1,6 +1,6 @@
 use serde::Serialize;
 use serde_json::Value;
-use studio_cluster::kubernetes::Kind;
+use studio_cluster::kubernetes::{Kind, ObjectRef, Removal};
 
 use super::{FOLDER, JOB_NAME, PURPOSE, SERVER};
 use crate::config::Console;
@@ -13,6 +13,7 @@ pub(crate) const COPY: &str = "model-copy";
 const SHOWN: usize = 20;
 const LOG_LINES: u32 = 200;
 const NOTE_LINES: usize = 6;
+pub(crate) const UNREADABLE_LOG: &str = "Log not readable (permission): the studio's cluster account may not get pods/log, so progress and failure details are not shown.";
 pub(crate) const PULL_FAILURES: [&str; 3] =
     ["ErrImagePull", "ImagePullBackOff", "InvalidImageName"];
 
@@ -83,6 +84,9 @@ async fn transfer(console: &Console, job: &Value) -> Result<Transfer, ConsoleFai
     } else {
         None
     };
+    if finished.is_some() && metadata["labels"][PURPOSE] == DOWNLOAD {
+        forget_token(console, &name).await;
+    }
     let selector = format!("{JOB_NAME}={name}");
     let pods: Vec<Pod> = console
         .cluster
@@ -97,13 +101,13 @@ async fn transfer(console: &Console, job: &Value) -> Result<Transfer, ConsoleFai
         .find(|pod| pod.metadata.labels.get(JOB_NAME) == Some(&name));
     let waiting = pod.and_then(waiting_reason);
     let log = match pod {
-        Some(pod) if pod.status.phase.as_deref() != Some("Pending") => console
-            .cluster
-            .logs(serving::NAMESPACE, &pod.metadata.name, None, LOG_LINES)
-            .await?
-            .unwrap_or_default(),
-        _ => String::new(),
+        Some(pod) if pod.status.phase.as_deref() != Some("Pending") => {
+            super::readable_log(console, &pod.metadata.name, LOG_LINES).await?
+        }
+        _ => Some(String::new()),
     };
+    let unreadable = log.is_none();
+    let log = log.unwrap_or_default();
     let pull_failed = waiting
         .as_deref()
         .is_some_and(|reason| PULL_FAILURES.contains(&reason));
@@ -117,6 +121,8 @@ async fn transfer(console: &Console, job: &Value) -> Result<Transfer, ConsoleFai
             "The cluster could not fetch the helper image {}. Check helper_image under [clusterops.serving] and the readiness checks on the console overview.",
             console.serving.helper_image
         ))
+    } else if unreadable {
+        Some(UNREADABLE_LOG.to_owned())
     } else if state == TransferState::Failed {
         Some(last_lines(&log)).filter(|text| !text.is_empty())
     } else {
@@ -167,6 +173,23 @@ fn last_lines(log: &str) -> String {
         .filter(|line| !line.starts_with("progress\t") && !line.trim().is_empty())
         .collect();
     kept[kept.len().saturating_sub(NOTE_LINES)..].join("\n")
+}
+
+async fn forget_token(console: &Console, job: &str) {
+    let removed = console
+        .cluster
+        .delete(
+            ObjectRef {
+                kind: Kind::SECRETS,
+                namespace: Some(serving::NAMESPACE),
+                name: job,
+            },
+            &Removal::default(),
+        )
+        .await;
+    if let Err(error) = removed {
+        tracing::warn!(%job, %error, "the download's token secret could not be removed");
+    }
 }
 
 #[cfg(test)]
