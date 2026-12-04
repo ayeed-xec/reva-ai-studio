@@ -4,6 +4,7 @@ use studio_compute::provider::ComputeError;
 use studio_plugin::{InvalidIdempotencyKey, JobQueueError, Problem};
 use studio_ports::metrics::MetricsError;
 
+use crate::aidaptiv::AccountError;
 use crate::domain::lifecycle::Rejected;
 use crate::domain::names::{BookingId, Minutes, Pool};
 use crate::domain::slot::SlotRefusal;
@@ -57,6 +58,20 @@ pub enum BookingError {
     Queue(#[from] JobQueueError),
     #[error("The request could not be queued ({0}).")]
     QueueKey(#[from] InvalidIdempotencyKey),
+    #[error("aiDAPTIV sessions are not open for booking. Book an ordinary GPU session instead.")]
+    AidaptivOff,
+    #[error(
+        "aiDAPTIV sessions need your own cluster account. Ask the AI Lab administrators to turn on cluster access for you on the People page."
+    )]
+    NoClusterAccess,
+    #[error(
+        "All {0} aiDAPTIV sessions are in use. Yours starts as soon as one ends, while your booking lasts."
+    )]
+    AidaptivFull(usize),
+    #[error("{0}")]
+    AidaptivNotReady(String),
+    #[error("Your {0}")]
+    Accounts(#[from] AccountError),
 }
 
 impl From<BookingError> for Problem {
@@ -73,6 +88,11 @@ impl From<BookingError> for Problem {
             BookingError::Grants(_) => (StatusCode::SERVICE_UNAVAILABLE, "balance_unavailable"),
             BookingError::Compute(_) => (StatusCode::BAD_GATEWAY, "cluster_unavailable"),
             BookingError::Metrics(_) => (StatusCode::BAD_GATEWAY, "metrics_unavailable"),
+            BookingError::AidaptivOff => (StatusCode::FORBIDDEN, "aidaptiv_off"),
+            BookingError::NoClusterAccess => (StatusCode::FORBIDDEN, "no_cluster_access"),
+            BookingError::AidaptivFull(_) => (StatusCode::CONFLICT, "aidaptiv_full"),
+            BookingError::AidaptivNotReady(_) => (StatusCode::CONFLICT, "aidaptiv_not_ready"),
+            BookingError::Accounts(_) => (StatusCode::SERVICE_UNAVAILABLE, "accounts_unavailable"),
             BookingError::Database(_)
             | BookingError::Corrupt { .. }
             | BookingError::CorruptSlice(_)

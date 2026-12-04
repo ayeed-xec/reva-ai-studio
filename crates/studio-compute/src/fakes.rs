@@ -5,6 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use studio_ports::fakes::Faults;
 
+use crate::finetune::{FinetuneSettings, FinetuneSpace, HomeClaim, SessionPod};
 use crate::labels::Labels;
 use crate::names::{Namespace, WorkloadName};
 use crate::node::GpuNode;
@@ -182,5 +183,142 @@ impl ComputeProvider for InMemoryCompute {
             })
             .cloned()
             .collect())
+    }
+}
+
+#[derive(Default)]
+struct Space {
+    settings: FinetuneSettings,
+    pods: BTreeMap<String, SessionPod>,
+    claims: BTreeSet<String>,
+    homes: Vec<HomeClaim>,
+    started: Vec<(String, String)>,
+    stopped: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct InMemoryFinetune {
+    space: Mutex<Space>,
+    faults: Faults<ComputeError>,
+}
+
+impl InMemoryFinetune {
+    #[must_use]
+    pub fn new(settings: FinetuneSettings) -> Self {
+        Self {
+            space: Mutex::new(Space {
+                settings,
+                ..Space::default()
+            }),
+            faults: Faults::new(),
+        }
+    }
+
+    pub fn add_claim(&self, name: &str) {
+        self.lock().claims.insert(name.to_owned());
+    }
+
+    pub fn add_pod(&self, pod: SessionPod) {
+        self.lock().pods.insert(pod.name.clone(), pod);
+    }
+
+    pub fn finish_pod(&self, name: &str) -> bool {
+        self.lock()
+            .pods
+            .get_mut(name)
+            .map(|pod| pod.finished = true)
+            .is_some()
+    }
+
+    #[must_use]
+    pub fn pods(&self) -> Vec<SessionPod> {
+        self.lock().pods.values().cloned().collect()
+    }
+
+    #[must_use]
+    pub fn homes(&self) -> Vec<HomeClaim> {
+        self.lock().homes.clone()
+    }
+
+    #[must_use]
+    pub fn started(&self) -> Vec<(String, String)> {
+        self.lock().started.clone()
+    }
+
+    #[must_use]
+    pub fn stopped(&self) -> Vec<String> {
+        self.lock().stopped.clone()
+    }
+
+    #[must_use]
+    pub fn faults(&self) -> &Faults<ComputeError> {
+        &self.faults
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Space> {
+        self.space.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[async_trait]
+impl FinetuneSpace for InMemoryFinetune {
+    async fn settings(&self) -> Result<FinetuneSettings, ComputeError> {
+        self.faults.admit().await?;
+        Ok(self.lock().settings.clone())
+    }
+
+    async fn session_pods(&self) -> Result<Vec<SessionPod>, ComputeError> {
+        self.faults.admit().await?;
+        Ok(self.pods())
+    }
+
+    async fn has_claim(&self, name: &str) -> Result<bool, ComputeError> {
+        self.faults.admit().await?;
+        Ok(self.lock().claims.contains(name))
+    }
+
+    async fn create_home(&self, home: &HomeClaim) -> Result<(), ComputeError> {
+        self.faults.admit().await?;
+        let mut space = self.lock();
+        space.claims.insert(home.name.clone());
+        space.homes.push(home.clone());
+        Ok(())
+    }
+
+    async fn start_pod(&self, name: &str, manifest: &str) -> Result<(), ComputeError> {
+        self.faults.admit().await?;
+        let mut space = self.lock();
+        let claims = manifest
+            .split(|character: char| character.is_whitespace() || character == '"')
+            .filter(|word| {
+                space.claims.contains(*word)
+                    || space
+                        .settings
+                        .offload_slots()
+                        .iter()
+                        .any(|slot| slot == word)
+            })
+            .map(str::to_owned)
+            .collect();
+        space.pods.insert(
+            name.to_owned(),
+            SessionPod {
+                name: name.to_owned(),
+                claims,
+                finished: false,
+                stopping: false,
+            },
+        );
+        space.started.push((name.to_owned(), manifest.to_owned()));
+        Ok(())
+    }
+
+    async fn stop_pod(&self, name: &str, _grace: Duration) -> Result<(), ComputeError> {
+        self.faults.admit().await?;
+        let mut space = self.lock();
+        if space.pods.remove(name).is_some() {
+            space.stopped.push(name.to_owned());
+        }
+        Ok(())
     }
 }

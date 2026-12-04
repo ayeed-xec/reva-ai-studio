@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod aidaptiv;
 mod boards;
 pub mod clock;
 mod deadline;
@@ -91,7 +92,7 @@ impl Plugin for Booking {
     }
 
     fn policies(&self) -> &'static [PolicyField] {
-        &[STUDENTS_SEE]
+        &[STUDENTS_SEE, aidaptiv::SWITCH]
     }
 
     fn withheld(&self, policy: &Policy, persona: Persona) -> Vec<Permission> {

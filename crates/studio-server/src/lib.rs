@@ -2,6 +2,7 @@
 
 mod access;
 pub mod adapters;
+mod aidaptiv;
 mod audit;
 pub mod bookings;
 mod browser;
