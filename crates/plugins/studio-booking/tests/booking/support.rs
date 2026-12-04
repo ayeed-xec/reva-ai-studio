@@ -7,22 +7,27 @@ use axum::http::{Method, Request, StatusCode};
 use axum::{Extension, Router};
 use serde_json::Value;
 use sqlx::PgPool;
+use studio_booking::aidaptiv::{self, Aidaptiv, Connect};
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::{BookingId, Minutes, Pool};
 use studio_booking::reconcile::{self, LastCheck};
-use studio_booking::settings::{BookingConfig, GridConfig, SessionConfig, Settings, SliceConfig};
+use studio_booking::settings::{
+    AidaptivConfig, BookingConfig, GridConfig, SessionConfig, Settings, SliceConfig,
+};
 use studio_booking::{BOOK_RESEARCHER_SLICE, Booking, MANAGE};
-use studio_compute::fakes::InMemoryCompute;
+use studio_compute::fakes::{InMemoryCompute, InMemoryFinetune};
+use studio_compute::finetune::FinetuneSettings;
 use studio_compute::names::{Namespace, ResourceName};
 use studio_compute::node::{GpuNode, GpuResource};
 use studio_db::TestDb;
-use studio_plugin::{Caller, Clock, EventBus, ManualClock, Plugin, PluginState, UserId};
+use studio_plugin::{Caller, Clock, EventBus, Features, ManualClock, Plugin, PluginState, UserId};
 use studio_ports::fakes::RecordedMetrics;
 use studio_ports::gpu::NodeName;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use crate::accounts::FixedAccounts;
 use crate::grants::InMemoryGrants;
 
 pub type TestResult = Result<(), Box<dyn Error>>;
@@ -33,6 +38,12 @@ pub const RESEARCH_RESOURCE: &str = "nvidia.com/mig-2g.48gb";
 pub const STUDENT_NODE: &str = "worker-2";
 pub const RESEARCH_NODE: &str = "worker-1";
 pub const TEN_HOURS: Minutes = Minutes::new(600);
+pub const SESSION_TEMPLATE: &str = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: aidaptiv-${USER_ID}\n  namespace: reva-finetune\nspec:\n  activeDeadlineSeconds: ${IDLE_TIMEOUT_SECONDS}\n  volumes:\n  - name: home\n    persistentVolumeClaim:\n      claimName: ${HOME_CLAIM}\n  - name: offload\n    persistentVolumeClaim:\n      claimName: ${OFFLOAD_CLAIM}\n";
+
+pub struct FineTuning {
+    pub space: Arc<InMemoryFinetune>,
+    pub accounts: Arc<FixedAccounts>,
+}
 
 pub struct Studio {
     pub db: TestDb,
@@ -42,9 +53,39 @@ pub struct Studio {
     pub grants: Arc<InMemoryGrants>,
     pub clock: Arc<ManualClock>,
     pub last_check: Arc<LastCheck>,
+    pub features: Features,
+    pub fine_tuning: Option<FineTuning>,
 }
 
 impl Studio {
+    pub async fn with_aidaptiv() -> Result<Self, Box<dyn Error>> {
+        let mut booking = config(&["S3"]);
+        booking.aidaptiv.enabled = true;
+        let mut studio = Self::build(booking, 1).await?;
+        studio.features.set(&aidaptiv::SWITCH, &Value::Bool(true))?;
+        studio.fine_tuning = Some(FineTuning {
+            space: Arc::new(InMemoryFinetune::new(finetune_settings())),
+            accounts: Arc::new(FixedAccounts::default()),
+        });
+        Ok(studio)
+    }
+
+    pub fn space(&self) -> Result<&InMemoryFinetune, Box<dyn Error>> {
+        Ok(&self
+            .fine_tuning
+            .as_ref()
+            .ok_or("aiDAPTIV is not set up")?
+            .space)
+    }
+
+    pub fn accounts(&self) -> Result<&FixedAccounts, Box<dyn Error>> {
+        Ok(&self
+            .fine_tuning
+            .as_ref()
+            .ok_or("aiDAPTIV is not set up")?
+            .accounts)
+    }
+
     pub async fn with_student_slices(slices: &[&str]) -> Result<Self, Box<dyn Error>> {
         let advertised = u32::try_from(slices.len())?;
         Self::new(slices, advertised).await
@@ -85,6 +126,8 @@ impl Studio {
             grants: Arc::new(InMemoryGrants::default()),
             clock: Arc::new(ManualClock::starting_at(at(9, 0))),
             last_check: Arc::new(LastCheck::default()),
+            features: Features::new(),
+            fine_tuning: None,
         };
         reconcile::seed_slices(&studio.desk(), studio.pool(), studio.now()).await?;
         Ok(studio)
@@ -97,6 +140,14 @@ impl Studio {
             metrics: Arc::clone(&self.metrics) as _,
             grants: Arc::clone(&self.grants) as _,
             last_check: Arc::clone(&self.last_check),
+            aidaptiv: self.fine_tuning.as_ref().map(|fine_tuning| Aidaptiv {
+                space: Arc::clone(&fine_tuning.space) as _,
+                accounts: Arc::clone(&fine_tuning.accounts) as _,
+                connect: Connect {
+                    host: "10.37.0.16".to_owned(),
+                    port: 32222,
+                },
+            }),
         }
     }
 
@@ -118,6 +169,7 @@ impl Studio {
             EventBus::new([]),
             Arc::clone(&self.clock) as Arc<dyn Clock>,
         )
+        .with_features(self.features.clone())
     }
 
     pub async fn person(&self, name: &str, pool: Pool) -> Result<UserId, Box<dyn Error>> {
@@ -268,6 +320,23 @@ fn config(student_slices: &[&str]) -> BookingConfig {
             stop_grace_seconds: 120,
         },
         reconcile_namespaces: vec![SESSIONS.to_owned()],
+        aidaptiv: AidaptivConfig::default(),
+    }
+}
+
+fn finetune_settings() -> FinetuneSettings {
+    FinetuneSettings {
+        values: [
+            ("offload_claims", "finetune-offload-slot-1..4"),
+            ("home_size", "50Gi"),
+            ("home_storage_class", "longhorn"),
+            ("idle_timeout_seconds", "7200"),
+            ("preempt_inference", "false"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect(),
+        template: Some(SESSION_TEMPLATE.to_owned()),
     }
 }
 

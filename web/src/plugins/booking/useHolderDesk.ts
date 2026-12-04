@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StudioApiError } from '../../api/client';
 import { useToasts } from '../../ui/toasts';
-import { boardQuery, holderDeskApi, type Booking, type BookingAction, type BookingBoard, type HolderPool } from './api';
+import {
+  boardQuery,
+  holderDeskApi,
+  type Booking,
+  type BookingAction,
+  type BookingBoard,
+  type BookingKind,
+  type HolderPool,
+} from './api';
 import { borrowedNote, duration, shareName, sizesOf, slotSummary, type ShareSizes } from './format';
 
 export function refusalMessage(error: Error): string {
@@ -14,6 +22,11 @@ function actedMessage(action: BookingAction, booking: Booking, sizes: ShareSizes
   const share = booking.slice_id === null ? 'your GPU share' : shareName(booking.slice_id, sizes);
   switch (action) {
     case 'check-in':
+      if (booking.kind === 'aidaptiv') {
+        return booking.session_started_at === null
+          ? `Checked in. ${booking.session_note ?? 'Your aiDAPTIV session is starting; the studio retries every minute.'}`
+          : 'Checked in. Your aiDAPTIV session is starting. The command to connect is under My bookings.';
+      }
       return booking.session_started_at === null
         ? `Checked in to ${share}. The cluster has not started your session yet; the studio retries every minute.`
         : `Checked in to ${share}. Your session is starting on the GPU.`;
@@ -26,6 +39,11 @@ function actedMessage(action: BookingAction, booking: Booking, sizes: ShareSizes
         ? 'You have left the waiting list.'
         : `Cancelled ${slotSummary(booking, sizes)}.`;
   }
+}
+
+interface Book {
+  startsAt: string;
+  kind: BookingKind;
 }
 
 interface Act {
@@ -49,10 +67,11 @@ export function useHolderDesk(pool: HolderPool) {
   };
 
   const book = useMutation({
-    mutationFn: api.book,
+    mutationFn: ({ startsAt, kind }: Book) => api.book(startsAt, kind),
     onSuccess: (booking) => {
       const borrowed = booking.loan === null ? '' : ` ${borrowedNote(booking.loan.lender_pool)}.`;
-      show(`Booked ${slotSummary(booking, sizes())}. Press Check in (start your session) within 15 minutes of the start.${borrowed}`, 'ok');
+      const what = booking.kind === 'aidaptiv' ? 'an aiDAPTIV session for ' : '';
+      show(`Booked ${what}${slotSummary(booking, sizes())}. Press Check in (start your session) within 15 minutes of the start.${borrowed}`, 'ok');
     },
     onError: refuse,
     onSettled: refresh,

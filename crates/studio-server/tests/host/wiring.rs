@@ -328,3 +328,50 @@ async fn monitoring_names_the_missing_compute_section() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn enables_kaggle_with_the_default_kaggle_addresses() -> TestResult {
+    let mut config = parse(&format!(
+        "{BASE}\n[plugins]\nenabled = [\"kaggle\"]\n\n[kaggle]\nmax_output_mib = 64\n"
+    ))?;
+    let database = TestDb::new().await?;
+    let ports = Ports::from_config(
+        config.inference.as_ref(),
+        config.metrics.as_ref(),
+        &config.blobs,
+        &config.notifications,
+        database.db().pool(),
+    )?;
+    let plugins = optional_plugins(
+        &mut config,
+        &ports,
+        database.db().pool(),
+        OneDriveLink::default(),
+    )?;
+    let ids: Vec<&str> = plugins.iter().map(|plugin| plugin.id()).collect();
+    assert_eq!(ids, ["kaggle"]);
+    let kaggle = plugins.first().ok_or("no plugin")?;
+    let keys: Vec<&str> = kaggle.policies().iter().map(|field| field.key).collect();
+    assert_eq!(keys, ["kaggle.import", "kaggle.gpu_runs"]);
+
+    let host = host(plugins).await?;
+    let account = host
+        .send(
+            Method::GET,
+            "/api/kaggle/account",
+            Some(caller(&[studio_kaggle::USE])),
+            None,
+        )
+        .await?;
+    assert_eq!(account.status, StatusCode::OK);
+    let runs = host
+        .send(
+            Method::GET,
+            "/api/kaggle/runs",
+            Some(caller(&[studio_kaggle::USE])),
+            None,
+        )
+        .await?;
+    assert_eq!(runs.status, StatusCode::FORBIDDEN);
+    Ok(())
+}

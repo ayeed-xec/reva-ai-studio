@@ -4,26 +4,32 @@ use std::time::Duration;
 use sqlx::PgPool;
 use studio_auth::secret::{Credential, SecretFileError, SecretSource, SecretString};
 use studio_booking::Booking;
+use studio_booking::aidaptiv::{Aidaptiv, Connect};
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
 use studio_booking::reconcile::LastCheck;
-use studio_booking::settings::Settings as BookingSettings;
+use studio_booking::settings::{BookingConfig, Settings as BookingSettings};
 use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
+use studio_cluster::kubernetes::{ClusterClient, KubernetesFinetune};
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
+use studio_cluster::rancher::RancherClient;
 use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute, VllmRouter};
 use studio_clusterops::Clusterops;
-use studio_clusterops::config::{Console, ConsoleError};
+use studio_clusterops::config::{ClusteropsConfig, Console, ConsoleError};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_datasets::{
-    CALLBACK_PATH, Datasets, EntraApp, Library, OneDriveAccess, OneDriveSetupError,
+    CALLBACK_PATH, Datasets, EntraApp, Intake, Library, OneDriveAccess, OneDriveSetupError,
     Settings as DatasetsSettings,
 };
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
 use studio_grading::{DockerRunner, Grading, SubmissionRecords, SubmissionStandings};
+use studio_kaggle::{
+    DatasetShelf, Kaggle, NoLibrary, NoNotebooks, NotebookFolders, Settings as KaggleSettings,
+};
 use studio_labs::{DirectoryBlobStore, LabStandings};
 use studio_messaging::config::{MessagingConfig, MessagingConfigError};
 use studio_messaging::courier::Courier;
@@ -48,13 +54,15 @@ use studio_queue::Queue;
 use studio_queue::config::Settings as QueueSettings;
 use url::Url;
 
+use crate::aidaptiv::RancherAccounts;
 use crate::bookings::PgBookings;
 use crate::config::{
     BlobsConfig, ComputeConfig, Config, GpuConfig, GradingConfig, GrantsConfig, InferenceConfig,
     MetricsConfig, NotebooksConfig,
 };
 use crate::grants::{AllowanceGrants, ApprovedGrants};
-use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp};
+use crate::kaggle::{IntakeShelf, LabFolderBridge};
+use crate::not_set_up::{LibraryNotSetUp, PrometheusNotSetUp, RouterNotSetUp, SecretsNotSetUp};
 use crate::notebooks::PgLabShelf;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -151,6 +159,10 @@ pub enum AdapterError {
     Queue(#[from] studio_queue::config::SettingsError),
     #[error(transparent)]
     Clusterops(#[from] ConsoleError),
+    #[error(
+        "[booking.aidaptiv] enabled = true needs the clusterops plugin and its [clusterops] section, which hold the cluster address and the SSH connect details"
+    )]
+    AidaptivNeedsClusterops,
     #[error("notebooks.hub.token_file: {0}")]
     NotebookHubToken(SecretFileError),
     #[error("notebooks.hub.url: {0}")]
@@ -161,6 +173,8 @@ pub enum AdapterError {
     DatasetsOneDrive(#[from] OneDriveSetupError),
     #[error("server.public_url cannot carry the OneDrive return address: {0}")]
     OneDriveRedirect(#[from] url::ParseError),
+    #[error(transparent)]
+    Kaggle(#[from] studio_kaggle::SettingsError),
 }
 
 pub fn optional_plugins(
@@ -170,28 +184,32 @@ pub fn optional_plugins(
     onedrive: OneDriveLink,
 ) -> Result<Vec<Box<dyn Plugin>>, AdapterError> {
     let mut plugins: Vec<Box<dyn Plugin>> = Vec::new();
-    let library = dataset_library(config, ports, pool, onedrive, &mut plugins)?;
+    let secrets = onedrive.secrets.clone();
+    let (library, intake) = dataset_library(config, ports, pool, onedrive, &mut plugins)?;
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
+    let kaggle = wants("kaggle");
+    let mut folders: Arc<dyn NotebookFolders> = Arc::new(NoNotebooks);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let queue = wants("queue");
-    if wants("clusterops") {
-        let section = required(&mut config.clusterops, "clusterops", "clusterops")?;
-        plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
-    }
+    let fine_tuning = cluster_console(
+        wants("clusterops").then_some(&mut config.clusterops),
+        config.booking.as_ref().filter(|_| booking),
+        pool,
+        &mut plugins,
+    )?;
     if wants("notebooks") {
         let section = required(&mut config.notebooks, "notebooks", "notebooks")?;
-        plugins.push(Box::new(notebooks(
-            section,
-            ports,
-            pool,
-            Arc::clone(&library),
+        let notebooks = notebooks(section, ports, pool, Arc::clone(&library))?;
+        folders = Arc::new(LabFolderBridge(notebooks.folders(Arc::new(SystemClock))));
+        plugins.push(Box::new(notebooks));
+    }
+    if kaggle {
+        plugins.push(Box::new(kaggle_plugin(
+            config, ports, secrets, intake, folders,
         )?));
     }
     if grading {
-        let section = config.grading.take().ok_or(AdapterError::NotConfigured {
-            plugin: "grading",
-            section: "grading",
-        })?;
+        let section = required(&mut config.grading, "grading", "grading")?;
         plugins.push(Box::new(Grading::new(
             Arc::clone(&ports.blobs),
             grading_runner(&section)?,
@@ -216,14 +234,8 @@ pub fn optional_plugins(
         };
         let mut sessions = None;
         if booking {
-            let settings = config.booking.take().ok_or(AdapterError::NotConfigured {
-                plugin: "booking",
-                section: "booking",
-            })?;
-            let grants = config.grants.take().ok_or(AdapterError::NotConfigured {
-                plugin: "booking",
-                section: "grants",
-            })?;
+            let settings = required(&mut config.booking, "booking", "booking")?;
+            let grants = required(&mut config.grants, "booking", "grants")?;
             let settings = BookingSettings::try_from(settings)?;
             sessions = Some(settings.sessions.clone());
             plugins.push(Box::new(Booking::new(Desk {
@@ -232,13 +244,11 @@ pub fn optional_plugins(
                 metrics: Arc::clone(&ports.metrics),
                 grants: grant_balance(&grants, pool),
                 last_check: Arc::new(LastCheck::default()),
+                aidaptiv: fine_tuning,
             })));
         }
         if finetune {
-            let settings = config.finetune.take().ok_or(AdapterError::NotConfigured {
-                plugin: "finetune",
-                section: "finetune",
-            })?;
+            let settings = required(&mut config.finetune, "finetune", "finetune")?;
             let bookings = match sessions {
                 Some(template) => {
                     PgBookings::new(pool.clone()).closing_sessions(Arc::clone(&compute), template)
@@ -255,10 +265,7 @@ pub fn optional_plugins(
             )));
         }
         if queue {
-            let settings = config.queue.take().ok_or(AdapterError::NotConfigured {
-                plugin: "queue",
-                section: "queue",
-            })?;
+            let settings = required(&mut config.queue, "queue", "queue")?;
             plugins.push(Box::new(Queue::new(
                 QueueSettings::try_from(settings)?,
                 compute,
@@ -268,6 +275,63 @@ pub fn optional_plugins(
         }
     }
     Ok(plugins)
+}
+
+fn cluster_console(
+    section: Option<&mut Option<ClusteropsConfig>>,
+    booking: Option<&BookingConfig>,
+    pool: &PgPool,
+    plugins: &mut Vec<Box<dyn Plugin>>,
+) -> Result<Option<Aidaptiv>, AdapterError> {
+    let wants_aidaptiv = booking.is_some_and(|section| section.aidaptiv.enabled);
+    let Some(section) = section else {
+        return if wants_aidaptiv {
+            Err(AdapterError::AidaptivNeedsClusterops)
+        } else {
+            Ok(None)
+        };
+    };
+    let section = required(section, "clusterops", "clusterops")?;
+    let fine_tuning = wants_aidaptiv
+        .then(|| aidaptiv(&section, pool))
+        .transpose()?;
+    plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
+    Ok(fine_tuning)
+}
+
+fn aidaptiv(section: &ClusteropsConfig, pool: &PgPool) -> Result<Aidaptiv, AdapterError> {
+    let token = || section.token_file.read().map_err(ConsoleError::from);
+    let cluster = ClusterClient::new(&section.api_url, token()?)?;
+    let rancher = RancherClient::new(&section.rancher_url, token()?)?;
+    Ok(Aidaptiv {
+        space: Arc::new(KubernetesFinetune::new(cluster)),
+        accounts: Arc::new(RancherAccounts::new(pool.clone(), rancher)),
+        connect: Connect {
+            host: section.session_host.clone(),
+            port: section.session_port,
+        },
+    })
+}
+
+fn kaggle_plugin(
+    config: &mut Config,
+    ports: &Ports,
+    secrets: Option<Arc<dyn SecretSource>>,
+    intake: Option<Intake>,
+    folders: Arc<dyn NotebookFolders>,
+) -> Result<Kaggle, AdapterError> {
+    let settings = KaggleSettings::try_from(config.kaggle.take().unwrap_or_default())?;
+    let shelf: Arc<dyn DatasetShelf> = match intake {
+        Some(intake) => Arc::new(IntakeShelf(intake)),
+        None => Arc::new(NoLibrary),
+    };
+    Ok(Kaggle::new(
+        settings,
+        secrets.unwrap_or_else(|| Arc::new(SecretsNotSetUp)),
+        shelf,
+        folders,
+        Arc::clone(&ports.blobs),
+    )?)
 }
 
 fn required<T>(
@@ -285,14 +349,14 @@ fn dataset_library(
     pool: &PgPool,
     onedrive: OneDriveLink,
     plugins: &mut Vec<Box<dyn Plugin>>,
-) -> Result<Arc<dyn DatasetLibrary>, AdapterError> {
+) -> Result<(Arc<dyn DatasetLibrary>, Option<Intake>), AdapterError> {
     if !config
         .plugins
         .enabled
         .iter()
         .any(|enabled| enabled == "datasets")
     {
-        return Ok(Arc::new(LibraryNotSetUp));
+        return Ok((Arc::new(LibraryNotSetUp), None));
     }
     let section = required(&mut config.datasets, "datasets", "datasets")?;
     let settings = DatasetsSettings::try_from(section)?;
@@ -301,6 +365,7 @@ fn dataset_library(
         &settings,
         Arc::clone(&ports.roster),
     ));
+    let intake = Intake::new(pool.clone(), &settings, Arc::new(SystemClock));
     let access = match (onedrive.app, onedrive.secrets) {
         (Some(app), Some(secrets)) => Some(OneDriveAccess {
             app,
@@ -314,7 +379,7 @@ fn dataset_library(
         Arc::clone(&ports.roster),
         access,
     )?));
-    Ok(library)
+    Ok((library, Some(intake)))
 }
 
 fn notebooks(

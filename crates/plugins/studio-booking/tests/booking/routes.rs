@@ -417,7 +417,11 @@ async fn students_no_longer_book_gpu_time() -> TestResult {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(
         declared,
-        ["booking.book_researcher_slice", "booking.manage"]
+        [
+            "booking.book_researcher_slice",
+            "booking.manage",
+            "booking.queue_job"
+        ]
     );
     Ok(())
 }

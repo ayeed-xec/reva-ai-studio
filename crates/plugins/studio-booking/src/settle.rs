@@ -2,6 +2,7 @@ use sqlx::PgPool;
 use studio_compute::provider::ComputeError;
 use time::OffsetDateTime;
 
+use crate::aidaptiv;
 use crate::deadline::answer;
 use crate::desk::Desk;
 use crate::domain::booking::Booking;
@@ -22,6 +23,7 @@ pub async fn follow_up(desk: &Desk, db: &PgPool, booking: Booking, now: OffsetDa
             },
         ) => start_session(desk, db, booking, now).await,
         Stage::Completed(..) | Stage::Reclaimed(..) => {
+            aidaptiv::stop(desk, db, booking.id, now).await;
             if let Err(error) =
                 sessions::stop(desk.compute.as_ref(), &desk.settings.sessions, booking.id).await
             {
@@ -39,7 +41,7 @@ pub async fn start_session(
     booking: Booking,
     now: OffsetDateTime,
 ) -> Booking {
-    match launch(desk, &booking).await {
+    match launch(desk, db, &booking, now).await {
         Ok(()) => record_start(desk, db, booking, now).await,
         Err(error) => {
             tracing::warn!(booking = %booking.id, %error, "the session could not be started; the booking clock retries");
@@ -101,7 +103,15 @@ async fn record_charge(
     store::mark_charged(db, charge.booking, now).await
 }
 
-pub(crate) async fn launch(desk: &Desk, booking: &Booking) -> Result<(), BookingError> {
+pub(crate) async fn launch(
+    desk: &Desk,
+    db: &PgPool,
+    booking: &Booking,
+    now: OffsetDateTime,
+) -> Result<(), BookingError> {
+    if let Some(row) = aidaptiv::store::row(db, booking.id).await? {
+        return aidaptiv::start(desk, db, booking, &row, now).await;
+    }
     let slice = booking
         .slice
         .as_ref()

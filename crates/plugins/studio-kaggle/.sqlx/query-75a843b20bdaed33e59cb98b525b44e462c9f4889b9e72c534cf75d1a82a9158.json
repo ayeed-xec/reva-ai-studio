@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO kaggle_run_files (run_id, path, blob_key, bytes) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (run_id, path) DO UPDATE SET blob_key = $3, bytes = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75a843b20bdaed33e59cb98b525b44e462c9f4889b9e72c534cf75d1a82a9158"
+}

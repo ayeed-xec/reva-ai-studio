@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE kaggle_imports SET status = $2, message = COALESCE($3, message), updated_at = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "132c5da0e1174d682fecabef59fc39b0f17c3f35c23dfe954a74b1823fd8b7b5"
+}

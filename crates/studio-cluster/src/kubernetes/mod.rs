@@ -1,5 +1,6 @@
 mod api;
 pub(crate) mod client;
+mod finetune;
 pub(crate) mod kind;
 mod manifest;
 mod namespaces;
@@ -13,6 +14,7 @@ mod service;
 mod settings;
 
 pub use client::{ClusterClient, ClusterError, Eviction, ObjectRef, Preconditions, Removal};
+pub use finetune::KubernetesFinetune;
 pub use kind::Kind;
 pub use provider::KubernetesProvider;
 pub use service::ServiceRef;

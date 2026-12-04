@@ -25,7 +25,9 @@ const running: HeldBooking = {
   ended_at: null,
   minutes_held: null,
   created_at: '2026-12-02T10:00:00Z',
-  loan: null,
+  loan: null,  kind: 'gpu',
+  connect_command: null,
+  session_note: null,
 };
 
 const allocation: Allocation = {
