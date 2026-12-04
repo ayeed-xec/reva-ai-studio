@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::inference::{ChatRequest, InferenceError, Tier, TokenStream};
+use crate::inference::{ChatRequest, InferenceError, ModelId, Tier, TokenStream};
 
 /// One question asked on a person's behalf.
 #[derive(Clone, Debug)]
@@ -55,4 +55,10 @@ pub trait ChatMeter<Context: Sync>: Send + Sync {
         context: &Context,
         chat: MeteredChat,
     ) -> Result<TokenStream, MeteringError>;
+
+    /// Whether people may use this model: an admin has not turned it off and it is not
+    /// someone's private model. Lists of models a plugin offers leave out the rest.
+    async fn available(&self, _context: &Context, _model: &ModelId) -> Result<bool, MeteringError> {
+        Ok(true)
+    }
 }

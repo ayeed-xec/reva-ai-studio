@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { StudioApiError } from '../../api/client';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
@@ -169,6 +170,10 @@ export function ModelRequests() {
       show(error.message, 'err');
     },
   });
+
+  if (requests.error instanceof StudioApiError && requests.error.status === 404) {
+    return null;
+  }
 
   return (
     <section aria-labelledby="model-requests" className="grid gap-3">
