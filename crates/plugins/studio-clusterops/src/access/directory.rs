@@ -106,6 +106,6 @@ pub(crate) fn display_name(user: &User) -> String {
         .to_owned()
 }
 
-pub(crate) fn is_active(user: &User) -> bool {
+pub fn is_active(user: &User) -> bool {
     user.enabled.unwrap_or(true)
 }

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod finetune;
 pub mod labels;
 pub mod names;
 pub mod node;

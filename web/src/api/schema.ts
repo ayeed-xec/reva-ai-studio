@@ -2159,6 +2159,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clusterops/sessions/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getClusterSessionCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clusterops/sessions/settings": {
         parameters: {
             query?: never;
@@ -4379,6 +4395,7 @@ export interface components {
         BookingAction: "check-in" | "release" | "cancel" | "start-session";
         BookRequest: {
             starts_at: string;
+            kind?: components["schemas"]["BookingKind"];
         };
         Booking: {
             id: string;
@@ -4394,6 +4411,9 @@ export interface components {
             minutes_held: number | null;
             created_at: string;
             loan: components["schemas"]["LoanNote"] | null;
+            kind: components["schemas"]["BookingKind"];
+            connect_command: string | null;
+            session_note: string | null;
         };
         HeldBooking: components["schemas"]["Booking"] & {
             holder_name: string;
@@ -4407,6 +4427,7 @@ export interface components {
             days: components["schemas"]["BookingDay"][];
             slices: components["schemas"]["SliceNow"][];
             bookings: components["schemas"]["Booking"][];
+            aidaptiv: components["schemas"]["AidaptivOffer"] | null;
         };
         BookingDay: {
             date: string;
@@ -6051,6 +6072,44 @@ export interface components {
         KaggleOutputFiles: {
             folder: string;
             files: components["schemas"]["KaggleOutputFile"][];
+        };
+        BookingKind: "gpu" | "aidaptiv";
+        AidaptivOffer: {
+            free: number | null;
+            total: number | null;
+            can_book: boolean;
+            note: string | null;
+        };
+        ClusterCapacity: {
+            sessions: components["schemas"]["AidaptivSessionUse"];
+            slices: components["schemas"]["ResearcherSliceSplit"];
+            drives: components["schemas"]["OffloadDrive"][];
+            dashboard: string;
+        };
+        AidaptivSessionUse: {
+            total: number;
+            in_use: number;
+            free: number;
+            holders: components["schemas"]["OffloadSlotHolder"][];
+            without_slot: string[];
+        };
+        OffloadSlotHolder: {
+            slot: string;
+            user: string | null;
+        };
+        ResearcherSliceSplit: {
+            servers: string[];
+            total: number;
+            researcher_model: number;
+            bookings: number;
+            aidaptiv: number;
+            other: number;
+            free: number;
+        };
+        OffloadDrive: {
+            claim: string;
+            used_bytes: number | null;
+            capacity_bytes: number | null;
         };
     };
     responses: never;
@@ -11954,6 +12013,14 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     joinResearcherStandby: {
@@ -13614,6 +13681,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClusterSessionList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getClusterSessionCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterCapacity"];
                 };
             };
             401: {

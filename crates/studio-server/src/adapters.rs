@@ -4,15 +4,18 @@ use std::time::Duration;
 use sqlx::PgPool;
 use studio_auth::secret::{Credential, SecretFileError, SecretSource, SecretString};
 use studio_booking::Booking;
+use studio_booking::aidaptiv::{Aidaptiv, Connect};
 use studio_booking::desk::Desk;
 use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
-use studio_booking::settings::Settings as BookingSettings;
+use studio_booking::settings::{BookingConfig, Settings as BookingSettings};
 use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
+use studio_cluster::kubernetes::{ClusterClient, KubernetesFinetune};
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
+use studio_cluster::rancher::RancherClient;
 use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute, VllmRouter};
 use studio_clusterops::Clusterops;
-use studio_clusterops::config::{Console, ConsoleError};
+use studio_clusterops::config::{ClusteropsConfig, Console, ConsoleError};
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
@@ -50,6 +53,7 @@ use studio_queue::Queue;
 use studio_queue::config::Settings as QueueSettings;
 use url::Url;
 
+use crate::aidaptiv::RancherAccounts;
 use crate::bookings::PgBookings;
 use crate::config::{
     BlobsConfig, ComputeConfig, Config, GpuConfig, GradingConfig, GrantsConfig, InferenceConfig,
@@ -129,6 +133,10 @@ pub enum AdapterError {
     Queue(#[from] studio_queue::config::SettingsError),
     #[error(transparent)]
     Clusterops(#[from] ConsoleError),
+    #[error(
+        "[booking.aidaptiv] enabled = true needs the clusterops plugin and its [clusterops] section, which hold the cluster address and the SSH connect details"
+    )]
+    AidaptivNeedsClusterops,
     #[error("notebooks.hub.token_file: {0}")]
     NotebookHubToken(SecretFileError),
     #[error("notebooks.hub.url: {0}")]
@@ -157,10 +165,12 @@ pub fn optional_plugins(
     let mut folders: Arc<dyn NotebookFolders> = Arc::new(NoNotebooks);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let queue = wants("queue");
-    if wants("clusterops") {
-        let section = required(&mut config.clusterops, "clusterops", "clusterops")?;
-        plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
-    }
+    let fine_tuning = cluster_console(
+        wants("clusterops").then_some(&mut config.clusterops),
+        config.booking.as_ref().filter(|_| booking),
+        pool,
+        &mut plugins,
+    )?;
     if wants("notebooks") {
         let section = required(&mut config.notebooks, "notebooks", "notebooks")?;
         let notebooks = notebooks(section, ports, pool, Arc::clone(&library))?;
@@ -173,10 +183,7 @@ pub fn optional_plugins(
         )?));
     }
     if grading {
-        let section = config.grading.take().ok_or(AdapterError::NotConfigured {
-            plugin: "grading",
-            section: "grading",
-        })?;
+        let section = required(&mut config.grading, "grading", "grading")?;
         plugins.push(Box::new(Grading::new(
             Arc::clone(&ports.blobs),
             grading_runner(&section)?,
@@ -197,14 +204,8 @@ pub fn optional_plugins(
             })?)?;
         let mut sessions = None;
         if booking {
-            let settings = config.booking.take().ok_or(AdapterError::NotConfigured {
-                plugin: "booking",
-                section: "booking",
-            })?;
-            let grants = config.grants.take().ok_or(AdapterError::NotConfigured {
-                plugin: "booking",
-                section: "grants",
-            })?;
+            let settings = required(&mut config.booking, "booking", "booking")?;
+            let grants = required(&mut config.grants, "booking", "grants")?;
             let settings = BookingSettings::try_from(settings)?;
             sessions = Some(settings.sessions.clone());
             plugins.push(Box::new(Booking::new(Desk {
@@ -212,13 +213,11 @@ pub fn optional_plugins(
                 compute: Arc::clone(&compute),
                 metrics: Arc::clone(&ports.metrics),
                 grants: grant_balance(&grants, pool),
+                aidaptiv: fine_tuning,
             })));
         }
         if finetune {
-            let settings = config.finetune.take().ok_or(AdapterError::NotConfigured {
-                plugin: "finetune",
-                section: "finetune",
-            })?;
+            let settings = required(&mut config.finetune, "finetune", "finetune")?;
             let bookings = match sessions {
                 Some(template) => {
                     PgBookings::new(pool.clone()).closing_sessions(Arc::clone(&compute), template)
@@ -235,10 +234,7 @@ pub fn optional_plugins(
             )));
         }
         if queue {
-            let settings = config.queue.take().ok_or(AdapterError::NotConfigured {
-                plugin: "queue",
-                section: "queue",
-            })?;
+            let settings = required(&mut config.queue, "queue", "queue")?;
             plugins.push(Box::new(Queue::new(
                 QueueSettings::try_from(settings)?,
                 compute,
@@ -248,6 +244,42 @@ pub fn optional_plugins(
         }
     }
     Ok(plugins)
+}
+
+fn cluster_console(
+    section: Option<&mut Option<ClusteropsConfig>>,
+    booking: Option<&BookingConfig>,
+    pool: &PgPool,
+    plugins: &mut Vec<Box<dyn Plugin>>,
+) -> Result<Option<Aidaptiv>, AdapterError> {
+    let wants_aidaptiv = booking.is_some_and(|section| section.aidaptiv.enabled);
+    let Some(section) = section else {
+        return if wants_aidaptiv {
+            Err(AdapterError::AidaptivNeedsClusterops)
+        } else {
+            Ok(None)
+        };
+    };
+    let section = required(section, "clusterops", "clusterops")?;
+    let fine_tuning = wants_aidaptiv
+        .then(|| aidaptiv(&section, pool))
+        .transpose()?;
+    plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
+    Ok(fine_tuning)
+}
+
+fn aidaptiv(section: &ClusteropsConfig, pool: &PgPool) -> Result<Aidaptiv, AdapterError> {
+    let token = || section.token_file.read().map_err(ConsoleError::from);
+    let cluster = ClusterClient::new(&section.api_url, token()?)?;
+    let rancher = RancherClient::new(&section.rancher_url, token()?)?;
+    Ok(Aidaptiv {
+        space: Arc::new(KubernetesFinetune::new(cluster)),
+        accounts: Arc::new(RancherAccounts::new(pool.clone(), rancher)),
+        connect: Connect {
+            host: section.session_host.clone(),
+            port: section.session_port,
+        },
+    })
 }
 
 fn kaggle_plugin(

@@ -23,8 +23,8 @@ export function HolderDeskScreen({ pool, title, subtitle, showSlices }: HolderDe
             board={data}
             busy={busy}
             showSlices={showSlices}
-            onBook={(startsAt) => {
-              book.mutate(startsAt);
+            onBook={(startsAt, kind) => {
+              book.mutate({ startsAt, kind });
             }}
             onJoinStandby={() => {
               joinStandby.mutate();
