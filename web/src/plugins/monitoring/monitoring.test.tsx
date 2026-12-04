@@ -531,7 +531,7 @@ describe("aidaptiv capacity", () => {
   it("is_hidden_from_people_who_cannot_read_the_cluster", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    expect(await panel("Cluster history")).toBeInTheDocument();
+    expect(await panel("History")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "aiDAPTIV fine-tuning capacity" })).not.toBeInTheDocument();
   });
 });
