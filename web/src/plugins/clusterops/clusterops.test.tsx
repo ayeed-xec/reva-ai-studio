@@ -88,12 +88,36 @@ describe('cluster console', () => {
           { id: 'access', title: 'People and access', purpose: 'Who can sign in.', tasks: 12, ready: false },
         ],
       }),
+      serveApi('/api/clusterops/readiness', {
+        dry_run_only: true,
+        ready_to_leave_practice: false,
+        helper_image: 'python:3.12-slim',
+        data_dir: '/mnt/reva-data',
+        findings: [
+          {
+            id: 'helper_tool',
+            label: 'The helper image has the download tool',
+            verdict: 'blocked',
+            detail: 'python:3.12-slim is not the studio helper image.',
+          },
+          {
+            id: 'rbac',
+            label: 'The studio cluster account has the permissions it needs',
+            verdict: 'ready',
+            detail: 'All 13 checks passed.',
+          },
+        ],
+      }),
     );
     renderStudio({ plugins, nav, path: '/clusterops' });
 
     expect(await screen.findByRole('link', { name: 'Open servers and gpus' })).toBeInTheDocument();
     expect(screen.getByText(/Practice mode/)).toBeInTheDocument();
     expect(screen.getByText('Still done in Rancher for now: people and access.')).toBeInTheDocument();
+    const checks = await screen.findByRole('list', { name: 'Readiness checks' });
+    expect(within(checks).getByText('Blocks')).toBeInTheDocument();
+    expect(within(checks).getByText(/is not the studio helper image/)).toBeInTheDocument();
+    expect(screen.getByText(/Fix what blocks below before practice mode is turned off/)).toBeInTheDocument();
   });
 
   it('lists_servers_with_their_gpu_shares', async () => {

@@ -49,6 +49,7 @@ const serving: Schemas['ClusterServing'] = {
           tool_parser: 'hermes',
           gpu_memory_percent: 85,
           longest_request: null,
+          embedding: false,
         },
       ],
     },
@@ -138,6 +139,7 @@ describe('model serving', () => {
         longest_request: null,
         tool_parser: null,
         chat_template: null,
+        embedding: false,
       },
     });
   });
@@ -212,13 +214,19 @@ describe('model serving', () => {
                   size_kb: 15_000_000,
                   tool_template: true,
                   used_by: ['student-llm'],
+                  check: null,
                 },
-                { kind: 'model', name: 'phi-3', size_kb: 2_097_152, tool_template: false, used_by: [] },
+                { kind: 'model', name: 'phi-3', size_kb: 2_097_152, tool_template: false, used_by: [], check: null },
               ],
             },
           },
         ],
+        transfers: [],
+        uploads_enabled: true,
+        hugging_face_token: false,
+        gpu_memory_gib: 96,
       }),
+      serveApi('/api/clusterops/models/uploads', { enabled: true, largest_bytes: 0, uploads: [] }),
     );
     renderStudio({ plugins, nav, path: '/clusterops/models' });
 

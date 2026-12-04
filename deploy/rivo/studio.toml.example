@@ -182,3 +182,6 @@ session_port = 32222
 tiers = ["student", "researcher"]
 data_dir = "/mnt/reva-data"
 helper_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:3d6aa1786063e33e10db33324ab3cc97e8c6fefc3cef9ef940eb1753797cdbf3"
+upload_dir = "/var/lib/reva-studio/model-uploads"
+max_upload_gib = 500
+gpu_memory_gib = 96

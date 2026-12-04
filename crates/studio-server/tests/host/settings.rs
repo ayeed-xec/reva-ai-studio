@@ -301,6 +301,44 @@ async fn a_connection_saved_in_the_studio_is_checked_and_waits_for_a_restart() -
 }
 
 #[tokio::test]
+async fn a_hugging_face_token_is_kept_encrypted_and_used_without_a_restart() -> TestResult {
+    let console = console(FromFile::default()).await?;
+    let token = "fixture-hugging-face-token-do-not-show";
+    console.host.clock.advance(Duration::minutes(1));
+
+    let saved = console
+        .admin(
+            Method::PUT,
+            "/api/settings/connections/hugging_face",
+            Some(&json!({ "address": "https://huggingface.co", "token": token })),
+        )
+        .await?;
+    let stored: Vec<(String, Vec<u8>)> = sqlx::query_as("SELECT name, sealed FROM studio_secrets")
+        .fetch_all(console.host.pool())
+        .await?;
+    let audit = console.audit_trail().await?;
+
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    let card = saved.json()?;
+    assert_eq!(card["connection"], "hugging_face");
+    assert_eq!(card["token"]["from"], "studio");
+    assert_eq!(card["waiting_for_restart"], false);
+    let (_, sealed) = stored
+        .iter()
+        .find(|(name, _)| name == "huggingface.token")
+        .ok_or("the token was not stored")?;
+    assert!(
+        !sealed
+            .windows(token.len())
+            .any(|window| window == token.as_bytes())
+    );
+    for text in [&saved.text, &audit] {
+        assert!(!text.contains(token), "{text}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_refused_token_is_reported_in_plain_words() -> TestResult {
     let console = console(FromFile::default()).await?;
     let address = prometheus().await?;

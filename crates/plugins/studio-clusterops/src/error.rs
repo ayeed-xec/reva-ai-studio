@@ -25,6 +25,8 @@ pub(crate) enum ConsoleFailure {
     Refused(#[from] Refusal),
     #[error(transparent)]
     Runbook(#[from] RunbookRefusal),
+    #[error("the studio's upload folder could not be used: {0}")]
+    Disk(#[from] std::io::Error),
 }
 
 impl ConsoleFailure {
@@ -41,6 +43,13 @@ impl ConsoleFailure {
                 (StatusCode::SERVICE_UNAVAILABLE, "cluster_unavailable")
             }
             Self::Cluster(_) => (StatusCode::BAD_GATEWAY, "cluster_refused"),
+            Self::Disk(_) => {
+                return Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "upload_store_unavailable",
+                    "The studio could not read or write its model upload folder. Check that upload_dir under [clusterops.serving] exists, has room and belongs to the studio's user.",
+                );
+            }
             Self::Database(_) | Self::People(_) => {
                 return Problem::new(
                     StatusCode::SERVICE_UNAVAILABLE,
@@ -60,6 +69,7 @@ impl ConsoleFailure {
             self,
             Self::Database(_)
                 | Self::People(_)
+                | Self::Disk(_)
                 | Self::Cluster(
                     ClusterError::Unavailable { .. }
                         | ClusterError::Unauthenticated

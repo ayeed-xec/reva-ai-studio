@@ -131,7 +131,7 @@ pub(crate) const RUNBOOKS: [Runbook; 15] = [
     Runbook {
         id: "add_model_storage",
         title: "Add storage for a new model engine",
-        purpose: "Creates the volume and claim a new model engine reads its files from. The console does not create them because the layout comes from the studio's cluster files.",
+        purpose: "Creates the volume and claim a new model engine reads its files from. When an engine of the tier already reads the shared models folder, Add a model, step Serve it, makes them for you; follow this only for the first engine of a tier or a volume with its own files.",
         subject: "Engine name",
         steps: &[
             "Choose the engine name. It is also the name of its storage claim. Check on Storage that no claim has that name.",
@@ -175,22 +175,22 @@ pub(crate) const RUNBOOKS: [Runbook; 15] = [
     Runbook {
         id: "model_token",
         title: "Let the cluster download gated models",
-        purpose: "Some Hugging Face models need an account token. The token is kept in a cluster secret that only the download helper reads; it is never typed into the studio.",
-        subject: "Secret name",
+        purpose: "Some Hugging Face models need an account token. The studio keeps it encrypted and hands it to the download helper through a cluster secret; it never appears in a command or on a page.",
+        subject: "Model",
         steps: &[
             "Create a read-only access token on huggingface.co for the AI Lab account, and accept the licence of each gated model there.",
-            "On the control-plane server, create the secret in the serving space with the token under the key HF_TOKEN: kubectl -n reva-inference create secret generic <secret name> --from-literal=HF_TOKEN=<token>. Do not paste the token anywhere else.",
-            "On the Model files page, download the gated model and give the secret's name. Check folder sizes when it is done.",
+            "In Administration, Settings, Connections, open Hugging Face, paste the token and save. Press Check to see that Hugging Face accepts it.",
+            "On Model files, choose Add a model, pick Hugging Face and download the gated model. Check folder sizes when it is done.",
         ],
     },
     Runbook {
         id: "copy_model",
         title: "Copy a model or dataset from your computer",
-        purpose: "For files that are not on Hugging Face. A model must be on every server whose tier serves it; datasets go only on the researcher server.",
+        purpose: "For files that are not on Hugging Face. Models are uploaded in the browser; datasets for the researcher server still go over SSH.",
         subject: "Folder and server",
         steps: &[
-            "Pick a folder name with letters, digits, dots, dashes and underscores only.",
-            "Copy the folder into the models or datasets folder on the server with scp or rsync, signed in with your own account in the reva-data group.",
+            "A model: on Model files, choose Add a model, pick Upload from this computer and choose the model's folder. The upload resumes if the page closes; then choose the tier, and the studio copies the files to every server of that tier.",
+            "A dataset: pick a folder name with letters, digits, dots, dashes and underscores only, and copy it into the datasets folder on the researcher server with scp or rsync, signed in with your own account in the reva-data group.",
             "On the Model files page, press Check folder sizes for that server and check the folder and its size.",
         ],
     },

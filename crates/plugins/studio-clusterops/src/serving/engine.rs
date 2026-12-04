@@ -16,6 +16,8 @@ const LONGEST_REQUEST: RangeInclusive<u32> = 256..=1_048_576;
 const LONGEST_TEMPLATE: usize = 65_536;
 const LONGEST_NAME: usize = 200;
 const LONGEST_LABEL: usize = 63;
+const KIND_LABEL: &str = "reva.studio/model-kind";
+const EMBEDDING: &str = "embedding";
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct EngineModel {
@@ -26,6 +28,8 @@ pub(crate) struct EngineModel {
     pub(crate) longest_request: Option<u32>,
     pub(crate) tool_parser: Option<String>,
     pub(crate) chat_template: Option<String>,
+    #[serde(default)]
+    pub(crate) embedding: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,6 +42,7 @@ pub(crate) struct EngineView {
     tool_parser: Option<String>,
     gpu_memory_percent: Option<u8>,
     longest_request: Option<u64>,
+    embedding: bool,
 }
 
 pub(crate) fn view(runtime: &Value, ready: u32) -> EngineView {
@@ -57,7 +62,12 @@ pub(crate) fn view(runtime: &Value, ready: u32) -> EngineView {
             &runtime["spec"]["vllmConfig"]["gpuMemoryUtilization"],
         ),
         longest_request: model["maxModelLen"].as_u64(),
+        embedding: runtime["metadata"]["labels"][KIND_LABEL] == EMBEDDING,
     }
+}
+
+pub(crate) fn gpu_share(runtime: &Value) -> Option<u8> {
+    gpu_memory_percent(&runtime["spec"]["vllmConfig"]["gpuMemoryUtilization"])
 }
 
 pub(crate) fn name(runtime: &Value) -> &str {
@@ -115,7 +125,10 @@ pub(crate) fn tier(console: &Console, runtime: &Value) -> Result<String, Refusal
 pub(crate) fn state(runtime: &Value) -> Value {
     let spec = &runtime["spec"];
     json!({
-        "metadata": { "labels": { "model": runtime["metadata"]["labels"]["model"] } },
+        "metadata": { "labels": {
+            "model": runtime["metadata"]["labels"]["model"],
+            KIND_LABEL: runtime["metadata"]["labels"][KIND_LABEL],
+        } },
         "spec": {
             "model": spec["model"],
             "vllmConfig": {
@@ -205,7 +218,10 @@ pub(crate) fn model_patch(runtime: &Value, model: &EngineModel) -> Value {
     settings["modelURL"] = json!(model.model_url);
     settings["maxModelLen"] = json!(model.longest_request);
     json!({
-        "metadata": { "labels": { "model": label(&model.served_name) } },
+        "metadata": { "labels": {
+            "model": label(&model.served_name),
+            KIND_LABEL: model.embedding.then_some(EMBEDDING),
+        } },
         "spec": {
             "model": settings,
             "vllmConfig": {
@@ -335,6 +351,7 @@ mod tests {
             longest_request: None,
             tool_parser: None,
             chat_template: Some("ignored without a parser".to_owned()),
+            embedding: false,
         }
     }
 

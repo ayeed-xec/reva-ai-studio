@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO clusterops_model_copies\n             (id, upload_id, server, job, ticket, created_at, updated_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $6)\n         ON CONFLICT (upload_id, server) DO UPDATE\n         SET id = EXCLUDED.id, job = EXCLUDED.job, ticket = EXCLUDED.ticket, sent_bytes = 0,\n             state = 'waiting', note = '', rounds = 0, updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6bdc6106b4e5f51a3f87de26d3bb62714316dcad7e39374995c804b8265bd5d"
+}

@@ -55,6 +55,13 @@ const copy: Record<ConnectionName, Copy> = {
       "Inside the cluster, written as namespace/service:port. Reached through the cluster connection.",
     token: "",
   },
+  hugging_face: {
+    title: "Hugging Face",
+    address: "Hugging Face address",
+    addressHint:
+      "https://huggingface.co. The token lets the cluster download gated models; it is used at once, with no restart.",
+    token: "Hugging Face access token (read only)",
+  },
 };
 
 function tokenHint(card: Card): string {

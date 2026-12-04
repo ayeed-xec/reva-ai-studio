@@ -17,7 +17,12 @@ pub(crate) async fn switch(
     engine::check(model)?;
     let runtime = engine::runtime(console, &model.engine).await?;
     let tier = engine::tier(console, &runtime)?;
-    let wanted = engine::model_patch(&runtime, model);
+    let marked = EngineModel {
+        embedding: model.embedding
+            || models::is_embedding(console, &tier, &model.model_url).await?,
+        ..model.clone()
+    };
+    let wanted = engine::model_patch(&runtime, &marked);
     let before = engine::state(&runtime);
     let mut after = before.clone();
     merge(&mut after, &wanted);
@@ -43,6 +48,16 @@ pub(crate) async fn switch(
         ),
     ];
     impact.extend(models::missing_on_tier(console, &tier, &model.model_url).await?);
+    impact.extend(
+        models::serving_notes(
+            console,
+            &tier,
+            &model.model_url,
+            &runtime,
+            model.gpu_memory_percent,
+        )
+        .await?,
+    );
     Ok(Draft::stepwise(
         format!("Switch {} to {}", model.engine, model.served_name),
         impact,
@@ -104,7 +119,11 @@ pub(crate) async fn add(
         },
         "spec": source["spec"],
     });
-    merge(&mut wanted, &engine::model_patch(&source, model));
+    let marked = EngineModel {
+        embedding: model.embedding || models::is_embedding(console, tier, &model.model_url).await?,
+        ..model.clone()
+    };
+    merge(&mut wanted, &engine::model_patch(&source, &marked));
     let mut impact = vec![
         format!(
             "Creates the engine {} on the {tier} tier, set up like {copy_from}, serving {}.",
@@ -119,6 +138,16 @@ pub(crate) async fn add(
         ),
     ];
     impact.extend(models::missing_on_tier(console, tier, &model.model_url).await?);
+    impact.extend(
+        models::serving_notes(
+            console,
+            tier,
+            &model.model_url,
+            &source,
+            model.gpu_memory_percent,
+        )
+        .await?,
+    );
     Ok(Draft::stepwise(
         format!(
             "Add the engine {} serving {}",
