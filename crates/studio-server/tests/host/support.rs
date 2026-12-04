@@ -36,7 +36,7 @@ use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{ModelId, Tier};
 use studio_releases::Releases;
 use studio_server::registry::Registry;
-use studio_server::settings::{self, FromFile, Restart, Settings};
+use studio_server::settings::{self, FromFile, Reconnect, Restart, Settings};
 use studio_server::{HostState, router};
 use time::{OffsetDateTime, UtcOffset};
 use tower::ServiceExt;
@@ -91,6 +91,7 @@ pub fn host_over(database: TestDb, plugins: Vec<Box<dyn Plugin>>) -> Result<Host
 pub async fn host_with_settings(
     plugins: Vec<Box<dyn Plugin>>,
     from_file: FromFile,
+    reconnect: Option<Reconnect>,
 ) -> Result<(Host, Studio), Box<dyn Error>> {
     let database = TestDb::new().await?;
     let key_file = std::env::temp_dir().join(format!("studio-key-{}", Uuid::new_v4()));
@@ -111,6 +112,7 @@ pub async fn host_with_settings(
                 restart: studio.restart.clone(),
             },
             from_file,
+            reconnect,
         )),
     )?
     .0;
@@ -142,7 +144,7 @@ fn host_built(
     plugins: Vec<Box<dyn Plugin>>,
     web_dir: Option<&Path>,
     with_extensions: bool,
-    studio: Option<(Studio, FromFile)>,
+    studio: Option<(Studio, FromFile, Option<Reconnect>)>,
 ) -> Result<(Host, Option<Extensions>), Box<dyn Error>> {
     let registry = Registry::new(plugins)?;
     let clock = Arc::new(ManualClock::starting_at(
@@ -156,7 +158,7 @@ fn host_built(
         None => auth,
     };
     let settings = studio
-        .map(|(studio, from_file)| {
+        .map(|(studio, from_file, reconnect)| {
             Settings::new(settings::Setup {
                 auth: auth.clone(),
                 secrets: studio.secrets,
@@ -166,6 +168,7 @@ fn host_built(
                 from_file,
                 emergency_admin: Some(EMERGENCY_ADMIN.to_owned()),
                 restart: studio.restart,
+                reconnect,
             })
             .map_err(Box::<dyn Error>::from)
         })

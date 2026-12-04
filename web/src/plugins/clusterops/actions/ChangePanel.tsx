@@ -5,32 +5,50 @@ import { Button } from '../../../ui/Button';
 import { Field, TextArea, TextInput } from '../../../ui/Field';
 import { Panel } from '../../../ui/Panel';
 import { Pill } from '../../../ui/Pill';
-import { applyChange, consoleKey, outcomeWords, previewQuery, type ClusterAction, type ClusterPlan } from '../api';
+import {
+  applyChange,
+  consoleKey,
+  outcomeWords,
+  previewQuery,
+  type ClusterAction,
+  type ClusterOutcome,
+  type ClusterPlan,
+} from '../api';
 import { ChangeSteps } from './ChangeSteps';
 
 interface ChangePanelProps {
   action: ClusterAction;
   onClose: () => void;
+  onApplied?: (outcome: ClusterOutcome) => void;
 }
 
-export function ChangePanel({ action, onClose }: ChangePanelProps) {
+export function ChangePanel({ action, onClose, onApplied }: ChangePanelProps) {
   const plan = useQuery(previewQuery(action));
   return (
     <Panel title="Review the change" actions={<Button onClick={onClose}>Close</Button>}>
       <QueryStatus query={plan} loading="Checking what this change does" failure="This change cannot be made">
-        {(reviewed) => <ConfirmChange plan={reviewed} onClose={onClose} />}
+        {(reviewed) => <ConfirmChange plan={reviewed} onClose={onClose} onApplied={onApplied} />}
       </QueryStatus>
     </Panel>
   );
 }
 
-function ConfirmChange({ plan, onClose }: { plan: ClusterPlan; onClose: () => void }) {
+function ConfirmChange({
+  plan,
+  onClose,
+  onApplied,
+}: {
+  plan: ClusterPlan;
+  onClose: () => void;
+  onApplied: ((outcome: ClusterOutcome) => void) | undefined;
+}) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
   const [typedName, setTypedName] = useState('');
   const change = useMutation({
     mutationFn: () => applyChange(plan, reason.trim(), typedName.trim()),
-    onSuccess: async () => {
+    onSuccess: async (applied) => {
+      onApplied?.(applied.outcome);
       await queryClient.invalidateQueries({ queryKey: consoleKey });
     },
   });
@@ -51,6 +69,11 @@ function ConfirmChange({ plan, onClose }: { plan: ClusterPlan; onClose: () => vo
           <Pill tone={outcome.tone}>{outcome.label}</Pill>
           {change.data.detail}
         </p>
+        {change.data.outcome === 'dry_run' ? (
+          <p className="text-sm font-medium text-ink">
+            Nothing was sent. Turn off practice mode (see Overview) to do this for real.
+          </p>
+        ) : null}
         <div>
           <Button variant="primary" onClick={onClose}>
             Done
@@ -63,6 +86,12 @@ function ConfirmChange({ plan, onClose }: { plan: ClusterPlan; onClose: () => vo
   return (
     <form aria-label={plan.summary} onSubmit={submit} className="flex flex-col gap-4">
       <ChangeSteps current={reason === '' ? 1 : 2} />
+      {plan.dry_run_only ? (
+        <p role="note" className="rounded-box border border-line bg-info-bg px-3 py-2 text-sm text-info">
+          Practice mode: none of this will happen. The lines below say what would happen with practice mode off; the
+          change is only checked and recorded.
+        </p>
+      ) : null}
       <div>
         <h3 className="flex flex-wrap items-center gap-2 text-md font-semibold text-ink">
           {plan.summary}

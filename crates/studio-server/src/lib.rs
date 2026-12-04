@@ -12,6 +12,7 @@ pub mod grants;
 mod health;
 pub mod identity;
 pub mod kaggle;
+pub mod live;
 mod not_set_up;
 pub mod notebooks;
 pub mod private_models;

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use studio_plugin::{PluginState, UserId};
-use studio_ports::inference::TokenStream;
+use studio_ports::inference::{InferenceError, ModelId, TokenStream};
 use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -13,6 +13,7 @@ use crate::domain::{Outcome, RequestKind, Source, estimated_tokens};
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::metering::{Draft, MeteredStream};
+use crate::store;
 
 pub struct GatewayMeter {
     gateway: Arc<Gateway>,
@@ -49,6 +50,11 @@ impl ChatMeter<PluginState> for GatewayMeter {
         let at = state.clock.now();
         let user = UserId::from_uuid(chat.user);
         let mut request = chat.request;
+        if !self.available(state, &request.model).await? {
+            return Err(MeteringError::Inference(InferenceError::ModelNotFound(
+                request.model.clone(),
+            )));
+        }
         let prompt_estimate = request
             .messages
             .iter()
@@ -95,5 +101,13 @@ impl ChatMeter<PluginState> for GatewayMeter {
                 Err(MeteringError::Inference(error))
             }
         }
+    }
+
+    async fn available(&self, state: &PluginState, model: &ModelId) -> Result<bool, MeteringError> {
+        let off = store::models_off(state.db.pool()).await.map_err(refused)?;
+        if off.iter().any(|entry| entry.model == model.as_str()) {
+            return Ok(false);
+        }
+        Ok(!self.gateway.private.withheld(model).await?)
     }
 }

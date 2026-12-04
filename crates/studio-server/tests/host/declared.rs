@@ -236,3 +236,43 @@ async fn every_menu_entry_opens_a_page_of_the_web_app() -> TestResult {
     assert_eq!(dead, BTreeSet::new());
     Ok(())
 }
+
+fn shape(path: &str) -> String {
+    path.split('/')
+        .map(|part| if part.starts_with('{') { "{}" } else { part })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+#[tokio::test]
+async fn every_plugin_address_the_web_calls_is_served() -> TestResult {
+    let database = TestDb::new().await?;
+    let registry = every_plugin(&database).await?;
+    let document: Value = serde_json::from_str(&fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/api/openapi.json"),
+    )?)?;
+    let served: BTreeSet<String> = registry
+        .routes()
+        .flat_map(|(id, routes)| {
+            routes
+                .iter()
+                .map(|route| shape(&format!("/api/{id}{}", route.path())))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let ids: BTreeSet<&str> = registry.ids().collect();
+
+    let unserved: BTreeSet<&str> = document
+        .get("paths")
+        .and_then(Value::as_object)
+        .ok_or("the API document lists no paths")?
+        .keys()
+        .map(String::as_str)
+        .filter(|path| path.split('/').nth(2).is_some_and(|id| ids.contains(id)))
+        .filter(|path| !served.contains(&shape(path)))
+        .collect();
+
+    assert_ne!(served.len(), 0);
+    assert_eq!(unserved, BTreeSet::new());
+    Ok(())
+}

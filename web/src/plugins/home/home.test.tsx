@@ -90,16 +90,14 @@ describe('role homes', () => {
             address_from: 'missing',
             saved: null,
             token: { from: 'missing', set: null },
-            waiting_for_restart: false,
-          },
+                  },
           {
             connection: 'hugging_face',
             address: null,
             address_from: 'missing',
             saved: null,
             token: { from: 'missing', set: null },
-            waiting_for_restart: false,
-          },
+                  },
         ],
       }),
     );

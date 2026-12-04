@@ -568,6 +568,40 @@ async fn shows_each_tier_with_its_parts_engines_and_served_model() -> TestResult
 }
 
 #[tokio::test]
+async fn lists_the_engines_when_the_engine_type_may_not_be_read() -> TestResult {
+    let studio = Studio::start().await?;
+    student_tier(&studio);
+    studio.cluster.answer(
+        Method::GET,
+        "/apis/apiextensions.k8s.io/v1/customresourcedefinitions/vllmruntimes.production-stack.vllm.ai",
+        StatusCode::FORBIDDEN,
+        json!({ "message": "forbidden" }),
+    );
+    studio.cluster.answer(
+        Method::GET,
+        "/apis/apps/v1/namespaces/reva-inference/deployments",
+        StatusCode::OK,
+        json!({ "items": [] }),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, body) = studio
+        .send(false, &operator(user), Method::GET, "/serving", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["checks"][0]["ok"], false);
+    assert!(
+        body["checks"][0]["detail"]
+            .as_str()
+            .is_some_and(|detail| detail.starts_with("Unknown")),
+        "{body}"
+    );
+    assert_eq!(body["tiers"][0]["engines"][0]["served_name"], "qwen2.5-7b");
+    Ok(())
+}
+
+#[tokio::test]
 async fn closing_a_stopped_switch_ends_it_and_frees_the_tier_for_the_next_change() -> TestResult {
     let studio = Studio::start().await?;
     student_tier(&studio);

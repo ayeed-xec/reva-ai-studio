@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,\n                  created_at\n           FROM booking_bookings\n           WHERE starts_at < $2 AND ends_at > $1\n           ORDER BY starts_at, slice_id",
+  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,\n                  minutes_lost, ended_at, charged_at, created_at\n           FROM booking_bookings\n           WHERE state = 'standby' AND pool = $1\n           ORDER BY created_at\n           FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -75,24 +75,43 @@
       },
       {
         "ordinal": 9,
-        "name": "ended_at",
+        "name": "session_lost_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 10,
+        "name": "minutes_lost",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "charged_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Timestamptz",
-        "Timestamptz"
+        {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        }
       ]
     },
     "nullable": [
@@ -106,9 +125,11 @@
       true,
       true,
       true,
+      false,
+      true,
       true,
       false
     ]
   },
-  "hash": "79d56ef61c770d37c0bf8aeed342167372d3ce104702e3b849d91fa3d50495ff"
+  "hash": "d42d76a2143e4d00c2b303da3b385bd0a3ed558bb432a51b6286dd5e7ddb08b8"
 }

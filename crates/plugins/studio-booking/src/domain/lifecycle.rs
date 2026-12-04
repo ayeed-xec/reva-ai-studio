@@ -51,6 +51,8 @@ impl fmt::Display for BookingState {
 pub struct Session {
     pub checked_in_at: OffsetDateTime,
     pub started_at: Option<OffsetDateTime>,
+    pub lost_at: Option<OffsetDateTime>,
+    pub minutes_lost: Minutes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,14 +60,33 @@ pub struct Ending {
     pub checked_in_at: OffsetDateTime,
     pub started_at: Option<OffsetDateTime>,
     pub ended_at: OffsetDateTime,
+    pub minutes_lost: Minutes,
 }
 
 impl Session {
+    #[must_use]
+    pub fn checked_in(at: OffsetDateTime) -> Self {
+        Self {
+            checked_in_at: at,
+            started_at: None,
+            lost_at: None,
+            minutes_lost: Minutes::ZERO,
+        }
+    }
+
+    fn lost_until(self, until: OffsetDateTime) -> Minutes {
+        self.lost_at.map_or(self.minutes_lost, |lost| {
+            self.minutes_lost
+                .saturating_add(Minutes::between(lost, until))
+        })
+    }
+
     fn end_at(self, ended_at: OffsetDateTime) -> Ending {
         Ending {
             checked_in_at: self.checked_in_at,
             started_at: self.started_at,
             ended_at,
+            minutes_lost: self.lost_until(ended_at),
         }
     }
 }
@@ -73,7 +94,7 @@ impl Session {
 impl Ending {
     pub fn held(self) -> Minutes {
         self.started_at.map_or(Minutes::ZERO, |started| {
-            Minutes::between(started, self.ended_at)
+            Minutes::between(started, self.ended_at).saturating_sub(self.minutes_lost)
         })
     }
 }
@@ -82,6 +103,8 @@ impl Ending {
 pub struct Milestones {
     pub checked_in_at: Option<OffsetDateTime>,
     pub session_started_at: Option<OffsetDateTime>,
+    pub session_lost_at: Option<OffsetDateTime>,
+    pub minutes_lost: Minutes,
     pub ended_at: Option<OffsetDateTime>,
 }
 
@@ -126,11 +149,15 @@ impl Stage {
             Self::Active(_, session) => Milestones {
                 checked_in_at: Some(session.checked_in_at),
                 session_started_at: session.started_at,
+                session_lost_at: session.lost_at,
+                minutes_lost: session.minutes_lost,
                 ended_at: None,
             },
             Self::Completed(_, ending) | Self::Reclaimed(_, ending) => Milestones {
                 checked_in_at: Some(ending.checked_in_at),
                 session_started_at: ending.started_at,
+                session_lost_at: None,
+                minutes_lost: ending.minutes_lost,
                 ended_at: Some(ending.ended_at),
             },
             _ => Milestones::default(),
@@ -162,6 +189,7 @@ pub enum Event {
     Offer(TimeSlot),
     CheckIn,
     SessionStarted,
+    SessionLost,
     Release,
     SlotEnded,
     CheckInMissed,
@@ -176,6 +204,7 @@ impl Event {
             Self::Offer(_) => "offered a booking time",
             Self::CheckIn => "checked in",
             Self::SessionStarted => "given a running session",
+            Self::SessionLost => "marked as having lost its session",
             Self::Release => "released",
             Self::SlotEnded => "ended when its booking time ran out",
             Self::CheckInMissed => "released for a missed check-in",
@@ -218,6 +247,27 @@ pub fn next(stage: Stage, event: Event, now: OffsetDateTime) -> Result<Stage, Re
                 slot,
                 Session {
                     started_at: Some(now.min(slot.end())),
+                    ..session
+                },
+            ))
+        }
+        (Stage::Active(slot, session), Event::SessionStarted) if session.lost_at.is_some() => {
+            Ok(Stage::Active(
+                slot,
+                Session {
+                    lost_at: None,
+                    minutes_lost: session.lost_until(now.min(slot.end())),
+                    ..session
+                },
+            ))
+        }
+        (Stage::Active(slot, session), Event::SessionLost)
+            if session.started_at.is_some() && session.lost_at.is_none() =>
+        {
+            Ok(Stage::Active(
+                slot,
+                Session {
+                    lost_at: Some(now.min(slot.end())),
                     ..session
                 },
             ))
@@ -266,13 +316,7 @@ fn check_in(slot: TimeSlot, now: OffsetDateTime) -> Result<Stage, Rejected> {
     if now >= closes {
         return Err(Rejected::CheckInClosed { closed_at: closes });
     }
-    Ok(Stage::Active(
-        slot,
-        Session {
-            checked_in_at: now,
-            started_at: None,
-        },
-    ))
+    Ok(Stage::Active(slot, Session::checked_in(now)))
 }
 
 pub fn recall_stop(now: OffsetDateTime) -> OffsetDateTime {
