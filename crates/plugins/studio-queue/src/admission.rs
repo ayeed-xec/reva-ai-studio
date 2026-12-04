@@ -100,6 +100,28 @@ async fn admit_held(
             held += 1;
             continue;
         };
+        let runs_until = now + time::Duration::hours(i64::from(job.max_run_hours.max(1)));
+        let booked = within(desk.bookings.booked_between(
+            &desk.settings.gpu_resource,
+            now,
+            runs_until,
+        ))
+        .await;
+        match booked {
+            Ok(booked) if needs.saturating_add(booked) <= room.free.saturating_add(room.booked) => {
+            }
+            Ok(_) => {
+                tracing::info!(job = %job.id, "a queued job waits: it would still be running when a booked GPU session needs its share");
+                held += 1;
+                continue;
+            }
+            Err(error) => {
+                tracing::warn!(job = %job.id, %error, "the bookings ahead of a queued job could not be read");
+                pass.cluster_reachable = false;
+                held += 1;
+                continue;
+            }
+        }
         if !store::renew_admission_lease(db, holder, now + LEASE).await? {
             held += 1;
             continue;
@@ -128,10 +150,11 @@ async fn pool_use(
     now: OffsetDateTime,
 ) -> Result<PoolUse, QueueError> {
     let free = service::free_shares(desk).await?;
-    let booked = within(
-        desk.bookings
-            .due_without_session(&desk.settings.gpu_resource, now),
-    )
+    let booked = within(desk.bookings.booked_between(
+        &desk.settings.gpu_resource,
+        now,
+        now + time::Duration::MINUTE,
+    ))
     .await?;
     let starting =
         u32::try_from(store::starting_shares(state.db.pool()).await?).unwrap_or(u32::MAX);

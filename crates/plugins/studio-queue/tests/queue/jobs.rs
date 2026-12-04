@@ -211,6 +211,53 @@ async fn a_share_held_for_a_due_booking_is_not_given_to_the_queue() -> TestResul
 }
 
 #[tokio::test]
+async fn a_job_that_would_still_run_when_the_next_booking_starts_waits() -> TestResult {
+    let lab = lab_with_booking(6).await?;
+    let researcher = lab.researcher().await?;
+
+    let id = lab
+        .submitted(&researcher, &job("eight-hour-run", 1))
+        .await?;
+    lab.admit().await?;
+
+    let shown = lab.job_on_board(&researcher, &id).await?;
+    assert_eq!(shown["state"], "waiting");
+    assert!(
+        shown["waiting_reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("before the next booked GPU session"))
+    );
+    assert_eq!(lab.workloads().await?.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_job_that_ends_before_the_next_booking_starts() -> TestResult {
+    let lab = lab_with_booking(6).await?;
+    let researcher = lab.researcher().await?;
+    let mut short = job("four-hour-run", 1);
+    short["max_run_hours"] = json!(4);
+
+    lab.submitted(&researcher, &short).await?;
+    lab.admit().await?;
+
+    assert_eq!(lab.workloads().await?.len(), 1);
+    Ok(())
+}
+
+async fn lab_with_booking(
+    hours_ahead: i64,
+) -> Result<crate::support::Lab, Box<dyn std::error::Error>> {
+    let lab = lab(3).await?;
+    let now = lab.now();
+    lab.bookings.book(
+        now + time::Duration::hours(hours_ahead),
+        now + time::Duration::hours(hours_ahead + 4),
+    );
+    Ok(lab)
+}
+
+#[tokio::test]
 async fn opening_the_board_only_reads_and_leaves_admission_to_the_background_job() -> TestResult {
     let lab = lab(3).await?;
     lab.bookings.set(1);

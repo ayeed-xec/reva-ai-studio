@@ -4,10 +4,11 @@ use time::OffsetDateTime;
 
 #[async_trait]
 pub trait BookedShares: Send + Sync {
-    async fn due_without_session(
+    async fn booked_between(
         &self,
         resource: &ResourceName,
-        now: OffsetDateTime,
+        from: OffsetDateTime,
+        to: OffsetDateTime,
     ) -> Result<u32, BookingsUnavailable>;
 }
 

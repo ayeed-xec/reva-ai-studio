@@ -22,6 +22,7 @@ use studio_ports::fakes::{InMemoryLabAccess, ScriptedInference};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
 use studio_ports::labs::LabAccess;
 use studio_ports::metering::ChatMeter;
+use studio_ports::traces::ModelTraces;
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
 use time::OffsetDateTime;
@@ -132,8 +133,24 @@ pub async fn lab_with_private(
     labs: Arc<dyn LabAccess>,
     private: Arc<dyn PrivateModels>,
 ) -> Result<Lab, Failure> {
+    lab_of(Gateway::with_private_models(backend, labs, private)).await
+}
+
+pub async fn lab_traced(
+    backend: ScriptedInference,
+    traces: Arc<dyn ModelTraces>,
+) -> Result<Lab, Failure> {
+    lab_of(Gateway::with_traces(
+        Arc::new(backend),
+        Arc::new(labs_open_to_everyone()),
+        Arc::new(NoPrivateModels),
+        traces,
+    ))
+    .await
+}
+
+async fn lab_of(gateway: Gateway) -> Result<Lab, Failure> {
     let database = TestDb::new().await?;
-    let gateway = Gateway::with_private_models(backend, labs, private);
     let usage = gateway.class_model_usage(database.db().pool().clone());
     let meter = gateway.chat_meter();
     let registry = Registry::new(vec![Box::new(gateway)])?;

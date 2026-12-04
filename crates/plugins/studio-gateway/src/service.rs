@@ -26,7 +26,7 @@ use crate::domain::{
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::live;
-use crate::metering::{Draft, MeteredStream};
+use crate::metering::{Draft, MeteredStream, Trace, chat_prompt};
 use crate::store::{self, NewAccessKey, NewLabToken};
 use crate::tiers;
 
@@ -119,6 +119,7 @@ pub async fn answer(
         prompt_estimate,
         arrived,
         at: created,
+        trace: Trace::new(&gateway.traces, || chat_prompt(&messages)),
     };
     let granted =
         match budget::reserve(state, caller.user(), created, prompt_estimate, granted).await {
@@ -128,15 +129,17 @@ pub async fn answer(
                 budgeted.output
             }
             Err(refusal) => {
-                draft.unanswered(Outcome::Refused, arrived.elapsed());
-                return Err(refusal);
+                return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
             }
         };
     let admission = match gateway.scheduler.admit(caller.user(), grant.priority).await {
         Ok(admission) => admission,
         Err(refusal) => {
-            draft.unanswered(Outcome::Refused, arrived.elapsed());
-            return Err(refusal.into());
+            return Err(draft.ended(
+                Outcome::Refused,
+                arrived.elapsed(),
+                GatewayError::from(refusal),
+            ));
         }
     };
     let request = ChatRequest {
@@ -154,15 +157,13 @@ pub async fn answer(
         gateway.inference.chat(tier, request).await
     })
     .await;
+    let started = started
+        .map_err(|_| GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT))
+        .and_then(|started| started.map_err(GatewayError::from));
     let tokens = match started {
-        Ok(Ok(tokens)) => tokens,
-        Ok(Err(error)) => {
-            draft.unanswered(Outcome::Failed, admission.waited);
-            return Err(error.into());
-        }
-        Err(_) => {
-            draft.unanswered(Outcome::Failed, admission.waited);
-            return Err(GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT));
+        Ok(tokens) => tokens,
+        Err(error) => {
+            return Err(draft.ended(Outcome::Failed, admission.waited, error));
         }
     };
     Ok(Answer {
@@ -239,19 +240,24 @@ pub async fn embed(
         prompt_estimate: estimate,
         arrived,
         at: created,
+        trace: Trace::new(&gateway.traces, || {
+            serde_json::to_string(&ask.inputs).unwrap_or_default()
+        }),
     };
     match budget::reserve(state, caller.user(), created, estimate, NonZeroU32::MIN).await {
         Ok(budgeted) => draft.hold = budgeted.hold,
         Err(refusal) => {
-            draft.unanswered(Outcome::Refused, arrived.elapsed());
-            return Err(refusal);
+            return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
         }
     }
     let admission = match gateway.scheduler.admit(caller.user(), grant.priority).await {
         Ok(admission) => admission,
         Err(refusal) => {
-            draft.unanswered(Outcome::Refused, arrived.elapsed());
-            return Err(refusal.into());
+            return Err(draft.ended(
+                Outcome::Refused,
+                arrived.elapsed(),
+                GatewayError::from(refusal),
+            ));
         }
     };
     let tiers = tiers::reachable(caller, lab_token.is_some());
@@ -270,12 +276,11 @@ pub async fn embed(
     let embeddings = match answered {
         Ok(Ok(embeddings)) => embeddings,
         Ok(Err(error)) => {
-            draft.unanswered(Outcome::Failed, queue_wait);
-            return Err(error);
+            return Err(draft.ended(Outcome::Failed, queue_wait, error));
         }
         Err(_) => {
-            draft.unanswered(Outcome::Failed, queue_wait);
-            return Err(GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT));
+            let error = GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT);
+            return Err(draft.ended(Outcome::Failed, queue_wait, error));
         }
     };
     let prompt_tokens = embeddings.prompt_tokens.unwrap_or(estimate);

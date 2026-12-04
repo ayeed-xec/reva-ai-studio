@@ -241,7 +241,7 @@ pub(crate) fn why_waiting(
             }
         }
         Some(_) if ahead == 0 && !paused => reasons.push(
-            "A GPU share is free, but the cluster has not taken the job yet. It is offered again every minute.".to_owned(),
+            "A GPU share is free now. The job starts once its time limit ends before the next booked GPU session on that share, and the cluster takes it; it is offered again every minute.".to_owned(),
         ),
         Some(_) => {}
     }

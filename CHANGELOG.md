@@ -4,6 +4,10 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## Unreleased
 
+### Faculty
+
+- **Edit library labs and see their history**: faculty and administrators edit a library lab such as C01 from its page; saving adds the next library version and never changes earlier ones. A new History tab lists every upload, edit, restore, hide and show with who did it, their role and when, the changed details, and the files added, removed or changed, with a line diff for the starter notebook only; solutions and hidden checks are named, never shown. Any older version can be restored, and the restore is recorded as its own change (migration 0057, new permission `labs.edit_library` for faculty and admins).
+
 ### For every role
 
 - **Datasets page loads again**: the web asked for `/api/datasets` while the plugin serves its list at `/api/datasets/datasets`, so the page said it could not be loaded. The web and the API document now use the plugin's address, a host test checks that every plugin address in the API document is served, and the Kaggle panel says Kaggle is not switched on instead of showing an error when the kaggle plugin is off.
@@ -12,11 +16,13 @@ Every change that reaches `main` is listed here under the release that first shi
 
 - **Administration, Connections**: a saved connection is checked and then used at once, with no restart. This covers the Rancher cluster, both model routers, Prometheus, Alertmanager and Hugging Face, address and token. An address or token that does not answer is refused and the studio keeps the connection it had; a request already running finishes on the old one. Each switch is written to the audit log as `SWAP`. The restart panel is gone from the page.
 - **Monitoring and alerts, GPU usage by person**: GPU-hours per person by whole GPU, MIG slice and aiDAPTIV for the last 7 or 30 days, this term or chosen dates, from the studio's own booking and fine-tuning records, with a day or week chart, a CSV export that is written to the audit log, and a 10-day Prometheus panel of GPU use the studio did not start (migration 0053, new permission `monitoring.view_usage` for admins).
+- **Model-call traces in Langfuse**: every chat turn, playground, lab and access-key request and embedding call is sent as one trace to a self-hosted Langfuse, with the studio's user id (never an e-mail address or name), role, batch, model, router tier, prompt and answer tokens, latency, time to first token, outcome and error, and the prompt and answer text unless `capture_content = false`. Set it up in `[telemetry.langfuse]` in `studio.toml` (`enabled`, `host`, `public_key`, `secret_key_file`, `sample_rate`, `capture_content`). Traces are sent in batches from a bounded queue over OTLP; when Langfuse is slow or down they are dropped and counted in `studio_langfuse_dropped_total`, and chat is never slowed or failed.
 
 - **Insights** for management: active people by day, week and month, new people, weekly retention, sign-ins and GPU-hours; top users by chat turns, tokens, GPU-hours, labs completed and fine-tune runs; students' lab starts, completions, time on task, abandoned labs, chat use by programme and grades by week; faculty's labs, edits, assignments, class bookings and engagement per batch; researchers' GPU, bookings, fine-tune runs, datasets and models; AI requests, tokens, p50 and p95 latency, error rate, attachments and a peak-hours heatmap per model; and a weekly summary written by `Qwen3.8-27B-FP8` from totals only. Every table exports CSV. Figures come from rollup tables refreshed every 15 minutes (migration 0056, new role **Management**, new permissions `insights.view` and `insights.view_people`; people show by pseudonym without the second). RUNBOOK 11.7.
 
 ### Fixes
 
+- **Queue**: a job is handed to the cluster only if its time limit ends before the next booked GPU session that needs a share, so a 72-hour job admitted at 07:59 no longer holds a share through three days of bookings (audit H-BK4). The job board says the job waits for that.
 - **Booking**: a session is marked started, and charged, only once its pod is `Running`. Before that the booking says the session is waiting for a free GPU share and is not charged; a session that never ran before the booking ended is charged nothing (audit H-BK2). A session pod that fails, finishes or loses its node mid-booking is deleted and started again by the booking clock, and the minutes it was down are not charged. **Start session** replaces a failed pod instead of doing nothing (H-BK5). Migration 0052 adds three columns to `booking_bookings`.
 - **Fine-tuning**: starting a run creates its job before it closes the booking's session, so a run the cluster refuses no longer leaves the holder with neither a session nor a run (audit M-FT2). A run whose pod is still `Pending` after 30 minutes fails with a message saying it never got its GPU or storage, and a run still `Pending` when the booking ends says it never started, instead of "Stopped because the booking ended" (M-FT1).
 - Migration `0050_monitoring_gpu_usage` is renumbered to `0053_monitoring_gpu_usage`. It shared version 50 with `0050_chat_research_models`, so every database test and every fresh migration failed with a duplicate `_sqlx_migrations` key. Neither is on the live host yet. Chat teaching mode uses 0054.
@@ -32,7 +38,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## v1.0.0-rc.1 (not tagged yet)
 
-Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0054 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
+Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it at once. The upgrade applies database migrations 0034 to 0057 (table at the end). Reinstalling v0.4.0 alone does not undo it: follow RUNBOOK 6.1.
 
 ### For every role
 
@@ -103,3 +109,5 @@ Changes since v0.4.0. The live host still runs v0.4.0, so all of them reach it a
 | 0052_booking_session_health | Booking start and charge only once the pod runs | Three new columns on `booking_bookings` |
 | 0053_monitoring_gpu_usage | GPU usage by person | New permission `monitoring.view_usage` for admins |
 | 0054_chat_teaching | Chat system prompts and each batch's tutor strictness | New tables, four prompt rows |
+| 0056_insights | Insights role and daily activity tables | New role, new tables |
+| 0057_library_lab_history | History and visibility of library lab versions | New enum, columns and table |

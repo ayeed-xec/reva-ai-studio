@@ -41,12 +41,14 @@ async fn main() -> anyhow::Result<ExitCode> {
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let restart = Restart::new();
+    let metrics = Arc::new(Metrics::new()?);
     let (registry, auth, settings) = startup::assemble(
         &mut config,
         &config_path,
         db.pool(),
         Arc::clone(&clock),
         restart.clone(),
+        metrics.langfuse_dropped(),
     )
     .await?;
     let features = Features::new();
@@ -78,7 +80,6 @@ async fn main() -> anyhow::Result<ExitCode> {
     .await
     .context("the saved feature switches could not be read")?;
     let state = PluginState::new(db, EventBus::new(subscriptions), clock).with_features(features);
-    let metrics = Arc::new(Metrics::new()?);
     let host =
         HostState::new(state.clone(), Arc::clone(&metrics), &registry).with_settings(settings);
     let host = match extensions.clone() {
