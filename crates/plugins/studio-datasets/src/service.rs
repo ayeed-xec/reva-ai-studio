@@ -281,6 +281,7 @@ pub(crate) async fn list(
     desk: &Desk,
     caller: &Caller,
 ) -> Outcome<Vec<DatasetView>> {
+    syncing::ask_for_backfill(state, desk).await;
     let viewer = desk.viewer(caller).await?;
     let mut connection = state.db.pool().acquire().await?;
     let rows = store::visible_candidates(&mut *connection, viewer.id).await?;

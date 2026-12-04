@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration as Wait;
 
 use axum::body::Body;
@@ -13,7 +14,7 @@ use studio_compute::names::{ClaimName, LabelKey, LabelValue, WorkloadName};
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::{ClaimMount, WorkloadKind, WorkloadPhase, WorkloadSpec};
 use studio_db::jobs::{JobId, NewJob};
-use studio_plugin::{Job, PluginState};
+use studio_plugin::{IdempotencyKey, Job, PluginState};
 use studio_ports::value::InvalidValue;
 use time::{Duration, OffsetDateTime};
 use url::Url;
@@ -118,6 +119,23 @@ pub(crate) fn targets(desk: &Desk) -> Targets {
     Targets {
         cluster: mirrored && configured.cluster,
         aidaptiv: mirrored && configured.aidaptiv,
+    }
+}
+
+static BACKFILL_ASKED: AtomicBool = AtomicBool::new(false);
+const BACKFILL_KEY: &str = "datasets-copy-everything-1";
+
+pub(crate) async fn ask_for_backfill(state: &PluginState, desk: &Desk) {
+    if targets(desk).on().is_empty() || BACKFILL_ASKED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let Ok(key) = IdempotencyKey::new(BACKFILL_KEY) else {
+        return;
+    };
+    let pass = SyncPass { everything: true };
+    if let Err(error) = state.jobs.enqueue(&pass, &key).await {
+        BACKFILL_ASKED.store(false, Ordering::Relaxed);
+        tracing::warn!(%error, "the first copy of every dataset could not be queued");
     }
 }
 
