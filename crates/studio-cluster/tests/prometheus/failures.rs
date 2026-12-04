@@ -100,10 +100,12 @@ async fn unreachable_prometheus_is_unavailable() -> TestResult {
 }
 
 #[test]
-fn endpoint_must_be_an_http_url_with_a_path() -> TestResult {
+fn endpoint_must_be_https_or_on_this_machine() -> TestResult {
     for endpoint in [
         "ftp://monitoring.example.org/prometheus",
         "mailto:gpu-team@example.org",
+        "http://monitoring.example.org/prometheus",
+        "http://10.0.0.5:9090/",
     ] {
         let refused = PrometheusSource::new(
             http_client()?,
@@ -112,6 +114,23 @@ fn endpoint_must_be_an_http_url_with_a_path() -> TestResult {
         );
 
         assert!(refused.is_err(), "{endpoint} was accepted");
+    }
+    Ok(())
+}
+
+#[test]
+fn plain_http_is_accepted_only_on_this_machine() -> TestResult {
+    for endpoint in [
+        "https://monitoring.example.org/prometheus",
+        "http://localhost:9090/",
+        "http://127.0.0.1:9090/prometheus",
+        "http://[::1]:9090/",
+    ] {
+        PrometheusSource::new(
+            http_client()?,
+            &Url::parse(endpoint)?,
+            SecretString::new(SERVICE_TOKEN),
+        )?;
     }
     Ok(())
 }

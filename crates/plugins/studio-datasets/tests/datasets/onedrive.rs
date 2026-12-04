@@ -353,3 +353,33 @@ async fn turning_onedrive_off_on_the_features_screen_stops_new_connections() -> 
     connected(&studio, &person).await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn a_connected_person_can_still_disconnect_after_onedrive_is_turned_off() -> TestResult {
+    let graph = FakeGraph::start().await?;
+    let studio = studio_with(OneDrive::On(&graph.url)).await?;
+    let person = studio.student().await?;
+    connected(&studio, &person).await?;
+
+    studio
+        .state
+        .features
+        .set(&studio_datasets::ONEDRIVE, &json!(false))?;
+
+    let before = status(&studio, &person).await?;
+    assert_eq!(before["state"], "off");
+    assert!(before["drive_owner"].is_string());
+    let gone = studio
+        .send(&person, Method::DELETE, "/onedrive", None)
+        .await?;
+    expect(&gone, StatusCode::NO_CONTENT)?;
+
+    let after = status(&studio, &person).await?;
+    assert_eq!(after["state"], "off");
+    assert!(after["drive_owner"].is_null());
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM studio_secrets")
+        .fetch_one(studio.pool())
+        .await?;
+    assert_eq!(left, 0);
+    Ok(())
+}

@@ -24,6 +24,15 @@ curl -X POST -d '{"lab_id": "lab-1", "title": "Tokenisers"}' http://127.0.0.1:87
 
 Then open `http://127.0.0.1:8790/api/ext/labfeedback/feedback` and `http://127.0.0.1:8790/api/ext/labfeedback/results` in a browser.
 
+## Known limits
+
+Feedback is kept per lab, not per class. The `labs.published` event names the class (`batch_id`), but a request from a person carries only their user id, persona and permissions (protocol v1, section 3.2), and the host API has no call that returns a person's classes. So:
+
+- every student with `labs.open` sees the 30 most recently published labs, including labs published only to other classes, and can rate any of them;
+- every faculty member with `labs.publish` sees the results of every lab, whichever class gave them.
+
+Filtering by class needs the person's batch ids in the request token or a host API call for them. Either is a change to the extension protocol and to all three SDKs, so it waits for protocol v2.
+
 ## The code, file by file
 
 ### `plugin.json`
