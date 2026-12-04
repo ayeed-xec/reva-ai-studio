@@ -21,7 +21,6 @@ import {
   retryDownload,
   sendFiles,
   servingLink,
-  shareNow,
   size,
   startEngine,
   stopEngine,
@@ -321,34 +320,11 @@ function CardField({
   );
 }
 
-const serveSteps = ['Add the model', 'Copy it to the tier', 'Serve it on the tier', 'People can use it'];
-
-function serveStep(state: ModelRequest['state']) {
-  if (state === 'published') {
-    return 3;
-  }
-  return state === 'approved' ? 2 : 1;
-}
-
-function ServeSteps({ request }: { request: ModelRequest }) {
-  const at = serveStep(request.state);
-  return (
-    <ol aria-label="Steps to serve the model" className="flex flex-wrap gap-3 text-sm">
-      {serveSteps.map((step, index) => (
-        <li key={step} aria-current={index === at ? 'step' : undefined} className={index === at ? 'font-medium text-ink' : 'text-muted'}>
-          {`${String(index + 1)}. ${step}${index < at ? ' (done)' : ''}`}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 function SharedState({ model, request }: { model: ModelDetail; request: ModelRequest }) {
   const rights = useRights();
   const link = servingLink(request);
   return (
     <>
-      {rights.everywhere('models.review') ? <ServeSteps request={request} /> : null}
       {tooBig(model.gpu_gib, request.tier_gpu_gib) ? (
         <p role="alert" className="text-err">
           {`It needs about ${String(model.gpu_gib)} GB of GPU memory, but an engine on the ${request.tier} tier has ${String(request.tier_gpu_gib)} GB. It will probably not start there.`}
@@ -369,27 +345,14 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
   const [card, setCard] = useState<RequestDraft>(emptyCard(model.name));
   const refresh = useRefresh();
   const show = useToasts((state) => state.show);
-  const reviewer = useRights().everywhere('models.review');
   const open = model.request !== null && ['waiting', 'copying', 'approved', 'published'].includes(model.request.state);
   const request = model.request;
   const change = useMutation({
     mutationFn: async () => {
-      if (open && request !== null) {
-        await withdraw(request.id);
-      } else if (reviewer) {
-        await shareNow(model.id, card);
-      } else {
-        await askToShare(model.id, card);
-      }
+      await (open && request !== null ? withdraw(request.id) : askToShare(model.id, card));
     },
     onSuccess: async () => {
-      let done = 'Your request was sent to the administrators.';
-      if (open) {
-        done = 'The request was withdrawn.';
-      } else if (reviewer) {
-        done = 'Copying the model to the tier. The next step appears here when it is done.';
-      }
-      show(done, 'ok');
+      show(open ? 'The request was withdrawn.' : 'Your request was sent to the administrators.', 'ok');
       await refresh();
     },
     onError: (error) => {
@@ -426,9 +389,9 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
     );
   }
   return (
-    <Panel title={reviewer ? 'Serve it for people' : 'Ask to share it'}>
+    <Panel title="Ask to share it">
       <form
-        aria-label={reviewer ? 'Serve the model' : 'Ask to share the model'}
+        aria-label="Ask to share the model"
         className="grid gap-3 md:grid-cols-2"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
@@ -437,9 +400,7 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
       >
         <p className="text-sm text-muted md:col-span-2">
           {request === null
-            ? reviewer
-              ? 'You decide this yourself: the files are copied to the tier at once, then you start serving it in the cluster console. The card is kept with the model for the record.'
-              : 'Nobody else can see or call this model until an administrator approves. They read this card to decide.'
+            ? 'Nobody else can see or call this model until an administrator approves. They read this card to decide.'
             : `Your last request was ${requestLabels[request.state].toLowerCase()}${request.note === null ? '.' : `: ${request.note}`}`}
         </p>
         <CardField
@@ -482,10 +443,8 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
               {...control}
               value={card.audience}
               options={[
-                { value: 'researchers', label: reviewer ? 'Researchers (researcher tier)' : 'Researchers' },
-                ...(studentPublishing
-                  ? [{ value: 'everyone', label: reviewer ? 'Researchers and students (student tier)' : 'Researchers and students' }]
-                  : []),
+                { value: 'researchers', label: 'Researchers' },
+                ...(studentPublishing ? [{ value: 'everyone', label: 'Researchers and students' }] : []),
               ]}
               onChange={(event) => {
                 setCard({ ...card, audience: event.target.value === 'everyone' ? 'everyone' : 'researchers' });
@@ -495,7 +454,7 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
         </Field>
         <div className="flex items-end">
           <Button type="submit" variant="primary" disabled={change.isPending}>
-            {reviewer ? 'Copy it to the tier' : 'Send the request'}
+            Send the request
           </Button>
         </div>
       </form>

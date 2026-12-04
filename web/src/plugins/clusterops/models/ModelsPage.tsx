@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../../ui/Button';
@@ -9,8 +9,26 @@ import { Pill } from '../../../ui/Pill';
 import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
 import { ChangePanel } from '../actions/ChangePanel';
-import { modelFilesQuery, type ClusterAction, type ClusterFolder, type ClusterServerFiles } from '../api';
+import {
+  discardUpload,
+  gigabytes,
+  modelFilesQuery,
+  uploadsQuery,
+  type ClusterAction,
+  type ClusterFolder,
+  type ClusterServerFiles,
+  type ClusterTransfer,
+  type ClusterUpload,
+} from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { CheckPills } from './ModelCheck';
+
+const transferWords = {
+  starting: { label: 'Starting', tone: 'info' },
+  running: { label: 'In progress', tone: 'info' },
+  done: { label: 'Done', tone: 'ok' },
+  failed: { label: 'Failed', tone: 'err' },
+} as const;
 
 const scanWords = {
   running: 'Checking the folders now',
@@ -30,7 +48,12 @@ export default function ModelsPage() {
     <>
       <PageHead
         title="Download and clean up model files"
-        subtitle="The model and dataset folders kept on each serving server, how big they are and which engine uses each. Download a model from Hugging Face, or delete a folder no engine uses."
+        subtitle="The model and dataset folders kept on each serving server, how big they are and which engine uses each. Add a model from Hugging Face or this computer, or delete a folder no engine uses."
+        actions={
+          <ButtonLink variant="primary" to="/clusterops/models/add">
+            Add a model
+          </ButtonLink>
+        }
       />
       <ConsoleLinks />
       {change === null ? null : (
@@ -55,10 +78,12 @@ export default function ModelsPage() {
             />
           ) : (
             <>
+              <Transfers transfers={found.transfers} />
               {found.servers.map((server) => (
                 <ServerFolders key={server.server} server={server} onChange={setChange} />
               ))}
-              <DownloadForm servers={found.servers} onChange={setChange} />
+              <Uploads />
+              <DownloadForm servers={found.servers} tokenSaved={found.hugging_face_token} onChange={setChange} />
             </>
           )
         }
@@ -85,6 +110,10 @@ function ServerFolders({
       header: 'Size',
       cell: (folder: ClusterFolder) => size(folder.size_kb),
       numeric: true,
+    },
+    {
+      header: 'Check',
+      cell: (folder: ClusterFolder) => (folder.kind === 'model' ? <CheckPills check={folder.check} /> : ''),
     },
     {
       header: 'Used by',
@@ -144,7 +173,7 @@ function ServerFolders({
       ) : scan.folders.length === 0 ? (
         <EmptyState
           title={`${scanWords[scan.state]}: ${scan.at}`}
-          detail="No model or dataset folders were found. Download one below, or copy one from your computer with the runbook Copy a model or dataset from your computer."
+          detail="No model or dataset folders were found. Choose Add a model to download one from Hugging Face or upload one from your computer."
         />
       ) : (
         <Table
@@ -158,11 +187,112 @@ function ServerFolders({
   );
 }
 
+function Transfers({ transfers }: { transfers: ClusterTransfer[] }) {
+  if (transfers.length === 0) {
+    return null;
+  }
+  const columns = [
+    { header: 'Folder', cell: (transfer: ClusterTransfer) => transfer.folder },
+    { header: 'Server', cell: (transfer: ClusterTransfer) => transfer.server },
+    {
+      header: 'Kind',
+      cell: (transfer: ClusterTransfer) => (transfer.kind === 'download' ? 'Download' : 'Copy'),
+    },
+    {
+      header: 'State',
+      cell: (transfer: ClusterTransfer) => (
+        <Pill tone={transferWords[transfer.state].tone}>{transferWords[transfer.state].label}</Pill>
+      ),
+    },
+    {
+      header: 'Arrived',
+      cell: (transfer: ClusterTransfer) =>
+        transfer.progress_kb === null ? '' : gigabytes(transfer.progress_kb * 1024),
+      numeric: true,
+    },
+    {
+      header: 'Note',
+      cell: (transfer: ClusterTransfer) => transfer.note ?? '',
+    },
+  ];
+  return (
+    <Panel title="Downloads and copies" flush>
+      <Table
+        caption="Recent downloads and copies. Press Check folder sizes when one is done."
+        columns={columns}
+        rows={transfers}
+        rowKey={(transfer) => transfer.job}
+      />
+    </Panel>
+  );
+}
+
+function Uploads() {
+  const uploads = useQuery(uploadsQuery);
+  const queryClient = useQueryClient();
+  const discard = useMutation({
+    mutationFn: discardUpload,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: uploadsQuery.queryKey }),
+  });
+  const list = uploads.data?.uploads ?? [];
+  if (list.length === 0) {
+    return null;
+  }
+  const columns = [
+    { header: 'Folder', cell: (upload: ClusterUpload) => upload.folder },
+    {
+      header: 'Arrived',
+      cell: (upload: ClusterUpload) => `${gigabytes(upload.received_bytes)} of ${gigabytes(upload.total_bytes)}`,
+    },
+    {
+      header: 'Check',
+      cell: (upload: ClusterUpload) => <CheckPills check={upload.check} />,
+    },
+    {
+      header: 'Copies',
+      cell: (upload: ClusterUpload) =>
+        upload.copies.length === 0
+          ? 'Not copied yet'
+          : upload.copies.map((copy) => `${copy.server}: ${copy.state}`).join(', '),
+    },
+    {
+      header: 'Discard',
+      cell: (upload: ClusterUpload) => (
+        <Button
+          disabled={upload.copies.some((copy) => copy.state === 'waiting' || copy.state === 'sending')}
+          onClick={() => {
+            discard.mutate(upload.id);
+          }}
+        >
+          {`Discard ${upload.folder}`}
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <Panel title="Uploaded models" flush>
+      <Table
+        caption="Models uploaded to the studio's staging folder. Discard one once it is copied to its tier, to free the space."
+        columns={columns}
+        rows={list}
+        rowKey={(upload) => upload.id}
+      />
+      {discard.error === null ? null : (
+        <p role="alert" className="px-4 py-2 text-sm font-medium text-err">
+          {discard.error.message}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
 function DownloadForm({
   servers,
+  tokenSaved,
   onChange,
 }: {
   servers: ClusterServerFiles[];
+  tokenSaved: boolean;
   onChange: (action: ClusterAction) => void;
 }) {
   const [server, setServer] = useState(servers[0]?.server ?? '');
@@ -247,7 +377,11 @@ function DownloadForm({
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             <Field
               label="Token secret"
-              hint="The name of the cluster secret that holds the token, such as hf-token. Never paste the token itself; the runbook Let the cluster download gated models shows how."
+              hint={
+                tokenSaved
+                  ? 'Leave empty to use the token saved under Settings, Connections. Or give the name of a cluster secret that holds another token.'
+                  : 'Save a token under Administration, Settings, Connections, Hugging Face, or give the name of a cluster secret that holds one. Never paste the token itself here.'
+              }
             >
               {(control) => (
                 <TextInput

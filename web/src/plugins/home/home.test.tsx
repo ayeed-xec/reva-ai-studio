@@ -80,6 +80,37 @@ describe('role homes', () => {
     expect(await card('Training queue')).toBeInTheDocument();
   });
 
+  it('counts_a_missing_router_but_not_an_unset_hugging_face_token_as_a_connection_to_fix', async () => {
+    server.use(
+      serveApi('/api/settings/connections', {
+        cards: [
+          {
+            connection: 'student_router',
+            address: null,
+            address_from: 'missing',
+            saved: null,
+            token: { from: 'missing', set: null },
+            waiting_for_restart: false,
+          },
+          {
+            connection: 'hugging_face',
+            address: null,
+            address_from: 'missing',
+            saved: null,
+            token: { from: 'missing', set: null },
+            waiting_for_restart: false,
+          },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: liveAdminNav });
+
+    const connections = await card('Connections');
+    expect(await within(connections).findByText('1 to fix')).toBeInTheDocument();
+    expect(within(connections).getByText('Student model server')).toBeInTheDocument();
+    expect(within(connections).queryByText('Hugging Face')).toBeNull();
+  });
+
   it('walks_an_admin_through_setting_up_a_class', async () => {
     server.use(
       serveApi('/api/people/cohorts', {

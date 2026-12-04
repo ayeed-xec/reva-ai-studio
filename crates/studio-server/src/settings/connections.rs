@@ -21,6 +21,7 @@ pub enum Connection {
     ResearcherRouter,
     Prometheus,
     Alertmanager,
+    HuggingFace,
 }
 
 pub struct SavedConnection {
@@ -77,12 +78,13 @@ pub(crate) struct CheckResult {
 }
 
 impl Connection {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Cluster,
         Self::StudentRouter,
         Self::ResearcherRouter,
         Self::Prometheus,
         Self::Alertmanager,
+        Self::HuggingFace,
     ];
 
     fn key(self) -> &'static str {
@@ -92,6 +94,7 @@ impl Connection {
             Self::ResearcherRouter => "router.researcher",
             Self::Prometheus => "prometheus",
             Self::Alertmanager => "alertmanager",
+            Self::HuggingFace => "huggingface",
         }
     }
 
@@ -102,6 +105,7 @@ impl Connection {
             Self::ResearcherRouter => Some("router.researcher.token"),
             Self::Prometheus => Some("prometheus.token"),
             Self::Alertmanager => None,
+            Self::HuggingFace => Some("huggingface.token"),
         }
     }
 
@@ -111,6 +115,7 @@ impl Connection {
             Self::StudentRouter | Self::ResearcherRouter => "models",
             Self::Prometheus => "api/v1/status/buildinfo",
             Self::Alertmanager => "api/v2/status",
+            Self::HuggingFace => "api/whoami-v2",
         }
     }
 
@@ -121,6 +126,7 @@ impl Connection {
             Self::ResearcherRouter => "the researcher model router",
             Self::Prometheus => "Prometheus",
             Self::Alertmanager => "Alertmanager",
+            Self::HuggingFace => "Hugging Face",
         }
     }
 
@@ -219,7 +225,7 @@ async fn card(
         address_from,
         saved,
         token,
-        waiting_for_restart: changed_since_start,
+        waiting_for_restart: changed_since_start && connection != Connection::HuggingFace,
     })
 }
 

@@ -185,11 +185,6 @@ export async function askToShare(id: string, body: RequestDraft): Promise<string
   return (await answerOf(studioApi.POST('/api/models/models/{id}/requests', { params: { path: { id } }, body }))).id;
 }
 
-export async function shareNow(id: string, body: RequestDraft): Promise<void> {
-  const request = await askToShare(id, body);
-  await completed(studioApi.POST('/api/models/requests/{id}/approve', { params: { path: { id: request } } }));
-}
-
 export function servingLink(request: ModelRequest) {
   if (request.serve === null) {
     return null;

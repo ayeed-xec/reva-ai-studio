@@ -210,36 +210,6 @@ describe('my models', () => {
     });
   });
 
-  it('lets_an_administrator_copy_their_own_model_to_a_tier_in_one_step', async () => {
-    let card: unknown;
-    let approved = false;
-    server.use(
-      administrator(),
-      serveApi('/api/models/models', list({ student_publishing: true })),
-      serveApi(`/api/models/models/${modelId}`, model),
-      http.post(`*/api/models/models/${modelId}/requests`, async ({ request }) => {
-        card = await request.json();
-        return HttpResponse.json({ id: engineId }, { status: 201 });
-      }),
-      http.post(`*/api/models/requests/${engineId}/approve`, () => {
-        approved = true;
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
-    const { user } = renderStudio({ plugins, nav, path: `/my-models/${modelId}` });
-
-    const form = await screen.findByRole('form', { name: 'Serve the model' });
-    await user.type(within(form).getByLabelText(/^Licence/), 'Apache-2.0');
-    await user.type(within(form).getByLabelText(/^Source/), 'Qwen 2.5 instruct');
-    await user.type(within(form).getByLabelText(/^Why others need it/), 'Students practise prompting with it');
-    await user.selectOptions(within(form).getByLabelText('Who may use it'), 'everyone');
-    await user.click(within(form).getByRole('button', { name: 'Copy it to the tier' }));
-
-    expect(await screen.findByText(/Copying the model to the tier/)).toBeInTheDocument();
-    expect(card).toMatchObject({ audience: 'everyone' });
-    expect(approved).toBe(true);
-  });
-
   it('offers_to_serve_a_copied_model_on_its_tier_and_warns_when_it_will_not_fit', async () => {
     const copied: ModelDetail = {
       ...model,
@@ -277,6 +247,5 @@ describe('my models', () => {
       '/clusterops/serving?add=researcher&engine=qwen-tutor&model_url=%2Fdata%2Fmodels%2Fqwen-tutor&served_name=qwen-tutor',
     );
     expect(screen.getByRole('alert')).toHaveTextContent('an engine on the researcher tier has 96 GB');
-    expect(screen.getByText('3. Serve it on the tier')).toHaveAttribute('aria-current', 'step');
   });
 });

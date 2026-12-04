@@ -90,10 +90,22 @@ describe('cluster console', () => {
       }),
       serveApi('/api/clusterops/readiness', {
         dry_run_only: true,
-        ready: false,
-        checks: [
-          { label: 'The helper program image', ok: true, detail: 'It is the studio helper image.' },
-          { label: 'Model folder on worker-2', ok: false, detail: 'Not checked yet.' },
+        ready_to_leave_practice: false,
+        helper_image: 'python:3.12-slim',
+        data_dir: '/mnt/reva-data',
+        findings: [
+          {
+            id: 'helper_tool',
+            label: 'The helper image has the download tool',
+            verdict: 'blocked',
+            detail: 'python:3.12-slim is not the studio helper image.',
+          },
+          {
+            id: 'rbac',
+            label: 'The studio cluster account has the permissions it needs',
+            verdict: 'ready',
+            detail: 'All 13 checks passed.',
+          },
         ],
       }),
     );
@@ -101,10 +113,11 @@ describe('cluster console', () => {
 
     expect(await screen.findByRole('link', { name: 'Open servers and gpus' })).toBeInTheDocument();
     expect(screen.getByText(/Practice mode/)).toBeInTheDocument();
-    const ready = await screen.findByRole('region', { name: 'Ready to change the cluster?' });
-    expect(within(ready).getByText(/Fix each item marked Not ready/)).toBeInTheDocument();
-    expect(within(ready).getByText('Model folder on worker-2')).toBeInTheDocument();
     expect(screen.getByText('Still done in Rancher for now: people and access.')).toBeInTheDocument();
+    const checks = await screen.findByRole('list', { name: 'Readiness checks' });
+    expect(within(checks).getByText('Blocks')).toBeInTheDocument();
+    expect(within(checks).getByText(/is not the studio helper image/)).toBeInTheDocument();
+    expect(screen.getByText(/Fix what blocks below before practice mode is turned off/)).toBeInTheDocument();
   });
 
   it('lists_servers_with_their_gpu_shares', async () => {

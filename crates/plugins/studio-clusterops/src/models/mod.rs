@@ -1,5 +1,11 @@
 mod actions;
+pub(crate) mod check;
+pub(crate) mod copy;
+mod store;
+pub(crate) mod transfers;
+pub(crate) mod uploads;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::{Extension, Json};
@@ -7,18 +13,25 @@ use serde::Serialize;
 use serde_json::Value;
 use studio_cluster::kubernetes::Kind;
 
-pub(crate) use actions::{download, remove, scan};
+pub(crate) use actions::{copy_upload, download, remove, scan};
+pub(crate) use transfers::Transfer;
 
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::objects::{Node, Pod};
 use crate::serving::{self, engine};
 
+const GPU_MEMORY_LABEL: &str = "nvidia.com/gpu.memory";
+const MIB: u64 = 1_048_576;
+const DEFAULT_GPU_PERCENT: u8 = 90;
+const GIB: u64 = 1_073_741_824;
+const FOLDER: &str = "reva.studio/folder";
 const PURPOSE: &str = "reva.studio/purpose";
 const SERVER: &str = "reva.studio/server";
 const SCAN: &str = "folder-scan";
 const JOB_NAME: &str = "job-name";
-const SCAN_LOG_LINES: u32 = 5000;
+const SCAN_LOG_LINES: u32 = 20_000;
+pub(crate) const HF_TOKEN_NAME: &str = "huggingface.token";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +55,7 @@ pub(crate) struct Folder {
     size_kb: u64,
     tool_template: bool,
     used_by: Vec<String>,
+    check: Option<check::ModelCheck>,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,6 +76,10 @@ pub(crate) struct ServerFiles {
 pub(crate) struct ModelFiles {
     data_dir: String,
     servers: Vec<ServerFiles>,
+    transfers: Vec<Transfer>,
+    uploads_enabled: bool,
+    hugging_face_token: bool,
+    gpu_memory_gib: u32,
 }
 
 pub(crate) async fn files(
@@ -82,21 +100,100 @@ pub(crate) async fn files(
     Ok(Json(ModelFiles {
         data_dir: console.serving.data_dir.clone(),
         servers: listed,
+        transfers: transfers::recent(&console).await?,
+        uploads_enabled: console.serving.upload_dir.is_some(),
+        hugging_face_token: hugging_face_token(&console).await,
+        gpu_memory_gib: console.serving.gpu_memory_gib,
     }))
 }
 
-pub(crate) async fn last_checks(
+pub(crate) async fn hugging_face_token(console: &Console) -> bool {
+    match &console.secrets {
+        Some(secrets) => matches!(secrets.stamp(HF_TOKEN_NAME).await, Ok(Some(_))),
+        None => false,
+    }
+}
+
+pub(crate) async fn folder_check(
     console: &Console,
-) -> Result<Vec<(String, Option<ScanState>)>, ConsoleFailure> {
+    tier: &str,
+    folder: &str,
+) -> Result<Option<check::ModelCheck>, ConsoleFailure> {
     let servers: Vec<Node> = console.cluster.list(Kind::NODES, None, &[]).await?;
-    let mut states = Vec::new();
-    for server in &servers {
-        if let Some(tier) = tier_of_server(console, server) {
-            let scan = latest_scan(console, &server.metadata.name, tier, &[]).await?;
-            states.push((server.metadata.name.clone(), scan.map(|scan| scan.state)));
+    for server in servers
+        .iter()
+        .filter(|server| tier_of_server(console, server) == Some(tier))
+    {
+        if let Some(scan) = latest_scan(console, &server.metadata.name, tier, &[]).await?
+            && let Some(found) = find(Some(&scan), FolderKind::Model, folder)
+        {
+            return Ok(found.check.clone());
         }
     }
-    Ok(states)
+    Ok(None)
+}
+
+pub(crate) async fn serving_notes(
+    console: &Console,
+    tier: &str,
+    model_url: &str,
+    runtime: &Value,
+    gpu_memory_percent: Option<u8>,
+) -> Result<Vec<String>, ConsoleFailure> {
+    let folder = last_part(model_url);
+    let Some(check) = folder_check(console, tier, folder).await? else {
+        return Ok(Vec::new());
+    };
+    let mut notes = Vec::new();
+    if check.embedding {
+        notes.push(format!(
+            "{folder} is an embedding model: it turns text into numbers for search and does not chat. The engine is marked as an embedding engine."
+        ));
+    }
+    notes.extend(
+        check
+            .problems
+            .iter()
+            .map(|problem| format!("At the last folder check, {folder} had a problem: {problem}")),
+    );
+    let percent = gpu_memory_percent
+        .or_else(|| engine::gpu_share(runtime))
+        .unwrap_or(DEFAULT_GPU_PERCENT);
+    let gpus = runtime["spec"]["vllmConfig"]["tensorParallelSize"]
+        .as_u64()
+        .unwrap_or(1);
+    notes.extend(check::fit_warning(
+        &check,
+        folder,
+        gpu_bytes(console, tier).await?,
+        percent,
+        gpus,
+    ));
+    Ok(notes)
+}
+
+pub(crate) async fn is_embedding(
+    console: &Console,
+    tier: &str,
+    model_url: &str,
+) -> Result<bool, ConsoleFailure> {
+    Ok(folder_check(console, tier, last_part(model_url))
+        .await?
+        .is_some_and(|check| check.embedding))
+}
+
+pub(crate) async fn gpu_bytes(console: &Console, tier: &str) -> Result<u64, ConsoleFailure> {
+    let servers: Vec<Node> = console.cluster.list(Kind::NODES, None, &[]).await?;
+    let labelled = servers
+        .iter()
+        .filter(|server| tier_of_server(console, server) == Some(tier))
+        .filter_map(|server| server.metadata.labels.get(GPU_MEMORY_LABEL))
+        .filter_map(|mebibytes| mebibytes.parse::<u64>().ok())
+        .min();
+    Ok(labelled.map_or_else(
+        || u64::from(console.serving.gpu_memory_gib).saturating_mul(GIB),
+        |mebibytes| mebibytes.saturating_mul(MIB),
+    ))
 }
 
 pub(crate) async fn missing_on_tier(
@@ -233,6 +330,22 @@ async fn scan_log(console: &Console, job: &str) -> Result<String, ConsoleFailure
 }
 
 fn parse(log: &str, tier: &str, runtimes: &[Value], pool_label: &str) -> Vec<Folder> {
+    let mut files: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut configs: BTreeMap<&str, Value> = BTreeMap::new();
+    for line in log.lines() {
+        let mut fields = line.splitn(3, '\t');
+        match (fields.next(), fields.next(), fields.next()) {
+            (Some("file"), Some(folder), Some(file)) => {
+                files.entry(folder).or_default().push(file);
+            }
+            (Some("config"), Some(folder), Some(text)) => {
+                if let Ok(config) = serde_json::from_str(text) {
+                    configs.insert(folder, config);
+                }
+            }
+            _ => {}
+        }
+    }
     log.lines()
         .filter_map(|line| {
             let mut fields = line.splitn(4, '\t');
@@ -241,11 +354,11 @@ fn parse(log: &str, tier: &str, runtimes: &[Value], pool_label: &str) -> Vec<Fol
                 "datasets" => FolderKind::Dataset,
                 _ => return None,
             };
-            let size_kb = fields.next()?.parse().ok()?;
+            let size_kb: u64 = fields.next()?.parse().ok()?;
             let tool_template = fields.next()? == "1";
             let name = fields.next()?.to_owned();
-            let used_by = if kind == FolderKind::Model {
-                runtimes
+            let (used_by, check) = if kind == FolderKind::Model {
+                let used_by = runtimes
                     .iter()
                     .filter(|runtime| engine::tier_of(&runtime["spec"], pool_label) == Some(tier))
                     .filter(|runtime| {
@@ -253,9 +366,18 @@ fn parse(log: &str, tier: &str, runtimes: &[Value], pool_label: &str) -> Vec<Fol
                             == Some(name.as_str())
                     })
                     .map(|runtime| engine::name(runtime).to_owned())
-                    .collect()
+                    .collect();
+                let listed = files.get(name.as_str());
+                let check = listed.map(|listed| {
+                    check::inspect(&check::Contents {
+                        config: configs.get(name.as_str()),
+                        files: listed.clone(),
+                        size_bytes: size_kb.saturating_mul(1024),
+                    })
+                });
+                (used_by, check)
             } else {
-                Vec::new()
+                (Vec::new(), None)
             };
             Some(Folder {
                 kind,
@@ -263,6 +385,7 @@ fn parse(log: &str, tier: &str, runtimes: &[Value], pool_label: &str) -> Vec<Fol
                 size_kb,
                 tool_template,
                 used_by,
+                check,
             })
         })
         .collect()

@@ -1,4 +1,5 @@
 mod actions;
+mod answers;
 mod change;
 pub(crate) mod engine;
 mod steps;
@@ -16,6 +17,7 @@ use studio_plugin::{Caller, PluginState};
 use uuid::Uuid;
 
 pub(crate) use actions::{add, remove, scale, switch, tools, tune};
+pub(crate) use answers::{add_volume, answers};
 pub(crate) use change::{ChangeKind, begin};
 pub(crate) use engine::EngineModel;
 

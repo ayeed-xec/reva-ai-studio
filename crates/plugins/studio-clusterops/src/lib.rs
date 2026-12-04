@@ -23,8 +23,8 @@ mod troubleshoot;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::{get, post, put};
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use axum::routing::{delete, get, post, put};
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 
 pub use crate::access::{cluster_username, is_active};
 use crate::config::Console;
@@ -45,6 +45,40 @@ impl Clusterops {
     }
 }
 
+fn model_routes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes {
+    routes
+        .route(
+            "/models/uploads",
+            READ,
+            get(models::uploads::list).layer(console.clone()),
+        )
+        .route(
+            "/models/uploads",
+            WRITE,
+            post(models::uploads::start).layer(console.clone()),
+        )
+        .route(
+            "/models/uploads/{id}",
+            WRITE,
+            delete(models::uploads::discard).layer(console.clone()),
+        )
+        .route(
+            "/models/uploads/{id}/parts",
+            WRITE,
+            put(models::uploads::part).layer(console.clone()),
+        )
+        .route(
+            "/serving/answers/{tier}",
+            READ,
+            get(serving::answers).layer(console.clone()),
+        )
+        .route(
+            "/readiness",
+            READ,
+            get(readiness::check).layer(console.clone()),
+        )
+}
+
 fn account_changes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes {
     routes
         .route(
@@ -56,11 +90,6 @@ fn account_changes(console: &Extension<Arc<Console>>, routes: Routes) -> Routes 
             "/access/accounts/{user}/sign-in",
             Permission::ROLES_MANAGE,
             put(access::changes::set_sign_in).layer(console.clone()),
-        )
-        .route(
-            "/readiness",
-            READ,
-            get(readiness::readiness).layer(console.clone()),
         )
 }
 
@@ -83,7 +112,7 @@ impl Plugin for Clusterops {
 
     fn routes(&self) -> Routes {
         let console = Extension(Arc::clone(&self.console));
-        account_changes(&console, Routes::new())
+        model_routes(&console, account_changes(&console, Routes::new()))
             .route("/areas", READ, get(http::areas).layer(console.clone()))
             .route("/nodes", READ, get(nodes::servers).layer(console.clone()))
             .route(
@@ -181,6 +210,10 @@ impl Plugin for Clusterops {
                 WRITE,
                 post(http::finish_step),
             )
+    }
+
+    fn jobs(&self) -> Vec<JobHandler> {
+        vec![models::copy::handler(Arc::clone(&self.console))]
     }
 
     fn nav(&self) -> &'static [NavEntry] {

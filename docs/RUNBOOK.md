@@ -327,7 +327,7 @@ Five images carry the work that runs outside `studio-server`. Their Dockerfiles 
 | `ghcr.io/ayeed-xec/reva-notebook-grader` | `[grading] image` | Docker on the studio host | Run by `studio-server` with no network, a read-only disk and user 65534. Holds the notebook libraries plus `nbclient`. |
 | `ghcr.io/ayeed-xec/reva-gpu-session` | `[booking.sessions] image` | Cluster, namespace `reva-finetune` | `start-session` starts JupyterLab on port 8888. The studio does not open a route to it yet; see `docs/OPEN_QUESTIONS.md`. |
 | `ghcr.io/ayeed-xec/reva-trainer` | `[finetune] trainer_image` | Cluster, namespace `reva-finetune` | `python -m reva_train` runs a LoRA or QLoRA fine-tune. See the trainer notes below. |
-| `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh` and `du`. Downloads models and reports folder sizes. |
+| `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh`, `du` and Python. Downloads models, reports folder sizes and receives models uploaded in the browser (9.13). |
 | `ghcr.io/ayeed-xec/reva-pytorch` | `[queue] images` | Cluster, namespace `reva-finetune` | The official PyTorch image with a non-root user added; the queue starts every job with `runAsNonRoot`, which the official image alone fails. |
 
 A tag is published once: the workflow stops if the tag already exists, so publish a new tag for every change. Each run's summary lists every image as `name@sha256:<digest>`. Put the tag and that digest in `studio.toml` (`ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:...`), and the same for the helper in `deploy/cluster/storage/prepare-claims.yaml`, then restart `studio-server`. The digest is what the cluster pulls, so a re-pushed tag cannot change what runs. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
@@ -666,32 +666,57 @@ Researchers add a model from Hugging Face or from their computer on **Compute, M
 
 Check: as a researcher with a booking that is running, add `Qwen/Qwen2.5-0.5B-Instruct` from Hugging Face. The model page lists its checks (config, architecture, tokenizer, size, GPU memory) and becomes **Ready**. **Start on my booking**: `kubectl -n reva-finetune get pods -l studio.reva.edu.in/private-model -o wide` shows the pod on `worker-1`, and after a few minutes **Ask your model** answers. As another researcher, calling `private/<name>` through `/api/gateway/v1` answers 404.
 
-Sharing: **Ask to share it** sends a card (name, source, licence, who may use it, why). It appears on **Administration, Requests** for anyone with `models.review` (Admin). **Approve** copies the files to the tier's models folder (a job `model-copy-<id>`, pinned to `worker-1`); when it is done the request shows **Turn it on in the cluster console**, which opens **Add an engine** filled in. Add, review and apply it as any other serving change (practice mode applies). The request shows **Shared** once the tier lists the model. **Decline** and **Stop sharing** need a note, and the researcher is told each decision. **Stop sharing** blocks calls at once; remove the engine in the cluster console to free its GPU memory. Students can be offered a model only when **Administration, Features** allows student sharing.
+Sharing: **Ask to share it** sends a card (name, source, licence, who may use it, why). It appears on **Administration, Requests** for anyone with `models.review` (Admin). **Approve** copies the files to the tier's models folder (a job `model-copy-<id>`, pinned to `worker-1`); when it is done the request shows **Turn it on in the cluster console**, which opens **Add an engine** filled in. Add, review and apply it as any other serving change (practice mode applies). The request shows **Shared** once the tier lists the model. **Decline** and **Stop sharing** need a note, and the researcher is told each decision. **Stop sharing** blocks calls at once; remove the engine in the cluster console to free its GPU memory. Students can be offered a model only when **Administration, Features** allows student sharing. An admin may offer their own model to students even when that switch is off. To replace a model people use now instead of adding an engine, press **Switch model** on an engine of that tier: the model folder and name are filled in there too. BERT-style embedding models (`BertModel`, `RobertaModel`, `XLMRobertaModel`) pass the checks and are shared under a name containing `embed`, so the gateway marks them as embedding models. With `gpu_gib` set on a tier's `[[models.publish]]`, the model page and the requests list warn when a model needs more GPU memory than one engine of that tier has.
 
 Rollback: remove `"models"` from `[plugins] enabled` and restart. Private engines stop when their booking ends; delete any left with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/private-model`. The files and records stay.
 
-### 9.13 Add and serve a model as an administrator
+### 9.13 Add models from the console, and leave practice mode
 
-An admin brings any model in and serves it from the web, with no SSH and no Rancher. It uses the same pages and checks as 9.12.
+The cluster console can bring a model onto the GPU servers and serve it without SSH or Rancher. This is the admin's way; researchers' own models (9.12) reach a tier through an approved share request instead. Open **Cluster console, Model files, Add a model**. The steps are: choose a tier and where the model comes from (Hugging Face, or a folder on the admin's computer); wait until the files are on every server of the tier and the model check passes; serve it by replacing the model of an engine or by adding an engine; check that the tier's router lists it.
 
-1. **Compute, My models**: add the model from Hugging Face (save a Hugging Face token there first for gated models; it is kept sealed and sent only to Hugging Face) or upload its folder from your computer. Large uploads resume where they stopped. The model page shows each check (config, model type, tokenizer, size, GPU memory) and becomes **Ready**.
-2. On the model page, **Serve it for people**: fill in the card and pick who may use it, which picks the tier (researchers: researcher tier; researchers and students: student tier). **Copy it to the tier** records and approves the request at once and copies the files to that tier's models folder. The page shows the four steps and where you are. If the model needs more GPU memory than one engine of that tier has (`gpu_gib` of the tier's `[[models.publish]]`), it says so in red.
-3. When the copy is done, **Serve it on the researcher tier** (or student) opens **Model serving** with **Add an engine** filled in. To replace the model people use now instead, press **Switch model** on an engine of that tier: the model folder and name are filled in there too. Review and apply it as any serving change.
-4. The change runs its steps on **Model serving** and ends with **Check that the tier answers**. The request shows **Shared** once the tier lists the model.
+What the studio needs for this:
 
-BERT-style embedding models (`BertModel`, `RobertaModel`, `XLMRobertaModel`) pass the checks too. They are shared under a name that contains `embed`, so the gateway, chat and the model lists mark them as embedding models.
+1. **The helper image.** Publish `reva-helper` (section 8) and set its tag and digest in `studio.toml`:
 
-Check: add `BAAI/bge-small-en-v1.5`; its checks pass and the requests list marks it as an embedding model. Add `Qwen/Qwen2.5-0.5B-Instruct`, serve it on the researcher tier as a new engine (its model volume must exist, see the runbook Add storage for a new model engine) and call it through `/api/gateway/v1`.
+   ```toml
+   [clusterops.serving]
+   tiers = ["student", "researcher"]
+   data_dir = "/mnt/reva-data"
+   helper_image = "ghcr.io/ayeed-xec/reva-helper:<VERSION>@sha256:<DIGEST>"
+   upload_dir = "/var/lib/reva-studio/model-uploads"
+   max_upload_gib = 500
+   gpu_memory_gib = 96
+   ```
 
-### 9.14 Leave practice mode in the cluster console
+   `data_dir` is the folder on each GPU server that holds `models/`; on rivo it is `/mnt/reva-data`. `upload_dir` is on the studio host and must have room for the largest model; leave it out to turn uploads off. `gpu_memory_gib` is the memory of one GPU and is used only to warn when a model will not fit.
+2. **nginx.** Uploads are sent in 16 MiB parts. `deploy/rivo/nginx/reva-studio.conf` has a location for `/api/clusterops/models/uploads/` that allows 64 MiB bodies and does not buffer them. Copy it into the live site and run `sudo nginx -t && sudo systemctl reload nginx`.
+3. **Cluster rights.** Load `deploy/cluster/rancher/studio-roles.yaml` again (`kubectl apply -f`). It adds `reva-studio-console-models`, which is bound in `reva-inference` only: `kubectl create rolebinding reva-studio-console-models -n reva-inference --clusterrole=reva-studio-console-models --user=<console user id>`. The console write roles also gained `persistentvolumes` and `persistentvolumeclaims` create, for adding an engine's model volume (`docs/SECURITY_REVIEW.md`, steps 7 and 8).
+4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into the secret `reva-hf-token` in `reva-inference`, and the helper reads it as the `HF_TOKEN` environment variable. It is never on a command line, in the change history or in a log.
 
-The console starts in practice mode (`[clusterops] dry_run_only = true`): it plans and records every change and sends none. Before turning it off:
+Then restart the studio and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
 
-1. Set `[clusterops.serving] helper_image = "ghcr.io/ayeed-xec/reva-helper:<version>"`, the same release tag as the studio (section 8). The image has `sh`, `du` and the Hugging Face `hf` tool; a plain Python image has no `hf`, so downloads on **Model files** fail.
-2. Apply the studio keys' rights: `deploy/cluster/rancher/studio-roles.yaml` (SECURITY_REVIEW section 6).
-3. Restart, open **Cluster console**, and on **Model files** press **Check folder sizes** for each serving server.
-4. The overview's **Ready to change the cluster?** panel must show every item **Ready**: the helper image, the model folder (`data_dir`) on each serving server, and the console key's rights (checked with the key's own token). Each item that is not ready says what to fix.
-5. Only then set `dry_run_only = false`, `studio-server --check-config`, and restart. To go back, set it to `true` and restart.
+| Check | What it looks at | When it blocks |
+|---|---|---|
+| The helper image has the download tool | `helper_image` is the studio's `reva-helper` image, pinned by digest | It is another image (a warning if it is not pinned) |
+| The helper image can be fetched | The registry answers for the image | The registry has no such image (a warning if it is private) |
+| Helper programs start on the cluster | Helper pods already in `reva-inference` | One of them could not pull the image |
+| Cluster rights | One access review for each right the model steps use | Any right is missing |
+| data_dir is the folder the engines read | The folder each engine's model volume points at | An engine reads its model from outside `data_dir` |
+| Model uploads have a staging folder | `upload_dir` exists and can be written | It is set but cannot be written (a warning if it is not set) |
+| A Hugging Face token is saved | Whether a token is saved | Never; without one only public models download |
+
+Practice mode can be turned off when nothing blocks and the first and fourth checks are green.
+
+When nothing blocks and MiPhi agree, leave practice mode:
+
+1. In `studio.toml`, set `dry_run_only = false` under `[clusterops]`.
+2. `studio-server --check-config`, then `systemctl --user restart studio-server.service`.
+3. On **Model files**, press **Check folder sizes** for one server. When the check finishes it lists the folders under `models/`, and the readiness panel shows that helper programs start.
+4. Add a small public model (for example `BAAI/bge-small-en-v1.5`) to the student tier from Hugging Face, check its folder, and stop there: do not serve it unless an engine is free.
+
+Rollback: set `dry_run_only = true` and restart. Nothing on the cluster changes; helper Jobs that are running finish on their own, and finished Jobs are deleted after seven days. Folders already copied stay; delete them on **Model files** while practice mode is off, or leave them.
+
+Uploads stay in `upload_dir` until an admin discards them on **Model files**. A failed copy is retried by the studio's job queue for up to 30 attempts; it continues from the bytes the helper already has.
 
 ## 10. Model API keys
 
@@ -718,7 +743,7 @@ If single sign-on breaks, sign in as the emergency administrator (the sign-in pa
 
 1. **Administration, Connections**. Enter the address (the class model router and the researcher model router each have their own card) and paste a new token if it changed, then **Save**.
 2. **Check connection** makes one harmless read and says, in one sentence, whether it worked.
-3. A saved connection is used after a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
+3. A saved connection is used after a restart. The Hugging Face card is the exception: its token is used by the next model download without a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
 
 ### 11.3 The key file
 

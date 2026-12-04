@@ -66,7 +66,7 @@ export default function ServingPage() {
       {open?.form === 'switch' ? (
         <SwitchForm
           engine={open.engine}
-          {...(asked !== null && open.tier === asked.tier ? { prefill: asked.prefill } : {})}
+          {...(asked !== null && open.tier === asked.tier ? { initial: { modelUrl: asked.prefill.modelUrl, servedName: asked.prefill.servedName } } : {})}
           onReview={review}
           onCancel={close}
         />
@@ -117,7 +117,12 @@ function TierPanel({
     { header: 'Engine', cell: (engine: ClusterEngine) => engine.name },
     {
       header: 'Model people see',
-      cell: (engine: ClusterEngine) => engine.served_name ?? engine.model_url ?? 'Not set',
+      cell: (engine: ClusterEngine) => (
+        <span className="flex flex-wrap items-center gap-2">
+          {engine.served_name ?? engine.model_url ?? 'Not set'}
+          {engine.embedding ? <Pill tone="info">Embedding</Pill> : null}
+        </span>
+      ),
     },
     {
       header: 'Health',

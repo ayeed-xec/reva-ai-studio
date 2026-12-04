@@ -9,9 +9,11 @@ use super::calls::{self, Call};
 use super::{Action, Outcome, Refusal, Risk, valid_group};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
+use crate::models::copy::CopySeed;
 use crate::objects::{Node, Pod};
 use crate::serving::ChangeSeed;
 use crate::{access, models, nodes, serving, sessions, storage};
+use studio_plugin::PluginState;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Plan {
@@ -27,6 +29,8 @@ pub(crate) struct Plan {
     pub(crate) steps: Vec<&'static str>,
     #[serde(skip)]
     pub(crate) change: Option<ChangeSeed>,
+    #[serde(skip)]
+    pub(crate) copy: Option<CopySeed>,
     #[serde(skip)]
     target: Target,
     #[serde(skip)]
@@ -53,6 +57,7 @@ pub(crate) struct Draft {
     evict: Vec<(String, String)>,
     calls: Vec<Call>,
     change: Option<ChangeSeed>,
+    pub(crate) copy: Option<CopySeed>,
     target: Target,
 }
 
@@ -73,6 +78,7 @@ impl Draft {
             evict: Vec::new(),
             calls,
             change: None,
+            copy: None,
             target: Target::default(),
         }
     }
@@ -92,11 +98,11 @@ impl Draft {
 }
 
 pub(crate) async fn prepare(
+    state: &PluginState,
     console: &Console,
     action: &Action,
-    now: OffsetDateTime,
 ) -> Result<Plan, ConsoleFailure> {
-    let draft = draft(console, action, now).await?;
+    let draft = draft(state, console, action, state.clock.now()).await?;
     let mut after = draft.after.unwrap_or_else(|| {
         let mut after = draft.before.clone();
         merge(&mut after, &draft.patch);
@@ -112,6 +118,7 @@ pub(crate) async fn prepare(
             .as_ref()
             .map_or_else(Vec::new, |change| change.kind.step_titles()),
         change: draft.change,
+        copy: draft.copy,
         risk: action.risk(),
         confirm_by_typing: (action.risk() == Risk::High).then(|| action.target().to_owned()),
         action: action.clone(),
@@ -129,6 +136,7 @@ pub(crate) async fn prepare(
 }
 
 async fn draft(
+    state: &PluginState,
     console: &Console,
     action: &Action,
     now: OffsetDateTime,
@@ -202,6 +210,12 @@ async fn draft(
             folder,
             dataset,
         } => models::remove(console, server, folder, *dataset, now).await?,
+        Action::CopyUploadedModel { upload, tier } => {
+            models::copy_upload(state, console, *upload, tier, now).await?
+        }
+        Action::AddModelVolume { engine, copy_from } => {
+            serving::add_volume(console, engine, copy_from).await?
+        }
         Action::ScaleEngine { engine, running } => {
             serving::scale(console, engine, *running).await?
         }
@@ -335,6 +349,7 @@ fn pause(node: &Node, stop: bool) -> Result<Draft, Refusal> {
         evict: Vec::new(),
         calls: Vec::new(),
         change: None,
+        copy: None,
         target: node_target(node),
     })
 }
@@ -405,6 +420,7 @@ fn empty(console: &Console, node: &Node, pods: &[Pod]) -> Result<Draft, Refusal>
             .collect(),
         calls: Vec::new(),
         change: None,
+        copy: None,
         target: node_target(node),
     })
 }
@@ -447,6 +463,7 @@ fn regroup(console: &Console, node: &Node, group: Option<&str>) -> Result<Draft,
         evict: Vec::new(),
         calls: Vec::new(),
         change: None,
+        copy: None,
         target: node_target(node),
     })
 }
@@ -498,6 +515,7 @@ async fn restart(
         evict: Vec::new(),
         calls: Vec::new(),
         change: None,
+        copy: None,
         target: Target {
             kind: Some(Kind::DEPLOYMENTS),
             namespace: Some(namespace.to_owned()),
@@ -530,6 +548,7 @@ impl Plan {
             dry_run_only: false,
             steps: Vec::new(),
             change: None,
+            copy: None,
             target: Target::default(),
             patch: Value::Null,
             evict: Vec::new(),

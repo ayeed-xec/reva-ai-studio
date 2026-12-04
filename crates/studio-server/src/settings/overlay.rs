@@ -17,6 +17,7 @@ pub fn overlay(config: &mut Config, saved: BTreeMap<Connection, SavedConnection>
             Connection::ResearcherRouter => researcher_router(config, saved),
             Connection::Prometheus => prometheus(config, saved),
             Connection::Alertmanager => alertmanager(config, &saved),
+            Connection::HuggingFace => true,
         };
         if !applied {
             tracing::warn!(

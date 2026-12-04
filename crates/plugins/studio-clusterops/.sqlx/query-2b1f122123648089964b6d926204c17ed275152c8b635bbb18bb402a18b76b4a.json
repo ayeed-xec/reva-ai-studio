@@ -1,0 +1,82 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, upload_id, server, job, ticket, sent_bytes,\n                  state AS \"state: CopyState\", note, rounds\n           FROM clusterops_model_copies\n           WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "upload_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "server",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "job",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "ticket",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "sent_bytes",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "state: CopyState",
+        "type_info": {
+          "Custom": {
+            "name": "clusterops_copy_state",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "sending",
+                "done",
+                "failed"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "rounds",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2b1f122123648089964b6d926204c17ed275152c8b635bbb18bb402a18b76b4a"
+}

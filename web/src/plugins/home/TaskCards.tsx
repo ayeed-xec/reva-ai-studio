@@ -115,9 +115,13 @@ const connectionNames: Readonly<Record<Schemas['ConnectionName'], string>> = {
   researcher_router: 'Research model server',
   prometheus: 'GPU measurements',
   alertmanager: 'Alert sender',
+  hugging_face: 'Hugging Face',
 };
 
 function connectionProblem(card: Schemas['ConnectionCard']) {
+  if (card.connection === 'hugging_face' && card.address_from === 'missing') {
+    return null;
+  }
   if (card.address_from === 'missing') {
     return 'No address saved';
   }

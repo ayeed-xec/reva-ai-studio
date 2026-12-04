@@ -13,7 +13,9 @@ mod readback;
 mod service;
 mod settings;
 
-pub use client::{ClusterClient, ClusterError, Eviction, ObjectRef, Preconditions, Removal};
+pub use client::{
+    ClusterClient, ClusterError, Eviction, ObjectRef, PodCall, PodPort, Preconditions, Removal,
+};
 pub use finetune::KubernetesFinetune;
 pub use kind::Kind;
 pub use provider::KubernetesProvider;

@@ -220,6 +220,7 @@ pub fn optional_plugins_and_models(
         wants("clusterops").then_some(&mut config.clusterops),
         config.booking.as_ref().filter(|_| booking),
         pool,
+        secrets.clone(),
         &mut plugins,
     )?;
     if wants("notebooks") {
@@ -365,6 +366,7 @@ fn cluster_console(
     section: Option<&mut Option<ClusteropsConfig>>,
     booking: Option<&BookingConfig>,
     pool: &PgPool,
+    secrets: Option<Arc<dyn SecretSource>>,
     plugins: &mut Vec<Box<dyn Plugin>>,
 ) -> Result<Option<Aidaptiv>, AdapterError> {
     let wants_aidaptiv = booking.is_some_and(|section| section.aidaptiv.enabled);
@@ -379,7 +381,12 @@ fn cluster_console(
     let fine_tuning = wants_aidaptiv
         .then(|| aidaptiv(&section, pool))
         .transpose()?;
-    plugins.push(Box::new(Clusterops::new(Console::connect(section)?)));
+    let console = Console::connect(section)?;
+    let console = match secrets {
+        Some(secrets) => console.with_secrets(secrets),
+        None => console,
+    };
+    plugins.push(Box::new(Clusterops::new(console)));
     Ok(fine_tuning)
 }
 
