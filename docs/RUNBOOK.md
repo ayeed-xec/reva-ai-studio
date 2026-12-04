@@ -455,7 +455,7 @@ kubectl get clusterqueue researcher-pool -o jsonpath='{.status.conditions[?(@.ty
 kubectl -n reva-finetune get localqueue researcher-jobs
 ```
 
-The ClusterQueue prints `True`. Its quota is the three free 48 GB shares on `worker-1` (the fourth holds the research model), 48 CPUs and 192 GiB of memory. The flavor sends every admitted job to nodes labelled `reva.miphi.ai/workload=researcher`. The studio itself hands a job to Kueue only when the shares are free and not held by a booking that is due, so Kueue is the second guard, not the first.
+The ClusterQueue prints `True`. Its quota is the three free 48 GB shares on `worker-1` (the fourth holds the research model), 48 CPUs and 192 GiB of memory. The flavor sends every admitted job to nodes labelled `reva.miphi.ai/workload=researcher`. The studio itself hands a job to Kueue only when the shares are free and the job's time limit (`max_run_hours`) ends before the next booked GPU session that would need one of them, so a queued job never holds a share a booking was promised. Kueue is the second guard, not the first. A long job therefore waits while bookings are close together; the job board says so.
 
 Rollback: `kubectl delete -f deploy/cluster/kueue/local-queue.yaml -f deploy/cluster/kueue/cluster-queue.yaml -f deploy/cluster/kueue/resource-flavor.yaml`.
 
