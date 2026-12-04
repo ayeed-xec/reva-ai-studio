@@ -14,10 +14,14 @@ use studio_ports::inference::{
 };
 use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 
+use crate::USE_RESEARCH_MODELS;
+
 const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(1023);
 const MAX_CONVERSATION_CHARS: usize = 32_000;
 const NOT_REACHABLE: &str = "The model is not reachable right now. Try again in a minute.";
 const NO_MODEL: &str = "No model is available right now. Try again in a minute.";
+const STUDENT_TIER: &[Tier] = &[Tier::Student];
+const BOTH_TIERS: &[Tier] = &[Tier::Student, Tier::Researcher];
 
 type Inference = Arc<dyn InferenceBackend>;
 type Meter = Arc<dyn ChatMeter<PluginState>>;
@@ -31,6 +35,7 @@ pub(crate) struct ModelList {
 #[derive(Serialize)]
 struct Model {
     id: String,
+    tier: &'static str,
 }
 
 #[derive(Deserialize)]
@@ -72,19 +77,21 @@ struct Failure {
 
 pub(crate) async fn models(
     Extension(inference): Extension<Inference>,
+    caller: Caller,
 ) -> Result<Json<ModelList>, Problem> {
-    let models = inference
-        .models(Tier::Student)
-        .await
-        .map_err(|error| refused(&error))?;
-    let (chat, embedding): (Vec<_>, Vec<_>) = models
+    let (chat, embedding): (Vec<_>, Vec<_>) = offered(&inference, reachable(&caller))
+        .await?
         .into_iter()
-        .partition(|model| model.kind == ModelKind::Chat);
-    let cards = |models: Vec<ModelInfo>| {
+        .partition(|(_, model)| model.kind == ModelKind::Chat);
+    let cards = |models: Vec<(Tier, ModelInfo)>| {
         models
             .into_iter()
-            .map(|model| Model {
+            .map(|(tier, model)| Model {
                 id: model.id.as_str().to_owned(),
+                tier: match tier {
+                    Tier::Student => "student",
+                    Tier::Researcher => "researcher",
+                },
             })
             .collect()
     };
@@ -94,6 +101,31 @@ pub(crate) async fn models(
     }))
 }
 
+fn reachable(caller: &Caller) -> &'static [Tier] {
+    if caller.holds(USE_RESEARCH_MODELS) {
+        BOTH_TIERS
+    } else {
+        STUDENT_TIER
+    }
+}
+
+async fn offered(inference: &Inference, tiers: &[Tier]) -> Result<Vec<(Tier, ModelInfo)>, Problem> {
+    let mut offered: Vec<(Tier, ModelInfo)> = Vec::new();
+    for &tier in tiers {
+        let listed = match inference.models(tier).await {
+            Ok(listed) => listed,
+            Err(_) if tier == Tier::Researcher => continue,
+            Err(error) => return Err(refused(&error)),
+        };
+        for model in listed {
+            if !offered.iter().any(|(_, seen)| seen.id == model.id) {
+                offered.push((tier, model));
+            }
+        }
+    }
+    Ok(offered)
+}
+
 pub(crate) async fn complete(
     Extension(inference): Extension<Inference>,
     Extension(meter): Extension<Meter>,
@@ -101,14 +133,14 @@ pub(crate) async fn complete(
     caller: Caller,
     Json(conversation): Json<Conversation>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, axum::Error>>>, Problem> {
-    let model = chosen_model(&inference, conversation.model.as_deref()).await?;
+    let (tier, model) = chosen_model(&inference, &caller, conversation.model.as_deref()).await?;
     let request = chat_request(model, conversation)?;
     let answer = meter
         .chat(
             &state,
             MeteredChat {
                 user: caller.user().as_uuid(),
-                tier: Tier::Student,
+                tier,
                 request,
             },
         )
@@ -117,31 +149,50 @@ pub(crate) async fn complete(
     Ok(Sse::new(answer.map(|event| sse_event(&event))).keep_alive(KeepAlive::default()))
 }
 
-async fn chosen_model(inference: &Inference, named: Option<&str>) -> Result<ModelId, Problem> {
-    if let Some(name) = named {
-        return ModelId::new(name).map_err(|error| {
-            Problem::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "invalid_model",
-                error.to_string(),
-            )
-        });
-    }
-    let listed = inference
-        .models(Tier::Student)
-        .await
-        .map_err(|error| refused(&error))?;
-    listed
+async fn chosen_model(
+    inference: &Inference,
+    caller: &Caller,
+    named: Option<&str>,
+) -> Result<(Tier, ModelId), Problem> {
+    let mut chat = offered(inference, reachable(caller))
+        .await?
         .into_iter()
-        .find(|model| model.kind == ModelKind::Chat)
-        .map(|model| model.id)
-        .ok_or_else(|| {
-            Problem::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "inference_unavailable",
-                NO_MODEL,
-            )
-        })
+        .filter(|(_, model)| model.kind == ModelKind::Chat);
+    let Some(name) = named else {
+        return chat
+            .next()
+            .map(|(tier, model)| (tier, model.id))
+            .ok_or_else(|| {
+                Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "inference_unavailable",
+                    NO_MODEL,
+                )
+            });
+    };
+    let id = ModelId::new(name).map_err(|error| {
+        Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_model",
+            error.to_string(),
+        )
+    })?;
+    if let Some((tier, _)) = chat.find(|(_, model)| model.id == id) {
+        return Ok((tier, id));
+    }
+    let research_only = !caller.holds(USE_RESEARCH_MODELS)
+        && inference
+            .models(Tier::Researcher)
+            .await
+            .is_ok_and(|listed| listed.iter().any(|model| model.id == id));
+    if research_only {
+        return Err(Problem::new(
+            StatusCode::FORBIDDEN,
+            "research_model",
+            "This model is for researchers. Choose a class model from the list.",
+        ));
+    }
+    Ok((Tier::Student, id))
 }
 
 fn chat_request(model: ModelId, conversation: Conversation) -> Result<ChatRequest, Problem> {

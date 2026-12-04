@@ -1,24 +1,40 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
+import { useShellNav } from '../../shell/useShellNav';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
 import { chatModelsQuery } from './api';
 import { Conversation } from './Conversation';
+import { answeredBy } from './modelName';
 
 export default function ChatPage() {
   const models = useQuery(chatModelsQuery);
+  const student = useShellNav().data?.person.roles.includes('Student') ?? false;
+  const [search] = useSearchParams();
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const list = models.data ?? [];
+  const asked = search.get('model');
+  const model =
+    [chosen, asked].find((id) => id !== null && id !== undefined && list.some((entry) => entry.id === id)) ??
+    list[0]?.id;
+  const who = model === undefined ? (student ? 'the class model' : 'the model') : answeredBy(model, student);
   return (
     <>
-      <PageHead title="Chat" subtitle="Ask the class model anything about your course. It can be wrong, so check important answers." />
+      <PageHead
+        title="Chat"
+        subtitle={`Ask ${who} anything about your course. It can be wrong, so check important answers.`}
+      />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
-        {(list) =>
-          list.length === 0 ? (
+        {(loaded) =>
+          loaded.length === 0 || model === undefined ? (
             <EmptyState
               title="The class model is not available right now"
               detail="Try again later, or tell the AI Lab administrators."
             />
           ) : (
-            <Conversation models={list.map((model) => model.id)} />
+            <Conversation models={loaded} model={model} onModel={setChosen} student={student} />
           )
         }
       </QueryStatus>

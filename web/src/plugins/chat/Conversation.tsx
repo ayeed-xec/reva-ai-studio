@@ -3,7 +3,8 @@ import { Button } from '../../ui/Button';
 import { Field, Select, TextArea } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
-import { CLASS_MODEL, modelName } from './modelName';
+import type { ChatModel } from './api';
+import { answeredBy, modelLabel, modelName } from './modelName';
 import { useChat, type Turn } from './useChat';
 
 const statusText: Record<Exclude<Turn['status'], 'complete' | 'failed'>, string> = {
@@ -14,12 +15,12 @@ const statusText: Record<Exclude<Turn['status'], 'complete' | 'failed'>, string>
 
 const starters = ['Explain gradient descent in simple words', 'What is overfitting and how do I spot it?'];
 
-function TurnView({ turn, who }: { turn: Turn; who: string }) {
+function TurnView({ turn }: { turn: Turn }) {
   return (
     <li className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-b-0">
       <p className="text-xs font-semibold text-muted">You</p>
       <p className="text-sm whitespace-pre-wrap text-ink">{turn.question}</p>
-      <p className="text-xs font-semibold text-muted">{who}</p>
+      <p className="text-xs font-semibold text-muted">{modelName(turn.model)}</p>
       {turn.answer === '' ? null : <p className="text-sm whitespace-pre-wrap text-text">{turn.answer}</p>}
       {turn.status === 'failed' ? (
         <p role="alert" className="text-sm font-medium text-err">
@@ -33,11 +34,17 @@ function TurnView({ turn, who }: { turn: Turn; who: string }) {
   );
 }
 
-export function Conversation({ models }: { models: readonly string[] }) {
-  const [model, setModel] = useState(models[0] ?? '');
+interface ConversationProps {
+  models: readonly ChatModel[];
+  model: string;
+  onModel: (model: string) => void;
+  student: boolean;
+}
+
+export function Conversation({ models, model, onModel, student }: ConversationProps) {
   const [draft, setDraft] = useState('');
   const chat = useChat(model);
-  const who = models.length === 1 ? CLASS_MODEL : modelName(model);
+  const only = models.length === 1 ? models[0] : undefined;
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,27 +79,36 @@ export function Conversation({ models }: { models: readonly string[] }) {
         ) : (
           <ol aria-label="Conversation" aria-live="polite">
             {chat.turns.map((turn, index) => (
-              <TurnView key={index} turn={turn} who={who} />
+              <TurnView key={index} turn={turn} />
             ))}
           </ol>
         )}
       </Panel>
       <form aria-label="Send a message" onSubmit={send} className="flex flex-col gap-3">
-        {models.length > 1 ? (
-          <Field label="Choose a model">
+        {only === undefined ? (
+          <Field
+            label="Choose a model"
+            {...(chat.turns.length === 0
+              ? {}
+              : { hint: 'Switching keeps this conversation; the next answer comes from the model you choose.' })}
+          >
             {(control) => (
               <Select
                 {...control}
                 value={model}
-                options={models.map((id) => ({ value: id, label: modelName(id) }))}
+                options={models.map((entry) => ({ value: entry.id, label: modelLabel(entry) }))}
                 onChange={(event) => {
-                  setModel(event.target.value);
+                  onModel(event.target.value);
                 }}
               />
             )}
           </Field>
-        ) : null}
-        <Field label="Message" hint={`Answers come from ${models.length === 1 ? 'the class model' : who}. It can be wrong, so check important answers.`}>
+        ) : (
+          <p className="text-sm text-text">
+            Model: <span className="font-semibold text-ink">{modelLabel(only)}</span>
+          </p>
+        )}
+        <Field label="Message" hint={`Answers come from ${answeredBy(model, student)}. It can be wrong, so check important answers.`}>
           {(control) => (
             <TextArea
               {...control}

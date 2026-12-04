@@ -82,7 +82,7 @@ export const handlers = [
   }),
   serveApi("/api/admin/contact", { contact: null }),
   serveApi("/api/labs/assigned", { labs: [] }),
-  serveApi("/api/chat/models", { models: [{ id: studentModel }], embedding_models: [] }),
+  serveApi("/api/chat/models", { models: [{ id: studentModel, tier: 'student' }], embedding_models: [] }),
   streamChat(tokenEvents(["Gradient", " descent", " steps", " downhill."])),
   serveApi("/api/monitoring/overview", overview),
   serveApi("/api/monitoring/gpus", gpuBoard),

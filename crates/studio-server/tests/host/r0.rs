@@ -7,7 +7,9 @@ use studio_ports::inference::InferenceError;
 use studio_ports::metrics::{GpuMetric, MetricsError, Point};
 use time::OffsetDateTime;
 
-use crate::support::{PASSWORD, STUDENT_MODEL, TestResult, r0_host};
+use crate::support::{
+    PASSWORD, RESEARCH_MODEL, STUDENT_MODEL, TestResult, r0_host, tiered_chat_host, usage_tiers,
+};
 
 const PERSONAS: [Persona; 4] = [Student, Faculty, Researcher, Admin];
 
@@ -43,13 +45,13 @@ fn r0_routes() -> Vec<R0Route> {
             Method::GET,
             "/api/chat/models",
             None,
-            &[Student, Faculty, Admin],
+            &[Student, Faculty, Researcher, Admin],
         ),
         route(
             Method::POST,
             "/api/chat/completions",
             Some(question()),
-            &[Student, Faculty, Admin],
+            &[Student, Faculty, Researcher, Admin],
         ),
         route(Method::GET, "/api/monitoring/gpus", None, &[Admin]),
         route(Method::GET, "/api/people/users", None, &[Admin]),
@@ -160,7 +162,88 @@ async fn chat_lists_the_student_models() -> TestResult {
 
     assert_eq!(
         answer.json()?,
-        json!({ "models": [{ "id": STUDENT_MODEL }], "embedding_models": [] })
+        json!({ "models": [{ "id": STUDENT_MODEL, "tier": "student" }], "embedding_models": [] })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn chat_lists_researcher_models_only_to_those_who_may_use_them() -> TestResult {
+    let host = tiered_chat_host().await?;
+    let both = json!({
+        "models": [
+            { "id": STUDENT_MODEL, "tier": "student" },
+            { "id": RESEARCH_MODEL, "tier": "researcher" },
+        ],
+        "embedding_models": [{ "id": "fixture-embed", "tier": "student" }],
+    });
+    let student_only = json!({
+        "models": [{ "id": STUDENT_MODEL, "tier": "student" }],
+        "embedding_models": [{ "id": "fixture-embed", "tier": "student" }],
+    });
+
+    for (persona, expected) in [
+        (Student, &student_only),
+        (Faculty, &student_only),
+        (Researcher, &both),
+        (Admin, &both),
+    ] {
+        let cookie = host.sign_in(persona).await?;
+        let answer = host
+            .send_as(&cookie, Method::GET, "/api/chat/models", None)
+            .await?;
+        assert_eq!(&answer.json()?, expected, "{persona:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn chat_refuses_a_researcher_model_to_a_student() -> TestResult {
+    let host = tiered_chat_host().await?;
+    let cookie = host.sign_in(Student).await?;
+    let body = json!({
+        "model": RESEARCH_MODEL,
+        "messages": [{ "role": "user", "content": "Hello" }],
+    });
+
+    let answer = host
+        .send_as(&cookie, Method::POST, "/api/chat/completions", Some(&body))
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::FORBIDDEN, "{}", answer.text);
+    assert_eq!(answer.json()?["code"], "research_model");
+    Ok(())
+}
+
+#[tokio::test]
+async fn chat_meters_each_answer_on_the_tier_of_its_model() -> TestResult {
+    let host = tiered_chat_host().await?;
+    let ask = |model: &str| json!({ "model": model, "messages": [{ "role": "user", "content": "Hello" }] });
+    let researcher = host.sign_in(Researcher).await?;
+    let admin = host.sign_in(Admin).await?;
+
+    for (cookie, body) in [
+        (&researcher, ask(RESEARCH_MODEL)),
+        (
+            &admin,
+            json!({ "messages": [{ "role": "user", "content": "Hello" }] }),
+        ),
+    ] {
+        let answer = host
+            .send_as(cookie, Method::POST, "/api/chat/completions", Some(&body))
+            .await?;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+        assert!(answer.text.contains("event: done"), "{}", answer.text);
+    }
+
+    let mut tiers = usage_tiers(&host, 2).await?;
+    tiers.sort();
+    assert_eq!(
+        tiers,
+        [
+            (RESEARCH_MODEL.to_owned(), Some("researcher".to_owned())),
+            (STUDENT_MODEL.to_owned(), Some("student".to_owned())),
+        ]
     );
     Ok(())
 }

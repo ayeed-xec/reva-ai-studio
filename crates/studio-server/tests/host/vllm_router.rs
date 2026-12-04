@@ -217,8 +217,11 @@ async fn the_model_list_keeps_the_configured_embedding_models_apart_from_chat() 
     assert_eq!(
         answer.json()?,
         json!({
-            "models": [{ "id": "first-model" }, { "id": "second-model" }],
-            "embedding_models": [{ "id": "bge-small-en-v1.5" }]
+            "models": [
+                { "id": "first-model", "tier": "student" },
+                { "id": "second-model", "tier": "student" },
+            ],
+            "embedding_models": [{ "id": "bge-small-en-v1.5", "tier": "student" }]
         })
     );
     Ok(())

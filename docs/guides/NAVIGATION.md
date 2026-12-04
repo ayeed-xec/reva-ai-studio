@@ -73,6 +73,8 @@ Someone with more than one role sees one block per role.
 | AI tools | Chat, Playground, Available models, Access keys | |
 | Account and help | My notifications, Add-ons, What's built | |
 
+Researchers and admins also see the researcher-tier models in **Chat** and **Available models**. The **Tier** column on Available models says whether a model is a Student or a Researcher model, and the Chat model picker labels each model the same way. Chat still starts on the student model; an answer from a researcher model counts against your token budget on the researcher tier. Students and faculty see only the student models.
+
 ## Old names
 
 Addresses did not change, so bookmarks still work. Only the names in the menu did.

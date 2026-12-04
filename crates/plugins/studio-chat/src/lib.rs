@@ -12,6 +12,7 @@ use studio_ports::inference::InferenceBackend;
 use studio_ports::metering::ChatMeter;
 
 pub const USE: Permission = Permission::new("chat.use");
+const USE_RESEARCH_MODELS: Permission = Permission::new("gateway.use_research_models");
 
 pub struct Chat {
     inference: Arc<dyn InferenceBackend>,

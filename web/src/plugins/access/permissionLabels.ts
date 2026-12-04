@@ -22,7 +22,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'shell.navigate': { label: 'Open the studio and use its menu', group: 'Learning' },
   'chat.use': { label: 'Chat with the class model', group: 'Learning' },
   'gateway.use': { label: 'Use the class model from notebooks and the playground', group: 'Learning' },
-  'gateway.use_research_models': { label: 'Use the research models with an access key or the playground', group: 'Learning' },
+  'gateway.use_research_models': { label: 'Use the research models in chat, the playground or with an access key', group: 'Learning' },
   'gateway.view_own_usage': { label: 'See your own AI token usage and budget', group: 'Learning' },
   'labs.open': { label: 'Open labs published to your batches', group: 'Learning' },
   'notebooks.open': { label: 'Open the notebook for a lab', group: 'Learning' },
