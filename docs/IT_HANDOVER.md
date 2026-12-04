@@ -80,6 +80,7 @@ All outbound traffic is made by `studio-server` unless the "From" column says ot
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy` | 443 HTTPS | GPU memory, utilisation, temperature, power; idle detection for bookings; alerts | Rancher API key (bearer). File: the metrics token | `[metrics] adapter = "prometheus"` |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` (Kubernetes API through Rancher) | 443 HTTPS | Read nodes and pods; create, get, list and delete pods and jobs in the listed namespaces (`reva-finetune`, `reva-sessions`) | Rancher API key (bearer). File: the compute token | `booking`, `finetune` or `queue` enabled |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
+| studio-server | `huggingface.co` | 443 HTTPS | Settings, Connections checks a saved Hugging Face token (`/api/whoami-v2`). Model downloads themselves run in the helper pod on the cluster, which reaches `huggingface.co` from there | The Hugging Face token, saved encrypted in Settings | A token saved in Settings |
 | studio-server | `gpu.reva.edu.in` `/v3/...` (Rancher's management API) | 443 HTTPS | List and, when `dry_run_only = false`, create Rancher users, bind project roles, deactivate users | same key | `clusterops` enabled |
 | studio-server | `login.microsoftonline.com` (the issuer in `studio.toml`): discovery document, token endpoint, signing keys | 443 HTTPS | Sign-in with OpenID Connect and PKCE. Scopes `openid profile email`. The id token only proves who the person is; the studio decides their role. The `groups` claim is read only when `[identity.groups]` is set | Client id plus client secret (secret file) | `[identity] adapter = "oidc"` |
 | studio-server | `login.microsoftonline.com` token endpoint, `graph.microsoft.com`, and the OneDrive download hosts Graph redirects to (`<tenant>-my.sharepoint.com`) | 443 HTTPS | OneDrive import on the Datasets page: list a person's folders and copy the files they choose (section 4.6). Downloads follow Graph's short-lived download address without the person's token | The same Entra application; one sealed refresh token per person who connected | `[datasets.onedrive]` set and single sign-on is Entra |
@@ -243,6 +244,7 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | Fine-tune and queue | `finetune_runs`, `finetune_run_metrics`, `finetune_run_artefacts`, `queue_jobs`, `queue_windows` | Owner id, run and job names, base model, dataset names, commands and job specifications (`jsonb`), reasons for windows, decisions | Indefinitely |
 | Datasets | `datasets_entries`, `datasets_versions`, `datasets_batches`, `datasets_in_notebooks`, `datasets_audit`, `datasets_uploads`, `datasets_people`, `datasets_storage_requests`, `datasets_onedrive_links`, `datasets_onedrive_pending`, `datasets_onedrive_imports` (migration 0038) | Owner id, dataset names, descriptions, sources and licences, whether a dataset holds personal data, who hid a dataset and why, storage requests with their free-text reason and decision, the display name on a connected OneDrive, the names of OneDrive files copied. `queue_jobs.datasets` lists the datasets a job used | Indefinitely, until the owner deletes a dataset (its versions, notebook choices and audit rows go with it). Unfinished uploads are removed after a day; OneDrive sign-in attempts after ten minutes |
 | Cluster console | `clusterops_actions`, `clusterops_runbook_runs`, `clusterops_serving_changes` | Which admin did what on which target and why, with the state before and after | Indefinitely; this is the record of cluster changes made through Studio |
+| Model uploads | `clusterops_model_uploads`, `clusterops_model_copies` | Which admin uploaded which model folder, how much has arrived, the model check, and each copy to a GPU server | Indefinitely. The files themselves are under `upload_dir` until an admin discards the upload on Model files |
 | Audit | `audit_events` | Actor id, method, path, status, request id, time of every change made through the API. Request bodies are not stored | Indefinitely. No clean-up job |
 | Administration | `admin_settings`, `admin_model_switches`, `monitoring_alerts`, `monitoring_rule_checks`, `studio_settings`, `studio_secrets` | User ids of who changed a setting or acknowledged an alert. `studio_settings` holds the values saved from the settings screens. `studio_secrets` holds secrets saved from the screens, sealed (encrypted), with who set them and when (migration 0032) | Indefinitely |
 | Work queue | `jobs` | The payload of each background job (ids and facts), attempts and errors | Indefinitely: finished jobs are not pruned |
@@ -446,7 +448,10 @@ session_port = 32222
 [clusterops.serving]
 tiers = ["student", "researcher"]
 data_dir = "/mnt/reva-data"
-helper_image = "registry.example.org/reva/helper:<TAG>"
+helper_image = "ghcr.io/ayeed-xec/reva-helper:<VERSION>@sha256:<DIGEST>"
+upload_dir = "/var/lib/reva-studio/model-uploads"
+max_upload_gib = 500
+gpu_memory_gib = 96
 
 [datasets]
 root = "/var/lib/reva-studio/datasets"
@@ -610,7 +615,7 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `alertmanager`, `prometheus` | `namespace/service:port` reached through the proxy |
 | `grafana_url` | Link shown on the monitoring page |
 | `session_host`, `session_port` | The address and port researchers use for their SSH sessions, shown to them; Studio itself never connects to it |
-| `[clusterops.serving]` | `tiers`, `data_dir` (absolute folder for models on the GPU servers), `helper_image` (a pod image that has the Hugging Face tool, used to download models) |
+| `[clusterops.serving]` | `tiers`, `data_dir` (absolute folder for models on the GPU servers), `helper_image` (the `reva-helper` image, pinned by digest: downloads models, checks folder sizes and receives uploaded models), `upload_dir` (folder on the studio host where uploaded models wait before they are copied; leave it out to turn uploads off), `max_upload_gib` (largest upload, default 500), `gpu_memory_gib` (memory of one GPU, used to warn when a model will not fit; 96 for the RTX PRO 6000) |
 
 **`[notebooks]`**: `browser_assets` is the folder with the in-browser notebook program that ships in the release. `server_origin` is the separate host name for notebook servers; without it, every lab runs in the browser even if a hub is configured (finding H1). `[notebooks.hub]`: `url` and `token_file` for the hub.
 
@@ -739,6 +744,7 @@ journalctl --user -u studio-server.service -n 50 --no-pager
 | Monitoring figures missing or old | Prometheus down, or the metrics key expired | RUNBOOK 2.2 | Rotate the key; Prometheus: MiPhi |
 | "Open notebook" unavailable (pilot hub) | Hub or Docker stopped, or a full disk | RUNBOOK 2.3: `sudo systemctl restart reva-jupyterhub` | Journal of the hub; Docker running? |
 | "Download lab" or "Submit your work" fails | File store missing or unmounted | RUNBOOK 2.6 | Do not restore over a mounted disk |
+| A model upload fails at the first part with 413 | nginx is missing the `/api/clusterops/models/uploads/` location | Browser network tab shows 413 | Copy that location from `deploy/rivo/nginx/reva-studio.conf` and reload nginx |
 | Cluster console shows errors or plans only | Key expired or scoped too narrowly; `dry_run_only = true` | Look at the status and the message on the page | Rotate or widen the key, deliberately (4.3) |
 | A cluster change was applied that should not have been | Console with `dry_run_only = false` | The console's action history shows who and why | Undo it in Rancher; set `dry_run_only = true`; restart |
 | No e-mail or Teams messages | SMTP relay or webhook rejects, or `[notifications]` missing | Log lines with `notifier` or the delivery rows with state `failed` | New relay password or webhook, restart |

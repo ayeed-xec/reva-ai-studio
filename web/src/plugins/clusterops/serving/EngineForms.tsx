@@ -11,13 +11,14 @@ const parsers = [
   { value: 'mistral', label: 'mistral (Mistral)' },
 ];
 
-interface ModelDraft {
+export interface ModelDraft {
   modelUrl: string;
   servedName: string;
   memory: string;
   longest: string;
   parser: string;
   template: string;
+  embedding: boolean;
 }
 
 function number(text: string) {
@@ -37,10 +38,11 @@ function model(engine: string, draft: ModelDraft): ClusterEngineModel {
     longest_request: number(draft.longest),
     tool_parser: optional(draft.parser),
     chat_template: optional(draft.template),
+    embedding: draft.embedding,
   };
 }
 
-function startingDraft(engine: ClusterEngine | undefined): ModelDraft {
+function startingDraft(engine: ClusterEngine | undefined, initial?: Partial<ModelDraft>): ModelDraft {
   return {
     modelUrl: '',
     servedName: '',
@@ -48,6 +50,8 @@ function startingDraft(engine: ClusterEngine | undefined): ModelDraft {
     longest: String(engine?.longest_request ?? ''),
     parser: engine?.tool_parser ?? '',
     template: '',
+    embedding: false,
+    ...initial,
   };
 }
 
@@ -136,6 +140,16 @@ function ModelFields({ draft, setDraft }: { draft: ModelDraft; setDraft: (draft:
           setDraft({ ...draft, parser });
         }}
       />
+      <label className="flex items-center gap-2 text-sm text-text md:col-span-2">
+        <input
+          type="checkbox"
+          checked={draft.embedding}
+          onChange={() => {
+            setDraft({ ...draft, embedding: !draft.embedding });
+          }}
+        />
+        Embedding model (turns text into vectors for search, not chat)
+      </label>
       <details className="md:col-span-2">
         <summary className="cursor-pointer text-sm font-medium text-ink">Advanced (defaults are fine)</summary>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -164,7 +178,7 @@ function ModelFields({ draft, setDraft }: { draft: ModelDraft; setDraft: (draft:
 
 interface FormProps {
   onReview: (action: ClusterAction) => void;
-  onCancel: () => void;
+  onCancel?: () => void;
 }
 
 function Shell({
@@ -177,11 +191,11 @@ function Shell({
   title: string;
   submit: string;
   onSubmit: () => void;
-  onCancel: () => void;
+  onCancel: (() => void) | undefined;
   children: React.ReactNode;
 }) {
   return (
-    <Panel title={title} actions={<Button onClick={onCancel}>Cancel</Button>}>
+    <Panel title={title} actions={onCancel === undefined ? undefined : <Button onClick={onCancel}>Cancel</Button>}>
       <form
         aria-label={title}
         className="grid gap-3 md:grid-cols-2"
@@ -201,8 +215,13 @@ function Shell({
   );
 }
 
-export function SwitchForm({ engine, onReview, onCancel }: FormProps & { engine: ClusterEngine }) {
-  const [draft, setDraft] = useState(startingDraft(engine));
+export function SwitchForm({
+  engine,
+  initial,
+  onReview,
+  onCancel,
+}: FormProps & { engine: ClusterEngine; initial?: Partial<ModelDraft> }) {
+  const [draft, setDraft] = useState(startingDraft(engine, initial));
   return (
     <Shell
       title={`Switch the model of ${engine.name}`}
@@ -220,10 +239,22 @@ export function SwitchForm({ engine, onReview, onCancel }: FormProps & { engine:
   );
 }
 
-export function AddForm({ tier, onReview, onCancel }: FormProps & { tier: ClusterTier }) {
-  const [name, setName] = useState('');
-  const [copyFrom, setCopyFrom] = useState(tier.engines[0]?.name ?? '');
-  const [draft, setDraft] = useState(startingDraft(undefined));
+export function AddForm({
+  tier,
+  name: givenName,
+  copyFrom: givenCopyFrom,
+  initial,
+  onReview,
+  onCancel,
+}: FormProps & {
+  tier: ClusterTier;
+  name?: string;
+  copyFrom?: string;
+  initial?: Partial<ModelDraft>;
+}) {
+  const [name, setName] = useState(givenName ?? '');
+  const [copyFrom, setCopyFrom] = useState(givenCopyFrom ?? tier.engines[0]?.name ?? '');
+  const [draft, setDraft] = useState(startingDraft(undefined, initial));
   return (
     <Shell
       title={`Add an engine to the ${tier.name} tier`}
@@ -265,7 +296,11 @@ export function AddForm({ tier, onReview, onCancel }: FormProps & { tier: Cluste
   );
 }
 
-export function SettingsForm({ engine, onReview, onCancel }: FormProps & { engine: ClusterEngine }) {
+export function SettingsForm({
+  engine,
+  onReview,
+  onCancel,
+}: FormProps & { engine: ClusterEngine; onCancel: () => void }) {
   const [draft, setDraft] = useState(startingDraft(engine));
   return (
     <Panel title={`Settings of ${engine.name}`} actions={<Button onClick={onCancel}>Cancel</Button>}>

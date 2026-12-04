@@ -23,11 +23,13 @@ const REVIEWS: Kind = Kind::custom(
 const STUDIO_HELPER: &str = "reva-helper";
 const DOCKER_HUB: &str = "registry-1.docker.io";
 const MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
-const NEEDED: [(&str, &str, &str, &str, bool); 13] = [
+const NEEDED: [(&str, &str, &str, &str, bool); 15] = [
     ("create", "batch", "jobs", "", true),
     ("list", "batch", "jobs", "", true),
     ("get", "", "pods", "log", true),
+    ("get", "", "pods", "proxy", true),
     ("create", "", "pods", "proxy", true),
+    ("update", "", "pods", "proxy", true),
     ("get", "", "services", "proxy", true),
     ("create", "", "secrets", "", true),
     ("patch", "", "secrets", "", true),

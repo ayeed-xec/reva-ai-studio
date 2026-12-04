@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { answerOf, studioApi } from '../../api/client';
+import { answerOf, completed, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
 import type { PillTone } from '../../ui/Pill';
 
@@ -36,6 +36,14 @@ export type ClusterEngine = Schemas['ClusterEngine'];
 export type ClusterEngineModel = Schemas['ClusterEngineModel'];
 export type ClusterServingChange = Schemas['ClusterServingChange'];
 export type ClusterServingMove = Schemas['ClusterServingStepRequest']['step'];
+export type ClusterModelFiles = Schemas['ClusterModelFiles'];
+export type ClusterModelCheck = Schemas['ClusterModelCheck'];
+export type ClusterTransfer = Schemas['ClusterTransfer'];
+export type ClusterUpload = Schemas['ClusterUpload'];
+export type ClusterUploadList = Schemas['ClusterUploadList'];
+export type ClusterAnswers = Schemas['ClusterAnswers'];
+export type ClusterReadiness = Schemas['ClusterReadiness'];
+export type ClusterFinding = Schemas['ClusterFinding'];
 
 const refreshEvery = 30 * 1000;
 
@@ -129,11 +137,77 @@ export const storageQuery = queryOptions({
   refetchInterval: refreshEvery,
 });
 
+const liveEvery = 5 * 1000;
+
 export const modelFilesQuery = queryOptions({
   queryKey: [...consoleKey, 'models'],
   queryFn: () => answerOf(studioApi.GET('/api/clusterops/models')),
-  refetchInterval: refreshEvery,
+  refetchInterval: (query) =>
+    query.state.data?.transfers.some((transfer) => transfer.state === 'starting' || transfer.state === 'running') ===
+    true
+      ? liveEvery
+      : refreshEvery,
 });
+
+function copying(list: ClusterUploadList | undefined) {
+  return (
+    list?.uploads.some((upload) =>
+      upload.copies.some((copy) => copy.state === 'waiting' || copy.state === 'sending'),
+    ) === true
+  );
+}
+
+export const uploadsQuery = queryOptions({
+  queryKey: [...consoleKey, 'models', 'uploads'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/models/uploads')),
+  refetchInterval: (query) => (copying(query.state.data) ? liveEvery : refreshEvery),
+});
+
+export function discardUpload(id: string) {
+  return completed(
+    studioApi.DELETE('/api/clusterops/models/uploads/{id}', {
+      params: { path: { id } },
+    }),
+  );
+}
+
+export const answersQuery = (tier: string) =>
+  queryOptions({
+    queryKey: [...consoleKey, 'serving', 'answers', tier],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET('/api/clusterops/serving/answers/{tier}', {
+          params: { path: { tier } },
+        }),
+      ),
+    retry: false,
+  });
+
+export const readinessQuery = queryOptions({
+  queryKey: [...consoleKey, 'readiness'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/readiness')),
+  staleTime: 60 * 1000,
+});
+
+export const verdictWords: Record<ClusterFinding['verdict'], { label: string; tone: PillTone }> = {
+  ready: { label: 'Ready', tone: 'ok' },
+  warning: { label: 'Check', tone: 'warn' },
+  blocked: { label: 'Blocks', tone: 'err' },
+  unknown: { label: 'Not known yet', tone: 'neutral' },
+};
+
+export function modelPath(folder: string) {
+  return `/data/models/${folder}`;
+}
+
+export function gigabytes(bytes: number) {
+  const value = bytes / 1_000_000_000;
+  return value >= 10
+    ? `${value.toFixed(0)} GB`
+    : value >= 0.1
+      ? `${value.toFixed(1)} GB`
+      : `${String(Math.ceil(bytes / 1_000_000))} MB`;
+}
 
 export const servingQuery = queryOptions({
   queryKey: [...consoleKey, 'serving'],
@@ -241,6 +315,8 @@ export const changeWords: Record<string, string> = {
   add_engine: 'Add the engine',
   remove_engine: 'Remove the engine',
   change_engine_settings: 'Change the settings of',
+  copy_uploaded_model: 'Copy an uploaded model to the tier',
+  add_model_volume: 'Add the model volume',
 };
 
 export const areaPages: Partial<Record<ClusterArea['id'], string>> = {
