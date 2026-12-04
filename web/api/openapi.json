@@ -7145,7 +7145,7 @@
             }
           },
           "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
+            "description": "The signed-in person lacks the permission this route requires, aiDAPTIV sessions are not offered to them, or they have no cluster access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7166,6 +7166,16 @@
           },
           "422": {
             "description": "The time is not a bookable slot start, or the caller's GPU time does not cover the slot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster accounts could not be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9166,6 +9176,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClusterSessionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/sessions/capacity": {
+      "get": {
+        "operationId": "getClusterSessionCapacity",
+        "responses": {
+          "200": {
+            "description": "How many aiDAPTIV sessions are in use, who holds each offload drive, how the researcher server's slices are split and how full the offload drives are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterCapacity"
                 }
               }
             }
@@ -19156,6 +19223,9 @@
           "starts_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BookingKind"
           }
         }
       },
@@ -19174,7 +19244,10 @@
           "ended_at",
           "minutes_held",
           "created_at",
-          "loan"
+          "loan",
+          "kind",
+          "connect_command",
+          "session_note"
         ],
         "properties": {
           "id": {
@@ -19254,6 +19327,21 @@
                 "type": "null"
               }
             ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BookingKind"
+          },
+          "connect_command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session_note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -19285,7 +19373,8 @@
           "borrow_from",
           "days",
           "slices",
-          "bookings"
+          "bookings",
+          "aidaptiv"
         ],
         "additionalProperties": false,
         "properties": {
@@ -19329,6 +19418,16 @@
             "items": {
               "$ref": "#/components/schemas/Booking"
             }
+          },
+          "aidaptiv": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AidaptivOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -27158,6 +27257,192 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        }
+      },
+      "BookingKind": {
+        "type": "string",
+        "enum": [
+          "gpu",
+          "aidaptiv"
+        ],
+        "description": "gpu is an ordinary GPU session; aidaptiv is a MiPhi aiDAPTIV fine-tuning session reached over SSH."
+      },
+      "AidaptivOffer": {
+        "type": "object",
+        "required": [
+          "free",
+          "total",
+          "can_book",
+          "note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "free": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "can_book": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ClusterCapacity": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "slices",
+          "drives",
+          "dashboard"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sessions": {
+            "$ref": "#/components/schemas/AidaptivSessionUse"
+          },
+          "slices": {
+            "$ref": "#/components/schemas/ResearcherSliceSplit"
+          },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffloadDrive"
+            }
+          },
+          "dashboard": {
+            "type": "string"
+          }
+        }
+      },
+      "AidaptivSessionUse": {
+        "type": "object",
+        "required": [
+          "total",
+          "in_use",
+          "free",
+          "holders",
+          "without_slot"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "in_use": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffloadSlotHolder"
+            }
+          },
+          "without_slot": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OffloadSlotHolder": {
+        "type": "object",
+        "required": [
+          "slot",
+          "user"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slot": {
+            "type": "string"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ResearcherSliceSplit": {
+        "type": "object",
+        "required": [
+          "servers",
+          "total",
+          "researcher_model",
+          "bookings",
+          "aidaptiv",
+          "other",
+          "free"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "researcher_model": {
+            "type": "integer"
+          },
+          "bookings": {
+            "type": "integer"
+          },
+          "aidaptiv": {
+            "type": "integer"
+          },
+          "other": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          }
+        }
+      },
+      "OffloadDrive": {
+        "type": "object",
+        "required": [
+          "claim",
+          "used_bytes",
+          "capacity_bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "used_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "capacity_bytes": {
+            "type": [
+              "integer",
+              "null"
             ]
           }
         }

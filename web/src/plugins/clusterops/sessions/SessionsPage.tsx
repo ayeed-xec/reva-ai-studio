@@ -18,6 +18,7 @@ import {
   type ClusterSetting,
 } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { CapacityPanel } from './CapacityPanel';
 
 function hintOf(setting: ClusterSetting) {
   const note = setting.note ?? '';
@@ -171,6 +172,7 @@ export default function SessionsPage() {
       <ConsoleLinks />
       {change === null ? (
         <div className="flex flex-col gap-4">
+          <CapacityPanel />
           <QueryStatus query={sessions} loading="Loading the sessions" failure="The sessions could not be loaded">
             {(list) => (
               <>

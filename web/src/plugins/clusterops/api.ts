@@ -27,6 +27,9 @@ export type ClusterSession = Schemas['ClusterSession'];
 export type ClusterSessionList = Schemas['ClusterSessionList'];
 export type ClusterSetting = Schemas['ClusterSetting'];
 export type ClusterSessionSettings = Schemas['ClusterSessionSettings'];
+export type ClusterCapacity = Schemas['ClusterCapacity'];
+export type OffloadSlotHolder = Schemas['OffloadSlotHolder'];
+export type OffloadDrive = Schemas['OffloadDrive'];
 export type ClusterStorageVolume = Schemas['ClusterStorageVolume'];
 export type ClusterStorageList = Schemas['ClusterStorageList'];
 export type ClusterServerFiles = Schemas['ClusterServerFiles'];
@@ -115,6 +118,12 @@ export const logQuery = (namespace: string, name: string) =>
 export const sessionsQuery = queryOptions({
   queryKey: [...consoleKey, 'sessions'],
   queryFn: () => answerOf(studioApi.GET('/api/clusterops/sessions')),
+  refetchInterval: refreshEvery,
+});
+
+export const capacityQuery = queryOptions({
+  queryKey: [...consoleKey, 'session-capacity'],
+  queryFn: () => answerOf(studioApi.GET('/api/clusterops/sessions/capacity')),
   refetchInterval: refreshEvery,
 });
 

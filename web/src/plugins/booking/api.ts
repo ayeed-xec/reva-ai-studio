@@ -9,6 +9,8 @@ export type Booking = Schemas['Booking'];
 export type BookingAction = Schemas['BookingAction'];
 export type BookingBoard = Schemas['BookingBoard'];
 export type BookingDay = Schemas['BookingDay'];
+export type BookingKind = Schemas['BookingKind'];
+export type AidaptivOffer = Schemas['AidaptivOffer'];
 export type BookingPool = Schemas['BookingPool'];
 export type BookingSlot = Schemas['BookingSlot'];
 export type BookingState = Schemas['BookingState'];
@@ -21,7 +23,7 @@ export type SliceNow = Schemas['SliceNow'];
 
 interface HolderDeskApi {
   board: () => Promise<BookingBoard>;
-  book: (startsAt: string) => Promise<Booking>;
+  book: (startsAt: string, kind: BookingKind) => Promise<Booking>;
   joinStandby: () => Promise<Booking>;
   act: (id: string, action: BookingAction) => Promise<Booking>;
 }
@@ -31,8 +33,8 @@ export type HolderPool = Extract<BookingPool, 'researcher'>;
 export const holderDeskApi: Record<HolderPool, HolderDeskApi> = {
   researcher: {
     board: () => answerOf(studioApi.GET('/api/booking/researcher/board')),
-    book: (startsAt) =>
-      answerOf(studioApi.POST('/api/booking/researcher/bookings', { body: { starts_at: startsAt } })),
+    book: (startsAt, kind) =>
+      answerOf(studioApi.POST('/api/booking/researcher/bookings', { body: { starts_at: startsAt, kind } })),
     joinStandby: () => answerOf(studioApi.POST('/api/booking/researcher/standby')),
     act: (id, action) =>
       answerOf(studioApi.POST('/api/booking/researcher/bookings/{id}/{action}', { params: { path: { id, action } } })),
