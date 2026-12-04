@@ -327,7 +327,7 @@ Five images carry the work that runs outside `studio-server`. Their Dockerfiles 
 | `ghcr.io/ayeed-xec/reva-notebook-grader` | `[grading] image` | Docker on the studio host | Run by `studio-server` with no network, a read-only disk and user 65534. Holds the notebook libraries plus `nbclient`. |
 | `ghcr.io/ayeed-xec/reva-gpu-session` | `[booking.sessions] image` | Cluster, namespace `reva-finetune` | `start-session` starts JupyterLab on port 8888. The studio does not open a route to it yet; see `docs/OPEN_QUESTIONS.md`. |
 | `ghcr.io/ayeed-xec/reva-trainer` | `[finetune] trainer_image` | Cluster, namespace `reva-finetune` | `python -m reva_train` runs a LoRA or QLoRA fine-tune. See the trainer notes below. |
-| `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh` and `du`. Downloads models and reports folder sizes. |
+| `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh`, `du` and Python. Downloads models, reports folder sizes and receives models uploaded in the browser (9.13). |
 | `ghcr.io/ayeed-xec/reva-pytorch` | `[queue] images` | Cluster, namespace `reva-finetune` | The official PyTorch image with a non-root user added; the queue starts every job with `runAsNonRoot`, which the official image alone fails. |
 
 A tag is published once: the workflow stops if the tag already exists, so publish a new tag for every change. Each run's summary lists every image as `name@sha256:<digest>`. Put the tag and that digest in `studio.toml` (`ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:...`), and the same for the helper in `deploy/cluster/storage/prepare-claims.yaml`, then restart `studio-server`. The digest is what the cluster pulls, so a re-pushed tag cannot change what runs. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
@@ -670,6 +670,54 @@ Sharing: **Ask to share it** sends a card (name, source, licence, who may use it
 
 Rollback: remove `"models"` from `[plugins] enabled` and restart. Private engines stop when their booking ends; delete any left with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/private-model`. The files and records stay.
 
+### 9.13 Add models from the console, and leave practice mode
+
+The cluster console can bring a model onto the GPU servers and serve it without SSH or Rancher. This is the admin's way; researchers' own models (9.12) reach a tier through an approved share request instead. Open **Cluster console, Model files, Add a model**. The steps are: choose a tier and where the model comes from (Hugging Face, or a folder on the admin's computer); wait until the files are on every server of the tier and the model check passes; serve it by replacing the model of an engine or by adding an engine; check that the tier's router lists it.
+
+What the studio needs for this:
+
+1. **The helper image.** Publish `reva-helper` (section 8) and set its tag and digest in `studio.toml`:
+
+   ```toml
+   [clusterops.serving]
+   tiers = ["student", "researcher"]
+   data_dir = "/mnt/reva-data"
+   helper_image = "ghcr.io/ayeed-xec/reva-helper:<VERSION>@sha256:<DIGEST>"
+   upload_dir = "/var/lib/reva-studio/model-uploads"
+   max_upload_gib = 500
+   gpu_memory_gib = 96
+   ```
+
+   `data_dir` is the folder on each GPU server that holds `models/`; on rivo it is `/mnt/reva-data`. `upload_dir` is on the studio host and must have room for the largest model; leave it out to turn uploads off. `gpu_memory_gib` is the memory of one GPU and is used only to warn when a model will not fit.
+2. **nginx.** Uploads are sent in 16 MiB parts. `deploy/rivo/nginx/reva-studio.conf` has a location for `/api/clusterops/models/uploads/` that allows 64 MiB bodies and does not buffer them. Copy it into the live site and run `sudo nginx -t && sudo systemctl reload nginx`.
+3. **Cluster rights.** Load `deploy/cluster/rancher/studio-roles.yaml` again (`kubectl apply -f`). It adds `reva-studio-console-models`, which is bound in `reva-inference` only: `kubectl create rolebinding reva-studio-console-models -n reva-inference --clusterrole=reva-studio-console-models --user=<console user id>`. The console write roles also gained `persistentvolumes` and `persistentvolumeclaims` create, for adding an engine's model volume (`docs/SECURITY_REVIEW.md`, steps 7 and 8).
+4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into the secret `reva-hf-token` in `reva-inference`, and the helper reads it as the `HF_TOKEN` environment variable. It is never on a command line, in the change history or in a log.
+
+Then restart the studio and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
+
+| Check | What it looks at | When it blocks |
+|---|---|---|
+| The helper image has the download tool | `helper_image` is the studio's `reva-helper` image, pinned by digest | It is another image (a warning if it is not pinned) |
+| The helper image can be fetched | The registry answers for the image | The registry has no such image (a warning if it is private) |
+| Helper programs start on the cluster | Helper pods already in `reva-inference` | One of them could not pull the image |
+| Cluster rights | One access review for each right the model steps use | Any right is missing |
+| data_dir is the folder the engines read | The folder each engine's model volume points at | An engine reads its model from outside `data_dir` |
+| Model uploads have a staging folder | `upload_dir` exists and can be written | It is set but cannot be written (a warning if it is not set) |
+| A Hugging Face token is saved | Whether a token is saved | Never; without one only public models download |
+
+Practice mode can be turned off when nothing blocks and the first and fourth checks are green.
+
+When nothing blocks and MiPhi agree, leave practice mode:
+
+1. In `studio.toml`, set `dry_run_only = false` under `[clusterops]`.
+2. `studio-server --check-config`, then `systemctl --user restart studio-server.service`.
+3. On **Model files**, press **Check folder sizes** for one server. When the check finishes it lists the folders under `models/`, and the readiness panel shows that helper programs start.
+4. Add a small public model (for example `BAAI/bge-small-en-v1.5`) to the student tier from Hugging Face, check its folder, and stop there: do not serve it unless an engine is free.
+
+Rollback: set `dry_run_only = true` and restart. Nothing on the cluster changes; helper Jobs that are running finish on their own, and finished Jobs are deleted after seven days. Folders already copied stay; delete them on **Model files** while practice mode is off, or leave them.
+
+Uploads stay in `upload_dir` until an admin discards them on **Model files**. A failed copy is retried by the studio's job queue for up to 30 attempts; it continues from the bytes the helper already has.
+
 ## 10. Model API keys
 
 Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.
@@ -695,7 +743,7 @@ If single sign-on breaks, sign in as the emergency administrator (the sign-in pa
 
 1. **Administration, Connections**. Enter the address (the class model router and the researcher model router each have their own card) and paste a new token if it changed, then **Save**.
 2. **Check connection** makes one harmless read and says, in one sentence, whether it worked.
-3. A saved connection is used after a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
+3. A saved connection is used after a restart. The Hugging Face card is the exception: its token is used by the next model download without a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
 
 ### 11.3 The key file
 

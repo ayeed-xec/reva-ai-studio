@@ -57,7 +57,7 @@ pub(crate) async fn preview(
     Json(request): Json<PreviewRequest>,
 ) -> Result<Json<Plan>, ConsoleFailure> {
     Ok(Json(
-        actions::prepare(&console, &request.action, state.clock.now()).await?,
+        actions::prepare(&state, &console, &request.action).await?,
     ))
 }
 
