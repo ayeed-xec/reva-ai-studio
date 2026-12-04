@@ -77,6 +77,9 @@ command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
+[booking.aidaptiv]
+enabled = false
+
 [finetune]
 namespace = "reva-finetune"
 trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0@sha256:7fa20aedaf3a90f3fffacf04a5e6a78a315ded7de52a4467d8eedb34a53f8543"
@@ -130,7 +133,8 @@ alertmanager = "cattle-monitoring-system/alertmanager:9093"
 prometheus = "cattle-monitoring-system/prometheus:9090"
 grafana_url = "https://grafana.example.org"
 rancher_url = "https://cluster.example.org"
-session_host = "gpu.example.org"
+session_host = "10.37.0.16"
+session_port = 32222
 
 [clusterops.serving]
 tiers = ["student", "researcher"]

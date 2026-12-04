@@ -79,6 +79,7 @@ All outbound traffic is made by `studio-server` unless the "From" column says ot
 | studio-server | `gpu.reva.edu.in` `/student/v1`, and `/researcher/v1` when `[inference.researcher]` is set | 443 HTTPS | Chat, model list, embeddings, the gateway for lab code and access keys | Rancher API key sent as a bearer token to MiPhi's `inference-auth`. Files: the router token, and the researcher router token | `[inference] adapter = "vllm_router"` |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy` | 443 HTTPS | GPU memory, utilisation, temperature, power; idle detection for bookings; alerts | Rancher API key (bearer). File: the metrics token | `[metrics] adapter = "prometheus"` |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` (Kubernetes API through Rancher) | 443 HTTPS | Read nodes and pods; create, get, list and delete pods and jobs in the listed namespaces (`reva-finetune`, `reva-sessions`) | Rancher API key (bearer). File: the compute token | `booking`, `finetune` or `queue` enabled |
+| studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | aiDAPTIV sessions: read the `finetune-config` and `finetune-pod-template` config maps, list pods, create a researcher's home claim if missing, create (server-side apply) and delete `aidaptiv-<user>` pods in `reva-finetune` | Rancher API key (bearer). File: the console token | `[booking.aidaptiv] enabled = true` and the Features switch on |
 | studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
 | studio-server | `gpu.reva.edu.in` `/v3/...` (Rancher's management API) | 443 HTTPS | List and, when `dry_run_only = false`, create Rancher users, bind project roles, deactivate users | same key | `clusterops` enabled |
 | studio-server | `login.microsoftonline.com` (the issuer in `studio.toml`): discovery document, token endpoint, signing keys | 443 HTTPS | Sign-in with OpenID Connect and PKCE. Scopes `openid profile email`. The id token only proves who the person is; the studio decides their role. The `groups` claim is read only when `[identity.groups]` is set | Client id plus client secret (secret file) | `[identity] adapter = "oidc"` |
@@ -239,7 +240,7 @@ All of it sits in one PostgreSQL database, `reva_studio`. Table names carry the 
 | Model gateway | `gateway_usage`, `gateway_lab_tokens`, `gateway_access_keys`, `gateway_class_answer_lengths`, `gateway_user_caps`, `gateway_labs`, `gateway_settings` | Per request: user id, lab, model, outcome, token counts, timings. **No prompt or answer text.** Lab tokens and personal access keys (migration 0023: name, expiry, last use) are stored as hashes with an expiry. The answer length of a live class session | Indefinitely. No clean-up job |
 | GPU hour requests | `people_compute_requests`, `people_compute_charges` | Student id, the minutes and GPU size asked for, the **free-text reason**, who endorsed and who decided, the decision note, minutes charged per booking (migrations 0024 and 0029) | Indefinitely. No clean-up job |
 | Notifications | `notifications_preferences`, `notifications_deliveries`, `notifications_templates`, `notifications_due_soon` | Recipient id and name, e-mail address or Teams channel, quiet hours, time zone, the message facts and subject, errors | Indefinitely. No clean-up job |
-| Booking | `booking_slices`, `booking_bookings`, `booking_transitions`, `booking_loans`, `booking_lending_switches`, `booking_drift`, `booking_reconciliations` | User id, when and which GPU slice, check-in and end times, minutes used | Indefinitely |
+| Booking | `booking_slices`, `booking_bookings`, `booking_transitions`, `booking_loans`, `booking_lending_switches`, `booking_drift`, `booking_reconciliations`, `booking_aidaptiv` (migration 0041) | User id, when and which GPU slice, check-in and end times, minutes used. For an aiDAPTIV booking: the person's Rancher user id and cluster user name, the pod and offload drive it used, and when it started and stopped | Indefinitely; an aiDAPTIV row goes with its booking |
 | Fine-tune and queue | `finetune_runs`, `finetune_run_metrics`, `finetune_run_artefacts`, `queue_jobs`, `queue_windows` | Owner id, run and job names, base model, dataset names, commands and job specifications (`jsonb`), reasons for windows, decisions | Indefinitely |
 | Datasets | `datasets_entries`, `datasets_versions`, `datasets_batches`, `datasets_in_notebooks`, `datasets_audit`, `datasets_uploads`, `datasets_people`, `datasets_storage_requests`, `datasets_onedrive_links`, `datasets_onedrive_pending`, `datasets_onedrive_imports` (migration 0038) | Owner id, dataset names, descriptions, sources and licences, whether a dataset holds personal data, who hid a dataset and why, storage requests with their free-text reason and decision, the display name on a connected OneDrive, the names of OneDrive files copied. `queue_jobs.datasets` lists the datasets a job used | Indefinitely, until the owner deletes a dataset (its versions, notebook choices and audit rows go with it). Unfinished uploads are removed after a day; OneDrive sign-in attempts after ten minutes |
 | Cluster console | `clusterops_actions`, `clusterops_runbook_runs`, `clusterops_serving_changes` | Which admin did what on which target and why, with the state before and after | Indefinitely; this is the record of cluster changes made through Studio |
@@ -406,6 +407,9 @@ command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
+[booking.aidaptiv]
+enabled = false
+
 [finetune]
 namespace = "reva-finetune"
 trainer_image = "registry.example.org/reva/trainer:<TAG>"
@@ -440,7 +444,7 @@ watched_namespaces = ["reva-inference", "reva-finetune", "reva-sessions"]
 alertmanager = "cattle-monitoring-system/rancher-monitoring-alertmanager:9093"
 prometheus = "cattle-monitoring-system/rancher-monitoring-prometheus:9090"
 grafana_url = "<GRAFANA_ADDRESS>"
-session_host = "gpu.reva.edu.in"
+session_host = "10.37.0.16"
 session_port = 32222
 
 [clusterops.serving]
@@ -590,6 +594,7 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `[booking.researcher]` | `opens_hour`, `closes_hour` (local hours) and `slot_hours`. Only researchers book; students fine-tune in the class pool |
 | `slices` | The bookable units: `id`, `node`, `gpu`, `mig_instance`, `size_gb`, `pool`, `resource` (the Kubernetes resource name the device plugin advertises), `purpose`, `bookable`. A unit the cluster does not advertise shows as drift |
 | `[booking.sessions]` | What a booking starts: `namespace`, `image`, `command`, `memory_mib`, `stop_grace_seconds` (time to save work before a stop) |
+| `[booking.aidaptiv]` | `enabled` (default `false`) lets researchers with cluster access book a MiPhi aiDAPTIV session instead of a plain GPU session, once the **Researchers can book aiDAPTIV sessions** switch on **Administration, Features** is also on. `stop_grace_seconds` (default 30) is the time an aiDAPTIV pod gets to stop. Needs `[clusterops]`. Setup in RUNBOOK 9.11 |
 | `reconcile_namespaces` | Where Studio looks for workloads that hold a slice without a booking |
 
 **`[finetune]`**: `namespace`, `trainer_image` and `trainer_command` (must run as a non-root user, no added capabilities), `artefact_root` (where runs write adapters and checkpoints), `memory_mib`, and `models`, the base models people can choose. `[finetune.student_pool]` turns on class fine-tuning for students: `node`, `slice_resource` and `slices` (the MIG instances), `slice_memory_gib`, `budget_gib` (the most one run may need), `runs_per_slice`, `run_minutes`, `max_steps`, `daily_minutes`, `runner_command`, `runner_memory_mib`, `dataset_max_kib`, `utc_offset` and `models` (ids from `models`). It needs `artefact_claim`. Setup and rollback are in RUNBOOK 9.8.
@@ -609,7 +614,8 @@ Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by de
 | `watched_namespaces` | Namespaces the console reads. Must include `reva-inference`, where models are served |
 | `alertmanager`, `prometheus` | `namespace/service:port` reached through the proxy |
 | `grafana_url` | Link shown on the monitoring page |
-| `session_host`, `session_port` | The address and port researchers use for their SSH sessions, shown to them; Studio itself never connects to it |
+| `session_host`, `session_port` | The address and port researchers use for their SSH sessions, shown to them; Studio itself never connects to it. On rivo: `session_host = "10.37.0.16"`; `session_port` defaults to 32222 |
+| `offload_dashboard` | Optional. The address of the Grafana NVMe Offload dashboard. Without it the console links to a Grafana search for it |
 | `[clusterops.serving]` | `tiers`, `data_dir` (absolute folder for models on the GPU servers), `helper_image` (a pod image that has the Hugging Face tool, used to download models) |
 
 **`[notebooks]`**: `browser_assets` is the folder with the in-browser notebook program that ships in the release. `server_origin` is the separate host name for notebook servers; without it, every lab runs in the browser even if a hub is configured (finding H1). `[notebooks.hub]`: `url` and `token_file` for the hub.
@@ -780,9 +786,10 @@ MiPhi:
 21. Is Kueue installed; which images may researchers run; where do checkpoints live?
 22. Which registry holds the grader, session, trainer and helper images, and is a pull secret needed?
 23. How rivo mounts the `studio-datasets` ReadWriteMany claim at `/var/lib/reva-studio/datasets` (Longhorn's NFS share manager is inside the cluster), and whether that volume is in the cluster's backups (RUNBOOK 9.10).
+24. aiDAPTIV sessions from bookings (RUNBOOK 9.11): may Studio turn on `[booking.aidaptiv]`; should `${USER_ID}` in `finetune-pod-template` be the researcher's cluster user name; may Studio's key create pods and volume claims in `reva-finetune`; may aiDAPTIV sessions use the R1 to R3 slices that bookings use; and which Grafana address is the NVMe Offload dashboard.
 
 The platform owner (the university):
 
-24. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
-25. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
-26. Section 5.1 lists every table up to migration 0032. Migrations 0026 to 0028 and 0031 add no tables: a queue admission time, the teaching-rights permissions and an admin contact setting, the removal of the prompt retention setting, and the research-model permissions. A later migration must add its tables to 5.1.
+25. Retention period for each data group in 5.1, and a leaver and erasure procedure (today deletion is by hand).
+26. `[grants]` has only the fixed-allowance adapter on `main`: is that acceptable for go-live?
+27. Section 5.1 lists every table up to migration 0032. Migrations 0026 to 0028 and 0031 add no tables: a queue admission time, the teaching-rights permissions and an admin contact setting, the removal of the prompt retention setting, and the research-model permissions. A later migration must add its tables to 5.1.

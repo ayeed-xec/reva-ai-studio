@@ -631,6 +631,28 @@ The dataset files are not in `studio-backup`: they live on the Longhorn volume, 
 
 Rollback: remove `"datasets"` from `[plugins] enabled` and restart. The pages and the notebook mounts go; the files and records stay. Removing the claim with `kubectl` removes the files too.
 
+### 9.11 aiDAPTIV sessions from a booking
+
+MiPhi's aiDAPTIV (Phison) fine-tuning sessions run on `worker-1` in `reva-finetune`, one per offload drive. Studio can start one when a researcher checks in to a booking and stop it when the booking ends. It stays off until MiPhi agrees (the questions are in IT_HANDOVER section 11). The capacity view works without it.
+
+1. **Connect details.** In `[clusterops]` set `session_host = "10.37.0.16"`. `session_port` defaults to `32222`; leave it out unless MiPhi move the SSH port. Researchers see `ssh -p 32222 <user>@10.37.0.16` on their booking, and the cluster console shows the same address.
+2. **Check MiPhi's settings.** `kubectl -n reva-finetune get configmap finetune-config -o yaml` must list `offload_claims` (`finetune-offload-slot-1..4`, or the names separated by commas), `home_size` (such as `50Gi`), `home_storage_class` (such as `longhorn`) and `idle_timeout_seconds`. `node_label` is optional; without it the capacity view counts the slices of the servers labelled `reva.miphi.ai/workload=researcher`. `kubectl -n reva-finetune get configmap finetune-pod-template -o jsonpath='{.data.pod\.yaml}'` must use `${USER_ID}` (the researcher's cluster user name), `${HOME_CLAIM}`, `${OFFLOAD_CLAIM}` and `${IDLE_TIMEOUT_SECONDS}`, and name the pod `aidaptiv-${USER_ID}`. Studio refuses a template that leaves any other `${...}` unfilled.
+3. **Capacity view.** Open **Cluster console, Fine-tuning sessions**. The aiDAPTIV capacity panel shows the sessions in use out of the number of offload drives, who holds each drive, how the researcher server's slices are split, and how full each offload drive is. "Not reported" means Prometheus has no `kubelet_volume_stats_used_bytes` for the drive, which is normal for local volumes. The Grafana link searches for the NVMe Offload dashboard; to link the dashboard itself, set `offload_dashboard = "https://<grafana>/d/<id>"` in `[clusterops]`. Admins who can read the cluster also see a short card on **Monitoring and alerts**.
+4. **Turn on booking (only after MiPhi agree).** Add to `studio.toml`:
+
+   ```toml
+   [booking.aidaptiv]
+   enabled = true
+   stop_grace_seconds = 30
+   ```
+
+   Restart (`systemctl --user restart studio-server.service`). Then on **Administration, Features**, under Booking, switch on **Researchers can book aiDAPTIV sessions** and **Save**. Both are needed: the setting says the cluster is ready, the switch lets admins pause it without a restart. Studio's cluster key must be able to create and delete pods, and create persistent volume claims, in `reva-finetune`. `[clusterops]` must be set; the studio does not start if `[booking.aidaptiv]` is on without it.
+5. **Check once.** As a researcher whose **Cluster access** is on (People page), the booking page says "aiDAPTIV: N of 4 free". Choose **aiDAPTIV session**, book the current time and check in. `kubectl -n reva-finetune get pod aidaptiv-<user>` is `Running`, `kubectl -n reva-finetune get pvc finetune-home-<Rancher user id>` is `Bound`, and the booking shows the command to connect. Press **End session**: the pod is deleted within the grace time. The home folder is kept.
+
+What the researcher sees: students never see aiDAPTIV. A researcher without cluster access sees why they cannot choose it. If all sessions are in use at check-in, the booking says so and the session starts as soon as one ends, while the booking lasts; the studio retries every minute. The GPU idle rule does not stop an aiDAPTIV session; the template's own idle timeout does. A session someone started by hand (`aidaptiv-<user>` already running before the booking) is left alone and the booking says so.
+
+Rollback: switch **Researchers can book aiDAPTIV sessions** off on the Features screen. New aiDAPTIV bookings stop at once; bookings already made still start and stop as booked. To stop everything, set `enabled = false` in `[booking.aidaptiv]`, restart, and delete what is left with `kubectl -n reva-finetune delete pod aidaptiv-<user>` for each session that should not keep running. Home folders are not deleted.
+
 ## 10. Model API keys
 
 Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.
