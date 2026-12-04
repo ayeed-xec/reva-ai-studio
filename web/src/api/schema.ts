@@ -5695,7 +5695,7 @@ export interface components {
         };
         ClusterFolderScan: {
             at: string;
-            state: "running" | "done" | "failed";
+            state: "running" | "done" | "failed" | "unreadable";
             folders: components["schemas"]["ClusterFolder"][];
         };
         ClusterServerFiles: {

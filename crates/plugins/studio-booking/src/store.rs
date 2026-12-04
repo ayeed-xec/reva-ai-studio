@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::domain::booking::Booking;
 use crate::domain::drift::{Drift, DriftKind};
 use crate::domain::lifecycle::{BookingState, Ending, Session, Stage};
-use crate::domain::names::{BookingId, Pool, SliceId};
+use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slice::Slice;
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
@@ -25,6 +25,8 @@ struct BookingRow {
     ends_at: Option<OffsetDateTime>,
     checked_in_at: Option<OffsetDateTime>,
     session_started_at: Option<OffsetDateTime>,
+    session_lost_at: Option<OffsetDateTime>,
+    minutes_lost: i32,
     ended_at: Option<OffsetDateTime>,
     charged_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
@@ -77,6 +79,8 @@ struct Columns {
     ends_at: Option<OffsetDateTime>,
     checked_in_at: Option<OffsetDateTime>,
     session_started_at: Option<OffsetDateTime>,
+    session_lost_at: Option<OffsetDateTime>,
+    minutes_lost: i32,
     ended_at: Option<OffsetDateTime>,
     minutes_held: Option<i32>,
 }
@@ -186,8 +190,9 @@ pub async fn insert_booking(
     let inserted = sqlx::query!(
         r#"INSERT INTO booking_bookings
                (id, user_id, pool, state, slice_id, starts_at, ends_at, checked_in_at,
-                session_started_at, ended_at, minutes_held, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)"#,
+                session_started_at, session_lost_at, minutes_lost, ended_at, minutes_held,
+                created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)"#,
         booking.id.as_uuid(),
         booking.holder.as_uuid(),
         booking.pool as Pool,
@@ -197,6 +202,8 @@ pub async fn insert_booking(
         columns.ends_at,
         columns.checked_in_at,
         columns.session_started_at,
+        columns.session_lost_at,
+        columns.minutes_lost,
         columns.ended_at,
         columns.minutes_held,
         now,
@@ -231,7 +238,8 @@ pub async fn save_booking(
     sqlx::query!(
         r#"UPDATE booking_bookings SET
                state = $2, slice_id = $3, starts_at = $4, ends_at = $5, checked_in_at = $6,
-               session_started_at = $7, ended_at = $8, minutes_held = $9, updated_at = $10
+               session_started_at = $7, session_lost_at = $8, minutes_lost = $9, ended_at = $10,
+               minutes_held = $11, updated_at = $12
            WHERE id = $1"#,
         booking.id.as_uuid(),
         columns.state as BookingState,
@@ -240,6 +248,8 @@ pub async fn save_booking(
         columns.ends_at,
         columns.checked_in_at,
         columns.session_started_at,
+        columns.session_lost_at,
+        columns.minutes_lost,
         columns.ended_at,
         columns.minutes_held,
         now,
@@ -247,6 +257,36 @@ pub async fn save_booking(
     .execute(executor)
     .await?;
     Ok(())
+}
+
+pub async fn set_session_closed(
+    executor: impl PgExecutor<'_>,
+    booking: BookingId,
+    closed: bool,
+    now: OffsetDateTime,
+) -> Result<(), BookingError> {
+    sqlx::query!(
+        "UPDATE booking_bookings SET session_closed = $2, updated_at = $3 WHERE id = $1",
+        booking.as_uuid(),
+        closed,
+        now,
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub async fn closed_sessions(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<BookingId>, BookingError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM booking_bookings WHERE state = 'active' AND session_closed"
+    )
+    .fetch_all(executor)
+    .await?
+    .into_iter()
+    .map(BookingId::from_uuid)
+    .collect())
 }
 
 pub async fn mark_charged(
@@ -296,8 +336,8 @@ pub async fn booking_for_update(
     sqlx::query_as!(
         BookingRow,
         r#"SELECT id, user_id, pool AS "pool: Pool", state AS "state: BookingState", slice_id,
-                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,
-                  created_at
+                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,
+                  minutes_lost, ended_at, charged_at, created_at
            FROM booking_bookings
            WHERE id = $1
            FOR UPDATE"#,
@@ -316,8 +356,8 @@ pub async fn bookings_by_id(
     sqlx::query_as!(
         BookingRow,
         r#"SELECT id, user_id, pool AS "pool: Pool", state AS "state: BookingState", slice_id,
-                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,
-                  created_at
+                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,
+                  minutes_lost, ended_at, charged_at, created_at
            FROM booking_bookings
            WHERE id = ANY($1)"#,
         ids,
@@ -336,8 +376,8 @@ pub async fn bookings_in_state(
     sqlx::query_as!(
         BookingRow,
         r#"SELECT id, user_id, pool AS "pool: Pool", state AS "state: BookingState", slice_id,
-                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,
-                  created_at
+                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,
+                  minutes_lost, ended_at, charged_at, created_at
            FROM booking_bookings
            WHERE state = $1
            ORDER BY created_at"#,
@@ -357,8 +397,8 @@ pub async fn standby_queue(
     sqlx::query_as!(
         BookingRow,
         r#"SELECT id, user_id, pool AS "pool: Pool", state AS "state: BookingState", slice_id,
-                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,
-                  created_at
+                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,
+                  minutes_lost, ended_at, charged_at, created_at
            FROM booking_bookings
            WHERE state = 'standby' AND pool = $1
            ORDER BY created_at
@@ -381,8 +421,8 @@ pub async fn holder_bookings(
     sqlx::query_as!(
         BookingRow,
         r#"SELECT id, user_id, pool AS "pool: Pool", state AS "state: BookingState", slice_id,
-                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,
-                  created_at
+                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,
+                  minutes_lost, ended_at, charged_at, created_at
            FROM booking_bookings
            WHERE user_id = $1 AND pool = $2
              AND (state IN ('standby', 'confirmed', 'active')
@@ -409,8 +449,8 @@ pub async fn bookings_overlapping(
     sqlx::query_as!(
         BookingRow,
         r#"SELECT id, user_id, pool AS "pool: Pool", state AS "state: BookingState", slice_id,
-                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,
-                  created_at
+                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,
+                  minutes_lost, ended_at, charged_at, created_at
            FROM booking_bookings
            WHERE starts_at < $2 AND ends_at > $1
            ORDER BY starts_at, slice_id"#,
@@ -428,8 +468,8 @@ pub async fn ended_uncharged(executor: impl PgExecutor<'_>) -> Result<Vec<Bookin
     sqlx::query_as!(
         BookingRow,
         r#"SELECT id, user_id, pool AS "pool: Pool", state AS "state: BookingState", slice_id,
-                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,
-                  created_at
+                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,
+                  minutes_lost, ended_at, charged_at, created_at
            FROM booking_bookings
            WHERE state IN ('completed', 'reclaimed') AND charged_at IS NULL
            ORDER BY ended_at"#
@@ -522,11 +562,15 @@ fn columns(stage: Stage) -> Columns {
         ends_at: slot.map(TimeSlot::end),
         checked_in_at: milestones.checked_in_at,
         session_started_at: milestones.session_started_at,
+        session_lost_at: milestones.session_lost_at,
+        minutes_lost: minutes(milestones.minutes_lost),
         ended_at: milestones.ended_at,
-        minutes_held: stage
-            .ending()
-            .map(|ending| i32::try_from(ending.held().get()).unwrap_or(i32::MAX)),
+        minutes_held: stage.ending().map(|ending| minutes(ending.held())),
     }
+}
+
+fn minutes(value: Minutes) -> i32 {
+    i32::try_from(value.get()).unwrap_or(i32::MAX)
 }
 
 fn booking(row: BookingRow) -> Result<Booking, BookingError> {
@@ -544,11 +588,15 @@ fn booking(row: BookingRow) -> Result<Booking, BookingError> {
     };
     let held = || slot.ok_or_else(|| corrupt("no slot"));
     let checked_in = || row.checked_in_at.ok_or_else(|| corrupt("no check-in time"));
+    let minutes_lost = Minutes::new(
+        u32::try_from(row.minutes_lost).map_err(|_| corrupt("negative lost minutes"))?,
+    );
     let ending = || -> Result<Ending, BookingError> {
         Ok(Ending {
             checked_in_at: checked_in()?,
             started_at: row.session_started_at,
             ended_at: row.ended_at.ok_or_else(|| corrupt("no end time"))?,
+            minutes_lost,
         })
     };
     let stage = match row.state {
@@ -559,6 +607,8 @@ fn booking(row: BookingRow) -> Result<Booking, BookingError> {
             Session {
                 checked_in_at: checked_in()?,
                 started_at: row.session_started_at,
+                lost_at: row.session_lost_at,
+                minutes_lost,
             },
         ),
         BookingState::Completed => Stage::Completed(held()?, ending()?),

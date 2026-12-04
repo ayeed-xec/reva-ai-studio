@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,\n                  created_at\n           FROM booking_bookings\n           WHERE state = $1\n           ORDER BY created_at",
+  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,\n                  minutes_lost, ended_at, charged_at, created_at\n           FROM booking_bookings\n           WHERE starts_at < $2 AND ends_at > $1\n           ORDER BY starts_at, slice_id",
   "describe": {
     "columns": [
       {
@@ -75,38 +75,34 @@
       },
       {
         "ordinal": 9,
-        "name": "ended_at",
+        "name": "session_lost_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 10,
+        "name": "minutes_lost",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "charged_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        {
-          "Custom": {
-            "name": "booking_state",
-            "kind": {
-              "Enum": [
-                "standby",
-                "confirmed",
-                "active",
-                "completed",
-                "released",
-                "cancelled",
-                "reclaimed"
-              ]
-            }
-          }
-        }
+        "Timestamptz",
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -120,9 +116,11 @@
       true,
       true,
       true,
+      false,
+      true,
       true,
       false
     ]
   },
-  "hash": "ced25e17829e0f9baa8c23267cf00de72f1505d79e5afdbe606167acd4469ab7"
+  "hash": "c752880d0f11a6dd3a5f1ee385aebd8923b1e1eb2ed3731cc95d513f121adf42"
 }

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::PgPool;
-use studio_compute::names::WorkloadName;
+use studio_compute::workload::{Workload, WorkloadPhase};
 use studio_ports::metrics::{GpuMetric, MetricsError, RangeQuery};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -12,7 +12,7 @@ use crate::desk::Desk;
 use crate::domain::booking::Booking;
 use crate::domain::drift::booked;
 use crate::domain::idle::{LOOK_BACK, idle_for};
-use crate::domain::lifecycle::{BookingState, Event, IDLE_LIMIT, Session, Stage};
+use crate::domain::lifecycle::{BookingState, Event, IDLE_LIMIT, Stage};
 use crate::domain::names::BookingId;
 use crate::error::BookingError;
 use crate::service;
@@ -29,6 +29,8 @@ pub struct ClockRun {
     pub reclaimed: usize,
     pub sessions_started: usize,
     pub sessions_stopped: usize,
+    pub sessions_lost: usize,
+    pub sessions_restored: usize,
     pub charged: usize,
 }
 
@@ -140,23 +142,21 @@ async fn converge_sessions(
             return Ok(());
         }
     };
-    let mut running: BTreeMap<BookingId, Vec<&WorkloadName>> = BTreeMap::new();
+    let mut labelled: BTreeMap<BookingId, Vec<&Workload>> = BTreeMap::new();
     for workload in &workloads {
         if let Some(booking) = booked(workload) {
-            running
-                .entry(booking)
-                .or_default()
-                .push(&workload.spec.name);
+            labelled.entry(booking).or_default().push(workload);
         }
     }
-    let ids: Vec<Uuid> = running.keys().map(|id| id.as_uuid()).collect();
+    let ids: Vec<Uuid> = labelled.keys().map(|id| id.as_uuid()).collect();
     for ended in store::bookings_by_id(db, &ids)
         .await?
         .into_iter()
         .filter(|booking| booking.stage.state().is_ended())
     {
         let mut stopped = true;
-        for name in running.get(&ended.id).into_iter().flatten() {
+        for workload in labelled.get(&ended.id).into_iter().flatten() {
+            let name = &workload.spec.name;
             if let Err(error) =
                 sessions::stop_named(desk.compute.as_ref(), &desk.settings.sessions, name).await
             {
@@ -168,35 +168,57 @@ async fn converge_sessions(
             run.sessions_stopped += 1;
         }
     }
-    for active in store::bookings_in_state(db, BookingState::Active).await? {
-        if !matches!(
-            active.stage,
-            Stage::Active(
-                _,
-                Session {
-                    started_at: None,
-                    ..
-                }
-            )
-        ) {
+    let active = store::bookings_in_state(db, BookingState::Active).await?;
+    let ids: Vec<Uuid> = active.iter().map(|booking| booking.id.as_uuid()).collect();
+    let fine_tuning: BTreeSet<BookingId> = aidaptiv::store::rows(db, &ids)
+        .await?
+        .into_iter()
+        .map(|row| row.booking)
+        .collect();
+    let closed: BTreeSet<BookingId> = store::closed_sessions(db).await?.into_iter().collect();
+    for booking in active {
+        let Stage::Active(_, session) = booking.stage else {
             continue;
-        }
-        let settled = if running.contains_key(&active.id) {
-            settle::record_start(desk, db, active, now).await
-        } else {
-            settle::start_session(desk, db, active, now).await
         };
-        if matches!(
-            settled.stage,
-            Stage::Active(
-                _,
-                Session {
-                    started_at: Some(_),
-                    ..
-                }
-            )
-        ) {
-            run.sessions_started += 1;
+        let running = labelled.get(&booking.id).is_some_and(|workloads| {
+            workloads
+                .iter()
+                .any(|workload| workload.phase == WorkloadPhase::Running)
+        });
+        let was_started = session.started_at.is_some();
+        let settled = if fine_tuning.contains(&booking.id) {
+            if was_started {
+                continue;
+            }
+            settle::start_session(desk, db, booking, now).await
+        } else if running {
+            if was_started && session.lost_at.is_none() {
+                continue;
+            }
+            settle::record_start(desk, db, booking, now).await
+        } else if closed.contains(&booking.id) {
+            continue;
+        } else if was_started {
+            let lost = if session.lost_at.is_none() {
+                tracing::warn!(booking = %booking.id, "the booked session is no longer running; it is started again and the time it is down is not charged");
+                service::apply_if_due(desk, db, booking.id, Event::SessionLost, now)
+                    .await?
+                    .unwrap_or(booking)
+            } else {
+                booking
+            };
+            run.sessions_lost += usize::from(session.lost_at.is_none());
+            settle::start_session(desk, db, lost, now).await
+        } else {
+            settle::start_session(desk, db, booking, now).await
+        };
+        if let Stage::Active(_, now_session) = settled.stage {
+            if now_session.started_at.is_some() && !was_started {
+                run.sessions_started += 1;
+            }
+            if now_session.lost_at.is_none() && session.lost_at.is_some() {
+                run.sessions_restored += 1;
+            }
         }
     }
     Ok(())

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, ended_at, charged_at,\n                  created_at\n           FROM booking_bookings\n           WHERE id = ANY($1)",
+  "query": "SELECT id, user_id, pool AS \"pool: Pool\", state AS \"state: BookingState\", slice_id,\n                  starts_at, ends_at, checked_in_at, session_started_at, session_lost_at,\n                  minutes_lost, ended_at, charged_at, created_at\n           FROM booking_bookings\n           WHERE user_id = $1 AND pool = $2\n             AND (state IN ('standby', 'confirmed', 'active')\n                  OR (state IN ('completed', 'reclaimed') AND charged_at IS NULL)\n                  OR created_at >= $3)\n           ORDER BY created_at DESC\n           LIMIT 50",
   "describe": {
     "columns": [
       {
@@ -75,23 +75,45 @@
       },
       {
         "ordinal": 9,
-        "name": "ended_at",
+        "name": "session_lost_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 10,
+        "name": "minutes_lost",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "charged_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid",
+        {
+          "Custom": {
+            "name": "booking_pool",
+            "kind": {
+              "Enum": [
+                "student",
+                "researcher"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -105,9 +127,11 @@
       true,
       true,
       true,
+      false,
+      true,
       true,
       false
     ]
   },
-  "hash": "3663f13e97d35b216e6a7b331436c5a752d0845bf5d556e6c817c1aa58efc79d"
+  "hash": "0711a12735fa09b4c57c4e047233109ecfdcb3c234d41297d66fe8a44fc3863c"
 }
