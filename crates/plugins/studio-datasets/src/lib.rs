@@ -48,7 +48,7 @@ pub const STUDENTS_SHARE: PolicyField = PolicyField::flag(
 pub const ONEDRIVE: PolicyField = PolicyField::flag(
     "datasets.onedrive",
     "People can import from OneDrive",
-    "When this is off, nobody can connect OneDrive or start a copy from it. Copies already running finish.",
+    "When this is off, nobody can connect OneDrive or start a copy from it. Copies already running finish, and people already connected can still disconnect.",
     true,
 );
 
@@ -61,7 +61,7 @@ fn quota(key: &'static str, label: &'static str, help: &'static str, gib: u32) -
 
 pub struct Datasets {
     desk: Arc<Desk>,
-    policies: &'static [PolicyField],
+    policies: [PolicyField; 4],
 }
 
 pub struct OneDriveAccess {
@@ -109,12 +109,7 @@ impl Datasets {
                 student_quota,
                 researcher_quota,
             }),
-            policies: Box::leak(Box::new([
-                STUDENTS_SHARE,
-                ONEDRIVE,
-                student_quota,
-                researcher_quota,
-            ])),
+            policies: [STUDENTS_SHARE, ONEDRIVE, student_quota, researcher_quota],
         })
     }
 }
@@ -132,8 +127,8 @@ impl Plugin for Datasets {
         "People keep datasets, share them, use them in notebooks and jobs, and copy them from OneDrive."
     }
 
-    fn policies(&self) -> &'static [PolicyField] {
-        self.policies
+    fn policies(&self) -> &[PolicyField] {
+        &self.policies
     }
 
     fn permissions(&self) -> &'static [Permission] {

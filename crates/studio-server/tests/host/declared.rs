@@ -1,0 +1,223 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use studio_auth::roles;
+use studio_db::TestDb;
+use studio_server::adapters::{OneDriveLink, Ports, optional_plugins};
+use studio_server::config::Config;
+use studio_server::registry::{self, Registry};
+use uuid::Uuid;
+
+use crate::support::TestResult;
+
+const MANIFEST_SCHEMA: &str =
+    include_str!("../../../../spec/plugin-protocol/v1/manifest.schema.json");
+
+const EVERY_PLUGIN: &str = r#"
+    [server]
+    listen = "127.0.0.1:8080"
+    metrics_listen = "127.0.0.1:9464"
+    public_url = "https://studio.example.org"
+
+    [database]
+    url_file = "/etc/reva-studio/database_url"
+
+    [identity]
+    adapter = "local"
+
+    [inference]
+    adapter = "fake"
+
+    [metrics]
+    adapter = "fake"
+
+    [blobs]
+    adapter = "fake"
+
+    [plugins]
+    enabled = ["grading", "booking", "finetune", "queue", "notebooks", "datasets", "clusterops"]
+
+    [compute]
+    adapter = "fake"
+    namespaces = ["reva-finetune", "reva-sessions"]
+
+    [grading]
+    adapter = "fake"
+
+    [grants]
+    adapter = "fake"
+    student_minutes = 600
+    researcher_minutes = 1200
+
+    [booking]
+    utc_offset = "+05:30"
+    days_ahead = 3
+    reconcile_namespaces = ["reva-sessions"]
+    slices = [
+        { id = "R1", node = "gpu-node-a", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher sessions", bookable = true },
+    ]
+
+    [booking.researcher]
+    opens_hour = 8
+    closes_hour = 20
+    slot_hours = 4
+
+    [booking.sessions]
+    namespace = "reva-sessions"
+    image = "registry.example.org/reva/gpu-session:1"
+    command = ["start-session"]
+    memory_mib = 16384
+    stop_grace_seconds = 120
+
+    [finetune]
+    namespace = "reva-finetune"
+    trainer_image = "registry.example.org/reva/trainer:2026.11"
+    trainer_command = ["python", "-m", "reva_train"]
+    artefact_root = "/artefacts/finetune"
+    memory_mib = 16384
+    models = [
+        { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
+    ]
+
+    [queue]
+    namespace = "reva-finetune"
+    local_queue = "researcher-jobs"
+    gpu_resource = "nvidia.com/mig-2g.48gb"
+    pool_shares = 3
+    memory_mib = 65536
+    checkpoint_root = "/checkpoints"
+    checkpoint_claim = "researcher-checkpoints"
+    max_run_hours = 72
+    utc_offset = "+05:30"
+    images = ["registry.example.org/reva/pytorch:1"]
+
+    [notebooks]
+    browser_assets = "/srv/jupyterlite"
+
+    [datasets]
+    root = "/var/lib/reva-studio/datasets"
+    claim = "studio-datasets"
+    student_quota_gib = 2
+    researcher_quota_gib = 50
+    max_file_gib = 10
+
+    [clusterops]
+    api_url = "https://cluster.example.org"
+    token_file = "__TOKEN__"
+    dry_run_only = true
+    pool_label = "reva.example.org/pool"
+    gpu_resources = ["nvidia.com/gpu"]
+    watched_namespaces = ["reva-inference", "reva-finetune", "reva-sessions"]
+    alertmanager = "cattle-monitoring-system/alertmanager:9093"
+    prometheus = "cattle-monitoring-system/prometheus:9090"
+    grafana_url = "https://grafana.example.org"
+    rancher_url = "https://cluster.example.org"
+    session_host = "gpu.example.org"
+
+    [clusterops.serving]
+    tiers = ["student", "researcher"]
+    data_dir = "/mnt/reva-data"
+    helper_image = "registry.example.org/reva/helper:1"
+"#;
+
+fn cluster_token() -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let path = std::env::temp_dir().join(format!("studio-declared-{}", Uuid::new_v4()));
+    fs::write(&path, "fixture cluster token\n")?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    Ok(path)
+}
+
+fn every_plugin(database: &TestDb) -> Result<Registry, Box<dyn std::error::Error>> {
+    let token = cluster_token()?;
+    let text = EVERY_PLUGIN.replace("__TOKEN__", &token.display().to_string());
+    let mut config = Config::parse(&text, Path::new("studio.toml"))?;
+    let pool = database.db().pool();
+    let ports = Ports::from_config(
+        config.inference.as_ref(),
+        config.metrics.as_ref(),
+        &config.blobs,
+        &config.notifications,
+        pool,
+    )?;
+    let mut available = registry::compiled_in(&ports, Vec::new())?;
+    available.extend(optional_plugins(
+        &mut config,
+        &ports,
+        pool,
+        OneDriveLink::default(),
+    )?);
+    let registry = Registry::new(available);
+    fs::remove_file(token)?;
+    Ok(registry?)
+}
+
+#[tokio::test]
+async fn every_permission_a_built_in_role_grants_is_declared_by_a_plugin() -> TestResult {
+    let database = TestDb::new().await?;
+    let registry = every_plugin(&database)?;
+
+    let unknown = roles::unknown_permissions(database.db().pool(), &registry.catalogue()).await?;
+
+    assert_eq!(unknown, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn every_permission_an_extension_may_request_is_declared_by_a_plugin() -> TestResult {
+    let database = TestDb::new().await?;
+    let registry = every_plugin(&database)?;
+    let catalogue = registry.catalogue();
+    let schema: Value = serde_json::from_str(MANIFEST_SCHEMA)?;
+    let names = schema
+        .pointer("/$defs/permission/enum")
+        .and_then(Value::as_array)
+        .ok_or("the manifest schema lists no permissions")?;
+
+    let undeclared: BTreeSet<&str> = names
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|name| catalogue.find(name).is_none())
+        .collect();
+
+    assert!(!names.is_empty());
+    assert_eq!(undeclared, BTreeSet::new());
+    Ok(())
+}
+
+fn web_routes() -> Result<String, Box<dyn std::error::Error>> {
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/plugins");
+    let mut text = String::new();
+    for entry in fs::read_dir(plugins)? {
+        let index = entry?.path().join("index.tsx");
+        if index.is_file() {
+            text.push_str(&fs::read_to_string(index)?.replace('"', "'"));
+        }
+    }
+    Ok(text)
+}
+
+#[tokio::test]
+async fn every_menu_entry_opens_a_page_of_the_web_app() -> TestResult {
+    let database = TestDb::new().await?;
+    let registry = every_plugin(&database)?;
+    let routes = web_routes()?;
+
+    let dead: BTreeSet<&str> = registry
+        .navigation()
+        .into_iter()
+        .map(|(_, entry)| entry.path)
+        .filter(|path| {
+            !routes.contains(&format!(
+                "path: '{}', element",
+                path.trim_start_matches('/')
+            ))
+        })
+        .collect();
+
+    assert!(!registry.navigation().is_empty());
+    assert_eq!(dead, BTreeSet::new());
+    Ok(())
+}
