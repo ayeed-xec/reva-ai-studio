@@ -168,7 +168,7 @@ fn read_notebooks(
     }
 }
 
-fn read_lab(
+pub(crate) fn read_lab(
     folder: &str,
     mut files: BTreeMap<String, Vec<u8>>,
     problems: &mut Vec<Problem>,

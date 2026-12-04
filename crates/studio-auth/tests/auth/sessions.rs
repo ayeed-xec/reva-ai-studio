@@ -211,6 +211,7 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
             "kaggle.use",
             "labs.browse_library",
             "labs.create",
+            "labs.edit_library",
             "notifications.set_preferences",
             "people.endorse_request",
             "people.view_own_cohorts",

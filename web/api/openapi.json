@@ -4716,6 +4716,256 @@
         }
       }
     },
+    "/api/labs/library/labs/{id}/versions": {
+      "post": {
+        "operationId": "editLibraryLab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryLabEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The edit, saved as a new library version. Earlier versions do not change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLabSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone saved a newer version since base_version (library_lab_moved).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The edited lab has problems (library_lab_invalid, with a problem list), or nothing changed (library_lab_unchanged).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryBundleRefused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/versions/{version}/restore": {
+      "post": {
+        "operationId": "restoreLibraryLab",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The old version, saved again as the newest version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLabSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The version is the same as the newest one (library_lab_unchanged).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/history": {
+      "get": {
+        "operationId": "libraryLabHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every upload, edit, restore, hide and show of a library lab, newest first. Solutions and hidden checks are named, never shown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLabHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/labs/library/labs/{id}/compare": {
       "get": {
         "operationId": "compareLibraryVersions",
@@ -34880,6 +35130,227 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UnattributedPod"
+            }
+          }
+        }
+      },
+      "LibraryLabEdit": {
+        "type": "object",
+        "required": [
+          "base_version",
+          "manifest"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version the edit starts from; it must still be the newest."
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/LibraryManifest"
+          },
+          "starter": {
+            "type": "string",
+            "description": "A new starter.ipynb; leave out to keep the current one."
+          },
+          "solution": {
+            "type": "string",
+            "description": "A new solution.ipynb; leave out to keep the current one."
+          },
+          "checks": {
+            "type": "string",
+            "description": "A new checks.py; leave out to keep the current one."
+          }
+        }
+      },
+      "LibraryLabSaved": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "LibraryDiffLine": {
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "same",
+              "added",
+              "removed",
+              "skipped"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "The line, or for skipped the number of unchanged lines left out."
+          }
+        }
+      },
+      "LibraryFileChange": {
+        "type": "object",
+        "required": [
+          "name",
+          "change",
+          "diff"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "starter.ipynb",
+              "solution.ipynb",
+              "checks.py"
+            ]
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ]
+          },
+          "diff": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LibraryDiffLine"
+            },
+            "description": "Only for a changed starter notebook; never for the solution or the checks."
+          }
+        }
+      },
+      "LibraryPerson": {
+        "type": "object",
+        "required": [
+          "name",
+          "roles"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LibraryLabEvent": {
+        "type": "object",
+        "required": [
+          "kind",
+          "version",
+          "restored_from",
+          "file_name",
+          "by",
+          "at",
+          "changes",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "edit",
+              "restore",
+              "hidden",
+              "shown"
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "restored_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryChange"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFileChange"
+            }
+          }
+        }
+      },
+      "LibraryLabHistory": {
+        "type": "object",
+        "required": [
+          "id",
+          "can_edit",
+          "events"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "can_edit": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryLabEvent"
             }
           }
         }

@@ -40,6 +40,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'labs.publish': { label: 'Publish labs to a batch', group: 'Teaching' },
   'labs.manage_team': { label: 'Choose who teaches a lab', group: 'Teaching' },
   'labs.browse_library': { label: 'Browse the lab library and copy labs from it', group: 'Teaching' },
+  'labs.edit_library': { label: 'Edit library labs, save new versions and restore old ones', group: 'Teaching' },
   'people.view_own_cohorts': { label: 'See the batches you teach', group: 'Teaching' },
   'people.view_roster': { label: 'See the list of students in a batch', group: 'Teaching' },
   'people.import_roster': { label: 'Import the list of students in a batch', group: 'Teaching' },
