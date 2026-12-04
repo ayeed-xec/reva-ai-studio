@@ -18,7 +18,7 @@ interface TopBarProps {
 
 export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSignOut }: TopBarProps) {
   return (
-    <header className="z-30 flex h-13 shrink-0 items-center gap-4 border-b border-line bg-bg px-4">
+    <header className="z-30 flex h-13 shrink-0 items-center gap-3 border-t-3 border-b border-t-brand border-b-line bg-bg px-4 sm:gap-4">
       <button
         ref={menuButton}
         type="button"
@@ -30,14 +30,14 @@ export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSign
       >
         <Icon name="menu" />
       </button>
-      <Link to="/" aria-label="REVA AI Studio home" className="flex items-center gap-3 rounded-box no-underline">
-        <img src={revaLogo} alt="REVA University" width="251" height="30" className="h-7.5 w-auto brightness-0" />
-        <span className="border-l border-line-strong pl-3 text-sm font-semibold whitespace-nowrap text-ink">
+      <Link to="/" aria-label="REVA AI Studio home" className="flex min-w-0 items-center gap-3 rounded-box no-underline">
+        <img src={revaLogo} alt="REVA University" width="251" height="30" className="h-6 w-auto shrink-0 brightness-0 sm:h-7.5" />
+        <span className="hidden border-l border-line-strong pl-3 text-sm font-semibold whitespace-nowrap text-ink sm:inline">
           AI Studio
         </span>
       </Link>
       {person === undefined ? null : (
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           <span className="hidden items-center gap-2 sm:flex">
             <span className="text-sm font-medium text-ink">{person.display_name}</span>
             {person.roles.map((role) => (
@@ -46,7 +46,7 @@ export function TopBar({ person, navId, navOpen, onToggleNav, menuButton, onSign
           </span>
           <span
             aria-hidden="true"
-            className="flex size-7 items-center justify-center rounded-pill bg-ink text-xs font-bold text-bg"
+            className="hidden size-7 sm:flex items-center justify-center rounded-pill bg-ink text-xs font-bold text-bg"
           >
             {initials(person.display_name)}
           </span>

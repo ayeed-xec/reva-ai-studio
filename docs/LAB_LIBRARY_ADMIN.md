@@ -61,7 +61,7 @@ faculty publish the lab, or students' notebooks will not find their data.
 | `labs.browse_library` | Faculty, Admin | Browse, preview, compare and copy library labs. |
 | `labs.manage_library` | Admin          | Upload bundles, see upload history, hide labs.  |
 
-Change these under **Advanced → Role permissions** like any other permission. Copying a lab also
+Change these under **People and classes → Roles and permissions** like any other permission. Copying a lab also
 needs `labs.create`.
 
 ## Keep solutions private

@@ -21,7 +21,7 @@ function alignment(numeric: boolean | undefined) {
 
 export function Table<Row>({ caption, columns, rows, rowKey }: TableProps<Row>) {
   return (
-    <div className="overflow-x-auto rounded-box border border-line">
+    <div className="overflow-x-auto rounded-box border border-line bg-bg">
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
