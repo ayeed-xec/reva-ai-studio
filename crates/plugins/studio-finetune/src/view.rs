@@ -1,8 +1,10 @@
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use crate::aidaptiv::service::AidaptivOption;
 use crate::booking::{Booking, BookingId};
 use crate::class::admission::QueuePlace;
+use crate::class::estimate::{Recipe, vram_mib};
 use crate::class::view::ClassOptions;
 use crate::domain::RunScope;
 use crate::run::RunId;
@@ -17,6 +19,7 @@ pub(crate) struct RunOptions {
     pub(crate) bookings: Vec<BookingOption>,
     pub(crate) class: Option<ClassOptions>,
     pub(crate) can_open_lab_windows: bool,
+    pub(crate) aidaptiv: Option<AidaptivOption>,
 }
 
 #[derive(Serialize)]
@@ -31,6 +34,8 @@ pub(crate) struct ModelOption {
     id: String,
     label: String,
     parameters_millions: u32,
+    lora_gib: u32,
+    full_gib: u32,
 }
 
 #[derive(Serialize)]
@@ -70,11 +75,13 @@ impl RunOptions {
         models: &[BaseModel],
         bookings: &[Booking],
         can_open_lab_windows: bool,
+        aidaptiv: Option<AidaptivOption>,
     ) -> Self {
         Self {
             scope: RunScope::Research,
             templates: Template::ALL
                 .into_iter()
+                .chain(aidaptiv.as_ref().map(|_| Template::Full))
                 .map(|template| TemplateOption {
                     id: template,
                     label: template.label(),
@@ -87,6 +94,8 @@ impl RunOptions {
                     id: model.name.to_string(),
                     label: model.label.clone(),
                     parameters_millions: model.parameters_millions.get(),
+                    lora_gib: needs_gib(model, Template::Lora),
+                    full_gib: needs_gib(model, Template::Full),
                 })
                 .collect(),
             bookings: bookings
@@ -101,6 +110,7 @@ impl RunOptions {
                 .collect(),
             class: None,
             can_open_lab_windows,
+            aidaptiv,
         }
     }
 
@@ -112,6 +122,18 @@ impl RunOptions {
             bookings: Vec::new(),
             class,
             can_open_lab_windows,
+            aidaptiv: None,
         }
     }
+}
+
+fn needs_gib(model: &BaseModel, template: Template) -> u32 {
+    vram_mib(&Recipe {
+        parameters_millions: model.parameters_millions.get(),
+        template,
+        lora_rank: 16,
+        micro_batch: 1,
+        seq_len: 2_048,
+    })
+    .div_ceil(1_024)
 }

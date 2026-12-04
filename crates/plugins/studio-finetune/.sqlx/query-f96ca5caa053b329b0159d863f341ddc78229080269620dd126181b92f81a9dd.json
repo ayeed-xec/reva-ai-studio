@@ -13,7 +13,9 @@
             "kind": {
               "Enum": [
                 "gpu_memory_used_bytes",
-                "gpu_utilisation_percent"
+                "gpu_utilisation_percent",
+                "training_loss",
+                "training_step"
               ]
             }
           }

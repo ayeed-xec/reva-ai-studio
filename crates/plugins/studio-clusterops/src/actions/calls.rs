@@ -38,6 +38,10 @@ pub(crate) enum Call {
         namespace: Option<String>,
         body: Value,
     },
+    Apply {
+        target: Object,
+        body: Value,
+    },
     Delete {
         target: Object,
         uid: Option<String>,
@@ -106,6 +110,11 @@ pub(crate) async fn send(console: &Console, call: &Call) -> Result<(), ClusterEr
         } => console
             .cluster
             .create(*kind, namespace.as_deref(), body)
+            .await
+            .map(|_| ()),
+        Call::Apply { target, body } => console
+            .cluster
+            .apply(target.object(), body)
             .await
             .map(|_| ()),
         Call::Delete {

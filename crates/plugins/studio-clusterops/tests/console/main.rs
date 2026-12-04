@@ -9,3 +9,4 @@ mod serving;
 mod sessions;
 mod storage;
 mod support;
+mod uploads;

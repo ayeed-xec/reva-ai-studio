@@ -15,15 +15,18 @@ const PATH_RULE: &str = "it must be 1 to 200 characters of '/'-separated parts, 
 pub enum Template {
     Lora,
     Qlora,
+    Full,
 }
 
 impl Template {
     pub const ALL: [Self; 2] = [Self::Lora, Self::Qlora];
+    pub const AIDAPTIV: [Self; 2] = [Self::Lora, Self::Full];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Lora => "lora",
             Self::Qlora => "qlora",
+            Self::Full => "full",
         }
     }
 
@@ -31,6 +34,7 @@ impl Template {
         match self {
             Self::Lora => "LoRA",
             Self::Qlora => "QLoRA",
+            Self::Full => "Full fine-tune",
         }
     }
 
@@ -41,6 +45,9 @@ impl Template {
             }
             Self::Qlora => {
                 "Trains low-rank adapters on a 4-bit quantised copy of the base model. Uses about a third of the GPU memory, at some cost in speed."
+            }
+            Self::Full => {
+                "Updates every weight of the model and saves a complete new copy. Needs aiDAPTIV for all but the smallest models."
             }
         }
     }

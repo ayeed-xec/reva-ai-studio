@@ -1,18 +1,35 @@
 use serde_json::{Value, json};
+use studio_auth::secret::SecretString;
 use studio_cluster::kubernetes::Kind;
+use studio_plugin::PluginState;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
-use super::{FolderKind, PURPOSE, SCAN, SERVER, find, latest_scan, runtimes, tier_of_server};
-use crate::actions::{Call, Draft, Refusal};
+use super::check::gigabytes;
+use super::copy::CopySeed;
+use super::transfers::{COPY, DOWNLOAD};
+use super::{
+    FOLDER, FolderKind, HF_TOKEN_NAME, PURPOSE, SCAN, SERVER, find, latest_scan, runtimes,
+    tier_of_server, uploads,
+};
+use crate::actions::{Call, Draft, Object, Refusal};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::nodes;
+use crate::objects::Node;
 use crate::serving;
+
+const SAVED_TOKEN_SECRET: &str = "reva-hf-token";
+const TOKEN_KEY: &str = "HF_TOKEN";
+const RECEIVER: &str = include_str!("receive.py");
+const RECEIVER_PORT: u16 = 8080;
+const COPY_DEADLINE_SECONDS: u64 = 172_800;
+const DOWNLOAD_SCRIPT: &str = "mkdir -p \"$DEST\" || exit 1\nset -- hf download \"$REPOSITORY\" --local-dir \"$DEST\"\nif [ \"$KIND\" = dataset ]; then set -- \"$@\" --repo-type dataset; fi\n\"$@\" &\nrunning=$!\nwhile kill -0 \"$running\" 2>/dev/null; do\n  printf 'progress\\t%s\\n' \"$(du -sk \"$DEST\" | cut -f1)\"\n  sleep 15\ndone\nwait \"$running\"\nfinished=$?\nprintf 'progress\\t%s\\n' \"$(du -sk \"$DEST\" | cut -f1)\"\nexit \"$finished\"\n";
 
 const KEEP_FINISHED_SECONDS: u32 = 604_800;
 const LONGEST_FOLDER: usize = 128;
 const LONGEST_REPOSITORY_PART: usize = 96;
-const SCAN_SCRIPT: &str = "cd /data || exit 1\nfor kind in models datasets; do\n  [ -d \"$kind\" ] || continue\n  for dir in \"$kind\"/*/; do\n    [ -d \"$dir\" ] || continue\n    name=$(basename \"$dir\")\n    size=$(du -sk \"$dir\" | cut -f1)\n    tools=0\n    if grep -qs -e '\"tools\"' -e 'tool_call' \"$dir\"tokenizer_config.json \"$dir\"chat_template*; then tools=1; fi\n    printf '%s\\t%s\\t%s\\t%s\\n' \"$kind\" \"$size\" \"$tools\" \"$name\"\n  done\ndone\n";
+const SCAN_SCRIPT: &str = "cd /data || exit 1\nfor kind in models datasets; do\n  [ -d \"$kind\" ] || continue\n  for dir in \"$kind\"/*/; do\n    [ -d \"$dir\" ] || continue\n    name=$(basename \"$dir\")\n    size=$(du -sk \"$dir\" | cut -f1)\n    tools=0\n    if grep -qs -e '\"tools\"' -e 'tool_call' \"$dir\"tokenizer_config.json \"$dir\"chat_template*; then tools=1; fi\n    printf '%s\\t%s\\t%s\\t%s\\n' \"$kind\" \"$size\" \"$tools\" \"$name\"\n    [ \"$kind\" = models ] || continue\n    for file in \"$dir\"*; do\n      [ -f \"$file\" ] && printf 'file\\t%s\\t%s\\n' \"$name\" \"$(basename \"$file\")\"\n    done\n    if [ -f \"$dir\"config.json ] && [ \"$(wc -c < \"$dir\"config.json)\" -le 1048576 ]; then\n      printf 'config\\t%s\\t' \"$name\"\n      tr '\\n\\r\\t' '   ' < \"$dir\"config.json\n      printf '\\n'\n    fi\n  done\ndone\n";
 
 struct Helper<'a> {
     name: String,
@@ -20,7 +37,26 @@ struct Helper<'a> {
     purpose: &'a str,
     command: &'a [&'a str],
     read_only: bool,
-    token_secret: Option<&'a str>,
+    env_from: Option<&'a str>,
+    env: Value,
+    folder: Option<&'a str>,
+    port: Option<u16>,
+}
+
+impl<'a> Helper<'a> {
+    fn new(name: String, server: &'a str, purpose: &'a str, command: &'a [&'a str]) -> Self {
+        Self {
+            name,
+            server,
+            purpose,
+            command,
+            read_only: false,
+            env_from: None,
+            env: json!([]),
+            folder: None,
+            port: None,
+        }
+    }
 }
 
 pub(crate) async fn scan(
@@ -32,12 +68,13 @@ pub(crate) async fn scan(
     let job = helper(
         console,
         &Helper {
-            name: format!("{SCAN}-{server}-{}", now.unix_timestamp()),
-            server,
-            purpose: SCAN,
-            command: &["sh", "-c", SCAN_SCRIPT],
             read_only: true,
-            token_secret: None,
+            ..Helper::new(
+                format!("{SCAN}-{server}-{}", now.unix_timestamp()),
+                server,
+                SCAN,
+                &["sh", "-c", SCAN_SCRIPT],
+            )
         },
     );
     Ok(started(
@@ -89,39 +126,220 @@ pub(crate) async fn download(
         .into());
     }
     let path = format!("/data/{}/{folder}", subfolder(kind));
-    let mut command = vec!["hf", "download", repository, "--local-dir", path.as_str()];
-    if dataset {
-        command.extend(["--repo-type", "dataset"]);
+    let saved = saved_token(console, token_secret).await?;
+    let mut env = json!([
+        { "name": "REPOSITORY", "value": repository },
+        { "name": "DEST", "value": path },
+        { "name": "KIND", "value": if dataset { "dataset" } else { "model" } },
+    ]);
+    if saved.is_some()
+        && let Some(entries) = env.as_array_mut()
+    {
+        entries.push(json!({
+            "name": TOKEN_KEY,
+            "valueFrom": { "secretKeyRef": { "name": SAVED_TOKEN_SECRET, "key": TOKEN_KEY } },
+        }));
     }
     let job = helper(
         console,
         &Helper {
-            name: format!("model-download-{}", now.unix_timestamp()),
-            server,
-            purpose: "model-download",
-            command: &command,
-            read_only: false,
-            token_secret,
+            env_from: token_secret,
+            env,
+            folder: Some(folder),
+            ..Helper::new(
+                format!("{DOWNLOAD}-{}", now.unix_timestamp()),
+                server,
+                DOWNLOAD,
+                &["sh", "-c", DOWNLOAD_SCRIPT],
+            )
         },
     );
-    Ok(started(
+    let token_line = token_words(token_secret, saved.is_some());
+    let mut calls: Vec<Call> = saved.iter().map(token_call).collect();
+    calls.push(Call::Create {
+        kind: Kind::JOBS,
+        namespace: Some(serving::NAMESPACE.to_owned()),
+        body: job.clone(),
+    });
+    Ok(Draft::guarded(
         format!("Download {repository} to {server}"),
         vec![
             format!(
                 "A helper program on {server} downloads {repository} from Hugging Face into {}.",
                 host_path(console, kind, folder)
             ),
-            "Large models take an hour or more. The download goes on if you close this page; press Check folder sizes later to see it.".to_owned(),
-            match token_secret {
-                Some(secret) => format!(
-                    "It signs in with the token kept in the cluster secret {secret}. The studio never reads or stores the token."
-                ),
-                None => "It downloads without signing in, which works only for public models.".to_owned(),
-            },
+            "Large models take an hour or more. The download goes on if you close this page; its progress shows on the Model files page, and Check folder sizes afterwards checks the files.".to_owned(),
+            token_line,
         ],
         json!({ "server": server, "folder": host_path(console, kind, folder), "there": false }),
         job,
+        calls,
     ))
+}
+
+async fn saved_token(
+    console: &Console,
+    token_secret: Option<&str>,
+) -> Result<Option<SecretString>, ConsoleFailure> {
+    match (token_secret, &console.secrets) {
+        (None, Some(secrets)) => secrets.read(HF_TOKEN_NAME).await.map_err(|error| {
+            ConsoleFailure::Missing(format!(
+                "The saved Hugging Face token could not be read: {error}."
+            ))
+        }),
+        _ => Ok(None),
+    }
+}
+
+fn token_call(token: &SecretString) -> Call {
+    Call::Apply {
+        target: Object {
+            kind: Kind::SECRETS,
+            namespace: Some(serving::NAMESPACE.to_owned()),
+            name: SAVED_TOKEN_SECRET.to_owned(),
+        },
+        body: json!({
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": { "name": SAVED_TOKEN_SECRET, "namespace": serving::NAMESPACE },
+            "type": "Opaque",
+            "stringData": { TOKEN_KEY: token.expose() },
+        }),
+    }
+}
+
+fn token_words(token_secret: Option<&str>, saved: bool) -> String {
+    match (token_secret, saved) {
+        (Some(secret), _) => format!(
+            "It signs in with the token kept in the cluster secret {secret}. The studio never reads or stores the token."
+        ),
+        (None, true) => format!(
+            "It signs in with the Hugging Face token saved under Settings, Connections. The console copies the token into the cluster secret {SAVED_TOKEN_SECRET}, which the helper reads as {TOKEN_KEY}; the token never appears in a command, on this page or in the change history."
+        ),
+        (None, false) => "It downloads without signing in, which works only for public models. For a gated model, save a Hugging Face token under Settings, Connections first.".to_owned(),
+    }
+}
+
+pub(crate) async fn copy_upload(
+    state: &PluginState,
+    console: &Console,
+    upload: Uuid,
+    tier: &str,
+    now: OffsetDateTime,
+) -> Result<Draft, ConsoleFailure> {
+    if !console.serving.tiers.iter().any(|known| known == tier) {
+        return Err(Refusal::Invalid(format!(
+            "{tier} is not a serving tier. Pick one of {}.",
+            console.serving.tiers.join(", ")
+        ))
+        .into());
+    }
+    let staged = uploads::ready(state, console, upload).await?;
+    let folder = staged.folder.as_str();
+    let (targets, unchecked) = copy_targets(console, tier, folder).await?;
+    let stamp = now.unix_timestamp();
+    let secret = format!("{COPY}-{stamp}");
+    let ticket = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let mut calls = vec![Call::Create {
+        kind: Kind::SECRETS,
+        namespace: Some(serving::NAMESPACE.to_owned()),
+        body: json!({
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": { "name": secret, "namespace": serving::NAMESPACE, "labels": { PURPOSE: COPY } },
+            "type": "Opaque",
+            "stringData": { "RECEIVE_TICKET": ticket },
+        }),
+    }];
+    let mut jobs = Vec::new();
+    let mut shown = Vec::new();
+    for server in &targets {
+        let job = helper(
+            console,
+            &Helper {
+                env: json!([
+                    { "name": "FOLDER", "value": folder },
+                    { "name": "RECEIVE_TICKET", "valueFrom": { "secretKeyRef": { "name": secret, "key": "RECEIVE_TICKET" } } },
+                ]),
+                folder: Some(folder),
+                port: Some(RECEIVER_PORT),
+                ..Helper::new(
+                    format!("{COPY}-{stamp}-{server}"),
+                    server,
+                    COPY,
+                    &["python3", "-u", "-c", RECEIVER],
+                )
+            },
+        );
+        jobs.push((server.clone(), format!("{COPY}-{stamp}-{server}")));
+        calls.push(Call::Create {
+            kind: Kind::JOBS,
+            namespace: Some(serving::NAMESPACE.to_owned()),
+            body: job.clone(),
+        });
+        shown.push(job);
+    }
+    let mut impact = vec![
+        format!(
+            "A small helper starts on {} and receives the {} files of {folder} ({} GB) from the studio, into {} on each.",
+            targets.join(" and "),
+            staged.files.len(),
+            gigabytes(staged.total_bytes),
+            host_path(console, FolderKind::Model, folder)
+        ),
+        "The files travel through the cluster's own connection, so nothing else needs to be opened. If the studio restarts, the copy picks up where it stopped.".to_owned(),
+        "The files appear under their final name only when every file has arrived complete, so no engine can load half a model.".to_owned(),
+    ];
+    impact.extend(unchecked.iter().map(|server| {
+        format!("The folders on {server} have not been checked yet, so the console cannot tell whether {folder} is already there; the copy stops if it is.")
+    }));
+    let mut draft = Draft::guarded(
+        format!("Copy the uploaded model {folder} to the {tier} tier"),
+        impact,
+        json!({ "upload": upload, "folder": folder, "tier": tier, "servers": targets }),
+        json!({ "jobs": shown }),
+        calls,
+    );
+    draft.copy = Some(CopySeed {
+        upload,
+        ticket,
+        jobs,
+    });
+    Ok(draft)
+}
+
+async fn copy_targets(
+    console: &Console,
+    tier: &str,
+    folder: &str,
+) -> Result<(Vec<String>, Vec<String>), ConsoleFailure> {
+    let servers: Vec<Node> = console.cluster.list(Kind::NODES, None, &[]).await?;
+    let targets: Vec<String> = servers
+        .iter()
+        .filter(|server| tier_of_server(console, server) == Some(tier))
+        .map(|server| server.metadata.name.clone())
+        .collect();
+    if targets.is_empty() {
+        return Err(Refusal::NotAllowed(format!(
+            "No server belongs to the {tier} tier. Give a server that group on the Servers page first."
+        ))
+        .into());
+    }
+    let runtimes = runtimes(console).await?;
+    let mut unchecked = Vec::new();
+    for server in &targets {
+        match latest_scan(console, server, tier, &runtimes).await? {
+            Some(scan) if find(Some(&scan), FolderKind::Model, folder).is_some() => {
+                return Err(Refusal::NothingToChange(format!(
+                    "{folder} is already on {server}. Pick another folder name for the upload, or remove the old folder first."
+                ))
+                .into());
+            }
+            Some(_) => {}
+            None => unchecked.push(server.clone()),
+        }
+    }
+    Ok((targets, unchecked))
 }
 
 pub(crate) async fn remove(
@@ -153,14 +371,12 @@ pub(crate) async fn remove(
     let path = format!("/data/{}/{folder}", subfolder(kind));
     let job = helper(
         console,
-        &Helper {
-            name: format!("model-remove-{}", now.unix_timestamp()),
+        &Helper::new(
+            format!("model-remove-{}", now.unix_timestamp()),
             server,
-            purpose: "model-remove",
-            command: &["rm", "-rf", "--", path.as_str()],
-            read_only: false,
-            token_secret: None,
-        },
+            "model-remove",
+            &["rm", "-rf", "--", path.as_str()],
+        ),
     );
     Ok(started(
         format!("Delete the folder {folder} on {server}"),
@@ -239,40 +455,54 @@ fn helper(console: &Console, job: &Helper<'_>) -> Value {
         "command": job.command,
         "volumeMounts": [{ "name": "data", "mountPath": "/data", "readOnly": job.read_only }],
     });
-    if let Some(secret) = job.token_secret {
+    if let Some(secret) = job.env_from {
         container["envFrom"] = json!([{ "secretRef": { "name": secret } }]);
     }
+    if job
+        .env
+        .as_array()
+        .is_some_and(|entries| !entries.is_empty())
+    {
+        container["env"] = job.env.clone();
+    }
+    if let Some(port) = job.port {
+        container["ports"] = json!([{ "name": "receive", "containerPort": port }]);
+    }
     let labels = json!({ PURPOSE: job.purpose, SERVER: job.server });
-    json!({
-        "apiVersion": "batch/v1",
-        "kind": "Job",
-        "metadata": { "name": job.name, "namespace": serving::NAMESPACE, "labels": labels },
-        "spec": {
-            "backoffLimit": 0,
-            "ttlSecondsAfterFinished": KEEP_FINISHED_SECONDS,
-            "template": {
-                "metadata": { "labels": labels },
-                "spec": {
-                    "nodeName": job.server,
-                    "restartPolicy": "Never",
-                    "containers": [container],
-                    "volumes": [{
-                        "name": "data",
-                        "hostPath": { "path": console.serving.data_dir, "type": "Directory" },
-                    }],
-                },
+    let mut metadata =
+        json!({ "name": job.name, "namespace": serving::NAMESPACE, "labels": labels });
+    if let Some(folder) = job.folder {
+        metadata["annotations"] = json!({ FOLDER: folder });
+    }
+    let mut spec = json!({
+        "backoffLimit": 0,
+        "ttlSecondsAfterFinished": KEEP_FINISHED_SECONDS,
+        "template": {
+            "metadata": { "labels": labels },
+            "spec": {
+                "nodeName": job.server,
+                "restartPolicy": "Never",
+                "containers": [container],
+                "volumes": [{
+                    "name": "data",
+                    "hostPath": { "path": console.serving.data_dir, "type": "Directory" },
+                }],
             },
         },
-    })
+    });
+    if job.port.is_some() {
+        spec["activeDeadlineSeconds"] = json!(COPY_DEADLINE_SECONDS);
+    }
+    json!({ "apiVersion": "batch/v1", "kind": "Job", "metadata": metadata, "spec": spec })
 }
 
-fn not_a_folder(folder: &str) -> Refusal {
+pub(crate) fn not_a_folder(folder: &str) -> Refusal {
     Refusal::Invalid(format!(
         "`{folder}` is not a folder name. Use letters, digits, `.`, `_` and `-`, such as Qwen2.5-7B-Instruct."
     ))
 }
 
-fn valid_folder(name: &str) -> bool {
+pub(crate) fn valid_folder(name: &str) -> bool {
     name.len() <= LONGEST_FOLDER && plain_name(name)
 }
 

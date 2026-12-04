@@ -327,7 +327,7 @@ Five images carry the work that runs outside `studio-server`. Their Dockerfiles 
 | `ghcr.io/ayeed-xec/reva-notebook-grader` | `[grading] image` | Docker on the studio host | Run by `studio-server` with no network, a read-only disk and user 65534. Holds the notebook libraries plus `nbclient`. |
 | `ghcr.io/ayeed-xec/reva-gpu-session` | `[booking.sessions] image` | Cluster, namespace `reva-finetune` | `start-session` starts JupyterLab on port 8888. The studio does not open a route to it yet; see `docs/OPEN_QUESTIONS.md`. |
 | `ghcr.io/ayeed-xec/reva-trainer` | `[finetune] trainer_image` | Cluster, namespace `reva-finetune` | `python -m reva_train` runs a LoRA or QLoRA fine-tune. See the trainer notes below. |
-| `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh` and `du`. Downloads models and reports folder sizes. |
+| `ghcr.io/ayeed-xec/reva-helper` | `[clusterops.serving] helper_image` | Cluster, namespace `reva-inference` | Has the Hugging Face `hf` command, `sh`, `du` and Python. Downloads models, reports folder sizes and receives models uploaded in the browser (9.13). |
 | `ghcr.io/ayeed-xec/reva-pytorch` | `[queue] images` | Cluster, namespace `reva-finetune` | The official PyTorch image with a non-root user added; the queue starts every job with `runAsNonRoot`, which the official image alone fails. |
 
 A tag is published once: the workflow stops if the tag already exists, so publish a new tag for every change. Each run's summary lists every image as `name@sha256:<digest>`. Put the tag and that digest in `studio.toml` (`ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:...`), and the same for the helper in `deploy/cluster/storage/prepare-claims.yaml`, then restart `studio-server`. The digest is what the cluster pulls, so a re-pushed tag cannot change what runs. Every image runs as a numeric non-root user (10001, or 65534 for the grader).
@@ -690,6 +690,84 @@ Sharing: **Ask to share it** sends a card (name, source, licence, who may use it
 
 Rollback: remove `"models"` from `[plugins] enabled` and restart. Private engines stop when their booking ends; delete any left with `kubectl -n reva-finetune delete pods -l studio.reva.edu.in/private-model`. The files and records stay.
 
+### 9.13 Add models from the console, and leave practice mode
+
+The cluster console can bring a model onto the GPU servers and serve it without SSH or Rancher. This is the admin's way; researchers' own models (9.12) reach a tier through an approved share request instead. Open **Cluster console, Model files, Add a model**. The steps are: choose a tier and where the model comes from (Hugging Face, or a folder on the admin's computer); wait until the files are on every server of the tier and the model check passes; serve it by replacing the model of an engine or by adding an engine; check that the tier's router lists it.
+
+What the studio needs for this:
+
+1. **The helper image.** Publish `reva-helper` (section 8) and set its tag and digest in `studio.toml`:
+
+   ```toml
+   [clusterops.serving]
+   tiers = ["student", "researcher"]
+   data_dir = "/mnt/reva-data"
+   helper_image = "ghcr.io/ayeed-xec/reva-helper:<VERSION>@sha256:<DIGEST>"
+   upload_dir = "/var/lib/reva-studio/model-uploads"
+   max_upload_gib = 500
+   gpu_memory_gib = 96
+   ```
+
+   `data_dir` is the folder on each GPU server that holds `models/`; on rivo it is `/mnt/reva-data`. `upload_dir` is on the studio host and must have room for the largest model; leave it out to turn uploads off. `gpu_memory_gib` is the memory of one GPU and is used only to warn when a model will not fit.
+2. **nginx.** Uploads are sent in 16 MiB parts. `deploy/rivo/nginx/reva-studio.conf` has a location for `/api/clusterops/models/uploads/` that allows 64 MiB bodies and does not buffer them. Copy it into the live site and run `sudo nginx -t && sudo systemctl reload nginx`.
+3. **Cluster rights.** Load `deploy/cluster/rancher/studio-roles.yaml` again (`kubectl apply -f`). It adds `reva-studio-console-models`, which is bound in `reva-inference` only: `kubectl create rolebinding reva-studio-console-models -n reva-inference --clusterrole=reva-studio-console-models --user=<console user id>`. The console write roles also gained `persistentvolumes` and `persistentvolumeclaims` create, for adding an engine's model volume (`docs/SECURITY_REVIEW.md`, steps 7 and 8).
+4. **Gated models.** Save a Hugging Face token (read access is enough) on **Administration, Connections, Hugging Face** and press **Check connection**. The studio keeps it encrypted. When a download starts, the console writes it into the secret `reva-hf-token` in `reva-inference`, and the helper reads it as the `HF_TOKEN` environment variable. It is never on a command line, in the change history or in a log.
+
+Then restart the studio and open **Cluster console, Overview**. The panel **Ready to leave practice mode?** checks:
+
+| Check | What it looks at | When it blocks |
+|---|---|---|
+| The helper image has the download tool | `helper_image` is the studio's `reva-helper` image, pinned by digest | It is another image (a warning if it is not pinned) |
+| The helper image can be fetched | The registry answers for the image | The registry has no such image (a warning if it is private) |
+| Helper programs start on the cluster | Helper pods already in `reva-inference` | One of them could not pull the image |
+| Cluster rights | One access review for each right the model steps use | Any right is missing |
+| data_dir is the folder the engines read | The folder each engine's model volume points at | An engine reads its model from outside `data_dir` |
+| Model uploads have a staging folder | `upload_dir` exists and can be written | It is set but cannot be written (a warning if it is not set) |
+| A Hugging Face token is saved | Whether a token is saved | Never; without one only public models download |
+
+Practice mode can be turned off when nothing blocks and the first and fourth checks are green.
+
+When nothing blocks and MiPhi agree, leave practice mode:
+
+1. In `studio.toml`, set `dry_run_only = false` under `[clusterops]`.
+2. `studio-server --check-config`, then `systemctl --user restart studio-server.service`.
+3. On **Model files**, press **Check folder sizes** for one server. When the check finishes it lists the folders under `models/`, and the readiness panel shows that helper programs start.
+4. Add a small public model (for example `BAAI/bge-small-en-v1.5`) to the student tier from Hugging Face, check its folder, and stop there: do not serve it unless an engine is free.
+
+Rollback: set `dry_run_only = true` and restart. Nothing on the cluster changes; helper Jobs that are running finish on their own, and finished Jobs are deleted after seven days. Folders already copied stay; delete them on **Model files** while practice mode is off, or leave them.
+
+Uploads stay in `upload_dir` until an admin discards them on **Model files**. A failed copy is retried by the studio's job queue for up to 30 attempts; it continues from the bytes the helper already has.
+
+### 9.14 aiDAPTIV fine-tuning runs
+
+Researchers can train a model too large for their GPU booking on MiPhi's aiDAPTIV engine: a GPU share plus an SSD offload drive. In **Compute, Fine-tune, New run** they choose **aiDAPTIV (GPU + SSD offload, for large models)**; the form suggests it when the model's estimated memory is above the GPU share. aiDAPTIV runs LoRA or a full fine-tune and needs no booking. Students never see it.
+
+What Studio creates for each run, in `reva-finetune`:
+
+- A Job `aidaptiv-job-<run id>` (the run id without its dashes) labelled `kueue.x-k8s.io/queue-name: researcher-jobs`, created suspended so Kueue admits it. It asks for one `nvidia.com/mig-2g.48gb`, runs on the nodes labelled `reva.miphi.ai/workload=researcher`, pulls the image `IfNotPresent`, never retries, and is stopped at `max_hours`. Finished Jobs are deleted after 7 days.
+- The pod is privileged. Studio's start script reads the kubelet's device record (mounted read-only at `/run/reva-gpu/kubelet_internal_checkpoint`), finds the one GPU share Kubernetes gave this pod, removes every other `/dev/nvidiaN`, and makes `CUDA_VISIBLE_DEVICES` "0" mean that share. If it cannot be sure, it stops before training and the run fails with the reason. Its log lines start with `reva: `.
+- One SSD offload drive: the first free `finetune-offload-slot-N`, mounted at `/data/offload`. Bookings' aiDAPTIV sessions (9.11) and runs share the four drives: queued and running Jobs hold their drive, so the two together never use more than four. The run writes to `/data/offload/<run id>` and removes it when it ends.
+- The models and datasets folders read-only; outputs go to the researcher's artefacts folder under `artefact_root/<run id>` (LoRA adapters and checkpoints, or the full model's weights).
+- `env_config`, `exp_config` and the dataset settings are written by Studio from typed, checked fields, never from text the researcher types as YAML, and passed to `/usr/bin/miphiai --env_config ... --exp_config ...`.
+
+1. **Before turning it on.** 9.11 works (`[booking.aidaptiv] enabled = true`, `[clusterops]` set), Kueue's `researcher-jobs` queue exists (9.3), and MiPhi have said which image to use and that the pod may be privileged.
+2. **Settings.** In `studio.toml` fill in `[finetune.aidaptiv]` (IT_HANDOVER 7.1) and set `enabled = true`. `[finetune]` needs `artefact_claim`, `datasets_claim` and `models_claim`. Run `studio-server --check-config`, then `systemctl --user restart studio-server.service`. The studio does not start if `[finetune.aidaptiv]` is on without 9.11.
+3. **Look at the Job before any researcher runs it.** Admins hold **Preview the large-model training job before it runs** (`finetune.inspect_jobs`). Signed in as an admin, copy the `__Host-studio_session` cookie from the browser and run:
+
+   ```bash
+   curl -sS -X POST https://<studio host>/api/finetune/aidaptiv/dry-run \
+     -H 'Content-Type: application/json' -H 'Origin: https://<studio host>' \
+     --cookie '__Host-studio_session=<cookie>' \
+     -d '{"name":"check","engine":"aidaptiv","template":"lora","base_model":"<model id>","dataset":"<dataset path>","lora_rank":16,"epochs":1,"data":{"strategy":"qa","question_key":"question","answer_key":"answer"}}'
+   ```
+
+   It answers with the Job name, the offload drive it would use, the three config files and the Job itself, and starts nothing. Ask MiPhi to compare `files.exp` with their template; change `[finetune.aidaptiv.training]` and repeat until they agree.
+4. **Check once.** As a researcher, start a small LoRA run on aiDAPTIV. `kubectl -n reva-finetune get job aidaptiv-job-<run id>` is admitted and its pod `Running`; `kubectl -n reva-finetune logs job/aidaptiv-job-<run id> | grep '^reva: '` says which GPU share it pinned. The run page shows **Training progress** (step and loss, read from the log every minute). When it ends the artefacts are listed and **Cluster console, Fine-tuning sessions** shows the drive free again.
+
+If a run fails, its page gives the reason from the last `reva: ` line when there is one; otherwise read `kubectl -n reva-finetune logs job/aidaptiv-job-<run id>`. **Stop** on the run page deletes the Job and its pod (the drive is free within the grace time).
+
+Rollback: set `enabled = false` in `[finetune.aidaptiv]` and restart. New aiDAPTIV runs are refused; runs already started keep going until they end. To stop them: `kubectl -n reva-finetune delete job -l app.kubernetes.io/managed-by=reva-ai-studio,studio.reva.edu.in/engine=aidaptiv` then delete their pods (`kubectl -n reva-finetune delete pod -l batch.kubernetes.io/job-name=aidaptiv-job-<run id>`). Remove leftover `/data/offload/<run id>` folders on the drive only if the run never reached its own clean-up.
+
 ## 10. Model API keys
 
 Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.
@@ -715,7 +793,7 @@ If single sign-on breaks, sign in as the emergency administrator (the sign-in pa
 
 1. **Administration, Connections**. Enter the address (the class model router and the researcher model router each have their own card) and paste a new token if it changed, then **Save**.
 2. **Check connection** makes one harmless read and says, in one sentence, whether it worked.
-3. A saved connection is used after a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
+3. A saved connection is used after a restart. The Hugging Face card is the exception: its token is used by the next model download without a restart. **Restart the studio** on the same page restarts the service (about a minute; nobody is signed out). From a shell, `systemctl --user restart studio-server.service` does the same.
 
 ### 11.3 The key file
 

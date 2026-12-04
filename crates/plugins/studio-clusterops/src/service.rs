@@ -13,8 +13,8 @@ use crate::actions::{self, Action, Approval, Outcome, Refusal, Risk};
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 use crate::runbooks::{self, NewRun, RunView, RunbookRefusal};
-use crate::serving;
 use crate::store::{self, ActionRow, RunRow};
+use crate::{models, serving};
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct Person {
@@ -74,8 +74,9 @@ pub(crate) async fn apply(
 ) -> Result<ActionRecord, ConsoleFailure> {
     let mut transaction = state.db.pool().begin().await?;
     match apply_locked(state, console, caller, confirmation, &mut transaction).await {
-        Ok(row) => {
+        Ok((row, copies)) => {
             transaction.commit().await?;
+            models::copy::start(state, &copies).await;
             let names = Names::load(state).await?;
             Ok(record(row, &names))
         }
@@ -93,7 +94,7 @@ pub(crate) async fn apply_now(
     action: Action,
     reason: &str,
 ) -> Result<ActionRecord, ConsoleFailure> {
-    let plan = actions::prepare(console, &action, state.clock.now()).await?;
+    let plan = actions::prepare(state, console, &action).await?;
     let confirmation = Confirmation {
         fingerprint: plan.fingerprint,
         typed_name: plan.confirm_by_typing,
@@ -109,11 +110,11 @@ async fn apply_locked(
     caller: &Caller,
     confirmation: Confirmation,
     transaction: &mut PgConnection,
-) -> Result<ActionRow, ConsoleFailure> {
+) -> Result<(ActionRow, Vec<Uuid>), ConsoleFailure> {
     if !store::take_cluster_lock(transaction).await? {
         return Err(Refusal::Busy.into());
     }
-    let plan = actions::prepare(console, &confirmation.action, state.clock.now()).await?;
+    let plan = actions::prepare(state, console, &confirmation.action).await?;
     actions::approve(
         &plan,
         &Approval {
@@ -144,6 +145,12 @@ async fn apply_locked(
     } else {
         actions::execute(console, &plan).await
     };
+    let copies = match (&plan.copy, outcome) {
+        (Some(seed), Outcome::Done) => {
+            models::copy::record(&mut *transaction, seed, state.clock.now()).await?
+        }
+        _ => Vec::new(),
+    };
     let row = ActionRow {
         id: Uuid::now_v7(),
         actor: caller.user().as_uuid(),
@@ -158,7 +165,7 @@ async fn apply_locked(
         created_at: state.clock.now(),
     };
     store::record_action(&mut *transaction, &row).await?;
-    Ok(row)
+    Ok((row, copies))
 }
 
 pub(crate) async fn history(state: &PluginState) -> Result<Vec<ActionRecord>, ConsoleFailure> {

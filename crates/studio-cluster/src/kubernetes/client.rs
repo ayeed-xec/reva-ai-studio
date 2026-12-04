@@ -15,6 +15,7 @@ use super::service::ServiceRef;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const PROXY_TIMEOUT: Duration = Duration::from_secs(90);
 const FIELD_MANAGER: &str = "reva-ai-studio";
 const MERGE_PATCH: &str = "application/merge-patch+json";
 const APPLY_PATCH: &str = "application/apply-patch+yaml";
@@ -78,6 +79,21 @@ pub enum Eviction {
     Evicted,
     Gone,
     Blocked(String),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PodPort<'a> {
+    pub namespace: &'a str,
+    pub pod: &'a str,
+    pub port: u16,
+}
+
+pub struct PodCall<'a> {
+    pub method: Method,
+    pub path: &'a str,
+    pub query: &'a [(&'a str, &'a str)],
+    pub headers: &'a [(&'a str, &'a str)],
+    pub body: Option<Vec<u8>>,
 }
 
 pub struct ClusterClient {
@@ -259,6 +275,43 @@ impl ClusterClient {
         let request = format!("read {path} from {service}");
         let call = self.call(Method::GET, &format!("{}{path}", service.proxy_path()));
         read(self.send(call, &request).await?, &request).await
+    }
+
+    pub async fn pod_proxy(
+        &self,
+        target: &PodPort<'_>,
+        call: PodCall<'_>,
+    ) -> Result<Option<String>, ClusterError> {
+        let object = ObjectRef {
+            kind: Kind::PODS,
+            namespace: Some(target.namespace),
+            name: target.pod,
+        };
+        let request = format!("reach {} on port {}", target.pod, target.port);
+        let path = format!(
+            "{}:{}/proxy/{}",
+            object.path()?,
+            target.port,
+            segment(call.path)?
+        );
+        let mut builder = self
+            .call(call.method, &path)
+            .query(call.query)
+            .timeout(PROXY_TIMEOUT);
+        for (name, value) in call.headers {
+            builder = builder.header(*name, *value);
+        }
+        if let Some(body) = call.body {
+            builder = builder.body(body);
+        }
+        match self.send(builder, &request).await? {
+            Some(response) => response
+                .text()
+                .await
+                .map(Some)
+                .map_err(|error| unavailable(&request, error)),
+            None => Ok(None),
+        }
     }
 
     fn call(&self, method: Method, path: &str) -> RequestBuilder {

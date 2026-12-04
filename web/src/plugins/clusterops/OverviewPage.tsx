@@ -3,7 +3,8 @@ import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { areaPages, areasQuery } from './api';
+import { Pill } from '../../ui/Pill';
+import { areaPages, areasQuery, readinessQuery, verdictWords, type ClusterReadiness } from './api';
 import { ConsoleLinks } from './ConsoleLinks';
 
 export default function OverviewPage() {
@@ -41,6 +42,7 @@ export default function OverviewPage() {
                   </Panel>
                 ))}
               </div>
+              <Readiness />
               {later.length === 0 ? null : (
                 <p className="text-sm text-muted">
                   Still done in Rancher for now: {later.map((area) => area.title.toLowerCase()).join(', ')}.
@@ -51,5 +53,44 @@ export default function OverviewPage() {
         }}
       </QueryStatus>
     </>
+  );
+}
+
+function ReadinessFindings({ readiness }: { readiness: ClusterReadiness }) {
+  const summary = readiness.ready_to_leave_practice
+    ? readiness.dry_run_only
+      ? 'Nothing blocks turning practice mode off. Set dry_run_only = false under [clusterops] and restart the studio when MiPhi agree.'
+      : 'Practice mode is off and nothing blocks changes.'
+    : 'Fix what blocks below before practice mode is turned off; until then model downloads, copies and folder checks fail on the cluster.';
+  return (
+    <div className="flex flex-col gap-3 text-sm text-text">
+      <p>{summary}</p>
+      <ul aria-label="Readiness checks" className="flex flex-col gap-2">
+        {readiness.findings.map((finding) => (
+          <li key={finding.id} className="flex flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+              <Pill tone={verdictWords[finding.verdict].tone}>{verdictWords[finding.verdict].label}</Pill>
+              {finding.label}
+            </span>
+            <span className="text-muted">{finding.detail}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Readiness() {
+  const readiness = useQuery(readinessQuery);
+  return (
+    <Panel title="Ready to leave practice mode?">
+      <QueryStatus
+        query={readiness}
+        loading="Checking the helper image, permissions and folders"
+        failure="The readiness check could not run"
+      >
+        {(found) => <ReadinessFindings readiness={found} />}
+      </QueryStatus>
+    </Panel>
   );
 }

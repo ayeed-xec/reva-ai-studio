@@ -7243,7 +7243,7 @@
             }
           },
           "403": {
-            "description": "The caller lacks the permission, or the run is beyond the student limits (code student_limit).",
+            "description": "The caller lacks the permission, the run is beyond the student limits (code student_limit), or a student asked for aiDAPTIV (code aidaptiv_researchers_only).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7253,7 +7253,7 @@
             }
           },
           "409": {
-            "description": "The run is not inside an active booking the caller holds (code outside_booking), or another run is training in the booking (code booking_busy).",
+            "description": "The run is not inside an active booking the caller holds (code outside_booking), another run is training in the booking (code booking_busy), aiDAPTIV is not set up (code aidaptiv_off), or every aiDAPTIV SSD slot is in use (code aidaptiv_full).",
             "content": {
               "application/json": {
                 "schema": {
@@ -10207,6 +10207,319 @@
         }
       }
     },
+    "/api/clusterops/models/uploads": {
+      "get": {
+        "operationId": "listClusterModelUploads",
+        "responses": {
+          "200": {
+            "description": "Models uploaded to the staging folder, newest first, with how much of each arrived, its check and its copies.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterUploadList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The upload records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "startClusterModelUpload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterNewUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The upload is recorded; send each file's parts next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterUpload"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Uploads are not set up on this studio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The folder name or file list cannot be used, or the folder misses config.json, a tokenizer or weights.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The staging folder or the upload records are unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/models/uploads/{id}": {
+      "delete": {
+        "operationId": "discardClusterModelUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The upload.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The upload and its staged files are gone."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A copy of this upload is still running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The staging folder or the upload records are unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/models/uploads/{id}/parts": {
+      "put": {
+        "operationId": "putClusterModelUploadPart",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The upload.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "description": "The file the part belongs to.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "description": "Where the part starts in the file; must equal the bytes already received.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The part was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterUploadPart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The offset is not where the file stands; the message says how much arrived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is not part of the upload, or more data arrived than its size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The staging folder or the upload records are unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/clusterops/serving": {
       "get": {
         "operationId": "getClusterServing",
@@ -10217,6 +10530,141 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ClusterServing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/serving/answers/{tier}": {
+      "get": {
+        "operationId": "getClusterServingAnswers",
+        "parameters": [
+          {
+            "name": "tier",
+            "in": "path",
+            "required": true,
+            "description": "The serving tier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the tier's router answered and the models its /v1/models lists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterAnswers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such tier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster refused REVA AI Studio's access key or the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached; the message says what to check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clusterops/readiness": {
+      "get": {
+        "operationId": "getClusterReadiness",
+        "responses": {
+          "200": {
+            "description": "What the console checked before practice mode is turned off: the helper image, the cluster permissions, data_dir, the staging folder and the Hugging Face token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterReadiness"
                 }
               }
             }
@@ -13998,216 +14446,6 @@
         }
       }
     },
-    "/api/datasets/{id}/aidaptiv": {
-      "put": {
-        "operationId": "addDatasetToAidaptiv",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "The newest version is copied to studio/<slug>/v<N> on the aiDAPTIV dataset claim, which aiDAPTIV pods see under /data/datasets/."
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No dataset you can see has this id.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "aiDAPTIV copies are off, the dataset is private or hidden, or it has no files yet (code dataset_refused).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "operationId": "removeDatasetFromAidaptiv",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Your mark is removed; the copy goes away once nobody else wants it and the dataset is not Shared (REVA)."
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No dataset you can see has this id.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "aiDAPTIV copies are off (code dataset_refused).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/datasets/{id}/sync/retry": {
-      "post": {
-        "operationId": "retryDatasetSync",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Copies that failed for good are tried again now."
-          },
-          "401": {
-            "description": "No signed-in session.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The signed-in person lacks the permission this route requires.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No dataset you can see has this id.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/datasets/sync/files": {
-      "get": {
-        "operationId": "downloadDatasetSyncFiles",
-        "description": "Used only by the studio's own copy jobs on the GPU cluster: they send the one-time token the studio gave them as Authorization: Bearer <token> and receive the version's files as one tar archive.",
-        "responses": {
-          "200": {
-            "description": "The version's files as a tar archive.",
-            "content": {
-              "application/x-tar": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No signed-in session or copy token.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The token is not one a running copy job holds.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/datasets/uploads": {
       "post": {
         "operationId": "startDatasetUpload",
@@ -17466,6 +17704,303 @@
                 }
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finetune/aidaptiv/dry-run": {
+      "post": {
+        "operationId": "dryRunAidaptivJob",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinetuneNewRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The aiDAPTIV job and its config files as they would be created. Nothing is started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinetuneAidaptivDryRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not an administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV is not set up (code aidaptiv_off), or every SSD slot is in use (code aidaptiv_full).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is outside what aiDAPTIV runs allow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The cluster did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{id}/aidaptiv": {
+      "put": {
+        "operationId": "addDatasetToAidaptiv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The newest version is copied to studio/<slug>/v<N> on the aiDAPTIV dataset claim, which aiDAPTIV pods see under /data/datasets/."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV copies are off, the dataset is private or hidden, or it has no files yet (code dataset_refused).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeDatasetFromAidaptiv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Your mark is removed; the copy goes away once nobody else wants it and the dataset is not Shared (REVA)."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "aiDAPTIV copies are off (code dataset_refused).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/{id}/sync/retry": {
+      "post": {
+        "operationId": "retryDatasetSync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Copies that failed for good are tried again now."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset you can see has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/datasets/sync/files": {
+      "get": {
+        "operationId": "downloadDatasetSyncFiles",
+        "description": "Used only by the studio's own copy jobs on the GPU cluster: they send the one-time token the studio gave them as Authorization: Bearer <token> and receive the version's files as one tar archive.",
+        "responses": {
+          "200": {
+            "description": "The version's files as a tar archive.",
+            "content": {
+              "application/x-tar": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session or copy token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The token is not one a running copy job holds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -22688,7 +23223,8 @@
         "type": "string",
         "enum": [
           "lora",
-          "qlora"
+          "qlora",
+          "full"
         ]
       },
       "FinetuneRunState": {
@@ -22710,7 +23246,8 @@
           "models",
           "bookings",
           "class",
-          "can_open_lab_windows"
+          "can_open_lab_windows",
+          "aidaptiv"
         ],
         "additionalProperties": false,
         "properties": {
@@ -22751,6 +23288,16 @@
           },
           "can_open_lab_windows": {
             "type": "boolean"
+          },
+          "aidaptiv": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneAidaptivOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -22779,7 +23326,9 @@
         "required": [
           "id",
           "label",
-          "parameters_millions"
+          "parameters_millions",
+          "lora_gib",
+          "full_gib"
         ],
         "additionalProperties": false,
         "properties": {
@@ -22791,6 +23340,14 @@
           },
           "parameters_millions": {
             "type": "integer"
+          },
+          "lora_gib": {
+            "type": "integer",
+            "description": "Estimated GPU memory in GB to train LoRA adapters on this model."
+          },
+          "full_gib": {
+            "type": "integer",
+            "description": "Estimated GPU memory in GB to fine-tune every weight of this model."
           }
         }
       },
@@ -22829,7 +23386,6 @@
         "type": "object",
         "required": [
           "name",
-          "booking_id",
           "template",
           "base_model",
           "dataset",
@@ -22842,7 +23398,10 @@
             "type": "string"
           },
           "booking_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "template": {
@@ -22868,6 +23427,33 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 10
+          },
+          "engine": {
+            "$ref": "#/components/schemas/FinetuneEngine"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinetuneDataRecipe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_seq_len": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              512,
+              1024,
+              2048,
+              4096,
+              8192,
+              null
+            ]
           }
         }
       },
@@ -22912,7 +23498,8 @@
           "base_model",
           "state",
           "started_at",
-          "finished_at"
+          "finished_at",
+          "engine"
         ],
         "additionalProperties": false,
         "properties": {
@@ -22942,6 +23529,9 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/FinetuneEngine"
           }
         }
       },
@@ -22971,7 +23561,9 @@
           "metrics",
           "artefacts",
           "cluster_reachable",
-          "queue"
+          "queue",
+          "engine",
+          "offload_claim"
         ],
         "additionalProperties": false,
         "properties": {
@@ -23099,6 +23691,15 @@
                 "type": "null"
               }
             ]
+          },
+          "engine": {
+            "$ref": "#/components/schemas/FinetuneEngine"
+          },
+          "offload_claim": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -23115,7 +23716,9 @@
             "type": "string",
             "enum": [
               "gpu_memory_used_bytes",
-              "gpu_utilisation_percent"
+              "gpu_utilisation_percent",
+              "training_loss",
+              "training_step"
             ]
           },
           "value": {
@@ -23139,7 +23742,8 @@
             "type": "string",
             "enum": [
               "adapter",
-              "checkpoints"
+              "checkpoints",
+              "weights"
             ]
           },
           "location": {
@@ -25350,6 +25954,53 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "upload",
+              "tier"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "copy_uploaded_model"
+                ]
+              },
+              "upload": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "tier": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "engine",
+              "copy_from"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "add_model_volume"
+                ]
+              },
+              "engine": {
+                "type": "string"
+              },
+              "copy_from": {
+                "type": "string"
+              }
+            }
           }
         ]
       },
@@ -26076,6 +26727,10 @@
               "string",
               "null"
             ]
+          },
+          "embedding": {
+            "type": "boolean",
+            "description": "Mark the engine as serving an embedding model. Also set when the folder check finds one."
           }
         }
       },
@@ -26086,7 +26741,8 @@
           "name",
           "size_kb",
           "tool_template",
-          "used_by"
+          "used_by",
+          "check"
         ],
         "additionalProperties": false,
         "properties": {
@@ -26112,6 +26768,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClusterModelCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -26174,7 +26840,11 @@
         "type": "object",
         "required": [
           "data_dir",
-          "servers"
+          "servers",
+          "transfers",
+          "uploads_enabled",
+          "hugging_face_token",
+          "gpu_memory_gib"
         ],
         "additionalProperties": false,
         "properties": {
@@ -26186,6 +26856,23 @@
             "items": {
               "$ref": "#/components/schemas/ClusterServerFiles"
             }
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterTransfer"
+            }
+          },
+          "uploads_enabled": {
+            "type": "boolean"
+          },
+          "hugging_face_token": {
+            "type": "boolean",
+            "description": "A Hugging Face token is saved under Settings, Connections."
+          },
+          "gpu_memory_gib": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -26248,7 +26935,8 @@
           "ready",
           "tool_parser",
           "gpu_memory_percent",
-          "longest_request"
+          "longest_request",
+          "embedding"
         ],
         "additionalProperties": false,
         "properties": {
@@ -26293,6 +26981,10 @@
               "null"
             ],
             "minimum": 0
+          },
+          "embedding": {
+            "type": "boolean",
+            "description": "The engine serves an embedding model."
           }
         }
       },
@@ -29312,7 +30004,8 @@
           "student_router",
           "researcher_router",
           "prometheus",
-          "alertmanager"
+          "alertmanager",
+          "hugging_face"
         ]
       },
       "ConnectionToken": {
@@ -33134,6 +33827,565 @@
             "items": {
               "$ref": "#/components/schemas/OwnModelReviewItem"
             }
+          }
+        }
+      },
+      "ClusterModelCheck": {
+        "type": "object",
+        "required": [
+          "ready",
+          "problems",
+          "warnings",
+          "architecture",
+          "embedding",
+          "parameters",
+          "dtype",
+          "size_bytes",
+          "weights_bytes",
+          "needs_gpu_bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "description": "True when nothing stops the serving engine from loading the model."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What must be fixed before the model can be served."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What may go wrong, such as an architecture the studio has not checked."
+          },
+          "architecture": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "embedding": {
+            "type": "boolean",
+            "description": "The model turns text into vectors rather than chatting."
+          },
+          "parameters": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Estimated from config.json."
+          },
+          "dtype": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "weights_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "needs_gpu_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Estimated GPU memory to load the model: weights times 1.2 plus 2 GiB."
+          }
+        }
+      },
+      "ClusterTransfer": {
+        "type": "object",
+        "required": [
+          "job",
+          "kind",
+          "server",
+          "folder",
+          "state",
+          "started_at",
+          "progress_kb",
+          "note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "download",
+              "copy"
+            ]
+          },
+          "server": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "progress_kb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it waits or failed, in plain words."
+          }
+        }
+      },
+      "ClusterPlannedFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The path inside the model folder, with forward slashes."
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterNewUpload": {
+        "type": "object",
+        "required": [
+          "folder",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterPlannedFile"
+            }
+          }
+        }
+      },
+      "ClusterUploadFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "bytes",
+          "received"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "received": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClusterUploadCopy": {
+        "type": "object",
+        "required": [
+          "server",
+          "state",
+          "sent_bytes",
+          "note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "sending",
+              "done",
+              "failed"
+            ]
+          },
+          "sent_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterUpload": {
+        "type": "object",
+        "required": [
+          "id",
+          "folder",
+          "total_bytes",
+          "received_bytes",
+          "complete",
+          "files",
+          "check",
+          "copies",
+          "by",
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "received_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterUploadFile"
+            }
+          },
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClusterModelCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterUploadCopy"
+            }
+          },
+          "by": {
+            "$ref": "#/components/schemas/ClusterPerson"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ClusterUploadList": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "largest_bytes",
+          "uploads"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "largest_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "uploads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterUpload"
+            }
+          }
+        }
+      },
+      "ClusterUploadPart": {
+        "type": "object",
+        "required": [
+          "received"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "received": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Bytes of the file the studio now holds."
+          }
+        }
+      },
+      "ClusterAnswers": {
+        "type": "object",
+        "required": [
+          "tier",
+          "reached",
+          "models",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tier": {
+            "type": "string"
+          },
+          "reached": {
+            "type": "boolean"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterFinding": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "verdict",
+          "detail"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "helper_tool",
+              "helper_pull",
+              "helper_ran",
+              "rbac",
+              "data_dir",
+              "uploads",
+              "hf_token"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "warning",
+              "blocked",
+              "unknown"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "ClusterReadiness": {
+        "type": "object",
+        "required": [
+          "dry_run_only",
+          "ready_to_leave_practice",
+          "helper_image",
+          "data_dir",
+          "findings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "dry_run_only": {
+            "type": "boolean"
+          },
+          "ready_to_leave_practice": {
+            "type": "boolean"
+          },
+          "helper_image": {
+            "type": "string"
+          },
+          "data_dir": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterFinding"
+            }
+          }
+        }
+      },
+      "FinetuneEngine": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "aidaptiv"
+        ]
+      },
+      "FinetuneAidaptivOption": {
+        "type": "object",
+        "required": [
+          "slice_memory_gib",
+          "free_slots",
+          "total_slots",
+          "templates"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slice_memory_gib": {
+            "type": "integer"
+          },
+          "free_slots": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total_slots": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneTemplate"
+            }
+          }
+        }
+      },
+      "FinetuneDataRecipe": {
+        "type": "object",
+        "required": [
+          "strategy"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "qa",
+              "rag",
+              "pretrain"
+            ]
+          },
+          "question_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answer_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rag_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8
+          },
+          "text_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "system_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "user_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          }
+        }
+      },
+      "FinetuneAidaptivDryRun": {
+        "type": "object",
+        "required": [
+          "job_name",
+          "offload_claim",
+          "files",
+          "job"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "job_name": {
+            "type": "string"
+          },
+          "offload_claim": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object",
+            "required": [
+              "env",
+              "exp",
+              "dataset"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "env": {
+                "type": "string"
+              },
+              "exp": {
+                "type": "string"
+              },
+              "dataset": {
+                "type": "string"
+              }
+            }
+          },
+          "job": {
+            "type": "object",
+            "additionalProperties": true
           }
         }
       },

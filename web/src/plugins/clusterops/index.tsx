@@ -13,6 +13,7 @@ const StoragePage = lazy(() => import('./storage/StoragePage'));
 const HistoryPage = lazy(() => import('./actions/HistoryPage'));
 const RunbooksPage = lazy(() => import('./runbooks/RunbooksPage'));
 const ModelsPage = lazy(() => import('./models/ModelsPage'));
+const AddModelPage = lazy(() => import('./models/AddModelPage'));
 const ServingPage = lazy(() => import('./serving/ServingPage'));
 
 export const clusteropsPlugin: StudioPlugin = {
@@ -30,6 +31,7 @@ export const clusteropsPlugin: StudioPlugin = {
     { path: 'clusterops/history', element: <HistoryPage /> },
     { path: 'clusterops/runbooks', element: <RunbooksPage /> },
     { path: 'clusterops/models', element: <ModelsPage /> },
+    { path: 'clusterops/models/add', element: <AddModelPage /> },
     { path: 'clusterops/serving', element: <ServingPage /> },
   ],
   nav: [{ path: '/clusterops', icon: 'gpu' }],

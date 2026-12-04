@@ -1,7 +1,7 @@
 pub(crate) mod admission;
 pub(crate) mod config;
 mod dataset;
-mod estimate;
+pub(crate) mod estimate;
 pub(crate) mod http;
 pub(crate) mod report;
 mod rules;

@@ -110,7 +110,12 @@ function TierPanel({
     { header: 'Engine', cell: (engine: ClusterEngine) => engine.name },
     {
       header: 'Model people see',
-      cell: (engine: ClusterEngine) => engine.served_name ?? engine.model_url ?? 'Not set',
+      cell: (engine: ClusterEngine) => (
+        <span className="flex flex-wrap items-center gap-2">
+          {engine.served_name ?? engine.model_url ?? 'Not set'}
+          {engine.embedding ? <Pill tone="info">Embedding</Pill> : null}
+        </span>
+      ),
     },
     {
       header: 'Health',

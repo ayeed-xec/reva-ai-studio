@@ -218,6 +218,36 @@ struct Space {
     homes: Vec<HomeClaim>,
     started: Vec<(String, String)>,
     stopped: Vec<String>,
+    logs: BTreeMap<String, String>,
+    phases: BTreeMap<String, WorkloadPhase>,
+}
+
+impl Space {
+    fn start(&mut self, name: &str, manifest: &str) {
+        let space = self;
+        let claims = manifest
+            .split(|character: char| character.is_whitespace() || character == '"')
+            .filter(|word| {
+                space.claims.contains(*word)
+                    || space
+                        .settings
+                        .offload_slots()
+                        .iter()
+                        .any(|slot| slot == word)
+            })
+            .map(str::to_owned)
+            .collect();
+        space.pods.insert(
+            name.to_owned(),
+            SessionPod {
+                name: name.to_owned(),
+                claims,
+                finished: false,
+                stopping: false,
+            },
+        );
+        space.started.push((name.to_owned(), manifest.to_owned()));
+    }
 }
 
 #[derive(Default)]
@@ -252,6 +282,18 @@ impl InMemoryFinetune {
             .get_mut(name)
             .map(|pod| pod.finished = true)
             .is_some()
+    }
+
+    pub fn set_job_phase(&self, job: &str, phase: WorkloadPhase) {
+        let mut space = self.lock();
+        if let Some(pod) = space.pods.get_mut(job) {
+            pod.finished = matches!(phase, WorkloadPhase::Succeeded | WorkloadPhase::Failed(_));
+        }
+        space.phases.insert(job.to_owned(), phase);
+    }
+
+    pub fn set_log(&self, job: &str, log: &str) {
+        self.lock().logs.insert(job.to_owned(), log.to_owned());
     }
 
     #[must_use]
@@ -311,30 +353,35 @@ impl FinetuneSpace for InMemoryFinetune {
 
     async fn start_pod(&self, name: &str, manifest: &str) -> Result<(), ComputeError> {
         self.faults.admit().await?;
-        let mut space = self.lock();
-        let claims = manifest
-            .split(|character: char| character.is_whitespace() || character == '"')
-            .filter(|word| {
-                space.claims.contains(*word)
-                    || space
-                        .settings
-                        .offload_slots()
-                        .iter()
-                        .any(|slot| slot == word)
-            })
-            .map(str::to_owned)
-            .collect();
-        space.pods.insert(
-            name.to_owned(),
-            SessionPod {
-                name: name.to_owned(),
-                claims,
-                finished: false,
-                stopping: false,
-            },
-        );
-        space.started.push((name.to_owned(), manifest.to_owned()));
+        self.lock().start(name, manifest);
         Ok(())
+    }
+
+    async fn start_job(&self, name: &str, manifest: &str) -> Result<(), ComputeError> {
+        self.faults.admit().await?;
+        self.lock().start(name, manifest);
+        Ok(())
+    }
+
+    async fn job(&self, name: &str) -> Result<Option<WorkloadPhase>, ComputeError> {
+        self.faults.admit().await?;
+        let space = self.lock();
+        Ok(space.pods.contains_key(name).then(|| {
+            space
+                .phases
+                .get(name)
+                .cloned()
+                .unwrap_or(WorkloadPhase::Pending)
+        }))
+    }
+
+    async fn stop_job(&self, name: &str, grace: Duration) -> Result<(), ComputeError> {
+        self.stop_pod(name, grace).await
+    }
+
+    async fn job_log(&self, name: &str, _tail_lines: u32) -> Result<Option<String>, ComputeError> {
+        self.faults.admit().await?;
+        Ok(self.lock().logs.get(name).cloned())
     }
 
     async fn stop_pod(&self, name: &str, _grace: Duration) -> Result<(), ComputeError> {

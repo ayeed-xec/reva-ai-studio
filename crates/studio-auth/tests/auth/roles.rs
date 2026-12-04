@@ -175,6 +175,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "datasets.store_more",
                 "datasets.use",
                 "extensions.install",
+                "finetune.inspect_jobs",
                 "gateway.configure",
                 "gateway.view_own_usage",
                 "grading.extend",

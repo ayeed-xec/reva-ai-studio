@@ -1,12 +1,19 @@
+use std::sync::Arc;
+
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
+use studio_auth::sealed::SealedSecrets;
+use studio_auth::secret::{SecretSource, SecretString};
+use studio_auth::user::UserId;
+use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::support::{Studio, TestResult, administrator, operator};
 
-const JOBS: &str = "/apis/batch/v1/namespaces/reva-inference/jobs";
-const PODS: &str = "/api/v1/namespaces/reva-inference/pods";
+pub const JOBS: &str = "/apis/batch/v1/namespaces/reva-inference/jobs";
+pub const PODS: &str = "/api/v1/namespaces/reva-inference/pods";
 
-fn student_server(studio: &Studio) {
+pub fn student_server(studio: &Studio) {
     let node = json!({ "metadata": { "name": "worker-2", "labels": { "reva.miphi.ai/workload": "student" } } });
     studio.cluster.answer(
         Method::GET,
@@ -142,14 +149,19 @@ async fn a_download_is_a_job_pinned_to_the_server_that_reads_the_token_secret_by
         job["containers"][0]["envFrom"],
         json!([{ "secretRef": { "name": "hf-token" } }])
     );
+    assert_eq!(job["containers"][0]["command"][0], "sh");
+    assert!(
+        job["containers"][0]["command"][2]
+            .as_str()
+            .unwrap_or_default()
+            .contains("hf download \"$REPOSITORY\" --local-dir \"$DEST\"")
+    );
     assert_eq!(
-        job["containers"][0]["command"],
+        job["containers"][0]["env"],
         json!([
-            "hf",
-            "download",
-            "meta-llama/Llama-3.1-8B-Instruct",
-            "--local-dir",
-            "/data/models/llama-3.1-8b"
+            { "name": "REPOSITORY", "value": "meta-llama/Llama-3.1-8B-Instruct" },
+            { "name": "DEST", "value": "/data/models/llama-3.1-8b" },
+            { "name": "KIND", "value": "model" },
         ])
     );
     assert_eq!(applied, StatusCode::OK, "{record}");
@@ -166,6 +178,87 @@ async fn a_download_is_a_job_pinned_to_the_server_that_reads_the_token_secret_by
         "model-download"
     );
     assert!(!writes[0].body.to_string().contains("HF_TOKEN"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_saved_token_reaches_the_download_through_a_cluster_secret_only() -> TestResult {
+    let studio = Studio::start().await?;
+    student_server(&studio);
+    let token = "hf_fixture_token_do_not_show";
+    let key = std::env::temp_dir().join(format!("clusterops-key-{}", Uuid::new_v4().simple()));
+    let secrets = SealedSecrets::open(studio.db.db().pool().clone(), &key).await?;
+    let user = studio.person("Lakshmi Anand").await?;
+    secrets
+        .write(
+            "huggingface.token",
+            &SecretString::new(token),
+            UserId::from_uuid(user.as_uuid()),
+            OffsetDateTime::from_unix_timestamp(1_796_115_000)?,
+        )
+        .await?;
+    studio
+        .secrets
+        .set(Arc::new(secrets))
+        .map_err(|_| "the secrets were already set")?;
+    let action = json!({
+        "kind": "download_model",
+        "server": "worker-2",
+        "repository": "meta-llama/Llama-3.1-8B-Instruct",
+        "folder": "llama-3.1-8b",
+        "dataset": false,
+        "token_secret": null,
+    });
+    studio.cluster.answer(
+        Method::PATCH,
+        "/api/v1/namespaces/reva-inference/secrets/reva-hf-token",
+        StatusCode::OK,
+        json!({}),
+    );
+    studio
+        .cluster
+        .answer(Method::POST, JOBS, StatusCode::CREATED, json!({}));
+
+    let (status, plan) = preview(&studio, action.clone()).await?;
+    let (applied, record) = studio
+        .apply(
+            &administrator(user),
+            false,
+            &action,
+            &plan,
+            "Gated model",
+            None,
+        )
+        .await?;
+    let (_, files) = studio
+        .send(false, &operator(user), Method::GET, "/models", None)
+        .await?;
+    let history: Vec<(String,)> =
+        sqlx::query_as("SELECT before::text || after::text || detail FROM clusterops_actions")
+            .fetch_all(studio.db.db().pool())
+            .await?;
+    std::fs::remove_file(&key).ok();
+
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert!(plan["impact"].to_string().contains("Settings, Connections"));
+    assert_eq!(applied, StatusCode::OK, "{record}");
+    let writes = studio.cluster.writes();
+    assert_eq!(writes.len(), 2);
+    assert_eq!(writes[0].method, Method::PATCH);
+    assert_eq!(writes[0].body["stringData"]["HF_TOKEN"], token);
+    let env = &writes[1].body["spec"]["template"]["spec"]["containers"][0]["env"];
+    assert_eq!(
+        env[3],
+        json!({ "name": "HF_TOKEN", "valueFrom": { "secretKeyRef": { "name": "reva-hf-token", "key": "HF_TOKEN" } } })
+    );
+    assert!(!writes[1].body.to_string().contains(token));
+    assert_eq!(files["hugging_face_token"], true);
+    for text in [plan.to_string(), record.to_string(), files.to_string()]
+        .iter()
+        .chain(history.iter().map(|(text,)| text))
+    {
+        assert!(!text.contains(token), "{text}");
+    }
     Ok(())
 }
 

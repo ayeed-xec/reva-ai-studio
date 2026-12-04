@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: RunId\", booking_id, name, template AS \"template: Template\",\n                  base_model, dataset, lora_rank, epochs, namespace, job_spec,\n                  state AS \"state: RunState\", outcome, started_at, finished_at, reserved_mib,\n                  micro_batch, seq_len, admitted_at, time_limit_minutes, report\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
+  "query": "SELECT id AS \"id: RunId\", booking_id, name, template AS \"template: Template\",\n                  base_model, dataset, lora_rank, epochs, namespace, job_spec,\n                  state AS \"state: RunState\", outcome, started_at, finished_at, reserved_mib,\n                  micro_batch, seq_len, admitted_at, time_limit_minutes, report,\n                  engine AS \"engine: Engine\", offload_claim\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
   "describe": {
     "columns": [
       {
@@ -27,7 +27,8 @@
             "kind": {
               "Enum": [
                 "lora",
-                "qlora"
+                "qlora",
+                "full"
               ]
             }
           }
@@ -126,6 +127,26 @@
         "ordinal": 19,
         "name": "report",
         "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 20,
+        "name": "engine: Engine",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_engine",
+            "kind": {
+              "Enum": [
+                "standard",
+                "aidaptiv"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "offload_claim",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -154,8 +175,10 @@
       true,
       true,
       true,
+      true,
+      false,
       true
     ]
   },
-  "hash": "79182b82e1f4f7463821dc15132cd19a7eee555dc8d42b35f95afc2589324c7f"
+  "hash": "a36bb8bac9b8c1419cf03596c58d2b4a102226fbc56bf3504fe08540825f8821"
 }
