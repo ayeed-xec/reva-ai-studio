@@ -169,7 +169,7 @@ pub(crate) async fn live_class_runs(
     sqlx::query_as!(
         TrackedRun,
         r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState",
-                  engine AS "engine: Engine", template AS "template: Template"
+                  engine AS "engine: Engine", template AS "template: Template", started_at
            FROM finetune_runs
            WHERE booking_id IS NULL AND engine = 'standard' AND state IN ('starting', 'running')"#,
     )

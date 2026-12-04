@@ -37,6 +37,7 @@ pub(crate) struct TrackedRun {
     pub(crate) state: RunState,
     pub(crate) engine: Engine,
     pub(crate) template: Template,
+    pub(crate) started_at: OffsetDateTime,
 }
 
 impl TrackedRun {
@@ -182,7 +183,7 @@ pub(crate) async fn live_runs_of(
     sqlx::query_as!(
         TrackedRun,
         r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState",
-                  engine AS "engine: Engine", template AS "template: Template"
+                  engine AS "engine: Engine", template AS "template: Template", started_at
            FROM finetune_runs WHERE owner_id = $1 AND state IN ('waiting', 'starting', 'running')"#,
         owner,
     )
@@ -198,7 +199,7 @@ pub(crate) async fn tracked_run(
     sqlx::query_as!(
         TrackedRun,
         r#"SELECT id AS "id: RunId", owner_id, booking_id, namespace, state AS "state: RunState",
-                  engine AS "engine: Engine", template AS "template: Template"
+                  engine AS "engine: Engine", template AS "template: Template", started_at
            FROM finetune_runs WHERE id = $1 AND owner_id = $2"#,
         id.as_uuid(),
         owner,
