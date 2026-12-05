@@ -214,6 +214,7 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
             "labs.browse_library",
             "labs.create",
             "labs.edit_library",
+            "notebooks.open",
             "notifications.set_preferences",
             "people.endorse_request",
             "people.view_own_cohorts",
