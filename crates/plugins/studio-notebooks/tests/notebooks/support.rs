@@ -15,6 +15,7 @@ use studio_notebooks::{
 use studio_observability::Metrics;
 use studio_plugin::{Caller, EventBus, Permission, Plugin, PluginState, SystemClock, UserId};
 use studio_ports::blobs::{BlobKey, BlobStore};
+use studio_ports::datasets::DatasetSlug;
 use studio_ports::fakes::{
     CollectingNotifier, InMemoryBlobStore, InMemoryDatasets, InMemoryLabAccess, InMemoryNotebooks,
     InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress, RecordedMetrics, ScriptedInference,
@@ -41,6 +42,7 @@ pub const OTHER_BATCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_00
 pub const SERVER_NOTEBOOK: &str = "finetune.ipynb";
 pub const MODEL: &str = "class-model";
 pub const NOTEBOOK_HOST: &str = "notebooks.test";
+pub const MAINTENANCE: &str = "ai4i-2020-maintenance";
 
 pub struct Studio {
     pub app: Router,
@@ -87,6 +89,7 @@ fn shelf() -> Result<StockedShelf, Failure> {
                 runs_on: RunsOn::Browser,
                 files: year_one_files()?,
                 grading_assignment: Some(YEAR_ONE_GRADING),
+                datasets: vec![DatasetSlug::new(MAINTENANCE)?],
             },
         ),
         (
@@ -99,6 +102,7 @@ fn shelf() -> Result<StockedShelf, Failure> {
                 },
                 files: transformers_files()?,
                 grading_assignment: None,
+                datasets: Vec::new(),
             },
         ),
     ])

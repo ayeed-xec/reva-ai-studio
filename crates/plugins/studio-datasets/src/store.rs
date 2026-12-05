@@ -527,6 +527,16 @@ pub(crate) async fn remove_from_notebook(
     .map(drop)
 }
 
+pub(crate) async fn slug_taken(
+    executor: impl PgExecutor<'_>,
+    slug: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM datasets_entries WHERE slug = $1)")
+        .bind(slug)
+        .fetch_one(executor)
+        .await
+}
+
 pub(crate) async fn insert_upload(
     executor: impl PgExecutor<'_>,
     id: Uuid,

@@ -8,6 +8,7 @@ mod files;
 mod http;
 mod intake;
 mod library;
+mod library_import;
 mod onedrive;
 mod preview;
 mod service;

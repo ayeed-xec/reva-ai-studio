@@ -3,7 +3,8 @@ use studio_auth::sealed::SecretStoreError;
 use studio_auth::secret::{SecretSource, SecretStamp, SecretString};
 use studio_auth::user::UserId;
 use studio_ports::datasets::{
-    DatasetError, DatasetLibrary, DatasetSlug, MountedDataset, SmallDataset, SmallText,
+    DatasetError, DatasetFile, DatasetImports, DatasetLibrary, DatasetSlug, DeclaredDataset,
+    ImportFailed, Imported, MountedDataset, SmallDataset, SmallText,
 };
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{
@@ -49,6 +50,27 @@ impl DatasetLibrary for LibraryNotSetUp {
         }
     }
 
+    async fn visible(
+        &self,
+        _person: PersonId,
+        _slugs: &[DatasetSlug],
+    ) -> Result<Vec<MountedDataset>, DatasetError> {
+        Ok(Vec::new())
+    }
+
+    async fn files(&self, _dataset: &MountedDataset) -> Result<Vec<DatasetFile>, DatasetError> {
+        Ok(Vec::new())
+    }
+
+    async fn read(
+        &self,
+        _dataset: &MountedDataset,
+        _path: &str,
+        _max_bytes: u64,
+    ) -> Result<Option<Vec<u8>>, DatasetError> {
+        Ok(None)
+    }
+
     async fn small_text_datasets(
         &self,
         _person: PersonId,
@@ -68,6 +90,20 @@ impl DatasetLibrary for LibraryNotSetUp {
 
     fn claim(&self) -> Option<String> {
         None
+    }
+}
+
+#[async_trait]
+impl DatasetImports for LibraryNotSetUp {
+    async fn import(
+        &self,
+        _by: PersonId,
+        _dataset: &DeclaredDataset,
+    ) -> Result<Imported, ImportFailed> {
+        Err(ImportFailed(
+            "the Datasets plugin is not turned on in this studio; ask IT to add it to studio.toml"
+                .to_owned(),
+        ))
     }
 }
 

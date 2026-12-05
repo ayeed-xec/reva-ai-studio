@@ -1,4 +1,5 @@
 mod bundle;
+pub(crate) mod datasets;
 mod history;
 pub(crate) mod http;
 mod manifest;

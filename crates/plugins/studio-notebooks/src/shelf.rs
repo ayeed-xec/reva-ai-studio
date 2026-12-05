@@ -4,6 +4,7 @@ use std::num::NonZeroU32;
 
 use async_trait::async_trait;
 use studio_ports::blobs::BlobKey;
+use studio_ports::datasets::DatasetSlug;
 use studio_ports::value::InvalidValue;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -26,6 +27,7 @@ pub struct LabNotebook {
     pub runs_on: RunsOn,
     pub files: BlobKey,
     pub grading_assignment: Option<Uuid>,
+    pub datasets: Vec<DatasetSlug>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

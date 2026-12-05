@@ -10,6 +10,7 @@ use studio_people::People;
 use studio_plugin::{
     Catalogue, JobHandler, NavEntry, Permission, Plugin, PolicyField, Routes, Subscription,
 };
+use studio_ports::datasets::DatasetImports;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::grading::GradingRunner;
 use studio_ports::traces::{ModelTraces, NoTraces};
@@ -29,6 +30,7 @@ pub fn compiled_in(
         Arc::new(NoPrivateModels),
         Arc::new(NoTraces),
         None,
+        Arc::new(crate::not_set_up::LibraryNotSetUp),
     )
 }
 
@@ -39,6 +41,7 @@ pub fn compiled_in_with(
     private: Arc<dyn PrivateModels>,
     traces: Arc<dyn ModelTraces>,
     grader: Option<Arc<dyn GradingRunner>>,
+    dataset_imports: Arc<dyn DatasetImports>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
     let gateway = studio_gateway::Gateway::with_traces(
         Arc::clone(&ports.inference),
@@ -64,7 +67,8 @@ pub fn compiled_in_with(
                 Arc::clone(&ports.work),
                 model_use,
             )
-            .grading_trials_with(grader),
+            .grading_trials_with(grader)
+            .importing_datasets_with(dataset_imports),
         ),
         Box::new(gateway),
         Box::new(studio_insights::Insights::new(Arc::clone(&ports.inference))),

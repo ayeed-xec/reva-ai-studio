@@ -8,6 +8,7 @@ use studio_finetune::booking::{BookedSlice, Booking, BookingId, BookingsError};
 use studio_notebooks::{LabCode, LabNotebook, RunsOn, ShelfError};
 use studio_plugin::UserId;
 use studio_ports::blobs::BlobKey;
+use studio_ports::datasets::DatasetSlug;
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_queue::bookings::BookingsUnavailable;
 use time::OffsetDateTime;
@@ -93,11 +94,14 @@ pub async fn open_notebook(
 ) -> Result<Option<LabNotebook>, ShelfError> {
     let row = sqlx::query(
         "SELECT l.slug, l.title, v.number, v.runtime::text AS runtime, v.memory_mb, \
-         g.assignment_id AS grading_assignment \
+         g.assignment_id AS grading_assignment, \
+         lv.manifest -> 'dataset' ->> 'library_slug' AS dataset \
          FROM labs_assignments a \
          JOIN labs_labs l ON l.id = a.lab_id \
          JOIN labs_versions v ON v.lab_id = a.lab_id AND v.number = a.version \
          LEFT JOIN grading_assignments g ON g.assignment_id = a.id \
+         LEFT JOIN labs_library_versions lv \
+         ON lv.library_id = l.library_id AND lv.version = l.library_version \
          WHERE a.lab_id = $1 AND a.opens_at <= $2 \
          ORDER BY a.opens_at DESC LIMIT 1",
     )
@@ -112,8 +116,14 @@ pub async fn open_notebook(
             .map_err(|error| ShelfError(error.to_string()));
     }
     let trial = sqlx::query(
-        "SELECT slug, title, runtime::text AS runtime, memory_mb FROM labs_trials \
-         WHERE id = $1 AND started_at > $2 - interval '1 day'",
+        "SELECT t.slug, t.title, t.runtime::text AS runtime, t.memory_mb, \
+         lv.manifest -> 'dataset' ->> 'library_slug' AS dataset \
+         FROM labs_trials t \
+         LEFT JOIN labs_labs l ON l.id = t.lab_id \
+         LEFT JOIN labs_library_versions lv \
+         ON lv.library_id = COALESCE(t.library_id, l.library_id) \
+         AND lv.version = COALESCE(t.library_version, l.library_version) \
+         WHERE t.id = $1 AND t.started_at > $2 - interval '1 day'",
     )
     .bind(lab)
     .bind(now)
@@ -141,6 +151,14 @@ fn runs_on(row: &PgRow) -> Result<RunsOn, Box<dyn Error>> {
     )
 }
 
+fn declared(row: &PgRow) -> Result<Vec<DatasetSlug>, Box<dyn Error>> {
+    Ok(row
+        .try_get::<Option<String>, _>("dataset")?
+        .and_then(|slug| DatasetSlug::new(slug).ok())
+        .into_iter()
+        .collect())
+}
+
 fn decode_trial(trial: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>> {
     let slug = row.try_get::<String, _>("slug")?;
     Ok(LabNotebook {
@@ -149,6 +167,7 @@ fn decode_trial(trial: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>>
         runs_on: runs_on(row)?,
         files: BlobKey::new(format!("trials/{trial}/files"))?,
         grading_assignment: None,
+        datasets: declared(row)?,
     })
 }
 
@@ -168,6 +187,7 @@ fn decode_notebook(lab: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>
         runs_on: runs_on(row)?,
         files: BlobKey::new(format!("labs/{}/v{version}", lab.simple()))?,
         grading_assignment: row.try_get("grading_assignment")?,
+        datasets: declared(row)?,
     })
 }
 

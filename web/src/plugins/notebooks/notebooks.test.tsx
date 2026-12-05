@@ -30,6 +30,7 @@ const yearOne: NotebookPage = {
   runs_in: 'browser',
   server: null,
   browser_ready: true,
+  datasets_too_large: false,
   address: `/api/notebooks/lite/${lab}/lab/index.html?path=intro.ipynb`,
   notebook_file: 'intro.ipynb',
   grading_assignment: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
@@ -87,6 +88,14 @@ describe('notebook', () => {
 
     expect(await screen.findByText('Notebooks are not set up on this server yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
+  });
+
+  it('says_a_lab_whose_datasets_are_too_large_needs_a_server_notebook', async () => {
+    server.use(serveApi(`/api/notebooks/labs/${lab}`, { ...yearOne, datasets_too_large: true }));
+    renderStudio({ plugins, nav: studentNav, path });
+
+    expect(await screen.findByText(/needs a REVA server notebook; ask your faculty/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(jargon);
   });
 
   it('explains_a_server_that_did_not_start_in_one_sentence', async () => {

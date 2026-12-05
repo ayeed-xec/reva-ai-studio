@@ -44,6 +44,27 @@ pub trait DatasetLibrary: Send + Sync {
         slugs: &[DatasetSlug],
     ) -> Result<Vec<MountedDataset>, DatasetError>;
 
+    /// The datasets named by `slugs` that `person` may see, each at its newest version, leaving
+    /// out the ones they may not see. Unlike [`DatasetLibrary::attachable`], a dataset still
+    /// being copied to the GPU cluster is included.
+    async fn visible(
+        &self,
+        person: PersonId,
+        slugs: &[DatasetSlug],
+    ) -> Result<Vec<MountedDataset>, DatasetError>;
+
+    /// The files of one dataset version, with their paths inside its folder.
+    async fn files(&self, dataset: &MountedDataset) -> Result<Vec<DatasetFile>, DatasetError>;
+
+    /// The content of the file at `path` in one dataset version, or nothing when the version has
+    /// no such file or it is larger than `max_bytes`.
+    async fn read(
+        &self,
+        dataset: &MountedDataset,
+        path: &str,
+        max_bytes: u64,
+    ) -> Result<Option<Vec<u8>>, DatasetError>;
+
     /// The person's own datasets that are one JSON Lines file of at most `max_bytes`.
     async fn small_text_datasets(
         &self,
@@ -126,6 +147,92 @@ pub struct MountedDataset {
     /// The version number.
     pub version: u32,
 }
+
+/// One file of a dataset version.
+///
+/// ```
+/// use studio_ports::datasets::DatasetFile;
+///
+/// let file = DatasetFile { path: "images/cat.png".to_owned(), bytes: 2_048 };
+/// assert_eq!(file.bytes, 2_048);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatasetFile {
+    /// The path inside the version's folder, with `/` between folders.
+    pub path: String,
+    /// The file's size.
+    pub bytes: u64,
+}
+
+/// Adds the datasets that library labs declare to the dataset library.
+#[async_trait]
+pub trait DatasetImports: Send + Sync {
+    /// Fetches `dataset` and keeps it as a Shared (REVA) dataset named by its slug, owned by
+    /// `by`, or leaves the library alone when a dataset with that slug is already there.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ImportFailed`] with a sentence that says why the dataset was not added.
+    async fn import(
+        &self,
+        by: PersonId,
+        dataset: &DeclaredDataset,
+    ) -> Result<Imported, ImportFailed>;
+}
+
+/// A dataset as a library lab's manifest declares it.
+///
+/// ```
+/// use studio_ports::datasets::{DatasetSlug, DeclaredDataset};
+///
+/// let declared = DeclaredDataset {
+///     slug: DatasetSlug::new("tiny-shapes")?,
+///     name: "Tiny shapes".to_owned(),
+///     source_url: "https://example.org/tiny-shapes.zip".to_owned(),
+///     licence: "CC0-1.0".to_owned(),
+///     lab: "DEMO-01".to_owned(),
+/// };
+/// assert_eq!(declared.slug.to_string(), "tiny-shapes");
+/// # Ok::<(), studio_ports::value::InvalidValue>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredDataset {
+    /// The slug the lab's notebook reads it under.
+    pub slug: DatasetSlug,
+    /// Its name.
+    pub name: String,
+    /// Where it comes from.
+    pub source_url: String,
+    /// Its licence.
+    pub licence: String,
+    /// The library lab that declares it.
+    pub lab: String,
+}
+
+/// What an import did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Imported {
+    /// The dataset was added with this many files and bytes.
+    Added {
+        /// The number of files.
+        files: u32,
+        /// Their total size.
+        bytes: u64,
+    },
+    /// A dataset with the same slug was already in the library, so nothing changed.
+    AlreadyPresent,
+}
+
+/// Why a declared dataset was not added, in a sentence for an administrator.
+///
+/// ```
+/// use studio_ports::datasets::ImportFailed;
+///
+/// assert_eq!(ImportFailed("the address answered 404".to_owned()).to_string(), "the address answered 404");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0}")]
+pub struct ImportFailed(pub String);
 
 /// A dataset small enough for a class fine-tuning run.
 ///

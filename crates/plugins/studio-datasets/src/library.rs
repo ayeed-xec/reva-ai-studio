@@ -5,14 +5,14 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use sqlx::PgPool;
 use studio_ports::datasets::{
-    DatasetError, DatasetLibrary, DatasetSlug, MountedDataset, SmallDataset, SmallText,
+    DatasetError, DatasetFile, DatasetLibrary, DatasetSlug, MountedDataset, SmallDataset, SmallText,
 };
 use studio_ports::roster::{BatchId, PersonId, Roster};
 use uuid::Uuid;
 
 use crate::config::Settings;
 use crate::domain::{Kind, Viewer, Visibility};
-use crate::files::Shelf;
+use crate::files::{RelativePath, Shelf};
 use crate::service::{count, signed, unsigned};
 use crate::store::{self, MountRow};
 
@@ -143,6 +143,71 @@ impl DatasetLibrary for Library {
                 mounted(row)
             })
             .collect()
+    }
+
+    async fn visible(
+        &self,
+        person: PersonId,
+        slugs: &[DatasetSlug],
+    ) -> Result<Vec<MountedDataset>, DatasetError> {
+        let wanted: Vec<String> = slugs.iter().map(ToString::to_string).collect();
+        let rows = store::mounts_by_slug(&self.pool, &wanted)
+            .await
+            .map_err(unavailable)?;
+        self.usable(person, rows)
+            .await?
+            .into_iter()
+            .filter(|(_, seen)| *seen)
+            .map(|(row, _)| mounted(row))
+            .collect()
+    }
+
+    async fn files(&self, dataset: &MountedDataset) -> Result<Vec<DatasetFile>, DatasetError> {
+        let folder = RelativePath::new(&dataset.folder).ok_or_else(|| {
+            DatasetError::Unavailable(format!("{} is not a folder", dataset.folder))
+        })?;
+        Ok(self
+            .shelf
+            .listing(self.shelf.folder(folder.as_str()))
+            .await
+            .map_err(unavailable)?
+            .into_iter()
+            .map(|file| DatasetFile {
+                path: file.path,
+                bytes: file.bytes,
+            })
+            .collect())
+    }
+
+    async fn read(
+        &self,
+        dataset: &MountedDataset,
+        path: &str,
+        max_bytes: u64,
+    ) -> Result<Option<Vec<u8>>, DatasetError> {
+        let (Some(folder), Some(path)) =
+            (RelativePath::new(&dataset.folder), RelativePath::new(path))
+        else {
+            return Ok(None);
+        };
+        match self
+            .shelf
+            .read_small(
+                self.shelf.folder(folder.as_str()).join(path.as_str()),
+                max_bytes,
+            )
+            .await
+        {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::IsADirectory
+                ) =>
+            {
+                Ok(None)
+            }
+            read => read.map_err(unavailable),
+        }
     }
 
     async fn small_text_datasets(

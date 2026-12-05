@@ -61,6 +61,7 @@ pub(crate) struct Details {
 
 pub(crate) enum Target<'a> {
     New(&'a Details),
+    Named(&'a Details, &'a str),
     Version(Uuid),
 }
 
@@ -605,6 +606,27 @@ pub(crate) async fn save_staged(
                 store::set_batches(&mut *transaction, id, &details.batches).await?;
             }
             (id, 1, Some(slug))
+        }
+        Target::Named(details, slug) => {
+            let id = Uuid::now_v7();
+            let entry = NewEntry {
+                id,
+                slug,
+                owner,
+                kind: details.kind.as_str(),
+                name: &details.name,
+                description: &details.description,
+                source: &details.source,
+                licence: details.licence.as_deref(),
+                personal_data: details.personal_data,
+                at: now,
+            };
+            if !store::insert_entry(&mut *transaction, &entry).await? {
+                return Err(DatasetsError::Refused(format!(
+                    "A dataset called {slug} is already in the library."
+                )));
+            }
+            (id, 1, Some((*slug).to_owned()))
         }
         Target::Version(id) => {
             match store::lock_entry(&mut *transaction, id).await? {

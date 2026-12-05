@@ -43,7 +43,7 @@ use studio_observability::langfuse::{Langfuse, LangfuseSettings};
 use studio_people::{ClassLists, GrantLedger};
 use studio_plugin::{Plugin, SystemClock};
 use studio_ports::blobs::BlobStore;
-use studio_ports::datasets::DatasetLibrary;
+use studio_ports::datasets::{DatasetImports, DatasetLibrary};
 use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference};
 use studio_ports::fakes::{ScriptedGradingRunner, ScriptedRun};
 use studio_ports::gpu::{GpuDevice, NodeName};
@@ -212,6 +212,7 @@ pub struct Optional {
     pub plugins: Vec<Box<dyn Plugin>>,
     pub private: Arc<dyn PrivateModels>,
     pub grader: Option<Arc<dyn GradingRunner>>,
+    pub dataset_imports: Arc<dyn DatasetImports>,
 }
 
 pub fn optional_plugins(
@@ -233,6 +234,7 @@ pub fn optional_plugins_and_models(
     let mut private: Arc<dyn PrivateModels> = Arc::new(NoPrivateModels);
     let secrets = onedrive.secrets.clone();
     let (library, intake) = dataset_library(config, ports, pool, onedrive, &mut plugins)?;
+    let dataset_imports = imports_of(intake.as_ref());
     let wants = |id: &str| config.plugins.enabled.iter().any(|enabled| enabled == id);
     let kaggle = wants("kaggle");
     let mut folders: Arc<dyn NotebookFolders> = Arc::new(NoNotebooks);
@@ -326,6 +328,7 @@ pub fn optional_plugins_and_models(
         plugins,
         private,
         grader,
+        dataset_imports,
     })
 }
 
@@ -527,6 +530,13 @@ fn required<T>(
 ) -> Result<T, AdapterError> {
     slot.take()
         .ok_or(AdapterError::NotConfigured { plugin, section })
+}
+
+fn imports_of(intake: Option<&Intake>) -> Arc<dyn DatasetImports> {
+    match intake {
+        Some(intake) => Arc::new(intake.clone()),
+        None => Arc::new(LibraryNotSetUp),
+    }
 }
 
 fn dataset_library(
