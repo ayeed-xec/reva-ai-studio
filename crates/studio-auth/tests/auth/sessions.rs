@@ -199,6 +199,7 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
     assert_eq!(
         body["permissions"],
         serde_json::json!([
+            "booking.see_sizes",
             "chat.use",
             "datasets.publish",
             "datasets.store_more",
