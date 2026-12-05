@@ -6,6 +6,8 @@ import { EmptyState } from '../../ui/states';
 import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
 import {
   AlertsCard,
+  HomeWarnings,
+  StudioAtAGlance,
   ConnectionsCard,
   EndorsementsCard,
   GpusCard,
@@ -101,7 +103,13 @@ function blocksFor(open: (path: string) => boolean, audience: Audience): Block[]
       open('/admin/training-queue') ? <TrainingQueueCard key="queue" /> : null,
     ].filter((card) => card !== null),
   };
-  return [learning, teaching, research, running].filter((block) => block.guide !== null || block.cards.length > 0);
+  const management: Block = {
+    role: 'Management',
+    title: 'Studio at a glance',
+    guide: open('/insights') ? <StudioAtAGlance key="glance" /> : null,
+    cards: [],
+  };
+  return [learning, teaching, research, running, management].filter((block) => block.guide !== null || block.cards.length > 0);
 }
 
 function workspaceName(roles: readonly string[]) {
@@ -118,6 +126,11 @@ export default function HomePage() {
   return (
     <>
       <PageHead title={`Welcome, ${firstName}`} subtitle={workspaceName(person.roles)} />
+      {openPaths.has('/admin/monitoring') ? (
+        <div className="mb-4">
+          <HomeWarnings />
+        </div>
+      ) : null}
       {blocks.length > 0 ? (
         blocks.map((block) => <HomeBlock key={block.title} title={block.title} guide={block.guide} cards={block.cards} />)
       ) : firstLink === undefined ? (

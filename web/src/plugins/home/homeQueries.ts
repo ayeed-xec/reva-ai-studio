@@ -4,13 +4,17 @@ import type { components } from '../../api/schema';
 
 export type Schemas = components['schemas'];
 
+function indiaDay(offset: number) {
+  return new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
 function homeQuery<T>(name: string, fetch: () => Promise<T>) {
   return queryOptions({ queryKey: ['home', name], queryFn: fetch, retry: false });
 }
 
 export const homeQueries = {
   approvals: homeQuery('approvals', () => answerOf(studioApi.GET('/api/people/grants/approvals'))),
-  gpus: homeQuery('gpus', () => answerOf(studioApi.GET('/api/monitoring/gpus'))),
+  gpus: homeQuery('gpus', () => answerOf(studioApi.GET('/api/monitoring/overview'))),
   alerts: homeQuery('alerts', () => answerOf(studioApi.GET('/api/monitoring/alerts'))),
   connections: homeQuery('connections', () => answerOf(studioApi.GET('/api/settings/connections'))),
   clusterChecks: homeQuery('cluster-checks', () => answerOf(studioApi.GET('/api/clusterops/monitoring/checks'))),
@@ -27,5 +31,8 @@ export const homeQueries = {
   researchBoard: homeQuery('research-board', () => answerOf(studioApi.GET('/api/booking/researcher/board'))),
   myJobs: homeQuery('my-jobs', () => answerOf(studioApi.GET('/api/queue/board'))),
   myRuns: homeQuery('my-runs', () => answerOf(studioApi.GET('/api/finetune/runs'))),
+  insights: homeQuery('insights', () =>
+    answerOf(studioApi.GET('/api/insights/overview', { params: { query: { from: indiaDay(-6), to: indiaDay(0) } } })),
+  ),
   runOptions: homeQuery('run-options', () => answerOf(studioApi.GET('/api/finetune/run-options'))),
 };

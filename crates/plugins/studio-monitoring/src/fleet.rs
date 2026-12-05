@@ -13,6 +13,7 @@ use studio_ports::metrics::{
     PodGpuMemory, Point, RangeQuery, Reading, ServingMetric,
 };
 
+use crate::cluster_alerts::{ClusterAlert, ClusterAlerts, worth_showing};
 use crate::domain::{self, Observation, Rule};
 use crate::occupant::ServedModels;
 
@@ -28,6 +29,7 @@ pub(crate) struct Fleet {
     devices: Arc<[GpuDevice]>,
     shares: Arc<BTreeMap<GpuDevice, String>>,
     cluster: Option<Arc<Cluster>>,
+    alerts: Option<Arc<dyn ClusterAlerts>>,
 }
 
 struct Cluster {
@@ -90,6 +92,7 @@ impl Fleet {
             devices: devices.into(),
             shares: Arc::new(BTreeMap::new()),
             cluster: None,
+            alerts: None,
         }
     }
 
@@ -97,6 +100,38 @@ impl Fleet {
         Self {
             shares: Arc::new(shares.into_iter().collect()),
             ..self
+        }
+    }
+
+    pub(crate) fn with_alerts(self, alerts: Arc<dyn ClusterAlerts>) -> Self {
+        Self {
+            alerts: Some(alerts),
+            ..self
+        }
+    }
+
+    pub(crate) async fn cluster_alerts(&self) -> Partial<ClusterAlert> {
+        let Some(source) = &self.alerts else {
+            return Partial {
+                found: Vec::new(),
+                problem: None,
+            };
+        };
+        match source.firing().await {
+            Ok(alerts) => Partial {
+                found: alerts.into_iter().filter(worth_showing).collect(),
+                problem: None,
+            },
+            Err(error) => {
+                tracing::warn!(%error, "the cluster alerts could not be read");
+                Partial {
+                    found: Vec::new(),
+                    problem: Some(
+                        "The cluster's own alerts could not be read, so only the studio's alerts are listed."
+                            .to_owned(),
+                    ),
+                }
+            }
         }
     }
 

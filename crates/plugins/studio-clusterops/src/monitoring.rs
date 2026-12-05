@@ -4,6 +4,8 @@ use std::sync::Arc;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
+use studio_cluster::kubernetes::ClusterError;
+
 use crate::config::Console;
 use crate::error::ConsoleFailure;
 
@@ -43,12 +45,12 @@ struct Target {
     last_error: String,
 }
 
-#[derive(Debug, Serialize)]
-pub(crate) struct AlertView {
-    name: String,
-    severity: Option<String>,
-    summary: Option<String>,
-    since: Option<String>,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AlertView {
+    pub name: String,
+    pub severity: Option<String>,
+    pub summary: Option<String>,
+    pub since: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -76,25 +78,29 @@ pub(crate) struct Links {
     alertmanager: String,
 }
 
-pub(crate) async fn alerts(
-    Extension(console): Extension<Arc<Console>>,
-) -> Result<Json<AlertList>, ConsoleFailure> {
+pub async fn firing_alerts(console: &Console) -> Result<Vec<AlertView>, ClusterError> {
     let firing: Vec<FiringAlert> = console
         .cluster
         .service_get(&console.alertmanager, FIRING_ALERTS)
         .await?;
+    Ok(firing
+        .into_iter()
+        .map(|mut alert| AlertView {
+            name: alert.labels.remove("alertname").unwrap_or_default(),
+            severity: alert.labels.remove("severity"),
+            summary: ["summary", "description", "message"]
+                .into_iter()
+                .find_map(|key| alert.annotations.remove(key)),
+            since: alert.starts_at,
+        })
+        .collect())
+}
+
+pub(crate) async fn alerts(
+    Extension(console): Extension<Arc<Console>>,
+) -> Result<Json<AlertList>, ConsoleFailure> {
     Ok(Json(AlertList {
-        alerts: firing
-            .into_iter()
-            .map(|mut alert| AlertView {
-                name: alert.labels.remove("alertname").unwrap_or_default(),
-                severity: alert.labels.remove("severity"),
-                summary: ["summary", "description", "message"]
-                    .into_iter()
-                    .find_map(|key| alert.annotations.remove(key)),
-                since: alert.starts_at,
-            })
-            .collect(),
+        alerts: firing_alerts(&console).await?,
     }))
 }
 

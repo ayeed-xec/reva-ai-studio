@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+async-trait.workspace = true
 axum.workspace = true
 csv.workspace = true
 futures.workspace = true

@@ -30,6 +30,7 @@ pub use crate::access::{cluster_username, is_active};
 use crate::config::Console;
 use crate::current::Current;
 pub use crate::current::SharedConsole;
+pub use crate::monitoring::{AlertView, firing_alerts};
 
 pub const READ: Permission = Permission::new("clusterops.read");
 pub const WRITE: Permission = Permission::new("clusterops.write");

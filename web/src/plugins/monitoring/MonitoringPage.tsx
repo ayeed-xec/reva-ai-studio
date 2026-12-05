@@ -2,7 +2,7 @@ import { useRights } from "../../shell/useRights";
 import { ButtonLink } from "../../ui/Button";
 import { PageHead } from "../../ui/PageHead";
 import { AidaptivCard } from "./AidaptivCard";
-import { AlertsPanel } from "./AlertsPanel";
+import { AlertsPanel, AlertsWarning } from "./AlertsPanel";
 import { ClusterSummary } from "./ClusterSummary";
 import { DevicesSection } from "./DevicesSection";
 import { HistorySection } from "./HistorySection";
@@ -26,6 +26,7 @@ export default function MonitoringPage() {
         }
       />
       <div className="flex flex-col gap-4">
+        <AlertsWarning />
         <ClusterSummary />
         <AlertsPanel />
         <DevicesSection />

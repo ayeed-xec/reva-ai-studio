@@ -14,7 +14,7 @@ use studio_compute::names::{
 use studio_compute::provider::ComputeProvider;
 use studio_compute::workload::{GpuRequest, WorkloadKind, WorkloadSpec};
 use studio_db::store;
-use studio_monitoring::Monitoring;
+use studio_monitoring::{ClusterAlert, ClusterAlerts, Monitoring};
 use studio_plugin::{Clock, Plugin};
 use studio_ports::fakes::{RecordedMetrics, ScriptedInference};
 use studio_ports::gpu::{GpuDevice, NodeName};
@@ -733,5 +733,81 @@ async fn history_carries_the_cluster_totals() -> TestResult {
     assert_eq!(used.len(), 2);
     assert_eq!(used[1][1], 131.0 * GIB);
     assert_eq!(history["cluster"]["cpu_busy_percent"], json!([]));
+    Ok(())
+}
+
+struct Firing(Result<Vec<ClusterAlert>, String>);
+
+#[async_trait::async_trait]
+impl ClusterAlerts for Firing {
+    async fn firing(&self) -> Result<Vec<ClusterAlert>, String> {
+        self.0.clone()
+    }
+}
+
+fn cluster_alert(name: &str, summary: &str) -> ClusterAlert {
+    ClusterAlert {
+        name: name.to_owned(),
+        severity: Some("warning".to_owned()),
+        summary: Some(summary.to_owned()),
+        since: Some("2026-12-01T08:00:00Z".to_owned()),
+    }
+}
+
+async fn hearing(alerts: Firing) -> Result<(Host, String), Box<dyn Error>> {
+    let metrics = Arc::new(RecordedMetrics::new());
+    let inference = Arc::new(ScriptedInference::new());
+    let monitoring =
+        Monitoring::new(metrics, inference, Vec::new()).hearing_cluster_alerts(Arc::new(alerts));
+    let host = host(vec![Box::new(monitoring)]).await?;
+    let admin = host.sign_in(Admin).await?;
+    Ok((host, admin))
+}
+
+#[tokio::test]
+async fn the_cluster_alerts_are_listed_beside_the_studio_alerts_without_the_watchdog() -> TestResult
+{
+    let (host, admin) = hearing(Firing(Ok(vec![
+        cluster_alert("Watchdog", "The alerting pipeline is working."),
+        cluster_alert("KubePodCrashLooping", "A pod keeps restarting."),
+    ])))
+    .await?;
+
+    let answer = host
+        .send_as(&admin, Method::GET, "/api/monitoring/alerts", None)
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let board = answer.json()?;
+    assert_eq!(
+        board["cluster"],
+        json!([{
+            "name": "KubePodCrashLooping",
+            "severity": "warning",
+            "summary": "A pod keeps restarting.",
+            "since": "2026-12-01T08:00:00Z",
+        }])
+    );
+    assert_eq!(board["cluster_problem"], Value::Null);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unreachable_alert_sender_is_named_and_the_studio_alerts_still_load() -> TestResult {
+    let (host, admin) = hearing(Firing(Err("connection refused".to_owned()))).await?;
+
+    let answer = host
+        .send_as(&admin, Method::GET, "/api/monitoring/alerts", None)
+        .await?;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let board = answer.json()?;
+    assert_eq!(board["cluster"], json!([]));
+    assert_eq!(board["alerts"], json!([]));
+    assert!(
+        board["cluster_problem"]
+            .as_str()
+            .is_some_and(|problem| problem.contains("could not be read"))
+    );
     Ok(())
 }

@@ -16,6 +16,7 @@ use studio_ports::traces::{ModelTraces, NoTraces};
 use studio_releases::Releases;
 
 use crate::adapters::Ports;
+use crate::live::ConsoleAlerts;
 
 pub fn compiled_in(
     ports: &Ports,
@@ -85,7 +86,10 @@ fn monitoring(ports: &Ports, gpus: Vec<GpuDevice>) -> Monitoring {
         Arc::clone(&ports.inference),
         gpus,
     )
-    .naming_shares(ports.shares.clone());
+    .naming_shares(ports.shares.clone())
+    .hearing_cluster_alerts(Arc::new(ConsoleAlerts(Arc::clone(
+        &ports.live.cluster.console,
+    ))));
     match &ports.placement {
         Some(placement) => monitoring
             .placing_workloads(Arc::clone(&placement.compute), placement.namespaces.clone()),
