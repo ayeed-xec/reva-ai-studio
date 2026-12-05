@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AreaChart } from '../../ui/AreaChart';
+import { DayChart } from '../../ui/DayChart';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Meter } from '../../ui/Meter';
 import { Pill } from '../../ui/Pill';
@@ -16,16 +16,6 @@ import {
   type UsageSlice,
   type UsageTotals,
 } from './usageApi';
-
-const day = 24 * 60 * 60 * 1000;
-
-function instant(date: string): number {
-  return new Date(`${date}T00:00:00+05:30`).getTime();
-}
-
-function dateLabel(at: number): string {
-  return new Date(at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-}
 
 export function TotalsRow({ totals, label }: { totals: UsageTotals; label: string }) {
   return (
@@ -53,23 +43,22 @@ export function TokensChart({ label, series, from, to }: TokensChartProps) {
     return <EmptyState title="No tokens used in this range" detail="Usage appears here once someone asks a model." />;
   }
   return (
-    <AreaChart
+    <DayChart
       label={label}
-      start={instant(from)}
-      end={instant(to) + day - 1}
-      formatTime={dateLabel}
-      layers={[
+      from={from}
+      to={to}
+      format={shortTokens}
+      stacked
+      series={[
         {
           name: 'Input tokens',
           tone: 'info',
-          format: shortTokens,
-          series: series.map((point) => [instant(point.start), point.input_tokens] as const),
+          points: series.map((point) => ({ date: point.start.slice(0, 10), value: point.input_tokens })),
         },
         {
           name: 'Output tokens',
           tone: 'brand',
-          format: shortTokens,
-          series: series.map((point) => [instant(point.start), point.output_tokens] as const),
+          points: series.map((point) => ({ date: point.start.slice(0, 10), value: point.output_tokens })),
         },
       ]}
     />

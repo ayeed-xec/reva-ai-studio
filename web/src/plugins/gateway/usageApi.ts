@@ -133,15 +133,20 @@ export function tokens(count: number): string {
   return grouping.format(count);
 }
 
+function compact(value: number, unit: string): string {
+  const rounded = value.toFixed(1);
+  return `${rounded.endsWith('.0') ? rounded.slice(0, -2) : rounded} ${unit}`;
+}
+
 export function shortTokens(count: number): string {
   if (count >= 10_000_000) {
-    return `${(count / 10_000_000).toFixed(1)} Cr`;
+    return compact(count / 10_000_000, 'Cr');
   }
   if (count >= 100_000) {
-    return `${(count / 100_000).toFixed(1)} L`;
+    return compact(count / 100_000, 'L');
   }
   if (count >= 1000) {
-    return `${(count / 1000).toFixed(1)} K`;
+    return compact(count / 1000, 'K');
   }
   return String(Math.round(count));
 }
