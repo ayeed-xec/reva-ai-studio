@@ -41,7 +41,7 @@
 <rect x="581.95" y="91.0" width="136.1" height="15" fill="#FFFFFF" opacity="0.92"/>
 <text x="650.0" y="102.0" font-size="11" fill="#17212B" text-anchor="middle">sign-in (OIDC + PKCE)</text>
 <rect x="740" y="160" width="370" height="340" rx="10" fill="#F6F7F9" stroke="#C9D1DC" stroke-dasharray="5 4"/>
-<text x="752" y="179" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU cluster · https://gpu.reva.edu.in</text>
+<text x="752" y="179" font-size="12.5" fill="#5B6B7B" text-anchor="start" font-weight="600">GPU cluster · https://aistudio.reva.edu.in</text>
 <rect x="760" y="190" width="330" height="52" rx="7" fill="#FFFFFF" stroke="#C9D1DC" stroke-width="1.3"/>
 <text x="925.0" y="209.5" font-size="13" fill="#17212B" text-anchor="middle" font-weight="600">Rancher Kubernetes API</text>
 <text x="925.0" y="226.5" font-size="11.5" fill="#5B6B7B" text-anchor="middle">/k8s/clusters/local · service token</text>

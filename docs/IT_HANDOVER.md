@@ -7,14 +7,14 @@ This is the one document IT needs to run REVA AI Studio and to answer "what does
 Marks used below:
 
 - **[verify]** means the fact is not confirmed on the live host or with MiPhi. Every one is collected in section 11.
-- Names in angle brackets, and the host names `studio.example.org`, `notebooks.example.org`, `registry.example.org`, are placeholders for values that are not public or not decided. The only real host names in this document are `rivo.race.reva.edu.in` (development host) and `gpu.reva.edu.in` (MiPhi's cluster front door), both already public in [ARCHITECTURE.md](ARCHITECTURE.md).
+- Names in angle brackets, and the host names `studio.example.org`, `notebooks.example.org`, `registry.example.org`, are placeholders for values that are not public or not decided. The only real host names in this document are `rivo.race.reva.edu.in` (development host) and `aistudio.reva.edu.in` (MiPhi's cluster front door), both already public in [ARCHITECTURE.md](ARCHITECTURE.md).
 - No secret value, address, personal e-mail address or tenant identifier appears here. Secrets are described by the role of the file that holds them.
 
 ## 1. The short answer
 
 **What REVA AI Studio reaches.** Outbound HTTPS on port 443, from one host, to:
 
-1. `gpu.reva.edu.in`: the model router (`/student/v1`), the Kubernetes API through Rancher's proxy (`/k8s/clusters/local/...`), Prometheus and Alertmanager through the same proxy, and Rancher's own management API (`/v3`). All of it with one Rancher API key today (section 4.3).
+1. `aistudio.reva.edu.in`: the model router (`/student/v1`), the Kubernetes API through Rancher's proxy (`/k8s/clusters/local/...`), Prometheus and Alertmanager through the same proxy, and Rancher's own management API (`/v3`). All of it with one Rancher API key today (section 4.3).
 2. Microsoft Entra ID, for sign-in (in production; the development host uses local accounts). Single sign-on is set up from **Administration, Sign-in** in the studio (section 4.5), not by editing files.
 3. An SMTP relay and Microsoft Teams webhooks, only if notifications are configured.
 4. Optionally, depending on which plugins are on: a JupyterHub (on the same host or in the cluster), the local Docker daemon (grading), and any extension services an administrator approves.
@@ -77,14 +77,14 @@ All outbound traffic is made by `studio-server` unless the "From" column says ot
 
 | From | To | Port, protocol | Why | Credential | On when |
 |---|---|---|---|---|---|
-| studio-server | `gpu.reva.edu.in` `/student/v1`, and `/researcher/v1` when `[inference.researcher]` is set | 443 HTTPS | Chat, model list, embeddings, the gateway for lab code and access keys | Rancher API key sent as a bearer token to MiPhi's `inference-auth`. Files: the router token, and the researcher router token | `[inference] adapter = "vllm_router"` |
-| studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy` | 443 HTTPS | GPU memory, utilisation, temperature, power; idle detection for bookings; alerts | Rancher API key (bearer). File: the metrics token | `[metrics] adapter = "prometheus"` |
-| studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` (Kubernetes API through Rancher) | 443 HTTPS | Read nodes and pods; create, get, list and delete pods and jobs in the listed namespaces (`reva-finetune`, `reva-sessions`) | Rancher API key (bearer). File: the compute token | `booking`, `finetune` or `queue` enabled |
-| studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | aiDAPTIV sessions: read the `finetune-config` and `finetune-pod-template` config maps, list pods, create a researcher's home claim if missing, create (server-side apply) and delete `aidaptiv-<user>` pods in `reva-finetune` | Rancher API key (bearer). File: the console token | `[booking.aidaptiv] enabled = true` and the Features switch on |
-| studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | aiDAPTIV fine-tuning runs: create (server-side apply), read, list and delete `aidaptiv-job-<run>` Jobs and their pods in `reva-finetune`, and read the last lines of their log. The Job's pod is privileged so it can hide the GPUs it was not given (RUNBOOK 9.14) | Rancher API key (bearer). File: the console token | `[finetune.aidaptiv] enabled = true` |
-| studio-server | `gpu.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
+| studio-server | `aistudio.reva.edu.in` `/student/v1`, and `/researcher/v1` when `[inference.researcher]` is set | 443 HTTPS | Chat, model list, embeddings, the gateway for lab code and access keys | Rancher API key sent as a bearer token to MiPhi's `inference-auth`. Files: the router token, and the researcher router token | `[inference] adapter = "vllm_router"` |
+| studio-server | `aistudio.reva.edu.in` `/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy` | 443 HTTPS | GPU memory, utilisation, temperature, power; idle detection for bookings; alerts | Rancher API key (bearer). File: the metrics token | `[metrics] adapter = "prometheus"` |
+| studio-server | `aistudio.reva.edu.in` `/k8s/clusters/local/` (Kubernetes API through Rancher) | 443 HTTPS | Read nodes and pods; create, get, list and delete pods and jobs in the listed namespaces (`reva-finetune`, `reva-sessions`) | Rancher API key (bearer). File: the compute token | `booking`, `finetune` or `queue` enabled |
+| studio-server | `aistudio.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | aiDAPTIV sessions: read the `finetune-config` and `finetune-pod-template` config maps, list pods, create a researcher's home claim if missing, create (server-side apply) and delete `aidaptiv-<user>` pods in `reva-finetune` | Rancher API key (bearer). File: the console token | `[booking.aidaptiv] enabled = true` and the Features switch on |
+| studio-server | `aistudio.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | aiDAPTIV fine-tuning runs: create (server-side apply), read, list and delete `aidaptiv-job-<run>` Jobs and their pods in `reva-finetune`, and read the last lines of their log. The Job's pod is privileged so it can hide the GPUs it was not given (RUNBOOK 9.14) | Rancher API key (bearer). File: the console token | `[finetune.aidaptiv] enabled = true` |
+| studio-server | `aistudio.reva.edu.in` `/k8s/clusters/local/` | 443 HTTPS | The cluster console: read nodes, namespaces, pods, events, config maps, services, volumes, deployments and the `vllmruntimes` objects; Alertmanager and Prometheus through the service proxy. Changes (cordon, drain, restart, edit, expand or delete volumes, switch models, start or stop engines, download or remove model folders) are applied only when `dry_run_only = false` | Rancher API key (bearer). File: the console token (same file is used for the next row) | `clusterops` enabled |
 | studio-server | `huggingface.co` | 443 HTTPS | Settings, Connections checks a saved Hugging Face token (`/api/whoami-v2`). Model downloads themselves run in the helper pod on the cluster, which reaches `huggingface.co` from there | The Hugging Face token, saved encrypted in Settings | A token saved in Settings |
-| studio-server | `gpu.reva.edu.in` `/v3/...` (Rancher's management API) | 443 HTTPS | List and, when `dry_run_only = false`, create Rancher users, bind project roles, deactivate users | same key | `clusterops` enabled |
+| studio-server | `aistudio.reva.edu.in` `/v3/...` (Rancher's management API) | 443 HTTPS | List and, when `dry_run_only = false`, create Rancher users, bind project roles, deactivate users | same key | `clusterops` enabled |
 | studio-server | `login.microsoftonline.com` (the issuer in `studio.toml`): discovery document, token endpoint, signing keys | 443 HTTPS | Sign-in with OpenID Connect and PKCE. Scopes `openid profile email`. The id token only proves who the person is; the studio decides their role. The `groups` claim is read only when `[identity.groups]` is set | Client id plus client secret (secret file) | `[identity] adapter = "oidc"` |
 | studio-server | `login.microsoftonline.com` token endpoint, `graph.microsoft.com`, and the OneDrive download hosts Graph redirects to (`<tenant>-my.sharepoint.com`) | 443 HTTPS | OneDrive import on the Datasets page: list a person's folders and copy the files they choose (section 4.6). Downloads follow Graph's short-lived download address without the person's token | The same Entra application; one sealed refresh token per person who connected | `[datasets.onedrive]` set and single sign-on is Entra |
 | studio-server | `www.kaggle.com` `/api/v1/` (datasets list, view and download; kernels push, status and output), and `storage.googleapis.com`, where Kaggle redirects dataset and output downloads | 443 HTTPS | Kaggle on the Datasets and notebook pages: search Kaggle, import a dataset into the library, push a person's notebook to their own Kaggle account to run on Kaggle's GPU, and pull its output back (section 4.7). Downloads from `storage.googleapis.com` carry no Kaggle key | Each person's own Kaggle username and API key, sealed in the secret store; no studio-wide Kaggle account | `kaggle` in `[plugins] enabled` |
@@ -138,7 +138,7 @@ Roles of the secret files, as they are referenced from `studio.toml`:
 |---|---|---|---|
 | Deploy user on the host | Owns the install base, the database server, the secrets and all user units; lingering is enabled so units survive logout. Everything Studio does runs as this user | Host account, no root. Root is needed only for `loginctl enable-linger` (once), nginx, the notebook hub install and the notebook firewall | IT, by the host's account policy |
 | PostgreSQL role `reva_studio` | Owns database `reva_studio`: read and write every Studio table. The server's operating system user is also the PostgreSQL superuser through the local socket (initdb default) | Loopback and socket only | Operator: new password file, `postgres-setup.sh` rewrites `database_url`, restart both units. After a suspected leak, not otherwise on a schedule |
-| Rancher API key (one key, four files, today) | Everything the Rancher user that created it can do, on every cluster, because its scope is "No Scope". See 4.3 | `gpu.reva.edu.in` | MiPhi/IT (Rancher user). Section 4.4 for the procedure. The key has a 90 day life, created 2 December 2026, so it expires about 2 March 2027 **[verify in Rancher]** |
+| Rancher API key (one key, four files, today) | Everything the Rancher user that created it can do, on every cluster, because its scope is "No Scope". See 4.3 | `aistudio.reva.edu.in` | MiPhi/IT (Rancher user). Section 4.4 for the procedure. The key has a 90 day life, created 2 December 2026, so it expires about 2 March 2027 **[verify in Rancher]** |
 | Rancher users Studio creates | When `clusterops.dry_run_only = false`: Studio can create users, bind project roles and deactivate users | Rancher | An admin through the console; recorded in the audit table |
 | Entra application registration | Lets Studio ask Entra to sign people in. It proves identity only and cannot read the directory: Studio only reads the token Entra hands the browser. No groups claim and no groups are needed | REVA's tenant | IT. Client secret: renew before its expiry, paste the new one in **Administration, Sign-in**, test and turn on (no restart). If the secret is still in a file named in `studio.toml`, replace the file and restart instead |
 | Emergency administrator | Signs in with a password while single sign-on is on, so that a broken Entra setting cannot lock every administrator out. Holds the Admin role | Studio | The operator, by replacing `[emergency_admin] password_file` and restarting. Use only when single sign-on is broken |
@@ -344,18 +344,18 @@ access_contact = "<SUPPORT_CONTACT>"
 
 [inference]
 adapter = "vllm_router"
-endpoint = "https://gpu.reva.edu.in/student/v1"
+endpoint = "https://aistudio.reva.edu.in/student/v1"
 token_file = "__BASE__/secrets/router_token"
 default_model = "Llama-3.2-1B-Instruct"
 embedding_models = ["bge-small-en-v1.5"]
 
 [inference.researcher]
-endpoint = "https://gpu.reva.edu.in/researcher/v1"
+endpoint = "https://aistudio.reva.edu.in/researcher/v1"
 token_file = "__BASE__/secrets/router_token"
 
 [metrics]
 adapter = "prometheus"
-endpoint = "https://gpu.reva.edu.in/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy"
+endpoint = "https://aistudio.reva.edu.in/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy"
 token_file = "__BASE__/secrets/metrics_token"
 
 [blobs]
@@ -396,7 +396,7 @@ webhook_file = "__BASE__/secrets/teams_ai_lab_webhook"
 
 [compute]
 adapter = "kubernetes"
-base_url = "https://gpu.reva.edu.in"
+base_url = "https://aistudio.reva.edu.in"
 kubernetes_path = "/k8s/clusters/local/"
 token_file = "__BASE__/secrets/compute_token"
 namespaces = ["reva-finetune", "reva-sessions"]
@@ -467,8 +467,8 @@ utc_offset = "+05:30"
 images = ["registry.example.org/reva/pytorch:<TAG>"]
 
 [clusterops]
-api_url = "https://gpu.reva.edu.in/k8s/clusters/local"
-rancher_url = "https://gpu.reva.edu.in"
+api_url = "https://aistudio.reva.edu.in/k8s/clusters/local"
+rancher_url = "https://aistudio.reva.edu.in"
 rancher_cluster = "local"
 token_file = "__BASE__/secrets/console_token"
 dry_run_only = true
@@ -693,7 +693,7 @@ The sequence below uses only commands that exist in the repository, but it has n
 ### 8.1 Before the day
 
 1. IT provides the host: Linux with systemd, a deploy user with lingering enabled, `curl`, `tar`, `openssl`, a directory with PostgreSQL 16 programs (`postgres`, `initdb`, `psql`, `pg_isready`), nginx with a valid certificate for the production name, and Docker only if grading runs here.
-2. IT opens the outbound connections in section 3.2 from the host: `gpu.reva.edu.in:443`, Entra, the SMTP relay and Teams if used, and `www.kaggle.com` and `storage.googleapis.com` if Kaggle is on. Test each with `curl -sS -m 10 -o /dev/null -w '%{http_code}\n' <address>`.
+2. IT opens the outbound connections in section 3.2 from the host: `aistudio.reva.edu.in:443`, Entra, the SMTP relay and Teams if used, and `www.kaggle.com` and `storage.googleapis.com` if Kaggle is on. Test each with `curl -sS -m 10 -o /dev/null -w '%{http_code}\n' <address>`.
 3. IT registers the Entra application with redirect `https://studio.example.org/api/auth/oidc/callback`. No groups claim and no groups are needed. Keep both the development and production redirect addresses registered until the cut-over is over.
 4. MiPhi/IT creates the scoped Rancher user and keys (4.3), and a router key.
 5. Lower the production DNS record's TTL a day ahead.

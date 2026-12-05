@@ -41,7 +41,7 @@ Each entry says what people see, how to confirm, and what to do. Nothing here lo
 **Check:**
 
 ```bash
-curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://gpu.reva.edu.in/api/gateway/v1/models
+curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://aistudio.reva.edu.in/api/gateway/v1/models
 journalctl --user -u studio-server.service -n 100 --no-pager | grep -i -E 'router|gateway|inference'
 ```
 
@@ -486,10 +486,10 @@ The compute key (`~/reva-studio/config/cluster_token` on the studio host) needs,
 
 ```bash
 for check in "create pods" "delete pods" "create jobs" "delete jobs" "list jobs"; do
-  kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i $check -n reva-finetune
+  kubectl --server=https://aistudio.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i $check -n reva-finetune
 done
-kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list nodes
-kubectl --server=https://gpu.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods -n reva-finetune
+kubectl --server=https://aistudio.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list nodes
+kubectl --server=https://aistudio.reva.edu.in/k8s/clusters/local --token="$(cat ~/reva-studio/config/cluster_token)" auth can-i list pods -n reva-finetune
 ```
 
 Every line prints `yes`. If one prints `no`, give the key's Rancher user that role (project member of **Fine-tuning**, plus a cluster role that reads nodes) before going on.
@@ -501,7 +501,7 @@ Edit `~/reva-studio/config/studio.toml`. Add `"booking"`, `"finetune"` and `"que
 ```toml
 [compute]
 adapter = "kubernetes"
-base_url = "https://gpu.reva.edu.in"
+base_url = "https://aistudio.reva.edu.in"
 kubernetes_path = "/k8s/clusters/local/"
 token_file = "__HOME__/reva-studio/config/cluster_token"
 namespaces = ["reva-finetune"]
@@ -840,7 +840,7 @@ Students and researchers get their model key from the studio only: AI, then Acce
 
 - Who reaches what: everyone reaches the student router's models. People with `gateway.use_research_models` (the Researcher role) also reach the researcher router's models, with their key, in the Playground or signed in. Lab tokens stay on the student router.
 - A researcher sees only student models: check that `[inference.researcher]` is in `studio.toml`, and that the person holds the Researcher role on the studio's roles page. Then run `studio-server --check-config` and restart.
-- Researcher models answer 503 or the list lacks them while student models work: the router user behind `[inference.researcher] token_file` has lost Inference Researcher on the Inference project, or its key expired. Check with `curl -sS -H "Authorization: Bearer $(cat <token_file>)" https://gpu.reva.edu.in/researcher/v1/models`: 401 or 403 means the key or the role (MiPhi); a list means the studio side.
+- Researcher models answer 503 or the list lacks them while student models work: the router user behind `[inference.researcher] token_file` has lost Inference Researcher on the Inference project, or its key expired. Check with `curl -sS -H "Authorization: Bearer $(cat <token_file>)" https://aistudio.reva.edu.in/researcher/v1/models`: 401 or 403 means the key or the role (MiPhi); a list means the studio side.
 - A person's key stops working when they lose `gateway.use` or the key expires; they make a new one on the same page.
 
 ## 11. Settings and secrets
