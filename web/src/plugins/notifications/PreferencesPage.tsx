@@ -35,7 +35,7 @@ export default function PreferencesPage() {
   return (
     <>
       <PageHead
-        title="Notifications"
+        title="My notifications"
         subtitle="Choose where REVA AI Studio sends you messages about your labs, grades and bookings, and when it holds them back."
       />
       <Panel title="Delivery">

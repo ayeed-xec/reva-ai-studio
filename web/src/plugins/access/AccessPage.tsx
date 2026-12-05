@@ -11,7 +11,7 @@ export default function AccessPage() {
   return (
     <>
       <PageHead
-        title="Role permissions"
+        title="Roles and permissions"
         subtitle="Advanced. What each role may do in the studio. To give someone a role, use People. Every change is written in History."
         actions={
           editable ? null : (

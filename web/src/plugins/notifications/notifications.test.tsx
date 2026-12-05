@@ -158,7 +158,7 @@ describe('notification templates', () => {
     server.use(serveApi('/api/notifications/templates', { templates: [released] }));
     renderStudio({ plugins, nav: adminNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Notification templates' });
+    const table = await screen.findByRole('table', { name: 'Notification messages' });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('grading.released');
@@ -256,7 +256,7 @@ describe('notification log', () => {
     server.use(serveApi('/api/notifications/deliveries', { deliveries: [delivered, unreachable] }));
     renderStudio({ plugins, nav: adminNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Notification log' });
+    const table = await screen.findByRole('table', { name: 'Sent notifications' });
     const [first, second] = within(table).getAllByRole('row').slice(1);
     expect(first).toHaveTextContent('Aarav Sharma');
     expect(first).toHaveTextContent('aarav.sharma@example.org');

@@ -60,9 +60,9 @@ describe('requests (admin)', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByRole('heading', { name: 'Requests', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Requests to approve', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'GPU hours' })).toBeInTheDocument();
-    const table = await screen.findByRole('table', { name: 'Whole-GPU requests waiting for a decision' });
+    const table = await screen.findByRole('table', { name: 'Whole-GPU time requests waiting for a decision' });
     expect(table).toHaveTextContent('Pre-train a 7B model');
     await user.click(within(table).getByRole('button', { name: "Approve Dr Meera Rao's window" }));
 
@@ -94,7 +94,7 @@ describe('requests (admin)', () => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     const { router } = renderStudio({ plugins, nav: adminNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'Requests', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Requests to approve', level: 1 })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/admin/requests');
   });
 });

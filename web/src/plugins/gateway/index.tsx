@@ -29,12 +29,12 @@ export const gatewayPlugin: StudioPlugin = {
     { path: 'admin/budgets', element: <BudgetsPage /> },
   ],
   nav: [
-    { path: '/playground', icon: 'chat' },
+    { path: '/playground', icon: 'play' },
     { path: '/access-keys', icon: 'key' },
     { path: '/usage', icon: 'usage' },
-    { path: '/teaching/usage', icon: 'usage' },
-    { path: '/admin/gateway', icon: 'model' },
-    { path: '/admin/usage', icon: 'usage' },
+    { path: '/teaching/usage', icon: 'pie' },
+    { path: '/admin/gateway', icon: 'gauge' },
+    { path: '/admin/usage', icon: 'tokens' },
     { path: '/admin/budgets', icon: 'budget' },
   ],
 };

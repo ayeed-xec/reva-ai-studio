@@ -48,10 +48,10 @@ function Summary({ overview }: { overview: MonitoringOverview }) {
           detail="System RAM on the nodes that have GPUs"
         />
         <Kpi
-          label="GPU units in use"
+          label="GPUs and shares in use"
           value={`${String(summary.devices_in_use)} of ${String(summary.devices_total)}`}
           progress={gauge(summary.devices_in_use, summary.devices_total)}
-          detail={free === 1 ? "1 unit is free" : `${String(free)} units are free`}
+          detail={free === 1 ? "1 is free" : `${String(free)} are free`}
         />
         <Kpi
           label="CPU busy"

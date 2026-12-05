@@ -84,7 +84,8 @@ fn monitoring(ports: &Ports, gpus: Vec<GpuDevice>) -> Monitoring {
         Arc::clone(&ports.metrics),
         Arc::clone(&ports.inference),
         gpus,
-    );
+    )
+    .naming_shares(ports.shares.clone());
     match &ports.placement {
         Some(placement) => monitoring
             .placing_workloads(Arc::clone(&placement.compute), placement.namespaces.clone()),

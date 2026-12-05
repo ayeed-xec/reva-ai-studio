@@ -47,7 +47,7 @@ export default function FinetunePage() {
   return (
     <>
       <PageHead
-        title="Fine-tune"
+        title="Fine-tune a model"
         subtitle={subtitle(choices)}
         actions={
           <ButtonLink to="/finetune/new" variant="primary">

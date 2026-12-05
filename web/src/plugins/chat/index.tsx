@@ -12,6 +12,6 @@ export const chatPlugin: StudioPlugin = {
   ],
   nav: [
     { path: '/chat', icon: 'chat' },
-    { path: '/models', icon: 'model' },
+    { path: '/models', icon: 'models' },
   ],
 };

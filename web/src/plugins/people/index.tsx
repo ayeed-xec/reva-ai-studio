@@ -26,10 +26,10 @@ export const peoplePlugin: StudioPlugin = {
   ],
   nav: [
     { path: '/admin/users', icon: 'users' },
-    { path: '/admin/batches', icon: 'users' },
-    { path: '/batches', icon: 'users' },
-    { path: '/gpu-hours', icon: 'gpu' },
-    { path: '/endorse-hours', icon: 'gpu' },
-    { path: '/admin/requests', icon: 'gpu' },
+    { path: '/admin/batches', icon: 'group' },
+    { path: '/batches', icon: 'classes' },
+    { path: '/gpu-hours', icon: 'clock' },
+    { path: '/endorse-hours', icon: 'thumb' },
+    { path: '/admin/requests', icon: 'inbox' },
   ],
 };

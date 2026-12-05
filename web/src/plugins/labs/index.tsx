@@ -25,9 +25,9 @@ export const labsPlugin: StudioPlugin = {
     { path: 'admin/library', element: <LibraryAdminPage /> },
   ],
   nav: [
-    { path: '/labs', icon: 'model' },
-    { path: '/teaching/labs', icon: 'model' },
-    { path: '/teaching/library', icon: 'audit' },
-    { path: '/admin/library', icon: 'releases' },
+    { path: '/labs', icon: 'flask' },
+    { path: '/teaching/labs', icon: 'build' },
+    { path: '/teaching/library', icon: 'library' },
+    { path: '/admin/library', icon: 'shelf' },
   ],
 };

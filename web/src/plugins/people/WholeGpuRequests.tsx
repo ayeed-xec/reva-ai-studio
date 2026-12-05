@@ -54,11 +54,11 @@ export function WholeGpuRequests() {
             <EmptyState
               title="No requests are waiting"
               detail="New requests appear here. Meanwhile you can check what the GPUs are doing on the allocation page."
-              action={<ButtonLink to="/admin/allocation">Open GPU allocation</ButtonLink>}
+              action={<ButtonLink to="/admin/allocation">Open GPU bookings</ButtonLink>}
             />
           ) : (
             <Table
-              caption="Whole-GPU requests waiting for a decision"
+              caption="Whole-GPU time requests waiting for a decision"
               rows={list}
               rowKey={(request) => request.id}
               columns={[

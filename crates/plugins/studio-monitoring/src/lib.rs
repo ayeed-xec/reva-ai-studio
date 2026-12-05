@@ -44,6 +44,13 @@ impl Monitoring {
     }
 
     #[must_use]
+    pub fn naming_shares(self, shares: Vec<(GpuDevice, String)>) -> Self {
+        Self {
+            fleet: self.fleet.with_shares(shares),
+        }
+    }
+
+    #[must_use]
     pub fn placing_workloads(
         self,
         compute: Arc<dyn ComputeProvider>,

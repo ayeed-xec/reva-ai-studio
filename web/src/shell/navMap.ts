@@ -5,6 +5,7 @@ export type NavGroupTitle =
   | 'AI tools'
   | 'People and classes'
   | 'GPUs and models'
+  | 'Reports'
   | 'Settings'
   | 'Account and help';
 
@@ -15,6 +16,7 @@ export const navGroupOrder: readonly NavGroupTitle[] = [
   'AI tools',
   'People and classes',
   'GPUs and models',
+  'Reports',
   'Settings',
   'Account and help',
 ];
@@ -30,6 +32,7 @@ export interface NavPlace {
   label: string;
   family?: NavFamily;
   tab?: string;
+  studentGroup?: NavGroupTitle;
 }
 
 const studioSettings: NavFamily = { label: 'Studio settings', tabsLabel: 'Studio settings pages' };
@@ -49,6 +52,7 @@ export const navPlaces: readonly NavPlace[] = [
   { path: '/teaching/labs', group: 'Teaching', label: 'Build and publish labs' },
   { path: '/grading/review', group: 'Teaching', label: 'Grade work' },
   { path: '/notebooks/students', group: 'Teaching', label: 'Student notebooks' },
+  { path: '/teaching/usage', group: 'Teaching', label: 'Batch usage' },
   { path: '/endorse-hours', group: 'Teaching', label: 'GPU time requests' },
   {
     path: '/admin/library',
@@ -60,13 +64,15 @@ export const navPlaces: readonly NavPlace[] = [
 
   { path: '/research', group: 'Research', label: 'Book a GPU' },
   { path: '/experiments', group: 'Research', label: 'Training jobs' },
-  { path: '/finetune', group: 'Research', label: 'Fine-tune a model' },
-  { path: '/gpu-hours', group: 'Research', label: 'Ask for GPU time' },
+  { path: '/finetune', group: 'Research', label: 'Fine-tune a model', studentGroup: 'Learn' },
+  { path: '/gpu-hours', group: 'Research', label: 'Ask for GPU time', studentGroup: 'Learn' },
+  { path: '/my-models', group: 'Research', label: 'My models' },
 
   { path: '/chat', group: 'AI tools', label: 'Chat' },
   { path: '/playground', group: 'AI tools', label: 'Playground' },
   { path: '/models', group: 'AI tools', label: 'Available models' },
   { path: '/access-keys', group: 'AI tools', label: 'Access keys' },
+  { path: '/usage', group: 'AI tools', label: 'My usage' },
 
   { path: '/admin/requests', group: 'People and classes', label: 'Requests to approve' },
   { path: '/admin/users', group: 'People and classes', label: 'People' },
@@ -96,7 +102,11 @@ export const navPlaces: readonly NavPlace[] = [
     family: manageModels,
     tab: 'Class model limits',
   },
+  { path: '/admin/usage', group: 'GPUs and models', label: 'Token usage' },
+  { path: '/admin/budgets', group: 'GPUs and models', label: 'Token budgets' },
   { path: '/clusterops', group: 'GPUs and models', label: 'Cluster console (advanced)' },
+
+  { path: '/insights', group: 'Reports', label: 'Insights' },
 
   { path: '/admin/settings', group: 'Settings', label: 'Limits', family: studioSettings, tab: 'Limits' },
   { path: '/admin/settings/features', group: 'Settings', label: 'Features', family: studioSettings, tab: 'Features' },
@@ -133,6 +143,16 @@ export const navPlaces: readonly NavPlace[] = [
 
 const placeByPath = new Map(navPlaces.map((place) => [place.path, place]));
 
-export function placeOf(path: string): NavPlace | undefined {
-  return placeByPath.get(path);
+export function placeOf(path: string, learnerOnly = false): NavPlace | undefined {
+  const place = placeByPath.get(path);
+  if (place?.studentGroup !== undefined && learnerOnly) {
+    return { ...place, group: place.studentGroup };
+  }
+  return place;
+}
+
+const researchRoles = new Set(['Researcher', 'Admin']);
+
+export function isLearnerOnly(roles: readonly string[]) {
+  return roles.includes('Student') && !roles.some((role) => researchRoles.has(role));
 }

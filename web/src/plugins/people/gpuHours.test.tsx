@@ -134,9 +134,9 @@ describe('endorse GPU hours (faculty)', () => {
     const table = await screen.findByRole('table', { name: 'Requests for GPU hours from your students' });
     expect(table).toHaveTextContent('Diya Patel');
     expect(table).toHaveTextContent('Year 3 Batch 1');
-    await user.click(within(table).getByRole('button', { name: "Endorse Diya Patel's request" }));
+    await user.click(within(table).getByRole('button', { name: "Support Diya Patel's request" }));
 
-    expect(await screen.findByText('You endorsed this')).toBeInTheDocument();
+    expect(await screen.findByText('You support this')).toBeInTheDocument();
   });
 
   it('says_when_nothing_is_waiting_and_offers_the_classes', async () => {

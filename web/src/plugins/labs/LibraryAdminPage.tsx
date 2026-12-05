@@ -277,7 +277,7 @@ export default function LibraryAdminPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHead
-        title="Lab library"
+        title="Manage lab library"
         subtitle="Upload ready-made labs for faculty to preview and copy. Faculty find them under Teaching, Lab library."
         actions={<ButtonLink to="/teaching/library">Open the faculty library</ButtonLink>}
       />

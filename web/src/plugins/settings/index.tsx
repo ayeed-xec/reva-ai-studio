@@ -13,8 +13,8 @@ export const settingsPlugin: StudioPlugin = {
     { path: "admin/settings/features", element: <FeaturesPage /> },
   ],
   nav: [
-    { path: "/admin/settings/sign-in", icon: "key" },
-    { path: "/admin/settings/connections", icon: "gpu" },
-    { path: "/admin/settings/features", icon: "settings" },
+    { path: "/admin/settings/sign-in", icon: "signin" },
+    { path: "/admin/settings/connections", icon: "plug" },
+    { path: "/admin/settings/features", icon: "grid" },
   ],
 };

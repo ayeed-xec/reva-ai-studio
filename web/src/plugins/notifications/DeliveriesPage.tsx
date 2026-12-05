@@ -35,7 +35,7 @@ export default function DeliveriesPage() {
   return (
     <>
       <PageHead
-        title="Notification log"
+        title="Sent notifications"
         subtitle="The 200 most recent notifications, newest first. A delivery that fails because a mail server or Teams is down is retried with growing waits for about 50 minutes."
       />
       <QueryStatus
@@ -51,7 +51,7 @@ export default function DeliveriesPage() {
             />
           ) : (
             <Table
-              caption="Notification log"
+              caption="Sent notifications"
               rows={list}
               rowKey={(delivery) => delivery.id}
               columns={[

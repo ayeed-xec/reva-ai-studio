@@ -11,7 +11,7 @@ export default function ModelsPage() {
   const models = useQuery(classModelsQuery);
   return (
     <>
-      <PageHead title="Models" subtitle="The models you can chat with, and the ones that make embeddings. Student models are open to every class; researcher models are listed only for people who may use them." />
+      <PageHead title="Available models" subtitle="The models you can chat with, and the ones that make embeddings. Student models are open to every class; researcher models are listed only for people who may use them." />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {({ models: chat, embedding_models: embedding }) => {
           const list = [

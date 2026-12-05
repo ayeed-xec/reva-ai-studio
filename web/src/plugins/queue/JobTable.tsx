@@ -58,11 +58,11 @@ function Action({ job, busy, onStop, onResume }: { job: Job } & Omit<JobTablePro
 export function JobTable({ jobs, busy, onStop, onResume }: JobTableProps) {
   return (
     <Table
-      caption="Your experiments"
+      caption="Your training jobs"
       rows={jobs}
       rowKey={(job) => job.id}
       columns={[
-        { header: 'Experiment', cell: (job) => <span className="font-medium text-ink">{job.name}</span> },
+        { header: 'Job name', cell: (job) => <span className="font-medium text-ink">{job.name}</span> },
         { header: 'State', cell: (job) => <JobStatePill state={job.state} /> },
         { header: 'Where it is', cell: (job) => <Progress job={job} /> },
         { header: 'GPU shares', cell: (job) => `${String(job.gpu_shares)} × 48 GB` },

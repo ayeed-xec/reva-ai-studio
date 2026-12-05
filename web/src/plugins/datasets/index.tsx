@@ -16,6 +16,6 @@ export const datasetsPlugin: StudioPlugin = {
   ],
   nav: [
     { path: '/datasets', icon: 'dataset' },
-    { path: '/admin/datasets', icon: 'dataset' },
+    { path: '/admin/datasets', icon: 'storage' },
   ],
 };

@@ -15,8 +15,8 @@ export interface UsagePeriod {
 
 export const gpuKinds: readonly { key: string; label: string }[] = [
   { key: "gpu", label: "Whole GPU" },
-  { key: "mig-2g.48gb", label: "mig-2g.48gb" },
-  { key: "mig-1g.24gb", label: "mig-1g.24gb" },
+  { key: "mig-2g.48gb", label: "GPU share (48 GB)" },
+  { key: "mig-1g.24gb", label: "GPU share (24 GB)" },
   { key: "aidaptiv", label: "aiDAPTIV" },
 ];
 

@@ -32,7 +32,7 @@ export default function ManageAddonsPage() {
   return (
     <>
       <PageHead
-        title="Add-ons"
+        title="Manage add-ons"
         subtitle="Add-ons are separate services that add pages and features to the studio. Each one only does what you approve, and you can turn it off at any time."
         actions={flow.kind === 'closed' && installations.data?.length !== 0 ? addButton : undefined}
       />

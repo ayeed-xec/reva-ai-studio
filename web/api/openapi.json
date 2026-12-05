@@ -34808,6 +34808,7 @@
           "node",
           "index",
           "mig_instance",
+          "share",
           "profile",
           "product",
           "memory_used_bytes",
@@ -34835,6 +34836,12 @@
               "null"
             ],
             "minimum": 0
+          },
+          "share": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "profile": {
             "type": [

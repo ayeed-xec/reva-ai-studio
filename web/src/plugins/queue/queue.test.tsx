@@ -13,7 +13,7 @@ import { tonight } from './WholeGpuRequestPage';
 
 const jobId = '0193a1c4-5b6e-7c00-8d00-000000000331';
 const refusal =
-  'This needs more than one GPU share. Ask for a night or weekend whole-GPU window, or reduce the batch size.';
+  'This needs more than one GPU share. Ask for a night or weekend whole-GPU time, or reduce the batch size.';
 
 const researcherNav: ShellNav = {
   person: { display_name: 'Dr Meera Rao', roles: ['Researcher'] },
@@ -72,7 +72,7 @@ describe('my experiments', () => {
     server.use(serveApi('/api/queue/board', board));
     renderStudio({ plugins, nav: researcherNav, path: '/experiments' });
 
-    const table = await screen.findByRole('table', { name: 'Your experiments' });
+    const table = await screen.findByRole('table', { name: 'Your training jobs' });
     const row = within(table).getAllByRole('row')[1];
     expect(row).toHaveTextContent('resnet-baseline');
     expect(row).toHaveTextContent('Waiting');
@@ -103,7 +103,7 @@ describe('my experiments', () => {
     server.use(serveApi('/api/queue/board', { ...board, jobs: [] }));
     renderStudio({ plugins, nav: researcherNav, path: '/experiments' });
 
-    expect(await screen.findByRole('heading', { name: 'No experiments yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No training jobs yet' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Queue a training job' }).at(-1)).toHaveAttribute(
       'href',
       '/experiments/new',
@@ -113,7 +113,7 @@ describe('my experiments', () => {
   it('shows_loading_while_the_board_is_fetched', async () => {
     server.use(holdApi('/api/queue/board'));
     renderStudio({ plugins, nav: researcherNav, path: '/experiments' });
-    expect(await screen.findByText('Loading your experiments')).toBeInTheDocument();
+    expect(await screen.findByText('Loading your training jobs')).toBeInTheDocument();
   });
 
   it('says_what_failed_when_the_board_cannot_load', async () => {
@@ -144,11 +144,11 @@ describe('queue a training job', () => {
     const { user, router } = renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
 
     const form = await screen.findByRole('form', { name: 'Queue a training job' });
-    await user.type(within(form).getByRole('textbox', { name: 'Experiment name' }), 'ResNet Baseline');
+    await user.type(within(form).getByRole('textbox', { name: 'Job name' }), 'ResNet Baseline');
     await user.type(within(form).getByRole('textbox', { name: 'Command' }), 'python train.py --epochs 10');
     await user.click(within(form).getByRole('button', { name: 'Queue the job' }));
 
-    await screen.findByRole('heading', { name: 'My experiments' });
+    await screen.findByRole('heading', { name: 'Training jobs' });
     expect(router.state.location.pathname).toBe('/experiments');
     expect(sent).toEqual({
       name: 'ResNet Baseline',
@@ -173,12 +173,12 @@ describe('queue a training job', () => {
     const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
 
     const form = await screen.findByRole('form', { name: 'Queue a training job' });
-    await user.type(within(form).getByRole('textbox', { name: 'Experiment name' }), 'reviews');
+    await user.type(within(form).getByRole('textbox', { name: 'Job name' }), 'reviews');
     await user.type(within(form).getByRole('textbox', { name: 'Command' }), 'python train.py');
     await user.type(within(form).getByRole('textbox', { name: 'Datasets (optional)' }), 'kannada-reviews, quiz-answers');
     await user.click(within(form).getByRole('button', { name: 'Queue the job' }));
 
-    await screen.findByRole('heading', { name: 'My experiments' });
+    await screen.findByRole('heading', { name: 'Training jobs' });
     expect(sent?.datasets).toEqual(['kannada-reviews', 'quiz-answers']);
   });
 
@@ -187,14 +187,14 @@ describe('queue a training job', () => {
     const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
 
     const form = await screen.findByRole('form', { name: 'Queue a training job' });
-    await user.type(within(form).getByRole('textbox', { name: 'Experiment name' }), 'llama-7b');
+    await user.type(within(form).getByRole('textbox', { name: 'Job name' }), 'llama-7b');
     await user.type(within(form).getByRole('textbox', { name: 'Command' }), 'python train.py');
     await user.selectOptions(within(form).getByRole('combobox', { name: 'GPU shares' }), '2');
     await user.click(within(form).getByRole('button', { name: 'Queue the job' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(refusal);
-    expect(within(alert).getByRole('link', { name: 'Ask for a whole-GPU window' })).toHaveAttribute(
+    expect(within(alert).getByRole('link', { name: 'Ask for whole-GPU time' })).toHaveAttribute(
       'href',
       '/experiments/whole-gpu',
     );
@@ -246,6 +246,6 @@ describe('whole-GPU windows', () => {
     renderStudio({ plugins, nav: adminNav, path: '/admin/training-queue' });
 
     expect(await screen.findByRole('heading', { name: 'No training jobs are waiting' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Review whole-GPU requests' })).toHaveAttribute('href', '/admin/requests');
+    expect(screen.getByRole('link', { name: 'Review whole-GPU time requests' })).toHaveAttribute('href', '/admin/requests');
   });
 });

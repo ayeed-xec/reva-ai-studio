@@ -25,10 +25,10 @@ function when(booking: HeldBooking): string {
 
 function DriftReport({ drift, checkedAt }: { drift: readonly Drift[]; checkedAt: string | null }) {
   if (checkedAt === null) {
-    return <p className="text-sm text-muted">The slices have not been checked against the cluster yet.</p>;
+    return <p className="text-sm text-muted">The GPU shares have not been checked against the cluster yet.</p>;
   }
   if (drift.length === 0) {
-    return <p className="text-sm text-muted">The cluster matches the configured slices.</p>;
+    return <p className="text-sm text-muted">The cluster matches the configured GPU shares.</p>;
   }
   return (
     <ul className="flex flex-col divide-y divide-line">
@@ -74,8 +74,8 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
   if (allocation.slices.length === 0) {
     return (
       <EmptyState
-        title="No GPU slices are configured"
-        detail="List the slices under [booking] slices in studio.toml and restart the studio."
+        title="No GPU shares are configured"
+        detail="The GPU shares are listed in the server configuration file. Ask IT to add them and restart the studio."
       />
     );
   }
@@ -85,7 +85,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
     <div className="flex flex-col gap-4">
       <KpiRow>
         <Kpi
-          label="Bookable slices in use"
+          label="Bookable GPU shares in use"
           value={`${String(inUse)} / ${String(bookable)}`}
           progress={bookable === 0 ? undefined : { value: inUse, max: bookable }}
         />
@@ -104,7 +104,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
       <SliceCards slices={allocation.slices} busy={busy} onRelease={onRelease} />
       <Panel title="Bookings today" flush>
         {allocation.bookings.length === 0 ? (
-          <p className="p-4 text-sm text-muted">Nobody has booked a slice today.</p>
+          <p className="p-4 text-sm text-muted">Nobody has booked a GPU share today.</p>
         ) : (
           <Table
             caption="Bookings today"
@@ -112,7 +112,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
             rowKey={(booking) => booking.id}
             columns={[
               { header: 'Who', cell: (booking) => booking.holder_name },
-              { header: 'Slice', cell: (booking) => booking.slice_id ?? '—' },
+              { header: 'GPU share', cell: (booking) => booking.slice_id ?? '—' },
               { header: 'When', cell: when },
               { header: 'Status', cell: (booking) => <Pill>{stateLabels[booking.state]}</Pill> },
               {
@@ -120,7 +120,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
                 cell: (booking) =>
                   booking.state === 'confirmed' || booking.state === 'active' ? (
                     <Button
-                      aria-label={`Release ${booking.slice_id ?? 'the slice'} for ${booking.holder_name}`}
+                      aria-label={`Release ${booking.slice_id ?? 'the GPU share'} for ${booking.holder_name}`}
                       disabled={busy}
                       onClick={() => {
                         onRelease(booking.id);

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use futures::future::join_all;
@@ -26,6 +26,7 @@ pub(crate) struct Fleet {
     metrics: Arc<dyn MetricsSource>,
     inference: Arc<dyn InferenceBackend>,
     devices: Arc<[GpuDevice]>,
+    shares: Arc<BTreeMap<GpuDevice, String>>,
     cluster: Option<Arc<Cluster>>,
 }
 
@@ -87,8 +88,20 @@ impl Fleet {
             metrics,
             inference,
             devices: devices.into(),
+            shares: Arc::new(BTreeMap::new()),
             cluster: None,
         }
+    }
+
+    pub(crate) fn with_shares(self, shares: Vec<(GpuDevice, String)>) -> Self {
+        Self {
+            shares: Arc::new(shares.into_iter().collect()),
+            ..self
+        }
+    }
+
+    pub(crate) fn shares(&self) -> &BTreeMap<GpuDevice, String> {
+        &self.shares
     }
 
     pub(crate) fn with_cluster(

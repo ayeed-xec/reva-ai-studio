@@ -36,12 +36,12 @@ function SliceCard({ slice, busy, onRelease }: SliceCardProps) {
   const holding = slice.holding;
   return (
     <section
-      aria-label={`${slice.id} · ${String(slice.size_gb)} GB`}
+      aria-label={`${slice.id} · GPU share (${String(slice.size_gb)} GB)`}
       className="flex flex-col gap-2 rounded-box border border-line px-3 py-2.5"
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-ink">{`${slice.id} · ${String(slice.size_gb)} GB`}</h3>
+          <h3 className="text-sm font-semibold text-ink">{`${slice.id} · GPU share (${String(slice.size_gb)} GB)`}</h3>
           <p className="text-xs text-muted">{slice.purpose}</p>
         </div>
         <div className="flex flex-wrap justify-end gap-1">

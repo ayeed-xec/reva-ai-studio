@@ -14,7 +14,7 @@ export const adminPlugin: StudioPlugin = {
   ],
   nav: [
     { path: '/admin/settings', icon: 'settings' },
-    { path: '/admin/models', icon: 'model' },
+    { path: '/admin/models', icon: 'toggle' },
     { path: '/admin/audit', icon: 'audit' },
   ],
 };

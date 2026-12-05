@@ -6,5 +6,5 @@ const AccessPage = lazy(() => import('./AccessPage'));
 export const accessPlugin: StudioPlugin = {
   id: 'access',
   routes: [{ path: 'admin/access', element: <AccessPage /> }],
-  nav: [{ path: '/admin/access', icon: 'users' }],
+  nav: [{ path: '/admin/access', icon: 'shield' }],
 };

@@ -56,7 +56,7 @@ function WindowForm({ poolShares, sending, failure, onSend }: WindowFormProps) {
   }
 
   return (
-    <form aria-label="Ask for a whole-GPU window" onSubmit={submit} className="flex max-w-xl flex-col gap-4">
+    <form aria-label="Ask for whole-GPU time" onSubmit={submit} className="flex max-w-xl flex-col gap-4">
       <div className="grid grid-cols-2 gap-4">
         <Field label="Starts" hint="Weekday nights from 20:00, or any time at the weekend.">
           {(control) => (
@@ -97,7 +97,7 @@ function WindowForm({ poolShares, sending, failure, onSend }: WindowFormProps) {
           />
         )}
       </Field>
-      <Field label="What it is for" hint="The administrator reads this, such as training a 7B model on all four shares.">
+      <Field label="What it is for" hint="The administrator reads this, such as training a 7B model on three shares.">
         {(control) => (
           <TextArea
             {...control}
@@ -141,7 +141,7 @@ export default function WholeGpuRequestPage() {
   return (
     <>
       <PageHead
-        title="Ask for a whole-GPU window"
+        title="Ask for whole-GPU time"
         subtitle="Jobs that need more than one GPU share run at night or at the weekend, once an administrator approves the time."
       />
       <QueryStatus query={board} loading="Loading the GPU pool" failure="The GPU pool could not be loaded">

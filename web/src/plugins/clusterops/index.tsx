@@ -34,5 +34,5 @@ export const clusteropsPlugin: StudioPlugin = {
     { path: 'clusterops/models/add', element: <AddModelPage /> },
     { path: 'clusterops/serving', element: <ServingPage /> },
   ],
-  nav: [{ path: '/clusterops', icon: 'gpu' }],
+  nav: [{ path: '/clusterops', icon: 'server' }],
 };

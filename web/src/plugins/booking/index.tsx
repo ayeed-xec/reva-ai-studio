@@ -11,7 +11,7 @@ export const bookingPlugin: StudioPlugin = {
     { path: 'admin/allocation', element: <AllocationPage /> },
   ],
   nav: [
-    { path: '/research', icon: 'gpu' },
+    { path: '/research', icon: 'calendar' },
     { path: '/admin/allocation', icon: 'gpu' },
   ],
 };

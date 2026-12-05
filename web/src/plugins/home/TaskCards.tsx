@@ -71,7 +71,7 @@ export function GpusCard() {
         return {
           tone: free === 0 ? 'warn' : 'ok',
           status: free === 0 ? 'All busy' : `${count(free)} free`,
-          headline: `${count(busy)} of ${plural(gpus.length, 'GPU unit', 'GPU units')} busy.`,
+          headline: `${count(busy)} of ${plural(gpus.length, 'GPU or GPU share', 'GPUs and GPU shares')} busy.`,
           action,
         };
       }}

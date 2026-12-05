@@ -75,7 +75,7 @@ describe('role homes', () => {
     expect(await within(alerts).findByText('1 firing')).toBeInTheDocument();
     expect(within(alerts).getByText('GPU running hot')).toBeInTheDocument();
     const gpus = await card('GPUs right now');
-    expect(await within(gpus).findByText(/GPU units busy/)).toBeInTheDocument();
+    expect(await within(gpus).findByText(/GPUs and GPU shares busy/)).toBeInTheDocument();
     expect(await card('Connections')).toBeInTheDocument();
     expect(await card('Training queue')).toBeInTheDocument();
   });
@@ -258,7 +258,7 @@ describe('role homes', () => {
       'href',
       '/finetune/new',
     );
-    expect(blockTitles()).toEqual(['Your research']);
+    expect(blockTitles()).toEqual(['Your projects']);
   });
 
   it('gives_a_person_with_two_roles_one_block_per_role', async () => {
@@ -271,7 +271,7 @@ describe('role homes', () => {
 
     expect(await screen.findByText('Faculty and Researcher workspace')).toBeInTheDocument();
     await card('Work to grade');
-    expect(blockTitles()).toEqual(['Your teaching', 'Your research']);
+    expect(blockTitles()).toEqual(['Your teaching', 'Your projects']);
   });
 
   it('hides_a_card_the_server_refuses_and_offers_a_retry_when_one_fails', async () => {

@@ -42,7 +42,8 @@ export function sizesOf(board: BookingBoard): ShareSizes {
 
 export function shareName(sliceId: string | null, sizes?: ShareSizes): string {
   const size = sliceId === null ? undefined : sizes?.get(sliceId);
-  return size === undefined ? 'GPU share' : `GPU share (${String(size)} GB)`;
+  const kind = size === undefined ? 'GPU share' : `GPU share (${String(size)} GB)`;
+  return sliceId === null ? kind : `${sliceId} · ${kind}`;
 }
 
 export function slotSummary(booking: Booking, sizes?: ShareSizes): string {

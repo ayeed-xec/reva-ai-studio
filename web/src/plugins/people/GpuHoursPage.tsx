@@ -162,7 +162,7 @@ export default function GpuHoursPage() {
   return (
     <>
       <PageHead
-        title="Request GPU hours"
+        title="Ask for GPU time"
         subtitle="Ask for GPU time for approved project work. Your teacher adds their support, then the AI Lab administrators decide how many hours you get."
       />
       <QueryStatus query={grants} loading="Loading your GPU hours" failure="Your GPU hours could not be loaded">

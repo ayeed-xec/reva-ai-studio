@@ -10,5 +10,5 @@ export const monitoringPlugin: StudioPlugin = {
     { path: "admin/monitoring", element: <MonitoringPage /> },
     { path: "admin/monitoring/usage", element: <GpuUsagePage /> },
   ],
-  nav: [{ path: "/admin/monitoring", icon: "gpu" }],
+  nav: [{ path: "/admin/monitoring", icon: "pulse" }],
 };

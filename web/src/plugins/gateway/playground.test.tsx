@@ -136,7 +136,7 @@ describe('playground', () => {
     server.use(serveModels(['meta-llama/Llama-3.1-8B-Instruct', model]));
     renderStudio({ plugins, nav: playgroundNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'Practice with lab limits' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Playground' })).toBeInTheDocument();
     expect(screen.getByText(/You do not need an access key/)).toBeInTheDocument();
     const picker = await screen.findByRole('combobox', { name: 'Choose a model' });
     expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([

@@ -31,11 +31,13 @@ function looksPreallocated(device: GpuDeviceCard) {
   );
 }
 
-function slice(device: GpuDeviceCard) {
+export function shareLabel(device: Pick<GpuDeviceCard, "mig_instance" | "profile" | "share">) {
   if (device.mig_instance === null) {
     return "Whole GPU";
   }
-  return device.profile === null ? "MIG slice" : `MIG slice ${device.profile}`;
+  const size = device.profile === null ? undefined : /(\d+)gb/i.exec(device.profile)?.[1];
+  const kind = size === undefined ? "GPU share" : `GPU share (${size} GB)`;
+  return device.share === null ? kind : `${device.share} · ${kind}`;
 }
 
 function Memory({ device }: { device: GpuDeviceCard }) {
@@ -92,7 +94,7 @@ function DeviceCard({ device }: { device: GpuDeviceCard }) {
           <Pill tone={use.tone}>{use.label}</Pill>
         </div>
         <p className="text-xs text-muted">
-          {slice(device)}
+          {shareLabel(device)}
           {device.product === null ? "" : ` · ${device.product}`}
         </p>
       </header>
@@ -129,7 +131,7 @@ function Devices({ overview }: { overview: MonitoringOverview }) {
   if (overview.devices.length === 0) {
     return (
       <EmptyState
-        title="No GPU units were found"
+        title="No GPUs were found"
         detail={
           overview.problem === null
             ? "Prometheus has no GPU readings yet. Check that the NVIDIA DCGM exporter runs on the GPU nodes, or list the GPUs under [monitoring] gpus in studio.toml."
@@ -153,7 +155,7 @@ export function DevicesSection() {
     return null;
   }
   return (
-    <Panel title="GPU units">
+    <Panel title="GPUs and GPU shares">
       <Devices overview={data} />
     </Panel>
   );
