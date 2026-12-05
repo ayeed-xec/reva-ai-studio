@@ -14,6 +14,7 @@ NETWORK = "reva-notebooks"
 IMAGE = "reva-notebook:1"
 HOME = "/home/student"
 LAB_MOUNT = "/srv/lab"
+FACULTY_ONLY = frozenset({"checks.py", "solution.ipynb"})
 DATASET_MOUNT = f"{HOME}/datasets"
 DATASET_LIMIT = 32
 SLUG_LIMIT = 63
@@ -61,22 +62,44 @@ def bundle_parts(key):
     return parts
 
 
+def folder_signature(folder):
+    entries = sorted(
+        (str(path.relative_to(folder)), path.stat().st_size, path.stat().st_mtime_ns)
+        for path in folder.rglob("*")
+        if path.is_file()
+    )
+    return repr(entries)
+
+
 def unpacked_bundle(key, parts):
     archive = blob_root.joinpath(*parts)
     if archive.is_dir():
-        return archive
-    if not archive.is_file():
+        signature = folder_signature(archive)
+    elif archive.is_file():
+        signature = ""
+    else:
         raise refuse(f"bundle {key} is not in the file store")
-    target = bundle_cache / hashlib.sha256(key.encode()).hexdigest()
+    target = bundle_cache / hashlib.sha256(f"{key}\n{signature}".encode()).hexdigest()
     if target.is_dir():
         return target
     bundle_cache.mkdir(mode=0o755, exist_ok=True)
     staging = Path(tempfile.mkdtemp(dir=bundle_cache))
     try:
-        with zipfile.ZipFile(archive) as bundle:
-            if sum(member.file_size for member in bundle.infolist()) > BUNDLE_LIMIT_BYTES:
-                raise refuse(f"bundle {key} unpacks to more than {BUNDLE_LIMIT_BYTES // MIB} MiB")
-            bundle.extractall(staging)
+        if archive.is_dir():
+            shutil.rmtree(staging)
+            shutil.copytree(
+                archive,
+                staging,
+                ignore=lambda directory, names: [name for name in names if name in FACULTY_ONLY]
+                if Path(directory) == archive
+                else [],
+            )
+        else:
+            with zipfile.ZipFile(archive) as bundle:
+                members = [member for member in bundle.infolist() if member.filename not in FACULTY_ONLY]
+                if sum(member.file_size for member in members) > BUNDLE_LIMIT_BYTES:
+                    raise refuse(f"bundle {key} unpacks to more than {BUNDLE_LIMIT_BYTES // MIB} MiB")
+                bundle.extractall(staging, members=members)
         staging.chmod(0o755)
         staging.rename(target)
     except zipfile.BadZipFile as error:

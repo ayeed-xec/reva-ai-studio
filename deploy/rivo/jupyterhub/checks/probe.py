@@ -10,6 +10,7 @@ from pathlib import Path
 EDGE = "http://studio-edge:8100"
 HOME = "/home/student"
 LAB = "/srv/lab"
+FACULTY_ONLY = ("checks.py", "solution.ipynb")
 ALLOWED_MOUNTS = {"/", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/tmp", HOME, LAB}
 SYSTEM_TREES = ("/proc", "/sys", "/dev")
 HOST_PROCESSES = ("dockerd", "containerd", "postgres", "jupyterhub_config", "nginx", "sshd", "systemd")
@@ -99,6 +100,7 @@ check(not any(Path(path).exists() for path in ("/var/run/docker.sock", "/run/doc
 for directory in ("/etc", "/usr", "/opt", LAB):
     check(not writable(directory), f"{directory} cannot be written")
 check(writable(HOME), "the home folder can be written")
+check(not any(Path(LAB, name).exists() for name in FACULTY_ONLY), "the lab bundle holds no checks or solution")
 check(not stray_mounts, f"nothing from the host is mounted beyond the home volume and lab bundle {stray_mounts}")
 check(not host_processes, f"host processes are not visible {host_processes}")
 check(process_limit.isdigit() and int(process_limit) <= PROCESS_LIMIT, f"processes are capped at {PROCESS_LIMIT} ({process_limit})")
