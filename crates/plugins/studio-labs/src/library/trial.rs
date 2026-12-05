@@ -629,6 +629,6 @@ mod tests {
         assert_eq!(cells[0].source, "x = 2\nprint(x)");
         assert_eq!(cells[0].text, "2\n4\n");
         assert_eq!(cells[1].error, "ZeroDivisionError\ndivision by zero");
-        assert!(cell_outputs(b"{}").is_empty());
+        assert_eq!(cell_outputs(b"{}"), Vec::new());
     }
 }
