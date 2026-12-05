@@ -100,6 +100,9 @@ export const handlers = [
   serveApi("/api/chat/models", { models: [{ id: studentModel, tier: 'student' }], embedding_models: [] }),
   serveApi("/api/chat/tutoring/batches/:batch", { strictness: "standard", can_set: true }),
   serveApi("/api/chat/teaching", { mode: "tutor", strictness: "standard" }),
+  serveApi("/api/gateway/playground-limits", { caps: { prompt_tokens: 2048, completion_tokens: 512 }, personal: false }),
+  serveApi("/api/booking/sizes", { sizes_gb: [24, 48] }),
+  serveApi("/api/insights/summary-mail", { subscribed: false }),
   serveApi("/api/chat/conversations", { conversations: [] }),
   http.post("*/api/chat/conversations", async ({ request }) => {
     const form = (await request.json()) as { model: string; turns: { question: string }[] };

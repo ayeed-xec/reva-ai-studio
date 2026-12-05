@@ -344,7 +344,12 @@ export function KagglePanel() {
       <QueryStatus query={status} loading="Checking Kaggle" failure="Kaggle could not be checked">
         {(account) =>
           account.state === 'not_connected' ? (
-            <Connect />
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium text-action">Connect your Kaggle account</summary>
+              <div className="mt-3">
+                <Connect />
+              </div>
+            </details>
           ) : (
             <div className="flex flex-col gap-4">
               <p className="text-sm text-muted">

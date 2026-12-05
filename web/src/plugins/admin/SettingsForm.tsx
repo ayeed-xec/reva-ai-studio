@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Button } from '../../ui/Button';
+import { Button, ButtonLink } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { adminContactQuery } from '../../shell/useRights';
@@ -16,12 +16,6 @@ interface NumberSpec {
   label: string;
   unit: string;
 }
-
-const gateway: readonly NumberSpec[] = [
-  { key: 'student_in_flight_requests', label: 'Requests in flight per student', unit: 'requests' },
-  { key: 'student_max_input_tokens', label: 'Input cap per request', unit: 'tokens' },
-  { key: 'student_max_output_tokens', label: 'Output cap per request', unit: 'tokens' },
-];
 
 const classes: readonly NumberSpec[] = [
   { key: 'class_group_size', label: 'Class group size', unit: 'students' },
@@ -112,8 +106,12 @@ export function SettingsForm({ view }: { view: AdminSettings }) {
 
   return (
     <form aria-label="Platform settings" onSubmit={submit} className="flex flex-col gap-4">
-      <Panel title="Model gateway">
-        <div className="grid gap-4 sm:grid-cols-3">{numberFields(gateway)}</div>
+      <Panel title="Class model requests">
+        <p className="mb-3 text-sm text-muted">
+          How many requests reach the class model at once, which classes go first and how long prompts and answers
+          may be are set in one place, Class model limits.
+        </p>
+        <ButtonLink to="/admin/gateway">Open Class model limits</ButtonLink>
       </Panel>
       <Panel title="Classes and notebooks">
         <div className="grid gap-4 sm:grid-cols-2">

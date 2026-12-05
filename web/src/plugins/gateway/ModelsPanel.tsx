@@ -5,10 +5,18 @@ import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
-import { modelUses, servedModelsQuery, warmUp } from './api';
+import { modelTiersQuery, modelUses, servedModelsQuery, warmUp } from './api';
 
 export function ModelsPanel() {
   const models = useQuery(servedModelsQuery);
+  const tiers = useQuery(modelTiersQuery);
+  const tierOf = (id: string) => {
+    const tier = tiers.data?.models.find((model) => model.id === id)?.tier;
+    if (tier === undefined) {
+      return tiers.isPending ? 'Loading' : 'Not served to chat';
+    }
+    return tier === 'researcher' ? 'Researcher' : 'Student';
+  };
   const show = useToasts((state) => state.show);
   const warming = useMutation({
     mutationFn: warmUp,
@@ -48,7 +56,7 @@ export function ModelsPanel() {
               columns={[
                 { header: 'Model', cell: (model) => <span className="font-mono">{model.id}</span> },
                 { header: 'Used for', cell: (model) => modelUses[model.kind] },
-                { header: 'Tier', cell: () => 'Student' },
+                { header: 'Tier', cell: (model) => (model.kind === 'embedding' ? '–' : tierOf(model.id)) },
               ]}
             />
           )

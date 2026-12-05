@@ -91,6 +91,7 @@ pub struct Point {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Report {
+    pub scope: &'static str,
     pub from: String,
     pub to: String,
     pub bucket: &'static str,
@@ -194,6 +195,12 @@ pub async fn report(
     visible: Visible,
     now: OffsetDateTime,
 ) -> Result<Report, GatewayError> {
+    let scope = match &visible {
+        Visible::All => "everyone",
+        Visible::Batches(batches) if batches.is_empty() => "no_batches",
+        Visible::Batches(_) => "batches",
+        Visible::Person(_) => "own",
+    };
     let bound = bound(filter, visible, now)?;
     let mut by_source = store::slices(pool, &bound, Grouping::Source).await?;
     for row in &mut by_source {
@@ -202,6 +209,7 @@ pub async fn report(
         }
     }
     Ok(Report {
+        scope,
         from: bound.from.to_string(),
         to: bound.to.to_string(),
         bucket: bucket.name(),

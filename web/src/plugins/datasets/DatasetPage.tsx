@@ -172,7 +172,7 @@ function GpuPanel({ detail }: { detail: DatasetDetail }) {
         {offerMark ? (
           <div className="flex flex-col gap-2">
             <p className="text-muted">
-              Everyone who uses aiDAPTIV sees the same dataset folder, so only Mine: shared and Shared (REVA) datasets
+              Everyone who uses aiDAPTIV sees the same dataset folder, so only datasets shared with everyone at REVA and AI Lab library datasets
               can go there. Private and hidden datasets never do.
             </p>
             <div>

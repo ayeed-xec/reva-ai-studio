@@ -92,6 +92,7 @@ describe('kaggle on the datasets page', () => {
     );
     const { user } = renderStudio({ plugins, nav, path: '/datasets' });
 
+    await user.click(await screen.findByText('Connect your Kaggle account'));
     const pasted = await screen.findByLabelText('Paste kaggle.json');
     await user.click(pasted);
     await user.paste('{"username":"diyapatel","key":"0123456789abcdef"}');

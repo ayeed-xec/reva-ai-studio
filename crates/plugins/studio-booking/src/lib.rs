@@ -31,6 +31,7 @@ use crate::desk::Desk;
 pub const BOOK_RESEARCHER_SLICE: Permission = Permission::new("booking.book_researcher_slice");
 pub const MANAGE: Permission = Permission::new("booking.manage");
 pub const QUEUE_JOB: Permission = Permission::new("booking.queue_job");
+pub const SEE_SIZES: Permission = Permission::new("booking.see_sizes");
 
 pub const STUDENTS_SEE: PolicyField = PolicyField::flag(
     "booking.students_see",
@@ -65,7 +66,7 @@ impl Plugin for Booking {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[BOOK_RESEARCHER_SLICE, MANAGE, QUEUE_JOB]
+        &[BOOK_RESEARCHER_SLICE, MANAGE, QUEUE_JOB, SEE_SIZES]
     }
 
     fn routes(&self) -> Routes {

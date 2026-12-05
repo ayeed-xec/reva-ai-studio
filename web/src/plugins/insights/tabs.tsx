@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { QueryStatus } from "../../shell/QueryStatus";
 import { Kpi, KpiRow } from "../../ui/Kpi";
@@ -16,6 +16,9 @@ import {
   share,
   studentsQuery,
   summariesQuery,
+  summaryMailQuery,
+  setSummaryMail,
+  weekSpan,
   topUsersQuery,
   counted,
   roleName,
@@ -403,30 +406,76 @@ export function AiTab({ scope }: { scope: Scope }) {
   );
 }
 
+function SummaryMail() {
+  const client = useQueryClient();
+  const mail = useQuery(summaryMailQuery);
+  const change = useMutation({
+    mutationFn: setSummaryMail,
+    onSuccess: (_, subscribed) => {
+      client.setQueryData(summaryMailQuery.queryKey, { subscribed });
+    },
+  });
+  if (mail.data === undefined) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-1 print:hidden">
+      <label className="flex items-center gap-2 text-sm text-text">
+        <input
+          type="checkbox"
+          className="size-4 accent-action"
+          checked={mail.data.subscribed}
+          disabled={change.isPending}
+          onChange={(event) => {
+            change.mutate(event.target.checked);
+          }}
+        />
+        Email me each weekly summary
+      </label>
+      {change.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          Your choice could not be saved. Try again in a minute.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function SummariesTab() {
   const report = useQuery(summariesQuery);
   return (
-    <QueryStatus query={report} loading="Loading the weekly summaries" failure="The weekly summaries could not be loaded">
-      {({ summaries }) =>
-        summaries.length === 0 ? (
-          <EmptyState
-            title="No weekly summary yet"
-            detail="The researcher model writes one each Monday for the week before, once the figures are refreshed."
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {summaries.map((summary) => (
-              <Panel key={summary.week} title={`Week from ${summary.week}`}>
-                <p className="whitespace-pre-wrap text-sm text-text">{summary.text}</p>
-                <p className="mt-3 text-xs text-muted">
-                  Written by {summary.model} from aggregated figures only; no names, prompts or chat
-                  contents were sent to it.
-                </p>
-              </Panel>
-            ))}
-          </div>
-        )
-      }
-    </QueryStatus>
+    <div className="flex flex-col gap-4">
+      <SummaryMail />
+      <QueryStatus
+        query={report}
+        loading="Loading the weekly summaries"
+        failure="The weekly summaries could not be loaded"
+      >
+        {({ summaries }) =>
+          summaries.length === 0 ? (
+            <EmptyState
+              title="No weekly summary yet"
+              detail="The researcher model writes one each Monday for the week before, once the figures are refreshed."
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <p className="text-sm text-muted">
+                Each summary covers a complete week, Monday to Sunday on India time. This week so far is on the Overview
+                tab; its summary is written next Monday.
+              </p>
+              {summaries.map((summary) => (
+                <Panel key={summary.week} title={`Complete week: ${weekSpan(summary.week)}`}>
+                  <p className="whitespace-pre-wrap text-sm text-text">{summary.text}</p>
+                  <p className="mt-3 text-xs text-muted">
+                    Written by {summary.model} from aggregated figures only; no names, prompts or chat contents were
+                    sent to it.
+                  </p>
+                </Panel>
+              ))}
+            </div>
+          )
+        }
+      </QueryStatus>
+    </div>
   );
 }

@@ -19,11 +19,9 @@ describe('platform settings', () => {
   it('shows_each_setting_with_its_range_and_who_changed_it_last', async () => {
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    const inFlight = await screen.findByRole('spinbutton', { name: 'Requests in flight per student' });
-    expect(inFlight).toHaveValue(1);
-    expect(screen.getByRole('spinbutton', { name: 'Input cap per request' })).toHaveValue(512);
-    expect(screen.getByText('Between 128 and 8192 tokens.')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Students train on GPU in class' })).toHaveValue('no');
+    expect(await screen.findByRole('combobox', { name: 'Students train on GPU in class' })).toHaveValue('no');
+    expect(screen.queryByRole('spinbutton', { name: 'Requests in flight per student' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Class model limits' })).toHaveAttribute('href', '/admin/gateway');
     expect(screen.getByText(/Last changed by Lakshmi Anand on/)).toBeInTheDocument();
   });
 
@@ -45,10 +43,7 @@ describe('platform settings', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    const inFlight = await screen.findByRole('spinbutton', { name: 'Requests in flight per student' });
-    await user.clear(inFlight);
-    await user.type(inFlight, '3');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Students train on GPU in class' }), 'yes');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Students train on GPU in class' }), 'yes');
     await user.type(
       screen.getByRole('textbox', { name: 'How to reach the AI Lab administrators' }),
       ' ailab-help@example.edu, room 214 ',
@@ -59,7 +54,6 @@ describe('platform settings', () => {
     expect(sent).toEqual([
       {
         ...savedSettings.settings,
-        student_in_flight_requests: 3,
         students_train_on_gpu: true,
         admin_contact: 'ailab-help@example.edu, room 214',
       },

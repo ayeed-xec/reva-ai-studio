@@ -103,7 +103,7 @@ export default function DatasetsPage() {
                 tabs={[
                   {
                     id: 'reva',
-                    label: 'Shared (REVA)',
+                    label: 'AI Lab library',
                     panel: (
                       <Shelf
                         datasets={datasets.filter((dataset) => dataset.kind === 'reva')}

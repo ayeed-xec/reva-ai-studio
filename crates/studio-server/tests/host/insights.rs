@@ -141,8 +141,8 @@ async fn campus(board: &Board) -> Result<Campus, Box<dyn Error>> {
              INSERT INTO notebooks_versions (id, lab_id, student_id, kind, file_name, blob_key, bytes, digest, created_at)
              VALUES (gen_random_uuid(), '{lab}', '{asha}', 'submitted', 'lab.ipynb', 'blob-asha', 10,
                      repeat('a', 64), '2026-12-01T04:00:00Z');
-             INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
-             VALUES (sha256('asha'), '{asha}', '2026-12-30T00:00:00Z', '2026-11-30T05:00:00Z');
+             INSERT INTO auth_sign_ins (user_id, signed_in_at)
+             VALUES ('{asha}', '2026-11-30T05:00:00Z');
              INSERT INTO booking_slices (id, node, gpu_index, mig_instance, size_gb, pool, resource, purpose,
                                          bookable, in_service, created_at, updated_at)
              VALUES ('W2G0', 'worker-2', 0, NULL, 96, 'researcher', 'nvidia.com/gpu', 'research', true, true,
@@ -439,5 +439,46 @@ async fn the_weekly_summary_is_written_by_the_researcher_model_from_figures() ->
     assert_eq!(figures["this_week"]["chat_turns"], 1);
     assert!(!figures.to_string().contains("Asha"));
     assert!(!figures.to_string().contains("@reva.edu.in"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_manager_can_ask_for_each_weekly_summary_by_email() -> TestResult {
+    let board = board().await?;
+
+    let before = board.get("/api/insights/summary-mail").await?;
+    let saved = board
+        .host
+        .send_as(
+            &board.admin,
+            Method::PUT,
+            "/api/insights/summary-mail",
+            Some(&json!({ "subscribed": true })),
+        )
+        .await?;
+    let after = board.get("/api/insights/summary-mail").await?;
+    let subscribers: i64 = sqlx::query_scalar("SELECT count(*) FROM insights_summary_subscribers")
+        .fetch_one(board.pool())
+        .await?;
+
+    assert_eq!(before, json!({ "subscribed": false }));
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    assert_eq!(after, json!({ "subscribed": true }));
+    assert_eq!(subscribers, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_sign_in_still_counts_after_its_session_ends() -> TestResult {
+    let board = board().await?;
+    let signed_in: i64 = sqlx::query_scalar("SELECT count(*) FROM auth_sign_ins")
+        .fetch_one(board.pool())
+        .await?;
+    board.run("DELETE FROM sessions").await?;
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM insights_src_signins('2000-01-01')")
+        .fetch_one(board.pool())
+        .await?;
+    assert_eq!(signed_in, 1);
+    assert_eq!(kept, 1);
     Ok(())
 }

@@ -1,6 +1,7 @@
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use studio_auth::error::AuthError;
+use studio_auth::roles::RoleError;
 use studio_auth::sealed::SecretStoreError;
 use studio_plugin::{JobQueueError, Problem};
 use studio_ports::datasets::DatasetError;
@@ -33,6 +34,8 @@ pub(crate) enum DatasetsError {
     Roster(#[from] RosterError),
     #[error("the people list could not be read: {0}")]
     People(#[from] AuthError),
+    #[error("the roles could not be read: {0}")]
+    Roles(#[from] RoleError),
     #[error("the OneDrive connection could not be read or saved: {0}")]
     Secrets(#[from] SecretStoreError),
     #[error("the OneDrive import could not be queued: {0}")]
@@ -77,6 +80,7 @@ impl DatasetsError {
             | Self::Files(_)
             | Self::Roster(_)
             | Self::People(_)
+            | Self::Roles(_)
             | Self::Secrets(_)
             | Self::Jobs(_)
             | Self::Random(_)

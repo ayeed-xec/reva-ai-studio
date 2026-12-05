@@ -143,7 +143,7 @@ describe('the datasets page', () => {
     expect(reva).not.toHaveTextContent('Kannada reviews');
     await user.click(screen.getByRole('tab', { name: 'Mine' }));
     expect(screen.getByRole('table', { name: 'Datasets' })).toHaveTextContent('Kannada reviews');
-    expect(screen.getByRole('table', { name: 'Datasets' })).toHaveTextContent('Mine: private');
+    expect(screen.getByRole('table', { name: 'Datasets' })).toHaveTextContent('Private (only me)');
     await user.click(screen.getByRole('tab', { name: 'Shared by others' }));
     expect(screen.getByRole('table', { name: 'Datasets' })).toHaveTextContent('Quiz answers');
     expect(screen.getByText(/You use/)).toHaveTextContent('You use 512.0 MB of 2.0 GB.');
@@ -235,12 +235,12 @@ describe('adding a dataset', () => {
     const { user } = renderStudio({ plugins, nav, path: '/datasets/new' });
 
     const form = await screen.findByRole('form', { name: 'Add a dataset' });
-    await user.click(within(form).getByRole('radio', { name: 'Everyone who signs in to the studio' }));
+    await user.click(within(form).getByRole('radio', { name: 'Shared with everyone at REVA' }));
     expect(within(form).getByRole('textbox', { name: 'Licence' })).toBeRequired();
     await user.click(within(form).getByRole('checkbox', { name: 'Contains personal data' }));
 
-    expect(within(form).getByRole('radio', { name: 'Only me' })).toBeChecked();
-    expect(within(form).getByRole('radio', { name: 'Everyone who signs in to the studio' })).toBeDisabled();
+    expect(within(form).getByRole('radio', { name: 'Private (only me)' })).toBeChecked();
+    expect(within(form).getByRole('radio', { name: 'Shared with everyone at REVA' })).toBeDisabled();
     expect(within(form).getByText('Sharing is off because the dataset contains personal data.')).toBeInTheDocument();
     expect(within(form).getByRole('textbox', { name: 'Licence' })).not.toBeRequired();
   });
@@ -249,7 +249,21 @@ describe('adding a dataset', () => {
     server.use(person(['datasets.use']));
     renderStudio({ plugins, nav, path: '/datasets/new' });
     const form = await screen.findByRole('form', { name: 'Add a dataset' });
-    expect(within(form).queryByRole('radio', { name: 'Shared (REVA)' })).not.toBeInTheDocument();
+    expect(within(form).queryByRole('radio', { name: 'AI Lab library' })).not.toBeInTheDocument();
+  });
+
+  it('asks_where_the_files_are_and_offers_kaggle_only_to_people_who_may_use_it', async () => {
+    server.use(person(['datasets.use']));
+    const { user } = renderStudio({ plugins, nav, path: '/datasets/new' });
+
+    const sources = await screen.findByRole('group', { name: 'Where are the files?' });
+    expect(within(sources).getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual([
+      'Files from this computer',
+      'OneDrive',
+    ]);
+    expect(screen.getByRole('form', { name: 'Add a dataset' })).toBeInTheDocument();
+    await user.click(within(sources).getByRole('radio', { name: 'OneDrive' }));
+    expect(screen.queryByRole('form', { name: 'Add a dataset' })).not.toBeInTheDocument();
   });
 
   it('lets_faculty_share_with_chosen_batches', async () => {
@@ -263,7 +277,7 @@ describe('adding a dataset', () => {
     const { user } = renderStudio({ plugins, nav, path: '/datasets/new' });
 
     const form = await screen.findByRole('form', { name: 'Add a dataset' });
-    await user.click(await within(form).findByRole('radio', { name: 'Shared (REVA)' }));
+    await user.click(await within(form).findByRole('radio', { name: 'AI Lab library' }));
     expect(await within(form).findByRole('checkbox', { name: 'BTech AI 2026 A' })).toBeInTheDocument();
   });
 });

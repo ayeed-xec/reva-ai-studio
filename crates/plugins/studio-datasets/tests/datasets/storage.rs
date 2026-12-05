@@ -212,3 +212,48 @@ async fn the_features_screen_sets_the_storage_for_each_role() -> TestResult {
     assert_eq!(for_researcher.body["limit_bytes"], 5 * GIB);
     Ok(())
 }
+
+#[tokio::test]
+async fn storage_lists_everyone_who_may_keep_datasets() -> TestResult {
+    let studio = studio().await?;
+    let student = studio.student().await?;
+    let researcher = studio.researcher().await?;
+    let admin = studio.admin().await?;
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, source, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, roles.id, 'global', 'system', now(), now() \
+         FROM roles WHERE roles.key = 'researcher'",
+    )
+    .bind(researcher.id)
+    .execute(studio.pool())
+    .await?;
+    studio
+        .added(&student, &[("a.csv", b"x,y\n1,2\n")], &private("Mine"))
+        .await?;
+
+    let usage = studio.send(&admin, Method::GET, "/usage", None).await?;
+
+    expect(&usage, StatusCode::OK)?;
+    let people = usage.body["people"].as_array().ok_or("no people")?;
+    let unused = people
+        .iter()
+        .find(|person| person["person_id"] == researcher.id.to_string())
+        .ok_or("a researcher who stores nothing is missing")?;
+    assert_eq!(unused["used_bytes"], 0);
+    assert_eq!(unused["datasets"], 0);
+    assert_eq!(unused["limit_bytes"], 2 * GIB);
+    Ok(())
+}
+
+#[tokio::test]
+async fn one_file_may_be_no_larger_than_the_space_left() -> TestResult {
+    let studio = studio().await?;
+    let student = studio.student().await?;
+    studio.used_space(&student, GIB - 10).await?;
+
+    let storage = studio.send(&student, Method::GET, "/storage", None).await?;
+
+    expect(&storage, StatusCode::OK)?;
+    assert_eq!(storage.body["max_file_bytes"], 10);
+    Ok(())
+}

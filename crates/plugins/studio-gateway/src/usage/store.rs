@@ -20,7 +20,8 @@ const FILTERED: &str = "FROM gateway_usage_daily d
       AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM gateway_people gp WHERE gp.user_id = d.user_id AND gp.role = $6))
       AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM gateway_people_batches gb WHERE gb.user_id = d.user_id AND gb.batch_id = $7))
       AND ($8::uuid IS NULL OR d.user_id = $8)
-      AND ($9::uuid[] IS NULL OR EXISTS (SELECT 1 FROM gateway_people_batches vb WHERE vb.user_id = d.user_id AND vb.batch_id = ANY($9)))
+      AND ($9::uuid[] IS NULL OR (EXISTS (SELECT 1 FROM gateway_people_batches vb WHERE vb.user_id = d.user_id AND vb.batch_id = ANY($9))
+           AND EXISTS (SELECT 1 FROM gateway_people sp WHERE sp.user_id = d.user_id AND sp.role = 'student')))
       AND ($10::uuid IS NULL OR d.user_id = $10)";
 
 const SUMS: &str = "coalesce(sum(d.requests), 0)::bigint AS requests,

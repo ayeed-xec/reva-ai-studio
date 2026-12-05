@@ -152,6 +152,14 @@ pub async fn slices_in_service(
     .await?)
 }
 
+pub async fn bookable_sizes(executor: impl PgExecutor<'_>) -> Result<Vec<i32>, BookingError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT size_gb FROM booking_slices WHERE in_service AND bookable ORDER BY size_gb",
+    )
+    .fetch_all(executor)
+    .await?)
+}
+
 pub async fn free_slice(
     executor: impl PgExecutor<'_>,
     pool: Pool,

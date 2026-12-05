@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextArea } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
+import { playgroundLimitsQuery } from './api';
 import { modelName } from './modelName';
 import { usePlayground, type Run } from './usePlayground';
 
@@ -67,6 +69,19 @@ function Answer({ run }: { run: Run }) {
   );
 }
 
+function Limits() {
+  const limits = useQuery(playgroundLimitsQuery);
+  if (limits.data === undefined) {
+    return null;
+  }
+  const { prompt_tokens: prompt, completion_tokens: answer } = limits.data.caps;
+  return (
+    <p className="text-xs text-muted">
+      {`Prompts up to ${prompt.toLocaleString('en-IN')} tokens, answers up to ${answer.toLocaleString('en-IN')} tokens${limits.data.personal ? ', set for you by an administrator' : ''}.`}
+    </p>
+  );
+}
+
 export function Playground({ models }: { models: readonly string[] }) {
   const [model, setModel] = useState(models[0] ?? '');
   const [prompt, setPrompt] = useState('');
@@ -100,7 +115,7 @@ export function Playground({ models }: { models: readonly string[] }) {
         ) : null}
         <Field
           label="Prompt"
-          hint={`Sent to ${models.length === 1 ? 'the class model' : modelName(model)} with the same length limits as your labs.`}
+          hint={`Sent to ${models.length === 1 ? 'the class model' : modelName(model)}.`}
         >
           {(control) => (
             <TextArea
@@ -112,11 +127,12 @@ export function Playground({ models }: { models: readonly string[] }) {
             />
           )}
         </Field>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" variant="primary" disabled={playground.running || prompt.trim() === ''}>
             Run
           </Button>
           {playground.running ? <Button onClick={playground.stop}>Stop answer</Button> : null}
+          <Limits />
         </div>
       </form>
       <Panel title="Answer">

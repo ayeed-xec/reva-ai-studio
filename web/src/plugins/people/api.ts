@@ -43,8 +43,7 @@ export const taughtCohortsQuery = queryOptions({
 export function taughtCohortQuery(cohort: string) {
   return queryOptions({
     queryKey: ['people', 'teaching', cohort],
-    queryFn: () =>
-      answerOf(studioApi.GET('/api/people/teaching/cohorts/{cohort}', { params: { path: { cohort } } })),
+    queryFn: () => answerOf(studioApi.GET('/api/people/teaching/cohorts/{cohort}', { params: { path: { cohort } } })),
   });
 }
 
@@ -218,7 +217,9 @@ export const storageRequestsKey = ['people', 'storage-requests'] as const;
 export const storageRequestsQuery = queryOptions({
   queryKey: storageRequestsKey,
   queryFn: async () =>
-    (await answerOf(studioApi.GET('/api/datasets/requests'))).requests.filter((request) => request.status === 'pending'),
+    (await answerOf(studioApi.GET('/api/datasets/requests'))).requests.filter(
+      (request) => request.status === 'pending',
+    ),
 });
 
 export function decideStorage(id: string, approve: boolean): Promise<void> {
@@ -239,9 +240,7 @@ export const modelRequestsQuery = queryOptions({
   queryFn: async () => (await answerOf(studioApi.GET('/api/models/requests'))).requests,
   retry: (failures, error) => !(error instanceof StudioApiError && error.status === 404) && failures < 3,
   refetchInterval: (query) =>
-    query.state.data?.some((request) => request.state === 'copying' || request.state === 'approved')
-      ? 5000
-      : false,
+    query.state.data?.some((request) => request.state === 'copying' || request.state === 'approved') ? 5000 : false,
 });
 
 export function approveModel(id: string): Promise<void> {
@@ -253,9 +252,7 @@ export function declineModel(id: string, note: string): Promise<void> {
 }
 
 export function unpublishModel(id: string, note: string): Promise<void> {
-  return completed(
-    studioApi.POST('/api/models/requests/{id}/unpublish', { params: { path: { id } }, body: { note } }),
-  );
+  return completed(studioApi.POST('/api/models/requests/{id}/unpublish', { params: { path: { id } }, body: { note } }));
 }
 
 export function servingLink(request: ModelReview) {
@@ -288,3 +285,9 @@ export async function decideBatchRequest(request: string, added: boolean) {
     )
   ).requests;
 }
+
+export const bookableSizesQuery = queryOptions({
+  queryKey: ['booking', 'sizes'],
+  queryFn: () => answerOf(studioApi.GET('/api/booking/sizes')),
+  staleTime: 5 * 60 * 1000,
+});

@@ -27,7 +27,7 @@ use crate::view::{
     HistoryView, PersonUsageView, RequestView, Storage, StorageDraft, UploadStarted, UsageList,
     VersionView, YourRights,
 };
-use crate::{OVERSEE, PUBLISH, STORE_MORE, STUDENTS_SHARE};
+use crate::{OVERSEE, PUBLISH, STORE_MORE, STUDENTS_SHARE, USE};
 
 pub(crate) type Outcome<T> = Result<T, DatasetsError>;
 
@@ -1021,7 +1021,7 @@ pub(crate) async fn storage(state: &PluginState, desk: &Desk, caller: &Caller) -
         limit_bytes: space.limit(),
         base_gib: space.base_gib,
         extra_gib: space.extra_gib,
-        max_file_bytes: desk.settings.max_file_bytes,
+        max_file_bytes: desk.settings.max_file_bytes.min(space.left()),
         requests,
     })
 }
@@ -1159,9 +1159,42 @@ pub(crate) async fn decide(
     }
 }
 
-pub(crate) async fn usage(state: &PluginState) -> Outcome<UsageList> {
+pub(crate) async fn usage(state: &PluginState, desk: &Desk) -> Outcome<UsageList> {
     let names = names(state).await?;
-    let usage = usage_by_person(state).await?;
+    let mut usage = usage_by_person(state).await?;
+    let roles = studio_auth::roles::roles(state.db.pool()).await?;
+    let granting = |permission: &str| -> Vec<String> {
+        roles
+            .iter()
+            .filter(|role| role.permissions.iter().any(|held| held == permission))
+            .map(|role| role.key.as_str().to_owned())
+            .collect()
+    };
+    let users = granting(USE.name());
+    let more = granting(STORE_MORE.name());
+    let policy = state.policy();
+    for user in studio_auth::service::users(state.db.pool()).await? {
+        if user.disabled_at.is_some() {
+            continue;
+        }
+        let holds = |keys: &[String]| {
+            user.roles
+                .iter()
+                .any(|role| keys.iter().any(|key| key == role.key.as_str()))
+        };
+        if !holds(&users) {
+            continue;
+        }
+        let quota = if holds(&more) {
+            &desk.researcher_quota
+        } else {
+            &desk.student_quota
+        };
+        let base = u32::try_from(policy.number(quota)).unwrap_or(u32::MAX);
+        usage
+            .entry(user.id.as_uuid())
+            .or_insert((0, gib_bytes(base), 0));
+    }
     let mut people: Vec<PersonUsageView> = usage
         .into_iter()
         .map(|(person, (used, limit, datasets))| PersonUsageView {

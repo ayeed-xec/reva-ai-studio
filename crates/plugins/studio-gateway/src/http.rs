@@ -10,8 +10,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::{
-    AccessKey, Caps, ClassUsage, KeyLifetime, KeyName, LabCaps, LabId, LabToken, ModelOff,
-    PersonalCaps, Priority, Settings,
+    AccessKey, Caps, ChatUsage, ClassUsage, KeyLifetime, KeyName, LabCaps, LabId, LabToken,
+    ModelOff, PersonalCaps, Priority, Settings,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
@@ -100,6 +100,26 @@ pub struct UsageReport {
     #[serde(with = "time::serde::rfc3339")]
     since: OffsetDateTime,
     classes: Vec<ClassUsage>,
+    chat: ChatUsage,
+}
+
+#[derive(Serialize)]
+pub struct PlaygroundLimits {
+    caps: Caps,
+    personal: bool,
+}
+
+pub async fn playground_limits(
+    Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
+    caller: Caller,
+) -> Result<Json<PlaygroundLimits>, Problem> {
+    let settings = gateway.settings(state.db.pool()).await?;
+    let personal = store::personal_caps(state.db.pool(), caller.user()).await?;
+    Ok(Json(PlaygroundLimits {
+        personal: personal.is_some(),
+        caps: personal.unwrap_or(settings.playground_caps),
+    }))
 }
 
 pub async fn tokens(
@@ -318,7 +338,12 @@ pub async fn queue(
 pub async fn usage(State(state): State<PluginState>) -> Result<Json<UsageReport>, Problem> {
     let since = state.clock.now().saturating_sub(USAGE_WINDOW);
     let classes = store::usage_since(state.db.pool(), since).await?;
-    Ok(Json(UsageReport { since, classes }))
+    let chat = store::chat_usage_since(state.db.pool(), since).await?;
+    Ok(Json(UsageReport {
+        since,
+        classes,
+        chat,
+    }))
 }
 
 pub async fn warm_up(State(state): State<PluginState>) -> Result<StatusCode, Problem> {

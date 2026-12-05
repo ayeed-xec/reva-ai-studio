@@ -415,6 +415,37 @@ pub(crate) struct Summaries {
     summaries: Vec<Summary>,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SummaryMail {
+    subscribed: bool,
+}
+
+pub(crate) async fn summary_mail(
+    State(state): State<PluginState>,
+    caller: Caller,
+) -> Result<Json<SummaryMail>, Problem> {
+    store::subscribed(state.db.pool(), caller.user().as_uuid())
+        .await
+        .map(|subscribed| Json(SummaryMail { subscribed }))
+        .map_err(|error| unavailable(&error))
+}
+
+pub(crate) async fn set_summary_mail(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Json(choice): Json<SummaryMail>,
+) -> Result<Json<SummaryMail>, Problem> {
+    let user = caller.user().as_uuid();
+    let saved = if choice.subscribed {
+        store::subscribe(state.db.pool(), user, state.clock.now()).await
+    } else {
+        store::unsubscribe(state.db.pool(), user).await
+    };
+    saved.map_err(|error| unavailable(&error))?;
+    Ok(Json(choice))
+}
+
 pub(crate) async fn summaries(
     State(state): State<PluginState>,
 ) -> Result<Json<Summaries>, Problem> {

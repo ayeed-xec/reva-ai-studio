@@ -6,6 +6,8 @@ import { Field, Select, TextInput } from "../../ui/Field";
 import { PageHead } from "../../ui/PageHead";
 import { Segmented } from "../../ui/Segmented";
 import { Tabs } from "../../ui/Tabs";
+import { Button } from "../../ui/Button";
+import { Panel } from "../../ui/Panel";
 import { filtersQuery, type InsightsFilters, type InsightsRole, type Scope } from "./api";
 import {
   AiTab,
@@ -169,30 +171,52 @@ function Board({ filters }: { filters: InsightsFilters }) {
           )}
         </Field>
       </div>
-      <Tabs
-        label="Insights"
-        initial={search.get("tab") ?? undefined}
-        tabs={[
-          { id: "overview", label: "Overview", panel: <OverviewTab scope={scope} /> },
-          { id: "top", label: "Top users", panel: <TopUsersTab scope={scope} /> },
-          { id: "students", label: "Students", panel: <StudentsTab scope={scope} /> },
-          { id: "faculty", label: "Faculty", panel: <FacultyTab scope={scope} /> },
-          { id: "researchers", label: "Researchers", panel: <ResearchersTab scope={scope} /> },
-          { id: "ai", label: "AI usage", panel: <AiTab scope={scope} /> },
-          { id: "summary", label: "Weekly summary", panel: <SummariesTab /> },
-        ]}
-      />
+      {filters.refreshed_at === null ? (
+        <Panel title="Working out the figures">
+          <p role="status" className="text-sm text-text">
+            The studio is adding up its figures for the first time. This takes a few minutes; the tables appear here
+            on their own when it is done.
+          </p>
+        </Panel>
+      ) : (
+        <Tabs
+          label="Insights"
+          initial={search.get("tab") ?? undefined}
+          tabs={[
+            { id: "overview", label: "Overview", panel: <OverviewTab scope={scope} /> },
+            { id: "top", label: "Top users", panel: <TopUsersTab scope={scope} /> },
+            { id: "students", label: "Students", panel: <StudentsTab scope={scope} /> },
+            { id: "faculty", label: "Faculty", panel: <FacultyTab scope={scope} /> },
+            { id: "researchers", label: "Researchers", panel: <ResearchersTab scope={scope} /> },
+            { id: "ai", label: "AI usage", panel: <AiTab scope={scope} /> },
+            { id: "summary", label: "Weekly summary", panel: <SummariesTab /> },
+          ]}
+        />
+      )}
     </div>
   );
 }
 
 export default function InsightsPage() {
-  const filters = useQuery(filtersQuery);
+  const filters = useQuery({
+    ...filtersQuery,
+    refetchInterval: (query) =>
+      query.state.data?.refreshed_at === null ? 20_000 : false,
+  });
   return (
     <div className="flex flex-col gap-5">
       <PageHead
         title="Insights"
         subtitle="How the studio is used across roles, batches and models, from figures worked out every 15 minutes."
+        actions={
+          <Button
+            onClick={() => {
+              window.print();
+            }}
+          >
+            Download this view (PDF)
+          </Button>
+        }
       />
       <QueryStatus query={filters} loading="Loading insights" failure="Insights could not be loaded">
         {(answer) => <Board filters={answer} />}

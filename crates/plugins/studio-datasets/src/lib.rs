@@ -248,7 +248,7 @@ impl Plugin for Datasets {
             .route("/requests", OVERSEE, get(http::requests))
             .route("/requests/{id}/approve", OVERSEE, post(http::approve))
             .route("/requests/{id}/decline", OVERSEE, post(http::decline))
-            .route("/usage", OVERSEE, get(http::usage))
+            .route("/usage", OVERSEE, get(http::usage).layer(desk.clone()))
             .route(
                 "/onedrive",
                 USE,

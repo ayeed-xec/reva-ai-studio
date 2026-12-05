@@ -52,6 +52,11 @@ impl Plugin for Insights {
             .route("/researchers", VIEW, get(report::researchers))
             .route("/ai", VIEW, get(report::ai))
             .route("/summaries", VIEW, get(report::summaries))
+            .route(
+                "/summary-mail",
+                VIEW,
+                get(report::summary_mail).put(report::set_summary_mail),
+            )
     }
 
     fn nav(&self) -> &'static [NavEntry] {

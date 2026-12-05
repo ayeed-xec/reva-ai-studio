@@ -15,7 +15,7 @@ export default function UsagePage() {
     <>
       <PageHead
         title="Dataset storage"
-        subtitle="How much of the datasets storage each person uses. Requests for more storage are in the Requests inbox."
+        subtitle="How much of the datasets storage each person who may keep datasets uses, including people who have not added one yet. Requests for more storage are in the Requests inbox."
         actions={<ButtonLink to="/admin/requests">Open requests</ButtonLink>}
       />
       <div className="mt-4">

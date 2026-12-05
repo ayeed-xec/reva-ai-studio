@@ -11,6 +11,7 @@ const REPORT: &str = "/api/gateway/usage/report";
 
 struct Class {
     lab: Lab,
+    batch: uuid::Uuid,
     teacher: Caller,
     ananya: Caller,
     diya: Caller,
@@ -34,6 +35,7 @@ async fn class() -> Result<Class, Failure> {
     }
     Ok(Class {
         lab,
+        batch,
         teacher,
         ananya,
         diya,
@@ -180,5 +182,39 @@ async fn an_admin_sees_everyone_and_can_download_it() -> TestResult {
     assert_eq!(lines.len(), 4);
     assert!(lines[1].starts_with("2026-12-01,"), "{}", lines[1]);
     assert_eq!(student_export.status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+#[tokio::test]
+async fn batch_usage_counts_only_the_students_of_the_batch() -> TestResult {
+    let class = class().await?;
+    let colleague = class
+        .lab
+        .person_in("faculty", Some(class.batch), &[])
+        .await?;
+    class.lab.ask(&colleague, &question("hello"), None).await?;
+    class.lab.settled(colleague.user().as_uuid(), 1).await?;
+
+    let report = class
+        .lab
+        .call(&class.teacher, Method::GET, REPORT, None)
+        .await?;
+    let own = class
+        .lab
+        .call(&class.ananya, Method::GET, REPORT, None)
+        .await?
+        .json()?;
+    let everyone = class
+        .lab
+        .call(&admin(), Method::GET, REPORT, None)
+        .await?
+        .json()?;
+
+    assert_eq!(report.status, StatusCode::OK, "{}", report.text);
+    let report = report.json()?;
+    assert_eq!(people(&report), ids(&[&class.ananya, &class.diya]));
+    assert_eq!(report["scope"], "batches");
+    assert_eq!(own["scope"], "own");
+    assert_eq!(everyone["scope"], "everyone");
     Ok(())
 }

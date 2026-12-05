@@ -5921,7 +5921,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Tokens over time and broken down, for the people the caller may see: everyone for admins, their batches for faculty, themselves otherwise.",
+            "description": "Tokens over time and broken down, for the people the caller may see: everyone for admins, the students of their batches for faculty, themselves otherwise.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20754,6 +20754,202 @@
           }
         }
       }
+    },
+    "/api/gateway/playground-limits": {
+      "get": {
+        "operationId": "getPlaygroundLimits",
+        "responses": {
+          "200": {
+            "description": "The longest prompt and answer the playground allows the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaygroundLimits"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/booking/sizes": {
+      "get": {
+        "operationId": "getBookableSizes",
+        "responses": {
+          "200": {
+            "description": "The GPU share sizes, in GB, that can be booked now, smallest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookableSizes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/insights/summary-mail": {
+      "get": {
+        "operationId": "getInsightsSummaryMail",
+        "responses": {
+          "200": {
+            "description": "Whether each new weekly summary is sent to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsSummaryMail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setInsightsSummaryMail",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsightsSummaryMail"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved choice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsSummaryMail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -24139,7 +24335,8 @@
         "type": "object",
         "required": [
           "since",
-          "classes"
+          "classes",
+          "chat"
         ],
         "additionalProperties": false,
         "properties": {
@@ -24152,6 +24349,9 @@
             "items": {
               "$ref": "#/components/schemas/ClassUsage"
             }
+          },
+          "chat": {
+            "$ref": "#/components/schemas/GatewayChatUsage"
           }
         }
       },
@@ -24293,10 +24493,21 @@
           "by_lab",
           "by_role",
           "by_batch",
-          "top_people"
+          "top_people",
+          "scope"
         ],
         "additionalProperties": false,
         "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "batches",
+              "no_batches",
+              "own"
+            ],
+            "description": "Whose usage the report covers: everyone, the students of the batches the caller teaches, nobody because the caller teaches no batch, or only the caller."
+          },
           "from": {
             "type": "string",
             "format": "date"
@@ -39306,6 +39517,79 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "GatewayChatUsage": {
+        "type": "object",
+        "required": [
+          "requests",
+          "refused",
+          "cut_short",
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "integer"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "cut_short": {
+            "type": "integer"
+          },
+          "prompt_tokens": {
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "type": "integer"
+          }
+        },
+        "description": "Questions asked on the Chat page over the same 24 hours. Chat has no class and no class limits, so it is counted apart from the classes."
+      },
+      "PlaygroundLimits": {
+        "type": "object",
+        "required": [
+          "caps",
+          "personal"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "caps": {
+            "$ref": "#/components/schemas/Caps"
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "Whether an administrator set limits for this person in place of the playground defaults."
+          }
+        }
+      },
+      "BookableSizes": {
+        "type": "object",
+        "required": [
+          "sizes_gb"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sizes_gb": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "InsightsSummaryMail": {
+        "type": "object",
+        "required": [
+          "subscribed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "subscribed": {
+            "type": "boolean"
           }
         }
       }

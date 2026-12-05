@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { answerOf, studioApi } from "../../api/client";
+import { answerOf, completed, studioApi } from "../../api/client";
 import type { components } from "../../api/schema";
 
 type Schemas = components["schemas"];
@@ -14,6 +14,7 @@ export type InsightsResearchers = Schemas["InsightsResearchers"];
 export type InsightsModel = Schemas["InsightsModel"];
 export type InsightsAi = Schemas["InsightsAi"];
 export type InsightsSummaries = Schemas["InsightsSummaries"];
+export type InsightsSummaryMail = Schemas["InsightsSummaryMail"];
 export type Ranking = InsightsTopUsers["by"];
 export type InsightsRole = NonNullable<Scope["role"]>;
 
@@ -97,6 +98,23 @@ export const summariesQuery = queryOptions({
   queryKey: ["insights", "summaries"],
   queryFn: () => answerOf(studioApi.GET("/api/insights/summaries")),
 });
+
+export const summaryMailQuery = queryOptions({
+  queryKey: ["insights", "summary-mail"],
+  queryFn: () => answerOf(studioApi.GET("/api/insights/summary-mail")),
+});
+
+export function setSummaryMail(subscribed: boolean): Promise<void> {
+  return completed(studioApi.PUT("/api/insights/summary-mail", { body: { subscribed } }));
+}
+
+export function weekSpan(week: string): string {
+  const start = new Date(`${week}T00:00:00Z`);
+  const end = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000);
+  const day = (at: Date) =>
+    at.toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+  return `${day(start)} to ${day(end)}`;
+}
 
 export function personLabel(person: InsightsPerson): string {
   return person.name ?? person.key;

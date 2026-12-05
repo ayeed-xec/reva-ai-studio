@@ -40,9 +40,9 @@ export function size(bytes: number) {
 }
 
 export const kindLabels: Record<DatasetKind, string> = {
-  reva: 'Shared (REVA)',
-  private: 'Mine: private',
-  shared: 'Mine: shared',
+  reva: 'AI Lab library',
+  private: 'Private (only me)',
+  shared: 'Shared with everyone at REVA',
 };
 
 export const datasetsQuery = queryOptions({

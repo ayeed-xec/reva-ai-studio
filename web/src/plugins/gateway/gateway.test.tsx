@@ -58,6 +58,7 @@ const usage: Schemas['GatewayUsage'] = {
       p95_first_token_ms: 640,
     },
   ],
+  chat: { requests: 60, refused: 2, cut_short: 3, prompt_tokens: 12_000, completion_tokens: 9_094 },
 };
 
 function serveGateway(people: Schemas['PersonalCaps'][] = []) {
@@ -67,11 +68,21 @@ function serveGateway(people: Schemas['PersonalCaps'][] = []) {
     http.get('*/api/gateway/settings', () => HttpResponse.json(settings)),
     http.get('*/api/gateway/labs', () => HttpResponse.json({ labs: [] })),
     http.get('*/api/gateway/people', () => HttpResponse.json({ people })),
+    http.get('*/api/chat/models', () =>
+      HttpResponse.json({
+        models: [
+          { id: 'reva-student-chat', tier: 'student' },
+          { id: 'reva-research-chat', tier: 'researcher' },
+        ],
+        embedding_models: [],
+      }),
+    ),
     http.get('*/api/gateway/models', () =>
       HttpResponse.json({
         object: 'list',
         data: [
           { id: 'reva-student-chat', object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'chat' },
+          { id: 'reva-research-chat', object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'chat' },
           { id: 'bge-small-en-v1.5', object: 'model', created: 0, owned_by: 'reva-ai-studio', kind: 'embedding' },
         ],
       }),
@@ -112,12 +123,29 @@ describe('model gateway', () => {
     ]);
   });
 
-  it('says_the_usage_covers_playground_and_lab_calls_but_not_the_chat_page', async () => {
+  it('counts_the_chat_page_on_its_own_line_and_totals_everything', async () => {
     server.use(...serveGateway());
     renderStudio({ plugins, nav: adminNav, path });
 
-    const usage = await screen.findByRole('region', { name: 'Last 24 hours: playground and lab calls only' });
-    expect(within(usage).getByText(/Questions asked on the Chat page .* are not counted here/)).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'Usage by class over the last 24 hours' });
+    expect(cellsOf(within(table).getByRole('row', { name: /Chat \(no class\)/ }))).toEqual([
+      'Chat (no class)',
+      '60',
+      '2',
+      '–',
+      '3',
+      '9094',
+      '–',
+      '–',
+    ]);
+    expect(cellsOf(within(table).getByRole('row', { name: /Total/ })).slice(0, 6)).toEqual([
+      'Total',
+      '1900',
+      '2',
+      '97',
+      '215',
+      '198000',
+    ]);
   });
 
   it('saves_new_limits_and_confirms', async () => {
@@ -205,10 +233,15 @@ describe('model gateway', () => {
       'Chat',
       'Student',
     ]);
+    expect(cellsOf(within(table).getByRole('row', { name: /reva-research-chat/ }))).toEqual([
+      'reva-research-chat',
+      'Chat',
+      'Researcher',
+    ]);
     expect(cellsOf(within(table).getByRole('row', { name: /bge-small-en-v1.5/ }))).toEqual([
       'bge-small-en-v1.5',
       'Embeddings',
-      'Student',
+      '–',
     ]);
   });
 
