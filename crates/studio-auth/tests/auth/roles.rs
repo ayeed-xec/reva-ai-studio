@@ -312,7 +312,6 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "booking.see_sizes",
                 "chat.use",
                 "datasets.use",
-                "finetune.run",
                 "gateway.use",
                 "gateway.view_own_usage",
                 "grading.submit",

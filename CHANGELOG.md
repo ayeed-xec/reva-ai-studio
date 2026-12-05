@@ -4,6 +4,10 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ## Unreleased
 
+### Students
+
+- **Fine-tuning is off for students**: students no longer hold `finetune.run`, so Fine-tune leaves their menu and the class fine-tune endpoints refuse them. Faculty and researchers keep it. Giving it back to a student will need the faculty's and an administrator's approval (migration 0066).
+
 ### Faculty
 
 - **Administrators see batch names in grading and fine-tuning**: the grading review pages and the class fine-tuning panel asked for the batches the person teaches, which administrators are refused (403), so batch names and the lab-window batch list were missing. Anyone who manages batches now gets every batch, as the lab pages already did. When no batch exists at all, the lab pages tell administrators to create one instead of saying they teach none.
