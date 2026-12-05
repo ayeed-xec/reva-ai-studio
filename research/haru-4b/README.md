@@ -69,6 +69,8 @@ The benchmark steps conversations one after another in one process, as `haru.ser
 
 ## Talking to it live
 
+For a live demo on one GPU machine, with no portal change, follow [demo/DEMO.md](demo/DEMO.md): setup and start scripts, a REVA lab character, and a 10-minute run sheet.
+
 `python -m haru.server --host 0.0.0.0` starts Haru's web demo on port 8998, but a booked session is reachable only on JupyterLab's port 8888. The demo's page also calls `/api/...` from the site root, so it cannot be put behind a sub-path proxy. A live voice demo needs one of:
 
 - the admin running the demo on a GPU server and reaching it over an SSH tunnel (`ssh -L 8998:localhost:8998 ...`, then `http://localhost:8998`, where the browser allows the microphone);
