@@ -7,7 +7,10 @@ use axum::body::Body;
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Json, Response};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use studio_plugin::{Caller, PluginState, Problem, UserId};
 use studio_ports::blobs::{BlobError, BlobKey, BlobStore};
 use tower_http::services::ServeFile;
@@ -25,7 +28,8 @@ const SETTINGS: &str = "jupyter-lite.json";
 const LISTING: &str = "api/contents/all.json";
 const NOTEBOOK_TYPE: &str = "application/x-ipynb+json";
 const EPOCH: &str = "1970-01-01T00:00:00Z";
-const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+const SCRIPT_SOURCES: &str = "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'";
+const POLICY: &str = "default-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 const MISSING: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Notebook not available</title></head><body><h1>Notebooks that run in your browser are not installed on this server yet</h1><p>Your lab files are safe. Tell your faculty; they can ask the AI Lab administrators to finish the setup.</p></body></html>";
 
 pub(crate) async fn serve(
@@ -51,11 +55,51 @@ pub(crate) async fn serve(
             None => asset(&shared.browser, &path, request).await?,
         },
     };
+    let policy = format!(
+        "{SCRIPT_SOURCES}{}; {POLICY}",
+        page_scripts(&shared.browser, &path).await
+    );
     response.headers_mut().insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(POLICY),
+        HeaderValue::try_from(policy)
+            .map_err(io::Error::other)
+            .map_err(NotebookError::from)?,
     );
     Ok(response)
+}
+
+async fn page_scripts(browser: &FilePath, path: &str) -> String {
+    if !FilePath::new(path)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("html"))
+    {
+        return String::new();
+    }
+    let page = tokio::fs::read_to_string(browser.join(path))
+        .await
+        .unwrap_or_default();
+    inline_script_hashes(&page)
+}
+
+fn inline_script_hashes(page: &str) -> String {
+    let mut hashes = Vec::new();
+    let mut rest = page;
+    while let Some(start) = rest.find("<script") {
+        let Some(open) = rest[start..].find('>') else {
+            break;
+        };
+        let tag = &rest[start..start + open];
+        let body = &rest[start + open + 1..];
+        let Some(close) = body.find("</script>") else {
+            break;
+        };
+        if !tag.contains("src=") && !tag.contains("application/json") {
+            let digest = STANDARD.encode(Sha256::digest(&body.as_bytes()[..close]));
+            hashes.push(format!(" 'sha256-{digest}'"));
+        }
+        rest = &body[close..];
+    }
+    hashes.concat()
 }
 
 pub(crate) async fn is_installed(browser: &FilePath) -> bool {

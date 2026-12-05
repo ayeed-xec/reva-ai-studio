@@ -3,7 +3,7 @@ use studio_ports::datasets::{DatasetSlug, MountedDataset};
 use studio_ports::roster::PersonId;
 use url::Url;
 
-use crate::support::{TRANSFORMERS, TestResult, YEAR_ONE, YEAR_ONE_GRADING, studio};
+use crate::support::{LAB_PAGE, TRANSFORMERS, TestResult, YEAR_ONE, YEAR_ONE_GRADING, studio};
 
 fn hub() -> Result<Option<Url>, url::ParseError> {
     Ok(Some(Url::parse("http://127.0.0.1:9/jupyter/")?))
@@ -66,7 +66,7 @@ async fn preloads_the_lab_files_and_the_model_helper_into_the_browser_notebook()
     assert_eq!(listing["content"][0]["type"], "notebook");
     assert_eq!(notebook.text, r#"{"cells": []}"#);
     assert_eq!(page.status, StatusCode::OK);
-    assert_eq!(page.text, "<title>lab</title>");
+    assert_eq!(page.text, LAB_PAGE);
     let policy = page
         .headers
         .get("content-security-policy")
@@ -77,6 +77,7 @@ async fn preloads_the_lab_files_and_the_model_helper_into_the_browser_notebook()
         "connect-src 'self'",
         "frame-ancestors 'self'",
         "object-src 'none'",
+        "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-MeZS89WlF0u+o0hCvHTBt4q1WHU+U+sJKgbdRUc36mY=';",
     ] {
         assert!(policy.contains(rule), "{rule} is missing from {policy}");
     }
