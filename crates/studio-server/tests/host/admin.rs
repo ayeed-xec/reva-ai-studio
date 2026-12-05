@@ -281,7 +281,7 @@ async fn a_sign_in_names_the_person_and_says_what_happened() -> TestResult {
 
     let sign_ins = console.entries("?action=sign-in&area=host").await?;
 
-    assert!(!sign_ins.is_empty());
+    assert_ne!(sign_ins.len(), 0);
     assert!(
         sign_ins
             .iter()
