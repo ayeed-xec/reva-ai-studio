@@ -1,11 +1,14 @@
 use serde::Serialize;
+use sqlx::FromRow;
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgExecutor};
 use studio_plugin::UserId;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::domain::{LabId, RuntimeKind};
 use crate::library::manifest::{LibraryManifest, Status};
+use crate::library::trial::{CellOutput, Check, Finished, Outcome};
 
 pub(crate) struct VersionRow {
     pub library_id: String,
@@ -301,4 +304,123 @@ pub(crate) async fn visibility(
     )
     .fetch_all(executor)
     .await
+}
+
+#[derive(FromRow)]
+pub(crate) struct TrialRow {
+    pub id: Uuid,
+    pub library_id: Option<String>,
+    pub lab_id: Option<Uuid>,
+    pub library_version: Option<i32>,
+    pub lab_version: Option<i32>,
+    pub solution_key: Option<String>,
+    pub checks_key: Option<String>,
+    pub run_by: Uuid,
+    pub started_at: OffsetDateTime,
+    pub outcome: Option<Outcome>,
+    pub checks: Json<Vec<Check>>,
+    pub reason: Option<String>,
+    pub output: Json<Vec<CellOutput>>,
+    pub finished_at: Option<OffsetDateTime>,
+}
+
+pub(crate) struct NewTrial<'a> {
+    pub id: Uuid,
+    pub library: Option<(&'a str, i32)>,
+    pub lab: Option<(LabId, i32)>,
+    pub slug: &'a str,
+    pub title: &'a str,
+    pub runtime: RuntimeKind,
+    pub memory_mb: Option<i32>,
+    pub solution_key: Option<String>,
+    pub checks_key: Option<String>,
+    pub run_by: Uuid,
+    pub started_at: OffsetDateTime,
+}
+
+const TRIAL_COLUMNS: &str = "id, library_id, lab_id, library_version, lab_version, solution_key, checks_key, run_by, \
+     started_at, outcome, checks, reason, output, finished_at";
+
+pub(crate) async fn insert_trial(
+    executor: impl PgExecutor<'_>,
+    trial: &NewTrial<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO labs_trials (id, library_id, library_version, lab_id, lab_version, slug, \
+         title, runtime, memory_mb, solution_key, checks_key, run_by, started_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+    )
+    .bind(trial.id)
+    .bind(trial.library.map(|(id, _)| id))
+    .bind(trial.library.map(|(_, version)| version))
+    .bind(trial.lab.map(|(lab, _)| lab.as_uuid()))
+    .bind(trial.lab.map(|(_, version)| version))
+    .bind(trial.slug)
+    .bind(trial.title)
+    .bind(trial.runtime)
+    .bind(trial.memory_mb)
+    .bind(&trial.solution_key)
+    .bind(&trial.checks_key)
+    .bind(trial.run_by)
+    .bind(trial.started_at)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn find_trial(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<TrialRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {TRIAL_COLUMNS} FROM labs_trials WHERE id = $1"
+    ))
+    .bind(id)
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn trials_of_library(
+    executor: impl PgExecutor<'_>,
+    library_id: &str,
+) -> Result<Vec<TrialRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {TRIAL_COLUMNS} FROM labs_trials WHERE library_id = $1 ORDER BY started_at"
+    ))
+    .bind(library_id)
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn trials_of_lab(
+    executor: impl PgExecutor<'_>,
+    lab: LabId,
+) -> Result<Vec<TrialRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {TRIAL_COLUMNS} FROM labs_trials WHERE lab_id = $1 ORDER BY started_at"
+    ))
+    .bind(lab.as_uuid())
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn record_trial(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    finished: &Finished,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE labs_trials SET outcome = $2, checks = $3, reason = $4, output = $5, \
+         finished_at = $6 WHERE id = $1 AND outcome IS NULL",
+    )
+    .bind(id)
+    .bind(finished.outcome)
+    .bind(Json(&finished.checks))
+    .bind(&finished.reason)
+    .bind(Json(&finished.output))
+    .bind(now)
+    .execute(executor)
+    .await?;
+    Ok(())
 }

@@ -11,6 +11,7 @@ use studio_plugin::{
     Catalogue, JobHandler, NavEntry, Permission, Plugin, PolicyField, Routes, Subscription,
 };
 use studio_ports::gpu::GpuDevice;
+use studio_ports::grading::GradingRunner;
 use studio_ports::traces::{ModelTraces, NoTraces};
 use studio_releases::Releases;
 
@@ -26,6 +27,7 @@ pub fn compiled_in(
         People::new(),
         Arc::new(NoPrivateModels),
         Arc::new(NoTraces),
+        None,
     )
 }
 
@@ -35,6 +37,7 @@ pub fn compiled_in_with(
     people: People,
     private: Arc<dyn PrivateModels>,
     traces: Arc<dyn ModelTraces>,
+    grader: Option<Arc<dyn GradingRunner>>,
 ) -> Result<Vec<Box<dyn Plugin>>, toml::de::Error> {
     let gateway = studio_gateway::Gateway::with_traces(
         Arc::clone(&ports.inference),
@@ -52,13 +55,16 @@ pub fn compiled_in_with(
             Arc::clone(&ports.roster),
             Arc::clone(&ports.blobs),
         )),
-        Box::new(Labs::new(
-            Arc::clone(&ports.blobs),
-            Arc::clone(&ports.roster),
-            Arc::clone(&ports.submissions),
-            Arc::clone(&ports.work),
-            model_use,
-        )),
+        Box::new(
+            Labs::new(
+                Arc::clone(&ports.blobs),
+                Arc::clone(&ports.roster),
+                Arc::clone(&ports.submissions),
+                Arc::clone(&ports.work),
+                model_use,
+            )
+            .grading_trials_with(grader),
+        ),
         Box::new(gateway),
         Box::new(studio_insights::Insights::new(Arc::clone(&ports.inference))),
         Box::new(monitoring(ports, gpus)),

@@ -94,6 +94,9 @@ impl IntoResponse for Failure {
             LibraryError::NotFound => {
                 Problem::new(StatusCode::NOT_FOUND, "library_lab_not_found", message)
             }
+            LibraryError::TrialNotFound => {
+                Problem::new(StatusCode::NOT_FOUND, "trial_not_found", message)
+            }
             LibraryError::Planned(_) => {
                 Problem::new(StatusCode::CONFLICT, "library_lab_planned", message)
             }

@@ -19688,6 +19688,333 @@
           }
         }
       }
+    },
+    "/api/labs/library/labs/{id}/versions/{version}/trials": {
+      "post": {
+        "operationId": "tryLibraryLab",
+        "description": "Starts a trial of a library lab for the caller: opens its starter notebook as students see it, and grades its solution against the hidden checks with the studio's grader. Trials never count as grades.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The trial started; its notebook opens at notebook_path and its checks run in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabTrial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lab is planned and has no notebooks yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lab files, the labs database or the job queue could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/labs/{id}/trials/{trial}": {
+      "get": {
+        "operationId": "libraryLabTrial",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "trial",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The trial, with each hidden check's result once grading has finished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabTrial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No trial of this lab with that id was started by the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lab files, the labs database or the job queue could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/labs/{lab}/versions/{version}/trials": {
+      "post": {
+        "operationId": "tryLabVersion",
+        "description": "Starts a trial of a lab version, published or not: opens its student files as students see them, and grades solution.ipynb against checks.py with the studio's grader. Trials never count as grades.",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The trial started; its notebook opens at notebook_path and its checks run in the background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabTrial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab or version with that id is among the caller's labs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lab files, the labs database or the job queue could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/labs/{lab}/versions/{version}/trials/{trial}": {
+      "get": {
+        "operationId": "labVersionTrial",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "trial",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The trial, with each hidden check's result once grading has finished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabTrial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No trial of this lab with that id was started by the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lab files, the labs database or the job queue could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21481,7 +21808,8 @@
           "versions",
           "assignments",
           "team",
-          "library"
+          "library",
+          "trials"
         ],
         "additionalProperties": false,
         "properties": {
@@ -21525,6 +21853,13 @@
                 "type": "null"
               }
             ]
+          },
+          "trials": {
+            "type": "array",
+            "description": "Who tried which version of this lab, and when, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/LabTrialEntry"
+            }
           }
         }
       },
@@ -37384,7 +37719,8 @@
               "edit",
               "restore",
               "hidden",
-              "shown"
+              "shown",
+              "trial"
             ]
           },
           "version": {
@@ -37641,6 +37977,161 @@
             "type": "integer",
             "minimum": 0,
             "description": "Characters of text extracted for the model."
+          }
+        }
+      },
+      "LabTrialState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "checked",
+          "timed_out",
+          "stopped"
+        ]
+      },
+      "LabTrialCheck": {
+        "type": "object",
+        "required": [
+          "name",
+          "points",
+          "passed",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "LabTrialOutput": {
+        "type": "object",
+        "description": "One code cell of the solution as the grader ran it: its source, the text it printed or returned, and any error.",
+        "required": [
+          "source",
+          "text",
+          "error"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "LabTrial": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "notebook_path",
+          "state",
+          "checks",
+          "points_earned",
+          "points_possible",
+          "reason",
+          "output",
+          "started_at",
+          "finished_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "notebook_path": {
+            "type": "string",
+            "description": "The web address of the trial notebook, opened the way students open a lab."
+          },
+          "state": {
+            "$ref": "#/components/schemas/LabTrialState"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabTrialCheck"
+            }
+          },
+          "points_earned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "points_possible": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "output": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabTrialOutput"
+            }
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "LabTrialEntry": {
+        "type": "object",
+        "required": [
+          "version",
+          "by",
+          "state",
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/LabTrialState"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

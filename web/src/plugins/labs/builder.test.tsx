@@ -88,6 +88,7 @@ function trainingLab(publishedAt: string | null, team: LabDetail['team'] = [priy
     assignments: [],
     team,
     library: null,
+    trials: [],
   };
 }
 
@@ -560,5 +561,58 @@ describe('teaching team', () => {
     renderAs(facultyNav, editorPath);
 
     expect(await screen.findByText(/You cannot look up faculty for this lab/)).toBeInTheDocument();
+  });
+});
+
+describe('trying a lab version', () => {
+  const trialId = '00000000-0000-4000-8000-0000000000c2';
+
+  const stopped = {
+    id: trialId,
+    version: 1,
+    notebook_path: `/notebooks/${trialId}`,
+    state: 'stopped',
+    checks: [],
+    points_earned: 0,
+    points_possible: 0,
+    reason: 'This lab has no solution.ipynb, so there is nothing to run the hidden checks against.',
+    output: [],
+    started_at: '2026-12-05T05:30:00Z',
+    finished_at: '2026-12-05T05:30:01Z',
+  };
+
+  it('lets_the_lead_try_a_draft_and_says_why_the_checks_could_not_run', async () => {
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, {
+        ...trainingLab(null),
+        trials: [{ version: 1, by: 'Priya Nair', state: 'checked', at: '2026-12-04T05:30:00Z' }],
+      }),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+      http.post(`*/api/labs/labs/${labId}/versions/1/trials`, () => HttpResponse.json(stopped, { status: 201 })),
+      serveApi(`/api/labs/labs/${labId}/versions/1/trials/${trialId}`, stopped),
+    );
+    const { user } = renderAs(facultyNav, editorPath);
+
+    const trials = await screen.findByRole('region', { name: 'Trial runs' });
+    expect(within(trials).getByText(/Version 1, tried by Priya Nair .*: checked/)).toBeInTheDocument();
+    const panel = await screen.findByRole('region', { name: 'Try this lab' });
+    await user.click(within(panel).getByRole('button', { name: 'Try this lab' }));
+
+    expect(await within(panel).findByText(/has no solution\.ipynb/)).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: 'Open the student notebook' })).toHaveAttribute('href', `/notebooks/${trialId}`);
+  });
+
+  it('offers_no_trial_to_a_teacher_who_cannot_edit_the_lab', async () => {
+    const teacherNav: ShellNav = { ...facultyNav, person: { display_name: 'Ravi Kumar', roles: ['Faculty'] } };
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, modelLab('2027-01-11T03:30:00Z')),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+    );
+    renderAs(teacherNav, editorPath);
+
+    expect(await screen.findByRole('button', { name: /^Publish to/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Try this lab' })).not.toBeInTheDocument();
   });
 });

@@ -66,6 +66,7 @@ pub enum EventKind {
     Restore,
     Hidden,
     Shown,
+    Trial,
 }
 
 #[derive(Clone)]
@@ -422,7 +423,7 @@ fn manifest_changes(before: Option<&LibraryManifest>, after: &LibraryManifest) -
         .collect()
 }
 
-async fn people(state: &PluginState) -> Result<HashMap<Uuid, Person>, LibraryError> {
+pub(crate) async fn people(state: &PluginState) -> Result<HashMap<Uuid, Person>, LibraryError> {
     Ok(accounts::users(state.db.pool())
         .await
         .map_err(LabError::from)?
@@ -479,6 +480,18 @@ pub async fn history(
             file_name: None,
             by: people.get(&row.changed_by).cloned(),
             at: row.created_at,
+            changes: Vec::new(),
+            files: Vec::new(),
+        });
+    }
+    for row in store::trials_of_library(state.db.pool(), id).await? {
+        events.push(Event {
+            kind: EventKind::Trial,
+            version: row.library_version.map(version_number).transpose()?,
+            restored_from: None,
+            file_name: None,
+            by: people.get(&row.run_by).cloned(),
+            at: row.started_at,
             changes: Vec::new(),
             files: Vec::new(),
         });

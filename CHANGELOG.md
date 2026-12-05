@@ -6,6 +6,7 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Faculty
 
+- **Try a lab before assigning it**: faculty and administrators press **Try this lab** on a library lab (`/teaching/library/<id>`) or on a lab version before or after publishing. The starter notebook opens in their own notebook, on the server or in the browser exactly as students get it, with only the files students get. The solution runs against the hidden checks with the studio's grader (the `[grading]` runner, 120-second limit), and the page shows pass or fail for each check with its marks, why it failed, and the printed output and errors of each cell. Trials are stored apart from grades (`labs_trials`), so they never reach student grades, insights or batch reports. The library History tab and the lab page record who ran each trial and when (migration 0059). RUNBOOK 11.9.
 - **Edit library labs and see their history**: faculty and administrators edit a library lab such as C01 from its page; saving adds the next library version and never changes earlier ones. A new History tab lists every upload, edit, restore, hide and show with who did it, their role and when, the changed details, and the files added, removed or changed, with a line diff for the starter notebook only; solutions and hidden checks are named, never shown. Any older version can be restored, and the restore is recorded as its own change (migration 0057, new permission `labs.edit_library` for faculty and admins).
 
 ### For every role

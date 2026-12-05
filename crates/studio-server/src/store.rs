@@ -106,10 +106,50 @@ pub async fn open_notebook(
     .fetch_optional(pool)
     .await
     .map_err(|error| ShelfError(error.to_string()))?;
-    row.as_ref()
-        .map(|row| decode_notebook(lab, row))
+    if let Some(row) = row {
+        return decode_notebook(lab, &row)
+            .map(Some)
+            .map_err(|error| ShelfError(error.to_string()));
+    }
+    let trial = sqlx::query(
+        "SELECT slug, title, runtime::text AS runtime, memory_mb FROM labs_trials \
+         WHERE id = $1 AND started_at > $2 - interval '1 day'",
+    )
+    .bind(lab)
+    .bind(now)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ShelfError(error.to_string()))?;
+    trial
+        .as_ref()
+        .map(|row| decode_trial(lab, row))
         .transpose()
         .map_err(|error| ShelfError(error.to_string()))
+}
+
+fn runs_on(row: &PgRow) -> Result<RunsOn, Box<dyn Error>> {
+    Ok(
+        match (
+            row.try_get::<String, _>("runtime")?.as_str(),
+            row.try_get::<Option<i32>, _>("memory_mb")?,
+        ) {
+            ("server", Some(memory)) => RunsOn::Server {
+                memory_mib: NonZeroU32::try_from(u32::try_from(memory)?)?,
+            },
+            _ => RunsOn::Browser,
+        },
+    )
+}
+
+fn decode_trial(trial: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>> {
+    let slug = row.try_get::<String, _>("slug")?;
+    Ok(LabNotebook {
+        code: LabCode::new(slug.to_ascii_lowercase().replace('_', "-"))?,
+        title: format!("Trial: {}", row.try_get::<String, _>("title")?),
+        runs_on: runs_on(row)?,
+        files: BlobKey::new(format!("trials/{trial}/files"))?,
+        grading_assignment: None,
+    })
 }
 
 pub async fn batches_taking(pool: &PgPool, lab: Uuid) -> Result<Vec<Uuid>, ShelfError> {
@@ -122,19 +162,10 @@ pub async fn batches_taking(pool: &PgPool, lab: Uuid) -> Result<Vec<Uuid>, Shelf
 
 fn decode_notebook(lab: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>> {
     let version: i32 = row.try_get("number")?;
-    let runs_on = match (
-        row.try_get::<String, _>("runtime")?.as_str(),
-        row.try_get::<Option<i32>, _>("memory_mb")?,
-    ) {
-        ("server", Some(memory)) => RunsOn::Server {
-            memory_mib: NonZeroU32::try_from(u32::try_from(memory)?)?,
-        },
-        _ => RunsOn::Browser,
-    };
     Ok(LabNotebook {
         code: LabCode::new(row.try_get::<String, _>("slug")?.to_ascii_lowercase())?,
         title: row.try_get("title")?,
-        runs_on,
+        runs_on: runs_on(row)?,
         files: BlobKey::new(format!("labs/{lab}/v{version}"))?,
         grading_assignment: row.try_get("grading_assignment")?,
     })

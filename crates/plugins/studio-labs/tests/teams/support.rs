@@ -23,9 +23,12 @@ use studio_plugin::{
 };
 use studio_ports::fakes::{
     InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
+    ScriptedGradingRunner, ScriptedRun,
 };
+use studio_ports::grading::{CheckResult, GradingOutcome, GradingRun};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use studio_server::registry::Registry;
+use studio_server::runner::JobRunner;
 use studio_server::{HostState, router};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
@@ -45,6 +48,8 @@ pub struct Host {
     pub model: Arc<InMemoryModelUse>,
     pub announced: Arc<Mutex<Vec<LabPublished>>>,
     pub files: Arc<InMemoryBlobStore>,
+    pub graded: Arc<Mutex<Vec<GradingRun>>>,
+    jobs: JobRunner,
     registry: Registry,
     database: TestDb,
 }
@@ -72,13 +77,24 @@ impl Host {
         let work = Arc::new(InMemoryWorkProgress::new());
         let model = Arc::new(InMemoryModelUse::new(NonZeroU32::MIN));
         let files = Arc::new(InMemoryBlobStore::new());
-        let registry = Registry::new(vec![Box::new(Labs::new(
-            files.clone(),
-            roster.clone(),
-            Arc::new(InMemorySubmissions::new()),
-            work.clone(),
-            model.clone(),
-        ))])?;
+        let graded = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&graded);
+        let scripted = ScriptedGradingRunner::new(move |run: &GradingRun| {
+            seen.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(run.clone());
+            grade(run)
+        });
+        let registry = Registry::new(vec![Box::new(
+            Labs::new(
+                files.clone(),
+                roster.clone(),
+                Arc::new(InMemorySubmissions::new()),
+                work.clone(),
+                model.clone(),
+            )
+            .grading_trials_with(Some(Arc::new(scripted))),
+        )])?;
         let clock = Arc::new(ManualClock::starting_at(
             OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
         ));
@@ -103,9 +119,11 @@ impl Host {
             EventBus::new(registry.subscriptions().into_iter().chain([listening])),
             shared_clock,
         );
+        let metrics = Arc::new(Metrics::new()?);
+        let jobs = JobRunner::new(state.clone(), Arc::clone(&metrics), registry.jobs());
         let app = router::build(
             &registry,
-            HostState::new(state, Arc::new(Metrics::new()?), &registry),
+            HostState::new(state, metrics, &registry),
             AuthState::new(database.db().pool().clone(), SignInMethod::Local),
             None,
         );
@@ -128,9 +146,16 @@ impl Host {
             model,
             announced,
             files,
+            graded,
+            jobs,
             registry,
             database,
         })
+    }
+
+    pub async fn run_jobs(&self) -> TestResult {
+        while self.jobs.tick().await?.is_some() {}
+        Ok(())
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -397,4 +422,38 @@ pub fn titles(answer: &Answer, list: &str, field: &str) -> Vec<String> {
         .flatten()
         .map(|item| item[field].as_str().unwrap_or_default().to_owned())
         .collect()
+}
+
+fn grade(run: &GradingRun) -> ScriptedRun {
+    let checks = String::from_utf8_lossy(&run.checks);
+    let results = checks
+        .lines()
+        .filter_map(|line| line.strip_prefix("def check_"))
+        .enumerate()
+        .map(|(index, line)| {
+            let name = line.split('(').next().unwrap_or_default();
+            let points = line
+                .split("points=")
+                .nth(1)
+                .and_then(|rest| rest.split(')').next())
+                .and_then(|points| points.parse().ok())
+                .unwrap_or(1);
+            if index == 0 {
+                CheckResult::passed(name, points)
+            } else {
+                CheckResult::failed(name, points, "accuracy was 0.42, below 0.9")
+            }
+        })
+        .collect();
+    let mut executed: Value = serde_json::from_slice(&run.notebook).unwrap_or_default();
+    if let Some(cell) = executed["cells"].get_mut(0) {
+        cell["outputs"] = json!([{"output_type": "stream", "name": "stdout", "text": "trained\n"}]);
+    }
+    ScriptedRun {
+        takes: std::time::Duration::ZERO,
+        outcome: GradingOutcome::Checked {
+            executed: serde_json::to_vec(&executed).unwrap_or_default(),
+            checks: results,
+        },
+    }
 }
