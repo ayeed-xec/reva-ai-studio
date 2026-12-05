@@ -139,3 +139,58 @@ function tangentsOf(points: readonly Coordinate[]): number[] {
 function fixed(value: number): string {
   return value.toFixed(1);
 }
+
+export interface Ticks {
+  top: number;
+  step: number;
+  values: number[];
+}
+
+export function wholeTicks(max: number, count = 4): Ticks {
+  if (!(max > 0)) {
+    return { top: 1, step: 1, values: [0, 1] };
+  }
+  const rough = max / count;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rough) ?? 10 * magnitude);
+  const top = Math.ceil(max / step) * step;
+  return { top, step, values: Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step) };
+}
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+export function dateSteps(from: string, to: string, everyDays = 1): string[] {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
+    return [];
+  }
+  const dates: string[] = [];
+  for (let at = start; at <= end; at += everyDays * dayMs) {
+    dates.push(new Date(at).toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
+export function emptyRuns(totals: readonly number[], shortest = 2): [number, number][] {
+  const runs: [number, number][] = [];
+  let begin = -1;
+  for (const [index, total] of totals.entries()) {
+    if (total === 0) {
+      if (begin < 0) {
+        begin = index;
+      }
+    } else if (begin >= 0) {
+      runs.push([begin, index - 1]);
+      begin = -1;
+    }
+  }
+  if (begin >= 0) {
+    runs.push([begin, totals.length - 1]);
+  }
+  return runs.filter(([first, last]) => last - first + 1 >= shortest);
+}
+
+export function labelEvery(count: number, most = 7): number {
+  return Math.max(1, Math.ceil(count / most));
+}

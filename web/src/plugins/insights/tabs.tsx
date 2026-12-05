@@ -77,24 +77,37 @@ export function OverviewTab({ scope }: { scope: Scope }) {
             <DayChart
               label="Active people by day"
               empty="Nobody used the studio in this period"
+              format={count}
               lines={[
-                { name: "Daily", tone: "brand", format: count, points: overview.series.map((point) => ({ date: point.day, value: point.active })) },
-                { name: "Weekly", tone: "info", format: count, points: overview.series.map((point) => ({ date: point.day, value: point.weekly_active })) },
-                { name: "Monthly", tone: "ok", format: count, points: overview.series.map((point) => ({ date: point.day, value: point.monthly_active })) },
+                { name: "Daily", tone: "brand", points: overview.series.map((point) => ({ date: point.day, value: point.active })) },
+                { name: "Weekly", tone: "info", points: overview.series.map((point) => ({ date: point.day, value: point.weekly_active })) },
+                { name: "Monthly", tone: "ok", points: overview.series.map((point) => ({ date: point.day, value: point.monthly_active })) },
               ]}
             />
           </Panel>
-          <Panel title="Sign-ins, new people and GPU-hours">
-            <DayChart
-              label="Sign-ins, new people and GPU-hours by day"
-              empty="No sign-ins or GPU use in this period"
-              lines={[
-                { name: "Sign-ins", tone: "brand", format: count, points: overview.series.map((point) => ({ date: point.day, value: point.sessions })) },
-                { name: "New people", tone: "info", format: count, points: overview.series.map((point) => ({ date: point.day, value: point.new_users })) },
-                { name: "GPU-hours", tone: "warn", format: oneDecimal, points: overview.series.map((point) => ({ date: point.day, value: point.gpu_hours })) },
-              ]}
-            />
-          </Panel>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel title="Sign-ins and new people">
+              <DayChart
+                label="Sign-ins and new people by day"
+                empty="No sign-ins in this period"
+                format={count}
+                lines={[
+                  { name: "Sign-ins", tone: "brand", points: overview.series.map((point) => ({ date: point.day, value: point.sessions })) },
+                  { name: "New people", tone: "info", points: overview.series.map((point) => ({ date: point.day, value: point.new_users })) },
+                ]}
+              />
+            </Panel>
+            <Panel title="GPU-hours">
+              <DayChart
+                label="GPU-hours by day"
+                empty="No GPU use in this period"
+                format={oneDecimal}
+                lines={[
+                  { name: "GPU-hours", tone: "warn", points: overview.series.map((point) => ({ date: point.day, value: point.gpu_hours })) },
+                ]}
+              />
+            </Panel>
+          </div>
           <InsightTable
             title="Weekly retention"
             file={`insights-retention-${overview.from}-to-${overview.to}`}
@@ -223,11 +236,12 @@ export function StudentsTab({ scope }: { scope: Scope }) {
               <DayChart
                 label="Average grade by week, as a percentage"
                 empty="No work was graded in this period"
+                every="week"
+                format={(value) => `${value.toFixed(0)}%`}
                 lines={[
                   {
                     name: "Average grade (%)",
                     tone: "ok",
-                    format: (value) => `${value.toFixed(0)}%`,
                     points: students.grades.map((week) => ({
                       date: week.week,
                       value: week.points_possible === 0 ? 0 : (100 * week.points_earned) / week.points_possible,

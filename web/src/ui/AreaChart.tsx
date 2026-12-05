@@ -40,7 +40,7 @@ interface Frame {
   bottom: number;
 }
 
-const roomy: Frame = { width: 640, height: 200, left: 44, right: 64, top: 10, bottom: 22 };
+const roomy: Frame = { width: 640, height: 210, left: 56, right: 64, top: 10, bottom: 26 };
 const small: Frame = { width: 240, height: 48, left: 2, right: 2, top: 4, bottom: 4 };
 
 const toneClass: Record<ChartTone, string> = {
@@ -185,16 +185,16 @@ export function AreaChart({
                   className="stroke-line"
                 />
                 {front === undefined ? null : (
-                  <text x={frame.left - 6} y={y + 4} textAnchor="end" className="fill-muted">
+                  <text x={frame.left - 8} y={y + 4} textAnchor="end" className="fill-text">
                     {front.layer.format(front.low + fraction * (front.high - front.low))}
                   </text>
                 )}
                 {back === undefined ? null : (
                   <text
-                    x={frame.left + plotWidth + 6}
+                    x={frame.left + plotWidth + 8}
                     y={y + 4}
                     textAnchor="start"
-                    className="fill-muted"
+                    className="fill-text"
                   >
                     {back.layer.format(back.low + fraction * (back.high - back.low))}
                   </text>
@@ -211,7 +211,7 @@ export function AreaChart({
               x={frame.left + fraction * plotWidth}
               y={frame.height - 5}
               textAnchor={fraction === 0 ? 'start' : fraction === 1 ? 'end' : 'middle'}
-              className="fill-muted"
+              className="fill-text"
             >
               {formatTime(start + fraction * span)}
             </text>

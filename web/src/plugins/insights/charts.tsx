@@ -1,25 +1,11 @@
-import { AreaChart, type ChartLayer, type ChartTone } from "../../ui/AreaChart";
+import type { ChartTone } from "../../ui/AreaChart";
+import { DayChart as DaysChart } from "../../ui/DayChart";
 import { EmptyState } from "../../ui/states";
 import type { InsightsAi } from "./api";
-
-const day = 24 * 60 * 60 * 1000;
-
-export function instant(date: string): number {
-  return new Date(`${date}T00:00:00+05:30`).getTime();
-}
-
-function dateLabel(at: number): string {
-  return new Date(at).toLocaleDateString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short",
-  });
-}
 
 export interface Line {
   name: string;
   tone: ChartTone;
-  format: (value: number) => string;
   points: readonly { date: string; value: number }[];
 }
 
@@ -27,10 +13,14 @@ export function DayChart({
   label,
   lines,
   empty,
+  format,
+  every = "day",
 }: {
   label: string;
   lines: readonly Line[];
   empty: string;
+  format: (value: number) => string;
+  every?: "day" | "week";
 }) {
   const dates = lines.flatMap((line) => line.points.map((point) => point.date));
   const first = dates.reduce((low, date) => (date < low ? date : low), dates[0] ?? "");
@@ -41,19 +31,14 @@ export function DayChart({
   ) {
     return <EmptyState title={empty} detail="The chart fills in once there is use to show." />;
   }
-  const layers: ChartLayer[] = lines.map((line) => ({
-    name: line.name,
-    tone: line.tone,
-    format: line.format,
-    series: line.points.map((point) => [instant(point.date), point.value] as const),
-  }));
   return (
-    <AreaChart
+    <DaysChart
       label={label}
-      start={instant(first)}
-      end={instant(last) + day - 1}
-      formatTime={dateLabel}
-      layers={layers}
+      from={first}
+      to={last}
+      format={format}
+      every={every}
+      series={lines.map((line) => ({ name: line.name, tone: line.tone, points: line.points }))}
     />
   );
 }
