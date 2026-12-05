@@ -48,3 +48,46 @@ async fn the_notebook_shelf_opens_a_trial_for_a_day_like_a_students_lab() -> Tes
     assert!(unknown.is_none());
     Ok(())
 }
+#[tokio::test]
+async fn the_notebook_shelf_opens_a_published_lab_from_the_folder_its_files_were_uploaded_to()
+-> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let (lab, batch) = (Uuid::now_v7(), Uuid::now_v7());
+    let opens = OffsetDateTime::from_unix_timestamp(1_799_040_600)?;
+    let mut work = pool.begin().await?;
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *work)
+        .await?;
+    sqlx::query("INSERT INTO labs_labs (id, slug, title, summary, created_by) VALUES ($1, 'E2E1', 'Mean of a list', '', $1)")
+        .bind(lab)
+        .execute(&mut *work)
+        .await?;
+    sqlx::query(
+        "INSERT INTO labs_versions (lab_id, number, rung, runtime, input_tokens, output_tokens) \
+         VALUES ($1, 1, 'cpu_only', 'browser', 1, 1)",
+    )
+    .bind(lab)
+    .execute(&mut *work)
+    .await?;
+    sqlx::query(
+        "INSERT INTO labs_assignments (id, lab_id, version, cohort_id, capacity, opens_at, due_at, published_by) \
+         VALUES ($1, $2, 1, $3, 'ready', $4, $4 + interval '7 days', $2)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(lab)
+    .bind(batch)
+    .bind(opens)
+    .execute(&mut *work)
+    .await?;
+    work.commit().await?;
+
+    let opened = PgLabShelf::new(pool.clone())
+        .open_lab(lab, opens + Duration::hours(1))
+        .await?
+        .ok_or("the published lab did not open")?;
+
+    assert_eq!(opened.files.as_str(), format!("labs/{}/v1", lab.simple()));
+    assert_eq!(opened.runs_on, RunsOn::Browser);
+    Ok(())
+}
