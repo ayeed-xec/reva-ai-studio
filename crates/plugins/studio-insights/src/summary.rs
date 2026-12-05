@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use futures::TryStreamExt;
 use serde::Serialize;
 use sqlx::PgPool;
-use studio_plugin::PluginState;
+use studio_plugin::events::NotificationRequested;
+use studio_plugin::{PluginState, UserId};
 use studio_ports::inference::{
     ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, StreamEvent, Tier,
 };
@@ -16,6 +18,7 @@ use crate::report;
 use crate::store;
 
 pub(crate) const MODEL: &str = "Qwen3.8-27B-FP8";
+const SUMMARY_TOPIC: &str = "insights.weekly_summary";
 const MAX_TOKENS: NonZeroU32 = match NonZeroU32::new(1_500) {
     Some(tokens) => tokens,
     None => NonZeroU32::MIN,
@@ -235,6 +238,14 @@ pub(crate) async fn write(
         state.clock.now(),
     )
     .await?;
+    for subscriber in store::summary_subscribers(pool).await? {
+        state.publish(&NotificationRequested {
+            recipient: UserId::from_uuid(subscriber),
+            topic: SUMMARY_TOPIC,
+            reference: week.to_string(),
+            facts: BTreeMap::from([("week", week.to_string()), ("summary", summary.clone())]),
+        });
+    }
     Ok(())
 }
 

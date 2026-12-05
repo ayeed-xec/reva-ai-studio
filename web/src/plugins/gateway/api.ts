@@ -9,6 +9,7 @@ export type GatewaySettings = Schemas['GatewaySettings'];
 export type LabCaps = Schemas['LabCaps'];
 export type PersonalCaps = Schemas['PersonalCaps'];
 export type ClassUsage = Schemas['ClassUsage'];
+export type GatewayUsage = Schemas['GatewayUsage'];
 export type AccessKey = Schemas['AccessKey'];
 export type CreatedAccessKey = Schemas['CreatedAccessKey'];
 export type KeyLifetimeDays = Schemas['AccessKeyRequest']['lifetime_days'];
@@ -53,6 +54,12 @@ export const modelUses: Record<GatewayModel['kind'], string> = {
 export const modelTiersQuery = queryOptions({
   queryKey: ['chat', 'models'],
   queryFn: () => answerOf(studioApi.GET('/api/chat/models')),
+  staleTime: 60 * 1000,
+});
+
+export const playgroundLimitsQuery = queryOptions({
+  queryKey: ['gateway', 'playground-limits'],
+  queryFn: () => answerOf(studioApi.GET('/api/gateway/playground-limits')),
   staleTime: 60 * 1000,
 });
 

@@ -182,8 +182,13 @@ impl Plugin for Gateway {
                 CONFIGURE,
                 put(http::switch_model),
             )
-            .route("/queue", CONFIGURE, get(http::queue).layer(shared))
+            .route("/queue", CONFIGURE, get(http::queue).layer(shared.clone()))
             .route("/usage", CONFIGURE, get(http::usage))
+            .route(
+                "/playground-limits",
+                USE,
+                get(http::playground_limits).layer(shared.clone()),
+            )
             .route("/usage/me", VIEW_OWN_USAGE, get(usage_http::mine))
             .route("/usage/report", VIEW_OWN_USAGE, get(usage_http::report))
             .route("/usage/export", VIEW_OWN_USAGE, get(usage_http::export))

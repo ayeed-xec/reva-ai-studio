@@ -71,6 +71,7 @@ const mine: Schemas['MyUsage'] = {
 };
 
 const report: Schemas['UsageReport'] = {
+  scope: 'everyone',
   from: '2026-11-05',
   to: '2026-12-04',
   bucket: 'day',
@@ -147,6 +148,14 @@ describe('token usage', () => {
     expect(screen.queryByRole('table', { name: 'Tokens by role' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Role' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ananya Rao' })).toHaveAttribute('href', `/teaching/usage/people/${ananya}`);
+  });
+
+  it('tells_faculty_without_a_batch_why_there_is_nothing_to_show', async () => {
+    server.use(http.get('*/api/gateway/usage/report', () => HttpResponse.json({ ...report, scope: 'no_batches' })));
+    renderStudio({ plugins, nav: facultyNav, path: '/teaching/usage' });
+
+    expect(await screen.findByText('You do not teach a batch yet')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Tokens by batch' })).not.toBeInTheDocument();
   });
 
   it('downloads_the_usage_as_csv', async () => {

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -94,6 +94,19 @@ describe('request GPU hours (student)', () => {
 
     expect(await screen.findByText('Request sent. Your teacher and the AI Lab administrators will decide.')).toBeInTheDocument();
     expect(sent).toEqual([{ hours: 5, slice_gb: 24, reason: 'Fine-tune my model' }]);
+  });
+
+  it('offers_only_the_gpu_shares_that_can_be_booked', async () => {
+    server.use(serveApi('/api/people/grants/mine', none), serveApi('/api/booking/sizes', { sizes_gb: [24] }));
+    renderStudio({ plugins, nav: studentNav, path: '/gpu-hours' });
+
+    await screen.findByLabelText('What are the hours for?');
+    const share = await screen.findByRole('combobox', { name: 'Which GPU share?' });
+    await waitFor(() => {
+      expect(within(share).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Standard (24 GB): fine for most projects',
+      ]);
+    });
   });
 
   it('shows_the_refusal_in_one_sentence', async () => {

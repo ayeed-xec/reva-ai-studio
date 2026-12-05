@@ -279,6 +279,19 @@ pub(crate) async fn insert_session(
     .map(drop)
 }
 
+pub(crate) async fn record_sign_in(
+    executor: impl PgExecutor<'_>,
+    user_id: UserId,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO auth_sign_ins (user_id, signed_in_at) VALUES ($1, $2)")
+        .bind(user_id.as_uuid())
+        .bind(now)
+        .execute(executor)
+        .await
+        .map(drop)
+}
+
 struct PrincipalRow {
     user_id: UserId,
     display_name: String,

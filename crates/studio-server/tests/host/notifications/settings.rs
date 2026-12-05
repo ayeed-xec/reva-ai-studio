@@ -162,6 +162,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "finetune.run_finished",
             "gateway.budget_warning",
             "grading.released",
+            "insights.weekly_summary",
             "models.request_decided",
             "notifications.test",
             "people.request_decided",

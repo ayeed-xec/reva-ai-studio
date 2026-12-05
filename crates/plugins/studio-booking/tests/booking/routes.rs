@@ -464,7 +464,8 @@ async fn students_no_longer_book_gpu_time() -> TestResult {
         [
             "booking.book_researcher_slice",
             "booking.manage",
-            "booking.queue_job"
+            "booking.queue_job",
+            "booking.see_sizes"
         ]
     );
     Ok(())
@@ -501,5 +502,26 @@ async fn a_confirmed_booking_tells_the_holder_when_their_share_is_theirs() -> Te
             ("ends", "3 Dec 2026, 16:00 IST".to_owned()),
         ]))
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn anyone_asking_for_hours_sees_only_the_share_sizes_that_can_be_booked() -> TestResult {
+    let studio = Studio::new(&["S3"], 2).await?;
+    let asker = studio_plugin::Caller::new(
+        studio.person("Asker", Pool::Researcher).await?,
+        [studio_booking::SEE_SIZES],
+    );
+    sqlx::query("UPDATE booking_slices SET in_service = true, bookable = false, size_gb = 24")
+        .execute(studio.pool())
+        .await?;
+    sqlx::query("UPDATE booking_slices SET bookable = true, size_gb = 48 WHERE id = 'S3'")
+        .execute(studio.pool())
+        .await?;
+
+    let (status, sizes) = studio.send(&asker, Method::GET, "/sizes", None).await?;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sizes, json!({ "sizes_gb": [48] }));
     Ok(())
 }

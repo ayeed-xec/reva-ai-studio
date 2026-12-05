@@ -7,10 +7,11 @@ import { useToasts } from '../../ui/toasts';
 import { priorities, priorityLabels, queueQuery, saveSettings, settingsQuery, type GatewaySettings } from './api';
 import { NumberField } from './NumberField';
 
-function Group({ legend, children }: { legend: string; children: ReactNode }) {
+function Group({ legend, about, children }: { legend: string; about?: string; children: ReactNode }) {
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-2 text-sm font-semibold text-ink">{legend}</legend>
+      {about === undefined ? null : <p className="-mt-1 text-sm text-muted">{about}</p>}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">{children}</div>
     </fieldset>
   );
@@ -59,7 +60,10 @@ function SettingsForm({ current }: { current: GatewaySettings }) {
           }}
         />
       </Group>
-      <Group legend="Slots each class may hold">
+      <Group
+        legend="Slots each class may hold"
+        about="A slot is one request the class model is answering. Of the requests in flight at once, each kind of work may hold at most this many, so a busy playground cannot crowd out a live class or graded work. When a class has used its slots, its next request waits in the queue."
+      >
         {priorities.map((priority) => (
           <NumberField
             key={priority}

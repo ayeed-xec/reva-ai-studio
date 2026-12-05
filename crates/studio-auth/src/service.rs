@@ -344,7 +344,8 @@ async fn start_session(
 ) -> Result<NewSession, AuthError> {
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_LIFETIME;
-    store::insert_session(connection, &token.hash(), user_id, expires_at, now).await?;
+    store::insert_session(&mut *connection, &token.hash(), user_id, expires_at, now).await?;
+    store::record_sign_in(&mut *connection, user_id, now).await?;
     Ok(NewSession {
         token,
         expires_at,

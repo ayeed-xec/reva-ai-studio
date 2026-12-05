@@ -10,7 +10,7 @@ use studio_plugin::{Permission, Routes};
 
 use crate::desk::Desk;
 use crate::domain::names::Pool;
-use crate::{BOOK_RESEARCHER_SLICE, MANAGE};
+use crate::{BOOK_RESEARCHER_SLICE, MANAGE, SEE_SIZES};
 
 struct HolderPaths {
     board: &'static str,
@@ -36,6 +36,7 @@ pub fn routes(desk: &Arc<Desk>) -> Routes {
     );
     let desk = Extension(Arc::clone(desk));
     routes
+        .route("/sizes", SEE_SIZES, get(admin::sizes))
         .route(
             "/allocation",
             MANAGE,

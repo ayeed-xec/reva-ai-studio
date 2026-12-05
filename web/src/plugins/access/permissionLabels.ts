@@ -34,7 +34,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'kaggle.gpu': { label: 'Run notebooks on their own Kaggle GPU quota', group: 'Learning' },
   'datasets.store_more': { label: 'Keep the larger researcher amount of dataset storage', group: 'Learning' },
   'labs.create': { label: 'Create labs', group: 'Teaching' },
-  'datasets.publish': { label: 'Add Shared (REVA) datasets and hide shared datasets', group: 'Teaching' },
+  'datasets.publish': { label: 'Add datasets to the AI Lab library and hide shared datasets', group: 'Teaching' },
   'gateway.view_batch_usage': { label: 'See the AI token usage of the batches you teach', group: 'Teaching' },
   'labs.author': { label: 'Edit labs and make new versions', group: 'Teaching' },
   'labs.publish': { label: 'Publish labs to a batch', group: 'Teaching' },
@@ -54,6 +54,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'grading.extend': { label: 'Give a student more time', group: 'Grading' },
   'booking.book_researcher_slice': { label: 'Book a GPU share for research', group: 'GPU booking' },
   'booking.queue_job': { label: 'Use add-ons that queue research jobs', group: 'GPU booking' },
+  'booking.see_sizes': { label: 'See which GPU share sizes can be booked', group: 'GPU booking' },
   'queue.submit': { label: 'Send experiments to the overnight and weekend queue', group: 'GPU booking' },
   'queue.approve_window': { label: 'Approve whole-GPU night and weekend windows', group: 'GPU booking' },
   'booking.manage': {

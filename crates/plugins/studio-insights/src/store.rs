@@ -850,3 +850,42 @@ pub(crate) async fn save_summary(
     .await?;
     Ok(())
 }
+
+pub(crate) async fn summary_subscribers(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT user_id FROM insights_summary_subscribers ORDER BY user_id")
+        .fetch_all(pool)
+        .await
+}
+
+pub(crate) async fn subscribed(pool: &PgPool, user: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM insights_summary_subscribers WHERE user_id = $1)",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await
+}
+
+pub(crate) async fn subscribe(
+    pool: &PgPool,
+    user: Uuid,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO insights_summary_subscribers (user_id, subscribed_at) VALUES ($1, $2) \
+         ON CONFLICT (user_id) DO NOTHING",
+    )
+    .bind(user)
+    .bind(at)
+    .execute(pool)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn unsubscribe(pool: &PgPool, user: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM insights_summary_subscribers WHERE user_id = $1")
+        .bind(user)
+        .execute(pool)
+        .await
+        .map(drop)
+}

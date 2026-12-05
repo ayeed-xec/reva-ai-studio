@@ -8,9 +8,9 @@ import { useAudience, type Audience } from '../../shell/audience';
 
 const subtitles: Record<Audience, string> = {
   student:
-    'Try the class model with the same length limits your labs use. You do not need an access key; the studio signs you in. Live classes and graded work are answered first.',
+    'Try the class model. How long a prompt and an answer may be is shown next to Run. You do not need an access key; the studio signs you in. Live classes and graded work are answered first.',
   staff:
-    'Try the models with the same length limits students get in labs, so you can see what your class will see. You do not need an access key; the studio signs you in.',
+    'Try the models with the playground length limits students get, shown next to Run. You do not need an access key; the studio signs you in.',
   researcher:
     'Try the models you can use, with the playground length limits. You do not need an access key; the studio signs you in. Live classes and graded work are answered first.',
 };

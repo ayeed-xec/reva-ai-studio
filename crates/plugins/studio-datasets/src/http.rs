@@ -363,8 +363,11 @@ pub(crate) async fn decline(
     decide(&state, &caller, &request, false, draft).await
 }
 
-pub(crate) async fn usage(State(state): State<PluginState>) -> Answer<Json<UsageList>> {
-    Ok(Json(service::usage(&state).await?))
+pub(crate) async fn usage(
+    State(state): State<PluginState>,
+    Extension(desk): Shared,
+) -> Answer<Json<UsageList>> {
+    Ok(Json(service::usage(&state, &desk).await?))
 }
 
 pub(crate) async fn onedrive(

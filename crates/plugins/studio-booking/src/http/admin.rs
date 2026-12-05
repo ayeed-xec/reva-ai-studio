@@ -262,3 +262,14 @@ impl From<DriftRow> for DriftView {
         }
     }
 }
+
+#[derive(Serialize)]
+pub struct BookableSizes {
+    sizes_gb: Vec<i32>,
+}
+
+pub async fn sizes(State(state): State<PluginState>) -> Result<Json<BookableSizes>, Problem> {
+    Ok(Json(BookableSizes {
+        sizes_gb: crate::store::bookable_sizes(state.db.pool()).await?,
+    }))
+}

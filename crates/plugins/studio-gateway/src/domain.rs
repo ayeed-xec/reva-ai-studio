@@ -305,6 +305,15 @@ pub struct ClassUsage {
     pub p95_first_token_ms: Option<i32>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ChatUsage {
+    pub requests: i64,
+    pub refused: i64,
+    pub cut_short: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LabCaps {
     pub lab_id: LabId,

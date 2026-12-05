@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ShellNav } from "../../api/client";
 import { serveApi } from "../../mocks/handlers";
 import { server } from "../../mocks/server";
@@ -86,6 +86,49 @@ describe("insights", () => {
 
     expect(await screen.findByRole("tab", { name: "Weekly summary", selected: true })).toBeInTheDocument();
     expect(await screen.findByText("No weekly summary yet")).toBeInTheDocument();
+  });
+
+  it("labels_each_summary_as_a_complete_week_and_mails_it_on_request", async () => {
+    serveBoard(false);
+    const asked: unknown[] = [];
+    server.use(
+      serveApi("/api/insights/summaries", {
+        summaries: [{ week: "2026-11-23", text: "Busy week.", model: "Qwen3.8-27B-FP8", created_at: "2026-11-30T01:00:00Z" }],
+      }),
+      http.put("*/api/insights/summary-mail", async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json({ subscribed: true });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: "/insights?tab=summary" });
+
+    expect(await screen.findByRole("heading", { name: "Complete week: 23 Nov 2026 to 29 Nov 2026" })).toBeInTheDocument();
+    expect(screen.getByText(/This week so far is on the Overview tab/)).toBeInTheDocument();
+    const mail = screen.getByRole("checkbox", { name: "Email me each weekly summary" });
+    expect(mail).not.toBeChecked();
+    await user.click(mail);
+
+    expect(asked).toEqual([{ subscribed: true }]);
+    expect(await screen.findByRole("checkbox", { name: "Email me each weekly summary" })).toBeChecked();
+  });
+
+  it("waits_for_the_first_refresh_before_showing_the_tables", async () => {
+    server.use(serveApi("/api/insights/filters", { ...filters(false), refreshed_at: null }));
+    renderStudio({ plugins, nav, path: "/insights" });
+
+    expect(await screen.findByRole("heading", { name: "Working out the figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Overview" })).not.toBeInTheDocument();
+  });
+
+  it("prints_the_current_view_as_a_pdf", async () => {
+    serveBoard(false);
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const { user } = renderStudio({ plugins, nav, path: "/insights" });
+
+    await user.click(await screen.findByRole("button", { name: "Download this view (PDF)" }));
+
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
   });
 
   it("shows_pseudonyms_to_management_without_the_names_permission", async () => {

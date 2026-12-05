@@ -196,3 +196,47 @@ async fn the_queue_panel_leaves_chat_out_of_the_classes() -> TestResult {
     assert_eq!(usage["classes"][0]["requests"], 1);
     Ok(())
 }
+
+#[tokio::test]
+async fn class_usage_counts_chat_on_its_own_line() -> TestResult {
+    let lab = lab(both_tiers()?.with_reply(["a", " b"])).await?;
+    let ananya = student();
+    lab.ask(&ananya, &question("from the playground"), None)
+        .await?;
+    chat_page(&lab, ananya.user().as_uuid(), "from the chat page", 64).await?;
+    lab.sources(2).await?;
+
+    let usage = lab
+        .call(&admin(), Method::GET, "/api/gateway/usage", None)
+        .await?;
+
+    assert_eq!(usage.status, StatusCode::OK, "{}", usage.text);
+    let usage = usage.json()?;
+    assert_eq!(usage["chat"]["requests"], 1);
+    assert_eq!(usage["chat"]["completion_tokens"], 2);
+    assert_eq!(usage["classes"].as_array().map(Vec::len), Some(1));
+    assert_eq!(usage["classes"][0]["priority"], "playground");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_playground_says_which_limits_apply() -> TestResult {
+    let lab = lab(both_tiers()?).await?;
+    lab.configure(|settings| settings["playground_caps"]["completion_tokens"] = json!(300))
+        .await?;
+
+    let limits = lab
+        .call(
+            &student(),
+            Method::GET,
+            "/api/gateway/playground-limits",
+            None,
+        )
+        .await?;
+
+    assert_eq!(limits.status, StatusCode::OK, "{}", limits.text);
+    let limits = limits.json()?;
+    assert_eq!(limits["caps"]["completion_tokens"], 300);
+    assert_eq!(limits["personal"], false);
+    Ok(())
+}

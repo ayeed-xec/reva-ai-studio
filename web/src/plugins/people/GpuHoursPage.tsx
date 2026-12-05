@@ -9,14 +9,21 @@ import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { Table } from '../../ui/Table';
-import { myGrantsQuery, submitGrantRequest, type ComputeRequest, type MyGrants } from './api';
+import { bookableSizesQuery, myGrantsQuery, submitGrantRequest, type ComputeRequest, type MyGrants } from './api';
 import { dayOf, hoursCount, hoursLeft, isOpen, outcome, shareName, studentStatus } from './gpuHours';
 import { useAudience } from '../../shell/audience';
 
-const shares = [
+const shareChoices = [
   { value: '24', label: 'Standard (24 GB): fine for most projects' },
   { value: '48', label: 'Large (48 GB): only for bigger models' },
-];
+] as const;
+
+function bookableShares(sizes: readonly number[] | undefined) {
+  if (sizes === undefined) {
+    return shareChoices;
+  }
+  return shareChoices.filter((choice) => sizes.some((size) => size >= Number(choice.value)));
+}
 
 function Balance({ grants, student }: { grants: MyGrants; student: boolean }) {
   const { remaining_minutes: left, next_expiry: expiry } = grants.balance;
@@ -45,10 +52,15 @@ function RequestForm({ student }: { student: boolean }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const [hours, setHours] = useState('5');
-  const [share, setShare] = useState('24');
+  const sizes = useQuery(bookableSizesQuery);
+  const shares = bookableShares(sizes.data?.sizes_gb);
+  const [chosen, setShare] = useState<string>();
+  const share =
+    chosen !== undefined && shares.some((choice) => choice.value === chosen) ? chosen : (shares.at(0)?.value ?? '24');
   const [reason, setReason] = useState('');
   const send = useMutation({
-    mutationFn: () => submitGrantRequest({ hours: Number(hours), slice_gb: share === '48' ? 48 : 24, reason: reason.trim() }),
+    mutationFn: () =>
+      submitGrantRequest({ hours: Number(hours), slice_gb: share === '48' ? 48 : 24, reason: reason.trim() }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: myGrantsQuery.queryKey });
       setReason('');
@@ -130,8 +142,8 @@ function Waiting({ request }: { request: ComputeRequest }) {
   return (
     <Panel title="Ask for GPU hours">
       <p className="text-sm text-text">
-        Your request for {hoursCount(request.hours)} is waiting for an answer: {studentStatus(request).label.toLowerCase()}. You
-        can ask again once it is decided.
+        Your request for {hoursCount(request.hours)} is waiting for an answer:{' '}
+        {studentStatus(request).label.toLowerCase()}. You can ask again once it is decided.
       </p>
     </Panel>
   );

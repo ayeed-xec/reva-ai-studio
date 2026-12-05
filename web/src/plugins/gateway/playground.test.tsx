@@ -143,7 +143,7 @@ describe('playground', () => {
       'Llama 3.1 8B',
       'Class model',
     ]);
-    expect(screen.getByText(/with the same length limits as your labs/)).toBeInTheDocument();
+    expect(await screen.findByText('Prompts up to 2,048 tokens, answers up to 512 tokens.')).toBeInTheDocument();
   });
 
   it('leaves_embedding_models_out_of_the_model_picker', async () => {

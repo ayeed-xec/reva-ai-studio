@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::budget::{Period, Spend};
 use crate::domain::{
-    AccessKey, Caps, ClassUsage, KeyName, LabCaps, LabId, LabToken, ModelOff, NewUsage, Outcome,
-    PerClass, PersonalCaps, Priority, RequestKind, Settings, Source, tier_name,
+    AccessKey, Caps, ChatUsage, ClassUsage, KeyName, LabCaps, LabId, LabToken, ModelOff, NewUsage,
+    Outcome, PerClass, PersonalCaps, Priority, RequestKind, Settings, Source, tier_name,
 };
 use crate::error::GatewayError;
 
@@ -589,6 +589,29 @@ pub async fn usage_since(
             p95_first_token_ms: row.p95_first_token_ms,
         })
         .collect())
+}
+
+pub async fn chat_usage_since(
+    executor: impl PgExecutor<'_>,
+    since: OffsetDateTime,
+) -> Result<ChatUsage, GatewayError> {
+    let (requests, refused, cut_short, prompt_tokens, completion_tokens): (i64, i64, i64, i64, i64) =
+        sqlx::query_as(
+            "SELECT count(*), count(*) FILTER (WHERE outcome = 'refused'), \
+                    count(*) FILTER (WHERE outcome = 'cut_short'), \
+                    coalesce(sum(prompt_tokens), 0)::bigint, coalesce(sum(completion_tokens), 0)::bigint \
+             FROM gateway_usage WHERE created_at >= $1 AND source = 'chat'",
+        )
+        .bind(since)
+        .fetch_one(executor)
+        .await?;
+    Ok(ChatUsage {
+        requests,
+        refused,
+        cut_short,
+        prompt_tokens,
+        completion_tokens,
+    })
 }
 
 pub async fn models_off(executor: impl PgExecutor<'_>) -> Result<Vec<ModelOff>, GatewayError> {

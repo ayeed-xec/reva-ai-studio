@@ -24,16 +24,16 @@ interface Choice {
 }
 
 const choices: readonly Choice[] = [
-  { kind: 'private', label: 'Only me', hint: 'Mine: private. Nobody else sees it.' },
+  { kind: 'private', label: 'Private (only me)', hint: 'Nobody else sees it.' },
   {
     kind: 'shared',
-    label: 'Everyone who signs in to the studio',
-    hint: 'Mine: shared. Anyone at REVA who uses the studio can see and use it.',
+    label: 'Shared with everyone at REVA',
+    hint: 'Anyone at REVA who signs in to the studio can see and use it.',
   },
   {
     kind: 'reva',
-    label: 'Shared (REVA)',
-    hint: 'Listed with the AI Lab datasets, for everyone or for the batches you choose.',
+    label: 'AI Lab library',
+    hint: 'Listed with the AI Lab datasets, for everyone or for the batches you choose. Only staff can add to it.',
   },
 ];
 
