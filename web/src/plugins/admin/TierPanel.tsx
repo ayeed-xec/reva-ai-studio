@@ -1,4 +1,5 @@
 import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Panel } from '../../ui/Panel';
 import type { Column } from '../../ui/Table';
 import { Table } from '../../ui/Table';
@@ -41,15 +42,30 @@ function columns(availability: ModelAvailability | undefined): Column<Model>[] {
         return (
           <span className="flex items-center gap-3">
             <span>{on ? 'On' : 'Off'}</span>
-            <Button
-              aria-label={`${on ? 'Turn off' : 'Turn on'} ${model.id}`}
-              disabled={availability.busy}
-              onClick={() => {
-                availability.onSwitch(model.id, !on);
-              }}
-            >
-              {on ? 'Turn off' : 'Turn on'}
-            </Button>
+            {on ? (
+              <ConfirmButton
+                aria-label={`Turn off ${model.id}`}
+                disabled={availability.busy}
+                title={`Turn off ${model.id}?`}
+                detail="Nobody can use it through the gateway until you turn it back on: chats, the playground, labs and access keys that ask for it are refused."
+                confirm="Turn off"
+                onConfirm={() => {
+                  availability.onSwitch(model.id, false);
+                }}
+              >
+                Turn off
+              </ConfirmButton>
+            ) : (
+              <Button
+                aria-label={`Turn on ${model.id}`}
+                disabled={availability.busy}
+                onClick={() => {
+                  availability.onSwitch(model.id, true);
+                }}
+              >
+                Turn on
+              </Button>
+            )}
           </span>
         );
       },

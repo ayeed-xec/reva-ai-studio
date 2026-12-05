@@ -406,6 +406,40 @@ describe('publish to a batch', () => {
     expect(await screen.findByRole('button', { name: 'Publish to Year 3 Batch 2' })).toBeDisabled();
   });
 
+  it('removes_a_lab_file_and_puts_it_back_on_undo', async () => {
+    const draft = trainingLab(null);
+    let removed = false;
+    let restored: string | null = null;
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, {
+        ...draft,
+        versions: draft.versions.map((version) => ({ ...version, files: ['notebook.ipynb', 'checks.py'] })),
+      }),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+      http.get(`*/api/labs/labs/${labId}/versions/:version/files/checks.py`, () =>
+        HttpResponse.text('def check_one():\n    pass\n'),
+      ),
+      http.delete(`*/api/labs/labs/${labId}/versions/:version/files/checks.py`, () => {
+        removed = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.put(`*/api/labs/labs/${labId}/versions/:version/files/:name`, ({ params }) => {
+        restored = String(params.name);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderAs(facultyNav, editorPath);
+
+    await user.click(await screen.findByRole('button', { name: 'Remove checks.py' }));
+    expect(await screen.findByText(/Removed checks\.py from version/)).toBeInTheDocument();
+    expect(removed).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('Put checks.py back.')).toBeInTheDocument();
+    expect(restored).toBe('checks.py');
+  });
+
   it('offers_the_starter_notebook_and_example_checks_when_the_lab_has_no_files', async () => {
     const draft = trainingLab(null);
     server.use(
@@ -547,6 +581,9 @@ describe('teaching team', () => {
     const team = await screen.findByRole('list', { name: 'Teaching team of LoRA on regional text' });
     expect(within(team).getByText('Lead')).toBeInTheDocument();
     await user.click(await within(team).findByRole('button', { name: 'Remove Priya Nair from LoRA on regional text' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove Priya Nair from LoRA on regional text?' });
+    expect(dialog).toHaveTextContent('can no longer edit, publish or grade this lab');
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
   });

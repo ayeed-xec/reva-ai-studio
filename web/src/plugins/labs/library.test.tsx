@@ -513,6 +513,10 @@ describe('lab library administration', () => {
 
     const table = await screen.findByRole('table', { name: 'Labs in the library' });
     await user.click(within(table).getByRole('button', { name: `Hide ${sentiment.title} from faculty` }));
+    const dialog = await screen.findByRole('dialog', { name: `Hide ${sentiment.title} from faculty?` });
+    expect(dialog).toHaveTextContent('Labs they already copied keep working');
+    expect(body).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Hide' }));
 
     expect(await screen.findByText(/is hidden from faculty\. Labs they already copied keep working\./)).toBeInTheDocument();
     expect(body).toEqual({ hidden: true });

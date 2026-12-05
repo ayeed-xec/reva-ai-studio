@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Button } from './Button';
 
 interface DialogProps {
   title: string;
@@ -41,5 +42,80 @@ export function Dialog({ title, onClose, children }: DialogProps) {
         {children}
       </div>
     </div>
+  );
+}
+
+interface ConfirmDialogProps {
+  title: string;
+  detail: ReactNode;
+  confirm: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+export function ConfirmDialog({ title, detail, confirm, busy = false, onConfirm, onClose }: ConfirmDialogProps) {
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <div className="text-sm text-text">{detail}</div>
+      <div className="flex justify-end gap-2">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" disabled={busy} onClick={onConfirm}>
+          {confirm}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+interface ConfirmButtonProps {
+  children: ReactNode;
+  title: string;
+  detail: ReactNode;
+  confirm: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary';
+  'aria-label'?: string;
+}
+
+export function ConfirmButton({
+  children,
+  title,
+  detail,
+  confirm,
+  onConfirm,
+  disabled = false,
+  variant = 'secondary',
+  'aria-label': label,
+}: ConfirmButtonProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant={variant}
+        disabled={disabled}
+        {...(label === undefined ? {} : { 'aria-label': label })}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        {children}
+      </Button>
+      {open ? (
+        <ConfirmDialog
+          title={title}
+          detail={detail}
+          confirm={confirm}
+          onConfirm={() => {
+            setOpen(false);
+            onConfirm();
+          }}
+          onClose={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

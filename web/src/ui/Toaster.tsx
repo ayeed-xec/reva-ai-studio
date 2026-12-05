@@ -14,17 +14,30 @@ function ToastMessage({ toast, onDismiss }: { toast: Toast; onDismiss: (id: numb
   useEffect(() => {
     const timer = window.setTimeout(() => {
       onDismiss(toast.id);
-    }, toastLifetimeMs);
+    }, toast.lifetimeMs ?? toastLifetimeMs);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [toast.id, onDismiss]);
+  }, [toast.id, toast.lifetimeMs, onDismiss]);
+  const action = toast.action;
 
   return (
     <li
       className={`flex items-start gap-3 rounded-box border border-l-4 border-line bg-bg px-3 py-2.5 text-sm text-ink ${toneBorders[toast.tone]}`}
     >
       <p className="flex-1">{toast.message}</p>
+      {action === undefined ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            onDismiss(toast.id);
+            action.run();
+          }}
+          className="rounded-box px-1 font-medium text-action hover:bg-hover"
+        >
+          {action.label}
+        </button>
+      )}
       <button
         type="button"
         aria-label="Dismiss notification"

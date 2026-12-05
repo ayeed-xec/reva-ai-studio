@@ -24,6 +24,7 @@ const roles: StudioRole[] = [
   role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b02', 'faculty', 'Faculty', 'Builds labs and teaches classes.'),
   role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b01', 'student', 'Student', 'Opens labs and chats with the student model.'),
   role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b03', 'researcher', 'Researcher', 'Books GPUs and fine-tunes models.'),
+  role('0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b05', 'management', 'Management', 'Reads platform insights.'),
 ];
 
 function asAdmin() {
@@ -163,9 +164,55 @@ describe('people', () => {
 
     const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
     await user.selectOptions(choice, 'Researcher');
+    const dialog = await screen.findByRole('dialog', { name: 'Make Aarav Sharma Researcher?' });
+    expect(dialog).toHaveTextContent('They lose the Student role: Opens labs and chats with the student model.');
+    expect(dialog).toHaveTextContent('As Researcher: Books GPUs and fine-tunes models.');
+    expect(sent).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Make them Researcher' }));
 
     expect(await screen.findByText('Aarav Sharma is now Researcher.')).toBeInTheDocument();
     expect(sent).toEqual([{ role: '0b5e2a52-6f0e-4f43-9a51-3f1f1d0c8b03' }]);
+  });
+
+  it('keeps_the_role_when_the_change_is_cancelled', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      ...asAdmin(),
+      http.put(`*/api/clusterops/access/accounts/${aarav}/role`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ cluster: 'updated', detail: null });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
+    await user.selectOptions(choice, 'Management');
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(choice).toHaveDisplayValue('Student');
+    expect(sent).toEqual([]);
+  });
+
+  it('locks_your_own_role_and_never_offers_to_disable_you', async () => {
+    server.use(...asAdmin());
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const mine = await screen.findByRole('combobox', { name: 'Role of Lakshmi Anand' });
+    expect(mine).toBeDisabled();
+    expect(mine).toHaveAttribute('title', 'You cannot change your own role. Ask another administrator.');
+    expect(screen.queryByRole('button', { name: 'Disable Lakshmi Anand' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disable Aarav Sharma' })).toBeInTheDocument();
+  });
+
+  it('offers_management_as_a_role_and_explains_it', async () => {
+    server.use(...asAdmin());
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
+    expect(within(choice).getByRole('option', { name: 'Management' })).toBeInTheDocument();
+    const help = screen.getByRole('heading', { name: 'What each role means' }).closest('section') ?? document.body;
+    expect(help).toHaveTextContent('Reads platform insights.');
   });
 
   it('says_when_the_role_changed_but_the_cluster_roles_did_not', async () => {
@@ -178,6 +225,7 @@ describe('people', () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' }), 'Researcher');
+    await user.click(await screen.findByRole('button', { name: 'Make them Researcher' }));
 
     expect(await screen.findByText(/now Researcher, but their cluster roles could not be updated/)).toBeInTheDocument();
   });
@@ -228,6 +276,10 @@ describe('people', () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
     await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Disable Aarav Sharma?' });
+    expect(dialog).toHaveTextContent(/signed out at once, their access keys stop working/);
+    expect(sent).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Disable' }));
 
     expect(await screen.findByText(/Aarav Sharma is disabled/)).toBeInTheDocument();
     expect(sent).toEqual([{ disabled: true }]);
@@ -249,6 +301,7 @@ describe('people', () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
     await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disable' }));
 
     expect(await screen.findByText(/Nothing was changed/)).toBeInTheDocument();
   });
