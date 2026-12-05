@@ -132,6 +132,7 @@ token_file = "{}"
             token_file: token_file.into(),
             default_model: None,
             embedding_models: Vec::new(),
+            vision_models: Vec::new(),
             researcher: None,
         }),
         Some(&MetricsConfig::Fake),

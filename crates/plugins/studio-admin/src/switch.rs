@@ -240,6 +240,7 @@ mod tests {
                 Ok(ModelInfo {
                     id: ModelId::new(*name)?,
                     kind: ModelKind::Chat,
+                    vision: false,
                 })
             })
             .collect()

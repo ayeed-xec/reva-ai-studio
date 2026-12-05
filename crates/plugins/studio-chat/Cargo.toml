@@ -6,6 +6,13 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+base64.workspace = true
+calamine.workspace = true
+csv.workspace = true
+lopdf.workspace = true
+quick-xml.workspace = true
+tracing.workspace = true
+zip.workspace = true
 axum.workspace = true
 futures.workspace = true
 serde.workspace = true
@@ -13,6 +20,7 @@ sqlx.workspace = true
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
 time.workspace = true
+tokio.workspace = true
 uuid.workspace = true
 
 [lints]

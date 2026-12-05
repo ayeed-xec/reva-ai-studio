@@ -54,6 +54,7 @@ pub(super) struct Route {
     embeddings: Url,
     key: SecretText,
     embedding_models: Vec<ModelId>,
+    vision_models: Vec<ModelId>,
 }
 
 impl Route {
@@ -75,6 +76,7 @@ impl Route {
             embeddings: join(Operation::Embedding)?,
             key: config.key,
             embedding_models: config.embedding_models,
+            vision_models: config.vision_models,
         })
     }
 
@@ -101,6 +103,7 @@ impl Route {
                     } else {
                         ModelKind::Chat
                     },
+                    vision: self.vision_models.contains(&id),
                     id,
                 }),
                 Err(refused) => {

@@ -333,6 +333,23 @@ impl Host {
     }
 }
 
+impl Host {
+    pub async fn upload_as(
+        &self,
+        cookie: &str,
+        uri: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Answer, Box<dyn Error>> {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .body(Body::from(bytes))?;
+        answer(&self.app, request).await
+    }
+}
+
 impl Answer {
     pub fn json(&self) -> Result<Value, Box<dyn Error>> {
         Ok(serde_json::from_str(&self.text)?)
@@ -371,7 +388,12 @@ pub async fn tiered_chat_host() -> Result<Host, Box<dyn Error>> {
         studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()));
     let meter = gateway.chat_meter();
     host(vec![
-        Box::new(Chat::new(inference, meter, Arc::new(InMemoryRoster::new()))),
+        Box::new(Chat::new(
+            inference,
+            meter,
+            Arc::new(InMemoryRoster::new()),
+            Arc::new(InMemoryBlobStore::new()),
+        )),
         Box::new(gateway),
     ])
     .await
@@ -383,10 +405,13 @@ pub struct TeachingChat {
     pub roster: Arc<InMemoryRoster>,
 }
 
+pub const VISION_MODEL: &str = "fixture-vision-chat";
+
 pub async fn teaching_chat_host() -> Result<TeachingChat, Box<dyn Error>> {
     let inference = Arc::new(
         ScriptedInference::new()
             .with_chat_model(Tier::Student, ModelId::new(STUDENT_MODEL)?)
+            .with_vision_model(Tier::Student, ModelId::new(VISION_MODEL)?)
             .with_reply(["Hi."]),
     );
     let roster = Arc::new(InMemoryRoster::new());
@@ -394,7 +419,12 @@ pub async fn teaching_chat_host() -> Result<TeachingChat, Box<dyn Error>> {
         studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()));
     let meter = gateway.chat_meter();
     let host = host(vec![
-        Box::new(Chat::new(inference.clone(), meter, roster.clone())),
+        Box::new(Chat::new(
+            inference.clone(),
+            meter,
+            roster.clone(),
+            Arc::new(InMemoryBlobStore::new()),
+        )),
         Box::new(gateway),
         Box::new(Labs::new(
             Arc::new(InMemoryBlobStore::new()),
@@ -451,6 +481,7 @@ pub async fn r0_host() -> Result<R0, Box<dyn Error>> {
             studio_gateway::Gateway::new(inference.clone(), Arc::new(InMemoryLabAccess::new()))
                 .chat_meter(),
             Arc::new(InMemoryRoster::new()),
+            Arc::new(InMemoryBlobStore::new()),
         )),
         Box::new(Monitoring::new(
             metrics.clone(),

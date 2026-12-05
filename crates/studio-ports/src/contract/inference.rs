@@ -236,6 +236,7 @@ fn chat_request(model: &ModelId, max_tokens: NonZeroU32) -> ChatRequest {
         messages: vec![ChatMessage {
             role: Role::User,
             content: "Explain in one sentence what a GPU is.".to_owned(),
+            images: Vec::new(),
         }],
         max_tokens,
     }

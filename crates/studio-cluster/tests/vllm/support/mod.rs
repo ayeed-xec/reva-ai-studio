@@ -57,6 +57,7 @@ pub fn config(base: &str) -> TestResult<RouterConfig> {
             base_url: Url::parse(&format!("{base}/{tier}/v1"))?,
             key: SecretText::new(key),
             embedding_models: vec![model(&format!("{tier}-embed"))?],
+            vision_models: Vec::new(),
         })
     };
     Ok(RouterConfig {
@@ -79,6 +80,7 @@ pub fn chat_request(model_name: &str, max_tokens: u32) -> TestResult<ChatRequest
         messages: vec![ChatMessage {
             role: Role::User,
             content: "What is a tensor?".to_owned(),
+            images: Vec::new(),
         }],
         max_tokens: max_tokens.try_into()?,
     })

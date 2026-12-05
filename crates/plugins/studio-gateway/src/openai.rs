@@ -205,6 +205,7 @@ pub async fn models(
             .map(|id| ModelInfo {
                 id,
                 kind: ModelKind::Chat,
+                vision: false,
             })
             .collect();
         private.append(&mut served);
@@ -387,6 +388,7 @@ fn question(body: ChatCompletionBody) -> Result<Question, GatewayError> {
                     Speaker::Assistant => Role::Assistant,
                 },
                 content: message.content,
+                images: Vec::new(),
             })
             .collect(),
         requested,

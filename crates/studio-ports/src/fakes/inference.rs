@@ -58,13 +58,19 @@ impl ScriptedInference {
     /// Serves `model` for chat and completions on `tier`.
     #[must_use]
     pub fn with_chat_model(self, tier: Tier, model: ModelId) -> Self {
-        self.with_model(tier, model, ModelKind::Chat)
+        self.with_model(tier, model, ModelKind::Chat, false)
+    }
+
+    /// Serves `model` for chat on `tier`, reading images too.
+    #[must_use]
+    pub fn with_vision_model(self, tier: Tier, model: ModelId) -> Self {
+        self.with_model(tier, model, ModelKind::Chat, true)
     }
 
     /// Serves `model` for embeddings on `tier`.
     #[must_use]
     pub fn with_embedding_model(self, tier: Tier, model: ModelId) -> Self {
-        self.with_model(tier, model, ModelKind::Embedding)
+        self.with_model(tier, model, ModelKind::Embedding, false)
     }
 
     /// Replies with `tokens`, in order, to every chat and completion.
@@ -93,11 +99,11 @@ impl ScriptedInference {
         lock(&self.chats).clone()
     }
 
-    fn with_model(mut self, tier: Tier, id: ModelId, kind: ModelKind) -> Self {
+    fn with_model(mut self, tier: Tier, id: ModelId, kind: ModelKind, vision: bool) -> Self {
         self.models
             .entry(tier)
             .or_default()
-            .push(ModelInfo { id, kind });
+            .push(ModelInfo { id, kind, vision });
         self
     }
 

@@ -30,6 +30,7 @@ pub async fn chat_page(lab: &Lab, user: Uuid, text: &str, max: u32) -> Result<u3
                     messages: vec![ChatMessage {
                         role: Role::User,
                         content: text.to_owned(),
+                        images: Vec::new(),
                     }],
                     max_tokens: NonZeroU32::new(max).ok_or("max must be positive")?,
                 },

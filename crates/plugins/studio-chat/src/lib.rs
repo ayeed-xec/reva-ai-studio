@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod attachments;
+mod extract;
 mod http;
 mod store;
 mod teaching;
@@ -8,8 +10,10 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::Extension;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes};
+use studio_ports::blobs::BlobStore;
 use studio_ports::inference::InferenceBackend;
 use studio_ports::metering::ChatMeter;
 use studio_ports::roster::Roster;
@@ -21,6 +25,7 @@ pub struct Chat {
     inference: Arc<dyn InferenceBackend>,
     meter: Arc<dyn ChatMeter<PluginState>>,
     roster: Arc<dyn Roster>,
+    blobs: Arc<dyn BlobStore>,
 }
 
 impl Chat {
@@ -28,11 +33,13 @@ impl Chat {
         inference: Arc<dyn InferenceBackend>,
         meter: Arc<dyn ChatMeter<PluginState>>,
         roster: Arc<dyn Roster>,
+        blobs: Arc<dyn BlobStore>,
     ) -> Self {
         Self {
             inference,
             meter,
             roster,
+            blobs,
         }
     }
 }
@@ -71,7 +78,15 @@ impl Plugin for Chat {
                 post(http::complete)
                     .layer::<_, Infallible>(inference)
                     .layer::<_, Infallible>(meter)
-                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster)))
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.blobs))),
+            )
+            .route(
+                "/attachments",
+                USE,
+                post(attachments::upload)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.blobs)))
+                    .layer::<_, Infallible>(DefaultBodyLimit::max(extract::MAX_FILE_BYTES + 1)),
             )
             .route(
                 "/tutoring/batches/{batch}",

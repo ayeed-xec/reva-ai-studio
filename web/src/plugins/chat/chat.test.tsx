@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { failApi, holdApi, serveApi, streamChat } from '../../mocks/handlers';
 import { r0AdminNav, r0FacultyNav, r0StudentNav } from '../../mocks/navigation';
@@ -16,6 +17,51 @@ const mixed = {
 };
 
 describe('chat', () => {
+  it('attaches_a_file_sends_its_id_and_warns_when_the_model_cannot_read_images', async () => {
+    let sent: unknown;
+    server.use(
+      http.post('*/api/chat/attachments', () =>
+        HttpResponse.json({ id: 'a1', name: 'scan.png', kind: 'png', notes: [], images: 1, characters: 0 }),
+      ),
+      http.post('*/api/chat/completions', async ({ request }) => {
+        sent = await request.json();
+        return new HttpResponse('data: {"type":"done","finish_reason":"stop"}\n\n', {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      }),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+
+    await user.upload(
+      await screen.findByLabelText(/Attach files/),
+      new File([new Uint8Array([137, 80, 78, 71])], 'scan.png', { type: 'image/png' }),
+    );
+
+    const attached = await screen.findByRole('list', { name: 'Attached files' });
+    expect(within(attached).getByText('scan.png')).toBeInTheDocument();
+    expect(screen.getByText(/This model cannot read images/)).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'What does this show?');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Attached: scan.png')).toBeInTheDocument();
+    expect(JSON.stringify(sent)).toContain('"attachments":["a1"]');
+  });
+
+  it('removes_an_attached_file_before_sending', async () => {
+    server.use(
+      http.post('*/api/chat/attachments', () =>
+        HttpResponse.json({ id: 'a2', name: 'data.csv', kind: 'csv', notes: [], images: 0, characters: 20 }),
+      ),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+
+    await user.upload(await screen.findByLabelText(/Attach files/), new File(['a,b\n1,2\n'], 'data.csv', { type: 'text/csv' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove data.csv' }));
+
+    expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull();
+    expect(screen.queryByText(/This model cannot read images/)).toBeNull();
+  });
+
   it('shows_loading_while_the_models_are_fetched', async () => {
     server.use(holdApi('/api/chat/models'));
     renderStudio({ plugins, path: '/chat' });

@@ -162,7 +162,7 @@ async fn chat_lists_the_student_models() -> TestResult {
 
     assert_eq!(
         answer.json()?,
-        json!({ "models": [{ "id": STUDENT_MODEL, "tier": "student" }], "embedding_models": [] })
+        json!({ "models": [{ "id": STUDENT_MODEL, "tier": "student", "vision": false }], "embedding_models": [] })
     );
     Ok(())
 }
@@ -172,14 +172,14 @@ async fn chat_lists_researcher_models_only_to_those_who_may_use_them() -> TestRe
     let host = tiered_chat_host().await?;
     let both = json!({
         "models": [
-            { "id": STUDENT_MODEL, "tier": "student" },
-            { "id": RESEARCH_MODEL, "tier": "researcher" },
+            { "id": STUDENT_MODEL, "tier": "student", "vision": false },
+            { "id": RESEARCH_MODEL, "tier": "researcher", "vision": false },
         ],
-        "embedding_models": [{ "id": "fixture-embed", "tier": "student" }],
+        "embedding_models": [{ "id": "fixture-embed", "tier": "student", "vision": false }],
     });
     let student_only = json!({
-        "models": [{ "id": STUDENT_MODEL, "tier": "student" }],
-        "embedding_models": [{ "id": "fixture-embed", "tier": "student" }],
+        "models": [{ "id": STUDENT_MODEL, "tier": "student", "vision": false }],
+        "embedding_models": [{ "id": "fixture-embed", "tier": "student", "vision": false }],
     });
 
     for (persona, expected) in [
@@ -221,7 +221,7 @@ async fn chat_leaves_out_and_refuses_a_model_the_admin_turned_off() -> TestResul
 
     assert_eq!(
         listed.json()?["models"],
-        json!([{ "id": STUDENT_MODEL, "tier": "student" }])
+        json!([{ "id": STUDENT_MODEL, "tier": "student", "vision": false }])
     );
     assert_ne!(asked.status, StatusCode::OK, "{}", asked.text);
     assert!(!asked.text.contains("event: done"), "{}", asked.text);

@@ -845,6 +845,7 @@ fn inference_backend(
             token_file,
             default_model,
             embedding_models,
+            vision_models,
             researcher,
         }) => {
             let embedders: Vec<String> = embedding_models
@@ -856,13 +857,18 @@ fn inference_backend(
                 )
                 .cloned()
                 .collect();
-            let student = tier_route("inference", endpoint, token_file, &embedders)?;
+            let readers = vision_models
+                .iter()
+                .map(|name| ModelId::new(name.clone()).map_err(AdapterError::RouterModel))
+                .collect::<Result<Vec<_>, _>>()?;
+            let student = tier_route("inference", endpoint, token_file, &embedders, &readers)?;
             let researcher = match researcher {
                 Some(section) => tier_route(
                     "inference.researcher",
                     &section.endpoint,
                     &section.token_file,
                     &embedders,
+                    &readers,
                 )?,
                 None => student.clone(),
             };
@@ -893,6 +899,7 @@ fn tier_route(
     endpoint: &Url,
     token_file: &Credential,
     embedding_models: &[String],
+    vision_models: &[ModelId],
 ) -> Result<TierRoute, AdapterError> {
     let token = token_file
         .read()
@@ -907,6 +914,7 @@ fn tier_route(
                     .map_err(|source| AdapterError::RouterEmbedding { section, source })
             })
             .collect::<Result<_, _>>()?,
+        vision_models: vision_models.to_vec(),
     })
 }
 

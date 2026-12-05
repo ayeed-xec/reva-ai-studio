@@ -6,6 +6,7 @@ type Schemas = components['schemas'];
 export type ChatMessage = Schemas['ChatMessage'];
 export type ChatDone = Schemas['ChatDone'];
 export type ChatModel = Schemas['ChatModel'];
+export type ChatAttachment = Schemas['ChatAttachment'];
 type ChatToken = Schemas['ChatToken'];
 type ChatFailure = Schemas['ChatFailure'];
 
@@ -83,4 +84,21 @@ export async function streamAnswer(
       end = buffer.indexOf('\n\n');
     }
   }
+}
+
+export const attachmentTypes = '.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.pptx';
+
+export async function uploadAttachment(file: File): Promise<ChatAttachment> {
+  const url = new URL('/api/chat/attachments', window.location.origin);
+  url.searchParams.set('name', file.name);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: file,
+  });
+  const body: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw refusal(response, body);
+  }
+  return body as ChatAttachment;
 }
