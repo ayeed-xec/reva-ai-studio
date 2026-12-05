@@ -135,3 +135,10 @@ export function stopWithNotebook(lab: string, notebook: string | null) {
     studioApi.POST('/api/notebooks/labs/{lab}/stop', { params: { path: { lab } }, body: { notebook } }),
   );
 }
+
+export type MyNotebook = components['schemas']['MyNotebook'];
+
+export const myNotebooksQuery = queryOptions({
+  queryKey: ['notebooks', 'mine'] as const,
+  queryFn: () => answerOf(studioApi.GET('/api/notebooks/mine')),
+});

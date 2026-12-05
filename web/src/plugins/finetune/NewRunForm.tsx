@@ -56,7 +56,7 @@ function EngineChoice({ engine, canUseStandard, freeSlots, onChange }: EngineCho
       label: 'Standard (GPU only)',
       hint: canUseStandard
         ? 'Runs inside your GPU booking. Best when the model fits the GPU.'
-        : 'Book a GPU first to use this engine.',
+        : 'Needs a booking. Book a GPU first to use this engine.',
       disabled: !canUseStandard,
     },
     {

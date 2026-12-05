@@ -27,4 +27,5 @@ export const homeQueries = {
   researchBoard: homeQuery('research-board', () => answerOf(studioApi.GET('/api/booking/researcher/board'))),
   myJobs: homeQuery('my-jobs', () => answerOf(studioApi.GET('/api/queue/board'))),
   myRuns: homeQuery('my-runs', () => answerOf(studioApi.GET('/api/finetune/runs'))),
+  runOptions: homeQuery('run-options', () => answerOf(studioApi.GET('/api/finetune/run-options'))),
 };

@@ -6,12 +6,21 @@ import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { classModelsQuery } from './api';
 import { modelName, tierName } from './modelName';
+import { useAudience } from '../../shell/audience';
 
 export default function ModelsPage() {
   const models = useQuery(classModelsQuery);
+  const audience = useAudience();
   return (
     <>
-      <PageHead title="Available models" subtitle="The models you can chat with, and the ones that make embeddings. Student models are open to every class; researcher models are listed only for people who may use them." />
+      <PageHead
+        title="Available models"
+        subtitle={
+          audience === 'student'
+            ? 'The models you can chat with in your classes, and the ones that make embeddings.'
+            : 'The models you can chat with, and the ones that make embeddings. Student models are open to every class; researcher models are listed only for people who may use them.'
+        }
+      />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {({ models: chat, embedding_models: embedding }) => {
           const list = [
@@ -25,7 +34,7 @@ export default function ModelsPage() {
             />
           ) : (
             <Table
-              caption="Models for classes"
+              caption={audience === 'student' ? 'Models for classes' : 'Models you can use'}
               rows={list}
               rowKey={(model) => model.id}
               columns={[

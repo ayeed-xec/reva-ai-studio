@@ -1,4 +1,5 @@
 mod access;
+mod batch_requests;
 mod batch_teams;
 mod batches;
 mod class_lists;

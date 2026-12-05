@@ -1,5 +1,6 @@
 import { useRights } from '../../shell/useRights';
 import { PageHead } from '../../ui/PageHead';
+import { BatchRequests } from './BatchRequests';
 import { GpuHourRequests } from './GpuHourRequests';
 import { ModelRequests } from './ModelRequests';
 import { StorageRequests } from './StorageRequests';
@@ -15,6 +16,7 @@ export default function RequestsPage() {
         {rights.everywhere('queue.approve_window') ? <WholeGpuRequests /> : null}
         {rights.everywhere('datasets.oversee') ? <StorageRequests /> : null}
         {rights.everywhere('models.review') ? <ModelRequests /> : null}
+        {rights.everywhere('people.manage_cohorts') ? <BatchRequests /> : null}
       </div>
     </>
   );

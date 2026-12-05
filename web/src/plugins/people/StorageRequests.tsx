@@ -4,6 +4,7 @@ import { Button } from '../../ui/Button';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import { decideStorage, storageRequestsKey, storageRequestsQuery, type StorageRequest } from './api';
+import { NothingWaiting, RequestSection } from './RequestSection';
 
 const GIB = 1024 ** 3;
 
@@ -37,19 +38,16 @@ export function StorageRequests() {
   });
 
   return (
-    <section aria-labelledby="storage-requests" className="grid gap-3">
-      <div>
-        <h2 id="storage-requests" className="text-base font-semibold text-ink">
-          Dataset storage
-        </h2>
-        <p className="text-sm text-muted">
-          People ask for more room for their datasets than their usual limit. Approving adds the amount they asked for.
-        </p>
-      </div>
+    <RequestSection
+      id="storage-requests"
+      title="Dataset storage"
+      waiting={requests.data?.length}
+      lead="People ask for more room for their datasets than their usual limit. Approving adds the amount they asked for."
+    >
       <QueryStatus query={requests} loading="Loading the requests" failure="The requests could not be loaded">
         {(list) =>
           list.length === 0 ? (
-            <p className="text-sm text-muted">No storage requests are waiting.</p>
+            <NothingWaiting what="storage requests" />
           ) : (
             <Table
               caption="Dataset storage requests waiting for a decision"
@@ -94,6 +92,6 @@ export function StorageRequests() {
           )
         }
       </QueryStatus>
-    </section>
+    </RequestSection>
   );
 }

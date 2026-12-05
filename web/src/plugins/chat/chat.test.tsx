@@ -246,10 +246,16 @@ describe('chat', () => {
 });
 
 describe('models', () => {
+  it('captions_the_list_for_a_student_as_models_for_classes', async () => {
+    renderStudio({ plugins, nav: r0StudentNav, path: '/models' });
+
+    expect(await screen.findByRole('table', { name: 'Models for classes' })).toBeInTheDocument();
+  });
+
   it('lists_the_student_models_for_faculty', async () => {
     renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
 
-    const table = await screen.findByRole('table', { name: 'Models for classes' });
+    const table = await screen.findByRole('table', { name: 'Models you can use' });
     expect(within(table).getByText(studentModel)).toBeInTheDocument();
   });
 
@@ -262,7 +268,7 @@ describe('models', () => {
     );
     renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
 
-    const table = await screen.findByRole('table', { name: 'Models for classes' });
+    const table = await screen.findByRole('table', { name: 'Models you can use' });
     expect(within(table).getByRole('row', { name: new RegExp(studentModel) })).toHaveTextContent('Chat');
     expect(within(table).getByRole('row', { name: /bge-small-en-v1\.5/ })).toHaveTextContent('Embeddings');
   });
@@ -279,7 +285,7 @@ describe('models', () => {
     );
     renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
 
-    const table = await screen.findByRole('table', { name: 'Models for classes' });
+    const table = await screen.findByRole('table', { name: 'Models you can use' });
     expect(within(table).getByRole('columnheader', { name: 'Tier' })).toBeInTheDocument();
     expect(within(table).getByRole('row', { name: /Llama-3\.2-1B-Instruct/ })).toHaveTextContent('Student');
     expect(within(table).getByRole('row', { name: /Qwen3\.8-27B-FP8/ })).toHaveTextContent('Researcher');
@@ -292,7 +298,7 @@ describe('models', () => {
     );
     renderStudio({ plugins, nav: r0AdminNav, path: '/models' });
 
-    const table = await screen.findByRole('table', { name: 'Models for classes' });
+    const table = await screen.findByRole('table', { name: 'Models you can use' });
     expect(within(table).getByRole('link', { name: 'Qwen3.8 27B FP8' })).toHaveAttribute('href', '/chat?model=Qwen3.8-27B-FP8');
     expect(within(table).getByRole('link', { name: 'Llama 3.2 1B' })).toHaveAttribute('href', '/chat?model=Llama-3.2-1B-Instruct');
     expect(within(table).queryByRole('link', { name: /bge/i })).toBeNull();

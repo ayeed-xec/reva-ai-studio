@@ -22,6 +22,7 @@ import {
   RequestsCard,
   TrainingQueueCard,
 } from './TaskCards';
+import { audienceOf, type Audience } from '../../shell/audience';
 
 interface Block {
   role: string;
@@ -53,14 +54,14 @@ function byRoles(roles: readonly string[]) {
   return (left: Block, right: Block) => rank(left) - rank(right);
 }
 
-function blocksFor(open: (path: string) => boolean): Block[] {
+function blocksFor(open: (path: string) => boolean, audience: Audience): Block[] {
   const learning: Block = {
     role: 'Student',
     title: 'Your learning',
     guide: open('/labs') ? <StudentLabGuide key="guide" gradingOpen={open('/grading')} /> : null,
     cards: [
       open('/labs') ? <MyLabsCard key="labs" /> : null,
-      open('/gpu-hours') ? <MyGpuTimeCard key="gpu-time" /> : null,
+      open('/gpu-hours') && audience === 'student' ? <MyGpuTimeCard key="gpu-time" /> : null,
       open('/grading') ? <MyGradesCard key="grades" /> : null,
     ].filter((card) => card !== null),
   };
@@ -112,7 +113,7 @@ export default function HomePage() {
   const links = sections.flatMap((section) => section.links).filter((link) => link.path !== '/');
   const openPaths = new Set(links.flatMap((link) => link.pages.map((page) => page.path)));
   const firstName = person.display_name.trim().split(/\s+/).at(0) ?? person.display_name;
-  const blocks = blocksFor((path) => openPaths.has(path)).sort(byRoles(person.roles));
+  const blocks = blocksFor((path) => openPaths.has(path), audienceOf(person.roles)).sort(byRoles(person.roles));
   const [firstLink] = links;
   return (
     <>
@@ -122,7 +123,11 @@ export default function HomePage() {
       ) : firstLink === undefined ? (
         <EmptyState
           title="No studio areas are open to you yet"
-          detail="Labs, GPU booking and the other areas of REVA AI Studio appear here once your faculty member or the AI Lab administrators give your account a role."
+          detail={
+            audienceOf(person.roles) === 'student'
+              ? 'Labs, GPU booking and the other areas of REVA AI Studio appear here once your faculty member or the AI Lab administrators give your account a role.'
+              : 'The areas of REVA AI Studio you can use appear here once the AI Lab administrators give your account a role.'
+          }
         />
       ) : (
         <EmptyState

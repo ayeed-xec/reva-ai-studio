@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod batch_requests;
 mod class_lists;
 mod cohort;
 mod error;
@@ -17,7 +18,7 @@ mod teachers;
 use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
-use crate::http::{cohorts, compute, teaching};
+use crate::http::{batch, cohorts, compute, teaching};
 
 pub use crate::class_lists::ClassLists;
 pub use crate::grants::GrantLedger;
@@ -137,6 +138,14 @@ impl Plugin for People {
                 "/teaching/cohorts/{cohort}/roster",
                 VIEW_OWN_COHORTS,
                 post(cohorts::import),
+            )
+            .route("/batch-requests/mine", VIEW_OWN_COHORTS, get(batch::mine))
+            .route("/batch-requests", VIEW_OWN_COHORTS, post(batch::submit))
+            .route("/batch-requests/open", MANAGE_COHORTS, get(batch::open))
+            .route(
+                "/batch-requests/{request}/decide",
+                MANAGE_COHORTS,
+                post(batch::decide),
             )
             .route("/grants/mine", REQUEST_COMPUTE, get(compute::mine))
             .route("/grants/requests", REQUEST_COMPUTE, post(compute::submit))

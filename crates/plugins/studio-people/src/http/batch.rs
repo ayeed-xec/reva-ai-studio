@@ -1,0 +1,49 @@
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use studio_plugin::{Caller, PluginState, Problem};
+use uuid::Uuid;
+
+use crate::batch_requests::{
+    self as service, BatchRequestDecision, BatchRequestDraft, BatchRequestList, MyBatchRequest,
+};
+
+pub(crate) async fn mine(
+    State(state): State<PluginState>,
+    caller: Caller,
+) -> Result<Json<MyBatchRequest>, Problem> {
+    Ok(Json(service::mine(state.db.pool(), caller.user()).await?))
+}
+
+pub(crate) async fn submit(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Json(draft): Json<BatchRequestDraft>,
+) -> Result<(StatusCode, Json<MyBatchRequest>), Problem> {
+    let mine = service::submit(state.db.pool(), caller.user(), draft, state.clock.now()).await?;
+    Ok((StatusCode::CREATED, Json(mine)))
+}
+
+pub(crate) async fn open(
+    State(state): State<PluginState>,
+) -> Result<Json<BatchRequestList>, Problem> {
+    Ok(Json(service::open(state.db.pool()).await?))
+}
+
+pub(crate) async fn decide(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+    Json(decision): Json<BatchRequestDecision>,
+) -> Result<Json<BatchRequestList>, Problem> {
+    Ok(Json(
+        service::decide(
+            state.db.pool(),
+            id,
+            caller.user(),
+            decision,
+            state.clock.now(),
+        )
+        .await?,
+    ))
+}

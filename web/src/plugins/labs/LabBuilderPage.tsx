@@ -12,6 +12,7 @@ import { myLabsQuery } from './api';
 import { teamSummary } from './labels';
 import { ClassSlotsPanel } from './ClassSlotsPanel';
 import { NewLabForm } from './NewLabForm';
+import { NoBatchState, useHasNoBatch } from '../../shell/NoBatch';
 
 function focusNewLab() {
   document.querySelector<HTMLInputElement>('form[aria-label="New lab"] input')?.focus();
@@ -108,12 +109,14 @@ function MyLabs() {
 }
 
 export default function LabBuilderPage() {
+  const noBatch = useHasNoBatch();
   return (
     <div className="flex flex-col gap-4">
       <PageHead
         title="Build and publish labs"
         subtitle="Create a lab, add its teaching team and publish it to a batch. Published versions never change."
       />
+      {noBatch ? <NoBatchState /> : null}
       <MyLabs />
       <NewLabForm />
       <ClassSlotsPanel />

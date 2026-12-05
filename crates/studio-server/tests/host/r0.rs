@@ -59,7 +59,7 @@ fn r0_routes() -> Vec<R0Route> {
             Method::GET,
             "/api/releases/status",
             None,
-            &[Student, Faculty, Admin],
+            &[Student, Faculty, Researcher, Admin],
         ),
     ]
 }

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
@@ -33,6 +33,7 @@ describe('role homes', () => {
             student_id: 's1',
             student_name: 'Meera Rao',
             batch: 'CSE 3A',
+            needs_support: true,
             hours: 4,
             slice_gb: 10,
             reason: 'Final project',
@@ -118,13 +119,14 @@ describe('role homes', () => {
     renderStudio({ plugins, nav: liveAdminNav });
 
     const guide = await card('Set up a class');
-    expect(await within(guide).findByText('3 of 4 done')).toBeInTheDocument();
+    expect(await within(guide).findByText('3 of 5 done')).toBeInTheDocument();
     const steps = within(guide).getAllByRole('listitem');
     expect(steps.map((step) => step.querySelector('span.font-semibold')?.textContent)).toEqual([
       'Add people (done)',
       'Create a batch (done)',
       'Import students (done)',
       'Assign faculty (next step)',
+      'Fill in the help contact',
     ]);
     expect(steps[3]).toHaveAttribute('aria-current', 'step');
     expect(within(guide).getByRole('link', { name: 'Assign faculty' })).toHaveAttribute('href', '/admin/batches/b1');
@@ -250,7 +252,7 @@ describe('role homes', () => {
     renderStudio({ plugins, nav: researcherNav });
 
     const bookings = await card('My GPU bookings');
-    expect(await within(bookings).findByText('Nothing booked. You can book up to 10 h.')).toBeInTheDocument();
+    expect(await within(bookings).findByText('Nothing booked. You have 10 h of GPU hours to book.')).toBeInTheDocument();
     expect(within(bookings).getByRole('link', { name: 'Book a GPU' })).toHaveAttribute('href', '/research');
     expect(await card('My training jobs')).toBeInTheDocument();
     const runs = await card('My fine-tune runs');
@@ -259,6 +261,27 @@ describe('role homes', () => {
       '/finetune/new',
     );
     expect(blockTitles()).toEqual(['Your projects']);
+  });
+
+  it('hides_the_fine_tune_card_when_there_is_nowhere_to_run', async () => {
+    server.use(
+      serveApi('/api/finetune/run-options', {
+        scope: 'research',
+        templates: [],
+        models: [],
+        bookings: [],
+        class: null,
+        can_open_lab_windows: false,
+        aidaptiv: null,
+      }),
+    );
+    renderStudio({ plugins, nav: researcherNav });
+
+    expect(await card('My GPU bookings')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'My fine-tune runs' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('link', { name: 'Start a fine-tune run' })).not.toBeInTheDocument();
   });
 
   it('gives_a_person_with_two_roles_one_block_per_role', async () => {

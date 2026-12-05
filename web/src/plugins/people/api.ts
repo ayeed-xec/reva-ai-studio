@@ -270,3 +270,21 @@ export function servingLink(request: ModelReview) {
   });
   return `/clusterops/serving?${query.toString()}`;
 }
+
+export type BatchRequest = Schemas['BatchRequest'];
+
+export const batchRequestsQuery = queryOptions({
+  queryKey: ['people', 'batch-requests', 'open'],
+  queryFn: async () => (await answerOf(studioApi.GET('/api/people/batch-requests/open'))).requests,
+});
+
+export async function decideBatchRequest(request: string, added: boolean) {
+  return (
+    await answerOf(
+      studioApi.POST('/api/people/batch-requests/{request}/decide', {
+        params: { path: { request } },
+        body: { added },
+      }),
+    )
+  ).requests;
+}

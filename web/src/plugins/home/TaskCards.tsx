@@ -409,13 +409,15 @@ export function MyGpuTimeCard() {
       summarize={({ balance, requests }): TaskSummary => {
         const asking = requests.filter((request) => request.status === 'pending' || request.status === 'endorsed').length;
         const left = balance.remaining_minutes;
+        const never = balance.granted_minutes === 0;
         const until = balance.next_expiry === null ? '' : `, until ${when(balance.next_expiry)}`;
         return {
-          tone: left === 0 ? 'warn' : 'ok',
-          status: left === 0 ? 'None left' : `${hoursAndMinutes(left)} left`,
-          headline:
-            left === 0
-              ? 'You have no GPU time left. Ask for more if your work needs it.'
+          tone: never ? 'neutral' : left === 0 ? 'warn' : 'ok',
+          status: never ? 'No GPU hours' : left === 0 ? 'None left' : `${hoursAndMinutes(left)} left`,
+          headline: never
+            ? 'No GPU hours. You only need hours for project work outside class.'
+            : left === 0
+              ? 'You have used all your GPU time. Ask for more if your work needs it.'
               : `You have ${hoursAndMinutes(left)} of GPU time left${until}.`,
           items:
             asking === 0
@@ -428,7 +430,7 @@ export function MyGpuTimeCard() {
                     to: '/gpu-hours',
                   },
                 ],
-          action: { label: 'Ask for more GPU time', to: '/gpu-hours' },
+          action: { label: never ? 'Ask for GPU time' : 'Ask for more GPU time', to: '/gpu-hours' },
         };
       }}
     />
@@ -487,13 +489,22 @@ export function MyBookingsCard() {
             return flag === undefined ? [] : [{ booking, flag }];
           })
           .sort(byTime((row) => row.booking.starts_at ?? row.booking.created_at));
+        if (available === 0 && coming.length === 0) {
+          return {
+            tone: 'neutral',
+            status: 'No GPU hours',
+            headline: 'You need GPU hours before you can book.',
+            items: [],
+            action: { label: 'Ask for GPU time', to: '/gpu-hours' },
+          };
+        }
         return {
           tone: coming.length === 0 ? 'neutral' : 'info',
           status: coming.length === 0 ? 'None booked' : `${count(coming.length)} booked`,
           headline:
             coming.length === 0
-              ? `Nothing booked. You can book up to ${hoursAndMinutes(available)}.`
-              : `You can still book ${hoursAndMinutes(available)}.`,
+              ? `Nothing booked. You have ${hoursAndMinutes(available)} of GPU hours to book.`
+              : `You have ${hoursAndMinutes(available)} of GPU hours left to book.`,
           items: first(coming).map(({ booking, flag }) => ({
             key: booking.id,
             label: booking.starts_at === null ? 'Waiting for a free GPU' : when(booking.starts_at),
@@ -549,8 +560,19 @@ const runStates: Readonly<Record<Schemas['FinetuneRunState'], { flag: string; to
   stopped: { flag: 'Stopped', tone: 'neutral' },
 };
 
+function canStartRun(options: Schemas['FinetuneRunOptions']) {
+  if (options.class !== null) {
+    return true;
+  }
+  return options.scope === 'research' && (options.bookings.length > 0 || options.aidaptiv !== null);
+}
+
 export function MyRunsCard() {
   const query = useQuery(homeQueries.myRuns);
+  const options = useQuery(homeQueries.runOptions).data;
+  if (options !== undefined && !canStartRun(options) && query.data?.runs.length === 0) {
+    return null;
+  }
   return (
     <TaskCard
       title="My fine-tune runs"

@@ -6,12 +6,15 @@ import { Field, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
-import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { approvalsQuery, approveGrantRequest, declineGrantRequest, type ComputeRequest } from './api';
+import { NothingWaiting, RequestSection } from './RequestSection';
 import { dayOf, defaultExpiry, endOfDay, hoursCount, isOpen, outcome, shareName } from './gpuHours';
 
 function endorsement(request: ComputeRequest): { label: string; tone: PillTone } {
+  if (!request.needs_support) {
+    return { label: 'Asked the AI Lab directly', tone: 'neutral' };
+  }
   return request.status === 'endorsed'
     ? { label: `Endorsed by ${request.endorsed_by ?? 'a teacher'}`, tone: 'ok' }
     : { label: 'Not endorsed yet', tone: 'warn' };
@@ -149,42 +152,32 @@ function Decided({ requests }: { requests: readonly ComputeRequest[] }) {
 export function GpuHourRequests() {
   const requests = useQuery(approvalsQuery);
   return (
-    <section aria-labelledby="gpu-hour-requests" className="grid gap-3">
-      <div>
-        <h2 id="gpu-hour-requests" className="text-base font-semibold text-ink">
-          GPU hours
-        </h2>
-        <p className="text-sm text-muted">
-          Requests for hours on the bookable research GPUs. Choose how many hours to give and the date they must be used
-          by, or decline with a note. The person who asked is told either way. Students do not need hours for class
-          fine-tuning: they use the class pool during lab windows.
-        </p>
-      </div>
+    <RequestSection
+      id="gpu-hour-requests"
+      title="GPU hours"
+      waiting={requests.data?.filter(isOpen).length}
+      lead="Requests for hours on the bookable research GPUs. Choose how many hours to give and the date they must be used by, or decline with a note. The person who asked is told either way. Students do not need hours for class fine-tuning: they use the class pool during lab windows."
+    >
       <QueryStatus query={requests} loading="Loading requests" failure="The requests could not be loaded">
         {(list) => {
           const open = list.filter(isOpen);
           const decided = list.filter((request) => !isOpen(request));
           return (
             <div className="grid gap-4">
-              <Panel title="Waiting for a decision">
-                {open.length === 0 ? (
-                  <EmptyState
-                    title="Nothing is waiting"
-                    detail="New requests appear here. There is nothing for you to do right now."
-                  />
-                ) : (
-                  <ul className="grid gap-3">
-                    {open.map((request) => (
-                      <Decision key={request.id} request={request} />
-                    ))}
-                  </ul>
-                )}
-              </Panel>
+              {open.length === 0 ? (
+                <NothingWaiting what="GPU hour requests" />
+              ) : (
+                <ul className="grid gap-3">
+                  {open.map((request) => (
+                    <Decision key={request.id} request={request} />
+                  ))}
+                </ul>
+              )}
               {decided.length === 0 ? null : <Decided requests={decided} />}
             </div>
           );
         }}
       </QueryStatus>
-    </section>
+    </RequestSection>
   );
 }

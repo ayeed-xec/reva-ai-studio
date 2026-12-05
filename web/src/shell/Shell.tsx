@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, type MouseEvent, type RefObject } fr
 import { Outlet, useLocation } from 'react-router';
 import { signOut } from '../api/client';
 import { Toaster } from '../ui/Toaster';
-import { ErrorState, PageSkeleton } from '../ui/states';
+import { ErrorState, HelpContactContext, PageSkeleton } from '../ui/states';
 import { describeNavFailure, isSignedOut } from './failure';
 import { PageTrail } from './PageTrail';
 import type { StudioPlugin } from './plugin';
@@ -69,6 +69,7 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
     mutationFn: signOut,
     onSuccess: () => queryClient.resetQueries(),
   });
+  const contact = useQuery(adminContactQuery).data;
   const workspace = useMemo(
     () => (nav.data === undefined ? null : buildWorkspace(nav.data, plugins)),
     [nav.data, plugins],
@@ -102,8 +103,10 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
     }
     return (
       <WorkspaceContext.Provider value={workspace}>
-        <PageTrail />
-        <Outlet />
+        <HelpContactContext.Provider value={contact ?? null}>
+          <PageTrail />
+          <Outlet />
+        </HelpContactContext.Provider>
       </WorkspaceContext.Provider>
     );
   }

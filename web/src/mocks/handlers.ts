@@ -123,6 +123,36 @@ export const handlers = [
   serveApi("/api/grading/assignments", { assignments: [] }),
   serveApi("/api/grading/my/assignments", { assignments: [] }),
   serveApi("/api/finetune/runs", { runs: [], cluster_reachable: true }),
+  serveApi("/api/people/teaching/cohorts", {
+    cohorts: [
+      {
+        id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4d01",
+        name: "CSE 3A",
+        programme: null,
+        year_of_study: 3,
+        enrolled: 30,
+        faculty: [],
+      },
+    ],
+  }),
+  serveApi("/api/people/batch-requests/mine", { request: null }),
+  serveApi("/api/finetune/run-options", {
+    scope: "research",
+    templates: [],
+    models: [],
+    bookings: [
+      {
+        id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4c01",
+        slice: "R1",
+        memory_gib: 48,
+        starts_at: "2026-12-01T08:30:00Z",
+        ends_at: "2026-12-01T10:30:00Z",
+      },
+    ],
+    class: null,
+    can_open_lab_windows: false,
+    aidaptiv: null,
+  }),
 ];
 
 export function resetMockSession() {

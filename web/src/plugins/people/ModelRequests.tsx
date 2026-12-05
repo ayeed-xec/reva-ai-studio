@@ -7,6 +7,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Field, TextArea } from '../../ui/Field';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
+import { NothingWaiting, RequestSection } from './RequestSection';
 import {
   approveModel,
   declineModel,
@@ -176,20 +177,16 @@ export function ModelRequests() {
   }
 
   return (
-    <section aria-labelledby="model-requests" className="grid gap-3">
-      <div>
-        <h2 id="model-requests" className="text-base font-semibold text-ink">
-          Researchers&apos; own models
-        </h2>
-        <p className="text-sm text-muted">
-          Researchers ask to share a model they added. Approving copies it to the shared models folder; you then turn
-          it on in the cluster console, where the change is drafted, approved and applied as usual.
-        </p>
-      </div>
+    <RequestSection
+      id="model-requests"
+      title="Researchers' own models"
+      waiting={requests.data?.length}
+      lead="Researchers ask to share a model they added. Approving copies it to the shared models folder; you then turn it on in the cluster console, where the change is drafted, approved and applied as usual."
+    >
       <QueryStatus query={requests} loading="Loading the requests" failure="The requests could not be loaded">
         {(list) =>
           list.length === 0 ? (
-            <p className="text-sm text-muted">No model requests are waiting.</p>
+            <NothingWaiting what="model requests" />
           ) : (
             <Table
               caption="Requests to share researchers' own models"
@@ -231,6 +228,6 @@ export function ModelRequests() {
           }}
         />
       )}
-    </section>
+    </RequestSection>
   );
 }

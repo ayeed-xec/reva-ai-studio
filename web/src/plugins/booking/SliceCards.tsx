@@ -27,11 +27,12 @@ function occupant(slice: AllocatedSlice): string {
 
 interface SliceCardProps {
   slice: AllocatedSlice;
+  compared: boolean;
   busy: boolean;
   onRelease: (id: string) => void;
 }
 
-function SliceCard({ slice, busy, onRelease }: SliceCardProps) {
+function SliceCard({ slice, compared, busy, onRelease }: SliceCardProps) {
   const look = standing(slice);
   const holding = slice.holding;
   return (
@@ -45,8 +46,8 @@ function SliceCard({ slice, busy, onRelease }: SliceCardProps) {
           <p className="text-xs text-muted">{slice.purpose}</p>
         </div>
         <div className="flex flex-wrap justify-end gap-1">
-          {slice.checked ? null : <Pill tone="neutral">Not checked yet</Pill>}
-          {slice.drift ? <Pill tone="err">Drift</Pill> : null}
+          {slice.checked || !compared ? null : <Pill tone="neutral">Not compared yet</Pill>}
+          {slice.drift ? <Pill tone="err">Unbooked use</Pill> : null}
           <Pill tone={look.tone}>{look.label}</Pill>
         </div>
       </div>
@@ -70,11 +71,12 @@ function SliceCard({ slice, busy, onRelease }: SliceCardProps) {
 
 interface SliceCardsProps {
   slices: readonly AllocatedSlice[];
+  compared: boolean;
   busy: boolean;
   onRelease: (id: string) => void;
 }
 
-export function SliceCards({ slices, busy, onRelease }: SliceCardsProps) {
+export function SliceCards({ slices, compared, busy, onRelease }: SliceCardsProps) {
   const nodes = [...new Set(slices.map((slice) => slice.node))];
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
@@ -84,7 +86,7 @@ export function SliceCards({ slices, busy, onRelease }: SliceCardsProps) {
             {slices
               .filter((slice) => slice.node === node)
               .map((slice) => (
-                <SliceCard key={slice.id} slice={slice} busy={busy} onRelease={onRelease} />
+                <SliceCard key={slice.id} slice={slice} compared={compared} busy={busy} onRelease={onRelease} />
               ))}
           </div>
         </Panel>

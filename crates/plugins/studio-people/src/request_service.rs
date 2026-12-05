@@ -71,6 +71,7 @@ impl Directory {
                 batch: batches
                     .first()
                     .and_then(|batch| self.batch_names.get(batch).cloned()),
+                needs_support: !batches.is_empty(),
                 hours: row.requested_minutes.unsigned_abs() / MINUTES_PER_HOUR,
                 slice_gb: row.slice_gb.unsigned_abs(),
                 reason: row.reason,
@@ -237,7 +238,12 @@ pub(crate) fn notice(decided: &RequestView) -> Option<NotificationRequested> {
         (DECLINED, _) => (
             "declined",
             format!(
-                "Talk to your teacher or the AI Lab administrators if you still need GPU time.{}",
+                "{}{}",
+                if decided.needs_support {
+                    "Talk to your teacher or the AI Lab administrators if you still need GPU time."
+                } else {
+                    "Talk to the AI Lab administrators if you still need GPU time."
+                },
                 note_text(decided.decision_note.as_deref()),
             ),
         ),

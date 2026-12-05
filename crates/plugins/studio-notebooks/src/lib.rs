@@ -134,6 +134,11 @@ impl Plugin for Notebooks {
     fn routes(&self) -> Routes {
         let shared = Extension(Arc::clone(&self.shared));
         Routes::new()
+            .route(
+                "/mine",
+                OPEN,
+                get(versions::http::mine).layer(shared.clone()),
+            )
             .route("/labs/{lab}", OPEN, get(http::page).layer(shared.clone()))
             .route(
                 "/labs/{lab}/start",

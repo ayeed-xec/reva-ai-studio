@@ -2,16 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { useShellNav } from '../../shell/useShellNav';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
 import { chatModelsQuery } from './api';
 import { Conversation } from './Conversation';
 import { answeredBy } from './modelName';
+import { useAudience } from '../../shell/audience';
 
 export default function ChatPage() {
   const models = useQuery(chatModelsQuery);
-  const student = useShellNav().data?.person.roles.includes('Student') ?? false;
+  const audience = useAudience();
+  const student = audience === 'student';
   const [search] = useSearchParams();
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const list = models.data ?? [];
@@ -24,7 +25,7 @@ export default function ChatPage() {
     <>
       <PageHead
         title="Chat"
-        subtitle={`Ask ${who} anything about your course. It can be wrong, so check important answers.`}
+        subtitle={`Ask ${who} anything ${student ? 'about your course' : 'about your teaching or research'}. It can be wrong, so check important answers.`}
       />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {(loaded) =>

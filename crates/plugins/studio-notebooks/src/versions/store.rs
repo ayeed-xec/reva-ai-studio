@@ -129,3 +129,36 @@ pub(crate) async fn insert_and_trim(
     transaction.commit().await?;
     Ok((version, dropped))
 }
+
+pub(crate) struct Kept {
+    pub lab: Uuid,
+    pub versions: i64,
+    pub saved_at: OffsetDateTime,
+    pub latest: Uuid,
+    pub previous: Option<Uuid>,
+}
+
+pub(crate) async fn kept_by(pool: &PgPool, student: Uuid) -> Result<Vec<Kept>, sqlx::Error> {
+    let rows: Vec<(Uuid, i64, OffsetDateTime, Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT lab_id, count(*), max(created_at),
+                (array_agg(id ORDER BY created_at DESC, id DESC))[1],
+                (array_agg(id ORDER BY created_at DESC, id DESC))[2]
+         FROM notebooks_versions
+         WHERE student_id = $1
+         GROUP BY lab_id
+         ORDER BY max(created_at) DESC",
+    )
+    .bind(student)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(lab, versions, saved_at, latest, previous)| Kept {
+            lab,
+            versions,
+            saved_at,
+            latest,
+            previous,
+        })
+        .collect())
+}
