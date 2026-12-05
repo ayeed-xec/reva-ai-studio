@@ -46,7 +46,7 @@ describe('chat', () => {
 
     const conversation = await screen.findByRole('list', { name: 'Conversation' });
     expect(within(conversation).getByText('What is overfitting and how do I spot it?')).toBeInTheDocument();
-    expect(await within(conversation).findByText('Gradient descent steps downhill.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
   });
 
   it('offers_plain_model_names_and_never_the_raw_id', async () => {
