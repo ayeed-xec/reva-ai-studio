@@ -10,7 +10,7 @@ export default function FeaturesPage() {
     <>
       <PageHead
         title="Features"
-        subtitle="Turn parts of the studio on or off and choose who may use them. studio.toml decides which features are available; this page decides whether each one is on. Changes apply straight away, with no restart."
+        subtitle="Turn parts of the studio on or off and choose who may use them. Which features are available is set in the server configuration file (ask IT to change it); this page decides whether each one is on. Changes apply straight away, with no restart."
       />
       <QueryStatus
         query={features}

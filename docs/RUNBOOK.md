@@ -886,7 +886,7 @@ Check: on **Learn, Datasets**, **Connect OneDrive**, sign in with Microsoft and 
 
 `studio.toml` `[plugins] enabled` decides which features are available; **Administration, Features** decides whether each available one is on, and sets its rules. The screen wins for on and off; it cannot add a feature that `studio.toml` does not list. Changes apply at once, with no restart, and stay across restarts.
 
-1. **Administration, Features**. Each card names the feature, says in one line what it does, and shows its switch and its rules. Access, Admin, People and What's built show **Always on**: the studio needs them to sign people in and manage them.
+1. **Administration, Features**. Each card names the feature, says in one line what it does, and shows its switch and its rules. Access, Admin, People and What's new show **Always on**: the studio needs them to sign people in and manage them.
 2. Change the switch or a rule and **Save**. The card lists what changed. Turning off a feature that still has work running (a booked GPU session, a fine-tuning run, a waiting background task) first shows that work and asks again. Running work is not stopped; waiting work waits until the feature is back on.
 3. While a feature is off, people no longer see it in the menu and its pages say "This feature is turned off by your administrator."
 

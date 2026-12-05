@@ -331,7 +331,7 @@ pub(crate) async fn approve(
         .ok_or_else(|| ModelsError::Refused("The model is no longer ready to share.".to_owned()))?;
     let target = desk.settings.target(&row.tier).ok_or_else(|| {
         ModelsError::Refused(format!(
-            "No shared model folder is set up for the {} tier in studio.toml.",
+            "No shared model folder is set up for the {} tier in the server configuration file (ask IT to change it).",
             row.tier
         ))
     })?;

@@ -19,6 +19,7 @@ use crate::jobs::Deliver;
 use crate::store::{self, DeliveryRow, NewDelivery, PreferencesRow, Settlement, TemplateRow};
 
 const DELIVERY_LOG_LENGTH: i64 = 200;
+const TEST_TOPIC: &str = "notifications.test";
 
 struct Destination {
     channel: ChannelKind,
@@ -40,6 +41,36 @@ enum Attempt {
 pub(crate) async fn request_delivery(
     state: &PluginState,
     request: NotificationRequested,
+) -> Result<(), NotificationsError> {
+    queue(state, request, false).await
+}
+
+pub(crate) async fn send_test(
+    state: &PluginState,
+    user: UserId,
+    mail_ready: bool,
+) -> Result<ChannelKind, NotificationsError> {
+    let preferences = preferences(state, user).await?;
+    let channel = match &preferences.channel {
+        Channel::Muted => return Err(NotificationsError::NothingToTest),
+        Channel::Email if !mail_ready => return Err(NotificationsError::MailNotSetUp),
+        Channel::Email => "email",
+        Channel::Teams(_) => "Teams",
+    };
+    let request = NotificationRequested {
+        recipient: user,
+        topic: TEST_TOPIC,
+        reference: DeliveryId::generate().to_string(),
+        facts: BTreeMap::from([("channel", channel.to_owned())]),
+    };
+    queue(state, request, true).await?;
+    Ok(preferences.channel.kind())
+}
+
+async fn queue(
+    state: &PluginState,
+    request: NotificationRequested,
+    at_once: bool,
 ) -> Result<(), NotificationsError> {
     let topic = Topic::new(request.topic)?;
     let recipient = request.recipient.as_uuid();
@@ -68,7 +99,11 @@ pub(crate) async fn request_delivery(
         },
     };
     let now = state.clock.now();
-    let deliver_after = preferences.deliver_after(now);
+    let deliver_after = if at_once {
+        now
+    } else {
+        preferences.deliver_after(now)
+    };
     let facts: Map<String, Value> = request
         .facts
         .into_iter()

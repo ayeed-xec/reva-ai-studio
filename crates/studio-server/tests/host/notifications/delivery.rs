@@ -6,7 +6,7 @@ use studio_ports::identity::EmailAddress;
 use studio_ports::notifier::{ChannelName, Notification, NotifyError, Recipient};
 use studio_server::runner::{JobOutcome, backoff};
 
-use super::studio;
+use super::{studio, studio_sending_mail};
 use crate::support::TestResult;
 
 fn unavailable() -> NotifyError {
@@ -308,5 +308,86 @@ async fn records_a_person_without_an_email_address_as_failed() -> TestResult {
             .starts_with("Asha Rao has no email address on record.")
     );
     assert_eq!(studio.runner.tick().await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn sends_a_test_message_at_once_even_in_quiet_hours() -> TestResult {
+    let studio = studio().await?;
+    let asha = studio
+        .person("Asha Rao", Some("asha.rao@example.org"))
+        .await?;
+    studio
+        .as_person(
+            asha,
+            Method::PUT,
+            "/api/notifications/preferences",
+            Some(&json!({
+                "channel": "email",
+                "teams_channel": null,
+                "quiet_hours": { "from_minute": 0, "until_minute": 1439 },
+                "utc_offset_minutes": 0,
+            })),
+        )
+        .await?;
+
+    let answer = studio
+        .as_person(asha, Method::POST, "/api/notifications/test", None)
+        .await?;
+    studio.next_attempt().await?;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.json()?, json!({ "channel": "email" }));
+    let sent = studio.notifier.sent();
+    assert_eq!(
+        sent.iter()
+            .map(|notification| (notification.subject.as_str(), notification.body.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            "A test message from REVA AI Studio",
+            "This is the test you asked for. If you can read it, notifications reach you by email."
+        )]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn refuses_a_test_when_there_is_nowhere_to_send_it() -> TestResult {
+    let muted_studio = studio().await?;
+    let asha = muted_studio.person("Asha Rao", None).await?;
+    muted_studio
+        .as_person(
+            asha,
+            Method::PUT,
+            "/api/notifications/preferences",
+            Some(&json!({
+                "channel": "muted",
+                "teams_channel": null,
+                "quiet_hours": null,
+                "utc_offset_minutes": 0,
+            })),
+        )
+        .await?;
+    let no_mail = studio_sending_mail(false).await?;
+    let ravi = no_mail
+        .person("Ravi Kumar", Some("ravi.kumar@example.org"))
+        .await?;
+
+    let muted = muted_studio
+        .as_person(asha, Method::POST, "/api/notifications/test", None)
+        .await?;
+    let unsent = no_mail
+        .as_person(ravi, Method::POST, "/api/notifications/test", None)
+        .await?;
+    let preferences = no_mail
+        .as_person(ravi, Method::GET, "/api/notifications/preferences", None)
+        .await?;
+
+    assert_eq!(muted.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(muted.json()?["code"], "notifications_off");
+    assert_eq!(unsent.status, StatusCode::CONFLICT);
+    assert_eq!(unsent.json()?["code"], "email_not_set_up");
+    assert_eq!(preferences.json()?["email_ready"], false);
+    assert_eq!(no_mail.notifier.sent().len(), 0);
     Ok(())
 }

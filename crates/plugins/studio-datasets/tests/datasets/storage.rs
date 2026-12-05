@@ -101,6 +101,28 @@ async fn an_approved_storage_request_raises_the_limit() -> TestResult {
     assert_eq!(storage.body["limit_bytes"], 3 * GIB);
     assert_eq!(storage.body["requests"][0]["status"], "approved");
     assert_eq!(storage.body["requests"][0]["granted_gib"], 2);
+    let told = studio.told().await?;
+    assert_eq!(
+        told.iter()
+            .map(|request| (
+                request.recipient.as_uuid(),
+                request.topic,
+                request.facts.clone()
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            student.id,
+            "datasets.storage_decided",
+            std::collections::BTreeMap::from([
+                ("decision", "approved".to_owned()),
+                (
+                    "extra",
+                    "You have 2 GB more to keep datasets in.".to_owned()
+                ),
+                ("note", "Two is enough for now".to_owned()),
+            ]),
+        )]
+    );
     let twice = studio
         .send(
             &admin,

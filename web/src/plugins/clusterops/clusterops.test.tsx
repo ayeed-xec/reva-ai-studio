@@ -114,8 +114,18 @@ describe('cluster console', () => {
     expect(await screen.findByRole('link', { name: 'Open servers and gpus' })).toBeInTheDocument();
     const bar = screen.getByRole('note', { name: 'Console practice mode' });
     expect(bar).toHaveTextContent(/nothing is sent to the cluster/);
-    expect(bar).toHaveTextContent(/Fine-tuning, bookings and the queue are not covered/);
-    expect(screen.getByText('Still done in Rancher for now: people and access.')).toBeInTheDocument();
+    expect(bar).toHaveTextContent(/Fine-tuning, bookings and the training queue are not part of practice mode/);
+    expect(screen.getByRole('link', { name: 'Open people and access' })).toHaveAttribute('href', '/admin/users');
+    expect(screen.queryByText(/Still done in Rancher for now/)).not.toBeInTheDocument();
+    const console = screen.getByRole('navigation', { name: 'Cluster console' });
+    expect(within(console).getAllByRole('group').map((group) => group.getAttribute('aria-label'))).toEqual([
+      'Health',
+      'Models',
+      'Storage',
+      'Sessions',
+      'History',
+    ]);
+    expect(within(within(console).getByRole('group', { name: 'Models' })).getByRole('link', { name: 'Model files' })).toBeInTheDocument();
     const checks = await screen.findByRole('list', { name: 'Readiness checks' });
     expect(within(checks).getByText('Blocks')).toBeInTheDocument();
     expect(within(checks).getByText(/is not the studio helper image/)).toBeInTheDocument();
@@ -130,8 +140,69 @@ describe('cluster console', () => {
     renderStudio({ plugins, nav, path: '/clusterops/servers' });
 
     expect(await screen.findByRole('note', { name: 'Console practice mode' })).toHaveTextContent(
-      /Console practice mode \(console actions only\)/,
+      /Practice mode:/,
     );
+  });
+
+  it('shortens_pinned_image_names_and_keeps_the_digest_in_a_tooltip', async () => {
+    const image = 'ghcr.io/ayeed-xec/reva-helper:1.4@sha256:0123456789abcdef';
+    server.use(
+      serveApi('/api/clusterops/readiness', {
+        dry_run_only: true,
+        ready_to_leave_practice: true,
+        helper_image: image,
+        data_dir: '/mnt/reva-data',
+        findings: [
+          { id: 'helper_tool', label: 'The helper image has the download tool', verdict: 'ready', detail: `${image} is the studio's helper image, pinned by digest.` },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops' });
+
+    const checks = await screen.findByRole('list', { name: 'Readiness checks' });
+    expect(within(checks).getByText('reva-helper:1.4')).toHaveAttribute('title', image);
+    expect(screen.queryByText(image)).not.toBeInTheDocument();
+  });
+
+  it('folds_the_system_spaces_away_until_asked', async () => {
+    server.use(
+      serveApi('/api/clusterops/namespaces', {
+        spaces: [
+          { name: 'reva-inference', watched: true, programs: 4, in_trouble: 0, gpus_in_use: 2 },
+          { name: 'kube-system', watched: false, programs: 12, in_trouble: 0, gpus_in_use: 0 },
+          { name: 'cattle-monitoring-system', watched: false, programs: 6, in_trouble: 0, gpus_in_use: 0 },
+        ],
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/clusterops/spaces' });
+
+    const spaces = await screen.findByRole('table', { name: 'Spaces' });
+    expect(within(spaces).getByText('reva-inference')).toBeInTheDocument();
+    expect(screen.queryByText('kube-system')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show system spaces (2)' }));
+    const system = screen.getByRole('table', { name: 'System spaces' });
+    expect(within(system).getByText('kube-system')).toBeInTheDocument();
+    expect(within(system).getByText('cattle-monitoring-system')).toBeInTheDocument();
+  });
+
+  it('says_in_plain_words_when_the_studio_lacks_a_cluster_permission', async () => {
+    server.use(
+      http.get('*/api/clusterops/namespaces', () =>
+        HttpResponse.json(
+          {
+            code: 'cluster_permission',
+            message: "REVA AI Studio's access key may not list namespaces; ask the cluster administrator to grant that permission",
+          },
+          { status: 502 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/clusterops/spaces' });
+
+    expect(await screen.findByText(/The studio is not allowed to read this from the cluster yet/)).toBeInTheDocument();
+    const details = screen.getByText('Details');
+    await user.click(details);
+    expect(screen.getByText(/may not list namespaces/)).toBeVisible();
   });
 
   it('lists_servers_with_their_gpu_shares', async () => {

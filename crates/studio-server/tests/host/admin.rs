@@ -275,6 +275,60 @@ async fn narrows_the_log_by_actor_and_time_range() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_sign_in_names_the_person_and_says_what_happened() -> TestResult {
+    let console = console().await?;
+    console.host.sign_in(Persona::Faculty).await?;
+
+    let sign_ins = console.entries("?action=sign-in&area=host").await?;
+
+    assert!(!sign_ins.is_empty());
+    assert!(
+        sign_ins
+            .iter()
+            .all(|entry| entry["summary"] == "Signed in with a password")
+    );
+    assert!(
+        sign_ins
+            .iter()
+            .any(|entry| entry["actor"]["display_name"] == "Fixture Faculty"),
+        "{sign_ins:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn refused_anonymous_calls_are_hidden_unless_asked_for() -> TestResult {
+    let console = console().await?;
+    let refused = console
+        .host
+        .send(
+            Method::POST,
+            "/api/auth/local/sign-in",
+            None,
+            Some(&json!({ "username": "nobody", "password": "not-a-password" })),
+        )
+        .await?;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.text);
+
+    let shown = console.entries("?area=host").await?;
+    let everything = console
+        .entries("?area=host&anonymous_refusals=true")
+        .await?;
+
+    assert!(
+        shown.iter().all(|entry| entry["status"] != 401),
+        "{shown:?}"
+    );
+    let anonymous: Vec<&Value> = everything
+        .iter()
+        .filter(|entry| entry["status"] == 401)
+        .collect();
+    assert_eq!(anonymous.len(), 1, "{everything:?}");
+    assert_eq!(anonymous[0]["actor"], Value::Null);
+    Ok(())
+}
+
+#[tokio::test]
 async fn refuses_a_time_range_that_ends_before_it_starts() -> TestResult {
     let console = console().await?;
 

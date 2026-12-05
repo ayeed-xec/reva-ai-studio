@@ -42,6 +42,9 @@ impl ConsoleFailure {
             Self::Cluster(ClusterError::Unavailable { .. }) => {
                 (StatusCode::SERVICE_UNAVAILABLE, "cluster_unavailable")
             }
+            Self::Cluster(ClusterError::Forbidden(_)) => {
+                (StatusCode::BAD_GATEWAY, "cluster_permission")
+            }
             Self::Cluster(_) => (StatusCode::BAD_GATEWAY, "cluster_refused"),
             Self::Disk(_) => {
                 return Problem::new(

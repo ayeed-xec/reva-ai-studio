@@ -118,13 +118,13 @@ impl Datasets {
         let student_quota = quota(
             "datasets.student_quota_gib",
             "Storage for each student",
-            "What each student may keep before asking for more. Starts at student_quota_gib in studio.toml.",
+            "What each student may keep before asking for more. Starts at the amount in the server configuration file (ask IT to change it).",
             settings.student_gib,
         );
         let researcher_quota = quota(
             "datasets.researcher_quota_gib",
             "Storage for each researcher, faculty member and admin",
-            "What each person with the larger allowance may keep before asking for more. Starts at researcher_quota_gib in studio.toml.",
+            "What each person with the larger allowance may keep before asking for more. Starts at the amount in the server configuration file (ask IT to change it).",
             settings.researcher_gib,
         );
         Ok(Self {

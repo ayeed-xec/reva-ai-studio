@@ -43,6 +43,24 @@ describe('shell', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 
+  it('says_a_person_who_signs_out_is_signed_out_and_returns_them_home', async () => {
+    const { user, router } = renderStudio({ plugins: [homePlugin], path: '/models' });
+
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'You are signed out' })).toBeInTheDocument();
+    expect(document.title).toBe('Sign in · REVA AI Studio');
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('titles_the_sign_in_page_for_the_browser_tab', async () => {
+    server.use(failShellNav(401, 'no session'));
+    renderStudio({ plugins: [homePlugin] });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to REVA AI Studio' })).toBeInTheDocument();
+    expect(document.title).toBe('Sign in · REVA AI Studio');
+  });
+
   it('signs_out_and_back_in_with_a_local_account', async () => {
     const { user } = renderStudio({ plugins: [homePlugin] });
 

@@ -25,6 +25,8 @@ pub struct AuditFilter<'a> {
     pub action: Option<&'a str>,
     pub from: Option<OffsetDateTime>,
     pub to: Option<OffsetDateTime>,
+    pub plugin: Option<&'a str>,
+    pub hide_anonymous_refusals: bool,
 }
 
 impl AuditFilter<'_> {

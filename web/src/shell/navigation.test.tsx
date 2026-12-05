@@ -45,7 +45,7 @@ describe('navigation map', () => {
       ['People and classes', ['Requests to approve', 'People', 'Batches', 'Roles and permissions']],
       ['GPUs and models', ['GPU overview', 'Bookings and queue', 'Manage models', 'Cluster console (advanced)']],
       ['Settings', ['Studio settings', 'Notifications', 'Audit log']],
-      ['Account and help', ['My notifications', "What's built"]],
+      ['Account and help', ['My notifications', "What's new"]],
     ]);
   });
 
@@ -53,7 +53,7 @@ describe('navigation map', () => {
     expect(await menuOf(facultyNav)).toEqual([
       [null, ['Home']],
       ['Teaching', ['My batches', 'Lab library', 'Build and publish labs', 'Grade work']],
-      ['Account and help', ["What's built"]],
+      ['Account and help', ["What's new"]],
     ]);
   });
 
@@ -61,7 +61,7 @@ describe('navigation map', () => {
     expect(await menuOf(learnerNav)).toEqual([
       [null, ['Home']],
       ['Learn', ['My labs', 'My grades', 'Ask for GPU time']],
-      ['Account and help', ["What's built"]],
+      ['Account and help', ["What's new"]],
     ]);
   });
 

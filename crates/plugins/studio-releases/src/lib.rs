@@ -62,7 +62,7 @@ impl Plugin for Releases {
     }
 
     fn title(&self) -> &'static str {
-        "What's built"
+        "What's new"
     }
 
     fn summary(&self) -> &'static str {
@@ -84,7 +84,7 @@ impl Plugin for Releases {
     fn nav(&self) -> &'static [NavEntry] {
         &[NavEntry {
             section: "About",
-            label: "What's built",
+            label: "What's new",
             path: "/releases",
             permission: VIEW,
         }]

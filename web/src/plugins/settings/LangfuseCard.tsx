@@ -21,7 +21,7 @@ function secretHint(view: LangfuseView): string {
     return `Set on ${formatMoment(secret.set.set_at)} by ${secret.set.set_by}. Leave empty to keep it.`;
   }
   if (secret.from === "file") {
-    return "Read from a file named in studio.toml. Paste a key here to replace it.";
+    return "Read from a file named in the server configuration file (ask IT to change it). Paste a key here to replace it.";
   }
   return "Starts with sk-lf-. It is stored encrypted and never shown again.";
 }

@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::num::{NonZeroU8, NonZeroU16, NonZeroU32};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
@@ -21,7 +22,10 @@ use studio_compute::names::{Namespace, ResourceName};
 use studio_compute::node::{GpuNode, GpuResource};
 use studio_compute::workload::WorkloadPhase;
 use studio_db::TestDb;
-use studio_plugin::{Caller, Clock, EventBus, Features, ManualClock, Plugin, PluginState, UserId};
+use studio_plugin::events::NotificationRequested;
+use studio_plugin::{
+    Caller, Clock, EventBus, Features, ManualClock, Plugin, PluginState, Subscription, UserId,
+};
 use studio_ports::fakes::RecordedMetrics;
 use studio_ports::gpu::NodeName;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
@@ -56,6 +60,7 @@ pub struct Studio {
     pub last_check: Arc<LastCheck>,
     pub features: Features,
     pub fine_tuning: Option<FineTuning>,
+    pub told: Arc<Mutex<Vec<NotificationRequested>>>,
 }
 
 impl Studio {
@@ -130,6 +135,7 @@ impl Studio {
             last_check: Arc::new(LastCheck::default()),
             features: Features::new(),
             fine_tuning: None,
+            told: Arc::default(),
         };
         reconcile::seed_slices(&studio.desk(), studio.pool(), studio.now()).await?;
         Ok(studio)
@@ -168,10 +174,41 @@ impl Studio {
     pub fn plugin_state(&self) -> PluginState {
         PluginState::new(
             self.db.db().clone(),
-            EventBus::new([]),
+            EventBus::new([self.listening()]),
             Arc::clone(&self.clock) as Arc<dyn Clock>,
         )
         .with_features(self.features.clone())
+    }
+
+    fn listening(&self) -> Subscription {
+        let told = Arc::clone(&self.told);
+        Subscription::new(
+            "tests.record_notifications",
+            move |request: NotificationRequested, _state: PluginState| {
+                let told = Arc::clone(&told);
+                async move {
+                    told.lock()
+                        .map_err(|error| error.to_string())?
+                        .push(request);
+                    Ok::<(), String>(())
+                }
+            },
+        )
+    }
+
+    pub async fn told(&self) -> Result<Vec<NotificationRequested>, Box<dyn Error>> {
+        for _ in 0..50 {
+            if !self
+                .told
+                .lock()
+                .map_err(|error| error.to_string())?
+                .is_empty()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Ok(self.told.lock().map_err(|error| error.to_string())?.clone())
     }
 
     pub async fn person(&self, name: &str, pool: Pool) -> Result<UserId, Box<dyn Error>> {

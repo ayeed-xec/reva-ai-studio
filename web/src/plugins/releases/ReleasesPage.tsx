@@ -1,13 +1,16 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { answerOf, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
+import { useIsAdmin } from '../../shell/audience';
 import { QueryStatus } from '../../shell/QueryStatus';
+import { Panel } from '../../ui/Panel';
 import { PageHead } from '../../ui/PageHead';
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 
-type ReleaseState = components['schemas']['Release']['state'];
+type Release = components['schemas']['Release'];
+type ReleaseState = Release['state'];
 
 const states: Record<ReleaseState, { label: string; tone: PillTone }> = {
   released: { label: 'Released', tone: 'ok' },
@@ -21,11 +24,51 @@ const releasesQuery = queryOptions({
   staleTime: 5 * 60 * 1000,
 });
 
-export default function ReleasesPage() {
+function latest(list: readonly Release[]) {
+  return list.filter((release) => release.state === 'released').slice(-2).reverse();
+}
+
+function WhatsNew() {
   const releases = useQuery(releasesQuery);
   return (
     <>
-      <PageHead title="What's built" subtitle="The studio ships in releases. Each one ends with a demo you can try." />
+      <PageHead title="What's new" subtitle="What you can do in REVA AI Studio since the latest two releases." />
+      <QueryStatus query={releases} loading="Loading what's new" failure="What's new could not be loaded">
+        {(list) => {
+          const shown = latest(list);
+          return shown.length === 0 ? (
+            <EmptyState title="Nothing new yet" detail="New things you can do appear here after each release." />
+          ) : (
+            <div className="flex flex-col gap-4">
+              {shown.map((release) => (
+                <Panel key={release.id} title={release.theme}>
+                  <ul aria-label={`New in ${release.theme}`} className="list-disc space-y-1 pl-5 text-sm">
+                    {(release.features ?? []).map((feature) => (
+                      <li key={feature}>{feature}</li>
+                    ))}
+                  </ul>
+                </Panel>
+              ))}
+            </div>
+          );
+        }}
+      </QueryStatus>
+    </>
+  );
+}
+
+export default function ReleasesPage() {
+  return useIsAdmin() ? <ReleasePlan /> : <WhatsNew />;
+}
+
+function ReleasePlan() {
+  const releases = useQuery(releasesQuery);
+  return (
+    <>
+      <PageHead
+        title="What's new"
+        subtitle="The full release plan: what each release adds, what is in progress and what is planned. Each release ends with a demo you can try."
+      />
       <QueryStatus query={releases} loading="Loading the release plan" failure="The release plan could not be loaded">
         {(list) =>
           list.length === 0 ? (

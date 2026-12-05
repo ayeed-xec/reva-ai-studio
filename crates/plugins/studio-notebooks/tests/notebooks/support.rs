@@ -194,6 +194,7 @@ pub async fn studio_with(
         blobs: files.clone(),
         notifier: Arc::new(CollectingNotifier::new()),
         teams_channels: Vec::new(),
+        mail_ready: false,
         roster: roster.clone(),
         labs: Arc::new(open_labs()),
         submissions: Arc::new(InMemorySubmissions::new()),

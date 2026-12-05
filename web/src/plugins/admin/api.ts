@@ -22,9 +22,35 @@ export interface AuditFilters {
   action: string;
   from: string;
   to: string;
+  area: string;
+  anonymous: string;
 }
 
-export const noAuditFilters: AuditFilters = { actor: '', action: '', from: '', to: '' };
+export const noAuditFilters: AuditFilters = { actor: '', action: '', from: '', to: '', area: '', anonymous: '' };
+
+export const auditAreas: readonly { value: string; label: string }[] = [
+  { value: 'host', label: 'Sign-in and studio settings' },
+  { value: 'access', label: 'Roles and permissions' },
+  { value: 'admin', label: 'Administration' },
+  { value: 'booking', label: 'GPU bookings' },
+  { value: 'chat', label: 'Chat' },
+  { value: 'clusterops', label: 'Cluster console' },
+  { value: 'datasets', label: 'Datasets' },
+  { value: 'finetune', label: 'Fine-tuning' },
+  { value: 'gateway', label: 'Class model gateway' },
+  { value: 'grading', label: 'Grading' },
+  { value: 'labs', label: 'Labs' },
+  { value: 'models', label: 'Models' },
+  { value: 'monitoring', label: 'GPU monitoring' },
+  { value: 'notebooks', label: 'Notebooks' },
+  { value: 'notifications', label: 'Notifications' },
+  { value: 'people', label: 'People and batches' },
+  { value: 'queue', label: 'Training queue' },
+];
+
+export function areaName(plugin: string | null) {
+  return auditAreas.find((area) => area.value === (plugin ?? 'host'))?.label ?? plugin ?? 'Sign-in and studio settings';
+}
 
 export const routerTiers: readonly RouterTier[] = ['student', 'researcher'];
 
@@ -93,6 +119,8 @@ interface AuditQuery {
   action?: string;
   from?: string;
   to?: string;
+  area?: string;
+  anonymous_refusals?: boolean;
 }
 
 function auditQuery(filters: AuditFilters): AuditQuery {
@@ -109,6 +137,12 @@ function auditQuery(filters: AuditFilters): AuditQuery {
   }
   if (filters.to !== '') {
     query.to = localMidnight(filters.to, 1);
+  }
+  if (filters.area !== '') {
+    query.area = filters.area;
+  }
+  if (filters.anonymous === 'shown') {
+    query.anonymous_refusals = true;
   }
   return query;
 }

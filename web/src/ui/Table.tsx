@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 export interface Column<Row> {
   header: string;
@@ -11,6 +11,7 @@ interface TableProps<Row> {
   columns: readonly Column<Row>[];
   rows: readonly Row[];
   rowKey: (row: Row) => string;
+  detail?: (row: Row) => ReactNode;
 }
 
 const cellPadding = 'px-3 py-2';
@@ -19,7 +20,7 @@ function alignment(numeric: boolean | undefined) {
   return numeric === true ? 'text-right font-mono tabular-nums' : 'text-left';
 }
 
-export function Table<Row>({ caption, columns, rows, rowKey }: TableProps<Row>) {
+export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProps<Row>) {
   return (
     <div className="overflow-x-auto rounded-box border border-line bg-bg">
       <table className="w-full border-collapse text-sm">
@@ -38,15 +39,28 @@ export function Table<Row>({ caption, columns, rows, rowKey }: TableProps<Row>) 
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-b border-line last:border-b-0 hover:bg-hover">
-              {columns.map((column) => (
-                <td key={column.header} className={`${cellPadding} ${alignment(column.numeric)} align-middle`}>
-                  {column.cell(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const more = detail?.(row);
+            const split = more !== undefined && more !== null;
+            return (
+              <Fragment key={rowKey(row)}>
+                <tr className={`${split ? '' : 'border-b border-line last:border-b-0'} hover:bg-hover`}>
+                  {columns.map((column) => (
+                    <td key={column.header} className={`${cellPadding} ${alignment(column.numeric)} align-middle`}>
+                      {column.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+                {split ? (
+                  <tr className="border-b border-line last:border-b-0">
+                    <td colSpan={columns.length} className="px-3 pb-2 text-xs text-muted">
+                      {more}
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

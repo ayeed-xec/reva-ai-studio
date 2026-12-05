@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { signOut } from '../api/client';
 import { Toaster } from '../ui/Toaster';
 import { ErrorState, HelpContactContext, PageSkeleton } from '../ui/states';
@@ -65,9 +65,13 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
   const navCollapsed = useShellStore((state) => state.navCollapsed);
   const toggleNavCollapsed = useShellStore((state) => state.toggleNavCollapsed);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const leave = useMutation({
     mutationFn: signOut,
-    onSuccess: () => queryClient.resetQueries(),
+    onSuccess: async () => {
+      await navigate('/', { state: { signedOut: true } });
+      await queryClient.resetQueries();
+    },
   });
   const contact = useQuery(adminContactQuery).data;
   const workspace = useMemo(

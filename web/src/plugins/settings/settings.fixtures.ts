@@ -63,6 +63,7 @@ export const entraDraft: SignInDraft = {
   client_secret: { set_at: "2026-12-01T09:00:00Z", set_by: "Lakshmi Anand" },
   test: null,
   test_waiting: false,
+  differs: true,
 };
 
 export const cards: ConnectionCard[] = [
@@ -124,7 +125,7 @@ export const batchFour = "6f1c1d5e-0000-4000-8000-000000000004";
 export const featureCards: FeatureCard[] = [
   {
     id: "releases",
-    title: "What's built",
+    title: "What's new",
     summary: "Shows what is new in each release of the studio.",
     always_on: true,
     on: true,

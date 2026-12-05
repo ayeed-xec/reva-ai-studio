@@ -58,7 +58,7 @@ const r0Ai = {
 };
 const r0About = {
   title: "About",
-  entries: [{ plugin: "releases", path: "/releases", label: "What's built" }],
+  entries: [{ plugin: "releases", path: "/releases", label: "What's new" }],
 };
 
 export const r0StudentNav: ShellNav = {

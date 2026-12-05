@@ -154,7 +154,7 @@ fn compute() -> Value {
 
 fn about() -> Value {
     json!({ "title": "About", "entries": [
-        { "plugin": "releases", "label": "What's built", "path": "/releases" },
+        { "plugin": "releases", "label": "What's new", "path": "/releases" },
     ] })
 }
 

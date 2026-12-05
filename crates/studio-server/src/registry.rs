@@ -69,12 +69,15 @@ pub fn compiled_in_with(
         Box::new(gateway),
         Box::new(studio_insights::Insights::new(Arc::clone(&ports.inference))),
         Box::new(monitoring(ports, gpus)),
-        Box::new(Notifications::new(
-            Arc::clone(&ports.notifier),
-            ports.teams_channels.clone(),
-            Arc::clone(&ports.roster),
-            Arc::clone(&ports.submissions),
-        )),
+        Box::new(
+            Notifications::new(
+                Arc::clone(&ports.notifier),
+                ports.teams_channels.clone(),
+                Arc::clone(&ports.roster),
+                Arc::clone(&ports.submissions),
+            )
+            .mail_ready(ports.mail_ready),
+        ),
         Box::new(people),
         Box::new(Releases::bundled()?),
     ])

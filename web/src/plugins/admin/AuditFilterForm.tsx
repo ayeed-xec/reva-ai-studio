@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
-import { actorsQuery, noAuditFilters, type AuditFilters } from './api';
+import { actorsQuery, auditAreas, noAuditFilters, type AuditFilters } from './api';
 import { personName } from './people';
 
 interface AuditFilterFormProps {
@@ -80,6 +80,31 @@ export function AuditFilterForm({ applied, onApply }: AuditFilterFormProps) {
             />
           )}
         </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Area" hint="One part of the studio, or all of it.">
+          {(control) => (
+            <Select
+              {...control}
+              options={[{ value: '', label: 'All areas' }, ...auditAreas]}
+              value={draft.area}
+              onChange={(event) => {
+                setDraft({ ...draft, area: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+        <label className="flex items-center gap-2 self-center text-sm text-text lg:col-span-3">
+          <input
+            type="checkbox"
+            className="size-4 accent-action"
+            checked={draft.anonymous === 'shown'}
+            onChange={(event) => {
+              setDraft({ ...draft, anonymous: event.target.checked ? 'shown' : '' });
+            }}
+          />
+          Show refused calls from people who were not signed in
+        </label>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary">

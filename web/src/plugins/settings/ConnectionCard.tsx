@@ -73,7 +73,7 @@ function tokenHint(card: Card): string {
     return `Set on ${formatMoment(token.set.set_at)} by ${token.set.set_by}. Leave empty to keep it.`;
   }
   if (token.from === "file") {
-    return "Read from a file named in studio.toml. Paste a token here to replace it.";
+    return "Read from a file named in the server configuration file (ask IT to change it). Paste a token here to replace it.";
   }
   return "Not set yet. It is stored encrypted and never shown again.";
 }

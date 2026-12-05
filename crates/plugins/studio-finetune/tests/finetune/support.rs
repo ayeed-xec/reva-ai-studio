@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -17,8 +17,10 @@ use studio_db::TestDb;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId};
 use studio_finetune::config::{FinetuneConfig, Settings};
 use studio_finetune::{Finetune, INSPECT_JOBS, OPEN_LAB_WINDOW, RUN, RUN_RESEARCH};
+use studio_plugin::events::NotificationRequested;
 use studio_plugin::{
-    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, Scope, UserId,
+    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, Scope, Subscription,
+    UserId,
 };
 use studio_ports::fakes::{InMemoryDatasets, InMemoryRoster, RecordedMetrics};
 use studio_ports::gpu::{GpuDevice, NodeName};
@@ -114,6 +116,7 @@ pub struct Lab {
     pub clock: Arc<ManualClock>,
     pub plugin: Arc<Finetune>,
     pub state: PluginState,
+    told: Arc<Mutex<Vec<NotificationRequested>>>,
     app: Router,
     database: TestDb,
 }
@@ -164,7 +167,12 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
         Some(space.clone()),
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
-    let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
+    let told: Arc<Mutex<Vec<NotificationRequested>>> = Arc::default();
+    let state = PluginState::new(
+        database.db().clone(),
+        EventBus::new([listening(Arc::clone(&told))]),
+        shared_clock,
+    );
     let routes = plugin
         .routes()
         .into_iter()
@@ -190,9 +198,25 @@ pub async fn lab_with(config: &str) -> Result<Lab, Box<dyn Error>> {
         clock,
         plugin,
         state,
+        told,
         app,
         database,
     })
+}
+
+fn listening(told: Arc<Mutex<Vec<NotificationRequested>>>) -> Subscription {
+    Subscription::new(
+        "tests.record_notifications",
+        move |request: NotificationRequested, _state: PluginState| {
+            let told = Arc::clone(&told);
+            async move {
+                told.lock()
+                    .map_err(|error| error.to_string())?
+                    .push(request);
+                Ok::<(), String>(())
+            }
+        },
+    )
 }
 
 async fn require(permission: Permission, request: Request, next: Next) -> Response {
@@ -208,6 +232,21 @@ async fn require(permission: Permission, request: Request, next: Next) -> Respon
 }
 
 impl Lab {
+    pub async fn told(&self) -> Result<Vec<NotificationRequested>, Box<dyn Error>> {
+        for _ in 0..50 {
+            if !self
+                .told
+                .lock()
+                .map_err(|error| error.to_string())?
+                .is_empty()
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        Ok(self.told.lock().map_err(|error| error.to_string())?.clone())
+    }
+
     pub fn pool(&self) -> &PgPool {
         self.database.db().pool()
     }

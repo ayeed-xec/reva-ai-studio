@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 
 use axum::http::{Method, StatusCode};
@@ -19,6 +20,10 @@ fn instant(value: &Value) -> Result<OffsetDateTime, Box<dyn Error>> {
         value.as_str().ok_or("not a time")?,
         &Rfc3339,
     )?)
+}
+
+fn text(value: &Value) -> Result<String, Box<dyn Error>> {
+    Ok(value.as_str().ok_or("not text")?.to_owned())
 }
 
 fn slot_status(board: &Value, starts_at: OffsetDateTime) -> Result<String, Box<dyn Error>> {
@@ -461,6 +466,40 @@ async fn students_no_longer_book_gpu_time() -> TestResult {
             "booking.manage",
             "booking.queue_job"
         ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_confirmed_booking_tells_the_holder_when_their_share_is_theirs() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    let user = studio.person("Diya Patel", Pool::Researcher).await?;
+    let diya = researcher(user);
+
+    let (status, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/researcher/bookings",
+            Some(json!({ "starts_at": at(12, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+
+    assert_eq!(status, StatusCode::CREATED);
+    let told = studio.told().await?;
+    assert_eq!(
+        told.iter()
+            .map(|request| (request.recipient, request.topic, request.reference.clone()))
+            .collect::<Vec<_>>(),
+        [(user, "booking.confirmed", text(&booked["id"])?)]
+    );
+    assert_eq!(
+        told.first().map(|request| request.facts.clone()),
+        Some(BTreeMap::from([
+            ("share", "R1".to_owned()),
+            ("starts", "3 Dec 2026, 12:00 IST".to_owned()),
+            ("ends", "3 Dec 2026, 16:00 IST".to_owned()),
+        ]))
     );
     Ok(())
 }

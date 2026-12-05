@@ -766,6 +766,16 @@ pub(crate) async fn decide_request(
     Ok(decided.rows_affected() == 1)
 }
 
+pub(crate) async fn decided_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<(Uuid, Option<i32>)>, sqlx::Error> {
+    sqlx::query_as("SELECT owner_id, granted_gib FROM datasets_storage_requests WHERE id = $1")
+        .bind(id)
+        .fetch_optional(executor)
+        .await
+}
+
 pub(crate) async fn insert_pending(
     executor: impl PgExecutor<'_>,
     state: &str,

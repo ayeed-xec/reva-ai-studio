@@ -190,3 +190,23 @@ async fn walks_a_runbook_step_by_step_until_it_is_finished() -> TestResult {
     assert_eq!(list["runbooks"].as_array().map(Vec::len), Some(15));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_missing_cluster_permission_has_its_own_code() -> TestResult {
+    let studio = Studio::start().await?;
+    studio.cluster.answer(
+        Method::GET,
+        "/api/v1/nodes",
+        StatusCode::FORBIDDEN,
+        json!({ "kind": "Status", "message": "nodes is forbidden" }),
+    );
+    let user = studio.person("Ravi Kumar").await?;
+
+    let (status, body) = studio
+        .send(false, &holding(user, &[READ]), Method::GET, "/nodes", None)
+        .await?;
+
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(body["code"], "cluster_permission");
+    Ok(())
+}

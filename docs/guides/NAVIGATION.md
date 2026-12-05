@@ -38,7 +38,7 @@ Someone with more than one role sees one block per role.
 | | Dataset storage | How much space datasets use |
 | | Manage add-ons | Add-ons that add pages to the studio |
 | | Audit log | Every change made through the studio |
-| Account and help | My notifications, Add-ons, What's built | |
+| Account and help | My notifications, Add-ons, What's new | |
 
 ## Faculty
 
@@ -52,7 +52,7 @@ Someone with more than one role sees one block per role.
 | | GPU time requests | Students asking for GPU time, waiting for you to agree |
 | | Batch usage | AI tokens your students used |
 | AI tools | Chat, Playground, Available models, Access keys, My usage | |
-| Account and help | My notifications, Add-ons, What's built | |
+| Account and help | My notifications, Add-ons, What's new | |
 
 ## Student
 
@@ -65,7 +65,7 @@ Someone with more than one role sees one block per role.
 | | Fine-tune a model | Train a model on your data, when your class has a fine-tune pool |
 | | Ask for GPU time | Ask for GPU hours for a project |
 | AI tools | Chat, Playground, Available models, Access keys | |
-| Account and help | My notifications, Add-ons, What's built | |
+| Account and help | My notifications, Add-ons, What's new | |
 
 ## Researcher
 
@@ -76,7 +76,7 @@ Someone with more than one role sees one block per role.
 | | Fine-tune a model | Train a model on your data in a booked time |
 | | Ask for GPU time | Ask for more GPU hours |
 | AI tools | Chat, Playground, Available models, Access keys | |
-| Account and help | My notifications, Add-ons, What's built | |
+| Account and help | My notifications, Add-ons, What's new | |
 
 Researchers and admins also see the researcher-tier models in **Chat** and **Available models**. The **Tier** column on Available models says whether a model is a Student or a Researcher model, and the Chat model picker labels each model the same way. Chat still starts on the student model; an answer from a researcher model counts against your token budget on the researcher tier. Students and faculty see only the student models.
 

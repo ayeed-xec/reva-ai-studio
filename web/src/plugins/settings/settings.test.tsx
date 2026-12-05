@@ -35,7 +35,7 @@ describe("sign-in settings", () => {
   it("shows_what_is_in_force_and_where_it_comes_from", async () => {
     renderStudio({ plugins, nav: settingsNav, path: signIn });
 
-    expect(await screen.findByText("From studio.toml")).toBeInTheDocument();
+    expect(await screen.findByText("From the server configuration file")).toBeInTheDocument();
     expect(screen.getByText(/password kept by the studio/)).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -43,6 +43,27 @@ describe("sign-in settings", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign-in" })).toBeInTheDocument();
+  });
+
+  it("says_when_the_saved_draft_is_not_in_force_yet", async () => {
+    serveSignIn({ ...fromFile, draft: entraDraft });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(await screen.findByText(/The saved settings below are not in force yet/)).toBeInTheDocument();
+  });
+
+  it("says_when_the_saved_draft_is_the_one_in_force", async () => {
+    serveSignIn({ ...fromFile, draft: { ...entraDraft, differs: false } });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+    expect(await screen.findByText("The saved settings below are the ones in force now.")).toBeInTheDocument();
+  });
+
+  it("leaves_the_missing_emergency_administrator_to_the_home_checklist", async () => {
+    serveSignIn({ ...fromFile, emergency_admin: null });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(await screen.findByText("From the server configuration file")).toBeInTheDocument();
+    expect(screen.queryByText(/emergency administrator/)).not.toBeInTheDocument();
   });
 
   it("saves_a_single_sign_on_draft_with_a_write_only_secret", async () => {
@@ -225,7 +246,7 @@ describe("connections", () => {
       "https://rancher.example.edu",
     );
     expect(
-      within(cluster).getByText(/Read from a file named in studio.toml/),
+      within(cluster).getByText(/Read from a file named in the server configuration file/),
     ).toBeInTheDocument();
     const router = screen.getByRole("form", {
       name: "Class model router connection",

@@ -9,7 +9,7 @@ import { AuditFilterForm } from './AuditFilterForm';
 import { AuditTable } from './AuditTable';
 import { ExportAudit } from './ExportAudit';
 
-const filterNames = ['actor', 'action', 'from', 'to'] as const;
+const filterNames = ['actor', 'action', 'from', 'to', 'area', 'anonymous'] as const;
 
 function filtersOf(search: URLSearchParams): AuditFilters {
   return {
@@ -17,6 +17,8 @@ function filtersOf(search: URLSearchParams): AuditFilters {
     action: search.get('action') ?? '',
     from: search.get('from') ?? '',
     to: search.get('to') ?? '',
+    area: search.get('area') ?? '',
+    anonymous: search.get('anonymous') ?? '',
   };
 }
 
@@ -36,7 +38,7 @@ export default function AuditLogPage() {
     <>
       <PageHead
         title="Audit log"
-        subtitle="Every change made through the studio, newest first, with who made it and how it ended. Entries cannot be edited or deleted."
+        subtitle="Every change made through the studio, newest first, with who made it and how it ended. Refused calls from people who were not signed in are left out unless you ask for them. Entries cannot be edited or deleted."
         actions={<ExportAudit filters={filters} />}
       />
       <AuditFilterForm

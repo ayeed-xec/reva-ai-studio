@@ -69,13 +69,13 @@ impl Models {
         let quota = gib(
             "models.quota_gib",
             "Model storage for each researcher",
-            "How much each researcher may keep in their own models. Starts at quota_gib in studio.toml.",
+            "How much each researcher may keep in their own models. Starts at the amount in the server configuration file (ask IT to change it).",
             settings.quota_gib,
         );
         let largest = gib(
             "models.max_model_gib",
             "Largest model a researcher can add",
-            "Models larger than this cannot be downloaded or uploaded. Starts at max_model_gib in studio.toml.",
+            "Models larger than this cannot be downloaded or uploaded. Starts at the size in the server configuration file (ask IT to change it).",
             settings.max_model_gib,
         );
         Ok(Self {

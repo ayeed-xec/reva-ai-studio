@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
-use studio_plugin::{Caller, PluginState, Policy, PolicyField};
+use studio_plugin::events::NotificationRequested;
+use studio_plugin::{Caller, PluginState, Policy, PolicyField, UserId};
 use studio_ports::roster::{BatchId, PersonId, Roster};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -1095,6 +1096,8 @@ pub(crate) async fn requests(state: &PluginState) -> Outcome<Vec<RequestView>> {
         .collect())
 }
 
+const STORAGE_DECIDED_TOPIC: &str = "datasets.storage_decided";
+
 pub(crate) async fn decide(
     state: &PluginState,
     caller: &Caller,
@@ -1127,6 +1130,27 @@ pub(crate) async fn decide(
     )
     .await?;
     if decided {
+        if let Some((owner, granted)) = store::decided_request(state.db.pool(), id).await? {
+            state.publish(&NotificationRequested {
+                recipient: UserId::from_uuid(owner),
+                topic: STORAGE_DECIDED_TOPIC,
+                reference: id.to_string(),
+                facts: BTreeMap::from([
+                    (
+                        "decision",
+                        if approve { "approved" } else { "declined" }.to_owned(),
+                    ),
+                    (
+                        "extra",
+                        granted
+                            .filter(|_| approve)
+                            .map(|gib| format!("You have {gib} GB more to keep datasets in."))
+                            .unwrap_or_default(),
+                    ),
+                    ("note", note.unwrap_or_default()),
+                ]),
+            });
+        }
         Ok(())
     } else {
         Err(DatasetsError::Refused(

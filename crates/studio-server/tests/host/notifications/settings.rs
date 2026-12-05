@@ -34,6 +34,7 @@ async fn a_person_starts_with_email_and_no_quiet_hours() -> TestResult {
             "quiet_hours": null,
             "utc_offset_minutes": 0,
             "teams_channels": ["gpu-operations"],
+            "email_ready": true,
         })
     );
     Ok(())
@@ -156,16 +157,20 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
         topics,
         [
             "booking.confirmed",
+            "datasets.ready",
+            "datasets.storage_decided",
+            "finetune.run_finished",
             "gateway.budget_warning",
             "grading.released",
             "models.request_decided",
+            "notifications.test",
             "people.request_decided",
             "teaching.due_soon",
             "teaching.grades_released",
             "teaching.new_lab",
         ]
     );
-    assert_eq!(list["templates"][2]["subject"], "{{lab}} is graded");
+    assert_eq!(list["templates"][5]["subject"], "{{lab}} is graded");
     Ok(())
 }
 

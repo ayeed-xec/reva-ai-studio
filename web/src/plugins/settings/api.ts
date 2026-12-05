@@ -91,7 +91,7 @@ export function formatMoment(at: string): string {
 }
 
 export const originLabels: Record<Origin, string> = {
-  file: "From studio.toml",
+  file: "From the server configuration file",
   studio: "Saved in the studio",
   missing: "Not set",
 };

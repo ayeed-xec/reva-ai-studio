@@ -134,7 +134,7 @@ function Devices({ overview }: { overview: MonitoringOverview }) {
         title="No GPUs were found"
         detail={
           overview.problem === null
-            ? "Prometheus has no GPU readings yet. Check that the NVIDIA DCGM exporter runs on the GPU nodes, or list the GPUs under [monitoring] gpus in studio.toml."
+            ? "Prometheus has no GPU readings yet. Check that the NVIDIA DCGM exporter runs on the GPU nodes, or ask IT to list the GPUs in the server configuration file (ask IT to change it)."
             : "The GPU readings could not be read; the note at the top of the page says why."
         }
       />

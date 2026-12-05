@@ -70,10 +70,11 @@ describe("features", () => {
     renderStudio({ plugins, nav: settingsNav, path: features });
 
     const built = await screen.findByRole("form", {
-      name: "What's built feature",
+      name: "What's new feature",
     });
     expect(screen.getByRole("link", { name: "Features" })).toBeInTheDocument();
     expect(screen.getByText("Always on")).toBeInTheDocument();
+    expect(within(built).getByText(/tells everyone which version they are using/)).toBeInTheDocument();
     expect(
       within(built).queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();

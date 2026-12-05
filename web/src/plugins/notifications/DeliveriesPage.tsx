@@ -4,6 +4,7 @@ import { PageHead } from '../../ui/PageHead';
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
+import { TopicName } from './topics';
 import { deliveriesQuery, type DeliveryState, type NotificationDelivery } from './api';
 
 const states: Record<DeliveryState, { label: string; tone: PillTone }> = {
@@ -65,7 +66,7 @@ export default function DeliveriesPage() {
                     </div>
                   ),
                 },
-                { header: 'Topic', cell: (delivery) => <span className="font-mono">{delivery.topic}</span> },
+                { header: 'Message', cell: (delivery) => <TopicName topic={delivery.topic} /> },
                 {
                   header: 'State',
                   cell: (delivery) => <Pill tone={states[delivery.state].tone}>{states[delivery.state].label}</Pill>,

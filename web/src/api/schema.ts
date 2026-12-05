@@ -1647,6 +1647,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendNotificationTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/templates": {
         parameters: {
             query?: never;
@@ -4670,6 +4686,7 @@ export interface components {
             id: string;
             at: string;
             actor: components["schemas"]["AdminPerson"] | null;
+            summary: string;
             method: string;
             path: string;
             plugin: string | null;
@@ -5367,6 +5384,7 @@ export interface components {
             quiet_hours: components["schemas"]["QuietHours"] | null;
             utc_offset_minutes: number;
             teams_channels: string[];
+            email_ready: boolean;
         };
         NotificationPreferencesForm: {
             channel: components["schemas"]["NotificationChannel"];
@@ -6689,6 +6707,7 @@ export interface components {
             client_secret: components["schemas"]["SecretStamp"] | null;
             test: components["schemas"]["SignInTestOutcome"] | null;
             test_waiting: boolean;
+            differs: boolean;
         };
         SignInNow: {
             method: "local" | "oidc" | "emergency_only";
@@ -7954,6 +7973,9 @@ export interface components {
             severity: string | null;
             summary: string | null;
             since: string | null;
+        };
+        NotificationTestSent: {
+            channel: components["schemas"]["NotificationChannel"];
         };
     };
     responses: never;
@@ -10138,6 +10160,8 @@ export interface operations {
                 from?: string;
                 to?: string;
                 cursor?: string;
+                area?: string;
+                anonymous_refusals?: boolean;
             };
             header?: never;
             path?: never;
@@ -10237,6 +10261,8 @@ export interface operations {
                 action?: string;
                 from?: string;
                 to?: string;
+                area?: string;
+                anonymous_refusals?: boolean;
             };
             header?: never;
             path?: never;
@@ -13481,6 +13507,65 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendNotificationTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationTestSent"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

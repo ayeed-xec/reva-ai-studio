@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -21,8 +21,9 @@ use studio_datasets::{
     Settings, SyncAccess, USE,
 };
 use studio_db::TestDb;
+use studio_plugin::events::NotificationRequested;
 use studio_plugin::{
-    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, UserId,
+    Caller, Clock, EventBus, ManualClock, Permission, Plugin, PluginState, Subscription, UserId,
 };
 use studio_ports::fakes::InMemoryRoster;
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
@@ -48,6 +49,7 @@ pub struct Studio {
     pub state: PluginState,
     pub root: PathBuf,
     pub key_file: PathBuf,
+    told: Arc<Mutex<Vec<NotificationRequested>>>,
     scratch: PathBuf,
     app: Router,
     database: TestDb,
@@ -125,7 +127,12 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
         OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
     ));
     let shared_clock: Arc<dyn Clock> = clock.clone();
-    let state = PluginState::new(database.db().clone(), EventBus::new([]), shared_clock);
+    let told: Arc<Mutex<Vec<NotificationRequested>>> = Arc::default();
+    let state = PluginState::new(
+        database.db().clone(),
+        EventBus::new([listening(Arc::clone(&told))]),
+        shared_clock,
+    );
     let routes = plugin
         .routes()
         .into_iter()
@@ -150,10 +157,26 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
         state,
         root,
         key_file,
+        told,
         scratch,
         app,
         database,
     })
+}
+
+fn listening(told: Arc<Mutex<Vec<NotificationRequested>>>) -> Subscription {
+    Subscription::new(
+        "tests.record_notifications",
+        move |request: NotificationRequested, _state: PluginState| {
+            let told = Arc::clone(&told);
+            async move {
+                told.lock()
+                    .map_err(|error| error.to_string())?
+                    .push(request);
+                Ok::<(), String>(())
+            }
+        },
+    )
 }
 
 async fn require(permission: Permission, request: Request, next: Next) -> Response {
@@ -184,6 +207,21 @@ pub fn private(name: &str) -> Value {
 }
 
 impl Studio {
+    pub async fn told(&self) -> Result<Vec<NotificationRequested>, Box<dyn Error>> {
+        for _ in 0..50 {
+            if !self
+                .told
+                .lock()
+                .map_err(|error| error.to_string())?
+                .is_empty()
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        Ok(self.told.lock().map_err(|error| error.to_string())?.clone())
+    }
+
     pub fn pool(&self) -> &PgPool {
         self.database.db().pool()
     }

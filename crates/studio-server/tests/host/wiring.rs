@@ -323,7 +323,7 @@ async fn monitoring_names_the_missing_compute_section() -> TestResult {
     assert!(
         problem
             .as_str()
-            .is_some_and(|text| text.contains("[compute] section")),
+            .is_some_and(|text| text.contains("cluster connection, which is not set up")),
         "{problem}"
     );
     Ok(())
