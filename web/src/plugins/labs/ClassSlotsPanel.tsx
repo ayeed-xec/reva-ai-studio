@@ -8,7 +8,7 @@ import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import { classSlotsQuery, createClassSlot, type BatchChoice } from './api';
 import { batchName, describeSlot, formatPeriod, fromLocalInput, isRunning, nextFullHour, toLocalInput } from './labels';
-import { useBatchChoices } from './useLabRights';
+import { useBatchChoices, useManagesBatches } from './useLabRights';
 
 const twoHours = 2 * 60 * 60 * 1000;
 
@@ -159,14 +159,16 @@ function UpcomingSessions({ batches }: { batches: BatchChoice[] }) {
 
 export function ClassSlotsPanel() {
   const batches = useBatchChoices();
+  const managesBatches = useManagesBatches();
   return (
     <Panel title="Class sessions" flush>
       <QueryStatus query={batches} loading="Loading your batches" failure="Your batches could not be loaded">
         {(list) =>
           list.length === 0 ? (
             <p className="p-4 text-sm text-muted">
-              You do not teach any batch yet, so there is nothing to schedule. The AI Lab administrators add you to
-              your batches.
+              {managesBatches
+                ? 'No batches exist yet, so there is nothing to schedule. Create a batch on the Batches page first.'
+                : 'You do not teach any batch yet, so there is nothing to schedule. The AI Lab administrators add you to your batches.'}
             </p>
           ) : (
             <>

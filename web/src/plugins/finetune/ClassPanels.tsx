@@ -1,3 +1,4 @@
+import { useRights } from '../../shell/useRights';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
@@ -51,7 +52,8 @@ export function ClassStatus({ options }: { options: ClassOptions }) {
 }
 
 function OpenWindowForm() {
-  const batches = useQuery(taughtBatchesQuery);
+  const rights = useRights();
+  const batches = useQuery({ ...taughtBatchesQuery(rights.everywhere('people.manage_cohorts')), enabled: rights.loaded });
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const [batch, setBatch] = useState('');

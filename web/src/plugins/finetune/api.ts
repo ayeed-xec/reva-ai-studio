@@ -60,10 +60,12 @@ export const labWindowsQuery = queryOptions({
   queryFn: () => answerOf(studioApi.GET('/api/finetune/lab-windows')),
 });
 
-export const taughtBatchesQuery = queryOptions({
-  queryKey: ['finetune', 'taught-batches'],
-  queryFn: () => answerOf(studioApi.GET('/api/people/teaching/cohorts')),
-});
+export function taughtBatchesQuery(everyBatch: boolean) {
+  return queryOptions({
+    queryKey: ['finetune', 'taught-batches', everyBatch],
+    queryFn: () => answerOf(studioApi.GET(everyBatch ? '/api/people/cohorts' : '/api/people/teaching/cohorts')),
+  });
+}
 
 export async function startRun(run: NewRun): Promise<string> {
   return (await answerOf(studioApi.POST('/api/finetune/runs', { body: run }))).id;

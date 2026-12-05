@@ -19,7 +19,7 @@ import {
   type Rung,
 } from './api';
 import { describeSlot, formatMoment, formatPeriod, fromLocalInput, readyReasons, toLocalInput } from './labels';
-import { useBatchChoices } from './useLabRights';
+import { useBatchChoices, useManagesBatches } from './useLabRights';
 
 const requiredFiles = ['notebook.ipynb', 'checks.py'];
 const week = 7 * 24 * 60 * 60 * 1000;
@@ -229,11 +229,18 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
 
 export function PublishPanel({ lab, version }: { lab: LabDetail; version: LabVersion }) {
   const batches = useBatchChoices();
+  const managesBatches = useManagesBatches();
   return (
     <Panel title="Publish to a batch">
       <QueryStatus query={batches} loading="Loading your batches" failure="Your batches could not be loaded">
         {(list) =>
-          list.length === 0 ? (
+          list.length === 0 && managesBatches ? (
+            <EmptyState
+              title="No batches exist yet"
+              detail="Create a batch and add its students, then come back here to publish this lab."
+              action={<ButtonLink to="/batches">Go to Batches</ButtonLink>}
+            />
+          ) : list.length === 0 ? (
             <EmptyState
               title="You do not teach any batch yet"
               detail="The AI Lab administrators add you to the batches you teach. Once they have, come back here to publish this lab."

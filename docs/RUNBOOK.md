@@ -767,6 +767,7 @@ What the studio needs for this:
    | `cacheservers` | get, patch |
    | `deployments` | list, delete |
    | `persistentvolumeclaims` | get, list, create |
+   | `persistentvolumeclaims` (cluster-wide) | list |
    | `persistentvolumes` (cluster-wide) | get, create |
    | `customresourcedefinitions` (cluster-wide) | get |
    | `nodes` (cluster-wide) | list |
