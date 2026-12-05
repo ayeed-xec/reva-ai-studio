@@ -112,25 +112,47 @@ function SearchBox({ filters, onChange }: Omit<FilterProps, 'facets'>) {
   );
 }
 
+const moreFilterNames: readonly Choice['name'][] = ['year', 'track', 'domain'];
+
+function ChoiceField({ choice, filters, onChange }: { choice: Choice } & Omit<FilterProps, 'facets'>) {
+  return (
+    <Field label={choice.label}>
+      {(control) => (
+        <Select
+          {...control}
+          value={filters[choice.name]}
+          options={[{ value: '', label: choice.any }, ...withCurrent(choice.options, filters[choice.name])]}
+          onChange={(event) => {
+            onChange({ ...filters, [choice.name]: event.target.value });
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
 function Filters({ facets, filters, onChange }: FilterProps) {
+  const choices = choicesOf(facets);
+  const main = choices.filter((choice) => !moreFilterNames.includes(choice.name));
+  const more = choices.filter((choice) => moreFilterNames.includes(choice.name));
+  const moreInUse = more.filter((choice) => filters[choice.name] !== '').length;
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {choicesOf(facets).map((choice) => (
-          <Field key={choice.name} label={choice.label}>
-            {(control) => (
-              <Select
-                {...control}
-                value={filters[choice.name]}
-                options={[{ value: '', label: choice.any }, ...withCurrent(choice.options, filters[choice.name])]}
-                onChange={(event) => {
-                  onChange({ ...filters, [choice.name]: event.target.value });
-                }}
-              />
-            )}
-          </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {main.map((choice) => (
+          <ChoiceField key={choice.name} choice={choice} filters={filters} onChange={onChange} />
         ))}
       </div>
+      <details open={moreInUse > 0} className="text-sm">
+        <summary className="cursor-pointer font-medium text-action">
+          {moreInUse > 0 ? `More filters (${String(moreInUse)} in use)` : 'More filters'}
+        </summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {more.map((choice) => (
+            <ChoiceField key={choice.name} choice={choice} filters={filters} onChange={onChange} />
+          ))}
+        </div>
+      </details>
       <SearchBox key={filters.q} filters={filters} onChange={onChange} />
     </div>
   );
@@ -155,12 +177,12 @@ function Results({ labs }: { labs: readonly LibraryLabSummary[] }) {
         rows={labs}
         rowKey={(lab) => lab.id}
         columns={[
+          { header: 'Id', cell: (lab) => <span className="font-mono text-xs text-muted">{lab.id}</span> },
           {
             header: 'Lab',
             cell: (lab) => (
               <Link to={libraryLabPath(lab.id)} className="font-semibold text-action">
                 {lab.title}
-                <span className="ml-2 font-mono font-normal text-muted">{lab.id}</span>
               </Link>
             ),
           },
@@ -170,7 +192,7 @@ function Results({ labs }: { labs: readonly LibraryLabSummary[] }) {
           { header: 'Domain', cell: (lab) => lab.domain },
           { header: 'Level', cell: (lab) => lab.level },
           { header: 'Time', cell: (lab) => lab.time },
-          { header: 'Status', cell: (lab) => <StatusCell lab={lab} /> },
+          ...(planned || hidden ? [{ header: 'Status', cell: (lab: LibraryLabSummary) => <StatusCell lab={lab} /> }] : []),
         ]}
       />
       {planned ? (

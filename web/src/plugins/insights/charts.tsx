@@ -87,7 +87,7 @@ export function PeakHours({ counts }: { counts: InsightsAi["peak_hours"] }) {
                 return (
                   <td
                     key={hour}
-                    title={`${name} ${String(hour)}:00, ${String(value)} requests`}
+                    title={`${name} ${String(hour)}:00, ${String(value)} ${value === 1 ? "request" : "requests"}`}
                     className="relative h-6 min-w-6 rounded-sm bg-side text-center font-mono"
                   >
                     <span

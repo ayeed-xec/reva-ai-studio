@@ -7,9 +7,10 @@ import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
 import { changeWords, historyQuery, outcomeWords, type ClusterActionRecord } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { formatDateTime } from '../../../ui/formatDate';
 
 const columns = [
-  { header: 'When', cell: (record: ClusterActionRecord) => new Date(record.at).toLocaleString() },
+  { header: 'When', cell: (record: ClusterActionRecord) => formatDateTime(record.at) },
   { header: 'Who', cell: (record: ClusterActionRecord) => record.by.display_name ?? 'Unknown person' },
   {
     header: 'Change',

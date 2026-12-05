@@ -33,9 +33,10 @@ import {
   type RequestDraft,
 } from './api';
 import { ModelStatePill } from './ModelState';
+import { formatDateTime } from '../../ui/formatDate';
 
 function when(text: string) {
-  return new Date(text).toLocaleString();
+  return formatDateTime(text);
 }
 
 function useRefresh() {

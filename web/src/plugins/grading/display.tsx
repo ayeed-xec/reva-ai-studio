@@ -1,6 +1,7 @@
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import type { GradingCheck, GradingFeedback, GradingScore, SubmissionState } from './api';
+import { formatDateTime } from '../../ui/formatDate';
 
 const states: Record<SubmissionState, { label: string; tone: PillTone; next: string | null }> = {
   queued: { label: 'Waiting to be graded', tone: 'info', next: null },
@@ -38,7 +39,7 @@ export function pointsText(points: number | null, possible: number | null) {
 }
 
 export function when(timestamp: string) {
-  return new Date(timestamp).toLocaleString();
+  return formatDateTime(timestamp);
 }
 
 export function limitText(seconds: number) {

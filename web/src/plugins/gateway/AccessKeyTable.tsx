@@ -2,9 +2,10 @@ import { Button } from '../../ui/Button';
 import { Table } from '../../ui/Table';
 import type { AccessKey } from './api';
 import { useRevokeAccessKey } from './useAccessKeys';
+import { formatDate } from '../../ui/formatDate';
 
 function day(at: string) {
-  return new Date(at).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return formatDate(at);
 }
 
 export function AccessKeyTable({ keys }: { keys: readonly AccessKey[] }) {

@@ -16,6 +16,7 @@ import {
   SummariesTab,
   TopUsersTab,
 } from "./tabs";
+import { formatDateTime } from '../../ui/formatDate';
 
 type Period = "7" | "30" | "90" | "custom";
 
@@ -44,13 +45,7 @@ function refreshedLabel(at: string | null | undefined): string {
   if (at === null || at === undefined) {
     return "The figures have not been worked out yet; the first refresh starts now and takes a few minutes.";
   }
-  const when = new Date(at).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const when = formatDateTime(at);
   return `Figures as of ${when}, refreshed every 15 minutes.`;
 }
 
@@ -80,7 +75,7 @@ function Board({ filters }: { filters: InsightsFilters }) {
         {refreshedLabel(filters.refreshed_at)}{" "}
         {filters.names_shown
           ? "You can see people's names."
-          : "People are shown by pseudonym; ask an administrator if you need names."}{" "}
+          : "People are shown by a pseudonym such as P-3F9A0C1B2D instead of their name. The same person keeps the same pseudonym in every table and period, so you can follow them without knowing who they are. Ask an administrator if you need names."}{" "}
         Chat contents are never shown.
       </p>
       <div className="flex flex-wrap items-end gap-3">

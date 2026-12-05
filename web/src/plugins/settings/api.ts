@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { answerOf, studioApi } from "../../api/client";
 import type { components } from "../../api/schema";
+import { formatDateTime } from '../../ui/formatDate';
 
 type Schemas = components["schemas"];
 export type SignInSettingsView = Schemas["SignInSettingsView"];
@@ -84,10 +85,7 @@ export function checkLangfuse(): Promise<ConnectionCheck> {
 }
 
 export function formatMoment(at: string): string {
-  return new Date(at).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return formatDateTime(at);
 }
 
 export const originLabels: Record<Origin, string> = {

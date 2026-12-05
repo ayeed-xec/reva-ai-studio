@@ -102,7 +102,23 @@ export function personLabel(person: InsightsPerson): string {
   return person.name ?? person.key;
 }
 
+const roleWords: Partial<Record<string, string>> = {
+  student: "Student",
+  faculty: "Faculty",
+  researcher: "Researcher",
+  admin: "Administrator",
+  management: "Management",
+};
+
+export function roleName(role: string): string {
+  return roleWords[role] ?? `${role.charAt(0).toUpperCase()}${role.slice(1)}`;
+}
+
 export const count = (value: number) => value.toLocaleString("en-IN");
+
+export function counted(value: number, one: string, many: string): string {
+  return `${count(value)} ${value === 1 ? one : many}`;
+}
 export const oneDecimal = (value: number) => value.toFixed(1);
 
 export function share(part: number, whole: number): string {

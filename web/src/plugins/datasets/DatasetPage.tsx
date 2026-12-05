@@ -30,11 +30,12 @@ import {
 import { DetailsForm } from './DetailsForm';
 import { FilePicker } from './FilePicker';
 import { Preview } from './Preview';
+import { formatDateTime } from '../../ui/formatDate';
 
 const originLabels = { upload: 'Upload', onedrive: 'OneDrive', kaggle: 'Kaggle' } as const;
 
 function when(timestamp: string) {
-  return new Date(timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(timestamp);
 }
 
 function useRefresh() {

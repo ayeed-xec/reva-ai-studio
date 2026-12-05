@@ -34,6 +34,10 @@ Every change that reaches `main` is listed here under the release that first shi
 - **Signing out**: the page now says **You are signed out**, returns to Home's address and the browser tab reads **Sign in · REVA AI Studio**.
 - **My notifications, Delivery**: a card says whether email and Teams work on this server and has **Send me a test**, which sends one message at once by the channel you chose, even in quiet hours (`POST /api/notifications/test`, `email_ready` on `/api/notifications/preferences`). Teams is only offered when a Teams channel is set up.
 - **New notifications**: a confirmed GPU booking, a finished or failed fine-tune run, a dataset that is copied and ready, and an answer to a dataset storage request now send a message, with default wording an administrator can change in Notification messages (migration 0062).
+- **Tables on phones**: a table with more than four columns shows each row as a card below the small-screen width, with every value labelled by its column, so People, the audit log, Sent notifications and the other wide tables no longer scroll sideways at 375 pixels. The People role legend wraps to the screen.
+- **One way to write dates**: dates read **5 Dec 2026** and dates with a time **5 Dec 2026, 10:32**, always in India time, on every page that showed a browser-formatted date (People, Access keys, Token budgets, usage, GPU usage, the cluster console, fine-tuning, notifications, datasets, models, grading, Insights and Kaggle).
+- **Lab library**: the lab id has its own grey column, Year, Track and Domain sit under **More filters** (open when one is in use), and the Status column appears only when a lab is planned or hidden.
+- **Insights** writes roles as words (Student, Administrator), counts in the singular when there is one, and explains what a pseudonym is and that it stays the same across tables.
 
 ### Admin
 
