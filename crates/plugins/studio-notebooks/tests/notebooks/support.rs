@@ -109,6 +109,8 @@ pub fn transformers_files() -> Result<BlobKey, Failure> {
     Ok(BlobKey::new(format!("labs/{TRANSFORMERS}/v2"))?)
 }
 
+pub const LAB_PAGE: &str = r#"<title>lab</title><script id="jupyter-config-data" type="application/json">{}</script><script>boot()</script><script src="bootstrap.js"></script>"#;
+
 pub async fn studio(hub_url: Option<Url>, installed: bool) -> Result<Studio, Failure> {
     studio_with(hub_url, installed, Vec::new()).await
 }
@@ -157,7 +159,7 @@ pub async fn studio_with(
             browser.join("jupyter-lite.json"),
             r#"{"jupyter-config-data": {"appName": "JupyterLite"}}"#,
         )?;
-        std::fs::write(browser.join("lab/index.html"), "<title>lab</title>")?;
+        std::fs::write(browser.join("lab/index.html"), LAB_PAGE)?;
     }
     let hub = Arc::new(InMemoryNotebooks::new());
     let datasets = Arc::new(InMemoryDatasets::new());
