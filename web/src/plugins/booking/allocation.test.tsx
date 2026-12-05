@@ -223,6 +223,9 @@ describe('gpu allocation', () => {
     const { user } = renderStudio({ plugins, nav: adminNav, path });
 
     await user.click(await screen.findByRole('button', { name: 'Turn on: Researchers can borrow idle student GPUs' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn on lending?' });
+    expect(sent).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
 
     expect(await screen.findByText(/Lending from the student pool is on/)).toBeInTheDocument();
     expect(sent).toEqual({ lender: 'student', enabled: true });

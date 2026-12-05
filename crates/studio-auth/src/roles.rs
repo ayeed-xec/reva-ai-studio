@@ -419,15 +419,18 @@ pub async fn replace_builtin_role(
     finish(transaction).await
 }
 
+const MANAGEMENT: &str = "management";
+
 fn is_builtin_key(key: &str) -> bool {
-    [
-        Persona::Student,
-        Persona::Faculty,
-        Persona::Researcher,
-        Persona::Admin,
-    ]
-    .iter()
-    .any(|persona| persona.key() == key)
+    key == MANAGEMENT
+        || [
+            Persona::Student,
+            Persona::Faculty,
+            Persona::Researcher,
+            Persona::Admin,
+        ]
+        .iter()
+        .any(|persona| persona.key() == key)
 }
 
 pub async fn unassign(

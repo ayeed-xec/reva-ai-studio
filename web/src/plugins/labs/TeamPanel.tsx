@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { StudioApiError } from '../../api/client';
 import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
@@ -168,15 +169,18 @@ export function TeamPanel({ lab, canManage }: { lab: LabDetail; canManage: boole
                   )}
                 </span>
                 {canManage ? (
-                  <Button
+                  <ConfirmButton
                     aria-label={`Remove ${member.display_name} from ${lab.title}`}
                     disabled={remove.isPending}
-                    onClick={() => {
+                    title={`Remove ${member.display_name} from ${lab.title}?`}
+                    detail={`${member.display_name} can no longer edit, publish or grade this lab. You can add them again later.`}
+                    confirm="Remove"
+                    onConfirm={() => {
                       remove.mutate(member);
                     }}
                   >
                     Remove
-                  </Button>
+                  </ConfirmButton>
                 ) : null}
               </li>
             ))}

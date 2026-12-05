@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Field, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
@@ -175,16 +176,32 @@ function VisibilityButton({ lab }: { lab: LibraryLabSummary }) {
       show(error.message, 'err');
     },
   });
+  if (lab.hidden) {
+    return (
+      <Button
+        disabled={toggle.isPending}
+        aria-label={`Show ${lab.title} to faculty`}
+        onClick={() => {
+          toggle.mutate();
+        }}
+      >
+        Show
+      </Button>
+    );
+  }
   return (
-    <Button
+    <ConfirmButton
       disabled={toggle.isPending}
-      aria-label={lab.hidden ? `Show ${lab.title} to faculty` : `Hide ${lab.title} from faculty`}
-      onClick={() => {
+      aria-label={`Hide ${lab.title} from faculty`}
+      title={`Hide ${lab.title} from faculty?`}
+      detail="Faculty can no longer find it in the library or copy it. Labs they already copied keep working, and you can show it again at any time."
+      confirm="Hide"
+      onConfirm={() => {
         toggle.mutate();
       }}
     >
-      {lab.hidden ? 'Show' : 'Hide'}
-    </Button>
+      Hide
+    </ConfirmButton>
   );
 }
 

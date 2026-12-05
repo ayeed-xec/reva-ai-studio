@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { useRights } from '../../shell/useRights';
+import { currentUserQuery, useRights } from '../../shell/useRights';
 import { Button } from '../../ui/Button';
+import { ConfirmButton, ConfirmDialog } from '../../ui/Dialog';
 import { Select } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
@@ -35,10 +36,27 @@ function account(accounts: UseQueryResult<ClusterAccount[]>, user: UserSummary) 
   return accounts.data?.find((entry) => entry.user === user.id);
 }
 
-function RoleChoice({ user, roles }: { user: UserSummary; roles: readonly StudioRole[] }) {
+interface RoleLock {
+  self: string | undefined;
+  admins: number;
+}
+
+function lockOf(user: UserSummary, current: StudioRole | undefined, lock: RoleLock) {
+  if (user.id === lock.self) {
+    return 'You cannot change your own role. Ask another administrator.';
+  }
+  if (current?.key === 'admin' && lock.admins <= 1) {
+    return 'The only administrator keeps the Admin role. Make someone else an administrator first.';
+  }
+  return null;
+}
+
+function RoleChoice({ user, roles, lock }: { user: UserSummary; roles: readonly StudioRole[]; lock: RoleLock }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
-  const current = user.roles.find((role) => isPersona(role.key));
+  const held = user.roles.find((role) => isPersona(role.key));
+  const current = roles.find((role) => role.id === held?.id);
+  const [chosen, setChosen] = useState<StudioRole | null>(null);
   const change = useMutation({
     mutationFn: (role: StudioRole) => changeRole(user.id, role.id),
     onSuccess: async (changed, role) => {
@@ -56,22 +74,49 @@ function RoleChoice({ user, roles }: { user: UserSummary; roles: readonly Studio
       show(error.message, 'err');
     },
   });
+  const locked = lockOf(user, current, lock);
   return (
-    <Select
-      aria-label={`Role of ${user.display_name}`}
-      value={current?.id ?? ''}
-      disabled={change.isPending || user.disabled_at !== null}
-      options={[
-        ...(current === undefined ? [{ value: '', label: 'No role yet' }] : []),
-        ...roles.map((role) => ({ value: role.id, label: role.name })),
-      ]}
-      onChange={(event) => {
-        const role = roles.find((choice) => choice.id === event.target.value);
-        if (role !== undefined) {
-          change.mutate(role);
-        }
-      }}
-    />
+    <>
+      <Select
+        aria-label={`Role of ${user.display_name}`}
+        value={held?.id ?? ''}
+        disabled={change.isPending || user.disabled_at !== null || locked !== null}
+        {...(locked === null ? {} : { title: locked })}
+        options={[
+          ...(held === undefined ? [{ value: '', label: 'No role yet' }] : []),
+          ...roles.map((role) => ({ value: role.id, label: role.name })),
+        ]}
+        onChange={(event) => {
+          const role = roles.find((choice) => choice.id === event.target.value);
+          if (role !== undefined && role.id !== held?.id) {
+            setChosen(role);
+          }
+        }}
+      />
+      {chosen === null ? null : (
+        <ConfirmDialog
+          title={`Make ${user.display_name} ${chosen.name}?`}
+          detail={
+            <div className="grid gap-2">
+              {current === undefined ? null : (
+                <p>{`They lose the ${current.name} role: ${current.description}`}</p>
+              )}
+              <p>{`As ${chosen.name}: ${chosen.description}`}</p>
+              <p className="text-muted">If they have cluster access, their cluster roles change to match.</p>
+            </div>
+          }
+          confirm={`Make them ${chosen.name}`}
+          busy={change.isPending}
+          onConfirm={() => {
+            change.mutate(chosen);
+            setChosen(null);
+          }}
+          onClose={() => {
+            setChosen(null);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -110,7 +155,7 @@ function ClusterSwitch({ user, entry }: { user: UserSummary; entry: ClusterAccou
   );
 }
 
-function SignInSwitch({ user }: { user: UserSummary }) {
+function SignInSwitch({ user, self }: { user: UserSummary; self: boolean }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const disabled = user.disabled_at !== null;
@@ -131,21 +176,54 @@ function SignInSwitch({ user }: { user: UserSummary }) {
       await queryClient.invalidateQueries({ queryKey: ['people'] });
     },
   });
+  if (disabled) {
+    return (
+      <Button
+        aria-label={`Enable ${user.display_name}`}
+        disabled={flip.isPending}
+        onClick={() => {
+          flip.mutate();
+        }}
+      >
+        Enable
+      </Button>
+    );
+  }
+  if (self) {
+    return null;
+  }
   return (
-    <Button
-      aria-label={`${disabled ? 'Enable' : 'Disable'} ${user.display_name}`}
+    <ConfirmButton
+      aria-label={`Disable ${user.display_name}`}
       disabled={flip.isPending}
-      onClick={() => {
+      title={`Disable ${user.display_name}?`}
+      detail="They are signed out at once, their access keys stop working and their cluster access is turned off. Their work and records are kept, and you can enable them again later."
+      confirm="Disable"
+      onConfirm={() => {
         flip.mutate();
       }}
     >
-      {disabled ? 'Enable' : 'Disable'}
-    </Button>
+      Disable
+    </ConfirmButton>
   );
 }
 
-function PeopleTable({ caption, users }: { caption: string; users: readonly UserSummary[] }) {
+function PeopleTable({
+  caption,
+  users,
+  everyone,
+}: {
+  caption: string;
+  users: readonly UserSummary[];
+  everyone: readonly UserSummary[];
+}) {
   const rights = useRights();
+  const me = useQuery(currentUserQuery).data;
+  const lock: RoleLock = {
+    self: me?.id,
+    admins: everyone.filter((person) => person.disabled_at === null && person.roles.some((role) => role.key === 'admin'))
+      .length,
+  };
   const managesRoles = rights.everywhere('roles.manage');
   const seesKeys = rights.everywhere('gateway.configure');
   const seesCluster = rights.everywhere('clusterops.read');
@@ -175,7 +253,7 @@ function PeopleTable({ caption, users }: { caption: string; users: readonly User
           header: 'Role',
           cell: (user) =>
             managesRoles && choices.length > 0 ? (
-              <RoleChoice user={user} roles={choices} />
+              <RoleChoice user={user} roles={choices} lock={lock} />
             ) : user.roles.length === 0 ? (
               '—'
             ) : (
@@ -225,7 +303,7 @@ function PeopleTable({ caption, users }: { caption: string; users: readonly User
           cell: (user) => (
             <span className="flex items-center gap-2">
               {user.disabled_at === null ? null : <Pill tone="err">Disabled</Pill>}
-              {managesRoles ? <SignInSwitch user={user} /> : null}
+              {managesRoles ? <SignInSwitch user={user} self={user.id === me?.id} /> : null}
             </span>
           ),
         },
@@ -244,14 +322,14 @@ function PeopleByRole({ users }: { users: readonly UserSummary[] }) {
         {
           id: 'all',
           label: `All (${String(users.length)})`,
-          panel: <PeopleTable caption="People" users={users} />,
+          panel: <PeopleTable caption="People" users={users} everyone={users} />,
         },
         ...byName.map(([id, name]) => {
           const holders = users.filter((user) => user.roles.some((role) => role.id === id));
           return {
             id,
             label: `${name} (${String(holders.length)})`,
-            panel: <PeopleTable caption={`People: ${name}`} users={holders} />,
+            panel: <PeopleTable caption={`People: ${name}`} users={holders} everyone={users} />,
           };
         }),
       ]}
@@ -326,7 +404,7 @@ export default function UsersPage() {
                 <Link to="/admin/users" className="text-sm text-action">
                   Show everyone
                 </Link>
-                <PeopleTable caption="The chosen person" users={list.filter((user) => user.id === person)} />
+                <PeopleTable caption="The chosen person" users={list.filter((user) => user.id === person)} everyone={list} />
               </div>
             )
           }

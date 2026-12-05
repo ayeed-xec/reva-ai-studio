@@ -1,4 +1,5 @@
 import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
@@ -58,15 +59,22 @@ export function LendingPanel({ lending, loans, busy, onSwitch }: LendingPanelPro
             <span className="text-sm text-ink">{direction.label}</span>
             <span className="flex items-center gap-2">
               <Pill tone={direction.enabled ? 'ok' : 'neutral'}>{`Lending: ${direction.enabled ? 'on' : 'off'}`}</Pill>
-              <Button
+              <ConfirmButton
                 aria-label={`${direction.enabled ? 'Turn off' : 'Turn on'}: ${direction.label}`}
                 disabled={busy}
-                onClick={() => {
+                title={`${direction.enabled ? 'Turn off' : 'Turn on'} lending?`}
+                detail={
+                  direction.enabled
+                    ? `${direction.label} stops. Loans already running finish their slot.`
+                    : `${direction.label}: when one pool has no free GPU, it can use an idle GPU from the other pool. The lending pool gets it back with notice when it needs it.`
+                }
+                confirm={direction.enabled ? 'Turn off' : 'Turn on'}
+                onConfirm={() => {
                   onSwitch(direction.lender, !direction.enabled);
                 }}
               >
                 {direction.enabled ? 'Turn off' : 'Turn on'}
-              </Button>
+              </ConfirmButton>
             </span>
           </li>
         ))}

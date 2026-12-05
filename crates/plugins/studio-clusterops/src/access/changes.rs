@@ -52,6 +52,7 @@ pub(crate) enum PeopleFailure {
     Console(ConsoleFailure),
     Missing,
     DisablingYourself,
+    ChangingYourOwnRole,
     ClusterStillOn(String),
 }
 
@@ -83,6 +84,12 @@ impl IntoResponse for PeopleFailure {
                 StatusCode::NOT_FOUND,
                 "person_not_found",
                 "This person is no longer on the People list. Reload the page.",
+            )
+            .into_response(),
+            Self::ChangingYourOwnRole => Problem::new(
+                StatusCode::CONFLICT,
+                "changing_your_own_role",
+                "You cannot change your own role. Ask another administrator to do it.",
             )
             .into_response(),
             Self::DisablingYourself => Problem::new(
@@ -120,6 +127,9 @@ pub(crate) async fn replace_role(
     Path(user): Path<Uuid>,
     Json(replacement): Json<RoleReplacement>,
 ) -> Result<Json<RoleReplaced>, PeopleFailure> {
+    if caller.user().as_uuid() == user {
+        return Err(PeopleFailure::ChangingYourOwnRole);
+    }
     let actor = Actor {
         caller: &caller,
         request_id: headers
@@ -149,9 +159,9 @@ fn failure_text(failure: PeopleFailure) -> String {
         PeopleFailure::Role(error) => error.to_string(),
         PeopleFailure::Auth(error) => error.to_string(),
         PeopleFailure::ClusterStillOn(detail) => detail,
-        PeopleFailure::Missing | PeopleFailure::DisablingYourself => {
-            "The person could not be found.".to_owned()
-        }
+        PeopleFailure::Missing
+        | PeopleFailure::DisablingYourself
+        | PeopleFailure::ChangingYourOwnRole => "The person could not be found.".to_owned(),
     }
 }
 

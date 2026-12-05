@@ -273,6 +273,35 @@ async fn disabling_someone_without_cluster_access_only_turns_sign_in_off() -> Te
 }
 
 #[tokio::test]
+async fn nobody_can_change_their_own_role() -> TestResult {
+    let studio = Studio::start().await?;
+    rancher(&studio);
+    let admin = studio_person(&studio, "Lakshmi Anand", None, "admin").await?;
+    studio_person(&studio, "Ravi Kumar", None, "admin").await?;
+
+    let (status, body) = change_role(&studio, &manager(admin, false), admin, "faculty").await?;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "changing_your_own_role");
+    assert_eq!(held(&studio, admin).await?, ["admin"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn management_is_a_role_people_can_be_given() -> TestResult {
+    let studio = Studio::start().await?;
+    rancher(&studio);
+    let admin = studio_person(&studio, "Lakshmi Anand", None, "admin").await?;
+    let dean = studio_person(&studio, "Asha Rao", None, "faculty").await?;
+
+    let (status, body) = change_role(&studio, &manager(admin, false), dean, "management").await?;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(held(&studio, dean).await?, ["management"]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn nobody_can_disable_themselves() -> TestResult {
     let studio = Studio::start().await?;
     rancher(&studio);

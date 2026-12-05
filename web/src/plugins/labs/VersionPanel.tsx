@@ -54,6 +54,16 @@ function ManifestEditor({ lab, version }: VersionProps) {
   );
 }
 
+const UNDO_MS = 10_000;
+
+async function keptCopy(address: string, name: string): Promise<File> {
+  const answer = await fetch(new URL(address, window.location.origin));
+  if (!answer.ok) {
+    throw new Error(`${name} could not be read, so it was not removed.`);
+  }
+  return new File([await answer.blob()], name);
+}
+
 function BundleFiles({ lab, version, editable }: VersionProps & { editable: boolean }) {
   const changed = useLabChanged();
   const upload = useMutation({
@@ -64,11 +74,34 @@ function BundleFiles({ lab, version, editable }: VersionProps & { editable: bool
     },
     onSettled: changed,
   });
-  const remove = useMutation({
-    mutationFn: (name: string) => removeFile(lab, version.number, name),
+  const show = useToasts((state) => state.show);
+  const restore = useMutation({
+    mutationFn: (file: File) => uploadFile(lab, version.number, file),
+    onSuccess: (_, file) => {
+      show(`Put ${file.name} back.`, 'ok');
+    },
     onSettled: changed,
   });
-  const failure = upload.error ?? remove.error;
+  const remove = useMutation({
+    mutationFn: async (name: string) => {
+      const copy = await keptCopy(filePath(lab, version.number, name), name);
+      await removeFile(lab, version.number, name);
+      return copy;
+    },
+    onSuccess: (copy) => {
+      show(`Removed ${copy.name} from version ${String(version.number)}.`, 'info', {
+        lifetimeMs: UNDO_MS,
+        action: {
+          label: 'Undo',
+          run: () => {
+            restore.mutate(copy);
+          },
+        },
+      });
+    },
+    onSettled: changed,
+  });
+  const failure = upload.error ?? remove.error ?? restore.error;
 
   function chosen(event: ChangeEvent<HTMLInputElement>) {
     upload.mutate([...(event.target.files ?? [])]);
@@ -99,7 +132,7 @@ function BundleFiles({ lab, version, editable }: VersionProps & { editable: bool
               </a>
               {editable ? (
                 <Button
-                  disabled={remove.isPending}
+                  disabled={remove.isPending || restore.isPending}
                   onClick={() => {
                     remove.mutate(name);
                   }}

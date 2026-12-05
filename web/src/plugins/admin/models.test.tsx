@@ -67,6 +67,9 @@ describe('model catalogue', () => {
     const student = await screen.findByRole('table', { name: 'Models on the student tier' });
     const embedRow = () => within(student).getByRole('row', { name: /student-embed/ });
     await user.click(await within(student).findByRole('button', { name: 'Turn off student-embed' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn off student-embed?' });
+    expect(dialog).toHaveTextContent('Nobody can use it through the gateway until you turn it back on');
+    await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
 
     expect(
       await screen.findByText('student-embed is off for the playground, notebooks and access keys.'),
