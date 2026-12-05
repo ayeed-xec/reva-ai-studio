@@ -166,7 +166,7 @@ fn decode_notebook(lab: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>
         code: LabCode::new(row.try_get::<String, _>("slug")?.to_ascii_lowercase())?,
         title: row.try_get("title")?,
         runs_on: runs_on(row)?,
-        files: BlobKey::new(format!("labs/{lab}/v{version}"))?,
+        files: BlobKey::new(format!("labs/{}/v{version}", lab.simple()))?,
         grading_assignment: row.try_get("grading_assignment")?,
     })
 }
