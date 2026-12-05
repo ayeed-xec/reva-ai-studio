@@ -39,19 +39,19 @@ function Capacity({ capacity }: { capacity: ClusterCapacity }) {
           detail={`${String(sessions.free)} free`}
           progress={sessions.total === 0 ? undefined : { value: sessions.in_use, max: sessions.total }}
         />
-        <Kpi label="Slices for the researcher model" value={String(slices.researcher_model)} />
-        <Kpi label="Slices for studio bookings" value={String(slices.bookings)} />
-        <Kpi label="Slices for aiDAPTIV" value={String(slices.aidaptiv)} />
+        <Kpi label="GPU shares for the researcher model" value={String(slices.researcher_model)} />
+        <Kpi label="GPU shares for studio bookings" value={String(slices.bookings)} />
+        <Kpi label="GPU shares for aiDAPTIV" value={String(slices.aidaptiv)} />
         <Kpi
-          label="Free slices"
+          label="Free GPU shares"
           value={`${String(slices.free)} of ${String(slices.total)}`}
           detail={`${String(slices.other)} used by other work`}
         />
       </KpiRow>
       {slices.servers.length === 0 ? (
-        <p className="text-sm text-muted">No researcher server was found, so the slices could not be counted.</p>
+        <p className="text-sm text-muted">No researcher server was found, so the GPU shares could not be counted.</p>
       ) : (
-        <p className="text-sm text-muted">Slices counted on {slices.servers.join(', ')}.</p>
+        <p className="text-sm text-muted">GPU shares counted on {slices.servers.join(', ')}.</p>
       )}
       {sessions.holders.length === 0 ? (
         <p className="text-sm text-muted">No offload drives are set in the session settings.</p>

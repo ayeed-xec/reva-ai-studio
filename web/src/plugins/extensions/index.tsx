@@ -13,7 +13,7 @@ export const extensionsPlugin: StudioPlugin = {
     { path: 'admin/addons', element: <ManageAddonsPage /> },
   ],
   nav: [
-    { path: '/addons', icon: 'releases' },
-    { path: '/admin/addons', icon: 'settings' },
+    { path: '/addons', icon: 'apps' },
+    { path: '/admin/addons', icon: 'puzzle' },
   ],
 };

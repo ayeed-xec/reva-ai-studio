@@ -14,7 +14,7 @@ export const notificationsPlugin: StudioPlugin = {
   ],
   nav: [
     { path: '/settings/notifications', icon: 'bell' },
-    { path: '/admin/notifications/templates', icon: 'bell' },
-    { path: '/admin/notifications/deliveries', icon: 'bell' },
+    { path: '/admin/notifications/templates', icon: 'message' },
+    { path: '/admin/notifications/deliveries', icon: 'send' },
   ],
 };

@@ -96,6 +96,7 @@ pub struct Ports {
     pub work: Arc<dyn WorkProgress>,
     pub pool: PgPool,
     pub placement: Option<Placement>,
+    pub shares: Vec<(GpuDevice, String)>,
     pub live: Clients,
 }
 
@@ -691,6 +692,7 @@ impl Ports {
             pool: pool.clone(),
             roster,
             placement: None,
+            shares: Vec::new(),
         })
     }
 }
@@ -835,6 +837,23 @@ fn blob_store(config: &BlobsConfig) -> Arc<dyn BlobStore> {
         BlobsConfig::Directory { root } => Arc::new(DirectoryBlobStore::new(root)),
         BlobsConfig::Fake => Arc::new(InMemoryBlobStore::new()),
     }
+}
+
+pub fn share_names(booking: Option<&BookingConfig>) -> Vec<(GpuDevice, String)> {
+    booking
+        .map(|booking| booking.slices.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|slice| {
+            let node = NodeName::new(slice.node.clone()).ok()?;
+            let index = u32::from(slice.gpu);
+            let device = match slice.mig_instance {
+                Some(instance) => GpuDevice::mig(node, index, u32::from(instance)),
+                None => GpuDevice::whole(node, index),
+            };
+            Some((device, slice.id.clone()))
+        })
+        .collect()
 }
 
 pub fn gpu_devices(gpus: &[GpuConfig]) -> Result<Vec<GpuDevice>, AdapterError> {

@@ -23,7 +23,7 @@ export const notebooksPlugin: StudioPlugin = {
     { path: 'notebooks/:labId/students/:studentId/versions/:versionId', element: <StudentVersionPage /> },
   ],
   nav: [
-    { path: '/notebooks', icon: 'model' },
-    { path: '/notebooks/students', icon: 'users' },
+    { path: '/notebooks', icon: 'notebook' },
+    { path: '/notebooks/students', icon: 'notebooks' },
   ],
 };

@@ -14,7 +14,7 @@ export default function ReviewPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHead
-        title="Grading"
+        title="Grade work"
         subtitle="Each submission is run again from the top by the grader and scored by the lab's checks. Open one to review it, change a score with a reason, then release the grades."
       />
       <QueryStatus query={assignments} loading="Loading the assignments" failure="The assignments could not be loaded">
@@ -23,7 +23,7 @@ export default function ReviewPage() {
             <EmptyState
               title="Nothing to grade yet"
               detail="Publish a lab to a class first. Grading starts automatically once students submit."
-              action={<ButtonLink to="/teaching/labs" variant="primary">Go to Lab builder</ButtonLink>}
+              action={<ButtonLink to="/teaching/labs" variant="primary">Build and publish labs</ButtonLink>}
             />
           ) : (
             <Table

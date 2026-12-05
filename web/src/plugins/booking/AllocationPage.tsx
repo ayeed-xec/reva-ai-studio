@@ -9,8 +9,8 @@ export default function AllocationPage() {
   return (
     <>
       <PageHead
-        title="GPU allocation"
-        subtitle="Who holds each slice now, today's bookings, the standby queue, and anything on the cluster that the studio did not book."
+        title="GPU bookings"
+        subtitle="Who holds each GPU share now, today's bookings, the standby queue, and anything on the cluster that the studio did not book."
         actions={
           <>
             <Button
@@ -34,8 +34,8 @@ export default function AllocationPage() {
       />
       <QueryStatus
         query={allocation}
-        loading="Loading the GPU allocation"
-        failure="The GPU allocation could not be loaded"
+        loading="Loading the GPU bookings"
+        failure="The GPU bookings could not be loaded"
       >
         {(data) => (
           <AllocationView

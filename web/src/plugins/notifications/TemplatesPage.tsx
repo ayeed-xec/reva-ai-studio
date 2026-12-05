@@ -27,7 +27,7 @@ export default function TemplatesPage() {
   return (
     <>
       <PageHead
-        title="Notification templates"
+        title="Notification messages"
         subtitle="What people receive for each topic a plugin sends. A topic with no template is retried until one is written here."
       />
       <QueryStatus query={templates} loading="Loading the templates" failure="The templates could not be loaded">
@@ -40,7 +40,7 @@ export default function TemplatesPage() {
               />
             ) : (
               <Table
-                caption="Notification templates"
+                caption="Notification messages"
                 rows={list}
                 rowKey={(template) => template.topic}
                 columns={[

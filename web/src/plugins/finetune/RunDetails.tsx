@@ -62,7 +62,7 @@ export function GpuReadings({ samples }: { samples: readonly MetricSample[] }) {
       {readings.length === 0 ? (
         <EmptyState
           title="No GPU readings yet"
-          detail="Memory and utilisation of the booked slice are recorded, at most once a minute, whenever the run is checked while it trains."
+          detail="Memory and utilisation of the booked GPU share are recorded, at most once a minute, whenever the run is checked while it trains."
         />
       ) : (
         <Table

@@ -1,8 +1,8 @@
 # Finding your way around REVA AI Studio
 
-The menu on the left is grouped by what you want to do. You only see the pages your role lets you use, so your menu may be shorter than the ones below. The groups always come in this order: Home, Learn, Teaching, Research, AI tools, People and classes, GPUs and models, Settings, then Account and help.
+The menu on the left is grouped by what you want to do. You only see the pages your role lets you use, so your menu may be shorter than the ones below. The groups always come in this order: Home, Learn, Teaching, Research, AI tools, People and classes, GPUs and models, Reports, Settings, then Account and help. Each menu link has its own icon, and the heading at the top of each page is the same as its menu link.
 
-Every page also shows where you are at the top, for example **Home / Settings / Studio settings / Sign-in**. Pages that belong together share one menu link and show tabs at the top of the page.
+Every page also shows where you are at the top, for example **Home / Settings / Studio settings / Sign-in**. A name is not repeated: **Home / Teaching / Lab library**, not **Lab library / Lab library**. Pages that belong together share one menu link and show tabs at the top of the page.
 
 ## Home
 
@@ -13,7 +13,7 @@ Home shows what needs you now, not a list of links. Each card says what is waiti
 | Admin | Requests to approve, GPUs right now (busy or free), alerts, connections and monitoring checks that need fixing, the training queue, and the **Set up a class** steps |
 | Faculty | Work to grade, labs to publish, your next class, students' GPU time requests, and the **Run a lab with your class** steps |
 | Student | Your labs and when they are due, your GPU time left, your latest grades, and the steps for your next lab |
-| Researcher | Your GPU bookings, your training jobs and your fine-tune runs |
+| Researcher | **Your projects**: your GPU bookings, your training jobs and your fine-tune runs |
 
 Someone with more than one role sees one block per role.
 
@@ -26,9 +26,12 @@ Someone with more than one role sees one block per role.
 | | Batches | Create a batch, import its students, choose who teaches it |
 | | Roles and permissions | What each role may do (advanced) |
 | GPUs and models | GPU overview | Each GPU, what runs on it, and alerts |
-| | Bookings and queue | Tabs: **GPU bookings** (who holds each GPU slice) and **Training queue** (jobs waiting for a GPU) |
+| | Bookings and queue | Tabs: **GPU bookings** (who holds each GPU share, named R1, R2, R3) and **Training queue** (jobs waiting for a GPU) |
 | | Manage models | Tabs: **Models people can use** (turn a model on or off) and **Class model limits** (who goes first, how long answers may be) |
+| | Token usage | AI tokens used by role, batch, person and model |
+| | Token budgets | Daily and monthly token budgets |
 | | Cluster console (advanced) | Servers, spaces, storage, model files and serving, for IT work |
+| Reports | Insights | How the studio is used, for management and admins |
 | Teaching | Lab library | Tabs: **Browse labs** and **Manage the library** |
 | Settings | Studio settings | Tabs: **Limits**, **Features**, **Sign-in**, **Connections** |
 | | Notifications | Tabs: **Messages** (what the studio sends) and **Sent** (what went out) |
@@ -47,7 +50,8 @@ Someone with more than one role sees one block per role.
 | | Grade work | Submissions to check, scores to change, grades to release |
 | | Student notebooks | Saved versions of your students' notebooks |
 | | GPU time requests | Students asking for GPU time, waiting for you to agree |
-| AI tools | Chat, Playground, Available models, Access keys | |
+| | Batch usage | AI tokens your students used |
+| AI tools | Chat, Playground, Available models, Access keys, My usage | |
 | Account and help | My notifications, Add-ons, What's built | |
 
 ## Student
@@ -58,7 +62,8 @@ Someone with more than one role sees one block per role.
 | | My grades | Hand in your work and read the feedback |
 | | My notebooks | Your lab notebooks |
 | | Datasets | Data you can use in your labs |
-| Research | Ask for GPU time | Ask for GPU hours for a project |
+| | Fine-tune a model | Train a model on your data, when your class has a fine-tune pool |
+| | Ask for GPU time | Ask for GPU hours for a project |
 | AI tools | Chat, Playground, Available models, Access keys | |
 | Account and help | My notifications, Add-ons, What's built | |
 
@@ -77,7 +82,7 @@ Researchers and admins also see the researcher-tier models in **Chat** and **Ava
 
 ## Old names
 
-Addresses did not change, so bookmarks still work. Only the names in the menu did.
+Addresses did not change, so bookmarks still work. Only the names in the menu did. Since rc.3 the page headings use the menu names too: Labs is **Build and publish labs**, Grading is **Grade work**, Monitoring and alerts is **GPU overview**, GPU allocation is **GPU bookings**, Waiting training jobs is **Training queue**, Model gateway is **Class model limits**, Model catalogue is **Models people can use**, My experiments is **Training jobs**, Request GPU hours is **Ask for GPU time**, Notebooks is **My notebooks**, Platform settings is **Limits**, Notification templates is **Notification messages**, Notification log is **Sent notifications**, Models is **Available models** and Endorse GPU hours is **GPU time requests**.
 
 | Old name | New name |
 | --- | --- |

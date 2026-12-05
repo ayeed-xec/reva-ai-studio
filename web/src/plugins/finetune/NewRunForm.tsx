@@ -32,7 +32,7 @@ interface NewRunFormProps {
 
 function bookingLabel(booking: BookingOption) {
   const until = new Date(booking.ends_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return `${booking.slice} · ${String(booking.memory_gib)} GB · until ${until}`;
+  return `${booking.slice} · GPU share (${String(booking.memory_gib)} GB) · until ${until}`;
 }
 
 function billions(millions: number) {

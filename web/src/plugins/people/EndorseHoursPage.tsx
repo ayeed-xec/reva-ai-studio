@@ -16,25 +16,25 @@ function EndorseButton({ request }: { request: ComputeRequest }) {
     mutationFn: () => endorseGrantRequest(request.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: endorsementsQuery.queryKey });
-      show(`You endorsed ${request.student_name}'s request. The administrators decide next.`, 'ok');
+      show(`You support ${request.student_name}'s request. The AI Lab administrators decide next.`, 'ok');
     },
     onError: (error) => {
       show(error.message, 'err');
     },
   });
   if (request.status === 'endorsed') {
-    return <Pill tone="ok">You endorsed this</Pill>;
+    return <Pill tone="ok">You support this</Pill>;
   }
   return (
     <Button
       variant="primary"
       disabled={endorse.isPending}
-      aria-label={`Endorse ${request.student_name}'s request`}
+      aria-label={`Support ${request.student_name}'s request`}
       onClick={() => {
         endorse.mutate();
       }}
     >
-      {endorse.isPending ? 'Endorsing' : 'Endorse'}
+      {endorse.isPending ? 'Saving' : 'Support this request'}
     </Button>
   );
 }
@@ -44,8 +44,8 @@ export default function EndorseHoursPage() {
   return (
     <>
       <PageHead
-        title="Endorse GPU hours"
-        subtitle="Students in your classes who asked for GPU hours. Endorsing tells the administrators you support the request; they decide how many hours to give."
+        title="GPU time requests"
+        subtitle="Students in your classes who asked for GPU hours. If you think a student needs the time, press Support this request. The AI Lab administrators then decide how many hours to give."
       />
       <div className="mt-4">
         <QueryStatus query={requests} loading="Loading requests" failure="The requests could not be loaded">
@@ -53,7 +53,7 @@ export default function EndorseHoursPage() {
             list.length === 0 ? (
               <EmptyState
                 title="No requests are waiting"
-                detail="When a student in one of your classes asks for GPU hours, the request appears here for you to endorse."
+                detail="When a student in one of your classes asks for GPU hours, the request appears here for you to support."
                 action={<ButtonLink to="/batches">See my classes</ButtonLink>}
               />
             ) : (

@@ -30,7 +30,7 @@ function Summary({ capacity }: { capacity: ClusterCapacity }) {
           }
         />
         <Kpi
-          label="Researcher server slices"
+          label="Researcher server GPU shares"
           value={`${String(slices.free)} of ${String(slices.total)} free`}
           detail={`Model ${String(slices.researcher_model)}, bookings ${String(slices.bookings)}, aiDAPTIV ${String(slices.aidaptiv)}`}
         />

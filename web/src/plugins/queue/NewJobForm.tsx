@@ -54,7 +54,7 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
 
   return (
     <form aria-label="Queue a training job" onSubmit={submit} className="flex max-w-xl flex-col gap-4">
-      <Field label="Experiment name" hint="A short name you will recognise, such as resnet-baseline.">
+      <Field label="Job name" hint="A short name you will recognise, such as resnet-baseline.">
         {(control) => (
           <TextInput
             {...control}
@@ -81,7 +81,7 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
       </Field>
       <Field
         label="GPU shares"
-        hint="One share is 48 GB of GPU memory. More than one needs an approved night or weekend whole-GPU window."
+        hint="One share is 48 GB of GPU memory. More than one needs approved whole-GPU time at night or at the weekend."
       >
         {(control) => (
           <Select
@@ -148,7 +148,7 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
           </Field>
           <Field
             label="Checkpoint folder"
-            hint={`Saved under ${board.checkpoint_base}${checkpointFolder}/. Use the same folder again to continue an earlier experiment.`}
+            hint={`Saved under ${board.checkpoint_base}${checkpointFolder}/. Use the same folder again to continue an earlier job.`}
           >
             {(control) => (
               <TextInput
@@ -170,7 +170,7 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
           <p>{failure}</p>
           {Number(shares) > 1 ? (
             <Link to="/experiments/whole-gpu" className="text-action">
-              Ask for a whole-GPU window
+              Ask for whole-GPU time
             </Link>
           ) : null}
         </div>

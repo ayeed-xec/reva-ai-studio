@@ -143,6 +143,7 @@ pub fn registry(
     } else {
         People::new()
     };
+    ports.shares = adapters::share_names(config.booking.as_ref());
     let optional = adapters::optional_plugins_and_models(config, &ports, pool, onedrive)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
     let mut available = registry::compiled_in_with(

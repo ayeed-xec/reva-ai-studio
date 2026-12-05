@@ -19,7 +19,7 @@ export function useAllocation() {
   const release = useMutation({
     mutationFn: releaseForAdmin,
     onSuccess: (booking) => {
-      const slice = booking.slice_id ?? 'the slice';
+      const slice = booking.slice_id ?? 'the GPU share';
       show(
         booking.state === 'completed'
           ? `Stopped the session on ${slice}. ${duration(booking.minutes_held ?? 0)} of GPU time was charged.`

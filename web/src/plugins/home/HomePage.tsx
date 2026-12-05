@@ -79,7 +79,7 @@ function blocksFor(open: (path: string) => boolean): Block[] {
   };
   const research: Block = {
     role: 'Researcher',
-    title: 'Your research',
+    title: 'Your projects',
     guide: null,
     cards: [
       open('/research') ? <MyBookingsCard key="bookings" /> : null,

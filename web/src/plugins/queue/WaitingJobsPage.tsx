@@ -27,7 +27,7 @@ export default function WaitingJobsPage() {
   return (
     <>
       <PageHead
-        title="Waiting training jobs"
+        title="Training queue"
         subtitle="Researchers' training jobs start in the order they were queued, as soon as enough GPU shares are free. GPU shares booked for sessions or used by research models are never given to a waiting job."
       />
       <QueryStatus query={waiting} loading="Loading the waiting jobs" failure="The waiting jobs could not be loaded">
@@ -35,8 +35,8 @@ export default function WaitingJobsPage() {
           list.jobs.length === 0 ? (
             <EmptyState
               title="No training jobs are waiting"
-              detail="Every queued job has its GPU shares. New jobs appear here while they wait; meanwhile you can review whole-GPU requests."
-              action={<ButtonLink to="/admin/requests">Review whole-GPU requests</ButtonLink>}
+              detail="Every queued job has its GPU shares. New jobs appear here while they wait; meanwhile you can review whole-GPU time requests."
+              action={<ButtonLink to="/admin/requests">Review whole-GPU time requests</ButtonLink>}
             />
           ) : (
             <>

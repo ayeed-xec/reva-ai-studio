@@ -12,5 +12,5 @@ export const finetunePlugin: StudioPlugin = {
     { path: 'finetune/new', element: <NewRunPage /> },
     { path: 'finetune/runs/:id', element: <RunPage /> },
   ],
-  nav: [{ path: '/finetune', icon: 'model' }],
+  nav: [{ path: '/finetune', icon: 'tune' }],
 };

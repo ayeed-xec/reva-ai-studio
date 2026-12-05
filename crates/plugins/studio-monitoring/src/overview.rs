@@ -34,6 +34,7 @@ pub(crate) struct DeviceCard {
     pub(crate) node: String,
     pub(crate) index: u32,
     pub(crate) mig_instance: Option<u32>,
+    pub(crate) share: Option<String>,
     pub(crate) profile: Option<String>,
     pub(crate) product: Option<String>,
     pub(crate) memory_used_bytes: Option<f64>,
@@ -75,6 +76,7 @@ pub(crate) struct PodMemoryCard {
 pub(crate) fn build(
     snapshot: ClusterSnapshot,
     configured: &[GpuDevice],
+    shares: &BTreeMap<GpuDevice, String>,
     served: &ServedModels,
 ) -> Overview {
     let mut units: BTreeMap<GpuDevice, GpuUnit> = snapshot
@@ -89,7 +91,13 @@ pub(crate) fn build(
     }
     let devices: Vec<DeviceCard> = units
         .into_values()
-        .map(|unit| device_card(unit, served))
+        .map(|unit| {
+            let share = shares.get(&unit.device).cloned();
+            DeviceCard {
+                share,
+                ..device_card(unit, served)
+            }
+        })
         .collect();
     let gpu_nodes: BTreeSet<String> = devices.iter().map(|card| card.node.clone()).collect();
     let nodes: Vec<NodeCard> = snapshot
@@ -165,6 +173,7 @@ fn device_card(unit: GpuUnit, served: &ServedModels) -> DeviceCard {
         node: unit.device.node.to_string(),
         index: unit.device.index,
         mig_instance: unit.device.mig_instance,
+        share: None,
         profile: unit.profile,
         product: unit.product,
         memory_used_bytes: used.map(|used| used + reserved.unwrap_or(0.0)),
@@ -314,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_summary_counts_reserved_memory_as_used() -> Result<(), InvalidValue> {
-        let overview = build(snapshot()?, &[], &ServedModels::default());
+        let overview = build(snapshot()?, &[], &BTreeMap::new(), &ServedModels::default());
 
         assert_eq!(overview.summary.gpu_memory_used_bytes, Some(129.5 * GIB));
         assert_eq!(overview.summary.gpu_memory_total_bytes, Some(192.0 * GIB));
@@ -323,7 +332,7 @@ mod tests {
 
     #[test]
     fn host_memory_is_summed_over_the_gpu_nodes_only() -> Result<(), InvalidValue> {
-        let overview = build(snapshot()?, &[], &ServedModels::default());
+        let overview = build(snapshot()?, &[], &BTreeMap::new(), &ServedModels::default());
 
         assert_eq!(
             overview.summary.gpu_node_memory_used_bytes,
@@ -347,7 +356,7 @@ mod tests {
 
     #[test]
     fn cluster_cpu_is_weighted_by_core_count() -> Result<(), InvalidValue> {
-        let overview = build(snapshot()?, &[], &ServedModels::default());
+        let overview = build(snapshot()?, &[], &BTreeMap::new(), &ServedModels::default());
 
         assert_eq!(
             overview.summary.cpu_busy_percent,
@@ -361,7 +370,7 @@ mod tests {
         let mut served = ServedModels::default();
         served.add(Tier::Student, ModelKind::Chat, "Llama-3.2-1B".to_owned());
 
-        let overview = build(snapshot()?, &[], &served);
+        let overview = build(snapshot()?, &[], &BTreeMap::new(), &served);
 
         let uses: Vec<(&str, Use)> = overview
             .devices
@@ -385,7 +394,12 @@ mod tests {
     fn a_configured_unit_without_readings_is_listed_as_no_data() -> Result<(), InvalidValue> {
         let missing = GpuDevice::mig(NodeName::new("worker-1")?, 1, 2);
 
-        let overview = build(snapshot()?, &[missing], &ServedModels::default());
+        let overview = build(
+            snapshot()?,
+            &[missing],
+            &BTreeMap::new(),
+            &ServedModels::default(),
+        );
 
         let card = overview
             .devices
@@ -400,8 +414,25 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_booked_as_a_share_carries_the_share_name() -> Result<(), InvalidValue> {
+        let missing = GpuDevice::mig(NodeName::new("worker-1")?, 1, 2);
+        let shares = BTreeMap::from([(missing.clone(), "R3".to_owned())]);
+
+        let overview = build(snapshot()?, &[missing], &shares, &ServedModels::default());
+
+        let named: Vec<(u32, Option<String>)> = overview
+            .devices
+            .iter()
+            .map(|card| (card.index, card.share.clone()))
+            .collect();
+        assert!(named.contains(&(1, Some("R3".to_owned()))));
+        assert_eq!(named.iter().filter(|(_, share)| share.is_some()).count(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn missing_serving_metrics_are_explained() -> Result<(), InvalidValue> {
-        let overview = build(snapshot()?, &[], &ServedModels::default());
+        let overview = build(snapshot()?, &[], &BTreeMap::new(), &ServedModels::default());
 
         assert!(!overview.serving_collected);
         assert_eq!(overview.notes, [SERVING_NOT_COLLECTED]);
@@ -416,6 +447,7 @@ mod tests {
                 ..ClusterSnapshot::default()
             },
             &[],
+            &BTreeMap::new(),
             &ServedModels::default(),
         );
 

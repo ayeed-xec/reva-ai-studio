@@ -192,7 +192,7 @@ pub(crate) async fn overview(
     Json(OverviewBoard {
         read_at: state.clock.now(),
         problem,
-        overview: overview::build(snapshot, fleet.devices(), &served),
+        overview: overview::build(snapshot, fleet.devices(), fleet.shares(), &served),
     })
 }
 

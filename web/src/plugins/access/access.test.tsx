@@ -15,7 +15,7 @@ describe('role permissions', () => {
     server.use(...studio().handlers);
     const { user } = renderStudio({ plugins, nav: accessNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'Role permissions', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Roles and permissions', level: 1 })).toBeInTheDocument();
     await screen.findByRole('table', { name: 'Roles' });
     expect(screen.queryByRole('button', { name: 'New role' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open People' })).toHaveAttribute('href', '/admin/users');

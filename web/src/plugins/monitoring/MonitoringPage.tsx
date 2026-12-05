@@ -15,7 +15,7 @@ export default function MonitoringPage() {
   return (
     <>
       <PageHead
-        title="Monitoring and alerts"
+        title="GPU overview"
         subtitle="GPU memory and who is using each GPU, memory and CPU on every node, and firing alerts. Read from Prometheus and the cluster every 15 seconds."
         actions={
           rights.everywhere("monitoring.view_usage") ? (

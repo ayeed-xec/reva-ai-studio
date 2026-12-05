@@ -17,7 +17,7 @@ export const queuePlugin: StudioPlugin = {
     { path: 'admin/training-queue', element: <WaitingJobsPage /> },
   ],
   nav: [
-    { path: '/experiments', icon: 'gpu' },
-    { path: '/admin/training-queue', icon: 'gpu' },
+    { path: '/experiments', icon: 'jobs' },
+    { path: '/admin/training-queue', icon: 'queue' },
   ],
 };

@@ -46,7 +46,7 @@ export default function ModelCataloguePage() {
   return (
     <>
       <PageHead
-        title="Model catalogue"
+        title="Models people can use"
         subtitle="Models each router tier serves now. Turning a model off stops the gateway offering it, chat and embedding models alike; it stays loaded on the cluster. A switch is a request to the cluster administrator; nothing on the cluster changes from this page."
       />
       <QueryStatus query={catalogue} loading="Loading the model catalogue" failure="The model catalogue could not be loaded">

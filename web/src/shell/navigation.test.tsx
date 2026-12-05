@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../api/client';
 import { facultyNav, learnerNav, liveAdminNav, researcherNav } from '../mocks/navigation';
@@ -60,8 +60,7 @@ describe('navigation map', () => {
   it('shows_a_student_only_learning', async () => {
     expect(await menuOf(learnerNav)).toEqual([
       [null, ['Home']],
-      ['Learn', ['My labs', 'My grades']],
-      ['Research', ['Ask for GPU time']],
+      ['Learn', ['My labs', 'My grades', 'Ask for GPU time']],
       ['Account and help', ["What's built"]],
     ]);
   });
@@ -70,6 +69,58 @@ describe('navigation map', () => {
     expect(await menuOf(researcherNav)).toEqual([
       [null, ['Home']],
       ['Research', ['Book a GPU', 'Training jobs', 'Fine-tune a model']],
+    ]);
+  });
+
+  it('places_usage_budgets_and_insights_without_stray_groups', async () => {
+    const nav: ShellNav = {
+      person: { display_name: 'Lakshmi Anand', roles: ['Admin', 'Management'] },
+      sections: [
+        { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
+        { title: 'AI', entries: [{ plugin: 'gateway', path: '/usage', label: 'My usage' }] },
+        {
+          title: 'Administration',
+          entries: [
+            { plugin: 'gateway', path: '/admin/usage', label: 'Token usage' },
+            { plugin: 'gateway', path: '/admin/budgets', label: 'Token budgets' },
+            { plugin: 'admin', path: '/admin/settings', label: 'Settings' },
+          ],
+        },
+        { title: 'Insights', entries: [{ plugin: 'insights', path: '/insights', label: 'Insights' }] },
+      ],
+    };
+
+    expect(await menuOf(nav)).toEqual([
+      [null, ['Home']],
+      ['AI tools', ['My usage']],
+      ['GPUs and models', ['Token usage', 'Token budgets']],
+      ['Reports', ['Insights']],
+      ['Settings', ['Limits']],
+    ]);
+  });
+
+  it('puts_fine_tuning_and_gpu_time_under_learn_for_a_student_and_research_for_a_researcher', async () => {
+    const entries = [
+      { plugin: 'finetune', path: '/finetune', label: 'Fine-tune' },
+      { plugin: 'people', path: '/gpu-hours', label: 'Request GPU hours' },
+    ];
+    const home = { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] };
+    const student: ShellNav = {
+      person: { display_name: 'Aarav Sharma', roles: ['Student'] },
+      sections: [home, { title: 'Compute', entries }],
+    };
+    renderStudio({ plugins, nav: student });
+    await screen.findByRole('heading', { level: 1, name: /Welcome/ });
+    expect(menu()).toEqual([
+      [null, ['Home']],
+      ['Learn', ['Fine-tune a model', 'Ask for GPU time']],
+    ]);
+    cleanup();
+
+    const researcher: ShellNav = { ...student, person: { display_name: 'Diya Patel', roles: ['Researcher'] } };
+    expect(await menuOf(researcher)).toEqual([
+      [null, ['Home']],
+      ['Research', ['Fine-tune a model', 'Ask for GPU time']],
     ]);
   });
 
@@ -85,7 +136,7 @@ describe('navigation map', () => {
     renderStudio({ plugins: [...plugins, addon.plugin], nav });
     await screen.findByRole('heading', { level: 1, name: /Welcome/ });
 
-    expect(menu().map(([title]) => title)).toEqual([null, 'Learn', 'Research', 'Campus', 'Account and help']);
+    expect(menu().map(([title]) => title)).toEqual([null, 'Learn', 'Campus', 'Account and help']);
   });
 });
 
@@ -142,6 +193,31 @@ describe('page trail', () => {
     await screen.findByRole('heading', { level: 1, name: 'One batch' });
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(trail).getByRole('link', { name: 'Batches' })).toHaveAttribute('href', '/admin/batches');
+  });
+
+  it('does_not_repeat_a_family_name_that_is_also_the_page_name', async () => {
+    const nav: ShellNav = {
+      person: { display_name: 'Lakshmi Anand', roles: ['Admin'] },
+      sections: [
+        { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
+        {
+          title: 'Teaching',
+          entries: [
+            { plugin: 'labs', path: '/teaching/library', label: 'Lab library' },
+            { plugin: 'labs', path: '/admin/library', label: 'Lab library' },
+          ],
+        },
+      ],
+    };
+    renderStudio({ plugins: pagesFor(nav), nav, path: '/teaching/library' });
+
+    await screen.findByRole('heading', { level: 1, name: 'Lab library page' });
+    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(trail).getAllByRole('listitem').map((item) => item.textContent.replace('/', ''))).toEqual([
+      'Home',
+      'Teaching',
+      'Lab library',
+    ]);
   });
 
   it('shows_no_trail_on_home', async () => {

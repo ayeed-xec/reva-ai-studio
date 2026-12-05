@@ -15,7 +15,7 @@ export const gradingPlugin: StudioPlugin = {
     { path: 'grading/review/:assignmentId', element: <ReviewAssignmentPage /> },
   ],
   nav: [
-    { path: '/grading', icon: 'releases' },
-    { path: '/grading/review', icon: 'users' },
+    { path: '/grading', icon: 'grade' },
+    { path: '/grading/review', icon: 'review' },
   ],
 };

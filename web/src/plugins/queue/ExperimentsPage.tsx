@@ -22,17 +22,17 @@ function ClusterNotice() {
 function Windows({ windows }: { windows: readonly Window[] }) {
   return (
     <Panel
-      title="Whole-GPU windows"
-      actions={<ButtonLink to="/experiments/whole-gpu">Ask for a whole-GPU window</ButtonLink>}
+      title="Whole-GPU time"
+      actions={<ButtonLink to="/experiments/whole-gpu">Ask for whole-GPU time</ButtonLink>}
     >
       {windows.length === 0 ? (
         <p className="text-sm text-muted">
-          A job that needs more than one GPU share runs in a night or weekend window an administrator approves. You have
-          no window yet.
+          A job that needs more than one GPU share runs in whole-GPU time, at night or at the weekend, that an administrator approves. You have
+          none yet.
         </p>
       ) : (
         <Table
-          caption="Your whole-GPU windows"
+          caption="Your whole-GPU time"
           rows={windows}
           rowKey={(window) => window.id}
           columns={[
@@ -75,7 +75,7 @@ export default function ExperimentsPage() {
   return (
     <>
       <PageHead
-        title="My experiments"
+        title="Training jobs"
         subtitle="Queue a training job and it starts when a GPU share is free. No booking needed; a stopped job continues from its last checkpoint."
         actions={
           <ButtonLink to="/experiments/new" variant="primary">
@@ -83,13 +83,13 @@ export default function ExperimentsPage() {
           </ButtonLink>
         }
       />
-      <QueryStatus query={board} loading="Loading your experiments" failure="Your experiments could not be loaded">
+      <QueryStatus query={board} loading="Loading your training jobs" failure="Your training jobs could not be loaded">
         {({ jobs, windows, cluster_reachable }) => (
           <div className="flex flex-col gap-4">
             {cluster_reachable ? null : <ClusterNotice />}
             {jobs.length === 0 ? (
               <EmptyState
-                title="No experiments yet"
+                title="No training jobs yet"
                 detail="Queue a training job with your command. It waits for a free GPU share, runs, and saves checkpoints so it can continue after a stop."
                 action={
                   <ButtonLink to="/experiments/new" variant="primary">

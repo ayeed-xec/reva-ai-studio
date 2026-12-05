@@ -8,7 +8,7 @@ export default function GatewayPage() {
   return (
     <>
       <PageHead
-        title="Model gateway"
+        title="Class model limits"
         subtitle="How many requests reach the class model at once, which classes go first, and how long each answer may be."
       />
       <div className="flex flex-col gap-4">

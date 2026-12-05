@@ -369,7 +369,7 @@ describe('faculty review', () => {
     renderStudio({ plugins, nav: facultyNav, path: '/grading/review' });
 
     expect(await screen.findByRole('heading', { name: 'Nothing to grade yet' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go to Lab builder' })).toHaveAttribute('href', '/teaching/labs');
+    expect(screen.getByRole('link', { name: 'Build and publish labs' })).toHaveAttribute('href', '/teaching/labs');
   });
 
   it('shows_submitted_of_enrolled_and_who_has_not_submitted', async () => {

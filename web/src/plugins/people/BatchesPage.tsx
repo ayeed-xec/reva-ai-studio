@@ -16,7 +16,7 @@ export default function BatchesPage() {
   return (
     <>
       <PageHead
-        title="Batches: teaching this term"
+        title="Batches"
         subtitle="Each batch with its students, teachers and labs. Open a batch to add teachers or import its class list."
       />
       <QueryStatus query={cohorts} loading="Loading the batches" failure="The batches could not be loaded">

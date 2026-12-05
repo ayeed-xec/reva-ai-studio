@@ -100,8 +100,8 @@ describe("gpu usage by person", () => {
     expect(within(ashaRow).getByText("0.5")).toBeInTheDocument();
     for (const heading of [
       "Whole GPU (GPU-h)",
-      "mig-2g.48gb (GPU-h)",
-      "mig-1g.24gb (GPU-h)",
+      "GPU share (48 GB) (GPU-h)",
+      "GPU share (24 GB) (GPU-h)",
       "aiDAPTIV (GPU-h)",
     ]) {
       expect(
@@ -199,7 +199,7 @@ describe("gpu usage by person", () => {
     renderStudio({ plugins, nav: r0AdminNav, path: "/admin/monitoring" });
 
     expect(
-      await screen.findByRole("heading", { name: "Monitoring and alerts" }),
+      await screen.findByRole("heading", { name: "GPU overview" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "GPU usage by person" }),

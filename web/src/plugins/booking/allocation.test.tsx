@@ -146,11 +146,11 @@ describe('gpu allocation', () => {
     server.use(serveApi(allocationPath, allocation));
     renderStudio({ plugins, nav: adminNav, path });
 
-    const s3 = await screen.findByRole('region', { name: 'S3 · 24 GB' });
+    const s3 = await screen.findByRole('region', { name: 'S3 · GPU share (24 GB)' });
     expect(s3).toHaveTextContent('Diya Patel');
     expect(s3).toHaveTextContent('In use');
-    expect(screen.getByRole('region', { name: 'S4 · 24 GB' })).toHaveTextContent('Drift');
-    expect(screen.getByRole('region', { name: 'T0 · 96 GB' })).toHaveTextContent('Shared service');
+    expect(screen.getByRole('region', { name: 'S4 · GPU share (24 GB)' })).toHaveTextContent('Drift');
+    expect(screen.getByRole('region', { name: 'T0 · GPU share (96 GB)' })).toHaveTextContent('Shared service');
     expect(screen.getByRole('region', { name: 'worker-1' })).toHaveTextContent('Available to book');
     expect(screen.getByText(/worker-2 advertises 1 nvidia.com\/mig-1g.24gb/)).toBeInTheDocument();
     const today = screen.getByRole('table', { name: 'Bookings today' });
@@ -246,7 +246,7 @@ describe('gpu allocation', () => {
     server.use(serveApi(allocationPath, { ...allocation, last_reconciled_at: null, drift: [] }));
     renderStudio({ plugins, nav: adminNav, path });
 
-    expect(await screen.findByText('The slices have not been checked against the cluster yet.')).toBeInTheDocument();
+    expect(await screen.findByText('The GPU shares have not been checked against the cluster yet.')).toBeInTheDocument();
   });
 
   it('marks_each_configured_slice_as_not_checked_before_the_first_check', async () => {
@@ -260,7 +260,7 @@ describe('gpu allocation', () => {
     );
     renderStudio({ plugins, nav: adminNav, path });
 
-    const slice = await screen.findByRole('region', { name: 'R1 · 48 GB' });
+    const slice = await screen.findByRole('region', { name: 'R1 · GPU share (48 GB)' });
     expect(within(slice).getByText('Not checked yet')).toBeInTheDocument();
   });
 
@@ -288,14 +288,14 @@ describe('gpu allocation', () => {
     server.use(serveApi(allocationPath, { ...allocation, slices: [], bookings: [], standby: [], drift: [] }));
     renderStudio({ plugins, nav: adminNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'No GPU slices are configured' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No GPU shares are configured' })).toBeInTheDocument();
   });
 
   it('shows_loading_while_the_allocation_is_fetched', async () => {
     server.use(holdApi(allocationPath));
     renderStudio({ plugins, nav: adminNav, path });
 
-    expect(await screen.findByText('Loading the GPU allocation')).toBeInTheDocument();
+    expect(await screen.findByText('Loading the GPU bookings')).toBeInTheDocument();
   });
 
   it('offers_retry_when_the_allocation_cannot_be_loaded', async () => {

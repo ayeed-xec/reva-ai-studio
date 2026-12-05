@@ -238,7 +238,7 @@ describe('book gpu', () => {
 
     await user.click(await screen.findByRole('button', { name: `Check in: ${slotSummary(confirmed, sizes)}` }));
 
-    expect(await screen.findByText('Checked in to GPU share (24 GB). Your session is starting on the GPU.')).toBeInTheDocument();
+    expect(await screen.findByText('Checked in to S3 · GPU share (24 GB). Your session is starting on the GPU.')).toBeInTheDocument();
     expect(checkedIn).toBe(`${confirmed.id}/check-in`);
   });
 
@@ -264,7 +264,7 @@ describe('book gpu', () => {
 
     expect(
       await screen.findByText(
-        'Your session is starting on GPU share (24 GB). If a fine-tuning run is using the GPU, it starts when the run ends.',
+        'Your session is starting on S3 · GPU share (24 GB). If a fine-tuning run is using the GPU, it starts when the run ends.',
       ),
     ).toBeInTheDocument();
     expect(started).toBe(`${confirmed.id}/start-session`);
@@ -296,8 +296,7 @@ describe('book gpu', () => {
     renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     const item = (await screen.findByRole('heading', { name: 'My bookings' })).closest('section');
-    expect(item).toHaveTextContent('GPU share (24 GB)');
-    expect(item).not.toHaveTextContent('S3');
+    expect(item).toHaveTextContent('S3 · GPU share (24 GB)');
     expect(item).toHaveTextContent('Press Check in (start your session)');
   });
 
@@ -384,7 +383,7 @@ describe('research home', () => {
 
     const slices = await screen.findByRole('list', { name: 'GPU shares now' });
     const items = within(slices).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent('GPU share (48 GB)');
+    expect(items[0]).toHaveTextContent('· GPU share (48 GB)');
     expect(items[0]).toHaveTextContent('In use');
     expect(items[1]).toHaveTextContent('Free');
     expect(screen.getByRole('heading', { name: 'Pick a 4 h booking time' })).toBeInTheDocument();

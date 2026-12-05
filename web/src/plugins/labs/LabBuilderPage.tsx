@@ -111,7 +111,7 @@ export default function LabBuilderPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHead
-        title="Labs"
+        title="Build and publish labs"
         subtitle="Create a lab, add its teaching team and publish it to a batch. Published versions never change."
       />
       <MyLabs />

@@ -7189,6 +7189,7 @@ export interface components {
             node: string;
             index: number;
             mig_instance: number | null;
+            share: string | null;
             profile: string | null;
             product: string | null;
             memory_used_bytes: number | null;

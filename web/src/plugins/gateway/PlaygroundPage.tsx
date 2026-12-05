@@ -10,7 +10,7 @@ export default function PlaygroundPage() {
   return (
     <>
       <PageHead
-        title="Practice with lab limits"
+        title="Playground"
         subtitle="Try the class model with the same length limits your labs use. You do not need an access key; the studio signs you in. Live classes and graded work are answered first."
       />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">

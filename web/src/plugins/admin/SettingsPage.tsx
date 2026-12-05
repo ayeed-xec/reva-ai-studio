@@ -13,7 +13,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHead
-        title="Platform settings"
+        title="Limits"
         subtitle="Limits that apply to everyone. Every change is recorded in the audit log."
       />
       <QueryStatus query={settings} loading="Loading the settings" failure="The settings could not be loaded">

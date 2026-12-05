@@ -14,7 +14,7 @@ export function SlicesNow({ slices }: { slices: readonly SliceNow[] }) {
       {slices.map((slice) => (
         <li key={slice.id} className="flex items-start justify-between gap-2 rounded-box border border-line px-3 py-2.5">
           <div>
-            <p className="text-sm font-semibold text-ink">{`GPU share (${String(slice.size_gb)} GB)`}</p>
+            <p className="text-sm font-semibold text-ink">{`${slice.id} · GPU share (${String(slice.size_gb)} GB)`}</p>
             <p className="text-xs text-muted">{slice.purpose}</p>
           </div>
           <Pill tone={looks[slice.status].tone}>{looks[slice.status].label}</Pill>

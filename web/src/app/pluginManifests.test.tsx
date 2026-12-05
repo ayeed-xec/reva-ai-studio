@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../api/client';
+import { plugins } from '../plugins';
 import { homePlugin } from '../plugins/home';
 import { fixturePlugin } from '../test/fixturePlugins';
 import { renderStudio } from '../test/renderStudio';
@@ -45,5 +46,11 @@ describe('plugin manifests', () => {
     await screen.findByRole('heading', { level: 1, name: 'Welcome, Priya' });
 
     expect(within(nav).queryByRole('link', { name: 'Class reports' })).not.toBeInTheDocument();
+  });
+
+  it('gives_every_menu_link_its_own_icon', () => {
+    const icons = plugins.flatMap((plugin) => plugin.nav.map((item) => item.icon));
+
+    expect(icons.filter((icon, index) => icons.indexOf(icon) !== index)).toEqual([]);
   });
 });

@@ -166,7 +166,7 @@ describe('new fine-tune run', () => {
     const { user, router } = renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
 
     const form = await screen.findByRole('form', { name: 'New fine-tune run' });
-    expect(within(form).getByRole('combobox', { name: 'Booking' })).toHaveTextContent('S3 · 24 GB');
+    expect(within(form).getByRole('combobox', { name: 'Booking' })).toHaveTextContent('S3 · GPU share (24 GB)');
     expect(within(form).getByText(/Your session will close while the run uses the GPU/)).toBeInTheDocument();
     await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'headlines-lora-2');
     await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'y3/amazon_reviews_polarity');

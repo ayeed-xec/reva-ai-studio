@@ -40,7 +40,7 @@ export function PageTrail() {
               <span>{section.title}</span>
             </li>
           )}
-          {inFamily ? (
+          {inFamily && link.label !== page.label ? (
             <li className="flex items-center gap-1.5">
               <span aria-hidden="true">/</span>
               <Link to={link.path} className={crumbLink}>

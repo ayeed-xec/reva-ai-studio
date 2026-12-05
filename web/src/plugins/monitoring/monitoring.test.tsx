@@ -217,7 +217,7 @@ describe("cluster at a glance", () => {
     );
     expect(within(summary).getByText("324.0 of 1024.0 GiB")).toBeInTheDocument();
     expect(within(summary).getByText("4 of 6")).toBeInTheDocument();
-    expect(within(summary).getByText("2 units are free")).toBeInTheDocument();
+    expect(within(summary).getByText("2 are free")).toBeInTheDocument();
     expect(within(summary).getByText("38%")).toBeInTheDocument();
   });
 
@@ -276,7 +276,7 @@ describe("gpu units", () => {
   it("shows_a_card_per_unit_with_memory_of_total_activity_temperature_and_power", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const units = await panel("GPU units");
+    const units = await panel("GPUs and GPU shares");
     const cards = await within(units).findAllByRole("article");
     expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
       "worker-1 · GPU 0 · MIG 1",
@@ -298,20 +298,21 @@ describe("gpu units", () => {
   it("says_who_uses_each_unit_in_plain_words", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const units = await panel("GPU units");
+    const units = await panel("GPUs and GPU shares");
     const chat = await within(units).findByRole("article", { name: "worker-1 · GPU 0 · MIG 1" });
     expect(within(chat).getByText("Student chat model (Llama-3.2-1B)")).toBeInTheDocument();
     expect(within(chat).getByText("reva-inference/student-llm-5d9f7-x2k9q")).toBeInTheDocument();
     expect(within(chat).getByText("Serving")).toBeInTheDocument();
-    expect(within(chat).getByText(/MIG slice 2g.48gb/)).toBeInTheDocument();
+    expect(within(chat).getByText(/GPU share \(48 GB\)/)).toBeInTheDocument();
     const free = within(units).getByRole("article", { name: "worker-1 · GPU 0 · MIG 2" });
     expect(within(free).getAllByText("Free")).toHaveLength(2);
+    expect(within(free).getByText(/R2 · GPU share \(48 GB\)/)).toBeInTheDocument();
   });
 
   it("warns_that_reserved_memory_is_not_load_on_an_idle_model_server", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const units = await panel("GPU units");
+    const units = await panel("GPUs and GPU shares");
     const idle = await within(units).findByRole("article", { name: "worker-1 · GPU 0 · MIG 1" });
     expect(within(idle).getByText(/reserves most of this memory when it starts/)).toBeInTheDocument();
     const busy = within(units).getByRole("article", { name: "worker-2 · GPU 0" });
@@ -321,7 +322,7 @@ describe("gpu units", () => {
   it("shows_no_data_for_a_unit_without_series", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const units = await panel("GPU units");
+    const units = await panel("GPUs and GPU shares");
     const missing = await within(units).findByRole("article", { name: "worker-1 · GPU 1 · MIG 2" });
     expect(within(missing).getAllByText("No data")).toHaveLength(4);
     expect(within(missing).queryByRole("meter")).not.toBeInTheDocument();
@@ -332,7 +333,7 @@ describe("gpu units", () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
     expect(
-      await screen.findByRole("heading", { name: "No GPU units were found" }),
+      await screen.findByRole("heading", { name: "No GPUs were found" }),
     ).toBeInTheDocument();
   });
 });

@@ -10,7 +10,7 @@ export default function MyBatchesPage() {
   return (
     <>
       <PageHead
-        title="My batches: teaching this term"
+        title="My batches"
         subtitle="The batches you teach, their students and the labs published to them. Open a batch to import its class list."
       />
       <QueryStatus query={cohorts} loading="Loading your batches" failure="Your batches could not be loaded">

@@ -1,7 +1,7 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { Person, ShellNav } from '../api/client';
 import type { IconName } from '../ui/Icon';
-import { navGroupOrder, navPlaces, placeOf, type NavPlace } from './navMap';
+import { isLearnerOnly, navGroupOrder, navPlaces, placeOf, type NavPlace } from './navMap';
 import type { NotebookPanelProps, StudioPlugin } from './plugin';
 
 export interface WorkspacePage {
@@ -59,7 +59,7 @@ function linkKey(plugin: string, path: string) {
 }
 
 function placeRank(entry: Entry) {
-  return entry.place === undefined ? navPlaces.length : navPlaces.indexOf(entry.place);
+  return entry.place === undefined ? navPlaces.length : navPlaces.findIndex((place) => place.path === entry.place?.path);
 }
 
 function sectionTitleOf(entry: Entry) {
@@ -113,13 +113,14 @@ function linksOf(entries: readonly Entry[]): WorkspaceLink[] {
 
 export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]): Workspace {
   const icons = new Map(plugins.flatMap((plugin) => plugin.nav.map((item) => [linkKey(plugin.id, item.path), item.icon])));
+  const learnerOnly = isLearnerOnly(nav.person.roles);
   const entries: Entry[] = nav.sections.flatMap((section) =>
     section.entries.flatMap((entry) => {
       const icon = icons.get(linkKey(entry.plugin, entry.path));
       if (icon === undefined) {
         return [];
       }
-      const place = section.title === null ? undefined : placeOf(entry.path);
+      const place = section.title === null ? undefined : placeOf(entry.path, learnerOnly);
       return [{ plugin: entry.plugin, path: entry.path, label: entry.label, icon, serverSection: section.title, place }];
     }),
   );

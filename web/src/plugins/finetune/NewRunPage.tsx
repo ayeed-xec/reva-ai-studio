@@ -77,7 +77,7 @@ export default function NewRunPage() {
           return choices.bookings.length === 0 && choices.aidaptiv === null ? (
             <EmptyState
               title="You have no booking to run in"
-              detail="Research fine-tune runs start only inside a GPU booking you hold. Book a slice, then start the run once the booking begins."
+              detail="Research fine-tune runs start only inside a GPU booking you hold. Book a GPU share, then start the run once the booking begins."
               action={back}
             />
           ) : (
