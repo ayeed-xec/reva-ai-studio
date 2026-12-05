@@ -69,5 +69,9 @@ export function useChat(model: string) {
     clear: () => {
       setTurns([]);
     },
+    load: (saved: readonly Turn[]) => {
+      controller.current?.abort();
+      setTurns(saved);
+    },
   };
 }

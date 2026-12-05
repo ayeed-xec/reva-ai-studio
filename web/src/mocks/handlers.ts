@@ -99,6 +99,21 @@ export const handlers = [
   serveApi("/api/labs/assigned", { labs: [] }),
   serveApi("/api/chat/models", { models: [{ id: studentModel, tier: 'student' }], embedding_models: [] }),
   serveApi("/api/chat/tutoring/batches/:batch", { strictness: "standard", can_set: true }),
+  serveApi("/api/chat/teaching", { mode: "tutor", strictness: "standard" }),
+  serveApi("/api/chat/conversations", { conversations: [] }),
+  http.post("*/api/chat/conversations", async ({ request }) => {
+    const form = (await request.json()) as { model: string; turns: { question: string }[] };
+    const at = "2026-12-05T05:00:00Z";
+    return HttpResponse.json(
+      { id: "0190c4a2-7777-7000-8000-000000000001", title: form.turns[0]?.question ?? "", ...form, created_at: at, updated_at: at },
+      { status: 201 },
+    );
+  }),
+  http.put("*/api/chat/conversations/:id", async ({ request, params }) => {
+    const form = (await request.json()) as { model: string; turns: { question: string }[] };
+    const at = "2026-12-05T05:00:00Z";
+    return HttpResponse.json({ id: String(params.id), title: form.turns[0]?.question ?? "", ...form, created_at: at, updated_at: at });
+  }),
   streamChat(tokenEvents(["Gradient", " descent", " steps", " downhill."])),
   serveApi("/api/monitoring/overview", overview),
   serveApi("/api/monitoring/gpus", gpuBoard),

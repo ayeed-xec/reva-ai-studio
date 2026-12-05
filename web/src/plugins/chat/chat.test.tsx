@@ -40,11 +40,13 @@ describe('chat', () => {
     const { user } = renderStudio({ plugins, path: '/chat' });
 
     expect(await screen.findByRole('heading', { name: 'Start a conversation' })).toBeInTheDocument();
-    expect(screen.getByText(/You do not need an access key/)).toBeInTheDocument();
+    expect(screen.queryByText(/access key/)).toBeNull();
     expect(screen.getAllByText(/It can be wrong, so check important answers/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'What is overfitting and how do I spot it?' }));
 
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('What is overfitting and how do I spot it?');
+    const conversation = await screen.findByRole('list', { name: 'Conversation' });
+    expect(within(conversation).getByText('What is overfitting and how do I spot it?')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
   });
 
   it('offers_plain_model_names_and_never_the_raw_id', async () => {
@@ -101,7 +103,7 @@ describe('chat', () => {
 
     expect(await screen.findByText('Llama 3.2 1B (Student)')).toBeInTheDocument();
     expect(screen.getByText(/Answers come from the class model, Llama 3\.2 1B\./)).toBeInTheDocument();
-    expect(screen.getByText(/Ask the class model, Llama 3\.2 1B anything/)).toBeInTheDocument();
+    expect(screen.getByText('Ask the class model (Llama 3.2 1B) anything about your course.')).toBeInTheDocument();
   });
 
   it('names_the_selected_model_for_an_admin_without_calling_it_the_class_model', async () => {
@@ -329,5 +331,104 @@ describe('models', () => {
     renderStudio({ plugins, path: '/models' });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Inference is starting.');
+  });
+});
+
+describe('saved chats', () => {
+  const saved = {
+    id: '0190c4a2-8888-7000-8000-000000000001',
+    title: 'What is a tensor?',
+    model: studentModel,
+    turns: [
+      {
+        model: studentModel,
+        question: 'What is a tensor?',
+        answer: 'A tensor is an array with any number of axes.',
+        status: 'complete',
+        attachments: [],
+      },
+    ],
+    created_at: '2026-12-04T05:00:00Z',
+    updated_at: '2026-12-04T05:02:00Z',
+  };
+
+  it('saves_a_chat_after_its_first_answer_and_updates_it_after_the_next', async () => {
+    const sent: { method: string; questions: string[] }[] = [];
+    server.use(
+      http.post('*/api/chat/conversations', async ({ request }) => {
+        const form = (await request.json()) as { turns: { question: string }[] };
+        sent.push({ method: 'POST', questions: form.turns.map((turn) => turn.question) });
+        return HttpResponse.json({ ...saved, turns: form.turns }, { status: 201 });
+      }),
+      http.put('*/api/chat/conversations/:id', async ({ request, params }) => {
+        const form = (await request.json()) as { turns: { question: string }[] };
+        sent.push({ method: `PUT ${String(params.id)}`, questions: form.turns.map((turn) => turn.question) });
+        return HttpResponse.json({ ...saved, turns: form.turns });
+      }),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'First question');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Gradient descent steps downhill.');
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Second question');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent).toEqual([
+      { method: 'POST', questions: ['First question'] },
+      { method: `PUT ${saved.id}`, questions: ['First question', 'Second question'] },
+    ]);
+  });
+
+  it('opens_an_earlier_chat_from_the_list', async () => {
+    server.use(
+      serveApi('/api/chat/conversations', {
+        conversations: [{ id: saved.id, title: saved.title, model: saved.model, turns: 1, updated_at: saved.updated_at }],
+      }),
+      serveApi(`/api/chat/conversations/${saved.id}`, saved),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+
+    const list = await screen.findByRole('list', { name: 'Earlier chats' });
+    expect(within(list).getByText('4 Dec 2026, 10:32 · 1 question')).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: /What is a tensor\?/ }));
+
+    const conversation = await screen.findByRole('list', { name: 'Conversation' });
+    expect(await within(conversation).findByText('A tensor is an array with any number of axes.')).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: /What is a tensor\?/ })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('says_how_the_chat_teaches', async () => {
+    renderStudio({ plugins, path: '/chat' });
+    expect(await screen.findByText('Tutor mode, standard: hints before answers')).toBeInTheDocument();
+  });
+
+  it('says_a_researcher_gets_direct_answers_from_a_researcher_model', async () => {
+    server.use(
+      serveApi('/api/chat/models', mixed),
+      serveApi('/api/chat/teaching', { mode: 'direct', strictness: null }),
+    );
+    renderStudio({
+      plugins,
+      nav: {
+        person: { display_name: 'Diya Patel', roles: ['Researcher'] },
+        sections: [{ title: 'Learn', entries: [{ plugin: 'chat', path: '/chat', label: 'Chat' }] }],
+      },
+      path: '/chat',
+    });
+
+    expect(await screen.findByText('Direct answers')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Choose a model' })).toHaveValue('Qwen3.8-27B-FP8');
+  });
+
+  it('keeps_the_question_on_the_right_and_the_message_box_in_view', async () => {
+    const { user } = renderStudio({ plugins, path: '/chat' });
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'Where am I?');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    const question = await screen.findByText('Where am I?');
+    expect(question.closest('[data-speaker="you"]')).toHaveClass('self-end');
+    expect(screen.getByRole('form', { name: 'Send a message' })).toHaveClass('sticky');
   });
 });

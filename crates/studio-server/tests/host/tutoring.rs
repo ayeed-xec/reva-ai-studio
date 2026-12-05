@@ -41,6 +41,8 @@ async fn chat_tutors_students_and_answers_staff_directly() -> TestResult {
         prompt.contains("Never reveal lab solutions, hidden checks"),
         "{prompt}"
     );
+    assert!(prompt.contains("```prediction block"), "{prompt}");
+    assert!(prompt.contains("```key-idea block"), "{prompt}");
 
     for persona in [Faculty, Researcher, Admin] {
         let cookie = chat.host.sign_in(persona).await?;
@@ -119,6 +121,32 @@ async fn faculty_make_a_batch_tutor_strict_and_its_students_feel_it() -> TestRes
     assert!(
         prompt.contains("never to give final answers or complete code"),
         "{prompt}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn chat_says_whether_it_tutors_or_answers_directly() -> TestResult {
+    let chat = teaching_chat_host().await?;
+    let student = chat.host.sign_in(Student).await?;
+    let mode = chat
+        .host
+        .send_as(&student, Method::GET, "/api/chat/teaching", None)
+        .await?;
+    assert_eq!(mode.status, StatusCode::OK, "{}", mode.text);
+    assert_eq!(
+        mode.json()?,
+        json!({ "mode": "tutor", "strictness": "standard" })
+    );
+
+    let researcher = chat.host.sign_in(Researcher).await?;
+    let mode = chat
+        .host
+        .send_as(&researcher, Method::GET, "/api/chat/teaching", None)
+        .await?;
+    assert_eq!(
+        mode.json()?,
+        json!({ "mode": "direct", "strictness": null })
     );
     Ok(())
 }

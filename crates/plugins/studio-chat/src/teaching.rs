@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Problem, Scope};
@@ -68,21 +68,53 @@ pub(crate) fn strictest(settings: impl IntoIterator<Item = Strictness>) -> Stric
     settings.into_iter().max().unwrap_or_default()
 }
 
+async fn teaching_of(
+    state: &PluginState,
+    roster: &Batches,
+    caller: &Caller,
+) -> Result<Teaching, Problem> {
+    if answers_directly(caller) {
+        return Ok(Teaching::Direct);
+    }
+    let batches = roster
+        .batches_of(PersonId::from_uuid(caller.user().as_uuid()))
+        .await
+        .map_err(|_| unavailable())?;
+    let ids: Vec<Uuid> = batches.into_iter().map(BatchId::as_uuid).collect();
+    Ok(Teaching::Tutor(strictest(
+        saved(state.db.pool(), &ids).await?,
+    )))
+}
+
+#[derive(Serialize)]
+pub(crate) struct TeachingMode {
+    mode: &'static str,
+    strictness: Option<Strictness>,
+}
+
+pub(crate) async fn mode(
+    State(state): State<PluginState>,
+    Extension(roster): Extension<Batches>,
+    caller: Caller,
+) -> Result<Json<TeachingMode>, Problem> {
+    Ok(Json(match teaching_of(&state, &roster, &caller).await? {
+        Teaching::Direct => TeachingMode {
+            mode: "direct",
+            strictness: None,
+        },
+        Teaching::Tutor(strictness) => TeachingMode {
+            mode: "tutor",
+            strictness: Some(strictness),
+        },
+    }))
+}
+
 pub(crate) async fn system_prompt(
     state: &PluginState,
     roster: &Batches,
     caller: &Caller,
 ) -> Result<String, Problem> {
-    let teaching = if answers_directly(caller) {
-        Teaching::Direct
-    } else {
-        let batches = roster
-            .batches_of(PersonId::from_uuid(caller.user().as_uuid()))
-            .await
-            .map_err(|_| unavailable())?;
-        let ids: Vec<Uuid> = batches.into_iter().map(BatchId::as_uuid).collect();
-        Teaching::Tutor(strictest(saved(state.db.pool(), &ids).await?))
-    };
+    let teaching = teaching_of(state, roster, caller).await?;
     store::prompt(state.db.pool(), teaching.prompt_name())
         .await
         .map_err(|_| unavailable())

@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
-import { holdApi } from '../../mocks/handlers';
+import { holdApi, serveApi } from '../../mocks/handlers';
 import { r0StudentNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
@@ -166,6 +166,29 @@ describe('playground', () => {
       'Llama 3.1 8B',
       'Class model',
     ]);
+  });
+
+  it('starts_a_researcher_on_a_researcher_model', async () => {
+    server.use(
+      serveModels(['Llama-3.2-1B-Instruct', 'Qwen3.8-27B-FP8']),
+      serveApi('/api/chat/models', {
+        models: [
+          { id: 'Llama-3.2-1B-Instruct', tier: 'student', vision: false },
+          { id: 'Qwen3.8-27B-FP8', tier: 'researcher', vision: false },
+        ],
+        embedding_models: [],
+      }),
+    );
+    renderStudio({
+      plugins,
+      nav: {
+        person: { display_name: 'Diya Patel', roles: ['Researcher'] },
+        sections: [{ title: 'AI', entries: [{ plugin: 'gateway', path, label: 'Playground' }] }],
+      },
+      path,
+    });
+
+    expect(await screen.findByRole('combobox', { name: 'Choose a model' })).toHaveValue('Qwen3.8-27B-FP8');
   });
 
   it('starts_with_a_clear_empty_answer_panel', async () => {

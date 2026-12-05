@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { answerOf, refusal, studioApi, StudioApiError } from '../../api/client';
+import { answerOf, completed, refusal, studioApi, StudioApiError } from '../../api/client';
 import type { components } from '../../api/schema';
 
 type Schemas = components['schemas'];
@@ -101,4 +101,42 @@ export async function uploadAttachment(file: File): Promise<ChatAttachment> {
     throw refusal(response, body);
   }
   return body as ChatAttachment;
+}
+
+export type ChatConversation = Schemas['ChatConversation'];
+export type ChatConversationSummary = Schemas['ChatConversationSummary'];
+export type ChatConversationForm = Schemas['ChatConversationForm'];
+export type SavedChatTurn = Schemas['SavedChatTurn'];
+export type ChatTeachingMode = Schemas['ChatTeachingMode'];
+
+export const chatTeachingQuery = queryOptions({
+  queryKey: ['chat', 'teaching'],
+  queryFn: () => answerOf(studioApi.GET('/api/chat/teaching')),
+  staleTime: 60 * 1000,
+});
+
+export const conversationsQuery = queryOptions({
+  queryKey: ['chat', 'conversations'],
+  queryFn: () => answerOf(studioApi.GET('/api/chat/conversations')),
+  select: (list) => list.conversations,
+});
+
+export function conversationQuery(id: string) {
+  return queryOptions({
+    queryKey: ['chat', 'conversations', id],
+    queryFn: () => answerOf(studioApi.GET('/api/chat/conversations/{id}', { params: { path: { id } } })),
+    staleTime: Infinity,
+  });
+}
+
+export function startConversation(form: ChatConversationForm) {
+  return answerOf(studioApi.POST('/api/chat/conversations', { body: form }));
+}
+
+export function saveConversation(id: string, form: ChatConversationForm) {
+  return answerOf(studioApi.PUT('/api/chat/conversations/{id}', { params: { path: { id } }, body: form }));
+}
+
+export function forgetConversation(id: string) {
+  return completed(studioApi.DELETE('/api/chat/conversations/{id}', { params: { path: { id } } }));
 }
