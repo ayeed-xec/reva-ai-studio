@@ -22,7 +22,7 @@ metadata:
   name: reva-studio-console-cluster-read
 rules:
   - apiGroups: [""]
-    resources: ["nodes", "namespaces", "persistentvolumes", "pods"]
+    resources: ["nodes", "namespaces", "persistentvolumes", "persistentvolumeclaims", "pods"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["apiextensions.k8s.io"]
     resources: ["customresourcedefinitions"]

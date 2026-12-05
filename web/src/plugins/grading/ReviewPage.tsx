@@ -1,3 +1,4 @@
+import { useRights } from '../../shell/useRights';
 import { useQuery } from '@tanstack/react-query';
 import { NoBatchState, useHasNoBatch } from '../../shell/NoBatch';
 import { QueryStatus } from '../../shell/QueryStatus';
@@ -11,7 +12,8 @@ import { submittedText, when } from './display';
 
 export default function ReviewPage() {
   const assignments = useQuery(gradingAssignmentsQuery);
-  const classes = useQuery(classNamesQuery);
+  const rights = useRights();
+  const classes = useQuery({ ...classNamesQuery(rights.everywhere('people.manage_cohorts')), enabled: rights.loaded });
   const noBatch = useHasNoBatch();
   return (
     <div className="flex flex-col gap-4">

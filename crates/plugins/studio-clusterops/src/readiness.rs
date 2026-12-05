@@ -24,7 +24,7 @@ const STUDIO_HELPER: &str = "reva-helper";
 const DOCKER_HUB: &str = "registry-1.docker.io";
 const MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
 const VLLM: &str = "production-stack.vllm.ai";
-const NEEDED: [(&str, &str, &str, &str, bool); 29] = [
+const NEEDED: [(&str, &str, &str, &str, bool); 30] = [
     ("create", "batch", "jobs", "", true),
     ("list", "batch", "jobs", "", true),
     ("get", "", "pods", "log", true),
@@ -49,6 +49,7 @@ const NEEDED: [(&str, &str, &str, &str, bool); 29] = [
     ("get", "", "persistentvolumeclaims", "", true),
     ("list", "", "persistentvolumeclaims", "", true),
     ("create", "", "persistentvolumeclaims", "", true),
+    ("list", "", "persistentvolumeclaims", "", false),
     ("get", "", "persistentvolumes", "", false),
     ("create", "", "persistentvolumes", "", false),
     (

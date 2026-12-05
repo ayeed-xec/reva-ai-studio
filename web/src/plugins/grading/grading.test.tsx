@@ -364,6 +364,31 @@ describe('faculty review', () => {
     expect(await within(table).findByText(`${head.title}, ${className}`)).toBeInTheDocument();
   });
 
+  it('names_every_batch_for_an_administrator_who_teaches_none', async () => {
+    server.use(
+      serveApi('/api/grading/assignments', { assignments: [counted] }),
+      http.get('*/api/people/teaching/cohorts', () =>
+        HttpResponse.json({ code: 'forbidden', message: 'No.' }, { status: 403 }),
+      ),
+      serveApi('/api/people/cohorts', {
+        cohorts: [{ id: head.batch_id, name: className, programme: null, year_of_study: 3, enrolled: 30, faculty: [] }],
+      }),
+      serveApi('/api/auth/me', {
+        id: '0190c4a2-3333-7000-8000-000000000001',
+        display_name: 'Demo Admin',
+        roles: ['Admin'],
+        permissions: ['grading.review', 'people.manage_cohorts', 'shell.navigate'],
+        everywhere: ['grading.review', 'people.manage_cohorts', 'shell.navigate'],
+        labs: [],
+        batches: [],
+      }),
+    );
+    renderStudio({ plugins, nav: facultyNav, path: '/grading/review' });
+
+    const table = await screen.findByRole('table', { name: 'Assignments with grading' });
+    expect(await within(table).findByText(`${head.title}, ${className}`)).toBeInTheDocument();
+  });
+
   it('points_to_the_lab_builder_when_nothing_is_published', async () => {
     server.use(serveApi('/api/grading/assignments', { assignments: [] }));
     renderStudio({ plugins, nav: facultyNav, path: '/grading/review' });

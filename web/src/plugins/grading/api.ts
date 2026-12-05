@@ -83,14 +83,18 @@ export function useSubmitNotebook(assignment: string) {
   });
 }
 
-export const classNamesQuery = queryOptions({
-  queryKey: [...reviewKey, 'class-names'],
-  queryFn: async () => {
-    const { cohorts } = await answerOf(studioApi.GET('/api/people/teaching/cohorts'));
-    return new Map(cohorts.map((cohort) => [cohort.id, cohort.name]));
-  },
-  retry: false,
-});
+export function classNamesQuery(everyBatch: boolean) {
+  return queryOptions({
+    queryKey: [...reviewKey, 'class-names', everyBatch],
+    queryFn: async () => {
+      const { cohorts } = await answerOf(
+        studioApi.GET(everyBatch ? '/api/people/cohorts' : '/api/people/teaching/cohorts'),
+      );
+      return new Map(cohorts.map((cohort) => [cohort.id, cohort.name]));
+    },
+    retry: false,
+  });
+}
 
 export function useGrantExtension(assignment: string) {
   const queryClient = useQueryClient();

@@ -171,7 +171,8 @@ function Review({ review }: { review: GradingReview }) {
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [extendee, setExtendee] = useState<Extendee | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
-  const classes = useQuery(classNamesQuery);
+  const rights = useRights();
+  const classes = useQuery({ ...classNamesQuery(rights.everywhere('people.manage_cohorts')), enabled: rights.loaded });
   const { can_release: canRelease, can_extend: canExtend } = assignment;
   const canSeeVersions = useRights().onBatch('notebooks.view_student_versions', assignment.batch_id);
   const className = classes.data?.get(assignment.batch_id);

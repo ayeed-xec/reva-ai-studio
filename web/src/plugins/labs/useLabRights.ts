@@ -15,3 +15,7 @@ export function useBatchChoices() {
   const everyBatch = rights.everywhere('people.manage_cohorts');
   return useQuery({ ...batchChoicesQuery(everyBatch), enabled: rights.loaded });
 }
+
+export function useManagesBatches() {
+  return useRights().everywhere('people.manage_cohorts');
+}
