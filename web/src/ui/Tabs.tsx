@@ -9,6 +9,7 @@ export interface TabItem {
 interface TabsProps {
   label: string;
   tabs: readonly TabItem[];
+  initial?: string | undefined;
 }
 
 const keyOffsets: Partial<Record<string, (current: number, count: number) => number>> = {
@@ -18,9 +19,9 @@ const keyOffsets: Partial<Record<string, (current: number, count: number) => num
   End: (_current, count) => count - 1,
 };
 
-export function Tabs({ label, tabs }: TabsProps) {
+export function Tabs({ label, tabs, initial }: TabsProps) {
   const baseId = useId();
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [selectedIndex, setSelectedIndex] = useState(() => Math.max(tabs.findIndex((tab) => tab.id === initial), 0));
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const selected = tabs[selectedIndex];
 

@@ -92,7 +92,7 @@ export const handlers = [
   ),
   serveApi("/api/monitoring/workloads", { problem: null, workloads: [] }),
   serveApi("/api/monitoring/serving", { problem: null, models: [] }),
-  serveApi("/api/monitoring/alerts", { checked_at: null, alerts: [] }),
+  serveApi("/api/monitoring/alerts", { checked_at: null, alerts: [], cluster: [], cluster_problem: null }),
   serveApi("/api/clusterops/sessions/capacity", aidaptivCapacity),
   serveApi("/api/people/users", { users }),
   serveApi("/api/releases/status", releasePlan),

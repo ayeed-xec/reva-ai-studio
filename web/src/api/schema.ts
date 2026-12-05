@@ -4490,6 +4490,8 @@ export interface components {
         AlertBoard: {
             checked_at: string | null;
             alerts: components["schemas"]["AlertCard"][];
+            cluster: components["schemas"]["ClusterAlertCard"][];
+            cluster_problem: string | null;
         };
         AlertCard: {
             id: string;
@@ -7946,6 +7948,12 @@ export interface components {
         };
         MyNotebookList: {
             notebooks: components["schemas"]["MyNotebook"][];
+        };
+        ClusterAlertCard: {
+            name: string;
+            severity: string | null;
+            summary: string | null;
+            since: string | null;
         };
     };
     responses: never;

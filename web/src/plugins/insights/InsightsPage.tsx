@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { QueryStatus } from "../../shell/QueryStatus";
 import { Field, Select, TextInput } from "../../ui/Field";
 import { PageHead } from "../../ui/PageHead";
@@ -54,6 +55,7 @@ function refreshedLabel(at: string | null | undefined): string {
 }
 
 function Board({ filters }: { filters: InsightsFilters }) {
+  const [search] = useSearchParams();
   const [period, setPeriod] = useState<Period>("30");
   const [custom, setCustom] = useState({ from: indiaDay(-29), to: indiaDay(0) });
   const [role, setRole] = useState("");
@@ -174,6 +176,7 @@ function Board({ filters }: { filters: InsightsFilters }) {
       </div>
       <Tabs
         label="Insights"
+        initial={search.get("tab") ?? undefined}
         tabs={[
           { id: "overview", label: "Overview", panel: <OverviewTab scope={scope} /> },
           { id: "top", label: "Top users", panel: <TopUsersTab scope={scope} /> },

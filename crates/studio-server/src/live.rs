@@ -4,12 +4,14 @@ use std::time::Duration;
 use async_trait::async_trait;
 use studio_booking::aidaptiv::{AccountError, ClusterAccounts, Standing};
 use studio_clusterops::config::Console;
+use studio_clusterops::firing_alerts;
 use studio_compute::finetune::{FinetuneSettings, FinetuneSpace, HomeClaim, SessionPod};
 use studio_compute::labels::Labels;
 use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::node::GpuReading as NodeReading;
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::{Workload, WorkloadPhase, WorkloadSpec};
+use studio_monitoring::{ClusterAlert, ClusterAlerts};
 use studio_plugin::UserId;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{
@@ -227,5 +229,28 @@ impl FinetuneSpace for Live<dyn FinetuneSpace> {
 impl ClusterAccounts for Live<dyn ClusterAccounts> {
     async fn standing(&self, holder: UserId) -> Result<Standing, AccountError> {
         self.current().standing(holder).await
+    }
+}
+
+pub struct ConsoleAlerts(pub Arc<OnceLock<Live<Console>>>);
+
+#[async_trait]
+impl ClusterAlerts for ConsoleAlerts {
+    async fn firing(&self) -> Result<Vec<ClusterAlert>, String> {
+        let Some(console) = self.0.get().map(Live::current) else {
+            return Ok(Vec::new());
+        };
+        let firing = firing_alerts(&console)
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(firing
+            .into_iter()
+            .map(|alert| ClusterAlert {
+                name: alert.name,
+                severity: alert.severity,
+                summary: alert.summary,
+                since: alert.since,
+            })
+            .collect())
     }
 }

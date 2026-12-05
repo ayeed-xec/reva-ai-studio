@@ -79,6 +79,15 @@ function serveBoard(namesShown: boolean, seen: URLSearchParams[] = []) {
 }
 
 describe("insights", () => {
+  it("opens_on_the_weekly_summary_when_the_link_asks_for_it", async () => {
+    serveBoard(false);
+    server.use(serveApi("/api/insights/summaries", { summaries: [] }));
+    renderStudio({ plugins, nav, path: "/insights?tab=summary" });
+
+    expect(await screen.findByRole("tab", { name: "Weekly summary", selected: true })).toBeInTheDocument();
+    expect(await screen.findByText("No weekly summary yet")).toBeInTheDocument();
+  });
+
   it("shows_pseudonyms_to_management_without_the_names_permission", async () => {
     serveBoard(false);
     const { user } = renderStudio({ plugins, nav, path: "/insights" });

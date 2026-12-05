@@ -20984,7 +20984,9 @@
         "type": "object",
         "required": [
           "checked_at",
-          "alerts"
+          "alerts",
+          "cluster",
+          "cluster_problem"
         ],
         "additionalProperties": false,
         "properties": {
@@ -21000,6 +21002,20 @@
             "items": {
               "$ref": "#/components/schemas/AlertCard"
             }
+          },
+          "cluster": {
+            "type": "array",
+            "description": "Alerts firing in the cluster's own alert sender, without the always-firing Watchdog.",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAlertCard"
+            }
+          },
+          "cluster_problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the cluster alerts could not be read, when they could not."
           }
         }
       },
@@ -38601,6 +38617,40 @@
             "items": {
               "$ref": "#/components/schemas/MyNotebook"
             }
+          }
+        }
+      },
+      "ClusterAlertCard": {
+        "type": "object",
+        "required": [
+          "name",
+          "severity",
+          "summary",
+          "since"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The alert rule's name from the cluster's alert sender."
+          },
+          "severity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

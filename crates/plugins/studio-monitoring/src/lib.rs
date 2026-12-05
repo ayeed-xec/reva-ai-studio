@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod cluster_alerts;
 mod domain;
 mod fleet;
 mod history;
@@ -24,6 +25,8 @@ use studio_ports::metrics::MetricsSource;
 
 use crate::fleet::Fleet;
 
+pub use crate::cluster_alerts::{ClusterAlert, ClusterAlerts};
+
 pub const VIEW: Permission = Permission::new("monitoring.view");
 pub const ACKNOWLEDGE: Permission = Permission::new("monitoring.acknowledge");
 pub const VIEW_USAGE: Permission = Permission::new("monitoring.view_usage");
@@ -47,6 +50,13 @@ impl Monitoring {
     pub fn naming_shares(self, shares: Vec<(GpuDevice, String)>) -> Self {
         Self {
             fleet: self.fleet.with_shares(shares),
+        }
+    }
+
+    #[must_use]
+    pub fn hearing_cluster_alerts(self, alerts: Arc<dyn ClusterAlerts>) -> Self {
+        Self {
+            fleet: self.fleet.with_alerts(alerts),
         }
     }
 
@@ -96,9 +106,9 @@ impl Plugin for Monitoring {
             .route(
                 "/usage/unattributed",
                 VIEW_USAGE,
-                get(usage::unattributed).layer(fleet),
+                get(usage::unattributed).layer(fleet.clone()),
             )
-            .route("/alerts", VIEW, get(http::alerts))
+            .route("/alerts", VIEW, get(http::alerts).layer(fleet))
             .route(
                 "/alerts/{id}/acknowledge",
                 ACKNOWLEDGE,

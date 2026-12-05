@@ -32,7 +32,7 @@ const hotGpu: AlertCard = {
   acknowledged_at: null,
 };
 
-const firing: AlertBoard = { checked_at: "2026-12-01T09:05:00Z", alerts: [hotGpu] };
+const firing: AlertBoard = { checked_at: "2026-12-01T09:05:00Z", alerts: [hotGpu], cluster: [], cluster_problem: null };
 
 const unpluggedOverview: MonitoringOverview = {
   ...overview,
@@ -409,6 +409,49 @@ describe("workloads, serving and alerts", () => {
     const alerts = await panel("Firing alerts");
     expect(await within(alerts).findByText("No alerts are firing.")).toBeInTheDocument();
     expect(within(alerts).getByText(/have not been checked yet/)).toBeInTheDocument();
+  });
+
+  it("lists_the_cluster_alerts_and_sums_every_warning_above_the_page", async () => {
+    server.use(
+      serveApi("/api/monitoring/alerts", {
+        ...firing,
+        cluster: [
+          {
+            name: "KubePodCrashLooping",
+            severity: "critical",
+            summary: "A pod keeps restarting.",
+            since: "2026-12-01T08:40:00Z",
+          },
+        ],
+        cluster_problem: null,
+      }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    expect(
+      await screen.findByText("2 warnings: GPU temperature on worker-1 GPU 0 and 1 more"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "→ Open alerts" })).toHaveAttribute("href", "#alerts");
+    const cluster = await screen.findByRole("list", { name: "Cluster alerts" });
+    expect(within(cluster).getByText("A pod keeps restarting.")).toBeInTheDocument();
+    expect(within(cluster).getByText("Firing · critical")).toBeInTheDocument();
+    expect(within(cluster).getByText(/Cluster rule KubePodCrashLooping/)).toBeInTheDocument();
+  });
+
+  it("says_when_the_cluster_alerts_could_not_be_read", async () => {
+    server.use(
+      serveApi("/api/monitoring/alerts", {
+        checked_at: null,
+        alerts: [],
+        cluster: [],
+        cluster_problem: "The cluster's own alerts could not be read, so only the studio's alerts are listed.",
+      }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const alerts = await panel("Firing alerts");
+    expect(await within(alerts).findByText(/cluster's own alerts could not be read/)).toBeInTheDocument();
+    expect(screen.queryByText(/warnings?:/)).not.toBeInTheDocument();
   });
 
   it("acknowledges_a_firing_alert_and_shows_it_as_acknowledged", async () => {

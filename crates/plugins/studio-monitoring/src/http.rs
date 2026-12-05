@@ -120,6 +120,16 @@ pub(crate) struct AlertBoard {
     #[serde(with = "time::serde::rfc3339::option")]
     checked_at: Option<OffsetDateTime>,
     alerts: Vec<AlertCard>,
+    cluster: Vec<ClusterAlertCard>,
+    cluster_problem: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ClusterAlertCard {
+    name: String,
+    severity: Option<String>,
+    summary: Option<String>,
+    since: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -260,12 +270,27 @@ pub(crate) async fn serving(Extension(fleet): Extension<Fleet>) -> Json<ServingB
     })
 }
 
-pub(crate) async fn alerts(State(state): State<PluginState>) -> Result<Json<AlertBoard>, Problem> {
+pub(crate) async fn alerts(
+    State(state): State<PluginState>,
+    Extension(fleet): Extension<Fleet>,
+) -> Result<Json<AlertBoard>, Problem> {
     service::keep_evaluating(&state).await?;
     let firing = service::firing(&state).await?;
+    let cluster = fleet.cluster_alerts().await;
     Ok(Json(AlertBoard {
         checked_at: firing.checked_at,
         alerts: firing.alerts.into_iter().map(alert_card).collect(),
+        cluster: cluster
+            .found
+            .into_iter()
+            .map(|alert| ClusterAlertCard {
+                name: alert.name,
+                severity: alert.severity,
+                summary: alert.summary,
+                since: alert.since,
+            })
+            .collect(),
+        cluster_problem: cluster.problem,
     }))
 }
 

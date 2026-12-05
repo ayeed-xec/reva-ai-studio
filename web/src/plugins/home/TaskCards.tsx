@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { Kpi, KpiRow } from '../../ui/Kpi';
 import type { PillTone } from '../../ui/Pill';
+import { WarningLine } from '../../ui/WarningLine';
 import { hoursAndMinutes, plural, urgencyOf, when } from './format';
 import { homeQueries, type Schemas } from './homeQueries';
 import { TaskCard, type TaskItem, type TaskSummary } from './TaskCard';
@@ -48,8 +51,10 @@ export function RequestsCard() {
   );
 }
 
-function isBusy(gpu: Schemas['GpuCard']) {
-  return (gpu.utilisation_percent ?? 0) >= 5;
+function gpuUse(devices: readonly Schemas['GpuDeviceCard'][]) {
+  const inUse = devices.filter((device) => device.use !== 'free' && device.use !== 'unknown');
+  const serving = inUse.filter((device) => device.use === 'serving').length;
+  return { inUse: inUse.length, serving, free: devices.length - inUse.length };
 }
 
 export function GpusCard() {
@@ -58,20 +63,20 @@ export function GpusCard() {
     <TaskCard
       title="GPUs right now"
       query={query}
-      summarize={({ gpus, problem }): TaskSummary => {
+      summarize={({ devices, problem }): TaskSummary => {
         const action = { label: 'Open GPU overview', to: '/admin/monitoring' };
-        if (problem !== null) {
+        if (problem !== null && devices.length === 0) {
           return { tone: 'err', status: 'Cannot read', headline: problem, action };
         }
-        if (gpus.length === 0) {
+        if (devices.length === 0) {
           return { tone: 'warn', status: 'No GPUs', headline: 'No GPUs are reporting yet.', action };
         }
-        const busy = gpus.filter(isBusy).length;
-        const free = gpus.length - busy;
+        const { inUse, serving, free } = gpuUse(devices);
+        const servingNote = serving === 0 ? '' : ` (${plural(serving, 'serving a model', 'serving models')})`;
         return {
           tone: free === 0 ? 'warn' : 'ok',
-          status: free === 0 ? 'All busy' : `${count(free)} free`,
-          headline: `${count(busy)} of ${plural(gpus.length, 'GPU or GPU share', 'GPUs and GPU shares')} busy.`,
+          status: free === 0 ? 'All in use' : `${count(free)} free`,
+          headline: `${count(inUse)} of ${count(devices.length)} in use${servingNote} · ${count(free)} free`,
           action,
         };
       }}
@@ -84,25 +89,58 @@ const alertNames: Readonly<Record<Schemas['AlertCard']['rule'], string>> = {
   first_token_latency: 'Model answering slowly',
 };
 
+interface OpenAlert {
+  item: TaskItem;
+  warning: string;
+}
+
+function openAlerts(board: Schemas['AlertBoard']): OpenAlert[] {
+  return [
+    ...board.alerts
+      .filter((alert) => alert.acknowledged_at === null)
+      .map((alert) => ({
+        item: {
+          key: alert.id,
+          label: alertNames[alert.rule],
+          meta: `${alert.subject} · since ${when(alert.fired_at)}`,
+          to: '/admin/monitoring#alerts',
+        },
+        warning: `${alertNames[alert.rule]} on ${alert.subject}`,
+      })),
+    ...board.cluster.map((alert) => ({
+      item: {
+        key: `${alert.name}-${alert.since ?? ''}-${alert.summary ?? ''}`,
+        label: alert.summary ?? alert.name,
+        meta: alert.since === null ? 'Cluster alert' : `Cluster alert · since ${when(alert.since)}`,
+        to: '/admin/monitoring#alerts',
+      },
+      warning: alert.summary ?? alert.name,
+    })),
+  ];
+}
+
+export function HomeWarnings() {
+  const query = useQuery(homeQueries.alerts);
+  if (query.data === undefined) {
+    return null;
+  }
+  return <WarningLine warnings={openAlerts(query.data).map((alert) => alert.warning)} to="/admin/monitoring#alerts" />;
+}
+
 export function AlertsCard() {
   const query = useQuery(homeQueries.alerts);
   return (
     <TaskCard
       title="Alerts"
       query={query}
-      summarize={({ alerts }): TaskSummary => {
-        const open = alerts.filter((alert) => alert.acknowledged_at === null);
+      summarize={(board): TaskSummary => {
+        const open = openAlerts(board);
         return {
           tone: open.length === 0 ? 'ok' : 'err',
           status: open.length === 0 ? 'All clear' : `${count(open.length)} firing`,
           headline: open.length === 0 ? 'Nothing needs a look.' : `${plural(open.length, 'alert needs', 'alerts need')} a look.`,
-          items: first(open).map((alert) => ({
-            key: alert.id,
-            label: alertNames[alert.rule],
-            meta: `${alert.subject} · since ${when(alert.fired_at)}`,
-            to: '/admin/monitoring',
-          })),
-          action: { label: 'See alerts', to: '/admin/monitoring' },
+          items: first(open).map((alert) => alert.item),
+          action: { label: 'See alerts', to: '/admin/monitoring#alerts' },
         };
       }}
     />
@@ -598,5 +636,32 @@ export function MyRunsCard() {
         };
       }}
     />
+  );
+}
+
+export function StudioAtAGlance() {
+  const query = useQuery(homeQueries.insights);
+  return (
+    <div className="flex flex-col gap-2">
+      {query.data === undefined ? (
+        <p className="text-sm text-muted">{query.isError ? 'The figures could not be loaded.' : 'Loading the figures…'}</p>
+      ) : (
+        <KpiRow>
+          <Kpi label="Active people" value={count(query.data.totals.active_users)} />
+          <Kpi label="Sign-ins" value={count(query.data.totals.sessions)} />
+          <Kpi label="GPU-hours" value={query.data.totals.gpu_hours.toFixed(1)} />
+          <Kpi label="Model requests" value={count(query.data.totals.requests)} />
+        </KpiRow>
+      )}
+      <p className="flex flex-wrap gap-x-4 text-sm text-muted">
+        <span>Last 7 days, from the Insights figures.</span>
+        <Link to="/insights?tab=summary" className="font-medium text-action underline-offset-2 hover:underline">
+          Read the weekly summary
+        </Link>
+        <Link to="/insights" className="font-medium text-action underline-offset-2 hover:underline">
+          Open Insights
+        </Link>
+      </p>
+    </div>
   );
 }

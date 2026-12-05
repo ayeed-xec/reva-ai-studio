@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
@@ -63,6 +64,15 @@ describe('role homes', () => {
             acknowledged_at: null,
           },
         ],
+        cluster: [
+          {
+            name: 'KubePodCrashLooping',
+            severity: 'warning',
+            summary: 'A pod keeps restarting.',
+            since: '2026-12-01T08:40:00Z',
+          },
+        ],
+        cluster_problem: null,
       }),
     );
     renderStudio({ plugins, nav: liveAdminNav });
@@ -73,10 +83,13 @@ describe('role homes', () => {
     expect(within(requests).getByRole('link', { name: /Meera Rao/ })).toHaveAttribute('href', '/admin/requests');
     expect(within(requests).getByText('Faculty agreed')).toBeInTheDocument();
     const alerts = await card('Alerts');
-    expect(await within(alerts).findByText('1 firing')).toBeInTheDocument();
+    expect(await within(alerts).findByText('2 firing')).toBeInTheDocument();
     expect(within(alerts).getByText('GPU running hot')).toBeInTheDocument();
+    expect(within(alerts).getByText('A pod keeps restarting.')).toBeInTheDocument();
+    expect(screen.getByText('2 warnings: GPU running hot on worker-2 GPU 0 and 1 more')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '→ Open alerts' })).toHaveAttribute('href', '/admin/monitoring#alerts');
     const gpus = await card('GPUs right now');
-    expect(await within(gpus).findByText(/GPUs and GPU shares busy/)).toBeInTheDocument();
+    expect(await within(gpus).findByText('3 of 6 in use (2 serving models) · 3 free')).toBeInTheDocument();
     expect(await card('Connections')).toBeInTheDocument();
     expect(await card('Training queue')).toBeInTheDocument();
   });
@@ -295,6 +308,35 @@ describe('role homes', () => {
     expect(await screen.findByText('Faculty and Researcher workspace')).toBeInTheDocument();
     await card('Work to grade');
     expect(blockTitles()).toEqual(['Your teaching', 'Your projects']);
+  });
+
+  it('shows_management_the_studio_at_a_glance_with_a_link_to_the_weekly_summary', async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get('*/api/insights/overview', ({ request }) => {
+        asked.push(new URL(request.url).search);
+        return HttpResponse.json({
+          from: '2026-11-29',
+          to: '2026-12-05',
+          totals: { active_users: 42, new_users: 3, sessions: 118, gpu_hours: 12.25, chat_turns: 300, requests: 940 },
+          series: [],
+          retention: [],
+        });
+      }),
+    );
+    const nav: ShellNav = {
+      person: { display_name: 'Meera Iyer', roles: ['Management'] },
+      sections: [home, { title: 'Insights', entries: [{ plugin: 'insights', path: '/insights', label: 'Insights' }] }],
+    };
+    renderStudio({ plugins, nav });
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Studio at a glance' })).toBeInTheDocument();
+    expect(await screen.findByText('42')).toBeInTheDocument();
+    expect(screen.getByText('118')).toBeInTheDocument();
+    expect(screen.getByText('12.3')).toBeInTheDocument();
+    expect(screen.getByText('940')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Read the weekly summary' })).toHaveAttribute('href', '/insights?tab=summary');
+    expect(asked[0]).toMatch(/from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
   });
 
   it('hides_a_card_the_server_refuses_and_offers_a_retry_when_one_fails', async () => {
