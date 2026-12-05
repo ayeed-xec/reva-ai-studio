@@ -66,15 +66,22 @@ pub struct Studio {
 }
 
 pub async fn studio() -> Result<Studio, Box<dyn Error>> {
+    studio_sending_mail(true).await
+}
+
+pub async fn studio_sending_mail(mail_ready: bool) -> Result<Studio, Box<dyn Error>> {
     let notifier = Arc::new(CollectingNotifier::new());
     let channels = vec![ChannelName::new("gpu-operations")?];
     let host = host(vec![
-        Box::new(Notifications::new(
-            notifier.clone(),
-            channels,
-            Arc::new(InMemoryRoster::new()),
-            Arc::new(InMemorySubmissions::new()),
-        )),
+        Box::new(
+            Notifications::new(
+                notifier.clone(),
+                channels,
+                Arc::new(InMemoryRoster::new()),
+                Arc::new(InMemorySubmissions::new()),
+            )
+            .mail_ready(mail_ready),
+        ),
         Box::new(Grading),
     ])
     .await?;

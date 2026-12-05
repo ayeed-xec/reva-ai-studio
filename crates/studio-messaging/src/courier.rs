@@ -25,6 +25,10 @@ impl Courier {
         })
     }
 
+    pub fn sends_mail(&self) -> bool {
+        self.mail.is_some()
+    }
+
     pub fn teams_channels(&self) -> Vec<ChannelName> {
         self.teams.channels().cloned().collect()
     }

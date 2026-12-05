@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router';
 import { fetchSignInMethod, signInLocal } from '../api/client';
 import { Button, ButtonLink } from '../ui/Button';
 import { Field, TextInput } from '../ui/Field';
@@ -74,11 +75,23 @@ function LocalSignIn() {
   );
 }
 
+function leftOnPurpose(state: unknown) {
+  return typeof state === 'object' && state !== null && 'signedOut' in state && state.signedOut === true;
+}
+
 export function SignIn() {
   const method = useQuery(signInMethodQuery);
+  const signedOut = leftOnPurpose(useLocation().state);
+  useEffect(() => {
+    document.title = 'Sign in · REVA AI Studio';
+  }, []);
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-4 pt-8">
-      <PageHead title="Sign in to REVA AI Studio" subtitle="Your session has ended or you have not signed in yet." />
+      {signedOut ? (
+        <PageHead title="You are signed out" subtitle="Sign in again whenever you want to carry on." />
+      ) : (
+        <PageHead title="Sign in to REVA AI Studio" subtitle="Your session has ended or you have not signed in yet." />
+      )}
       <QueryStatus query={method} loading="Checking how to sign in" failure="Sign-in is not available right now">
         {({ method: name, emergency }) =>
           name === 'oidc' ? (
@@ -87,7 +100,7 @@ export function SignIn() {
               {emergency ? (
                 <details className="text-sm text-muted">
                   <summary className="cursor-pointer">Emergency administrator sign-in</summary>
-                  <p className="my-2">Only for the administrator named in studio.toml, when single sign-on is not working.</p>
+                  <p className="my-2">Only for the emergency administrator, when single sign-on is not working.</p>
                   <LocalSignIn />
                 </details>
               ) : null}

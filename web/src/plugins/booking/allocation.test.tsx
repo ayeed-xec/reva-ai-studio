@@ -119,7 +119,7 @@ const allocation: Allocation = {
     {
       kind: 'unadvertised_slices',
       detail:
-        "worker-2 advertises 1 nvidia.com/mig-1g.24gb, but slices S3, S4 are configured on it. Check the node's GPU partitioning or the [booking] slices in studio.toml.",
+        "worker-2 advertises 1 nvidia.com/mig-1g.24gb, but slices S3, S4 are configured on it. Check the node's GPU partitioning or the GPU shares in the server configuration file (ask IT to change it).",
       slice_ids: ['S3', 'S4'],
       first_seen_at: '2026-12-03T03:00:00Z',
       last_seen_at: '2026-12-03T04:59:00Z',

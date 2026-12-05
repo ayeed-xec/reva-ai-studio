@@ -8,6 +8,7 @@ mod people;
 mod service;
 mod settings;
 mod store;
+mod summary;
 mod switch;
 
 use std::sync::Arc;

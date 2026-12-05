@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::time::Duration as StdDuration;
 
 use axum::http::{Method, StatusCode};
@@ -77,6 +78,21 @@ async fn follows_the_job_to_success_and_records_metrics_and_artefacts() -> TestR
     assert_eq!(finished["state"], "succeeded");
     assert_eq!(finished["outcome"], Value::Null);
     assert_eq!(finished["finished_at"], "2026-12-01T09:40:00Z");
+    let told = lab.told().await?;
+    assert_eq!(
+        told.iter()
+            .map(|request| (request.topic, request.reference.as_str()))
+            .collect::<Vec<_>>(),
+        [("finetune.run_finished", run.as_str())]
+    );
+    assert_eq!(
+        told.first().map(|request| request.facts.clone()),
+        Some(BTreeMap::from([
+            ("run", "LoRA".to_owned()),
+            ("result", "finished".to_owned()),
+            ("detail", String::new()),
+        ]))
+    );
     assert_eq!(
         finished["artefacts"],
         json!([
@@ -106,6 +122,13 @@ async fn reports_a_failed_job_with_its_reason() -> TestResult {
         "The training job failed: the container ran out of memory (OOMKilled)"
     );
     assert_eq!(kinds(&detail["artefacts"], "kind"), ["checkpoints"]);
+    let told = lab.told().await?;
+    assert_eq!(
+        told.first()
+            .and_then(|request| request.facts.get("result"))
+            .map(String::as_str),
+        Some("failed")
+    );
     Ok(())
 }
 

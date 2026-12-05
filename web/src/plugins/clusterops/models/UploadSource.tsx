@@ -88,7 +88,7 @@ export function UploadSource({
   if (uploads.data?.enabled === false) {
     return (
       <p role="note" className="text-sm text-text">
-        Uploading is not set up on this studio. Set upload_dir under [clusterops.serving] in studio.toml and restart the
+        Uploading is not set up on this studio. Ask IT to set an upload folder in the server configuration file and restart the
         studio, or download the model from Hugging Face.
       </p>
     );

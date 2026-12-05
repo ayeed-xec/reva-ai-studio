@@ -72,7 +72,7 @@ impl Drift {
                 advertised,
                 slices,
             } => format!(
-                "{node} advertises {advertised} {resource}, but slices {} are configured on it. Check the node's GPU partitioning or the [booking] slices in studio.toml.",
+                "{node} advertises {advertised} {resource}, but slices {} are configured on it. Check the node's GPU partitioning or the GPU shares in the server configuration file (ask IT to change it).",
                 joined(slices)
             ),
             Self::UnbookedWorkload {

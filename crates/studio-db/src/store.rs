@@ -53,6 +53,19 @@ pub async fn finish_audit(
     Ok(())
 }
 
+pub async fn name_audit_actor(
+    executor: impl PgExecutor<'_>,
+    id: AuditId,
+    actor: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE audit_events SET actor_id = $2 WHERE id = $1 AND actor_id IS NULL")
+        .bind(id.as_uuid())
+        .bind(actor)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
 pub async fn audit_by_request(
     executor: impl PgExecutor<'_>,
     request_id: &str,
@@ -85,6 +98,7 @@ pub async fn audit_by_request(
         .collect()
 }
 
+#[derive(sqlx::FromRow)]
 struct AuditRow {
     id: AuditId,
     request_id: String,
@@ -123,25 +137,28 @@ pub async fn audit_events(
     after: Option<AuditPosition>,
     limit: NonZeroU32,
 ) -> Result<Vec<AuditEvent>, DbError> {
-    let rows = sqlx::query_as!(
-        AuditRow,
-        r#"SELECT id AS "id: AuditId", request_id, actor_id, method, path, plugin, status, created_at
+    let rows: Vec<AuditRow> = sqlx::query_as(
+        "SELECT id, request_id, actor_id, method, path, plugin, status, created_at
            FROM audit_events
            WHERE ($1::uuid IS NULL OR actor_id = $1)
              AND ($2::text IS NULL OR (method || ' ' || path) ILIKE $2)
              AND ($3::timestamptz IS NULL OR created_at >= $3)
              AND ($4::timestamptz IS NULL OR created_at < $4)
              AND ($5::timestamptz IS NULL OR (created_at, id) < ($5, $6::uuid))
+             AND ($8::text IS NULL OR COALESCE(plugin, '') = $8)
+             AND (NOT $9 OR actor_id IS NOT NULL OR status IS NULL OR status < 400)
            ORDER BY created_at DESC, id DESC
-           LIMIT $7"#,
-        filter.actor,
-        filter.action_pattern(),
-        filter.from,
-        filter.to,
-        after.map(|position| position.at),
-        after.map(|position| position.id.as_uuid()),
-        i64::from(limit.get()),
+           LIMIT $7",
     )
+    .bind(filter.actor)
+    .bind(filter.action_pattern())
+    .bind(filter.from)
+    .bind(filter.to)
+    .bind(after.map(|position| position.at))
+    .bind(after.map(|position| position.id.as_uuid()))
+    .bind(i64::from(limit.get()))
+    .bind(filter.plugin)
+    .bind(filter.hide_anonymous_refusals)
     .fetch_all(executor)
     .await?;
     rows.into_iter().map(AuditEvent::try_from).collect()

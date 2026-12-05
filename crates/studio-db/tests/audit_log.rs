@@ -178,3 +178,75 @@ async fn pages_continue_after_the_last_entry_without_gaps_or_repeats() -> TestRe
     assert_eq!(paged, listed);
     Ok(())
 }
+
+#[tokio::test]
+async fn hides_refused_anonymous_calls_and_narrows_by_area_when_asked() -> TestResult {
+    let test_db = TestDb::new().await?;
+    let pool = test_db.db().pool();
+    let start = nine_am()?;
+    let admin = Uuid::now_v7();
+    record(pool, Some(admin), "PUT", "/api/admin/settings", start).await?;
+    let refused = AuditId::generate();
+    store::begin_audit(
+        pool,
+        &NewAuditEvent {
+            id: refused,
+            request_id: "fixture-refused",
+            actor: None,
+            method: "POST",
+            path: "/api/labs/labs",
+            plugin: Some("labs"),
+            at: start + Duration::minutes(1),
+        },
+    )
+    .await?;
+    store::finish_audit(pool, refused, 401, start + Duration::minutes(1)).await?;
+    let signed_in = AuditId::generate();
+    store::begin_audit(
+        pool,
+        &NewAuditEvent {
+            id: signed_in,
+            request_id: "fixture-sign-in",
+            actor: None,
+            method: "POST",
+            path: "/api/auth/local/sign-in",
+            plugin: None,
+            at: start + Duration::minutes(2),
+        },
+    )
+    .await?;
+    store::finish_audit(pool, signed_in, 204, start + Duration::minutes(2)).await?;
+    store::name_audit_actor(pool, signed_in, admin).await?;
+
+    let shown = AuditFilter {
+        hide_anonymous_refusals: true,
+        ..AuditFilter::default()
+    };
+    let host_only = AuditFilter {
+        plugin: Some(""),
+        ..AuditFilter::default()
+    };
+    let labs = AuditFilter {
+        plugin: Some("labs"),
+        ..AuditFilter::default()
+    };
+
+    assert_eq!(
+        paths(&store::audit_events(pool, &shown, None, ENOUGH).await?),
+        ["/api/auth/local/sign-in", "/api/admin/settings"]
+    );
+    assert_eq!(
+        paths(&store::audit_events(pool, &host_only, None, ENOUGH).await?),
+        ["/api/auth/local/sign-in"]
+    );
+    assert_eq!(
+        paths(&store::audit_events(pool, &labs, None, ENOUGH).await?),
+        ["/api/labs/labs"]
+    );
+    let everything = store::audit_events(pool, &AuditFilter::default(), None, ENOUGH).await?;
+    assert_eq!(
+        everything.first().and_then(|event| event.actor),
+        Some(admin)
+    );
+    Ok(())
+}

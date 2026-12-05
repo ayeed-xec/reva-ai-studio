@@ -374,7 +374,7 @@ describe("workloads, serving and alerts", () => {
     server.use(
       serveApi("/api/monitoring/workloads", {
         problem:
-          "Workload placement needs the cluster connection from the [compute] section of studio.toml, and this server has no [compute] section.",
+          "Workload placement needs the cluster connection, which is not set up in the server configuration file (ask IT to change it).",
         workloads: [],
       }),
     );

@@ -345,5 +345,9 @@ async fn start_session(
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_LIFETIME;
     store::insert_session(connection, &token.hash(), user_id, expires_at, now).await?;
-    Ok(NewSession { token, expires_at })
+    Ok(NewSession {
+        token,
+        expires_at,
+        user_id,
+    })
 }

@@ -14,7 +14,8 @@ use studio_compute::names::{ClaimName, LabelKey, LabelValue, WorkloadName};
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::{ClaimMount, WorkloadKind, WorkloadPhase, WorkloadSpec};
 use studio_db::jobs::{JobId, NewJob};
-use studio_plugin::{IdempotencyKey, Job, PluginState};
+use studio_plugin::events::NotificationRequested;
+use studio_plugin::{IdempotencyKey, Job, PluginState, UserId};
 use studio_ports::value::InvalidValue;
 use time::{Duration, OffsetDateTime};
 use url::Url;
@@ -395,7 +396,11 @@ async fn check(state: &PluginState, desk: &Desk, mirror: &Mirror, row: &SyncRow)
     let Some((succeeded, reason)) = outcome else {
         return Ok(false);
     };
-    finish(state.db.pool(), name, succeeded, &reason, now).await?;
+    if let Some((dataset, target, path)) =
+        finish(state.db.pool(), name, succeeded, &reason, now).await?
+    {
+        tell_owner_ready(state, dataset, &target, &path).await;
+    }
     let removed = tokio::time::timeout(
         CLUSTER_TIMEOUT,
         mirror
@@ -418,15 +423,16 @@ async fn finish(
     succeeded: bool,
     reason: &str,
     now: OffsetDateTime,
-) -> Outcome<()> {
+) -> Outcome<Option<(Uuid, String, String)>> {
     let mut transaction = pool.begin().await?;
     let Some(mut row) = store::sync_by_workload_for_update(&mut *transaction, workload).await?
     else {
-        return Ok(());
+        return Ok(None);
     };
     let Some(progress) = progress_of(&row) else {
-        return Ok(());
+        return Ok(None);
     };
+    let mut ready = None;
     match progress.finish(succeeded) {
         Finished::Forget => store::forget_sync(&mut *transaction, &row.target, &row.path).await?,
         Finished::Keep(next) => {
@@ -438,11 +444,43 @@ async fn finish(
                 row.error = None;
                 row.next_at = now;
             }
+            if next.status() == SyncStatus::Ready {
+                ready = Some((row.dataset_id, row.target.clone(), row.path.clone()));
+            }
             store::save_sync(&mut *transaction, &row).await?;
         }
     }
     transaction.commit().await?;
-    Ok(())
+    Ok(ready)
+}
+
+const READY_TOPIC: &str = "datasets.ready";
+
+async fn tell_owner_ready(state: &PluginState, dataset: Uuid, target: &str, path: &str) {
+    let entry = match store::entry(state.db.pool(), Uuid::nil(), dataset).await {
+        Ok(Some(entry)) => entry,
+        Ok(None) => return,
+        Err(error) => {
+            tracing::warn!(%error, %dataset, "the owner of a ready dataset could not be read");
+            return;
+        }
+    };
+    state.publish(&NotificationRequested {
+        recipient: UserId::from_uuid(entry.owner_id),
+        topic: READY_TOPIC,
+        reference: format!("{target}:{path}"),
+        facts: BTreeMap::from([
+            ("dataset", entry.name),
+            (
+                "place",
+                if target == "aidaptiv" {
+                    "aiDAPTIV".to_owned()
+                } else {
+                    "GPU jobs".to_owned()
+                },
+            ),
+        ]),
+    });
 }
 
 fn short(reason: &str) -> String {

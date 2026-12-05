@@ -11,7 +11,7 @@ mod store;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use studio_plugin::events::NotificationRequested;
 use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
@@ -26,7 +26,7 @@ pub struct Notifications {
     notifier: Arc<dyn Notifier>,
     roster: Arc<dyn Roster>,
     submissions: Arc<dyn Submissions>,
-    teams_channels: http::TeamsChannels,
+    delivery: http::Delivery,
 }
 
 impl Notifications {
@@ -40,8 +40,17 @@ impl Notifications {
             notifier,
             roster,
             submissions,
-            teams_channels: teams_channels.into(),
+            delivery: http::Delivery {
+                teams_channels: teams_channels.into(),
+                mail_ready: true,
+            },
         }
+    }
+
+    #[must_use]
+    pub fn mail_ready(mut self, ready: bool) -> Self {
+        self.delivery.mail_ready = ready;
+        self
     }
 }
 
@@ -63,14 +72,19 @@ impl Plugin for Notifications {
     }
 
     fn routes(&self) -> Routes {
-        let channels = Extension(Arc::clone(&self.teams_channels));
+        let delivery = Extension(self.delivery.clone());
         Routes::new()
             .route(
                 "/preferences",
                 SET_PREFERENCES,
                 get(http::preferences)
                     .put(http::save_preferences)
-                    .layer(channels),
+                    .layer(delivery.clone()),
+            )
+            .route(
+                "/test",
+                SET_PREFERENCES,
+                post(http::send_test).layer(delivery),
             )
             .route("/templates", CONFIGURE, get(http::templates))
             .route("/templates/{topic}", CONFIGURE, put(http::save_template))

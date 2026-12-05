@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::slice;
 use std::sync::Arc;
@@ -7,6 +8,7 @@ use studio_compute::finetune::FinetuneSpace;
 use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
 use studio_compute::workload::WorkloadPhase;
+use studio_plugin::events::NotificationRequested;
 use studio_plugin::{Caller, PluginState, UserId};
 use studio_ports::datasets::DatasetLibrary;
 use studio_ports::gpu::GpuDevice;
@@ -374,10 +376,33 @@ async fn observe(
         store::insert_metric(&mut *transaction, run.id, metric, value, minute).await?;
     }
     transaction.commit().await?;
+    if let Some(change) = &applied {
+        tell_owner(state, run, change);
+    }
     if applied.is_some_and(|change| change.remove_workload) {
         remove_workload(trainer, &namespace, &name).await;
     }
     Ok(())
+}
+
+const RUN_FINISHED_TOPIC: &str = "finetune.run_finished";
+
+fn tell_owner(state: &PluginState, run: &TrackedRun, change: &domain::Change) {
+    let result = match change.state {
+        RunState::Succeeded => "finished",
+        RunState::Failed => "failed",
+        _ => return,
+    };
+    state.publish(&NotificationRequested {
+        recipient: UserId::from_uuid(run.owner_id),
+        topic: RUN_FINISHED_TOPIC,
+        reference: run.id.to_string(),
+        facts: BTreeMap::from([
+            ("run", run.template.label().to_owned()),
+            ("result", result.to_owned()),
+            ("detail", change.outcome.clone().unwrap_or_default()),
+        ]),
+    });
 }
 
 pub(crate) async fn record_artefacts(

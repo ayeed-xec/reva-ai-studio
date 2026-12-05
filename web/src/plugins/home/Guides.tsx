@@ -116,10 +116,13 @@ export function StepGuide({ title, lead, steps }: StepGuideProps) {
   );
 }
 
-export function ClassSetupGuide() {
+const stepCounts = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+
+export function ClassSetupGuide({ signInOpen = false }: { signInOpen?: boolean }) {
   const users = useQuery(homeQueries.users);
   const batches = useQuery(homeQueries.batches);
   const contact = useQuery(adminContactQuery);
+  const signIn = useQuery({ ...homeQueries.signIn, enabled: signInOpen });
   if (users.isError || batches.isError) {
     return null;
   }
@@ -165,11 +168,23 @@ export function ClassSetupGuide() {
       to: '/admin/settings',
       action: 'Fill in the help contact',
     },
+    ...(signIn.data === undefined
+      ? []
+      : [
+          {
+            title: 'Name an emergency administrator',
+            detail:
+              'Someone who can still sign in with a password if single sign-on stops working. IT names them in the server configuration file, so ask IT to add one.',
+            done: signIn.data.emergency_admin !== null,
+            to: '/admin/settings/sign-in',
+            action: 'See sign-in settings',
+          },
+        ]),
   ];
   return (
     <StepGuide
       title="Set up a class"
-      lead="Five steps from an empty studio to a class that can start its labs."
+      lead={`${stepCounts[steps.length] ?? String(steps.length)} steps from an empty studio to a class that can start its labs.`}
       steps={steps}
     />
   );

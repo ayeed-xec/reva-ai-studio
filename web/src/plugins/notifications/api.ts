@@ -43,3 +43,7 @@ export const deliveriesQuery = queryOptions({
   queryKey: ['notifications', 'deliveries'],
   queryFn: async () => (await answerOf(studioApi.GET('/api/notifications/deliveries'))).deliveries,
 });
+
+export function sendTest(): Promise<Schemas['NotificationTestSent']> {
+  return answerOf(studioApi.POST('/api/notifications/test'));
+}

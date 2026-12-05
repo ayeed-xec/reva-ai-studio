@@ -24,7 +24,7 @@ pub use store::AidaptivRow;
 pub const SWITCH: PolicyField = PolicyField::flag(
     "booking.aidaptiv",
     "Researchers can book aiDAPTIV sessions",
-    "Lets researchers with cluster access choose an aiDAPTIV fine-tuning session when they book a researcher GPU share. It also needs [booking.aidaptiv] enabled = true in studio.toml, which stays off until MiPhi agrees. Bookings already made still start when this is turned off.",
+    "Lets researchers with cluster access choose an aiDAPTIV fine-tuning session when they book a researcher GPU share. It also needs aiDAPTIV switched on in the server configuration file (ask IT to change it), which stays off until MiPhi agrees. Bookings already made still start when this is turned off.",
     false,
 );
 

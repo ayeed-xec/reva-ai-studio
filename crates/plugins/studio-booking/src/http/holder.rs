@@ -1,10 +1,11 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
+use studio_plugin::events::NotificationRequested;
 use studio_plugin::{Caller, PluginState, Problem, UserId};
 use time::OffsetDateTime;
 
@@ -187,10 +188,49 @@ pub async fn book(
         account.as_ref(),
     )
     .await?;
+    tell_holder(&state, &booking);
     Ok((
         StatusCode::CREATED,
         Json(one_view(&desk, state.db.pool(), &booking).await?),
     ))
+}
+
+const BOOKED_TOPIC: &str = "booking.confirmed";
+
+fn tell_holder(state: &PluginState, booking: &Booking) {
+    let Stage::Confirmed(slot) = booking.stage else {
+        return;
+    };
+    state.publish(&NotificationRequested {
+        recipient: booking.holder,
+        topic: BOOKED_TOPIC,
+        reference: booking.id.as_uuid().to_string(),
+        facts: BTreeMap::from([
+            (
+                "share",
+                booking
+                    .slice
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+            ),
+            ("starts", india_time(slot.start())),
+            ("ends", india_time(slot.end())),
+        ]),
+    });
+}
+
+fn india_time(at: OffsetDateTime) -> String {
+    let india = time::UtcOffset::from_hms(5, 30, 0).unwrap_or(time::UtcOffset::UTC);
+    let local = at.to_offset(india);
+    format!(
+        "{} {} {}, {:02}:{:02} IST",
+        local.day(),
+        &local.month().to_string()[..3],
+        local.year(),
+        local.hour(),
+        local.minute()
+    )
 }
 
 pub async fn join_standby(

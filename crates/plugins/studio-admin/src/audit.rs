@@ -5,8 +5,10 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::people::{Names, Person};
+use crate::summary::summary;
 
 const CSV_HEADER: &str = "time,actor,actor_id,method,path,plugin,status,request_id";
+const HOST_AREA: &str = "host";
 const FORMULA_STARTS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -17,6 +19,9 @@ pub(crate) struct AuditQuery {
     from: Option<OffsetDateTime>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     to: Option<OffsetDateTime>,
+    area: Option<String>,
+    #[serde(default)]
+    anonymous_refusals: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -52,6 +57,11 @@ impl AuditQuery {
                 .filter(|action| !action.is_empty()),
             from: self.from,
             to: self.to,
+            plugin: self.area.as_deref().map(|area| match area {
+                HOST_AREA => "",
+                plugin => plugin,
+            }),
+            hide_anonymous_refusals: !self.anonymous_refusals,
         })
     }
 }
@@ -90,6 +100,7 @@ pub(crate) struct AuditEntry {
     #[serde(with = "time::serde::rfc3339")]
     at: OffsetDateTime,
     actor: Option<Person>,
+    summary: String,
     method: String,
     path: String,
     plugin: Option<String>,
@@ -103,6 +114,7 @@ impl AuditEntry {
             id: event.id.as_uuid(),
             at: event.created_at,
             actor: event.actor.map(|actor| names.person(actor)),
+            summary: summary(&event.method, &event.path, event.plugin.as_deref()),
             method: event.method,
             path: event.path,
             plugin: event.plugin,
@@ -185,6 +197,7 @@ mod tests {
                 id: Uuid::nil(),
                 display_name: display_name.map(str::to_owned),
             }),
+            summary: "Changed the studio settings".to_owned(),
             method: "PUT".to_owned(),
             path: path.to_owned(),
             plugin: Some("admin".to_owned()),

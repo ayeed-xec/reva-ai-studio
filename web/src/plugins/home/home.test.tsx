@@ -132,7 +132,7 @@ describe('role homes', () => {
     renderStudio({ plugins, nav: liveAdminNav });
 
     const guide = await card('Set up a class');
-    expect(await within(guide).findByText('3 of 5 done')).toBeInTheDocument();
+    expect(await within(guide).findByText('4 of 6 done')).toBeInTheDocument();
     const steps = within(guide).getAllByRole('listitem');
     expect(steps.map((step) => step.querySelector('span.font-semibold')?.textContent)).toEqual([
       'Add people (done)',
@@ -140,9 +140,56 @@ describe('role homes', () => {
       'Import students (done)',
       'Assign faculty (next step)',
       'Fill in the help contact',
+      'Name an emergency administrator (done)',
     ]);
     expect(steps[3]).toHaveAttribute('aria-current', 'step');
     expect(within(guide).getByRole('link', { name: 'Assign faculty' })).toHaveAttribute('href', '/admin/batches/b1');
+  });
+
+  it('asks_an_admin_to_get_an_emergency_administrator_named', async () => {
+    server.use(
+      serveApi('/api/settings/sign-in', {
+        redirect_uri: 'https://studio.example.edu/api/auth/oidc/callback',
+        emergency_admin: null,
+        now: { method: 'local', source: 'file', turned_on: null, failed_to_start: false },
+        file: null,
+        draft: null,
+      }),
+    );
+    renderStudio({ plugins, nav: liveAdminNav });
+
+    const guide = await card('Set up a class');
+    expect(await within(guide).findByText('Name an emergency administrator')).toBeInTheDocument();
+    expect(within(guide).getByText(/ask IT to add one/)).toBeInTheDocument();
+    expect(within(guide).getByText('Six steps from an empty studio to a class that can start its labs.')).toBeInTheDocument();
+  });
+
+  it('warns_an_admin_when_email_is_not_set_up', async () => {
+    server.use(
+      serveApi('/api/notifications/preferences', {
+        channel: 'email',
+        teams_channel: null,
+        quiet_hours: null,
+        utc_offset_minutes: 330,
+        teams_channels: [],
+        email_ready: false,
+      }),
+    );
+    renderStudio({ plugins, nav: liveAdminNav });
+
+    const warning = await screen.findByText(/Email is not set up, so nobody receives email notifications/);
+    expect(warning).toHaveTextContent('Ask IT to set it up in the server configuration file');
+    expect(screen.getByRole('link', { name: '→ See sent notifications' })).toHaveAttribute(
+      'href',
+      '/admin/notifications/deliveries',
+    );
+  });
+
+  it('says_nothing_about_email_to_an_admin_when_it_works', async () => {
+    renderStudio({ plugins, nav: liveAdminNav });
+
+    await card('Set up a class');
+    expect(screen.queryByText(/Email is not set up/)).not.toBeInTheDocument();
   });
 
   it('shows_faculty_their_grading_drafts_and_next_class', async () => {

@@ -93,6 +93,7 @@ struct DraftView {
     client_secret: Option<SecretStamp>,
     test: Option<TrialOutcome>,
     test_waiting: bool,
+    differs: bool,
 }
 
 #[derive(Serialize)]
@@ -217,11 +218,12 @@ pub(crate) async fn view(
 ) -> Result<Json<SignInView>, SettingsError> {
     let running = settings.auth.method();
     let active = store::saved(&settings.pool, ACTIVE).await?;
-    let active_mode = active
+    let active_settings = active
         .as_ref()
         .map(|(value, _)| serde_json::from_value::<SignInSettings>(value.clone()))
-        .transpose()?
-        .map(|active| active.mode);
+        .transpose()?;
+    let active_mode = active_settings.as_ref().map(|active| active.mode);
+    let in_force = active_settings.or_else(|| settings.from_file.sign_in.clone());
     let draft = match draft(&settings).await? {
         Some((draft, saved)) => {
             let trial = settings
@@ -232,6 +234,9 @@ pub(crate) async fn view(
                 client_secret: settings.secrets.stamp(DRAFT_SECRET).await?,
                 test_waiting: trial.as_ref().is_some_and(|trial| trial.outcome.is_none()),
                 test: trial.and_then(|trial| trial.outcome),
+                differs: in_force
+                    .as_ref()
+                    .map_or(draft.mode != SignInMode::Local, |now| *now != draft),
                 settings: draft,
                 saved,
             })

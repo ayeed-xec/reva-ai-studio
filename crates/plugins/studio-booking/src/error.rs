@@ -57,7 +57,7 @@ pub enum BookingError {
     #[error("Slice {0:?} is stored with an invalid id; report this to the REVA AI Studio team.")]
     CorruptSlice(String),
     #[error(
-        "Booking {0} is on a slice that is no longer configured, so its session cannot start. Ask the AI Lab administrators to check the [booking] slices in studio.toml."
+        "Booking {0} is on a slice that is no longer configured, so its session cannot start. Ask the AI Lab administrators to check the GPU shares in the server configuration file (IT can change it)."
     )]
     UnknownSlice(BookingId),
     #[error("The people directory could not be read ({0}). Try again in a minute.")]

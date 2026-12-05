@@ -82,13 +82,20 @@ export function EmptyState({ title, detail, action }: EmptyStateProps) {
 interface ErrorStateProps {
   title: string;
   detail: string;
+  details?: string;
   retryLabel?: string;
   onRetry?: () => void;
 }
 
-export function ErrorState({ title, detail, retryLabel = 'Try again', onRetry }: ErrorStateProps) {
+export function ErrorState({ title, detail, details, retryLabel = 'Try again', onRetry }: ErrorStateProps) {
   return (
     <StateFrame title={title} detail={detail} role="alert">
+      {details === undefined ? null : (
+        <details className="max-w-prose text-left text-xs text-muted">
+          <summary className="cursor-pointer">Details</summary>
+          <p className="mt-1 font-mono break-words">{details}</p>
+        </details>
+      )}
       {onRetry === undefined ? undefined : (
         <Button variant="primary" onClick={onRetry}>
           {retryLabel}

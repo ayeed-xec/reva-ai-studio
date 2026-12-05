@@ -6,6 +6,7 @@ import { EmptyState } from '../../ui/states';
 import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
 import {
   AlertsCard,
+  EmailWarning,
   HomeWarnings,
   StudioAtAGlance,
   ConnectionsCard,
@@ -93,7 +94,7 @@ function blocksFor(open: (path: string) => boolean, audience: Audience): Block[]
   const running: Block = {
     role: 'Admin',
     title: 'Running the studio',
-    guide: open('/admin/users') && open('/admin/batches') ? <ClassSetupGuide key="guide" /> : null,
+    guide: open('/admin/users') && open('/admin/batches') ? <ClassSetupGuide key="guide" signInOpen={open('/admin/settings/sign-in')} /> : null,
     cards: [
       open('/admin/requests') ? <RequestsCard key="requests" /> : null,
       open('/admin/monitoring') ? <GpusCard key="gpus" /> : null,
@@ -126,9 +127,10 @@ export default function HomePage() {
   return (
     <>
       <PageHead title={`Welcome, ${firstName}`} subtitle={workspaceName(person.roles)} />
-      {openPaths.has('/admin/monitoring') ? (
-        <div className="mb-4">
-          <HomeWarnings />
+      {openPaths.has('/admin/monitoring') || openPaths.has('/admin/notifications/deliveries') ? (
+        <div className="mb-4 flex flex-col gap-2">
+          {openPaths.has('/admin/monitoring') ? <HomeWarnings /> : null}
+          {openPaths.has('/admin/notifications/deliveries') ? <EmailWarning /> : null}
         </div>
       ) : null}
       {blocks.length > 0 ? (

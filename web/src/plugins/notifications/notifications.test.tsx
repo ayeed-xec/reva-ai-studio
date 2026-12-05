@@ -41,6 +41,7 @@ const quietAtNight: NotificationPreferences = {
   quiet_hours: { from_minute: 1320, until_minute: 420 },
   utc_offset_minutes: 330,
   teams_channels: ['gpu-operations'],
+  email_ready: true,
 };
 const anyTime: NotificationPreferences = { ...quietAtNight, quiet_hours: null };
 
@@ -48,7 +49,7 @@ function acceptPreferences(received: PreferencesChoice[]) {
   return http.put(`*${preferencesPath}`, async ({ request }) => {
     const choice = (await request.json()) as PreferencesChoice;
     received.push(choice);
-    return HttpResponse.json({ ...choice, teams_channels: quietAtNight.teams_channels });
+    return HttpResponse.json({ ...choice, teams_channels: quietAtNight.teams_channels, email_ready: true });
   });
 }
 
@@ -161,6 +162,7 @@ describe('notification templates', () => {
     const table = await screen.findByRole('table', { name: 'Notification messages' });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Grade released');
     expect(rows[0]).toHaveTextContent('grading.released');
     expect(rows[0]).toHaveTextContent('Grade released for {{lab}}');
   });
@@ -177,15 +179,15 @@ describe('notification templates', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminNav, path });
 
-    await user.click(await screen.findByRole('button', { name: 'Edit grading.released' }));
-    expect(screen.getByRole('heading', { name: 'Edit grading.released' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Edit Grade released' }));
+    expect(screen.getByRole('heading', { name: 'Edit Grade released' })).toBeInTheDocument();
     expect(screen.getByLabelText('Topic')).toHaveAttribute('readonly');
     const subject = screen.getByLabelText('Subject');
     await user.clear(subject);
     await user.type(subject, 'Your grade is ready');
     await user.click(screen.getByRole('button', { name: 'Save template' }));
 
-    expect(await screen.findByText('Saved the template for grading.released.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved the message for Grade released.')).toBeInTheDocument();
     expect(received).toEqual([
       { topic: 'grading.released', draft: { subject: 'Your grade is ready', body: released.body } },
     ]);
@@ -261,6 +263,8 @@ describe('notification log', () => {
     expect(first).toHaveTextContent('Aarav Sharma');
     expect(first).toHaveTextContent('aarav.sharma@example.org');
     expect(first).toHaveTextContent('Delivered');
+    expect(first).toHaveTextContent('Grade released');
+    expect(first).toHaveTextContent('grading.released');
     expect(first).toHaveTextContent('Grade released for Intro to NumPy');
     expect(second).toHaveTextContent('No address on record');
     expect(second).toHaveTextContent('Failed');
@@ -279,5 +283,60 @@ describe('notification log', () => {
     renderStudio({ plugins, nav: adminNav, path });
 
     expect(await screen.findByRole('heading', { name: 'You do not have access to this page' })).toBeInTheDocument();
+  });
+});
+
+describe('delivery card', () => {
+  const path = '/settings/notifications';
+
+  it('says_whether_email_and_teams_work_and_sends_a_test', async () => {
+    let sent = 0;
+    server.use(
+      serveApi(preferencesPath, anyTime),
+      http.post('*/api/notifications/test', () => {
+        sent += 1;
+        return HttpResponse.json({ channel: 'email' });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path });
+
+    const card = await screen.findByRole('region', { name: 'Delivery' });
+    expect(card).toHaveTextContent('EmailWorking');
+    expect(card).toHaveTextContent('1 channel set up: gpu-operations.');
+    await user.click(within(card).getByRole('button', { name: 'Send me a test' }));
+
+    expect(await screen.findByText('Test sent to your email address. It should arrive within a minute.')).toBeInTheDocument();
+    expect(sent).toBe(1);
+  });
+
+  it('says_when_email_is_not_set_up_and_shows_why_a_test_failed', async () => {
+    server.use(
+      serveApi(preferencesPath, { ...anyTime, email_ready: false, teams_channels: [] }),
+      http.post('*/api/notifications/test', () =>
+        HttpResponse.json(
+          { code: 'email_not_set_up', message: 'Email is not set up on this server, so a test cannot be sent by email.' },
+          { status: 409 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path });
+
+    const card = await screen.findByRole('region', { name: 'Delivery' });
+    expect(card).toHaveTextContent('Email is not set up on this server (ask IT to set it up).');
+    expect(card).toHaveTextContent('Not set up on this server.');
+    await user.click(within(card).getByRole('button', { name: 'Send me a test' }));
+
+    expect(
+      await screen.findByText('Email is not set up on this server, so a test cannot be sent by email.'),
+    ).toBeInTheDocument();
+  });
+
+  it('offers_no_test_while_notifications_are_off', async () => {
+    server.use(serveApi(preferencesPath, { ...anyTime, channel: 'muted' }));
+    renderStudio({ plugins, nav: studentNav, path });
+
+    const card = await screen.findByRole('region', { name: 'Delivery' });
+    expect(within(card).getByRole('button', { name: 'Send me a test' })).toBeDisabled();
+    expect(card).toHaveTextContent('Choose email or Teams and save to send a test.');
   });
 });

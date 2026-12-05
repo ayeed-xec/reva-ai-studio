@@ -2694,6 +2694,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "description": "Only entries from this part of the studio: a plugin id, or host for sign-in and the host itself.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "anonymous_refusals",
+            "in": "query",
+            "required": false,
+            "description": "Include refused calls from people who were not signed in. Left out by default.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2830,6 +2848,24 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "description": "Only entries from this part of the studio: a plugin id, or host for sign-in and the host itself.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "anonymous_refusals",
+            "in": "query",
+            "required": false,
+            "description": "Include refused calls from people who were not signed in. Left out by default.",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -7149,6 +7185,73 @@
           },
           "503": {
             "description": "The notification tables could not be read or written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/test": {
+      "post": {
+        "operationId": "sendNotificationTest",
+        "responses": {
+          "200": {
+            "description": "The test message is queued to go out at once by the person's chosen channel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTestSent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person chose email and email is not set up on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The person turned notifications off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21869,6 +21972,7 @@
           "id",
           "at",
           "actor",
+          "summary",
           "method",
           "path",
           "plugin",
@@ -21894,6 +21998,10 @@
                 "type": "null"
               }
             ]
+          },
+          "summary": {
+            "type": "string",
+            "description": "What happened, in plain words, worked out from the call."
           },
           "method": {
             "type": "string"
@@ -25342,7 +25450,8 @@
           "teams_channel",
           "quiet_hours",
           "utc_offset_minutes",
-          "teams_channels"
+          "teams_channels",
+          "email_ready"
         ],
         "additionalProperties": false,
         "properties": {
@@ -25373,6 +25482,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "email_ready": {
+            "type": "boolean",
+            "description": "Whether the server can send email. When false, email notifications are not delivered until IT sets up email."
           }
         }
       },
@@ -32155,7 +32268,8 @@
           "saved",
           "client_secret",
           "test",
-          "test_waiting"
+          "test_waiting",
+          "differs"
         ],
         "additionalProperties": false,
         "properties": {
@@ -32209,6 +32323,10 @@
           },
           "test_waiting": {
             "type": "boolean"
+          },
+          "differs": {
+            "type": "boolean",
+            "description": "True when these saved settings are not the ones people sign in with now."
           }
         }
       },
@@ -38651,6 +38769,18 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "NotificationTestSent": {
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/NotificationChannel"
           }
         }
       }

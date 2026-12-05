@@ -34,5 +34,7 @@ export const homeQueries = {
   insights: homeQuery('insights', () =>
     answerOf(studioApi.GET('/api/insights/overview', { params: { query: { from: indiaDay(-6), to: indiaDay(0) } } })),
   ),
+  mail: homeQuery('mail', () => answerOf(studioApi.GET('/api/notifications/preferences'))),
+  signIn: homeQuery('sign-in', () => answerOf(studioApi.GET('/api/settings/sign-in'))),
   runOptions: homeQuery('run-options', () => answerOf(studioApi.GET('/api/finetune/run-options'))),
 };

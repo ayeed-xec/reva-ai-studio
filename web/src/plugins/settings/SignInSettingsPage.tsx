@@ -8,7 +8,7 @@ import { SignInForm } from "./SignInForm";
 import { SignInSteps } from "./SignInSteps";
 
 const sourceLabels = {
-  file: "From studio.toml",
+  file: "From the server configuration file",
   studio: "Saved in the studio",
   default: "Built-in default",
 } as const;
@@ -38,11 +38,18 @@ function InForce({ view }: { view: SignInSettingsView }) {
             on again.
           </p>
         ) : null}
-        <p className="text-muted">
-          {view.emergency_admin === null
-            ? "No emergency administrator is named in studio.toml. Add one so that someone can still sign in if single sign-on stops working."
-            : `The emergency administrator ${view.emergency_admin} can always sign in with a password, even while single sign-on is on.`}
-        </p>
+        {view.draft === null ? null : (
+          <p className={view.draft.differs ? "font-medium text-warn" : "text-text"}>
+            {view.draft.differs
+              ? "The saved settings below are not in force yet. Test them and turn them on to change how people sign in."
+              : "The saved settings below are the ones in force now."}
+          </p>
+        )}
+        {view.emergency_admin === null ? null : (
+          <p className="text-muted">
+            {`The emergency administrator ${view.emergency_admin} can always sign in with a password, even while single sign-on is on.`}
+          </p>
+        )}
       </div>
     </Panel>
   );

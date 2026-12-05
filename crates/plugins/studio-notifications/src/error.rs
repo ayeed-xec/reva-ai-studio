@@ -32,6 +32,10 @@ pub(crate) enum NotificationsError {
     Submissions(#[from] SubmissionsError),
     #[error("{0}")]
     Retrying(String),
+    #[error("notifications are turned off")]
+    NothingToTest,
+    #[error("email is not set up on this server")]
+    MailNotSetUp,
 }
 
 impl From<sqlx::Error> for NotificationsError {
@@ -66,6 +70,16 @@ impl NotificationsError {
                 StatusCode::NOT_FOUND,
                 "unknown_recipient",
                 "The person to notify has no REVA AI Studio account.",
+            ),
+            Self::NothingToTest => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "notifications_off",
+                "You have turned notifications off, so there is nowhere to send a test. Choose email or Teams and save first.",
+            ),
+            Self::MailNotSetUp => Problem::new(
+                StatusCode::CONFLICT,
+                "email_not_set_up",
+                "Email is not set up on this server, so a test cannot be sent by email. Choose Teams, or ask IT to set up email in the server configuration file.",
             ),
             Self::Encode(_)
             | Self::Store(_)

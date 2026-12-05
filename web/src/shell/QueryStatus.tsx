@@ -29,6 +29,18 @@ export function QueryStatus<T>({ query, loading, failure, children }: QueryStatu
     if (error instanceof StudioApiError && error.status === 403) {
       return <Refused error={error} />;
     }
+    if (error instanceof StudioApiError && error.code === 'cluster_permission') {
+      return (
+        <ErrorState
+          title={failure}
+          detail="The studio is not allowed to read this from the cluster yet. Ask IT, who look after the cluster, to give the studio this permission."
+          details={error.message}
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      );
+    }
     return (
       <ErrorState
         title={failure}

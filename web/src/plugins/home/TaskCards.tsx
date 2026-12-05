@@ -127,6 +127,20 @@ export function HomeWarnings() {
   return <WarningLine warnings={openAlerts(query.data).map((alert) => alert.warning)} to="/admin/monitoring#alerts" />;
 }
 
+export function EmailWarning() {
+  const query = useQuery(homeQueries.mail);
+  if (query.data?.email_ready !== false) {
+    return null;
+  }
+  return (
+    <WarningLine
+      warnings={['Email is not set up, so nobody receives email notifications. Ask IT to set it up in the server configuration file']}
+      to="/admin/notifications/deliveries"
+      label="See sent notifications"
+    />
+  );
+}
+
 export function AlertsCard() {
   const query = useQuery(homeQueries.alerts);
   return (

@@ -9,6 +9,7 @@ import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { saveTemplate, templatesQuery, type NotificationTemplate } from './api';
 import { TemplateEditor } from './TemplateEditor';
+import { TopicName, topicName } from './topics';
 
 export default function TemplatesPage() {
   const templates = useQuery(templatesQuery);
@@ -19,7 +20,7 @@ export default function TemplatesPage() {
     mutationFn: saveTemplate,
     onSuccess: async (saved) => {
       setEditing(null);
-      showToast(`Saved the template for ${saved.topic}.`, 'ok');
+      showToast(`Saved the message for ${topicName(saved.topic)}.`, 'ok');
       await queryClient.invalidateQueries({ queryKey: templatesQuery.queryKey });
     },
   });
@@ -44,7 +45,7 @@ export default function TemplatesPage() {
                 rows={list}
                 rowKey={(template) => template.topic}
                 columns={[
-                  { header: 'Topic', cell: (template) => <span className="font-mono">{template.topic}</span> },
+                  { header: 'Message', cell: (template) => <TopicName topic={template.topic} /> },
                   { header: 'Subject', cell: (template) => template.subject },
                   {
                     header: 'Last changed',
@@ -54,7 +55,7 @@ export default function TemplatesPage() {
                     header: 'Edit',
                     cell: (template) => (
                       <Button
-                        aria-label={`Edit ${template.topic}`}
+                        aria-label={`Edit ${topicName(template.topic)}`}
                         onClick={() => {
                           save.reset();
                           setEditing(template);
@@ -67,7 +68,7 @@ export default function TemplatesPage() {
                 ]}
               />
             )}
-            <Panel title={editing === null ? 'New template' : `Edit ${editing.topic}`}>
+            <Panel title={editing === null ? 'New template' : `Edit ${topicName(editing.topic)}`}>
               <TemplateEditor
                 key={editing?.topic ?? 'new'}
                 template={editing}

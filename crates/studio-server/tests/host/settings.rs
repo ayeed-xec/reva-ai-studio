@@ -255,6 +255,37 @@ async fn a_value_saved_in_the_studio_wins_over_the_file() -> TestResult {
 }
 
 #[tokio::test]
+async fn the_draft_says_whether_it_differs_from_the_sign_in_in_force() -> TestResult {
+    let console = console(file_with_entra()).await?;
+
+    let local = console
+        .admin(
+            Method::PUT,
+            "/api/settings/sign-in",
+            Some(&json!({ "mode": "local" })),
+        )
+        .await?
+        .json()?;
+    let turned_on = console
+        .admin(Method::POST, "/api/settings/sign-in/turn-on", None)
+        .await?
+        .json()?;
+    let changed = console
+        .admin(
+            Method::PUT,
+            "/api/settings/sign-in",
+            Some(&entra(Some("fixture-secret"))),
+        )
+        .await?
+        .json()?;
+
+    assert_eq!(local["draft"]["differs"], true);
+    assert_eq!(turned_on["draft"]["differs"], false);
+    assert_eq!(changed["draft"]["differs"], true);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_connection_saved_in_the_studio_is_checked_and_in_use_at_once() -> TestResult {
     let console = console(file_with_entra()).await?;
     let address = prometheus().await?;

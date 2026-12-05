@@ -1,6 +1,6 @@
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
-import type { AuditEntry } from './api';
+import { areaName, type AuditEntry } from './api';
 import { formatMoment, personName } from './people';
 
 function result(status: number | null): { label: string; tone: PillTone } {
@@ -27,14 +27,14 @@ export function AuditTable({ entries }: { entries: readonly AuditEntry[] }) {
       caption="Audit log entries"
       rows={entries}
       rowKey={(entry) => entry.id}
+      detail={(entry) => (
+        <span className="font-mono break-all">{`${entry.method} ${entry.path} · request ${entry.request_id}`}</span>
+      )}
       columns={[
         { header: 'Time', cell: (entry) => formatMoment(entry.at) },
         { header: 'Who', cell: (entry) => (entry.actor === null ? 'Not signed in' : personName(entry.actor)) },
-        {
-          header: 'Action',
-          cell: (entry) => <span className="font-mono">{`${entry.method} ${entry.path}`}</span>,
-        },
-        { header: 'Area', cell: (entry) => entry.plugin ?? 'Sign-in and host' },
+        { header: 'What happened', cell: (entry) => entry.summary },
+        { header: 'Area', cell: (entry) => areaName(entry.plugin) },
         { header: 'Result', cell: (entry) => <ResultPill status={entry.status} /> },
       ]}
     />

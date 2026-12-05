@@ -18,6 +18,17 @@ import { describeValue, PolicyField, policyIsValid } from "./PolicyFields";
 
 type Values = Record<string, PolicyValue>;
 
+const alwaysOnReasons: Partial<Record<string, string>> = {
+  access: "Sign-in and roles live here, so without it nobody could sign in. It cannot be turned off.",
+  admin: "This is where administrators change settings, including this page, so it cannot be turned off.",
+  people: "Accounts, batches and requests for GPU time live here, and every other feature needs them. It cannot be turned off.",
+  releases: "What's new tells everyone which version they are using and what changed. It cannot be turned off.",
+};
+
+function alwaysOnReason(id: string) {
+  return alwaysOnReasons[id] ?? "The studio needs this to work, so it cannot be turned off.";
+}
+
 function valuesOf(card: FeatureCard): Values {
   return Object.fromEntries(
     card.policies.map((policy) => [policy.key, policy.value]),
@@ -236,10 +247,7 @@ export function FeaturePanel({ card }: { card: FeatureCard }) {
       >
         <p className="text-sm text-text">{card.summary}</p>
         {card.always_on ? (
-          <p className="text-xs text-muted">
-            The studio needs this to sign people in and manage them, so it
-            cannot be turned off.
-          </p>
+          <p className="text-xs text-muted">{alwaysOnReason(card.id)}</p>
         ) : null}
         {!card.always_on && !on ? (
           <p className="text-sm text-warn">

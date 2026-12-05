@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use axum::Json;
 use axum::extract::{FromRef, FromRequestParts, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, get, post};
+use axum::{Extension, Json};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -24,7 +24,7 @@ use crate::secret::SecretString;
 use crate::service::{self, OidcSignIn, ProviderCallback};
 use crate::session::{
     NewSession, Principal, SESSION_COOKIE, SESSION_LIFETIME, SIGN_IN_COOKIE, SIGN_IN_LIFETIME,
-    SessionToken,
+    SessionToken, SignedIn,
 };
 use crate::throttle::SignInThrottle;
 use crate::trial::{self, TRIAL_PATH, Trial};
@@ -200,13 +200,17 @@ async fn finish_oidc_sign_in(
     jar: CookieJar,
     headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
-) -> Result<(CookieJar, Redirect), AuthError> {
+) -> Result<Response, AuthError> {
     if let Some(trial) = query
         .state
         .as_deref()
         .and_then(|returned| state.trial_for(returned))
     {
-        return Ok(trial::finish(&state, trial, jar, query, request_id(&headers)).await);
+        return Ok(
+            trial::finish(&state, trial, jar, query, request_id(&headers))
+                .await
+                .into_response(),
+        );
     }
     if let Some(error) = query.error {
         return Err(AuthError::ProviderDeclined(error));
@@ -230,9 +234,11 @@ async fn finish_oidc_sign_in(
         service::finish_oidc_sign_in(&state.pool, &sign_in, callback, OffsetDateTime::now_utc())
             .await?;
     Ok((
+        Extension(SignedIn(session.user_id)),
         without_sign_in_cookie(jar).add(session_cookie(&session)),
         Redirect::to("/"),
-    ))
+    )
+        .into_response())
 }
 
 async fn sign_in_local(
@@ -240,7 +246,7 @@ async fn sign_in_local(
     jar: CookieJar,
     headers: HeaderMap,
     Json(request): Json<LocalSignIn>,
-) -> Result<(CookieJar, StatusCode), AuthError> {
+) -> Result<(Extension<SignedIn>, CookieJar, StatusCode), AuthError> {
     let now = OffsetDateTime::now_utc();
     let attempt = throttle_key(&request.username, &headers);
     if state.throttle.is_locked(&attempt, now) {
@@ -263,7 +269,11 @@ async fn sign_in_local(
     if !matches!(state.method(), SignInMethod::Local) {
         audit_emergency_sign_in(&state, &request.username, &headers, &session, now).await?;
     }
-    Ok((jar.add(session_cookie(&session)), StatusCode::NO_CONTENT))
+    Ok((
+        Extension(SignedIn(session.user_id)),
+        jar.add(session_cookie(&session)),
+        StatusCode::NO_CONTENT,
+    ))
 }
 
 fn throttle_key(username: &str, headers: &HeaderMap) -> String {

@@ -15,7 +15,16 @@ use crate::error::NotificationsError;
 use crate::service;
 use crate::store::{DeliveryRow, TemplateRow};
 
-pub(crate) type TeamsChannels = Arc<[ChannelName]>;
+#[derive(Clone)]
+pub(crate) struct Delivery {
+    pub(crate) teams_channels: Arc<[ChannelName]>,
+    pub(crate) mail_ready: bool,
+}
+
+#[derive(Serialize)]
+pub(crate) struct TestSent {
+    channel: ChannelKind,
+}
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct QuietHoursView {
@@ -30,6 +39,7 @@ pub(crate) struct PreferencesView {
     quiet_hours: Option<QuietHoursView>,
     utc_offset_minutes: i16,
     teams_channels: Vec<String>,
+    email_ready: bool,
 }
 
 #[derive(Deserialize)]
@@ -88,16 +98,25 @@ pub(crate) struct DeliveryView {
 
 pub(crate) async fn preferences(
     State(state): State<PluginState>,
-    Extension(channels): Extension<TeamsChannels>,
+    Extension(delivery): Extension<Delivery>,
     caller: Caller,
 ) -> Result<Json<PreferencesView>, NotificationsError> {
     let preferences = service::preferences(&state, caller.user()).await?;
-    Ok(Json(view(&preferences, &channels)))
+    Ok(Json(view(&preferences, &delivery)))
+}
+
+pub(crate) async fn send_test(
+    State(state): State<PluginState>,
+    Extension(delivery): Extension<Delivery>,
+    caller: Caller,
+) -> Result<Json<TestSent>, NotificationsError> {
+    let channel = service::send_test(&state, caller.user(), delivery.mail_ready).await?;
+    Ok(Json(TestSent { channel }))
 }
 
 pub(crate) async fn save_preferences(
     State(state): State<PluginState>,
-    Extension(channels): Extension<TeamsChannels>,
+    Extension(delivery): Extension<Delivery>,
     caller: Caller,
     Json(form): Json<PreferencesForm>,
 ) -> Result<Json<PreferencesView>, NotificationsError> {
@@ -110,11 +129,13 @@ pub(crate) async fn save_preferences(
         quiet_hours,
         utc_offset: utc_offset(form.utc_offset_minutes)?,
     };
-    let saved = service::save_preferences(&state, caller.user(), preferences, &channels).await?;
-    Ok(Json(view(&saved, &channels)))
+    let saved =
+        service::save_preferences(&state, caller.user(), preferences, &delivery.teams_channels)
+            .await?;
+    Ok(Json(view(&saved, &delivery)))
 }
 
-fn view(preferences: &Preferences, channels: &[ChannelName]) -> PreferencesView {
+fn view(preferences: &Preferences, delivery: &Delivery) -> PreferencesView {
     PreferencesView {
         channel: preferences.channel.kind(),
         teams_channel: preferences.channel.teams_channel().map(ToString::to_string),
@@ -126,7 +147,12 @@ fn view(preferences: &Preferences, channels: &[ChannelName]) -> PreferencesView 
             }
         }),
         utc_offset_minutes: preferences.utc_offset.whole_minutes(),
-        teams_channels: channels.iter().map(ToString::to_string).collect(),
+        teams_channels: delivery
+            .teams_channels
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        email_ready: delivery.mail_ready,
     }
 }
 

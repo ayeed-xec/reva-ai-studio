@@ -33,7 +33,11 @@ impl SessionToken {
 pub struct NewSession {
     pub token: SessionToken,
     pub expires_at: OffsetDateTime,
+    pub user_id: UserId,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignedIn(pub UserId);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Principal {

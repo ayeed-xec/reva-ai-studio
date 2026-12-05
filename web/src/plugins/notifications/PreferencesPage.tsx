@@ -5,6 +5,7 @@ import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
 import { preferencesQuery, savePreferences, type NotificationPreferences } from './api';
 import { clockTime } from './clock';
+import { DeliveryCard } from './DeliveryCard';
 import { PreferencesForm } from './PreferencesForm';
 
 function confirmation(saved: NotificationPreferences) {
@@ -38,25 +39,28 @@ export default function PreferencesPage() {
         title="My notifications"
         subtitle="Choose where REVA AI Studio sends you messages about your labs, grades and bookings, and when it holds them back."
       />
-      <Panel title="Delivery">
-        <QueryStatus
-          query={preferences}
-          loading="Loading your notification settings"
-          failure="Your notification settings could not be loaded"
-        >
-          {(saved) => (
-            <PreferencesForm
-              key={JSON.stringify(saved)}
-              saved={saved}
-              saving={save.isPending}
-              failure={save.error?.message}
-              onSave={(choice) => {
-                save.mutate(choice);
-              }}
-            />
-          )}
-        </QueryStatus>
-      </Panel>
+      <QueryStatus
+        query={preferences}
+        loading="Loading your notification settings"
+        failure="Your notification settings could not be loaded"
+      >
+        {(saved) => (
+          <div className="flex flex-col gap-4">
+            <DeliveryCard saved={saved} />
+            <Panel title="Where and when">
+              <PreferencesForm
+                key={JSON.stringify(saved)}
+                saved={saved}
+                saving={save.isPending}
+                failure={save.error?.message}
+                onSave={(choice) => {
+                  save.mutate(choice);
+                }}
+              />
+            </Panel>
+          </div>
+        )}
+      </QueryStatus>
     </>
   );
 }

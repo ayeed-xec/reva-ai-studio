@@ -138,7 +138,7 @@ export const navPlaces: readonly NavPlace[] = [
 
   { path: '/settings/notifications', group: 'Account and help', label: 'My notifications' },
   { path: '/addons', group: 'Account and help', label: 'Add-ons' },
-  { path: '/releases', group: 'Account and help', label: "What's built" },
+  { path: '/releases', group: 'Account and help', label: "What's new" },
 ];
 
 const placeByPath = new Map(navPlaces.map((place) => [place.path, place]));

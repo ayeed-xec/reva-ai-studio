@@ -98,6 +98,23 @@ async fn a_new_version_is_ready_for_gpu_jobs_once_its_copy_finishes() -> TestRes
     assert_eq!(mounted[0].folder, format!("{id}/v1"));
     let seen_by_classmate = detail(&studio, &classmate, &id).await?;
     assert_eq!(seen_by_classmate["gpu"], Value::Null);
+    let told = studio.told().await?;
+    assert_eq!(
+        told.iter()
+            .map(|request| (
+                request.recipient.as_uuid(),
+                request.topic,
+                request.facts.get("dataset").cloned(),
+                request.facts.get("place").cloned(),
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            owner.id,
+            "datasets.ready",
+            Some("Quiz marks".to_owned()),
+            Some("GPU jobs".to_owned()),
+        )]
+    );
     Ok(())
 }
 

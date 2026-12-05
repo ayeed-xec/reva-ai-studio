@@ -24,7 +24,7 @@ export default function ConnectionsPage() {
     <>
       <PageHead
         title="Connections"
-        subtitle="Where the studio finds the cluster, the class model router and the monitoring services. A value saved here wins over studio.toml and is in use as soon as it is saved."
+        subtitle="Where the studio finds the cluster, the class model router and the monitoring services. A value saved here wins over the server configuration file (ask IT to change it) and is in use as soon as it is saved."
       />
       <QueryStatus
         query={cards}
