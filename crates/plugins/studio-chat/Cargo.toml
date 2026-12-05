@@ -16,6 +16,7 @@ zip.workspace = true
 axum.workspace = true
 futures.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }

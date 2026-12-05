@@ -50,6 +50,16 @@ export const modelUses: Record<GatewayModel['kind'], string> = {
   embedding: 'Embeddings',
 };
 
+export const modelTiersQuery = queryOptions({
+  queryKey: ['chat', 'models'],
+  queryFn: () => answerOf(studioApi.GET('/api/chat/models')),
+  staleTime: 60 * 1000,
+});
+
+export function researcherFirst(ids: readonly string[], researcher: readonly string[]): string[] {
+  return [...ids.filter((id) => researcher.includes(id)), ...ids.filter((id) => !researcher.includes(id))];
+}
+
 export function chatModels(models: readonly GatewayModel[]): GatewayModel[] {
   return models.filter((model) => model.kind !== 'embedding');
 }

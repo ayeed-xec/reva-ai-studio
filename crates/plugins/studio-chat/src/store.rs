@@ -108,3 +108,112 @@ pub(crate) async fn expire_attachments(
     .fetch_all(pool)
     .await
 }
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct ConversationSummaryRow {
+    pub(crate) id: Uuid,
+    pub(crate) title: String,
+    pub(crate) model: String,
+    pub(crate) turns: i32,
+    pub(crate) updated_at: OffsetDateTime,
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct ConversationRow {
+    pub(crate) id: Uuid,
+    pub(crate) title: String,
+    pub(crate) model: String,
+    pub(crate) turns: serde_json::Value,
+    pub(crate) created_at: OffsetDateTime,
+    pub(crate) updated_at: OffsetDateTime,
+}
+
+pub(crate) struct SavedConversation<'a> {
+    pub(crate) id: Uuid,
+    pub(crate) owner: Uuid,
+    pub(crate) title: &'a str,
+    pub(crate) model: &'a str,
+    pub(crate) turns: &'a serde_json::Value,
+    pub(crate) at: OffsetDateTime,
+}
+
+pub(crate) async fn conversations(
+    pool: &PgPool,
+    owner: Uuid,
+    limit: i64,
+) -> Result<Vec<ConversationSummaryRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, title, model, jsonb_array_length(turns) AS turns, updated_at \
+         FROM chat_conversations WHERE owner_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2",
+    )
+    .bind(owner)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
+pub(crate) async fn conversation(
+    pool: &PgPool,
+    owner: Uuid,
+    id: Uuid,
+) -> Result<Option<ConversationRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, title, model, turns, created_at, updated_at \
+         FROM chat_conversations WHERE owner_id = $1 AND id = $2",
+    )
+    .bind(owner)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub(crate) async fn insert_conversation(
+    pool: &PgPool,
+    saved: &SavedConversation<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO chat_conversations (id, owner_id, title, model, turns, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $6)",
+    )
+    .bind(saved.id)
+    .bind(saved.owner)
+    .bind(saved.title)
+    .bind(saved.model)
+    .bind(saved.turns)
+    .bind(saved.at)
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
+pub(crate) async fn update_conversation(
+    pool: &PgPool,
+    saved: &SavedConversation<'_>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query(
+        "UPDATE chat_conversations SET title = $3, model = $4, turns = $5, updated_at = $6 \
+         WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(saved.id)
+    .bind(saved.owner)
+    .bind(saved.title)
+    .bind(saved.model)
+    .bind(saved.turns)
+    .bind(saved.at)
+    .execute(pool)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+pub(crate) async fn remove_conversation(
+    pool: &PgPool,
+    owner: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query("DELETE FROM chat_conversations WHERE id = $1 AND owner_id = $2")
+        .bind(id)
+        .bind(owner)
+        .execute(pool)
+        .await
+        .map(|done| done.rows_affected() == 1)
+}

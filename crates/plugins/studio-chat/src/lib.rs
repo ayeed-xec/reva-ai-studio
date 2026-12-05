@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod attachments;
+mod conversations;
 mod extract;
 mod http;
 mod store;
@@ -92,6 +93,23 @@ impl Plugin for Chat {
                 "/tutoring/batches/{batch}",
                 USE,
                 get(teaching::batch).put(teaching::set_batch),
+            )
+            .route(
+                "/teaching",
+                USE,
+                get(teaching::mode).layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/conversations",
+                USE,
+                get(conversations::list).post(conversations::start),
+            )
+            .route(
+                "/conversations/{id}",
+                USE,
+                get(conversations::one)
+                    .put(conversations::save)
+                    .delete(conversations::forget),
             )
     }
 

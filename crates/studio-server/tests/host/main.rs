@@ -1,6 +1,7 @@
 mod access;
 mod admin;
 mod attachments;
+mod conversations;
 mod declared;
 mod events;
 mod extensions;
