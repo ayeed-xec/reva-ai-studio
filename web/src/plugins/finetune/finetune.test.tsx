@@ -266,6 +266,7 @@ describe('new fine-tune run', () => {
 
     const form = await screen.findByRole('form', { name: 'New fine-tune run' });
     expect(within(form).getByRole('radio', { name: 'Standard (GPU only)' })).toBeDisabled();
+    expect(within(form).getByText(/Needs a booking\. Book a GPU first/)).toBeInTheDocument();
     expect(within(form).getByRole('radio', { name: 'aiDAPTIV (GPU + SSD offload, for large models)' })).toBeChecked();
     expect(within(form).getByText(/The run waits in a queue until the GPU and storage are free/)).toBeInTheDocument();
   });

@@ -145,6 +145,50 @@ async fn page(
     })
 }
 
+#[derive(Serialize)]
+pub struct MyNotebook {
+    lab_id: Uuid,
+    lab_title: Option<String>,
+    versions: u32,
+    #[serde(with = "time::serde::rfc3339")]
+    saved_at: OffsetDateTime,
+    latest_version: Uuid,
+    previous_version: Option<Uuid>,
+}
+
+#[derive(Serialize)]
+pub struct MyNotebooks {
+    notebooks: Vec<MyNotebook>,
+}
+
+pub(crate) async fn mine(
+    Extension(shared): Extension<Arc<Shared>>,
+    State(state): State<PluginState>,
+    caller: Caller,
+) -> Result<Json<MyNotebooks>, Problem> {
+    let kept = store::kept_by(state.db.pool(), caller.user().as_uuid())
+        .await
+        .map_err(NotebookError::from)?;
+    let now = state.clock.now();
+    let mut notebooks = Vec::with_capacity(kept.len());
+    for row in kept {
+        let lab_title = shared
+            .notebook(row.lab, now)
+            .await
+            .ok()
+            .map(|lab| lab.title);
+        notebooks.push(MyNotebook {
+            lab_id: row.lab,
+            lab_title,
+            versions: u32::try_from(row.versions).unwrap_or(u32::MAX),
+            saved_at: row.saved_at,
+            latest_version: row.latest,
+            previous_version: row.previous,
+        });
+    }
+    Ok(Json(MyNotebooks { notebooks }))
+}
+
 pub(crate) async fn list(
     Extension(shared): Extension<Arc<Shared>>,
     State(state): State<PluginState>,

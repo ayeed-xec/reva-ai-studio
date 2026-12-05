@@ -345,3 +345,58 @@ async fn an_administrator_cannot_decide_their_own_request() -> TestResult {
     assert_eq!(other, StatusCode::OK);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_researcher_asks_the_administrators_directly_and_a_student_needs_a_teacher() -> TestResult
+{
+    let class = class().await?;
+    let researcher = class.host.sign_in(Researcher, "Fixture Researcher").await?;
+    class.ask(10).await?;
+    let (status, asked) = class
+        .post(
+            &researcher,
+            "/api/people/grants/requests",
+            Some(&json!({ "hours": 5, "slice_gb": 48, "reason": "Train the parser" })),
+        )
+        .await?;
+    assert_eq!(status, StatusCode::CREATED, "{asked}");
+    assert_eq!(asked["needs_support"], false);
+
+    let endorsements = class
+        .get(&class.priya, "/api/people/grants/endorsements")
+        .await?;
+    let names: Vec<&str> = endorsements["requests"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|request| request["student_name"].as_str())
+        .collect();
+    assert_eq!(names, ["Diya Patel"]);
+    let approvals = class
+        .get(&class.admin, "/api/people/grants/approvals")
+        .await?;
+    let support: Vec<(&str, bool)> = approvals["requests"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|request| {
+            Some((
+                request["student_name"].as_str()?,
+                request["needs_support"].as_bool()?,
+            ))
+        })
+        .collect();
+    assert!(support.contains(&("Diya Patel", true)));
+    assert!(support.contains(&("Fixture Researcher", false)));
+    let id = asked["id"].as_str().ok_or("no id")?;
+    let (status, approved) = class
+        .post(
+            &class.admin,
+            &format!("/api/people/grants/requests/{id}/approve"),
+            Some(&json!({ "hours": 5, "expires_at": class.in_days(30)? })),
+        )
+        .await?;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["status"], "approved");
+    Ok(())
+}

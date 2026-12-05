@@ -203,6 +203,15 @@ describe('class fine-tuning for students', () => {
 
     expect(await screen.findByRole('heading', { name: 'Class fine-tuning is not set up yet' })).toBeInTheDocument();
   });
+
+  it('turns_off_new_run_on_the_runs_page_when_the_class_pool_is_not_set_up', async () => {
+    onFinetunePage({ ...studentOptions(), class: null });
+
+    expect(await screen.findByRole('heading', { name: 'Class fine-tuning is not set up yet' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New run' })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: 'New run' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No fine-tune runs yet')).not.toBeInTheDocument();
+  });
 });
 
 describe('class fine-tune run page', () => {

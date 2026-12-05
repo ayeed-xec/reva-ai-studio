@@ -11093,6 +11093,53 @@
         }
       }
     },
+    "/api/notebooks/mine": {
+      "get": {
+        "operationId": "listMyNotebooks",
+        "responses": {
+          "200": {
+            "description": "Each lab the caller has kept a notebook version of, latest save first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyNotebookList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notebooks/labs/{lab}": {
       "get": {
         "operationId": "getNotebook",
@@ -20015,6 +20062,245 @@
           }
         }
       }
+    },
+    "/api/people/batch-requests/mine": {
+      "get": {
+        "operationId": "getMyBatchRequest",
+        "responses": {
+          "200": {
+            "description": "Your open request to be added to a batch, if any.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBatchRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/batch-requests": {
+      "post": {
+        "operationId": "requestBatch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequestDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Your open request, which the AI Lab administrators see in Requests to approve.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBatchRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The note is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/batch-requests/open": {
+      "get": {
+        "operationId": "getOpenBatchRequests",
+        "responses": {
+          "200": {
+            "description": "Staff waiting to be added to a batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchRequestList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/batch-requests/{request}/decide": {
+      "post": {
+        "operationId": "decideBatchRequest",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequestDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The requests still waiting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchRequestList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request is not waiting any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -20035,6 +20321,13 @@
             "items": {
               "$ref": "#/components/schemas/NavSection"
             }
+          },
+          "off": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Plugins with a menu entry whose feature is turned off for everyone. Left out when none is off."
           }
         }
       },
@@ -31371,6 +31664,7 @@
           "student_id",
           "student_name",
           "batch",
+          "needs_support",
           "hours",
           "slice_gb",
           "reason",
@@ -31401,6 +31695,9 @@
               "string",
               "null"
             ]
+          },
+          "needs_support": {
+            "type": "boolean"
           },
           "hours": {
             "type": "integer",
@@ -38139,6 +38436,171 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "BatchRequestDraft": {
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "BatchRequestDecision": {
+        "type": "object",
+        "required": [
+          "added"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BatchRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "person_id",
+          "person_name",
+          "email",
+          "note",
+          "state",
+          "requested_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "added",
+              "declined"
+            ]
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MyBatchRequest": {
+        "type": "object",
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BatchRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "BatchRequestList": {
+        "type": "object",
+        "required": [
+          "requests"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchRequest"
+            }
+          }
+        }
+      },
+      "MyNotebook": {
+        "type": "object",
+        "required": [
+          "lab_id",
+          "lab_title",
+          "versions",
+          "saved_at",
+          "latest_version",
+          "previous_version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lab_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lab's title, or null once the lab is no longer open."
+          },
+          "versions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latest_version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previous_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "MyNotebookList": {
+        "type": "object",
+        "required": [
+          "notebooks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "notebooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyNotebook"
+            }
           }
         }
       }

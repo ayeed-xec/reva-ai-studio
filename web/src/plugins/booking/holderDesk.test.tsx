@@ -318,9 +318,11 @@ describe('book gpu', () => {
     server.use(serveApi(boardPath, { ...studentBoard, available_minutes: 0 }));
     renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
-    expect(await screen.findByRole('heading', { name: 'You have no GPU hours yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'You need GPU hours before you can book' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ask for GPU time' })).toHaveAttribute('href', '/gpu-hours');
     expect(screen.queryByRole('button', { name: 'Book this time' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'My bookings' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'My bookings' })).toBeNull();
+    expect(screen.queryByText(/0 min/)).toBeNull();
   });
 
   it('never_sends_a_person_to_a_request_hours_form_that_does_not_exist', async () => {

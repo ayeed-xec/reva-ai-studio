@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { NoBatchState, useHasNoBatch } from '../../shell/NoBatch';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -11,6 +12,7 @@ import { submittedText, when } from './display';
 export default function ReviewPage() {
   const assignments = useQuery(gradingAssignmentsQuery);
   const classes = useQuery(classNamesQuery);
+  const noBatch = useHasNoBatch();
   return (
     <div className="flex flex-col gap-4">
       <PageHead
@@ -19,7 +21,9 @@ export default function ReviewPage() {
       />
       <QueryStatus query={assignments} loading="Loading the assignments" failure="The assignments could not be loaded">
         {(list) =>
-          list.length === 0 ? (
+          list.length === 0 && noBatch ? (
+            <NoBatchState />
+          ) : list.length === 0 ? (
             <EmptyState
               title="Nothing to grade yet"
               detail="Publish a lab to a class first. Grading starts automatically once students submit."

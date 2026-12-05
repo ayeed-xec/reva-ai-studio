@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '../../ui/Button';
+import { Button, ButtonLink } from '../../ui/Button';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
@@ -89,6 +89,30 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
   const noHours = board.available_minutes === 0;
   const upcoming = board.bookings.find((booking) => booking.state === 'confirmed' || booking.state === 'active');
   const standby = board.bookings.find((booking) => booking.state === 'standby');
+  if (noHours && board.bookings.length === 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        <EmptyState
+          title="You need GPU hours before you can book"
+          detail={
+            board.pool === 'researcher'
+              ? 'Ask the AI Lab administrators for GPU hours for your project. Once they give you hours, you can pick a time here.'
+              : 'Your labs already run on shared GPU time. For project work outside class, ask for GPU hours first.'
+          }
+          action={
+            <ButtonLink to="/gpu-hours" variant="primary">
+              Ask for GPU time
+            </ButtonLink>
+          }
+        />
+        {showSlices ? (
+          <Panel title="GPU shares now">
+            <SlicesNow slices={board.slices} />
+          </Panel>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-4">
       <KpiRow>
@@ -126,8 +150,9 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         {noHours ? (
           <EmptyState
-            title="You have no GPU hours yet"
-            detail="Your labs already run on shared GPU time. For project work, ask your faculty member or the AI Lab administrators to give you hours."
+            title="No GPU hours left"
+            detail="You have used your GPU hours. Ask for more if your project needs them."
+            action={<ButtonLink to="/gpu-hours">Ask for GPU time</ButtonLink>}
           />
         ) : (
           <Panel title={`Pick a ${duration(board.slot_minutes)} booking time`} flush>

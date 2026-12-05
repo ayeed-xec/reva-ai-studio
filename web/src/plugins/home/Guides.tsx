@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { NoBatchState, useHasNoBatch } from '../../shell/NoBatch';
+import { adminContactQuery } from '../../shell/useRights';
 import { ButtonLink } from '../../ui/Button';
 import { Pill } from '../../ui/Pill';
 import { Skeleton } from '../../ui/states';
@@ -117,6 +119,7 @@ export function StepGuide({ title, lead, steps }: StepGuideProps) {
 export function ClassSetupGuide() {
   const users = useQuery(homeQueries.users);
   const batches = useQuery(homeQueries.batches);
+  const contact = useQuery(adminContactQuery);
   if (users.isError || batches.isError) {
     return null;
   }
@@ -155,11 +158,18 @@ export function ClassSetupGuide() {
       to: withoutFaculty === undefined ? '/admin/batches' : `/admin/batches/${withoutFaculty.id}`,
       action: 'Assign faculty',
     },
+    {
+      title: 'Fill in the help contact',
+      detail: 'Say how people reach the AI Lab administrators, such as an email address or a room. It shows on every page and wherever someone is refused.',
+      done: typeof contact.data === 'string' && contact.data !== '',
+      to: '/admin/settings',
+      action: 'Fill in the help contact',
+    },
   ];
   return (
     <StepGuide
       title="Set up a class"
-      lead="Four steps from an empty studio to a class that can start its labs."
+      lead="Five steps from an empty studio to a class that can start its labs."
       steps={steps}
     />
   );
@@ -173,6 +183,10 @@ interface TeachingGuideProps {
 export function TeachingGuide({ libraryOpen, gradingOpen }: TeachingGuideProps) {
   const labs = useQuery(homeQueries.authoredLabs);
   const grading = useQuery({ ...homeQueries.gradingQueue, enabled: gradingOpen });
+  const noBatch = useHasNoBatch();
+  if (noBatch) {
+    return <NoBatchState />;
+  }
   if (labs.isError) {
     return null;
   }

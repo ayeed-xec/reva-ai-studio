@@ -78,15 +78,16 @@ describe('requests (admin)', () => {
     );
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByRole('heading', { name: 'No requests are waiting' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Nothing is waiting' })).toBeInTheDocument();
+    expect(await screen.findByText('No whole-GPU time requests are waiting.')).toBeInTheDocument();
+    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    expect(screen.getAllByText('0 waiting').length).toBeGreaterThanOrEqual(2);
   });
 
   it('leaves_out_whole_gpu_time_without_the_right_to_decide_it', async () => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByRole('heading', { name: 'Nothing is waiting' })).toBeInTheDocument();
+    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Whole-GPU time' })).not.toBeInTheDocument();
   });
 
@@ -276,7 +277,7 @@ describe('model sharing requests (admin)', () => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByRole('heading', { name: 'Nothing is waiting' })).toBeInTheDocument();
+    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Researchers' own models" })).not.toBeInTheDocument();
   });
 });

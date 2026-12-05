@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { StudioApiError } from '../../api/client';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -11,6 +12,7 @@ import { accessKeysQuery, chatModels, embeddingModels, playgroundModelsQuery, ty
 import { EmbeddingsSnippet } from './EmbeddingsSnippet';
 import { KeyReach } from './KeyReach';
 import { NewAccessKey } from './NewAccessKey';
+import { useAudience } from '../../shell/audience';
 
 const MOST_KEYS = 5;
 
@@ -20,6 +22,8 @@ export default function AccessKeysPage() {
   const keys = useQuery(accessKeysQuery);
   const models = useQuery(playgroundModelsQuery);
   const [step, setStep] = useState<Step>({ kind: 'list' });
+  const modelWords = useAudience() === 'student' ? 'the class model' : 'the studio models your role may use';
+  const refused = keys.error instanceof StudioApiError && keys.error.status === 403;
   const showList = () => {
     setStep({ kind: 'list' });
   };
@@ -31,7 +35,7 @@ export default function AccessKeysPage() {
     <>
       <PageHead
         title="Access keys"
-        subtitle="An access key lets your own code, such as a Python script or VS Code, use the class model. Treat it like a password."
+        subtitle={`An access key lets your own code, such as a Python script or VS Code, use ${modelWords}. Treat it like a password.`}
         actions={
           step.kind === 'list' && keys.data !== undefined && keys.data.length > 0 ? (
             <Button
@@ -61,7 +65,7 @@ export default function AccessKeysPage() {
             step.kind === 'list' ? (
               <EmptyState
                 title="You have no access keys yet"
-                detail="An access key lets your own code, on your laptop, in VS Code or in a notebook, use the class model without signing in here. Create one to get started."
+                detail={`An access key lets your own code, on your laptop, in VS Code or in a notebook, use ${modelWords} without signing in here. Create one to get started.`}
                 action={
                   <Button variant="primary" onClick={showForm}>
                     Create an access key
@@ -81,14 +85,16 @@ export default function AccessKeysPage() {
           )
         }
       </QueryStatus>
-      <QueryStatus query={models} loading="Loading the models your key can use" failure="The models your key can use could not be loaded">
-        {(served) => (
-          <>
-            <KeyReach address={window.location.origin} models={served} />
-            <EmbeddingsSnippet address={window.location.origin} model={embeddingModels(served)[0]?.id} />
-          </>
-        )}
-      </QueryStatus>
+      {refused ? null : (
+        <QueryStatus query={models} loading="Loading the models your key can use" failure="The models your key can use could not be loaded">
+          {(served) => (
+            <>
+              <KeyReach address={window.location.origin} models={served} />
+              <EmbeddingsSnippet address={window.location.origin} model={embeddingModels(served)[0]?.id} />
+            </>
+          )}
+        </QueryStatus>
+      )}
     </>
   );
 }

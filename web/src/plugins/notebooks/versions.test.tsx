@@ -94,6 +94,55 @@ function serveLab(page: NotebookPage) {
   ];
 }
 
+describe('my notebooks', () => {
+  it('lists_each_kept_notebook_with_open_and_compare', async () => {
+    server.use(
+      serveApi('/api/notebooks/mine', {
+        notebooks: [
+          {
+            lab_id: lab,
+            lab_title: 'Fine-tuning a small transformer',
+            versions: 3,
+            saved_at: '2026-11-20T09:30:00Z',
+            latest_version: newest.id,
+            previous_version: submitted.id,
+          },
+          {
+            lab_id: student,
+            lab_title: null,
+            versions: 1,
+            saved_at: '2026-11-01T09:30:00Z',
+            latest_version: oldest.id,
+            previous_version: null,
+          },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: '/notebooks' });
+
+    const table = await screen.findByRole('table', { name: 'Your notebooks' });
+    expect(within(table).getByText('Fine-tuning a small transformer')).toBeInTheDocument();
+    expect(within(table).getByText('3 versions')).toBeInTheDocument();
+    expect(within(table).getByText('A lab that is closed now')).toBeInTheDocument();
+    expect(within(table).getByRole('link', { name: 'Open Fine-tuning a small transformer' })).toHaveAttribute(
+      'href',
+      `/notebooks/${lab}`,
+    );
+    expect(
+      within(table).getByRole('link', { name: 'Compare the last two saves of Fine-tuning a small transformer' }),
+    ).toHaveAttribute('href', `/notebooks/${lab}/compare?older=${submitted.id}&newer=${newest.id}`);
+    expect(within(table).getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('points_to_the_labs_when_nothing_is_kept_yet', async () => {
+    server.use(serveApi('/api/notebooks/mine', { notebooks: [] }));
+    renderStudio({ plugins, nav: studentNav, path: '/notebooks' });
+
+    expect(await screen.findByText('Open a lab to start its notebook')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to my labs' })).toHaveAttribute('href', '/labs');
+  });
+});
+
 describe('notebook versions', () => {
   beforeEach(() => {
     server.use(...serveLab(serverLab));

@@ -48,7 +48,9 @@ export function isOpen(request: ComputeRequest): boolean {
 export function studentStatus(request: ComputeRequest): { label: string; tone: PillTone } {
   switch (request.status) {
     case 'pending':
-      return { label: 'Waiting for your teacher', tone: 'warn' };
+      return request.needs_support
+        ? { label: 'Waiting for your teacher', tone: 'warn' }
+        : { label: 'Waiting for the AI Lab administrators', tone: 'warn' };
     case 'endorsed':
       return { label: 'Your teacher agreed; waiting for the administrators', tone: 'info' };
     case 'approved':

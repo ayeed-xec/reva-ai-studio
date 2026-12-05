@@ -149,7 +149,7 @@ describe('gpu allocation', () => {
     const s3 = await screen.findByRole('region', { name: 'S3 · GPU share (24 GB)' });
     expect(s3).toHaveTextContent('Diya Patel');
     expect(s3).toHaveTextContent('In use');
-    expect(screen.getByRole('region', { name: 'S4 · GPU share (24 GB)' })).toHaveTextContent('Drift');
+    expect(screen.getByRole('region', { name: 'S4 · GPU share (24 GB)' })).toHaveTextContent('Unbooked use');
     expect(screen.getByRole('region', { name: 'T0 · GPU share (96 GB)' })).toHaveTextContent('Shared service');
     expect(screen.getByRole('region', { name: 'worker-1' })).toHaveTextContent('Available to book');
     expect(screen.getByText(/worker-2 advertises 1 nvidia.com\/mig-1g.24gb/)).toBeInTheDocument();
@@ -190,8 +190,8 @@ describe('gpu allocation', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminNav, path });
 
-    await user.click(await screen.findByRole('button', { name: 'Apply time rules now' }));
-    await user.click(screen.getByRole('button', { name: 'Check against the cluster' }));
+    await user.click(await screen.findByRole('button', { name: 'End expired bookings now' }));
+    await user.click(screen.getByRole('button', { name: 'Compare with what is running' }));
 
     expect(
       await screen.findByText('No-shows, idle sessions and finished slots are being processed now.'),
@@ -246,10 +246,11 @@ describe('gpu allocation', () => {
     server.use(serveApi(allocationPath, { ...allocation, last_reconciled_at: null, drift: [] }));
     renderStudio({ plugins, nav: adminNav, path });
 
-    expect(await screen.findByText('The GPU shares have not been checked against the cluster yet.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Not compared with what is running yet\./)).toBeInTheDocument();
+    expect(screen.getAllByText(/Not compared/)).toHaveLength(1);
   });
 
-  it('marks_each_configured_slice_as_not_checked_before_the_first_check', async () => {
+  it('says_not_compared_only_once_before_the_first_comparison', async () => {
     server.use(
       serveApi(allocationPath, {
         ...allocation,
@@ -261,7 +262,12 @@ describe('gpu allocation', () => {
     renderStudio({ plugins, nav: adminNav, path });
 
     const slice = await screen.findByRole('region', { name: 'R1 · GPU share (48 GB)' });
-    expect(within(slice).getByText('Not checked yet')).toBeInTheDocument();
+    expect(within(slice).queryByText(/Not compared/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Not compared/)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'End expired bookings now' })).toHaveAttribute(
+      'title',
+      expect.stringMatching(/Ends bookings whose time is up/),
+    );
   });
 
   it('names_the_namespaces_the_cluster_check_could_not_read', async () => {

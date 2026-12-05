@@ -220,7 +220,9 @@ async fn switching_a_feature_off_hides_it_and_refuses_its_routes_until_it_is_bac
     let nav = host
         .send_as(&admin, Method::GET, "/api/shell/nav", None)
         .await?;
-    assert!(!labels(&nav.json()?).contains(&"GPU monitoring".to_owned()));
+    let hidden = nav.json()?;
+    assert!(!labels(&hidden).contains(&"GPU monitoring".to_owned()));
+    assert_eq!(hidden["off"], json!(["monitoring"]));
     let refused = host
         .send_as(&admin, Method::GET, "/api/monitoring/alerts", None)
         .await?;

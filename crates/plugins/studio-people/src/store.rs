@@ -453,3 +453,81 @@ pub(crate) async fn insert_charge_part(
     .await
     .map(drop)
 }
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct BatchRequestRow {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub note: String,
+    pub state: String,
+    pub created_at: OffsetDateTime,
+}
+
+const BATCH_REQUEST_COLUMNS: &str = "id, user_id, note, state::text AS state, created_at";
+
+pub(crate) async fn insert_batch_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    user: Uuid,
+    note: &str,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO people_batch_requests (id, user_id, note, created_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id) WHERE state = 'pending' DO NOTHING",
+    )
+    .bind(id)
+    .bind(user)
+    .bind(note)
+    .bind(now)
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn open_batch_request_of(
+    executor: impl PgExecutor<'_>,
+    user: Uuid,
+) -> Result<Option<BatchRequestRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {BATCH_REQUEST_COLUMNS} FROM people_batch_requests
+         WHERE user_id = $1 AND state = 'pending'"
+    ))
+    .bind(user)
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn open_batch_requests(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<BatchRequestRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {BATCH_REQUEST_COLUMNS} FROM people_batch_requests
+         WHERE state = 'pending' ORDER BY created_at"
+    ))
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn close_batch_request(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    admin: Uuid,
+    added: bool,
+    now: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query(
+        "UPDATE people_batch_requests
+         SET state = (CASE WHEN $3 THEN 'added' ELSE 'declined' END)::people_batch_request_state,
+             decided_by = $2, decided_at = $4
+         WHERE id = $1 AND state = 'pending'",
+    )
+    .bind(id)
+    .bind(admin)
+    .bind(added)
+    .bind(now)
+    .execute(executor)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}

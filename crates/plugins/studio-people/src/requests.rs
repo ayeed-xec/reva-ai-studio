@@ -22,9 +22,7 @@ pub(crate) enum InvalidRequest {
     HoursOutOfRange(u32),
     #[error("Choose a GPU share of 24 GB or 48 GB; {0} GB is not offered.")]
     UnknownSlice(u16),
-    #[error(
-        "Tell your teacher and the administrators what the hours are for, in a sentence or two."
-    )]
+    #[error("Tell the AI Lab administrators what the hours are for, in a sentence or two.")]
     BlankReason,
     #[error("The reason is longer than {MAX_REASON_CHARS} characters. Shorten it.")]
     ReasonTooLong,
@@ -148,6 +146,7 @@ pub(crate) struct RequestView {
     pub student_id: Uuid,
     pub student_name: String,
     pub batch: Option<String>,
+    pub needs_support: bool,
     pub hours: u32,
     pub slice_gb: u16,
     pub reason: String,

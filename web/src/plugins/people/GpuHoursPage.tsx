@@ -11,25 +11,28 @@ import { useToasts } from '../../ui/toasts';
 import { Table } from '../../ui/Table';
 import { myGrantsQuery, submitGrantRequest, type ComputeRequest, type MyGrants } from './api';
 import { dayOf, hoursCount, hoursLeft, isOpen, outcome, shareName, studentStatus } from './gpuHours';
+import { useAudience } from '../../shell/audience';
 
 const shares = [
   { value: '24', label: 'Standard (24 GB): fine for most projects' },
   { value: '48', label: 'Large (48 GB): only for bigger models' },
 ];
 
-function Balance({ grants }: { grants: MyGrants }) {
+function Balance({ grants, student }: { grants: MyGrants; student: boolean }) {
   const { remaining_minutes: left, next_expiry: expiry } = grants.balance;
   return (
     <Panel title="Your GPU hours">
       <p className="text-xl font-semibold text-ink">{left === 0 ? 'No hours left' : `${hoursLeft(left)} left`}</p>
       <p className="mt-1 text-sm text-muted">
         {left === 0
-          ? 'Ask for hours below. You can book a GPU as soon as the administrators approve them.'
+          ? student
+            ? 'You only need hours for project work outside class. Ask for hours below.'
+            : 'Ask for hours below. You can book a GPU as soon as the AI Lab administrators approve them.'
           : `Use them before ${expiry === null ? 'they run out' : dayOf(expiry)}. Hours you do not use by then are lost.`}
       </p>
-      {left === 0 ? null : (
+      {left === 0 || student ? null : (
         <div className="mt-3">
-          <ButtonLink to="/booking" variant="primary">
+          <ButtonLink to="/research" variant="primary">
             Book a GPU
           </ButtonLink>
         </div>
@@ -38,7 +41,7 @@ function Balance({ grants }: { grants: MyGrants }) {
   );
 }
 
-function RequestForm() {
+function RequestForm({ student }: { student: boolean }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const [hours, setHours] = useState('5');
@@ -49,7 +52,12 @@ function RequestForm() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: myGrantsQuery.queryKey });
       setReason('');
-      show('Request sent. Your teacher and the administrators will decide.', 'ok');
+      show(
+        student
+          ? 'Request sent. Your teacher and the AI Lab administrators will decide.'
+          : 'Request sent. The AI Lab administrators will decide.',
+        'ok',
+      );
     },
   });
 
@@ -90,7 +98,11 @@ function RequestForm() {
         </Field>
         <Field
           label="What are the hours for?"
-          hint="One or two sentences. Your teacher and the administrators read this."
+          hint={
+            student
+              ? 'One or two sentences. Your teacher and the AI Lab administrators read this.'
+              : 'One or two sentences. The AI Lab administrators read this.'
+          }
           error={send.error?.message}
         >
           {(control) => (
@@ -159,19 +171,24 @@ function Requests({ requests }: { requests: readonly ComputeRequest[] }) {
 
 export default function GpuHoursPage() {
   const grants = useQuery(myGrantsQuery);
+  const student = useAudience() === 'student';
   return (
     <>
       <PageHead
         title="Ask for GPU time"
-        subtitle="Ask for GPU time for approved project work. Your teacher adds their support, then the AI Lab administrators decide how many hours you get."
+        subtitle={
+          student
+            ? 'Ask for GPU time for approved project work. Your teacher adds their support, then the AI Lab administrators decide how many hours you get.'
+            : 'Ask for GPU time for your research. The AI Lab administrators decide how many hours you get.'
+        }
       />
       <QueryStatus query={grants} loading="Loading your GPU hours" failure="Your GPU hours could not be loaded">
         {(mine) => {
           const open = mine.requests.find(isOpen);
           return (
             <div className="mt-4 grid gap-4">
-              <Balance grants={mine} />
-              {open === undefined ? <RequestForm /> : <Waiting request={open} />}
+              <Balance grants={mine} student={student} />
+              {open === undefined ? <RequestForm student={student} /> : <Waiting request={open} />}
               <Requests requests={mine.requests} />
             </div>
           );

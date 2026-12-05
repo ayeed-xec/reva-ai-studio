@@ -1,14 +1,25 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { Button } from './Button';
+
+export const HelpContactContext = createContext<string | null>(null);
+
+function HelpContact() {
+  const contact = useContext(HelpContactContext);
+  if (contact === null) {
+    return null;
+  }
+  return <p className="max-w-prose text-xs text-muted">To reach the AI Lab administrators: {contact}</p>;
+}
 
 interface StateFrameProps {
   title: string;
   detail: string;
   role?: 'alert';
+  help?: boolean;
   children?: ReactNode;
 }
 
-function StateFrame({ title, detail, role, children }: StateFrameProps) {
+function StateFrame({ title, detail, role, help = false, children }: StateFrameProps) {
   return (
     <div
       role={role}
@@ -16,7 +27,10 @@ function StateFrame({ title, detail, role, children }: StateFrameProps) {
     >
       <h2 className="text-md font-semibold text-ink">{title}</h2>
       <p className="max-w-prose text-sm text-muted">{detail}</p>
-      {children === undefined ? null : <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}
+      {children === undefined || children === null ? null : (
+        <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>
+      )}
+      {help ? <HelpContact /> : null}
     </div>
   );
 }
@@ -59,7 +73,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, detail, action }: EmptyStateProps) {
   return (
-    <StateFrame title={title} detail={detail}>
+    <StateFrame title={title} detail={detail} help>
       {action}
     </StateFrame>
   );
@@ -85,9 +99,15 @@ export function ErrorState({ title, detail, retryLabel = 'Try again', onRetry }:
 }
 
 interface DeniedStateProps {
+  title?: string;
   detail: string;
+  action?: ReactNode;
 }
 
-export function DeniedState({ detail }: DeniedStateProps) {
-  return <StateFrame title="You do not have access to this page" detail={detail} />;
+export function DeniedState({ title = 'You do not have access to this page', detail, action }: DeniedStateProps) {
+  return (
+    <StateFrame title={title} detail={detail} help>
+      {action}
+    </StateFrame>
+  );
 }

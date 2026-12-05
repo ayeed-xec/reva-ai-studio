@@ -11,6 +11,7 @@ import { EmptyState } from '../../ui/states';
 import { datasetsQuery, kindLabels, size, type Dataset } from './api';
 import { OneDrivePanel } from './OneDrivePanel';
 import { StoragePanel } from './StoragePanel';
+import { useAudience } from '../../shell/audience';
 
 const connectNotes: Record<string, { tone: 'ok' | 'err'; text: string }> = {
   connected: { tone: 'ok', text: 'OneDrive is connected. Choose a file or folder below to copy it into your datasets.' },
@@ -79,6 +80,7 @@ function Shelf({ datasets, empty }: { datasets: readonly Dataset[]; empty: strin
 }
 
 export default function DatasetsPage() {
+  const audience = useAudience();
   const list = useQuery(datasetsQuery);
   return (
     <>
@@ -105,7 +107,11 @@ export default function DatasetsPage() {
                     panel: (
                       <Shelf
                         datasets={datasets.filter((dataset) => dataset.kind === 'reva')}
-                        empty="Datasets your faculty and the AI Lab share appear here."
+                        empty={
+                          audience === 'student'
+                            ? 'Datasets your faculty and the AI Lab share appear here.'
+                            : 'Datasets that staff and the AI Lab share with everyone at REVA appear here.'
+                        }
                       />
                     ),
                   },

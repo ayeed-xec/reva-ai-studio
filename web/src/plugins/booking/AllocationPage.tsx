@@ -14,12 +14,13 @@ export default function AllocationPage() {
         actions={
           <>
             <Button
+              title="Ends bookings whose time is up and starts the next booking on each GPU share, without waiting for the regular check."
               disabled={timeRules.isPending}
               onClick={() => {
                 timeRules.mutate();
               }}
             >
-              Apply time rules now
+              End expired bookings now
             </Button>
             <Button
               disabled={reconcile.isPending}
@@ -27,7 +28,7 @@ export default function AllocationPage() {
                 reconcile.mutate();
               }}
             >
-              Check against the cluster
+              Compare with what is running
             </Button>
           </>
         }

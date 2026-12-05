@@ -15,6 +15,7 @@ const request: ComputeRequest = {
   student_id: '0190d1a0-0000-7000-8000-0000000000d1',
   student_name: 'Diya Patel',
   batch: 'Year 3 Batch 1',
+  needs_support: true,
   hours: 5,
   slice_gb: 24,
   reason: 'Fine-tune my model for the project',
@@ -60,7 +61,7 @@ describe('request GPU hours (student)', () => {
     renderStudio({ plugins, nav: studentNav, path: '/gpu-hours' });
 
     expect(await screen.findByText('3 h 30 min left')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Book a GPU' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Book a GPU' })).not.toBeInTheDocument();
     const table = screen.getByRole('table', { name: 'Your requests for GPU hours' });
     expect(within(table).getByText('Approved')).toBeInTheDocument();
     expect(table).toHaveTextContent('5 hours granted, to use before');
@@ -91,7 +92,7 @@ describe('request GPU hours (student)', () => {
     await user.type(await screen.findByLabelText('What are the hours for?'), 'Fine-tune my model');
     await user.click(screen.getByRole('button', { name: 'Send request' }));
 
-    expect(await screen.findByText('Request sent. Your teacher and the administrators will decide.')).toBeInTheDocument();
+    expect(await screen.findByText('Request sent. Your teacher and the AI Lab administrators will decide.')).toBeInTheDocument();
     expect(sent).toEqual([{ hours: 5, slice_gb: 24, reason: 'Fine-tune my model' }]);
   });
 
@@ -207,7 +208,7 @@ describe('approve GPU hours (admin)', () => {
     );
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByRole('heading', { name: 'Nothing is waiting' })).toBeInTheDocument();
+    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
     const table = screen.getByRole('table', { name: 'Recently decided requests for GPU hours' });
     expect(table).toHaveTextContent('Approved');
     expect(table).toHaveTextContent('4 hours granted');

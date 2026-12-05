@@ -28,6 +28,7 @@ export interface Workspace {
   person: Person;
   sections: readonly WorkspaceSection[];
   plugins: ReadonlySet<string>;
+  off: ReadonlySet<string>;
   panels: WorkspacePanels;
 }
 
@@ -139,6 +140,7 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
     person: nav.person,
     sections,
     plugins: new Set(entries.map((entry) => entry.plugin)),
+    off: new Set(nav.off ?? []),
     panels: {
       datasets: plugins.flatMap((plugin) => (plugin.panels?.datasets === undefined ? [] : [plugin.panels.datasets])),
       notebook: plugins.flatMap((plugin) => (plugin.panels?.notebook === undefined ? [] : [plugin.panels.notebook])),

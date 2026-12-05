@@ -1,3 +1,4 @@
+pub(crate) mod batch;
 pub(crate) mod cohorts;
 pub(crate) mod compute;
 pub(crate) mod teaching;

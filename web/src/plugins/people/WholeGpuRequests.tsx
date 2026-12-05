@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { Button, ButtonLink } from '../../ui/Button';
+import { Button } from '../../ui/Button';
 import { Table } from '../../ui/Table';
-import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { decideWindow, windowRequestsKey, windowRequestsQuery, type WindowRequest } from './api';
+import { NothingWaiting, RequestSection } from './RequestSection';
 
 interface Decision {
   request: WindowRequest;
@@ -38,24 +38,16 @@ export function WholeGpuRequests() {
   });
 
   return (
-    <section aria-labelledby="whole-gpu-requests" className="grid gap-3">
-      <div>
-        <h2 id="whole-gpu-requests" className="text-base font-semibold text-ink">
-          Whole-GPU time
-        </h2>
-        <p className="text-sm text-muted">
-          Researchers ask for night and weekend time on more than one GPU share. Approve or decline each request; every
-          decision is recorded with your name.
-        </p>
-      </div>
+    <RequestSection
+      id="whole-gpu-requests"
+      title="Whole-GPU time"
+      waiting={requests.data?.length}
+      lead="Researchers ask for night and weekend time on more than one GPU share. Approve or decline each request; every decision is recorded with your name."
+    >
       <QueryStatus query={requests} loading="Loading the requests" failure="The requests could not be loaded">
         {(list) =>
           list.length === 0 ? (
-            <EmptyState
-              title="No requests are waiting"
-              detail="New requests appear here. Meanwhile you can check what the GPUs are doing on the allocation page."
-              action={<ButtonLink to="/admin/allocation">Open GPU bookings</ButtonLink>}
-            />
+            <NothingWaiting what="whole-GPU time requests" />
           ) : (
             <Table
               caption="Whole-GPU time requests waiting for a decision"
@@ -97,6 +89,6 @@ export function WholeGpuRequests() {
           )
         }
       </QueryStatus>
-    </section>
+    </RequestSection>
   );
 }

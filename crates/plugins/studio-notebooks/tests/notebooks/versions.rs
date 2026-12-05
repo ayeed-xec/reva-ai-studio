@@ -152,6 +152,31 @@ async fn keeps_twenty_versions_and_drops_the_oldest_automatic_ones_first() -> Te
 }
 
 #[tokio::test]
+async fn lists_each_lab_the_student_kept_with_its_latest_save() -> TestResult {
+    let studio = studio(None, true).await?;
+    let before = studio
+        .call(Method::GET, "/api/notebooks/mine", None)
+        .await?;
+    let first = saved(&studio, "first", &notebook("first")).await?;
+    let second = saved(&studio, "second", &notebook("second")).await?;
+    let after = studio
+        .call(Method::GET, "/api/notebooks/mine", None)
+        .await?;
+
+    assert_eq!(before.status, StatusCode::OK);
+    assert_eq!(before.json()?["notebooks"], json!([]));
+    let notebooks = after.json()?["notebooks"].clone();
+    assert_eq!(notebooks.as_array().map(Vec::len), Some(1));
+    assert_eq!(notebooks[0]["lab_id"], json!(YEAR_ONE.to_string()));
+    assert_eq!(notebooks[0]["versions"], json!(2));
+    assert!(notebooks[0]["lab_title"].is_string());
+    assert!(notebooks[0]["saved_at"].is_string());
+    assert_eq!(notebooks[0]["latest_version"], json!(second));
+    assert_eq!(notebooks[0]["previous_version"], json!(first));
+    Ok(())
+}
+
+#[tokio::test]
 async fn refuses_a_snapshot_over_twenty_megabytes_in_plain_words() -> TestResult {
     let studio = studio(None, true).await?;
     let huge = notebook(&"a".repeat(21 * 1024 * 1024));

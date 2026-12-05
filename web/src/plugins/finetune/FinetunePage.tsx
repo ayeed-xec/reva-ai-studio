@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { ButtonLink } from '../../ui/Button';
+import { Button, ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
@@ -40,28 +40,45 @@ function subtitle(options: RunOptions | undefined) {
     : 'Train a small model on your own examples on the shared class GPU. No booking is needed: your run joins the class queue.';
 }
 
+function NotSetUp() {
+  return (
+    <EmptyState
+      title="Class fine-tuning is not set up yet"
+      detail="The class GPU is not open for fine-tuning on this server, so new runs cannot start. Ask the AI Lab administrators to turn it on."
+    />
+  );
+}
+
 export default function FinetunePage() {
   const runs = useQuery(runsQuery);
   const options = useQuery(runOptionsQuery);
   const choices = options.data;
+  const notSetUp = choices?.scope === 'student' && choices.class === null;
   return (
     <>
       <PageHead
         title="Fine-tune a model"
         subtitle={subtitle(choices)}
         actions={
-          <ButtonLink to="/finetune/new" variant="primary">
-            New run
-          </ButtonLink>
+          notSetUp ? (
+            <Button variant="primary" disabled>
+              New run
+            </Button>
+          ) : (
+            <ButtonLink to="/finetune/new" variant="primary">
+              New run
+            </ButtonLink>
+          )
         }
       />
       <div className="flex flex-col gap-4">
+        {notSetUp ? <NotSetUp /> : null}
         {choices === undefined || choices.class === null ? null : <ClassStatus options={choices.class} />}
         <QueryStatus query={runs} loading="Loading your fine-tune runs" failure="Your fine-tune runs could not be loaded">
           {({ runs: list, cluster_reachable }) => (
             <div className="flex flex-col gap-3">
               {cluster_reachable ? null : <ClusterNotice />}
-              {list.length === 0 ? (
+              {list.length === 0 && notSetUp ? null : list.length === 0 ? (
                 <EmptyState
                   title="No fine-tune runs yet"
                   detail={

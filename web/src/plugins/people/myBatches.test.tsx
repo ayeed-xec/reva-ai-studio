@@ -121,14 +121,15 @@ describe('my batches', () => {
     server.use(serveApi('/api/people/teaching/cohorts', { cohorts: [] }));
     renderStudio({ plugins, nav: facultyNav, path: '/batches' });
 
-    expect(await screen.findByRole('heading', { name: 'You have no batches yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'You are not in a batch yet' })).toBeInTheDocument();
   });
 
   it('explains_how_to_get_a_batch_when_there_is_none', async () => {
     server.use(serveApi('/api/people/teaching/cohorts', { cohorts: [] }));
     renderStudio({ plugins, nav: facultyNav, path: '/batches' });
 
-    expect(await screen.findByText(/The AI Lab administrators set up your batches/)).toBeInTheDocument();
+    expect(await screen.findByText(/The AI Lab administrators add teachers to batches/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask the AI Lab to add you' })).toBeInTheDocument();
   });
 
   it('lets_a_teacher_import_the_class_list_after_a_check_and_refreshes_the_students', async () => {

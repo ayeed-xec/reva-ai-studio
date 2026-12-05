@@ -25,10 +25,10 @@ function when(booking: HeldBooking): string {
 
 function DriftReport({ drift, checkedAt }: { drift: readonly Drift[]; checkedAt: string | null }) {
   if (checkedAt === null) {
-    return <p className="text-sm text-muted">The GPU shares have not been checked against the cluster yet.</p>;
+    return <p className="text-sm text-muted">Not compared with what is running yet. Press Compare with what is running to look for GPUs used without a booking.</p>;
   }
   if (drift.length === 0) {
-    return <p className="text-sm text-muted">The cluster matches the configured GPU shares.</p>;
+    return <p className="text-sm text-muted">Everything running on the GPU shares has a booking.</p>;
   }
   return (
     <ul className="flex flex-col divide-y divide-line">
@@ -49,7 +49,7 @@ function UnreadNamespaces({ unread }: { unread: readonly UnreadNamespace[] }) {
   return (
     <Panel title="Namespaces the check could not read">
       <p className="mb-2 text-sm text-text">
-        GPUs used by programs in these namespaces are not counted, so the drift report may miss them.
+        GPUs used by programs in these namespaces are not counted, so unbooked use there may be missed.
       </p>
       <ul className="flex flex-col divide-y divide-line">
         {unread.map((entry) => (
@@ -91,17 +91,20 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
         />
         <Kpi label="Waiting on standby" value={String(allocation.standby.length)} />
         <Kpi
-          label="Drift"
-          value={String(allocation.drift.length)}
-          detail={
-            allocation.last_reconciled_at === null
-              ? 'Not checked against the cluster yet'
-              : `Last checked ${clockTime(allocation.last_reconciled_at)}`
-          }
+          label="Unbooked use found"
+          value={allocation.last_reconciled_at === null ? '—' : String(allocation.drift.length)}
+          {...(allocation.last_reconciled_at === null
+            ? {}
+            : { detail: `Last compared ${clockTime(allocation.last_reconciled_at)}` })}
         />
       </KpiRow>
       {allocation.unread_namespaces.length === 0 ? null : <UnreadNamespaces unread={allocation.unread_namespaces} />}
-      <SliceCards slices={allocation.slices} busy={busy} onRelease={onRelease} />
+      <SliceCards
+        slices={allocation.slices}
+        compared={allocation.last_reconciled_at !== null}
+        busy={busy}
+        onRelease={onRelease}
+      />
       <Panel title="Bookings today" flush>
         {allocation.bookings.length === 0 ? (
           <p className="p-4 text-sm text-muted">Nobody has booked a GPU share today.</p>
@@ -152,7 +155,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
             />
           )}
         </Panel>
-        <Panel title="Drift report">
+        <Panel title="Unbooked use found">
           <DriftReport drift={allocation.drift} checkedAt={allocation.last_reconciled_at} />
         </Panel>
       </div>

@@ -37,6 +37,8 @@ pub(crate) struct Navigation {
 pub(crate) struct ShellNav {
     person: Person,
     sections: Vec<Section>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    off: Vec<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -99,6 +101,14 @@ async fn nav(
             }),
         }
     }
+    let mut off: Vec<&'static str> = navigation
+        .entries
+        .iter()
+        .filter(|(plugin, _)| !navigation.features.is_on(plugin))
+        .map(|(plugin, _)| *plugin)
+        .collect();
+    off.sort_unstable();
+    off.dedup();
     sections.sort_by_key(|section| {
         section.title.map(|title| {
             SECTION_ORDER
@@ -113,5 +123,6 @@ async fn nav(
             roles: principal.roles,
         },
         sections,
+        off,
     })
 }
