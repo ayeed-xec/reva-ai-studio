@@ -209,6 +209,7 @@ pub enum AdapterError {
 pub struct Optional {
     pub plugins: Vec<Box<dyn Plugin>>,
     pub private: Arc<dyn PrivateModels>,
+    pub grader: Option<Arc<dyn GradingRunner>>,
 }
 
 pub fn optional_plugins(
@@ -258,14 +259,9 @@ pub fn optional_plugins_and_models(
             folders,
         )?));
     }
-    if grading {
-        let section = required(&mut config.grading, "grading", "grading")?;
-        plugins.push(Box::new(Grading::new(
-            Arc::clone(&ports.blobs),
-            grading_runner(&section)?,
-            Arc::clone(&ports.roster),
-        )));
-    }
+    let grader = grading
+        .then(|| grading_plugin(config, ports, &mut plugins))
+        .transpose()?;
     if booking || finetune || queue || models {
         let first = [
             (booking, "booking"),
@@ -324,7 +320,26 @@ pub fn optional_plugins_and_models(
             )));
         }
     }
-    Ok(Optional { plugins, private })
+    Ok(Optional {
+        plugins,
+        private,
+        grader,
+    })
+}
+
+fn grading_plugin(
+    config: &mut Config,
+    ports: &Ports,
+    plugins: &mut Vec<Box<dyn Plugin>>,
+) -> Result<Arc<dyn GradingRunner>, AdapterError> {
+    let section = required(&mut config.grading, "grading", "grading")?;
+    let runner = grading_runner(&section)?;
+    plugins.push(Box::new(Grading::new(
+        Arc::clone(&ports.blobs),
+        Arc::clone(&runner),
+        Arc::clone(&ports.roster),
+    )));
+    Ok(runner)
 }
 
 fn booking_plugin(

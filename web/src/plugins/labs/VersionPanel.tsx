@@ -9,6 +9,7 @@ import { editManifest, filePath, removeFile, startVersion, uploadFile, type LabV
 import { formatMoment } from './labels';
 import { ManifestFields } from './ManifestFields';
 import { starterFiles } from './starterFiles';
+import { TrialPanel } from './TrialPanel';
 
 interface VersionProps {
   lab: string;
@@ -189,6 +190,7 @@ export function VersionPanel({ lab, version, canEdit }: VersionProps & { canEdit
           </>
         )}
         <BundleFiles lab={lab} version={version} editable={published === null && canEdit} />
+        {canEdit ? <TrialPanel source={{ kind: 'lab', lab, version: version.number }} /> : null}
       </div>
     </Panel>
   );

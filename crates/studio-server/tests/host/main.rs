@@ -28,6 +28,7 @@ mod settings;
 mod startup;
 mod support;
 mod traces;
+mod trials;
 mod tutoring;
 mod vllm_router;
 mod wiring;

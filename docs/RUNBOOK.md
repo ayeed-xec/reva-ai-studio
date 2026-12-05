@@ -949,6 +949,15 @@ Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **
 
 Model-call traces go to a Langfuse on the MiPhi cluster. Installing, upgrading, backing it up and rolling it back, and the IT and MiPhi checklist, are in [deploy/langfuse/README.md](../deploy/langfuse/README.md). Sending is switched on and off, sampled, and stripped of prompt and answer text on **Administration, Settings, Connections, Langfuse**, without a restart. If Langfuse is down the studio drops traces and counts them in `studio_langfuse_dropped_total`; chat is never slowed or failed by it.
 
+### 11.9 Trial runs of labs
+
+Faculty and administrators can try a lab before assigning it: **Try this lab** on a library lab page needs `labs.edit_library`, and on a lab version it needs the lab lead's right (`labs.author` on that lab).
+
+- The notebook opens through the notebooks plugin like a student's lab, at `/notebooks/<trial id>`, for one day. Only the files students get are copied, to `trials/<trial id>/files/` in the file store; `solution.ipynb` and `checks.py` are read from the lab and never copied there.
+- The checks run as the job `labs.run_trial` on the same runner as grading. With `grading` off in `[plugins] enabled`, a trial still opens its notebook and says the hidden checks could not run. If the grader cannot start a container, the trial stops with that reason; press **Try again**.
+- Trials live only in `labs_trials`. They write nothing to `grading_*`, `labs_assignments` or submitted notebook versions, so grades, insights and batch reports never count them. Faculty's own session-end notebook versions of a trial stay in their notebook history.
+- Old trial files are not removed yet. To free space, delete `trials/` folders older than a day from the file store; the rows in `labs_trials` stay as the record of who tried what.
+
 ## 12. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.

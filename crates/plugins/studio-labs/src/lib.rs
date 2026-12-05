@@ -25,8 +25,9 @@ use axum::Extension;
 use axum::extract::DefaultBodyLimit;
 use axum::handler::Handler;
 use axum::routing::{get, post, put};
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 use studio_ports::blobs::BlobStore;
+use studio_ports::grading::GradingRunner;
 use studio_ports::live_class::{ModelUse, WorkProgress};
 use studio_ports::roster::Roster;
 use studio_ports::submissions::Submissions;
@@ -52,6 +53,7 @@ pub struct Labs {
     submissions: Arc<dyn Submissions>,
     work: Arc<dyn WorkProgress>,
     model: Arc<dyn ModelUse>,
+    grader: library::trial::Grader,
 }
 
 impl Labs {
@@ -68,7 +70,14 @@ impl Labs {
             submissions,
             work,
             model,
+            grader: None,
         }
+    }
+
+    #[must_use]
+    pub fn grading_trials_with(mut self, grader: Option<Arc<dyn GradingRunner>>) -> Self {
+        self.grader = grader;
+        self
     }
 }
 
@@ -200,6 +209,10 @@ impl Plugin for Labs {
         library_routes(routes, files)
     }
 
+    fn jobs(&self) -> Vec<JobHandler> {
+        library::trial::handlers(&self.files, &self.grader)
+    }
+
     fn nav(&self) -> &'static [NavEntry] {
         &[
             NavEntry {
@@ -253,6 +266,26 @@ fn library_routes(routes: Routes, files: Extension<Arc<dyn BlobStore>>) -> Route
             "/library/labs/{id}/versions/{version}/restore",
             EDIT_LIBRARY,
             post(library::http::restore).layer(files.clone()),
+        )
+        .route(
+            "/library/labs/{id}/versions/{version}/trials",
+            EDIT_LIBRARY,
+            post(library::trial::start_library).layer(files.clone()),
+        )
+        .route(
+            "/library/labs/{id}/trials/{trial}",
+            EDIT_LIBRARY,
+            get(library::trial::library_trial),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/trials",
+            PUBLISH,
+            post(library::trial::start_lab).layer(files.clone()),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/trials/{trial}",
+            PUBLISH,
+            get(library::trial::lab_trial),
         )
         .route(
             "/library/labs/{id}/history",

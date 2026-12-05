@@ -45,6 +45,8 @@ function headline(event: LibraryLabEvent) {
       return 'Hidden from faculty';
     case 'shown':
       return 'Shown to faculty again';
+    case 'trial':
+      return `${version} tried, as a trial that never counts as a grade`;
   }
 }
 

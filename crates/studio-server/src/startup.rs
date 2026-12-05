@@ -145,7 +145,14 @@ pub fn registry(
     };
     let optional = adapters::optional_plugins_and_models(config, &ports, pool, onedrive)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
-    let mut available = registry::compiled_in_with(&ports, gpus, people, optional.private, traces)?;
+    let mut available = registry::compiled_in_with(
+        &ports,
+        gpus,
+        people,
+        optional.private,
+        traces,
+        optional.grader,
+    )?;
     available.extend(optional.plugins);
     Ok((
         Registry::enabled(available, &config.plugins.enabled)?,

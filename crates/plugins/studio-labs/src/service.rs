@@ -66,7 +66,7 @@ fn violates(error: &LabError, constraint: &str) -> bool {
     }
 }
 
-async fn reached_lab(
+pub(crate) async fn reached_lab(
     connection: &mut PgConnection,
     caller: &Caller,
     lab: LabId,

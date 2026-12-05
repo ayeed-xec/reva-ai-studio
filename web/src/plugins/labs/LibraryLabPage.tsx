@@ -17,6 +17,7 @@ import { libraryComparePath, trackLabels, versionParam, yearLabel } from './libr
 import { NotebookPreview } from './NotebookPreview';
 import { LibraryLabEditor } from './LibraryLabEditor';
 import { LibraryLabHistory } from './LibraryLabHistory';
+import { TrialPanel } from './TrialPanel';
 import { UseLibraryLabForm } from './UseLibraryLabForm';
 
 function Detail({ term, children }: { term: string; children: ReactNode }) {
@@ -214,6 +215,7 @@ function Preview({ lab }: { lab: LibraryLabVersion }) {
   const [, setSearch] = useSearchParams();
   const [editing, setEditing] = useState(false);
   const canEdit = rights.everywhere('labs.edit_library') && lab.version === lab.latest_version;
+  const canTry = rights.everywhere('labs.edit_library') && manifest.status === 'ready';
   const openVersion = (version: number) => {
     setEditing(false);
     setSearch({ version: String(version) });
@@ -229,6 +231,12 @@ function Preview({ lab }: { lab: LibraryLabVersion }) {
       </div>
       <VersionPicker lab={lab} />
       <UseLibraryLabForm key={`${lab.id}-${String(lab.version)}`} lab={lab} />
+      {canTry ? (
+        <TrialPanel
+          key={`trial-${lab.id}-${String(lab.version)}`}
+          source={{ kind: 'library', id: lab.id, version: lab.version }}
+        />
+      ) : null}
       <Task manifest={manifest} />
       <About manifest={manifest} />
       <Assessment manifest={manifest} />

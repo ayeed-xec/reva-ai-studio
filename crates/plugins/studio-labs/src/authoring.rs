@@ -14,6 +14,7 @@ use crate::http::{
     ClassSlotBody, Files, ManifestFields, download, file_name, version_of, version_path,
 };
 use crate::learning::Classes;
+use crate::library::trial::{self, TrialEntry};
 use crate::progress::{BatchProgress, Overview, Progress, Published};
 use crate::service::{self, VersionFiles};
 use crate::store::{AssignmentRow, LabListing, LibrarySourceRow};
@@ -60,6 +61,7 @@ pub(crate) struct LabDetail {
     versions: Vec<VersionBody>,
     assignments: Vec<AssignmentBody>,
     library: Option<LibrarySource>,
+    trials: Vec<TrialEntry>,
 }
 
 #[derive(Serialize)]
@@ -213,6 +215,7 @@ pub(crate) async fn detail(
             .map(assignment_body)
             .collect::<Result<_, _>>()?,
         library: library_source(detail.library)?,
+        trials: trial::lab_entries(&state, detail.lab.id).await?,
     }))
 }
 

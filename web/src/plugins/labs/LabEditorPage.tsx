@@ -13,6 +13,7 @@ import { PublishPanel } from './PublishPanel';
 import { Steps } from './Steps';
 import { TeamPanel } from './TeamPanel';
 import { useBatchChoices, useLabRights } from './useLabRights';
+import { TrialHistory } from './TrialPanel';
 import { VersionPanel } from './VersionPanel';
 
 function Assignments({ assignments }: { assignments: readonly LabAssignment[] }) {
@@ -126,6 +127,7 @@ function LabEditor({ detail }: { detail: LabDetail }) {
         <PublishPanel key={`publish-${String(publishable.number)}`} lab={detail} version={publishable} />
       )}
       <Assignments assignments={detail.assignments} />
+      <TrialHistory trials={detail.trials} />
       {earlier.length === 0 ? null : (
         <Panel title="Earlier versions">
           <ul className="flex flex-col gap-1 text-sm">

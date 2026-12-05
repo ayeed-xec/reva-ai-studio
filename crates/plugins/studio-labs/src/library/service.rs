@@ -57,6 +57,8 @@ pub enum LibraryError {
     Moved(u32),
     #[error("Nothing changed, so no new version was saved.")]
     NothingChanged,
+    #[error("No trial run with that id is yours. Start a new trial from the lab.")]
+    TrialNotFound,
     #[error(transparent)]
     Lab(#[from] LabError),
 }
@@ -424,7 +426,7 @@ pub async fn preview(
     })
 }
 
-fn lab_manifest(track: Track) -> Result<Manifest, Invalid> {
+pub(crate) fn lab_manifest(track: Track) -> Result<Manifest, Invalid> {
     let (rung, runtime) = match track {
         Track::Cpu => (Rung::CpuOnly, RuntimeKind::Browser),
         Track::Gpu => (Rung::TrainingSlice, RuntimeKind::Server),

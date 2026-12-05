@@ -172,6 +172,7 @@ function copiedLab(library: LabDetail['library']): LabDetail {
     assignments: [],
     team: [],
     library,
+    trials: [],
   };
 }
 
@@ -692,5 +693,121 @@ describe('editing a library lab', () => {
 
     expect(await screen.findByRole('tab', { name: 'History' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+});
+
+describe('trying a library lab', () => {
+  const trialId = '00000000-0000-4000-8000-0000000000c1';
+  const running = {
+    id: trialId,
+    version: 2,
+    notebook_path: `/notebooks/${trialId}`,
+    state: 'running' as const,
+    checks: [],
+    points_earned: 0,
+    points_possible: 0,
+    reason: null,
+    output: [],
+    started_at: '2026-12-05T05:30:00Z',
+    finished_at: null,
+  };
+  const checked = {
+    ...running,
+    state: 'checked' as const,
+    checks: [
+      { name: 'loads_the_reviews', points: 4, passed: true, message: '' },
+      { name: 'accuracy_above_baseline', points: 6, passed: false, message: 'accuracy was 0.61, below 0.8' },
+    ],
+    points_earned: 4,
+    points_possible: 10,
+    output: [{ source: 'model.fit(x)', text: '', error: 'ValueError: x is empty' }],
+    finished_at: '2026-12-05T05:31:00Z',
+  };
+
+  it('opens_the_student_notebook_and_shows_each_hidden_check_once_the_grader_finishes', async () => {
+    let started = false;
+    let polls = 0;
+    server.use(
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion),
+      http.post(`*/api/labs/library/labs/${sentiment.id}/versions/2/trials`, () => {
+        started = true;
+        return HttpResponse.json(running, { status: 201 });
+      }),
+      http.get(`*/api/labs/library/labs/${sentiment.id}/trials/${trialId}`, () => {
+        polls += 1;
+        return HttpResponse.json(checked);
+      }),
+    );
+    const { user } = renderAs(facultyNav, `/teaching/library/${sentiment.id}?version=2`);
+
+    const panel = await screen.findByRole('region', { name: 'Try this lab' });
+    expect(within(panel).getByText(/never counted as grades/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Try this lab' }));
+
+    expect(await within(panel).findByRole('link', { name: 'Open the student notebook' })).toHaveAttribute(
+      'href',
+      `/notebooks/${trialId}`,
+    );
+    const checks = await within(panel).findByRole('table', { name: 'Hidden checks' }, { timeout: 5000 });
+    expect(within(checks).getByText('loads_the_reviews')).toBeInTheDocument();
+    expect(within(checks).getByText('Passed')).toBeInTheDocument();
+    expect(within(checks).getByText('Failed')).toBeInTheDocument();
+    expect(within(checks).getByText('accuracy was 0.61, below 0.8')).toBeInTheDocument();
+    expect(within(panel).getByText('The solution scored 4 of 10 marks.')).toBeInTheDocument();
+    expect(within(panel).getByText('ValueError: x is empty')).toBeInTheDocument();
+    expect(started).toBe(true);
+    expect(polls).toBeGreaterThan(0);
+  });
+
+  it('offers_no_trial_to_someone_who_may_not_edit_library_labs_or_for_a_planned_lab', async () => {
+    server.use(
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion),
+      serveLibrary([sentiment, segmentation]),
+      serveApi(`/api/labs/library/labs/${segmentation.id}/versions/1`, plannedVersion),
+    );
+    renderAs(facultyNav, `/teaching/library/${sentiment.id}?version=2`, ['labs.create', 'labs.browse_library']);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sentiment of Kannada reviews' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Try this lab' })).not.toBeInTheDocument();
+  });
+
+  it('offers_no_trial_for_a_planned_lab', async () => {
+    server.use(
+      serveLibrary([sentiment, segmentation]),
+      serveApi(`/api/labs/library/labs/${segmentation.id}/versions/1`, plannedVersion),
+    );
+    renderAs(facultyNav, `/teaching/library/${segmentation.id}`);
+
+    expect(await screen.findByRole('form', { name: 'Use this lab' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Try this lab' })).not.toBeInTheDocument();
+  });
+
+  it('lists_trial_runs_in_the_history', async () => {
+    const history: LibraryLabHistory = {
+      id: sentiment.id,
+      can_edit: true,
+      events: [
+        {
+          kind: 'trial',
+          version: 2,
+          restored_from: null,
+          file_name: null,
+          by: { name: 'Priya Nair', roles: ['Faculty'] },
+          at: '2026-12-05T05:30:00Z',
+          changes: [],
+          files: [],
+        },
+      ],
+    };
+    server.use(
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion),
+      serveApi(`/api/labs/library/labs/${sentiment.id}/history`, history),
+    );
+    const { user } = renderAs(facultyNav, `/teaching/library/${sentiment.id}?version=2`);
+
+    await user.click(await screen.findByRole('tab', { name: 'History' }));
+
+    expect(await screen.findByText('Version 2 tried, as a trial that never counts as a grade')).toBeInTheDocument();
+    expect(screen.getByText(/Priya Nair \(Faculty\)/)).toBeInTheDocument();
   });
 });

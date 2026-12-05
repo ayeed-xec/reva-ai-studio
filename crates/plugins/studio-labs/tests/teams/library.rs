@@ -962,3 +962,202 @@ async fn restoring_an_old_version_saves_it_as_the_newest_and_is_recorded() -> Te
     );
     Ok(())
 }
+
+async fn trial_of(host: &Host, session: &Session, uri: &str) -> Result<Answer, Box<dyn Error>> {
+    host.send(session, Method::POST, uri, None).await
+}
+
+async fn trial_folder(host: &Host, trial: &str) -> Result<Vec<String>, Box<dyn Error>> {
+    let folder = BlobKey::new(format!("trials/{trial}/files"))?;
+    let mut names = Vec::new();
+    for key in host.files.list(&folder).await? {
+        assert!(!leaks(&host.files.get(&key).await?));
+        names.push(
+            key.as_str()
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+        );
+    }
+    names.sort();
+    Ok(names)
+}
+
+async fn count(host: &Host, table: &str) -> Result<i64, Box<dyn Error>> {
+    Ok(sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+        .fetch_one(host.pool())
+        .await?)
+}
+
+#[tokio::test]
+async fn faculty_try_a_library_lab_as_students_see_it_and_grade_its_solution_as_a_trial()
+-> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+
+    let started = trial_of(
+        &host,
+        &people.faculty,
+        "/library/labs/DEMO-CPU-01/versions/1/trials",
+    )
+    .await?;
+    assert_eq!(started.status, StatusCode::CREATED, "{}", started.body);
+    let trial = started.text("id");
+    assert_eq!(started.text("state"), "running");
+    assert_eq!(started.text("notebook_path"), format!("/notebooks/{trial}"));
+    assert_eq!(trial_folder(&host, &trial).await?, ["notebook.ipynb"]);
+
+    host.run_jobs().await?;
+    let graded = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            &format!("/library/labs/DEMO-CPU-01/trials/{trial}"),
+            None,
+        )
+        .await?;
+
+    assert_eq!(graded.status, StatusCode::OK, "{}", graded.body);
+    assert_eq!(graded.text("state"), "checked");
+    assert_eq!(
+        graded.body["checks"],
+        json!([
+            {"name": "model_trains", "points": 4, "passed": true, "message": ""},
+            {"name": "accuracy", "points": 6, "passed": false, "message": "accuracy was 0.42, below 0.9"},
+        ])
+    );
+    assert_eq!(graded.body["points_earned"], 4);
+    assert_eq!(graded.body["points_possible"], 10);
+    assert_eq!(graded.body["output"][0]["text"], "trained\n");
+    let runs = host.graded.lock().map_err(|_| "poisoned")?.clone();
+    assert_eq!(runs.len(), 1);
+    assert!(String::from_utf8_lossy(&runs[0].notebook).contains(SOLUTION_MARKER));
+    assert!(String::from_utf8_lossy(&runs[0].checks).contains(CHECKS_MARKER));
+    assert_eq!(runs[0].time_limit.seconds(), 120);
+
+    for table in [
+        "grading_assignments",
+        "grading_submissions",
+        "grading_checks",
+        "notebooks_versions",
+        "labs_assignments",
+    ] {
+        assert_eq!(count(&host, table).await?, 0, "a trial wrote to {table}");
+    }
+    let history = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            "/library/labs/DEMO-CPU-01/history",
+            None,
+        )
+        .await?;
+    let newest = &history.body["events"][0];
+    assert_eq!(newest["kind"], "trial");
+    assert_eq!(newest["version"], 1);
+    assert_eq!(newest["by"]["name"], "Asha Rao");
+    Ok(())
+}
+
+#[tokio::test]
+async fn students_cannot_try_labs_and_no_one_reads_someone_elses_trial() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    upload(&host, &people.admin, &Bundle::sample()?).await?;
+    let started = trial_of(
+        &host,
+        &people.admin,
+        "/library/labs/DEMO-CPU-01/versions/1/trials",
+    )
+    .await?;
+    let trial = started.text("id");
+
+    let student = trial_of(
+        &host,
+        &people.student,
+        "/library/labs/DEMO-CPU-01/versions/1/trials",
+    )
+    .await?;
+    let peeking = host
+        .send(
+            &people.student,
+            Method::GET,
+            &format!("/library/labs/DEMO-CPU-01/trials/{trial}"),
+            None,
+        )
+        .await?;
+    let colleague = host
+        .send(
+            &people.faculty,
+            Method::GET,
+            &format!("/library/labs/DEMO-CPU-01/trials/{trial}"),
+            None,
+        )
+        .await?;
+    let planned = trial_of(
+        &host,
+        &people.faculty,
+        "/library/labs/DEMO-GPU-02/versions/1/trials",
+    )
+    .await?;
+
+    assert_eq!(student.status, StatusCode::FORBIDDEN);
+    assert_eq!(peeking.status, StatusCode::FORBIDDEN);
+    assert_eq!(colleague.status, StatusCode::NOT_FOUND);
+    assert_eq!(colleague.text("code"), "trial_not_found");
+    assert_eq!(planned.status, StatusCode::CONFLICT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lead_tries_a_draft_version_and_the_lab_lists_who_tried_it() -> TestResult {
+    let host = Host::start().await?;
+    let lead = host.sign_in(Persona::Faculty, "Meera Iyer").await?;
+    let other = host.sign_in(Persona::Faculty, "Kiran Das").await?;
+    let lab = host.create_lab(&lead, "trial-draft").await?;
+    let solution = br#"{"cells": [{"cell_type": "code", "source": "accuracy = 0.97", "metadata": {}, "execution_count": 7, "outputs": [{"output_type": "stream", "name": "stdout", "text": "stale output"}]}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}"#;
+    host.upload(
+        &lead,
+        &format!("/labs/{lab}/versions/1/files/solution.ipynb"),
+        solution,
+    )
+    .await?;
+    host.upload(
+        &lead,
+        &format!("/labs/{lab}/versions/1/files/checks.py"),
+        b"def check_runs(points=2):\n    assert True\n",
+    )
+    .await?;
+
+    let refused = trial_of(&host, &other, &format!("/labs/{lab}/versions/1/trials")).await?;
+    let started = trial_of(&host, &lead, &format!("/labs/{lab}/versions/1/trials")).await?;
+    assert_eq!(started.status, StatusCode::CREATED, "{}", started.body);
+    let trial = started.text("id");
+    assert_eq!(trial_folder(&host, &trial).await?, ["notebook.ipynb"]);
+    host.run_jobs().await?;
+    let graded = host
+        .send(
+            &lead,
+            Method::GET,
+            &format!("/labs/{lab}/versions/1/trials/{trial}"),
+            None,
+        )
+        .await?;
+    let detail = host
+        .send(&lead, Method::GET, &format!("/labs/{lab}"), None)
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(graded.text("state"), "checked");
+    assert_eq!(graded.body["points_earned"], 2);
+    let runs = host.graded.lock().map_err(|_| "poisoned")?.clone();
+    assert!(!String::from_utf8_lossy(&runs[0].notebook).contains("stale output"));
+    assert_eq!(detail.body["trials"][0]["version"], 1);
+    assert_eq!(detail.body["trials"][0]["by"], "Meera Iyer");
+    assert_eq!(detail.body["trials"][0]["state"], "checked");
+    assert!(detail.body["versions"][0]["published_at"].is_null());
+    assert_eq!(count(&host, "grading_submissions").await?, 0);
+    Ok(())
+}
