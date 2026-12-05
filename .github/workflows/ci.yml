@@ -117,7 +117,9 @@ jobs:
       - name: Lab bundle in the file store
         run: |
           printf '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}' > "$RUNNER_TEMP/intro.ipynb"
-          (cd "$RUNNER_TEMP" && python3 -m zipfile -c bundle.zip intro.ipynb)
+          printf 'print("faculty only")' > "$RUNNER_TEMP/checks.py"
+          cp "$RUNNER_TEMP/intro.ipynb" "$RUNNER_TEMP/solution.ipynb"
+          (cd "$RUNNER_TEMP" && python3 -m zipfile -c bundle.zip intro.ipynb checks.py solution.ipynb)
           sudo install -D -m 0644 "$RUNNER_TEMP/bundle.zip" "/var/lib/reva-studio/blobs/$LAB_BUNDLE"
 
       - name: Idle timeout short enough to watch
