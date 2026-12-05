@@ -6,6 +6,7 @@ import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { TopicName } from './topics';
 import { deliveriesQuery, type DeliveryState, type NotificationDelivery } from './api';
+import { formatDateTime } from '../../ui/formatDate';
 
 const states: Record<DeliveryState, { label: string; tone: PillTone }> = {
   queued: { label: 'Queued', tone: 'info' },
@@ -19,7 +20,7 @@ function detail(delivery: NotificationDelivery) {
     return delivery.last_error;
   }
   if (delivery.state === 'queued' && new Date(delivery.deliver_after).getTime() > Date.now()) {
-    return `Held for quiet hours until ${new Date(delivery.deliver_after).toLocaleString()}`;
+    return `Held for quiet hours until ${formatDateTime(delivery.deliver_after)}`;
   }
   return delivery.subject ?? '—';
 }
@@ -56,7 +57,7 @@ export default function DeliveriesPage() {
               rows={list}
               rowKey={(delivery) => delivery.id}
               columns={[
-                { header: 'Requested', cell: (delivery) => new Date(delivery.created_at).toLocaleString() },
+                { header: 'Requested', cell: (delivery) => formatDateTime(delivery.created_at) },
                 {
                   header: 'To',
                   cell: (delivery) => (

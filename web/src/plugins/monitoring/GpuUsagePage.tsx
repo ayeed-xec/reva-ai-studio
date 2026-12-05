@@ -26,6 +26,7 @@ import {
   type UsageBucket,
   type UsagePeriod,
 } from "./usageApi";
+import { formatDateTime } from '../../ui/formatDate';
 
 type RangeChoice = "7" | "30" | "term" | "custom";
 
@@ -56,13 +57,7 @@ function dateLabel(at: number): string {
 }
 
 function lastUse(at: string): string {
-  return new Date(at).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTime(at);
 }
 
 function periodOf(

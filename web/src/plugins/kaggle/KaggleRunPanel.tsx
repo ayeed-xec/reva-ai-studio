@@ -19,6 +19,7 @@ import {
   size,
   type KaggleRun,
 } from './api';
+import { formatDateTime } from '../../ui/formatDate';
 
 
 const runTones = { queued: 'info', running: 'info', complete: 'ok', error: 'err', cancelled: 'warn' } as const;
@@ -129,7 +130,7 @@ function RunRow({ run, onServer, place }: { run: KaggleRun; onServer: boolean; p
 }
 
 function when(iso: string) {
-  return new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(iso);
 }
 
 export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelProps) {

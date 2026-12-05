@@ -10,6 +10,7 @@ import { useToasts } from '../../ui/toasts';
 import { saveTemplate, templatesQuery, type NotificationTemplate } from './api';
 import { TemplateEditor } from './TemplateEditor';
 import { TopicName, topicName } from './topics';
+import { formatDateTime } from '../../ui/formatDate';
 
 export default function TemplatesPage() {
   const templates = useQuery(templatesQuery);
@@ -49,7 +50,7 @@ export default function TemplatesPage() {
                   { header: 'Subject', cell: (template) => template.subject },
                   {
                     header: 'Last changed',
-                    cell: (template) => new Date(template.updated_at).toLocaleString(),
+                    cell: (template) => formatDateTime(template.updated_at),
                   },
                   {
                     header: 'Edit',

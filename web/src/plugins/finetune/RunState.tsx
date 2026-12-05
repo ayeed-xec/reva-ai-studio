@@ -1,6 +1,7 @@
 import type { PillTone } from '../../ui/Pill';
 import { Pill } from '../../ui/Pill';
 import type { RunState, Template } from './api';
+import { formatDateTime } from '../../ui/formatDate';
 
 export const stateLabels: Record<RunState, string> = {
   waiting: 'Waiting',
@@ -40,5 +41,5 @@ export function ClusterNotice() {
 }
 
 export function when(timestamp: string) {
-  return new Date(timestamp).toLocaleString();
+  return formatDateTime(timestamp);
 }

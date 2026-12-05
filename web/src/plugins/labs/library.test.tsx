@@ -200,7 +200,7 @@ describe('lab library', () => {
     expect(rows[0]).toHaveTextContent('Ready');
     expect(rows[1]).toHaveTextContent('GPU');
     expect(within(rows[1] ?? table).getByText('Planned')).toBeInTheDocument();
-    expect(within(table).getByRole('link', { name: /Sentiment of Kannada reviews/ })).toHaveAttribute(
+    expect(within(table).getByRole('link', { name: 'Sentiment of Kannada reviews' })).toHaveAttribute(
       'href',
       '/teaching/library/nlp-sentiment-01',
     );
@@ -243,6 +243,28 @@ describe('lab library', () => {
       expect(asked.at(-1)?.get('q')).toBe('satellite');
     });
     expect(asked.at(-1)?.get('course')).toBe('CS450');
+  });
+
+  it('shows_the_lab_id_in_its_own_column_and_keeps_year_track_and_domain_under_more_filters', async () => {
+    server.use(serveLibrary([sentiment]));
+    const { user } = renderAs(facultyNav, '/teaching/library');
+
+    const table = await screen.findByRole('table', { name: 'Labs in the library' });
+    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).not.toContain('Status');
+    expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('Id');
+    expect(within(table).getByRole('link', { name: 'Sentiment of Kannada reviews' })).toBeInTheDocument();
+    const more = screen.getByText('More filters').closest('details');
+    expect(more).not.toHaveAttribute('open');
+    await user.click(screen.getByText('More filters'));
+    expect(within(more ?? table).getByRole('combobox', { name: 'Track' })).toBeVisible();
+  });
+
+  it('opens_more_filters_when_one_of_them_is_in_use', async () => {
+    server.use(serveLibrary([sentiment]));
+    renderAs(facultyNav, '/teaching/library?track=cpu');
+
+    expect(await screen.findByText('More filters (1 in use)')).toBeInTheDocument();
+    expect(screen.getByText('More filters (1 in use)').closest('details')).toHaveAttribute('open');
   });
 
   it('says_when_no_lab_matches_and_clears_the_filters', async () => {

@@ -17,6 +17,8 @@ import {
   studentsQuery,
   summariesQuery,
   topUsersQuery,
+  counted,
+  roleName,
   type InsightsModel,
   type InsightsPerson,
   type Ranking,
@@ -28,7 +30,7 @@ import { InsightTable, type InsightColumn } from "./InsightTable";
 function personColumns<Row extends { person: InsightsPerson }>(): InsightColumn<Row>[] {
   return [
     { header: "Person", value: (row) => personLabel(row.person) },
-    { header: "Role", value: (row) => row.person.role },
+    { header: "Role", value: (row) => roleName(row.person.role) },
     { header: "Programme", value: (row) => row.person.departments },
     { header: "Batches", value: (row) => row.person.cohorts },
   ];
@@ -190,7 +192,7 @@ export function StudentsTab({ scope }: { scope: Scope }) {
               <Kpi
                 label="Teaching-mode chat turns"
                 value={count(students.teaching.tutor_turns)}
-                detail={`${String(students.teaching.students_chatting)} students chatting`}
+                detail={`${counted(students.teaching.students_chatting, "student", "students")} chatting`}
               />
             </KpiRow>
             <InsightTable

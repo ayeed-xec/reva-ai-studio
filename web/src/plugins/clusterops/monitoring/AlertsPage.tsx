@@ -7,6 +7,7 @@ import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
 import { alertsQuery, checksQuery, linksQuery, type ClusterAlert, type ClusterCheck } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { formatDateTime } from '../../../ui/formatDate';
 
 const linkClass =
   'inline-flex h-8 items-center rounded-box border border-line-strong bg-bg px-3 text-sm font-medium text-ink no-underline hover:bg-hover';
@@ -20,7 +21,7 @@ const alertColumns = [
     ),
   },
   { header: 'What it says', cell: (alert: ClusterAlert) => alert.summary ?? 'No description' },
-  { header: 'Since', cell: (alert: ClusterAlert) => (alert.since === null ? 'Unknown' : new Date(alert.since).toLocaleString()) },
+  { header: 'Since', cell: (alert: ClusterAlert) => (alert.since === null ? 'Unknown' : formatDateTime(alert.since)) },
 ];
 
 const checkColumns = [

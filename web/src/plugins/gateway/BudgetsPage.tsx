@@ -28,6 +28,7 @@ import {
   type BudgetTarget,
   type TokenBudget,
 } from './usageApi';
+import { formatDateTime } from '../../ui/formatDate';
 
 type Kind = BudgetTarget['kind'];
 
@@ -302,7 +303,7 @@ function ChangeHistory({ changes }: { changes: readonly BudgetChange[] }) {
       rows={changes}
       rowKey={(change) => change.id}
       columns={[
-        { header: 'When', cell: (change) => new Date(change.changed_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) },
+        { header: 'When', cell: (change) => formatDateTime(change.changed_at) },
         { header: 'Who', cell: (change) => change.changed_by_name ?? change.changed_by },
         { header: 'What', cell: (change) => actionWords[change.action] },
         { header: 'Reason', cell: (change) => (change.reason === '' ? 'None given' : change.reason) },

@@ -27,9 +27,10 @@ import {
   type UserSummary,
 } from './api';
 import { isPersona, personaRoles } from './personas';
+import { formatDate } from '../../ui/formatDate';
 
 function lastSignIn(user: UserSummary) {
-  return user.signed_in_at === null ? 'Never signed in' : new Date(user.signed_in_at).toLocaleDateString();
+  return user.signed_in_at === null ? 'Never signed in' : formatDate(user.signed_in_at);
 }
 
 function account(accounts: UseQueryResult<ClusterAccount[]>, user: UserSummary) {
@@ -301,7 +302,7 @@ function PeopleTable({
         {
           header: 'Sign-in',
           cell: (user) => (
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center justify-end gap-2 sm:justify-start">
               {user.disabled_at === null ? null : <Pill tone="err">Disabled</Pill>}
               {managesRoles ? <SignInSwitch user={user} self={user.id === me?.id} /> : null}
             </span>
@@ -345,11 +346,11 @@ function RoleHelp() {
   }
   return (
     <Panel title="What each role means">
-      <dl className="grid gap-2 text-sm md:grid-cols-2">
+      <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-x-6 gap-y-2 text-sm">
         {described.map((role) => (
           <div key={role.id}>
             <dt className="font-medium">{role.name}</dt>
-            <dd className="text-muted">{role.description}</dd>
+            <dd className="break-words text-muted">{role.description}</dd>
           </div>
         ))}
       </dl>

@@ -92,11 +92,15 @@ describe("insights", () => {
     serveBoard(false);
     const { user } = renderStudio({ plugins, nav, path: "/insights" });
 
-    expect(await screen.findByText(/People are shown by pseudonym/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/The same person keeps the same pseudonym in every table and period/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Top users" }));
     const table = await screen.findByRole("table", { name: "Top users" });
     expect(within(table).getByText("P-3F9A0C1B2D")).toBeInTheDocument();
     expect(within(table).queryByText("Asha Rao")).not.toBeInTheDocument();
+    expect(within(table).getByText("Student")).toBeInTheDocument();
+    expect(within(table).queryByText("student")).not.toBeInTheDocument();
   });
 
   it("shows_names_to_people_who_may_see_them", async () => {

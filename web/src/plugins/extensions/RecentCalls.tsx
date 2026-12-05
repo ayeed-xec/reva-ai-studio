@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Table, type Column } from '../../ui/Table';
 import { callsQuery, type InstallationCall } from './api';
+import { formatDateTime } from '../../ui/formatDate';
 
 const columns: readonly Column<InstallationCall>[] = [
-  { header: 'Time', cell: (call) => new Date(call.at).toLocaleString() },
+  { header: 'Time', cell: (call) => formatDateTime(call.at) },
   { header: 'Who', cell: (call) => call.actor_id ?? 'The add-on itself' },
   { header: 'Call', cell: (call) => `${call.method} ${call.path}` },
   { header: 'Result', cell: (call) => (call.status === null ? 'No answer' : String(call.status)), numeric: true },

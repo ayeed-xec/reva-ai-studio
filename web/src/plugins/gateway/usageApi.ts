@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { answerOf, completed, refusal, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
+import { formatDateTime } from '../../ui/formatDate';
 
 type Schemas = components['schemas'];
 export type UsageSource = Schemas['UsageSource'];
@@ -152,11 +153,7 @@ export function shortTokens(count: number): string {
 }
 
 export function resetsAt(at: string): string {
-  return new Date(at).toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+  return formatDateTime(at);
 }
 
 export function dayOffset(days: number, from: Date = new Date()): string {

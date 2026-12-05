@@ -21,6 +21,7 @@ import {
   type BudgetStatus,
   type UsageRequest,
 } from './usageApi';
+import { formatDateTime } from '../../ui/formatDate';
 
 const outcomes: Record<string, string> = {
   completed: 'Answered',
@@ -129,7 +130,7 @@ function BudgetActions({ user, budgets }: { user: string; budgets: readonly Budg
 }
 
 const requestColumns = [
-  { header: 'When', cell: (request: UsageRequest) => new Date(request.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) },
+  { header: 'When', cell: (request: UsageRequest) => formatDateTime(request.at) },
   { header: 'Source', cell: (request: UsageRequest) => sourceLabels[request.source] },
   { header: 'Model', cell: (request: UsageRequest) => request.model },
   { header: 'Result', cell: (request: UsageRequest) => outcomes[request.outcome] ?? request.outcome },
