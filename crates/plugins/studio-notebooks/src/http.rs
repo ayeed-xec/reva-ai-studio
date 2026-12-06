@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::error::NotebookError;
 use crate::hub::{Hub, hub_name};
-use crate::lite::{file_names, is_installed, is_notebook};
+use crate::lite::{file_names, is_installed, is_notebook, served};
 use crate::shelf::{LabNotebook, RunsOn};
 use crate::versions;
 use crate::{Shared, lab_folder};
@@ -44,6 +44,7 @@ pub struct NotebookPage {
     address: String,
     notebook_file: Option<String>,
     grading_assignment: Option<Uuid>,
+    datasets_too_large: bool,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +139,8 @@ async fn open(
         Err(NotebookError::NoNotebookFile) => None,
         Err(error) => return Err(error),
     };
+    let datasets_too_large =
+        server.is_none() && served(shared, state, caller, &notebook).await.too_large;
     let address = match (server, shared.hub.as_ref()) {
         (Some(_), Some(hub)) => server_address(hub, caller, &notebook)?,
         _ => browser_address(shared, lab, &notebook).await?,
@@ -158,6 +161,7 @@ async fn open(
         address,
         notebook_file,
         grading_assignment: notebook.grading_assignment,
+        datasets_too_large,
     })
 }
 

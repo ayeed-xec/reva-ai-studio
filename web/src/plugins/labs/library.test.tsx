@@ -320,6 +320,7 @@ describe('library lab preview', () => {
     expect(screen.getByText('B.Tech CSE')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'https://example.org/kannada-reviews' })).toHaveAttribute('rel', 'noreferrer');
     expect(screen.getByText('~/datasets/kannada-reviews/')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Add this lab's datasets" })).not.toBeInTheDocument();
     expect(screen.getByText('Includes a solution notebook')).toBeInTheDocument();
     expect(screen.getByText('Includes hidden grading checks')).toBeInTheDocument();
 
@@ -339,6 +340,37 @@ describe('library lab preview', () => {
       'href',
       `/teaching/library/${sentiment.id}/compare?from=1&to=2`,
     );
+  });
+
+  it('lets_an_admin_add_the_labs_dataset_and_says_how_it_went', async () => {
+    let asked = 0;
+    server.use(
+      serveLibrary([sentiment]),
+      serveApi(`/api/labs/library/labs/${sentiment.id}/versions/2`, sentimentVersion),
+      http.post(`*/api/labs/library/labs/${sentiment.id}/versions/2/datasets`, () => {
+        asked += 1;
+        return HttpResponse.json({
+          datasets: [
+            {
+              lab: sentiment.id,
+              slug: 'kannada-reviews',
+              name: 'Kannada product reviews',
+              licence: 'CC BY 4.0',
+              outcome: 'added',
+              message: 'Added Kannada product reviews (1 file, 6.4 MB). Notebooks read it at ~/datasets/kannada-reviews/.',
+            },
+          ],
+        });
+      }),
+    );
+    const { user } = renderAs(adminNav, `/teaching/library/${sentiment.id}`);
+
+    await user.click(await screen.findByRole('button', { name: "Add this lab's datasets" }));
+
+    const results = await screen.findByRole('status', { name: 'Datasets' });
+    expect(results).toHaveTextContent('Added Kannada product reviews (1 file, 6.4 MB).');
+    expect(results).toHaveTextContent('Licence: CC BY 4.0');
+    expect(asked).toBe(1);
   });
 
   it('makes_a_copy_with_the_chosen_code_and_title_and_opens_it_in_the_lab_editor', async () => {
@@ -520,6 +552,43 @@ describe('lab library administration', () => {
       'The assessment adds up to 9 marks, not 10.',
       'starter.ipynb is missing.',
     ]);
+  });
+
+  it('adds_every_labs_dataset_and_says_which_failed_and_why', async () => {
+    server.use(
+      ...serveAdminLists(),
+      http.post('*/api/labs/library/datasets', () =>
+        HttpResponse.json({
+          datasets: [
+            {
+              lab: sentiment.id,
+              slug: 'kannada-reviews',
+              name: 'Kannada product reviews',
+              licence: 'CC BY 4.0',
+              outcome: 'present',
+              message: 'Kannada product reviews is already in the dataset library, so it was left as it is.',
+            },
+            {
+              lab: 'C01',
+              slug: 'ai4i-2020-maintenance',
+              name: 'AI4I 2020 maintenance',
+              licence: 'CC BY 4.0',
+              outcome: 'failed',
+              message: 'AI4I 2020 maintenance was not added: https://example.org/601 answered 404 Not Found.',
+            },
+          ],
+        }),
+      ),
+    );
+    const { user } = renderAs(adminNav, '/admin/library');
+
+    await user.click(await screen.findByRole('button', { name: "Add every lab's datasets" }));
+
+    const results = await screen.findByRole('status', { name: 'Datasets' });
+    const items = within(results).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Already there');
+    expect(items[1]).toHaveTextContent('Not added');
+    expect(items[1]).toHaveTextContent('answered 404 Not Found');
   });
 
   it('hides_a_lab_from_faculty', async () => {

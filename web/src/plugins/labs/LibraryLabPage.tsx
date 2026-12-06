@@ -12,7 +12,15 @@ import { Table } from '../../ui/Table';
 import { Tabs } from '../../ui/Tabs';
 import { EmptyState } from '../../ui/states';
 import { formatMoment } from './labels';
-import { libraryLabQuery, libraryQuery, noLibraryFilters, type LibraryLabVersion, type LibraryManifest } from './libraryApi';
+import { AddDatasets } from './AddDatasets';
+import {
+  addLabDatasets,
+  libraryLabQuery,
+  libraryQuery,
+  noLibraryFilters,
+  type LibraryLabVersion,
+  type LibraryManifest,
+} from './libraryApi';
 import { libraryComparePath, trackLabels, versionParam, yearLabel } from './libraryLabels';
 import { NotebookPreview } from './NotebookPreview';
 import { LibraryLabEditor } from './LibraryLabEditor';
@@ -111,8 +119,9 @@ function Assessment({ manifest }: { manifest: LibraryManifest }) {
   );
 }
 
-function Dataset({ manifest }: { manifest: LibraryManifest }) {
-  const { dataset } = manifest;
+function Dataset({ lab }: { lab: LibraryLabVersion }) {
+  const { dataset } = lab.manifest;
+  const rights = useRights();
   return (
     <Panel title="Dataset">
       {dataset === null ? (
@@ -132,6 +141,13 @@ function Dataset({ manifest }: { manifest: LibraryManifest }) {
             Students do not need to download it. It is available read-only in notebooks at{' '}
             <code className="font-mono">{`~/datasets/${dataset.library_slug}/`}</code>.
           </p>
+          {rights.everywhere('labs.manage_library') ? (
+            <AddDatasets
+              label="Add this lab's datasets"
+              pending="Adding this lab's datasets"
+              add={() => addLabDatasets(lab.id, lab.version)}
+            />
+          ) : null}
         </div>
       )}
     </Panel>
@@ -240,7 +256,7 @@ function Preview({ lab }: { lab: LibraryLabVersion }) {
       <Task manifest={manifest} />
       <About manifest={manifest} />
       <Assessment manifest={manifest} />
-      <Dataset manifest={manifest} />
+      <Dataset lab={lab} />
       <Contents lab={lab} />
       <Starter lab={lab} />
     </div>

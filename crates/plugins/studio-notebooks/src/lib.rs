@@ -19,7 +19,9 @@ use axum::extract::DefaultBodyLimit;
 use axum::handler::Handler;
 use axum::routing::{get, on, post};
 use studio_plugin::events::NotebookSubmitted;
-use studio_plugin::{Clock, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
+use studio_plugin::{
+    Clock, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
+};
 use studio_ports::blobs::BlobStore;
 use studio_ports::datasets::DatasetLibrary;
 use studio_ports::roster::Roster;
@@ -28,6 +30,7 @@ use uuid::Uuid;
 
 pub use folders::{LabFolderError, LabFolders, LabWork};
 pub use hub::HubConnection;
+pub use lite::BROWSER_DATASETS;
 pub use shelf::{LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf};
 
 use crate::error::NotebookError;
@@ -125,6 +128,10 @@ impl Plugin for Notebooks {
 
     fn permissions(&self) -> &'static [Permission] {
         &[OPEN, VIEW_STUDENT_VERSIONS]
+    }
+
+    fn policies(&self) -> &[PolicyField] {
+        &[BROWSER_DATASETS]
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {

@@ -38,6 +38,7 @@ const serverLab: NotebookPage = {
   runs_in: 'server',
   server: 'stopped',
   browser_ready: true,
+  datasets_too_large: false,
   address: 'https://notebooks.example.org/jupyter/user/0190a1b2/lab/tree/labs/x',
   notebook_file: 'finetune.ipynb',
   grading_assignment: null,

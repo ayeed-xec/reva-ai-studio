@@ -20,11 +20,13 @@ const KAGGLE: &str = "kaggle";
 const FALLBACK_NAME: &str = "Imported dataset";
 const NO_SPACE: &str = "You have used all of your dataset storage. Delete a dataset you no longer need, or ask for more storage on the Datasets page.";
 
+#[derive(Clone)]
 pub struct Intake {
-    pool: PgPool,
-    shelf: Shelf,
-    settings: Settings,
-    clock: Arc<dyn Clock>,
+    pub(crate) pool: PgPool,
+    pub(crate) shelf: Shelf,
+    pub(crate) settings: Settings,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) http: reqwest::Client,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,7 +94,7 @@ impl From<io::Error> for IntakeError {
     }
 }
 
-fn shortened(text: &str, limit: usize) -> String {
+pub(crate) fn shortened(text: &str, limit: usize) -> String {
     text.trim()
         .chars()
         .take(limit)
@@ -108,6 +110,7 @@ impl Intake {
             shelf: Shelf::new(&settings.root),
             settings: settings.clone(),
             clock,
+            http: reqwest::Client::new(),
         }
     }
 

@@ -27,6 +27,7 @@ use axum::handler::Handler;
 use axum::routing::{get, post, put};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 use studio_ports::blobs::BlobStore;
+use studio_ports::datasets::DatasetImports;
 use studio_ports::grading::GradingRunner;
 use studio_ports::live_class::{ModelUse, WorkProgress};
 use studio_ports::roster::Roster;
@@ -54,6 +55,7 @@ pub struct Labs {
     work: Arc<dyn WorkProgress>,
     model: Arc<dyn ModelUse>,
     grader: library::trial::Grader,
+    imports: Option<Arc<dyn DatasetImports>>,
 }
 
 impl Labs {
@@ -71,12 +73,19 @@ impl Labs {
             work,
             model,
             grader: None,
+            imports: None,
         }
     }
 
     #[must_use]
     pub fn grading_trials_with(mut self, grader: Option<Arc<dyn GradingRunner>>) -> Self {
         self.grader = grader;
+        self
+    }
+
+    #[must_use]
+    pub fn importing_datasets_with(mut self, imports: Arc<dyn DatasetImports>) -> Self {
+        self.imports = Some(imports);
         self
     }
 }
@@ -206,7 +215,11 @@ impl Plugin for Labs {
                     .layer::<_, Infallible>(files.clone())
                     .layer(roster),
             );
-        library_routes(routes, files)
+        let routes = library_routes(routes, files);
+        match &self.imports {
+            Some(imports) => dataset_routes(routes, Extension(Arc::clone(imports))),
+            None => routes,
+        }
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
@@ -241,6 +254,20 @@ impl Plugin for Labs {
             },
         ]
     }
+}
+
+fn dataset_routes(routes: Routes, imports: Extension<Arc<dyn DatasetImports>>) -> Routes {
+    routes
+        .route(
+            "/library/labs/{id}/versions/{version}/datasets",
+            MANAGE_LIBRARY,
+            post(library::datasets::add_for_lab).layer(imports.clone()),
+        )
+        .route(
+            "/library/datasets",
+            MANAGE_LIBRARY,
+            post(library::datasets::add_for_library).layer(imports),
+        )
 }
 
 fn library_routes(routes: Routes, files: Extension<Arc<dyn BlobStore>>) -> Routes {

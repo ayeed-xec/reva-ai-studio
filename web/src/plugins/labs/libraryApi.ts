@@ -23,6 +23,7 @@ export type LibraryLabEdit = Schemas['LibraryLabEdit'];
 export type LibraryLabHistory = Schemas['LibraryLabHistory'];
 export type LibraryLabEvent = Schemas['LibraryLabEvent'];
 export type LibraryFileChange = Schemas['LibraryFileChange'];
+export type LibraryDatasetResult = Schemas['LibraryDatasetResult'];
 
 type LibraryQuery = NonNullable<operations['listLibraryLabs']['parameters']['query']>;
 
@@ -114,6 +115,16 @@ export function restoreLibraryLab(id: string, version: number) {
 
 export function setLibraryLabHidden(id: string, hidden: boolean) {
   return completed(studioApi.PUT('/api/labs/library/labs/{id}/hidden', { params: { path: { id } }, body: { hidden } }));
+}
+
+export function addLabDatasets(id: string, version: number) {
+  return answerOf(
+    studioApi.POST('/api/labs/library/labs/{id}/versions/{version}/datasets', { params: { path: { id, version } } }),
+  );
+}
+
+export function addLibraryDatasets() {
+  return answerOf(studioApi.POST('/api/labs/library/datasets'));
 }
 
 export class BundleRefused extends StudioApiError {

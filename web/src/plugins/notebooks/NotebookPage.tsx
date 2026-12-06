@@ -225,6 +225,12 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           </>
         }
       />
+      {!onServer && notebook.datasets_too_large ? (
+        <p role="status" className="rounded-box bg-warn-bg px-3 py-2 text-sm text-warn">
+          This lab&apos;s datasets are larger than a notebook in your browser can hold, so they are not in your datasets
+          folder here. The lab needs a REVA server notebook; ask your faculty to switch it.
+        </p>
+      ) : null}
       {start.isPending ? <LoadingState label={onServer ? STARTING_SERVER : PREPARING_BROWSER} /> : null}
       {start.isError ? (
         <ErrorState

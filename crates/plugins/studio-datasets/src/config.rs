@@ -38,6 +38,8 @@ pub struct DatasetsConfig {
     pub max_file_gib: NonZeroU32,
     #[serde(default)]
     pub onedrive: Option<OneDriveConfig>,
+    #[serde(default)]
+    pub library_source: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,6 +106,7 @@ pub struct Settings {
     pub(crate) researcher_gib: u32,
     pub(crate) max_file_bytes: u64,
     pub(crate) onedrive: Option<OneDriveEndpoints>,
+    pub(crate) library_source: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -134,6 +137,10 @@ pub enum SettingsError {
     Quotas { student: u32, researcher: u32 },
     #[error("datasets.onedrive: {0} is not an address")]
     Endpoint(String),
+    #[error(
+        "datasets.library_source must be a web address with {{slug}} in it, such as https://files.example.edu/datasets/dataset-{{slug}}-v1.zip"
+    )]
+    LibrarySource,
 }
 
 impl TryFrom<DatasetsConfig> for Settings {
@@ -174,6 +181,17 @@ impl TryFrom<DatasetsConfig> for Settings {
                 researcher,
             });
         }
+        let library_source = config
+            .library_source
+            .map(|source| source.trim().to_owned())
+            .filter(|source| !source.is_empty());
+        if library_source.as_deref().is_some_and(|source| {
+            !source.contains("{slug}")
+                || Url::parse(&source.replace("{slug}", "slug"))
+                    .map_or(true, |url| !matches!(url.scheme(), "https" | "http"))
+        }) {
+            return Err(SettingsError::LibrarySource);
+        }
         Ok(Self {
             root: config.root,
             claim,
@@ -188,6 +206,7 @@ impl TryFrom<DatasetsConfig> for Settings {
                 .onedrive
                 .map(OneDriveEndpoints::from_config)
                 .transpose()?,
+            library_source,
         })
     }
 }

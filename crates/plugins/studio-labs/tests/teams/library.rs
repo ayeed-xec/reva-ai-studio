@@ -5,6 +5,7 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_auth::persona::Persona;
 use studio_ports::blobs::{BlobKey, BlobStore};
+use studio_ports::datasets::DatasetSlug;
 use uuid::Uuid;
 
 use crate::support::{Answer, Host, Session, TestResult, titles};
@@ -1159,5 +1160,86 @@ async fn a_lead_tries_a_draft_version_and_the_lab_lists_who_tried_it() -> TestRe
     assert_eq!(detail.body["trials"][0]["state"], "checked");
     assert!(detail.body["versions"][0]["published_at"].is_null());
     assert_eq!(count(&host, "grading_submissions").await?, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_admins_add_a_labs_datasets_and_each_says_how_it_went() -> TestResult {
+    let host = Host::start().await?;
+    let people = people(&host).await?;
+    let mut bundle = Bundle::sample()?;
+    bundle.manifest("DEMO-GPU-02", |manifest| {
+        manifest["dataset"] = json!({
+            "name": "Short reviews",
+            "source_url": "https://example.org/short-reviews.zip",
+            "licence": "CC BY 4.0",
+            "library_slug": "short-reviews"
+        });
+    })?;
+    upload(&host, &people.admin, &bundle).await?;
+    host.datasets.refuse_import(
+        &DatasetSlug::new("short-reviews")?,
+        "https://example.org/short-reviews.zip answered 404 Not Found",
+    );
+    let path = "/library/labs/DEMO-CPU-01/versions/1/datasets";
+
+    for session in [&people.student, &people.faculty] {
+        let refused = host.send(session, Method::POST, path, None).await?;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        let everything = host
+            .send(session, Method::POST, "/library/datasets", None)
+            .await?;
+        assert_eq!(everything.status, StatusCode::FORBIDDEN);
+    }
+    let added = host.send(&people.admin, Method::POST, path, None).await?;
+    let everything = host
+        .send(&people.admin, Method::POST, "/library/datasets", None)
+        .await?;
+
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+    let first = &added.body["datasets"][0];
+    assert_eq!(first["lab"], "DEMO-CPU-01");
+    assert_eq!(first["slug"], "tiny-shapes");
+    assert_eq!(first["licence"], "CC0-1.0");
+    assert_eq!(first["outcome"], "added");
+    assert!(
+        first["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("~/datasets/tiny-shapes/")),
+        "{first}"
+    );
+    let outcomes: Vec<(String, String)> = everything.body["datasets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|dataset| {
+            (
+                dataset["slug"].as_str().unwrap_or_default().to_owned(),
+                dataset["outcome"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            ("tiny-shapes".to_owned(), "present".to_owned()),
+            ("short-reviews".to_owned(), "failed".to_owned())
+        ]
+    );
+    let failed = everything.body["datasets"][1]["message"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        failed.starts_with("Short reviews was not added"),
+        "{failed}"
+    );
+    assert!(failed.contains("404"), "{failed}");
+    let audited: Vec<(Option<Uuid>, Option<i16>)> = sqlx::query_as(
+        "SELECT actor_id, status FROM audit_events WHERE method = 'POST' AND path = $1 AND status = 200",
+    )
+    .bind(format!("/api/labs{path}"))
+    .fetch_all(host.pool())
+    .await?;
+    assert_eq!(audited, [(Some(people.admin.id), Some(200))]);
     Ok(())
 }

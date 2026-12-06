@@ -22,8 +22,8 @@ use studio_plugin::{
     Caller, Clock, EventBus, ManualClock, Permission, PluginState, Scope, Subscription, UserId,
 };
 use studio_ports::fakes::{
-    InMemoryBlobStore, InMemoryModelUse, InMemoryRoster, InMemorySubmissions, InMemoryWorkProgress,
-    ScriptedGradingRunner, ScriptedRun,
+    InMemoryBlobStore, InMemoryDatasets, InMemoryModelUse, InMemoryRoster, InMemorySubmissions,
+    InMemoryWorkProgress, ScriptedGradingRunner, ScriptedRun,
 };
 use studio_ports::grading::{CheckResult, GradingOutcome, GradingRun};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
@@ -49,6 +49,7 @@ pub struct Host {
     pub announced: Arc<Mutex<Vec<LabPublished>>>,
     pub files: Arc<InMemoryBlobStore>,
     pub graded: Arc<Mutex<Vec<GradingRun>>>,
+    pub datasets: Arc<InMemoryDatasets>,
     jobs: JobRunner,
     registry: Registry,
     database: TestDb,
@@ -85,6 +86,7 @@ impl Host {
                 .push(run.clone());
             grade(run)
         });
+        let datasets = Arc::new(InMemoryDatasets::new());
         let registry = Registry::new(vec![Box::new(
             Labs::new(
                 files.clone(),
@@ -93,7 +95,8 @@ impl Host {
                 work.clone(),
                 model.clone(),
             )
-            .grading_trials_with(Some(Arc::new(scripted))),
+            .grading_trials_with(Some(Arc::new(scripted)))
+            .importing_datasets_with(datasets.clone()),
         )])?;
         let clock = Arc::new(ManualClock::starting_at(
             OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
@@ -147,6 +150,7 @@ impl Host {
             announced,
             files,
             graded,
+            datasets,
             jobs,
             registry,
             database,

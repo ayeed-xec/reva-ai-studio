@@ -4656,6 +4656,131 @@
         }
       }
     },
+    "/api/labs/library/labs/{id}/versions/{version}/datasets": {
+      "post": {
+        "operationId": "addLibraryLabDatasets",
+        "description": "Adds the dataset this lab declares to the dataset library, as a shared REVA dataset with its licence. A dataset already there is left as it is. Every addition is in the audit log.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One result for each dataset a lab declares: added, already present, or failed with the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDatasetResults"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lab with that id and version is in the library, or an administrator hid it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/labs/library/datasets": {
+      "post": {
+        "operationId": "addLibraryDatasets",
+        "description": "Adds the dataset every lab in the library declares, once per dataset, as addLibraryLabDatasets does for one lab.",
+        "responses": {
+          "200": {
+            "description": "One result for each dataset a lab declares: added, already present, or failed with the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDatasetResults"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The lab library could not be read or stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/labs/library/labs/{id}/versions/{version}/use": {
       "post": {
         "operationId": "useLibraryLab",
@@ -30305,6 +30430,59 @@
           }
         }
       },
+      "LibraryDatasetResults": {
+        "type": "object",
+        "required": [
+          "datasets"
+        ],
+        "properties": {
+          "datasets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryDatasetResult"
+            }
+          }
+        }
+      },
+      "LibraryDatasetResult": {
+        "type": "object",
+        "required": [
+          "lab",
+          "slug",
+          "name",
+          "licence",
+          "outcome",
+          "message"
+        ],
+        "properties": {
+          "lab": {
+            "description": "The library lab that declares the dataset.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The dataset library slug; notebooks read it at ~/datasets/<slug>/.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "added",
+              "present",
+              "failed"
+            ]
+          },
+          "message": {
+            "description": "What happened, in words for the administrator; a failure says why.",
+            "type": "string"
+          }
+        }
+      },
       "NotebookPage": {
         "type": "object",
         "required": [
@@ -30314,7 +30492,8 @@
           "browser_ready",
           "address",
           "notebook_file",
-          "grading_assignment"
+          "grading_assignment",
+          "datasets_too_large"
         ],
         "properties": {
           "title": {
@@ -30362,6 +30541,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "datasets_too_large": {
+            "description": "Whether the lab's datasets are larger than notebooks in the browser may hold, so the lab needs a server notebook.",
+            "type": "boolean"
           }
         }
       },

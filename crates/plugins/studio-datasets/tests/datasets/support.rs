@@ -17,8 +17,8 @@ use studio_compute::labels::Labels;
 use studio_compute::names::{Namespace, WorkloadName};
 use studio_compute::workload::{Workload, WorkloadPhase};
 use studio_datasets::{
-    Datasets, DatasetsConfig, EntraApp, Library, OVERSEE, OneDriveAccess, PUBLISH, STORE_MORE,
-    Settings, SyncAccess, USE,
+    Datasets, DatasetsConfig, EntraApp, Intake, Library, OVERSEE, OneDriveAccess, PUBLISH,
+    STORE_MORE, Settings, SyncAccess, USE,
 };
 use studio_db::TestDb;
 use studio_plugin::events::NotificationRequested;
@@ -46,6 +46,7 @@ pub struct Studio {
     pub clock: Arc<ManualClock>,
     pub plugin: Arc<Datasets>,
     pub library: Library,
+    pub intake: Intake,
     pub state: PluginState,
     pub root: PathBuf,
     pub key_file: PathBuf,
@@ -83,6 +84,13 @@ pub async fn studio() -> Result<Studio, Box<dyn Error>> {
 }
 
 pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error>> {
+    studio_configured(onedrive, "").await
+}
+
+pub async fn studio_configured(
+    onedrive: OneDrive<'_>,
+    extra: &str,
+) -> Result<Studio, Box<dyn Error>> {
     let database = TestDb::new().await?;
     let scratch = std::env::temp_dir().join(format!("datasets-{}", Uuid::now_v7().simple()));
     let root = scratch.join("library");
@@ -95,7 +103,7 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
         }
     };
     let config = format!(
-        "root = {root:?}\nclaim = \"studio-datasets\"\nstudent_quota_gib = 1\nresearcher_quota_gib = 2\nmax_file_gib = 10\n{section}",
+        "root = {root:?}\nclaim = \"studio-datasets\"\nstudent_quota_gib = 1\nresearcher_quota_gib = 2\nmax_file_gib = 10\n{extra}{section}",
         root = root.display().to_string()
     );
     let config: DatasetsConfig = toml::from_str(&config)?;
@@ -116,6 +124,15 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
     };
     let roster = Arc::new(InMemoryRoster::new());
     let library = Library::new(database.db().pool().clone(), &settings, roster.clone());
+    let clock = Arc::new(ManualClock::starting_at(
+        OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
+    ));
+    let shared_clock: Arc<dyn Clock> = clock.clone();
+    let intake = Intake::new(
+        database.db().pool().clone(),
+        &settings,
+        shared_clock.clone(),
+    );
     let compute = Arc::new(InMemoryCompute::new([Namespace::new(NAMESPACE)?]));
     let plugin = Arc::new(Datasets::new(settings, roster.clone(), access)?.with_sync(
         SyncAccess {
@@ -123,10 +140,6 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
             public_url: Url::parse("https://studio.example.edu")?,
         },
     )?);
-    let clock = Arc::new(ManualClock::starting_at(
-        OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
-    ));
-    let shared_clock: Arc<dyn Clock> = clock.clone();
     let told: Arc<Mutex<Vec<NotificationRequested>>> = Arc::default();
     let state = PluginState::new(
         database.db().clone(),
@@ -154,6 +167,7 @@ pub async fn studio_with(onedrive: OneDrive<'_>) -> Result<Studio, Box<dyn Error
         clock,
         plugin,
         library,
+        intake,
         state,
         root,
         key_file,

@@ -693,6 +693,14 @@ The records (names, versions, who may see what, the copy state) are in the datab
 
 Rollback: remove `"datasets"` from `[plugins] enabled` and restart. The pages and the notebook mounts go, and copies stop; the files and records stay. To take the studio's folder out of aiDAPTIV, delete `studio/` on `finetune-datasets`. Removing `studio-datasets` with `kubectl` does not remove its volume (the class keeps it, `Retain`); delete the Longhorn volume by hand only if nothing on it is worth keeping.
 
+**Load the library datasets after install.** Library labs such as C01 read their dataset from `~/datasets/<slug>/`, and the dataset library starts empty, so do this once after every fresh install and after uploading a bundle with new labs:
+
+1. Put the `dataset-<slug>-v1.zip` files where rivo can download them over HTTPS (the lab-content release, or any internal web server). Each zip holds one top folder named after the slug, with the files the notebooks read, such as `ai4i2020.csv`.
+2. In `studio.toml`, under `[datasets]`, set `library_source = "https://<where the zips are>/dataset-{slug}-v1.zip"`. `{slug}` is replaced by each lab's `library_slug`. Without it the studio downloads each lab's `source_url`, which for most labs is a web page and is refused with a message that says so. `studio-server --check-config`, then restart.
+3. Sign in as an administrator. **Administration, Lab library**, **Add every lab's datasets**, or on one lab's page under **Dataset**, **Add this lab's datasets**. Each dataset is added as a Shared (REVA) dataset with the lab's licence and is recorded in `datasets_audit` as `imported` and in the audit log. A dataset already in the library is left as it is. A failed download names the dataset and says why (the address, the HTTP status, or that it could not be reached); fix it and press the button again.
+
+Check: open C01 in the browser and run its first cell; `Path.home() / "datasets" / "ai4i-2020-maintenance"` exists. Notebooks in the browser get a lab's declared dataset and the datasets the student added with **Add to notebook**, up to **Administration, Features**, Notebooks, **Datasets in browser notebooks** (200 MB by default). Above that, the lab page tells the student the lab needs a server notebook.
+
 ### 9.11 aiDAPTIV sessions from a booking
 
 MiPhi's aiDAPTIV (Phison) fine-tuning sessions run on `worker-1` in `reva-finetune`, one per offload drive. Studio can start one when a researcher checks in to a booking and stop it when the booking ends. It stays off until MiPhi agrees (the questions are in IT_HANDOVER section 11). The capacity view works without it.

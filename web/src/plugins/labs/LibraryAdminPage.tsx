@@ -11,8 +11,10 @@ import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
+import { AddDatasets } from './AddDatasets';
 import { formatMoment } from './labels';
 import {
+  addLibraryDatasets,
   BundleRefused,
   libraryQuery,
   libraryUploadsQuery,
@@ -158,6 +160,21 @@ function UploadPanel() {
   );
 }
 
+function LibraryDatasets() {
+  return (
+    <Panel title="Datasets the labs read">
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-text">
+          Adds the dataset each lab declares to the dataset library, shared with everyone and kept with its licence, so
+          notebooks find it at ~/datasets. Datasets already there are left as they are. Every dataset added is recorded
+          in the audit log.
+        </p>
+        <AddDatasets label="Add every lab's datasets" pending="Adding the labs' datasets" add={addLibraryDatasets} />
+      </div>
+    </Panel>
+  );
+}
+
 function VisibilityButton({ lab }: { lab: LibraryLabSummary }) {
   const changed = useLibraryChanged();
   const show = useToasts((state) => state.show);
@@ -299,6 +316,7 @@ export default function LibraryAdminPage() {
         actions={<ButtonLink to="/teaching/library">Open the faculty library</ButtonLink>}
       />
       <UploadPanel />
+      <LibraryDatasets />
       <LibraryLabs />
       <UploadHistory />
     </div>

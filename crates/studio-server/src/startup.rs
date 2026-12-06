@@ -153,6 +153,7 @@ pub fn registry(
         optional.private,
         traces,
         optional.grader,
+        optional.dataset_imports,
     )?;
     available.extend(optional.plugins);
     Ok((
