@@ -39,7 +39,7 @@
   --jp-success-color1: #1f7a45;
   --jp-info-color0: #1e4f9c;
   --jp-info-color1: #1e4f9c;
-  --jp-cell-editor-background: #fafafb;
+  --jp-cell-editor-background: #f7f7f8;
   --jp-cell-editor-border-color: #e3e5ea;
   --jp-cell-editor-active-background: #ffffff;
   --jp-cell-editor-active-border-color: #c2410c;
@@ -56,6 +56,7 @@
   --jp-input-active-border-color: #c2410c;
   --jp-input-active-box-shadow-color: rgb(194 65 12 / 25%);
   --jp-statusbar-height: 28px;
+  --jp-rendermime-error-background: #fdeceb;
   --jp-private-menu-panel-height: 0px;
   --jp-private-menubar-height: 0px;
 }
@@ -75,60 +76,183 @@ body {
 }
 
 #jp-menu-panel,
-#jp-main-statusbar .jp-switch,
-.jp-FileBrowser-toolbar .jp-ToolbarButton:first-child {
+#jp-main-statusbar,
+#jp-left-stack,
+#jp-right-stack,
+.jp-SideBar,
+.jp-NotebookPanel-toolbar,
+.jp-Cell .jp-Collapser,
+.jp-Cell .jp-InputPrompt,
+.jp-Cell .jp-OutputPrompt {
   display: none !important;
 }
 
-.jp-Notebook {
+.jp-Notebook,
+.jp-NotebookPanel,
+.jp-MainAreaWidget {
   background: #fafafb;
 }
 
+.jp-NotebookPanel-notebook {
+  padding: 16px 16px 120px;
+}
+
 .jp-NotebookPanel-notebook .jp-Cell {
-  margin: 6px auto;
+  position: relative;
   max-width: 1080px;
+  margin: 0 auto 12px;
+  padding: 12px 16px 12px 52px;
+  border: 1px solid #e3e5ea;
   border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px 0 rgb(22 25 34 / 5%), 0 1px 3px 0 rgb(22 25 34 / 4%);
+}
+
+.jp-NotebookPanel-notebook .jp-MarkdownCell {
+  padding-left: 16px;
 }
 
 .jp-NotebookPanel-notebook .jp-Cell.jp-mod-active {
-  box-shadow: 0 1px 2px 0 rgb(22 25 34 / 5%), 0 1px 3px 0 rgb(22 25 34 / 4%);
+  border-color: #d0d4db;
   background: #ffffff;
 }
 
-.jp-Cell .jp-Collapser {
-  border-radius: 4px;
+.jp-NotebookPanel-notebook .jp-Cell.jp-mod-active.jp-mod-editMode {
+  border-color: #c2410c;
 }
 
-.jp-NotebookPanel-toolbar {
-  gap: 4px;
-  padding: 6px 12px;
-  border-bottom: 1px solid #e3e5ea;
+.jp-Notebook .jp-Cell.jp-mod-selected,
+.jp-Notebook.jp-mod-commandMode .jp-Cell.jp-mod-active.jp-mod-selected:not(.jp-mod-multiSelected) {
+  background: #ffffff;
 }
 
-.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent {
-  border-radius: 6px;
-  min-height: 30px;
-  padding: 0 10px;
+.jp-Cell .jp-InputArea-editor {
+  border: 1px solid #e3e5ea;
+  border-radius: 8px;
+  background: #f7f7f8;
 }
 
-.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent-label {
-  font-size: 13px;
-  font-weight: 500;
+.jp-Cell .jp-OutputArea {
+  margin-top: 8px;
+}
+
+.reva-run {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #d0d4db;
+  border-radius: 999px;
+  background: #ffffff;
   color: #1f2430;
+  cursor: pointer;
 }
 
-.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent:hover {
+.reva-run:hover {
+  border-color: #c2410c;
+  background: #c2410c;
+  color: #ffffff;
+}
+
+.reva-run svg {
+  width: 14px;
+  height: 14px;
+  fill: currentcolor;
+}
+
+.reva-cell-tools {
+  position: absolute;
+  top: -14px;
+  right: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #e3e5ea;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px 0 rgb(22 25 34 / 5%), 0 1px 3px 0 rgb(22 25 34 / 4%);
+  opacity: 0;
+  transition: opacity 120ms;
+  z-index: 2;
+}
+
+.jp-Cell:hover > .reva-cell-tools,
+.jp-Cell.jp-mod-active > .reva-cell-tools,
+.reva-cell-tools:focus-within {
+  opacity: 1;
+}
+
+.reva-cell-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #5b6472;
+  cursor: pointer;
+}
+
+.reva-cell-tools button:hover {
+  background: #eef0f3;
+  color: #161922;
+}
+
+.reva-cell-tools svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reva-ask {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.reva-ask[hidden] {
+  display: none;
+}
+
+.reva-ask button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #d0d4db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #161922;
+  font: 500 13px var(--jp-ui-font-family);
+  cursor: pointer;
+}
+
+.reva-ask button:first-child {
+  border-color: #c2410c;
+  background: #c2410c;
+  color: #ffffff;
+}
+
+.reva-ask button:hover {
   background: #eef0f3;
 }
 
-.jp-ThemedContainer :focus-visible,
-.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent:focus-visible {
-  outline: 2px solid #c2410c;
-  outline-offset: 2px;
+.reva-ask button:first-child:hover {
+  background: #9a3412;
 }
 
-.jp-StatusBar-Widget {
-  background: #f7f7f8;
-  border-top: 1px solid #e3e5ea;
-  color: #5b6472;
+.jp-ThemedContainer :focus-visible,
+.reva-run:focus-visible,
+.reva-cell-tools button:focus-visible,
+.reva-ask button:focus-visible {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
 }

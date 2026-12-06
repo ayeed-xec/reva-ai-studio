@@ -7,22 +7,29 @@ import type { LabFile } from '../../shell/plugin';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
+import { Panel } from '../../ui/Panel';
 import { EmptyState, ErrorState, LoadingState } from '../../ui/states';
+import { Tabs } from '../../ui/Tabs';
 import { useToasts } from '../../ui/toasts';
 import { AskModelPanel } from './AskModelPanel';
+import { AskPanel, useAsk } from './AskPanel';
 import {
+  isAskRequest,
   isSubmittable,
   notebookQuery,
   stopWithNotebook,
   useStartNotebook,
   useStopNotebook,
   useSubmitSavedNotebook,
+  type MachineChoice,
   type NotebookPage as Notebook,
-  type NotebookRuntime,
   type RestoredNotebookVersion,
 } from './api';
-import { byteSize, kernelStatus, putFiles, readNotebook, saveAll, writeNotebook } from './jupyter';
-import { minutesLine, RuntimePicker, runtimeName } from './RuntimePicker';
+import { DatasetsPanel } from './DatasetsPanel';
+import { byteSize, kernelStatus, putFiles, readNotebook, saveAll, toPython, writeNotebook } from './jupyter';
+import { LabPanel } from './LabPanel';
+import { MachineDialog, machineName, minutesLine, remember, startingMachine } from './MachineDialog';
+import { CommandBar, ContentsPanel, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { VersionsPanel } from './VersionsPanel';
 
@@ -63,13 +70,19 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const [frameKey, setFrameKey] = useState(0);
   const [kernel, setKernel] = useState<string | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
-  const [runtime, setRuntime] = useState<NotebookRuntime>('browser');
+  const [machine, setMachine] = useState<MachineChoice>(() => startingMachine(lab, notebook.runtime));
+  const [choosingMachine, setChoosingMachine] = useState(false);
+  const [showingShortcuts, setShowingShortcuts] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [tab, setTab] = useState('lab');
+  const { reply, ask } = useAsk(notebook.title);
   const latest = useRef<string | null>(null);
   const onServer = notebook.runs_in === 'server';
   const file = notebook.notebook_file;
   const offer = notebook.runtime;
   const submitSaved = useSubmitSavedNotebook(notebook.grading_assignment);
   const pythonReady = kernel !== null && READY.has(kernel);
+  const machineLabel = machineName(offer, machine);
 
   if (notebook.server === 'running' && !sawRunning) {
     setSawRunning(true);
@@ -80,6 +93,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const stoppedByUs = stop.isSuccess && notebook.server === 'stopped';
   const stoppedIdle = onServer && sawRunning && notebook.server === 'stopped' && !stop.isSuccess;
   const versionReady = file !== null && (onServer ? showing : showing && loaded);
+  const saved = useSaveWatch(frame, showing && !onServer && loaded);
 
   const current = useCallback(async (): Promise<string | null> => {
     if (onServer || file === null) {
@@ -172,16 +186,65 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
     };
   }, [showing, onServer, lab]);
 
-  const open = () => {
+  useEffect(() => {
+    const heard = (event: MessageEvent) => {
+      if (
+        event.origin !== window.location.origin ||
+        event.source !== frame.current?.contentWindow ||
+        !isAskRequest(event.data)
+      ) {
+        return;
+      }
+      const { mode, source, error } = event.data;
+      ask({ mode, source, error });
+      setTab('ask');
+      setPanelOpen(true);
+    };
+    window.addEventListener('message', heard);
+    return () => {
+      window.removeEventListener('message', heard);
+    };
+  }, [ask]);
+
+  const open = (choice: MachineChoice = machine) => {
     stop.reset();
     setLoaded(false);
     setKernel(null);
     setWaitedLong(false);
-    start.mutate(offer.lab_allows === 'either' ? runtime : undefined, {
+    start.mutate(offer.lab_allows === 'either' ? choice : undefined, {
       onSuccess: () => {
         setOpened(true);
       },
     });
+  };
+
+  const choose = (choice: MachineChoice) => {
+    setChoosingMachine(false);
+    setMachine(choice);
+    remember(lab, choice);
+    if (showing && offer.lab_allows === 'either') {
+      open(choice);
+    }
+  };
+
+  const download = (as: 'ipynb' | 'py') => {
+    current().then(
+      (text) => {
+        if (text === null || file === null) {
+          show('Your notebook is still opening. Try again in a moment.', 'info');
+          return;
+        }
+        const body = as === 'py' ? toPython(text) : text;
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([body], { type: as === 'py' ? 'text/x-python' : 'application/json' }));
+        link.download = as === 'py' ? file.replace(/\.ipynb$/, '.py') : file;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      },
+      () => {
+        show('Your notebook could not be saved, so nothing was downloaded. Try again.', 'err');
+      },
+    );
   };
 
   const save = () => {
@@ -229,8 +292,11 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   };
 
   const statusLine = onServer
-    ? `Runtime: ${runtimeName('gpu', offer)}. Your notebook ${notebook.server === 'running' ? 'is running' : 'is not running'}.`
-    : `Runtime: ${runtimeName('browser', offer)}. Python ${pythonReady ? `is ${kernel === 'busy' ? 'busy' : 'ready'}` : 'is starting'}.`;
+    ? `${machineLabel}. Your notebook ${notebook.server === 'running' ? 'is running' : 'is starting'}.`
+    : `${machineName(offer, { kind: 'browser', gpu_gb: null })}. Python ${pythonReady ? `is ${kernel === 'busy' ? 'busy' : 'ready'}` : 'is starting'}.`;
+  const labPanel = (
+    <LabPanel objective={notebook.objective} steps={notebook.steps} assignment={notebook.grading_assignment} />
+  );
 
   if (!onServer && !notebook.browser_ready) {
     return (
@@ -257,11 +323,6 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 Open my notebook
               </ButtonLink>
             ) : null}
-            {showing && !onServer ? (
-              <Button variant="primary" onClick={save}>
-                Save
-              </Button>
-            ) : null}
             {versionReady ? (
               <Button
                 onClick={() => {
@@ -271,11 +332,6 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 Save version
               </Button>
             ) : null}
-            {showing ? null : (
-              <Button variant="primary" onClick={open} disabled={start.isPending}>
-                Start
-              </Button>
-            )}
             {notebook.grading_assignment !== null && showing && !onServer && loaded ? (
               <Button onClick={submitWork} disabled={submitSaved.isPending}>
                 {submitSaved.isPending ? 'Submitting' : 'Submit my work'}
@@ -301,32 +357,117 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           folder here. The lab needs a REVA server notebook; ask your faculty to switch it.
         </p>
       ) : null}
-      {!showing && offer.lab_allows === 'either' ? (
-        <RuntimePicker offer={offer} value={runtime} onChange={setRuntime} disabled={start.isPending} />
-      ) : null}
-      {!showing && offer.lab_allows === 'gpu' ? (
-        <p className="text-sm text-muted">
-          Your faculty set this lab to run on a {runtimeName('gpu', offer)}.{' '}
-          {offer.gpu_closed_because ?? minutesLine(offer)}
-        </p>
-      ) : null}
-      {showing ? (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted">
-          <span
-            aria-hidden="true"
-            className={`inline-block size-2 rounded-pill ${onServer || pythonReady ? 'bg-ok' : 'bg-warn'}`}
-          />
-          {statusLine}
-        </p>
-      ) : null}
+      <section aria-label="Notebook" className="rounded-box border border-line bg-bg shadow-card">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-3 py-2">
+          <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-text">
+            <span
+              aria-hidden="true"
+              className={`inline-block size-2 shrink-0 rounded-pill ${
+                showing && (onServer || pythonReady) ? 'bg-ok' : showing ? 'bg-warn' : 'bg-line-strong'
+              }`}
+            />
+            <span className="truncate">{showing ? statusLine : `Runs on ${machineLabel}. Press Start to open it.`}</span>
+            {showing && !onServer && loaded ? <span className="text-muted">· {saved}</span> : null}
+          </p>
+          <span className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={() => {
+                setChoosingMachine(true);
+              }}
+              aria-haspopup="dialog"
+            >
+              Machine: {machineLabel}
+            </Button>
+            {showing ? null : (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  open();
+                }}
+                disabled={start.isPending}
+              >
+                Start
+              </Button>
+            )}
+            {showing && !onServer ? (
+              <Button
+                aria-expanded={panelOpen}
+                onClick={() => {
+                  setPanelOpen((value) => !value);
+                }}
+              >
+                {panelOpen ? 'Hide lab panel' : 'Show lab panel'}
+              </Button>
+            ) : null}
+          </span>
+        </header>
+        {!showing && offer.lab_allows !== 'browser' ? (
+          <p className="border-b border-line px-3 py-2 text-sm text-muted">
+            {offer.lab_allows === 'either' ? minutesLine(offer) : 'Your faculty set this lab to run on a CPU server.'}
+          </p>
+        ) : null}
+        {showing && !onServer ? (
+          <div className="border-b border-line px-3 py-2">
+            <CommandBar
+              frame={frame}
+              disabled={!pythonReady}
+              onSave={save}
+              onDownload={download}
+              onShortcuts={() => {
+                setShowingShortcuts(true);
+              }}
+            />
+          </div>
+        ) : null}
+        {showing && !onServer ? (
+          <div className="flex">
+            <div className="relative min-w-0 flex-1">
+              <iframe
+                key={frameKey}
+                ref={frame}
+                title={`Notebook for ${notebook.title}`}
+                src={notebook.address}
+                aria-busy={!pythonReady}
+                onLoad={() => {
+                  setLoaded(true);
+                }}
+                className="block h-[75vh] w-full bg-canvas"
+              />
+              {pythonReady || waitedLong ? null : (
+                <div className="absolute inset-0 flex items-center justify-center bg-canvas/95">
+                  <LoadingState label={loaded ? STARTING_PYTHON : PREPARING_BROWSER} />
+                </div>
+              )}
+            </div>
+            {panelOpen ? (
+              <aside aria-label="Lab tools" className="h-[75vh] w-80 shrink-0 overflow-y-auto border-l border-line p-3">
+                <Tabs
+                  label="Lab tools"
+                  selected={tab}
+                  onSelect={setTab}
+                  tabs={[
+                    { id: 'lab', label: 'Lab', panel: labPanel },
+                    { id: 'datasets', label: 'Datasets', panel: <DatasetsPanel lab={lab} /> },
+                    { id: 'contents', label: 'Contents', panel: <ContentsPanel frame={frame} /> },
+                    { id: 'ask', label: 'Ask AI', panel: <AskPanel reply={reply} /> },
+                  ]}
+                />
+              </aside>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+      {showing && !onServer ? null : <Panel title="About this lab">{labPanel}</Panel>}
       {start.isPending ? (
-        <LoadingState label={onServer || runtime === 'gpu' ? STARTING_SERVER : PREPARING_BROWSER} />
+        <LoadingState label={onServer || machine.kind !== 'browser' ? STARTING_SERVER : PREPARING_BROWSER} />
       ) : null}
       {start.isError ? (
         <ErrorState
           title="Your notebook could not start"
           detail={start.error instanceof StudioApiError ? start.error.message : COULD_NOT_START}
-          onRetry={open}
+          onRetry={() => {
+            open();
+          }}
         />
       ) : null}
       {stop.isError ? (
@@ -350,26 +491,6 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           Your notebook opens in a new tab. It saves there every two minutes, and whenever you press Ctrl+S.
         </p>
       ) : null}
-      {showing && !onServer ? (
-        <div className="relative">
-          <iframe
-            key={frameKey}
-            ref={frame}
-            title={`Notebook for ${notebook.title}`}
-            src={notebook.address}
-            aria-busy={!pythonReady}
-            onLoad={() => {
-              setLoaded(true);
-            }}
-            className="h-[75vh] w-full rounded-box border border-line bg-canvas"
-          />
-          {pythonReady || waitedLong ? null : (
-            <div className="absolute inset-0 flex items-center justify-center rounded-box bg-canvas/95">
-              <LoadingState label={loaded ? STARTING_PYTHON : PREPARING_BROWSER} />
-            </div>
-          )}
-        </div>
-      ) : null}
       {file === null ? null : (
         <VersionsPanel lab={lab} ready={versionReady} onServer={onServer} current={current} onRestored={putBack} />
       )}
@@ -384,6 +505,24 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
         />
       ) : null}
       {onServer ? null : <AskModelPanel />}
+      {choosingMachine ? (
+        <MachineDialog
+          offer={offer}
+          value={machine}
+          running={showing}
+          onChoose={choose}
+          onClose={() => {
+            setChoosingMachine(false);
+          }}
+        />
+      ) : null}
+      {showingShortcuts ? (
+        <ShortcutsDialog
+          onClose={() => {
+            setShowingShortcuts(false);
+          }}
+        />
+      ) : null}
       <NotebookPanels lab={lab} onServer={onServer} current={current} place={place} />
     </div>
   );

@@ -48,6 +48,8 @@ pub struct NotebookPage {
     grading_assignment: Option<Uuid>,
     datasets_too_large: bool,
     runtime: RuntimeOffer,
+    objective: Option<String>,
+    steps: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -58,12 +60,13 @@ struct Leaving {
 #[derive(Deserialize)]
 struct Starting {
     runtime: Option<Choice>,
+    gpu_gb: Option<u16>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Visit {
     Look,
-    Start(Option<Choice>),
+    Start(Option<(Choice, Option<u16>)>),
 }
 
 pub(crate) async fn page(
@@ -86,7 +89,7 @@ pub(crate) async fn start(
 ) -> Result<Json<NotebookPage>, Problem> {
     let choice = serde_json::from_slice::<Starting>(&body)
         .ok()
-        .and_then(|starting| starting.runtime);
+        .and_then(|starting| starting.runtime.map(|choice| (choice, starting.gpu_gb)));
     Ok(Json(
         open(&shared, &state, &caller, lab, Visit::Start(choice)).await?,
     ))
@@ -132,24 +135,45 @@ async fn open(
     let now = state.clock.now();
     let notebook = shared.notebook(lab, now).await?;
     let offer = offer(shared, state, caller, lab, &notebook).await?;
-    if visit == Visit::Start(Some(Choice::Gpu))
-        && LabAllows::of(notebook.runs_on) != LabAllows::Gpu
-        && let Some(reason) = offer.refusal()
-    {
-        return Err(NotebookError::GpuClosed(reason.to_owned()));
-    }
+    let picked = match visit {
+        Visit::Start(Some((kind, gpu_gb))) => Some((
+            kind,
+            offer
+                .pick(kind, gpu_gb)
+                .map_err(NotebookError::MachineClosed)?,
+        )),
+        _ => None,
+    };
     let server = match (notebook.runs_on, shared.hub.as_ref()) {
         (RunsOn::Server { memory_mib }, Some(hub)) => Some(match visit {
             Visit::Start(_) => {
-                start_server(shared, state, caller, hub, lab, &notebook, memory_mib).await?
+                start_server(
+                    shared,
+                    state,
+                    caller,
+                    hub,
+                    lab,
+                    &notebook,
+                    (memory_mib, None),
+                )
+                .await?
             }
             Visit::Look => hub.state(&hub_name(caller.user())?).await?,
         }),
-        (RunsOn::Either { memory_mib }, Some(hub)) => match visit {
-            Visit::Start(Some(Choice::Gpu)) => {
-                Some(start_server(shared, state, caller, hub, lab, &notebook, memory_mib).await?)
-            }
-            Visit::Start(_) => {
+        (RunsOn::Either { memory_mib }, Some(hub)) => match (visit, picked) {
+            (Visit::Start(_), Some((Choice::Gpu | Choice::CpuServer, gpu_gb))) => Some(
+                start_server(
+                    shared,
+                    state,
+                    caller,
+                    hub,
+                    lab,
+                    &notebook,
+                    (memory_mib, gpu_gb),
+                )
+                .await?,
+            ),
+            (Visit::Start(_), _) => {
                 let user = hub_name(caller.user())?;
                 if hub.state(&user).await? != ServerState::Stopped {
                     hub.stop(&user).await?;
@@ -157,7 +181,7 @@ async fn open(
                 gpu_stopped(state, caller.user()).await;
                 None
             }
-            Visit::Look => match hub.state(&hub_name(caller.user())?).await? {
+            (Visit::Look, _) => match hub.state(&hub_name(caller.user())?).await? {
                 ServerState::Stopped => {
                     gpu_stopped(state, caller.user()).await;
                     None
@@ -200,6 +224,8 @@ async fn open(
         grading_assignment: notebook.grading_assignment,
         datasets_too_large,
         runtime: offer,
+        objective: notebook.brief.objective,
+        steps: notebook.brief.steps,
     })
 }
 
@@ -210,16 +236,18 @@ async fn start_server(
     hub: &Hub,
     lab: Uuid,
     notebook: &LabNotebook,
-    memory_mib: NonZeroU32,
+    (memory_mib, gpu_gb): (NonZeroU32, Option<u16>),
 ) -> Result<ServerState, NotebookError> {
     let spec = ServerSpec {
         bundle: Some(notebook.files.clone()),
         memory_mib,
+        gpu_gb,
         datasets: mounted_datasets(shared, caller).await,
     };
     let started = hub.start(&hub_name(caller.user())?, &spec).await?;
-    if let Err(error) =
-        runtime::started(state.db.pool(), caller.user(), lab, state.clock.now()).await
+    if gpu_gb.is_some()
+        && let Err(error) =
+            runtime::started(state.db.pool(), caller.user(), lab, state.clock.now()).await
     {
         tracing::warn!(%error, "a GPU notebook started without its minutes being recorded");
     }
@@ -242,14 +270,19 @@ async fn offer(
     let now = state.clock.now();
     let lab_allows = LabAllows::of(notebook.runs_on);
     let minutes_per_day = u32::try_from(state.policy().number(&STUDENT_GPU_MINUTES)).unwrap_or(0);
+    let memory_mib = match notebook.runs_on {
+        RunsOn::Browser => None,
+        RunsOn::Server { memory_mib } | RunsOn::Either { memory_mib } => Some(memory_mib),
+    };
     if lab_allows == LabAllows::Browser {
         return Ok(RuntimeOffer::new(
             lab_allows,
-            Facts {
+            &Facts {
                 hub: shared.hub.is_some(),
                 own_lab: false,
                 minutes_left: minutes_per_day,
                 minutes_per_day,
+                memory_mib,
                 gpu: ClassGpu::default(),
             },
         ));
@@ -257,11 +290,12 @@ async fn offer(
     let used = runtime::minutes_used_today(state.db.pool(), caller.user(), now).await?;
     Ok(RuntimeOffer::new(
         lab_allows,
-        Facts {
+        &Facts {
             hub: shared.hub.is_some(),
             own_lab: takes_lab(shared, caller, lab).await?,
             minutes_left: minutes_per_day.saturating_sub(used),
             minutes_per_day,
+            memory_mib,
             gpu: shared.shelf.class_gpu(now).await?,
         },
     ))

@@ -30,14 +30,29 @@ async fn page(studio: &Studio, lab: uuid::Uuid) -> Result<Value, Failure> {
     Ok(reply.json()?)
 }
 
-async fn start_on_gpu(studio: &Studio, lab: uuid::Uuid) -> Result<crate::support::Reply, Failure> {
+async fn start_on(
+    studio: &Studio,
+    lab: uuid::Uuid,
+    body: Value,
+) -> Result<crate::support::Reply, Failure> {
     studio
         .call(
             Method::POST,
             &format!("/api/notebooks/labs/{lab}/start"),
-            Some(&json!({ "runtime": "gpu" })),
+            Some(&body),
         )
         .await
+}
+
+async fn start_on_gpu(studio: &Studio, lab: uuid::Uuid) -> Result<crate::support::Reply, Failure> {
+    start_on(studio, lab, json!({ "runtime": "gpu" })).await
+}
+
+fn reason(page: &Value, kind: &str) -> Value {
+    page["runtime"]["machines"]
+        .as_array()
+        .and_then(|machines| machines.iter().find(|machine| machine["kind"] == kind))
+        .map_or(Value::Null, |machine| machine["closed_because"].clone())
 }
 
 #[tokio::test]
@@ -63,9 +78,15 @@ async fn a_student_runs_their_own_lab_on_a_class_gpu_share_and_the_minutes_count
 
     assert_eq!(before["runs_in"], "browser");
     assert_eq!(before["runtime"]["lab_allows"], "either");
-    assert_eq!(before["runtime"]["gpu_open"], true);
+    assert_eq!(reason(&before, "gpu"), Value::Null);
     assert_eq!(before["runtime"]["minutes_left"], 30);
-    assert_eq!(before["runtime"]["sizes_gb"], json!([48]));
+    assert_eq!(before["runtime"]["machines"][2]["name"], "GPU mig-3g.48gb");
+    assert_eq!(before["runtime"]["machines"][2]["gpu_gb"], 48);
+    assert_eq!(before["runtime"]["machines"][2]["free"], true);
+    assert_eq!(
+        before["runtime"]["machines"][1]["detail"],
+        "4 GB memory on a REVA server."
+    );
     assert_eq!(started.status, StatusCode::OK, "{}", started.text);
     assert_eq!(started.json()?["runs_in"], "server");
     assert_eq!(
@@ -89,11 +110,13 @@ async fn the_lab_setting_wins_and_only_students_of_the_lab_may_choose_a_gpu() ->
     let refused = start_on_gpu(&studio, CHOICE).await?;
 
     assert_eq!(browser_only["runtime"]["lab_allows"], "browser");
-    assert_eq!(browser_only["runtime"]["gpu_open"], false);
-    assert_eq!(not_taking["runtime"]["gpu_open"], false);
     assert_eq!(
-        not_taking["runtime"]["gpu_closed_because"],
-        "A GPU is only for the lab notebooks your faculty assigned to you."
+        reason(&browser_only, "gpu"),
+        "Your faculty set this lab to run in your browser."
+    );
+    assert_eq!(
+        reason(&not_taking, "gpu"),
+        "Machines are only for the lab notebooks your faculty assigned to you."
     );
     assert_eq!(refused.status, StatusCode::CONFLICT);
     assert_eq!(studio.hub.running_spec(&studio.hub_user()?), None);
@@ -115,11 +138,15 @@ async fn without_a_hub_the_gpu_says_it_is_not_set_up_and_the_browser_still_opens
         )
         .await?;
 
-    assert_eq!(offered["runtime"]["gpu_open"], false);
     assert_eq!(
-        offered["runtime"]["gpu_closed_because"],
-        "GPU notebooks aren't set up yet."
+        reason(&offered, "gpu"),
+        "GPU and server notebooks aren't set up yet."
     );
+    assert_eq!(
+        reason(&offered, "cpu_server"),
+        "GPU and server notebooks aren't set up yet."
+    );
+    assert_eq!(reason(&offered, "browser"), Value::Null);
     assert_eq!(refused.status, StatusCode::CONFLICT);
     assert_eq!(browser.status, StatusCode::OK, "{}", browser.text);
     assert_eq!(browser.json()?["runs_in"], "browser");
@@ -147,11 +174,70 @@ async fn a_used_daily_allowance_greys_the_gpu_out() -> TestResult {
     let refused = start_on_gpu(&studio, CHOICE).await?;
 
     assert_eq!(offered["runtime"]["minutes_left"], 0);
-    assert_eq!(offered["runtime"]["gpu_open"], false);
     assert_eq!(
-        offered["runtime"]["gpu_closed_because"],
+        reason(&offered, "gpu"),
         "GPU time for lab notebooks is turned off."
     );
+    assert_eq!(reason(&offered, "cpu_server"), Value::Null);
     assert_eq!(refused.status, StatusCode::CONFLICT);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cpu_server_starts_without_a_gpu_and_uses_no_minutes() -> TestResult {
+    let studio = studio(hub()?, true).await?;
+    enrolled(&studio);
+
+    let started = start_on(&studio, CHOICE, json!({ "runtime": "cpu_server" })).await?;
+    let sessions: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM notebooks_gpu_sessions WHERE user_id = $1")
+            .bind(studio.student.user().as_uuid())
+            .fetch_one(studio.database.db().pool())
+            .await?;
+
+    assert_eq!(started.status, StatusCode::OK, "{}", started.text);
+    assert_eq!(started.json()?["runs_in"], "server");
+    let spec = studio.hub.running_spec(&studio.hub_user()?);
+    assert_eq!(spec.as_ref().map(|spec| spec.gpu_gb), Some(None));
+    assert_eq!(spec.map(|spec| spec.memory_mib.get()), Some(4096));
+    assert_eq!(sessions, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_chosen_gpu_share_goes_to_the_hub_and_an_unknown_one_is_refused() -> TestResult {
+    let studio = studio(hub()?, true).await?;
+    enrolled(&studio);
+
+    let unknown = start_on(&studio, CHOICE, json!({ "runtime": "gpu", "gpu_gb": 12 })).await?;
+    let started = start_on(&studio, CHOICE, json!({ "runtime": "gpu", "gpu_gb": 48 })).await?;
+
+    assert_eq!(unknown.status, StatusCode::CONFLICT);
+    assert_eq!(unknown.json()?["code"], "machine_closed");
+    assert_eq!(started.status, StatusCode::OK, "{}", started.text);
+    assert_eq!(
+        studio
+            .hub
+            .running_spec(&studio.hub_user()?)
+            .and_then(|spec| spec.gpu_gb),
+        Some(48)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_notebook_page_carries_the_lab_objective_and_steps() -> TestResult {
+    let studio = studio(hub()?, true).await?;
+
+    let opened = page(&studio, CHOICE).await?;
+
+    assert_eq!(
+        opened["objective"],
+        "Predict which machines fail next week."
+    );
+    assert_eq!(
+        opened["steps"],
+        json!(["Load the sensor readings.", "Train a classifier."])
+    );
     Ok(())
 }

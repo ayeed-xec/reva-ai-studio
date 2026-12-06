@@ -43,6 +43,7 @@ fn lab_spec() -> TestResult<ServerSpec> {
     Ok(ServerSpec {
         bundle: Some(BlobKey::new("labs/transformers-101/v2/bundle.zip")?),
         memory_mib: 2048.try_into()?,
+        gpu_gb: None,
         datasets: Vec::new(),
     })
 }
@@ -174,6 +175,7 @@ async fn start_sends_the_datasets_to_mount_as_user_options() -> TestResult {
     let spec = ServerSpec {
         bundle: None,
         memory_mib: 1024.try_into()?,
+        gpu_gb: None,
         datasets: vec![MountedDataset {
             slug: DatasetSlug::new("quiz-answers")?,
             folder: "0193a1c4-5b6e-7c00-8d00-0000000000d1/v2".to_owned(),

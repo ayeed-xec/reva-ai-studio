@@ -229,13 +229,23 @@ const serverLab = {
   notebook_file: 'lab.ipynb',
   grading_assignment: null,
   runtime: {
-    lab_allows: 'gpu',
-    gpu_open: true,
-    gpu_closed_because: null,
+    lab_allows: 'server',
+    machines: [
+      {
+        kind: 'cpu_server',
+        name: 'CPU server',
+        detail: '2 GB memory on a REVA server.',
+        gpu_gb: null,
+        free: null,
+        open: true,
+        closed_because: null,
+      },
+    ],
     minutes_left: 30,
     minutes_per_day: 30,
-    sizes_gb: [48],
   },
+  objective: null,
+  steps: [],
 };
 
 function run(changes: Partial<KaggleRun>): KaggleRun {

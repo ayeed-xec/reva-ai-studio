@@ -5,7 +5,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use studio_compute::names::ResourceName;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId, BookingsError};
-use studio_notebooks::{ClassGpu, LabCode, LabNotebook, RunsOn, ShelfError};
+use studio_notebooks::{ClassGpu, GpuShare, LabBrief, LabCode, LabNotebook, RunsOn, ShelfError};
 use studio_plugin::UserId;
 use studio_ports::blobs::BlobKey;
 use studio_ports::datasets::DatasetSlug;
@@ -95,7 +95,9 @@ pub async fn open_notebook(
     let row = sqlx::query(
         "SELECT l.slug, l.title, v.number, v.runtime::text AS runtime, v.memory_mb, \
          g.assignment_id AS grading_assignment, \
-         lv.manifest -> 'dataset' ->> 'library_slug' AS dataset \
+         lv.manifest -> 'dataset' ->> 'library_slug' AS dataset, \
+         COALESCE(lv.manifest ->> 'objective', l.summary) AS objective, \
+         ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(lv.manifest -> 'steps') = 'array' THEN lv.manifest -> 'steps' ELSE '[]'::jsonb END)) AS steps \
          FROM labs_assignments a \
          JOIN labs_labs l ON l.id = a.lab_id \
          JOIN labs_versions v ON v.lab_id = a.lab_id AND v.number = a.version \
@@ -117,7 +119,9 @@ pub async fn open_notebook(
     }
     let trial = sqlx::query(
         "SELECT t.slug, t.title, t.runtime::text AS runtime, t.memory_mb, \
-         lv.manifest -> 'dataset' ->> 'library_slug' AS dataset \
+         lv.manifest -> 'dataset' ->> 'library_slug' AS dataset, \
+         COALESCE(lv.manifest ->> 'objective', l.summary) AS objective, \
+         ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(lv.manifest -> 'steps') = 'array' THEN lv.manifest -> 'steps' ELSE '[]'::jsonb END)) AS steps \
          FROM labs_trials t \
          LEFT JOIN labs_labs l ON l.id = t.lab_id \
          LEFT JOIN labs_library_versions lv \
@@ -154,6 +158,13 @@ fn runs_on(row: &PgRow) -> Result<RunsOn, Box<dyn Error>> {
     )
 }
 
+fn brief(row: &PgRow) -> Result<LabBrief, Box<dyn Error>> {
+    Ok(LabBrief {
+        objective: row.try_get("objective")?,
+        steps: row.try_get("steps")?,
+    })
+}
+
 fn declared(row: &PgRow) -> Result<Vec<DatasetSlug>, Box<dyn Error>> {
     Ok(row
         .try_get::<Option<String>, _>("dataset")?
@@ -171,31 +182,36 @@ fn decode_trial(trial: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>>
         files: BlobKey::new(format!("trials/{trial}/files"))?,
         grading_assignment: None,
         datasets: declared(row)?,
+        brief: brief(row)?,
     })
 }
 
 pub async fn class_gpu(pool: &PgPool, now: OffsetDateTime) -> Result<ClassGpu, ShelfError> {
-    let rows: Vec<(i32, bool)> = sqlx::query_as(
-        "SELECT s.size_gb, NOT EXISTS ( \
-           SELECT 1 FROM booking_bookings b \
-           WHERE b.slice_id = s.id AND b.state IN ('confirmed', 'active') \
-             AND b.starts_at <= $1 AND b.ends_at > $1) \
+    let rows: Vec<(String, i32, bool)> = sqlx::query_as(
+        "SELECT regexp_replace(s.resource, '^nvidia\\.com/', '') AS name, s.size_gb, \
+           bool_or(NOT EXISTS ( \
+             SELECT 1 FROM booking_bookings b \
+             WHERE b.slice_id = s.id AND b.state IN ('confirmed', 'active') \
+               AND b.starts_at <= $1 AND b.ends_at > $1)) AS free \
          FROM booking_slices s \
-         WHERE s.pool = 'student' AND s.bookable AND s.in_service",
+         WHERE s.pool = 'student' AND s.bookable AND s.in_service \
+         GROUP BY 1, 2 ORDER BY 2, 1",
     )
     .bind(now)
     .fetch_all(pool)
     .await
     .map_err(|error| ShelfError(error.to_string()))?;
-    let mut sizes_gb: Vec<u16> = rows
-        .iter()
-        .filter_map(|(size, _)| u16::try_from(*size).ok())
-        .collect();
-    sizes_gb.sort_unstable();
-    sizes_gb.dedup();
     Ok(ClassGpu {
-        sizes_gb,
-        free: rows.iter().any(|(_, free)| *free),
+        shares: rows
+            .into_iter()
+            .filter_map(|(name, size, free)| {
+                Some(GpuShare {
+                    name,
+                    size_gb: u16::try_from(size).ok()?,
+                    free,
+                })
+            })
+            .collect(),
     })
 }
 
@@ -216,6 +232,7 @@ fn decode_notebook(lab: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>
         files: BlobKey::new(format!("labs/{}/v{version}", lab.simple()))?,
         grading_assignment: row.try_get("grading_assignment")?,
         datasets: declared(row)?,
+        brief: brief(row)?,
     })
 }
 

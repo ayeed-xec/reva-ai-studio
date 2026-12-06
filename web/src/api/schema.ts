@@ -6354,6 +6354,8 @@ export interface components {
             grading_assignment: string | null;
             datasets_too_large: boolean;
             runtime: components["schemas"]["NotebookRuntimeOffer"];
+            objective: string | null;
+            steps: string[];
         };
         NotebookVersion: {
             id: string;
@@ -8175,13 +8177,21 @@ export interface components {
             subscribed: boolean;
         };
         NotebookRuntimeOffer: {
-            lab_allows: "browser" | "gpu" | "either";
-            gpu_open: boolean;
-            gpu_closed_because: string | null;
+            lab_allows: "browser" | "server" | "either";
+            machines: components["schemas"]["NotebookMachine"][];
             minutes_left: number;
             minutes_per_day: number;
-            sizes_gb: number[];
         };
+        NotebookMachine: {
+            kind: components["schemas"]["NotebookMachineKind"];
+            name: string;
+            detail: string;
+            gpu_gb: number | null;
+            free: boolean | null;
+            open: boolean;
+            closed_because: string | null;
+        };
+        NotebookMachineKind: "browser" | "cpu_server" | "gpu";
     };
     responses: never;
     parameters: never;
@@ -17261,7 +17271,8 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    runtime?: "browser" | "gpu";
+                    runtime?: components["schemas"]["NotebookMachineKind"];
+                    gpu_gb?: number;
                 };
             };
         };

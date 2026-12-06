@@ -24,7 +24,13 @@ pub trait LabShelf: Send + Sync {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClassGpu {
-    pub sizes_gb: Vec<u16>,
+    pub shares: Vec<GpuShare>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GpuShare {
+    pub name: String,
+    pub size_gb: u16,
     pub free: bool,
 }
 
@@ -36,6 +42,13 @@ pub struct LabNotebook {
     pub files: BlobKey,
     pub grading_assignment: Option<Uuid>,
     pub datasets: Vec<DatasetSlug>,
+    pub brief: LabBrief,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LabBrief {
+    pub objective: Option<String>,
+    pub steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
