@@ -9,8 +9,24 @@ Every change that reaches `main` is listed here under the release that first shi
 - **A notebook page that looks like Colab**: browser notebooks open straight into the lab's notebook in the studio's colours, with a slim toolbar (**Run all**, **Restart**, **Add code**, **Add text**), no menu bar or launcher, and the file browser folded away. Python starts by itself, so **Select Kernel** no longer appears on open or after Save, and the page says **Starting Python in your browser…** until Python is ready, then shows the runtime and Python's state. RUNBOOK 11.10.
 - **Submit my work from the notebook**: the notebook page saves the notebook and submits it to grading in one press. Downloading the `.ipynb` and uploading it stays available as **Upload a file instead**.
 - **Choose where a notebook runs**: on labs whose faculty allow it, students pick **This browser (CPU)** or a **GPU pool**, sized from the class GPU shares. The GPU is only for their own assigned lab notebooks, counts against a daily allowance (**GPU minutes a day for each student**, 30 by default, reset at midnight India time), and is greyed out with the reason when the allowance is used, no share is free, or no JupyterHub is set up (**GPU notebooks aren't set up yet**, as on rivo today). Faculty set a lab version to **Students choose** (runtime `either`); training-slice labs cannot be (migration 0068).
-
+- **The notebook page looks like part of the studio**:
+  - JupyterLab's left icon strip, status bar and toolbar are gone. Cells are cards in the studio's style, with a run button in the gutter and a hover toolbar to move or delete a cell.
+  - The studio header above the notebook shows the machine, whether Python is ready, and **Saved 10 s ago**.
+  - The studio's own toolbar runs JupyterLab: **Run cell**, **Run all**, **Interrupt**, **Restart**, **+ Code**, **+ Text**, **Save**, **Download .ipynb**, **Download .py** and **Shortcuts**. The notebook autosaves every 30 seconds.
+  - RUNBOOK 11.10.
+- **Choose a machine like Colab's Change runtime type**:
+  - **Machine** opens a dialog listing **CPU (runs in your browser)**, **CPU server** with its memory, and each kind of class GPU share with its GPU memory and whether one is free now. It also shows the GPU minutes left today.
+  - Each closed machine says why: the lab is browser-only, server notebooks aren't set up, today's minutes are used, every share is busy, or it isn't the student's lab.
+  - The choice is remembered for each lab. The lab's own setting still wins, and the server checks the choice again on **Start**.
+  - A CPU server uses no GPU minutes.
+  - This replaces the two-option picker.
+- **A lab panel beside the notebook**, with four tabs:
+  - **Lab**: the objective and steps, the due date, points and the latest grading result, which refreshes while grading runs.
+  - **Datasets**: every file under `datasets/`, with **Copy path** and a preview of the first rows of a CSV.
+  - **Contents**: the headings in text cells.
+  - **Ask AI**: under a cell that stopped with an error, **Explain this error** and **Hint** send only that cell and its traceback to the class model, in tutor mode and against the student's chat budget. Hidden checks and solutions are never sent.
 - **Fine-tuning is off for students**: students no longer hold `finetune.run`, so Fine-tune leaves their menu and the class fine-tune endpoints refuse them. Faculty and researchers keep it. Giving it back to a student will need the faculty's and an administrator's approval (migration 0066).
+: students no longer hold `finetune.run`, so Fine-tune leaves their menu and the class fine-tune endpoints refuse them. Faculty and researchers keep it. Giving it back to a student will need the faculty's and an administrator's approval (migration 0066).
 
 ### Faculty
 

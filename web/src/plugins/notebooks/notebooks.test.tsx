@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { fireEvent, within } from '@testing-library/react';
+import { cleanup, fireEvent, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -8,7 +8,7 @@ import { failApi, serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
-import type { NotebookPage, RuntimeOffer } from './api';
+import type { Machine, NotebookPage, RuntimeOffer } from './api';
 
 const lab = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01';
 const path = `/notebooks/${lab}`;
@@ -26,22 +26,41 @@ const studentNav: ShellNav = {
   ],
 };
 
+const BROWSER_ONLY = 'Your faculty set this lab to run in your browser.';
+
+function machine(changes: Partial<Machine> & Pick<Machine, 'kind' | 'name'>): Machine {
+  return { detail: 'A machine.', gpu_gb: null, free: null, open: true, closed_because: null, ...changes };
+}
+
 const browserOnly: RuntimeOffer = {
   lab_allows: 'browser',
-  gpu_open: false,
-  gpu_closed_because: 'Your faculty set this lab to run in your browser.',
+  machines: [
+    machine({ kind: 'browser', name: 'CPU (runs in your browser)', detail: 'Nothing to install.' }),
+    machine({ kind: 'cpu_server', name: 'CPU server', open: false, closed_because: BROWSER_ONLY }),
+    machine({ kind: 'gpu', name: 'GPU', open: false, closed_because: BROWSER_ONLY }),
+  ],
   minutes_left: 30,
   minutes_per_day: 30,
-  sizes_gb: [],
 };
 
 const studentsChoose: RuntimeOffer = {
   lab_allows: 'either',
-  gpu_open: true,
-  gpu_closed_because: null,
-  minutes_left: 30,
+  machines: [
+    machine({ kind: 'browser', name: 'CPU (runs in your browser)', detail: 'Nothing to install.' }),
+    machine({ kind: 'cpu_server', name: 'CPU server', detail: '4 GB memory on a REVA server.' }),
+    machine({ kind: 'gpu', name: 'GPU mig-3g.48gb', detail: '48 GB GPU memory, a class share.', gpu_gb: 48, free: true }),
+    machine({
+      kind: 'gpu',
+      name: 'GPU a100-80gb',
+      detail: '80 GB GPU memory, a class share.',
+      gpu_gb: 80,
+      free: false,
+      open: false,
+      closed_because: 'Every share of this size is busy right now. Try again in a few minutes.',
+    }),
+  ],
+  minutes_left: 12,
   minutes_per_day: 30,
-  sizes_gb: [48],
 };
 
 const yearOne: NotebookPage = {
@@ -54,6 +73,8 @@ const yearOne: NotebookPage = {
   notebook_file: 'intro.ipynb',
   grading_assignment: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
   runtime: browserOnly,
+  objective: 'Use NumPy arrays to summarise sensor readings.',
+  steps: ['Load the readings.', 'Find the mean temperature.'],
 };
 
 const transformers: NotebookPage = {
@@ -63,7 +84,54 @@ const transformers: NotebookPage = {
   server: 'stopped',
   address: 'https://notebooks.example.org/jupyter/user/0190a1b2/lab/tree/labs/x',
   grading_assignment: null,
-  runtime: { ...browserOnly, lab_allows: 'gpu', gpu_open: true, gpu_closed_because: null, sizes_gb: [48] },
+  runtime: {
+    ...browserOnly,
+    lab_allows: 'server',
+    machines: [
+      machine({ kind: 'browser', name: 'CPU (runs in your browser)', open: false, closed_because: 'Your faculty set this lab to run on a CPU server.' }),
+      machine({ kind: 'cpu_server', name: 'CPU server', detail: '2 GB memory on a REVA server.' }),
+    ],
+  },
+};
+
+const grading = {
+  assignment: {
+    assignment_id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
+    lab_id: lab,
+    batch_id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a41',
+    due_at: '2026-12-20T18:29:00Z',
+    title: 'Arrays with NumPy',
+    time_limit_seconds: 600,
+    points_possible: 10,
+    released_at: '2026-12-01T00:00:00Z',
+  },
+  extension: null,
+  submissions: [
+    {
+      id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a31',
+      submitted_at: '2026-12-05T10:00:00Z',
+      late: false,
+      state: 'graded',
+      detail: null,
+      score: { points: 7, points_possible: 10 },
+      has_executed_notebook: true,
+    },
+  ],
+  result: {
+    submission_id: '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a31',
+    checks: [],
+    feedback: {
+      first_failing_check: {
+        position: 3,
+        name: 'mean temperature',
+        message: 'expected 21.5',
+        hint: 'Use the temperature column only.',
+        text: 'Check 3, mean temperature: expected 21.5',
+      },
+      crash: null,
+    },
+    adjustments: [],
+  },
 };
 
 const jargon = /\b(hub|kernel|token|jupyterlite|spec)\b/i;
@@ -74,7 +142,9 @@ function serveStart(page: NotebookPage) {
 
 describe('notebook', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     server.use(
+      serveApi(`/api/grading/my/assignments/${grading.assignment.assignment_id}`, grading),
       serveApi(`/api/notebooks/labs/${lab}/versions`, {
         lab_title: 'Arrays with NumPy',
         student_name: null,
@@ -205,45 +275,181 @@ describe('notebook', () => {
     expect(document.body.textContent).not.toMatch(jargon);
   });
 
-  it('lets_a_student_choose_a_gpu_share_only_when_the_lab_allows_it', async () => {
-    let asked: unknown = null;
+  it('lists_every_machine_with_its_reason_and_remembers_the_choice_for_the_lab', async () => {
+    const asked: unknown[] = [];
     server.use(
       serveApi(`/api/notebooks/labs/${lab}`, { ...yearOne, runtime: studentsChoose }),
       http.post(`*/api/notebooks/labs/${lab}/start`, async ({ request }) => {
-        asked = await request.json();
+        asked.push(await request.json());
         return HttpResponse.json({ ...yearOne, runs_in: 'server', server: 'starting', runtime: studentsChoose });
       }),
     );
     renderStudio({ plugins, nav: studentNav, path });
 
-    const picker = await screen.findByRole('group', { name: 'Where should this notebook run?' });
-    expect(within(picker).getByRole('radio', { name: 'This browser (CPU)' })).toBeChecked();
-    expect(within(picker).getByText('30 of 30 GPU minutes left today. They reset at midnight.')).toBeInTheDocument();
-    await userEvent.click(within(picker).getByRole('radio', { name: 'GPU pool (48 GB class share)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Machine: CPU (runs in your browser)' }));
+    const dialog = screen.getByRole('dialog', { name: 'Change machine' });
+    expect(within(dialog).getByRole('radio', { name: 'CPU (runs in your browser)' })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: 'CPU server' })).toHaveAccessibleDescription(
+      '4 GB memory on a REVA server.',
+    );
+    const busy = within(dialog).getByRole('radio', { name: 'GPU a100-80gb' });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAccessibleDescription(
+      '80 GB GPU memory, a class share. Every share of this size is busy right now. Try again in a few minutes.',
+    );
+    expect(within(dialog).getByText('Free now')).toBeInTheDocument();
+    expect(within(dialog).getByText('12 of 30 GPU minutes left today. They reset at midnight.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'GPU mig-3g.48gb' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use this machine' }));
     await userEvent.click(screen.getByRole('button', { name: 'Start' }));
 
-    expect(asked).toEqual({ runtime: 'gpu' });
+    expect(asked).toEqual([{ runtime: 'gpu', gpu_gb: 48 }]);
+    cleanup();
+    renderStudio({ plugins, nav: studentNav, path });
+    expect(await screen.findByRole('button', { name: 'Machine: GPU mig-3g.48gb' })).toBeInTheDocument();
   });
 
-  it('greys_the_gpu_out_with_the_reason_when_it_is_closed', async () => {
+  it('keeps_the_lab_setting_and_says_why_other_machines_are_closed', async () => {
+    let asked: unknown = null;
+    window.localStorage.setItem(`reva.notebook.machine.${lab}`, JSON.stringify({ kind: 'gpu', gpu_gb: 48 }));
     server.use(
-      serveApi(`/api/notebooks/labs/${lab}`, {
-        ...yearOne,
-        runtime: { ...studentsChoose, gpu_open: false, gpu_closed_because: "GPU notebooks aren't set up yet." },
+      serveApi(`/api/notebooks/labs/${lab}`, yearOne),
+      http.post(`*/api/notebooks/labs/${lab}/start`, async ({ request }) => {
+        asked = await request.json();
+        return HttpResponse.json(yearOne);
       }),
     );
     renderStudio({ plugins, nav: studentNav, path });
 
-    const gpu = await screen.findByRole('radio', { name: 'GPU pool (48 GB class share)' });
-    expect(gpu).toBeDisabled();
-    expect(gpu).toHaveAccessibleDescription("GPU notebooks aren't set up yet.");
+    await userEvent.click(await screen.findByRole('button', { name: 'Machine: CPU (runs in your browser)' }));
+    const dialog = screen.getByRole('dialog', { name: 'Change machine' });
+    for (const name of ['CPU server', 'GPU']) {
+      const closed = within(dialog).getByRole('radio', { name });
+      expect(closed).toBeDisabled();
+      expect(closed).toHaveAccessibleDescription(`A machine. ${BROWSER_ONLY}`);
+    }
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+
+    expect(asked).toEqual({});
   });
 
-  it('shows_no_picker_for_a_browser_only_lab', async () => {
+  it('sends_only_the_cell_and_its_error_when_asking_the_class_model', async () => {
+    let asked: unknown = null;
+    let calls = 0;
+    server.use(
+      serveApi(`/api/notebooks/labs/${lab}`, yearOne),
+      serveStart(yearOne),
+      serveApi('/api/chat/models', { models: [{ id: 'class-small', tier: 'student', vision: false }], embedding_models: [] }),
+      http.post('*/api/chat/completions', async ({ request }) => {
+        calls += 1;
+        asked = await request.json();
+        return new HttpResponse(
+          'event: token\ndata: {"text":"Look at the second line."}\n\nevent: done\ndata: {"reason":"stop","prompt_tokens":40,"completion_tokens":6}\n\n',
+          { headers: { 'content-type': 'text/event-stream' } },
+        );
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path });
+    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Notebook for Arrays with NumPy');
+    fireEvent.load(frame);
+
+    const traceback = ['\u001b[0;31mTypeError\u001b[0m Traceback', "TypeError: unsupported operand type(s) for /: 'float' and 'method'"];
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: window.location.origin,
+        source: frame.contentWindow,
+        data: {
+          type: 'reva-ask',
+          mode: 'hint',
+          source: 'readings.mean() / readings.count',
+          error: { ename: 'TypeError', evalue: 'unsupported operand', traceback },
+          checks: 'def test_hidden(): pass',
+        },
+      }),
+    );
+
+    expect(await screen.findByText('Look at the second line.')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Ask AI' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('tab', { name: 'Lab' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Ask AI' }));
+    expect(screen.getByText('Look at the second line.')).toBeInTheDocument();
+    expect(calls).toBe(1);
+    const body = asked as { model: string; messages: { role: string; content: string }[] };
+    expect(Object.keys(body).sort()).toEqual(['messages', 'model']);
+    expect(body.model).toBe('class-small');
+    expect(body.messages).toHaveLength(1);
+    const [message] = body.messages;
+    expect(message?.role).toBe('user');
+    expect(message?.content).toContain('readings.mean() / readings.count');
+    expect(message?.content).toContain("TypeError: unsupported operand type(s) for /: 'float' and 'method'");
+    expect(message?.content).toContain('Do not give me the answer');
+    expect(message?.content).not.toMatch(/test_hidden|checks\.py|solution\.ipynb/);
+    expect(message?.content).not.toContain('\u001b');
+  });
+
+  it('ignores_ask_messages_that_do_not_come_from_the_notebook', async () => {
+    server.use(serveApi(`/api/notebooks/labs/${lab}`, yearOne), serveStart(yearOne));
+    renderStudio({ plugins, nav: studentNav, path });
+    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    fireEvent.load(await screen.findByTitle('Notebook for Arrays with NumPy'));
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: window.location.origin,
+        source: window,
+        data: { type: 'reva-ask', mode: 'explain', source: 'x', error: { ename: 'E', evalue: 'v', traceback: [] } },
+      }),
+    );
+
+    expect(screen.getByRole('tab', { name: 'Lab' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('shows_the_lab_objective_steps_due_date_points_and_latest_result', async () => {
     server.use(serveApi(`/api/notebooks/labs/${lab}`, yearOne));
     renderStudio({ plugins, nav: studentNav, path });
 
-    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Where should this notebook run?' })).not.toBeInTheDocument();
+    const about = await screen.findByRole('region', { name: 'About this lab' });
+    expect(within(about).getByText('Use NumPy arrays to summarise sensor readings.')).toBeInTheDocument();
+    expect(within(about).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Load the readings.',
+      'Find the mean temperature.',
+    ]);
+    expect(await within(about).findByText('7 of 10 points')).toBeInTheDocument();
+    expect(within(about).getByText('Points').nextSibling).toHaveTextContent('10');
+    expect(within(about).getByText('Due').nextSibling).toHaveTextContent(/2026/);
+    expect(within(about).getByText('Check 3, mean temperature: expected 21.5')).toBeInTheDocument();
+    expect(within(about).getByText('Hint: Use the temperature column only.')).toBeInTheDocument();
+  });
+
+  it('lists_the_datasets_with_their_paths_and_previews_a_csv', async () => {
+    const user = userEvent.setup();
+    server.use(
+      serveApi(`/api/notebooks/labs/${lab}`, yearOne),
+      serveStart(yearOne),
+      http.get(`*/api/notebooks/lite/${lab}/api/contents/datasets/all.json`, () =>
+        HttpResponse.json({ content: [{ path: 'datasets/maintenance', type: 'directory', size: null }] }),
+      ),
+      http.get(`*/api/notebooks/lite/${lab}/api/contents/datasets/maintenance/all.json`, () =>
+        HttpResponse.json({ content: [{ path: 'datasets/maintenance/readings.csv', type: 'file', size: 2048 }] }),
+      ),
+      http.get(`*/api/notebooks/lite/${lab}/files/datasets/maintenance/readings.csv`, () =>
+        HttpResponse.text('machine,temperature\n"M-1, north",21.5\nM-2,22.0\n'),
+      ),
+    );
+    renderStudio({ plugins, nav: studentNav, path });
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    await user.click(await screen.findByRole('tab', { name: 'Datasets' }));
+
+    expect(await screen.findByText('datasets/maintenance/readings.csv')).toBeInTheDocument();
+    expect(screen.getByText('2 KB')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copy the path datasets/maintenance/readings.csv' }));
+    expect(await navigator.clipboard.readText()).toBe('datasets/maintenance/readings.csv');
+    await user.click(screen.getByRole('button', { name: 'Preview datasets/maintenance/readings.csv' }));
+
+    const table = await screen.findByRole('table', { name: 'First rows of datasets/maintenance/readings.csv' });
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['machine', 'temperature']);
+    expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['M-1, north', '21.5', 'M-2', '22.0']);
   });
 });

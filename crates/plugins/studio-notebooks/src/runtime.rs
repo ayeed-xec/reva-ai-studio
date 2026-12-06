@@ -3,6 +3,7 @@ use studio_plugin::PolicyField;
 use time::{OffsetDateTime, Time, UtcOffset};
 
 use crate::shelf::{ClassGpu, RunsOn};
+use std::num::NonZeroU32;
 
 mod store;
 
@@ -21,6 +22,7 @@ pub const STUDENT_GPU_MINUTES: PolicyField = PolicyField::number(
 #[serde(rename_all = "snake_case")]
 pub enum Choice {
     Browser,
+    CpuServer,
     Gpu,
 }
 
@@ -28,7 +30,7 @@ pub enum Choice {
 #[serde(rename_all = "snake_case")]
 pub enum LabAllows {
     Browser,
-    Gpu,
+    Server,
     Either,
 }
 
@@ -36,7 +38,7 @@ impl LabAllows {
     pub(crate) fn of(runs_on: RunsOn) -> Self {
         match runs_on {
             RunsOn::Browser => Self::Browser,
-            RunsOn::Server { .. } => Self::Gpu,
+            RunsOn::Server { .. } => Self::Server,
             RunsOn::Either { .. } => Self::Either,
         }
     }
@@ -48,67 +50,149 @@ pub(crate) struct Facts {
     pub(crate) own_lab: bool,
     pub(crate) minutes_left: u32,
     pub(crate) minutes_per_day: u32,
+    pub(crate) memory_mib: Option<NonZeroU32>,
     pub(crate) gpu: ClassGpu,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Machine {
+    kind: Choice,
+    name: String,
+    detail: String,
+    gpu_gb: Option<u16>,
+    free: Option<bool>,
+    open: bool,
+    closed_because: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuntimeOffer {
     lab_allows: LabAllows,
-    gpu_open: bool,
-    gpu_closed_because: Option<String>,
+    machines: Vec<Machine>,
     minutes_left: u32,
     minutes_per_day: u32,
-    sizes_gb: Vec<u16>,
 }
 
 impl RuntimeOffer {
-    pub(crate) fn new(lab_allows: LabAllows, facts: Facts) -> Self {
-        let closed = gpu_refusal(lab_allows, &facts);
+    pub(crate) fn new(lab_allows: LabAllows, facts: &Facts) -> Self {
         Self {
             lab_allows,
-            gpu_open: closed.is_none(),
-            gpu_closed_because: closed,
+            machines: machines(lab_allows, facts),
             minutes_left: facts.minutes_left,
             minutes_per_day: facts.minutes_per_day,
-            sizes_gb: facts.gpu.sizes_gb,
         }
     }
 
-    pub(crate) fn refusal(&self) -> Option<&str> {
-        self.gpu_closed_because.as_deref()
+    pub(crate) fn pick(&self, kind: Choice, gpu_gb: Option<u16>) -> Result<Option<u16>, String> {
+        let wanted: Vec<&Machine> = self
+            .machines
+            .iter()
+            .filter(|machine| {
+                machine.kind == kind && (gpu_gb.is_none() || machine.gpu_gb == gpu_gb)
+            })
+            .collect();
+        match wanted.iter().find(|machine| machine.open) {
+            Some(machine) => Ok(machine.gpu_gb),
+            None => Err(wanted
+                .first()
+                .and_then(|machine| machine.closed_because.clone())
+                .unwrap_or_else(|| "That machine is not offered for this lab.".to_owned())),
+        }
     }
 }
 
-pub(crate) fn gpu_refusal(lab_allows: LabAllows, facts: &Facts) -> Option<String> {
-    if lab_allows == LabAllows::Browser {
-        return Some("Your faculty set this lab to run in your browser.".to_owned());
+const BROWSER_ONLY: &str = "Your faculty set this lab to run in your browser.";
+const SERVER_ONLY: &str = "Your faculty set this lab to run on a CPU server.";
+const NO_HUB: &str = "GPU and server notebooks aren't set up yet.";
+const NOT_YOURS: &str = "Machines are only for the lab notebooks your faculty assigned to you.";
+
+fn gigabytes(memory_mib: NonZeroU32) -> String {
+    let tenths = (memory_mib.get() * 10 + 512) / 1024;
+    if tenths.is_multiple_of(10) {
+        format!("{}", tenths / 10)
+    } else {
+        format!("{}.{}", tenths / 10, tenths % 10)
     }
-    if !facts.hub {
-        return Some("GPU notebooks aren't set up yet.".to_owned());
+}
+
+pub(crate) fn machines(lab_allows: LabAllows, facts: &Facts) -> Vec<Machine> {
+    let server_closed = match lab_allows {
+        LabAllows::Browser => Some(BROWSER_ONLY),
+        _ if !facts.hub => Some(NO_HUB),
+        LabAllows::Either if !facts.own_lab => Some(NOT_YOURS),
+        _ => None,
+    };
+    let gpu_closed = match lab_allows {
+        LabAllows::Server => Some(SERVER_ONLY.to_owned()),
+        _ => server_closed.map(str::to_owned),
     }
-    if lab_allows == LabAllows::Gpu {
-        return None;
+    .or_else(|| {
+        if facts.minutes_per_day == 0 {
+            Some("GPU time for lab notebooks is turned off.".to_owned())
+        } else if facts.minutes_left == 0 {
+            Some(format!(
+                "You have used today's {} GPU minutes. They come back at midnight.",
+                facts.minutes_per_day
+            ))
+        } else {
+            None
+        }
+    });
+    let mut list = vec![
+        Machine {
+            kind: Choice::Browser,
+            name: "CPU (runs in your browser)".to_owned(),
+            detail: "Nothing to install. Good for pandas and scikit-learn; no PyTorch.".to_owned(),
+            gpu_gb: None,
+            free: None,
+            open: lab_allows != LabAllows::Server,
+            closed_because: (lab_allows == LabAllows::Server).then(|| SERVER_ONLY.to_owned()),
+        },
+        Machine {
+            kind: Choice::CpuServer,
+            name: "CPU server".to_owned(),
+            detail: facts.memory_mib.map_or_else(
+                || "Runs on a REVA server.".to_owned(),
+                |memory| format!("{} GB memory on a REVA server.", gigabytes(memory)),
+            ),
+            gpu_gb: None,
+            free: None,
+            open: server_closed.is_none(),
+            closed_because: server_closed.map(str::to_owned),
+        },
+    ];
+    if facts.gpu.shares.is_empty() {
+        list.push(Machine {
+            kind: Choice::Gpu,
+            name: "GPU".to_owned(),
+            detail: "A class GPU share.".to_owned(),
+            gpu_gb: None,
+            free: None,
+            open: false,
+            closed_because: Some(
+                gpu_closed
+                    .clone()
+                    .unwrap_or_else(|| "No class GPU shares are set up yet.".to_owned()),
+            ),
+        });
     }
-    if !facts.own_lab {
-        return Some(
-            "A GPU is only for the lab notebooks your faculty assigned to you.".to_owned(),
-        );
+    for share in &facts.gpu.shares {
+        let closed = gpu_closed.clone().or_else(|| {
+            (!share.free).then(|| {
+                "Every share of this size is busy right now. Try again in a few minutes.".to_owned()
+            })
+        });
+        list.push(Machine {
+            kind: Choice::Gpu,
+            name: format!("GPU {}", share.name),
+            detail: format!("{} GB GPU memory, a class share.", share.size_gb),
+            gpu_gb: Some(share.size_gb),
+            free: Some(share.free),
+            open: closed.is_none(),
+            closed_because: closed,
+        });
     }
-    if facts.minutes_per_day == 0 {
-        return Some("GPU time for lab notebooks is turned off.".to_owned());
-    }
-    if facts.minutes_left == 0 {
-        return Some(format!(
-            "You have used today's {} GPU minutes. They come back at midnight.",
-            facts.minutes_per_day
-        ));
-    }
-    if !facts.gpu.free {
-        return Some(
-            "Every class GPU share is busy right now. Try again in a few minutes.".to_owned(),
-        );
-    }
-    None
+    list
 }
 
 fn india() -> UtcOffset {
@@ -122,6 +206,7 @@ pub(crate) fn day_start(now: OffsetDateTime) -> OffsetDateTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shelf::GpuShare;
 
     fn facts() -> Facts {
         Facts {
@@ -129,59 +214,149 @@ mod tests {
             own_lab: true,
             minutes_left: 30,
             minutes_per_day: 30,
+            memory_mib: NonZeroU32::new(4096),
             gpu: ClassGpu {
-                sizes_gb: vec![48],
-                free: true,
+                shares: vec![
+                    GpuShare {
+                        name: "mig-3g.48gb".to_owned(),
+                        size_gb: 48,
+                        free: true,
+                    },
+                    GpuShare {
+                        name: "a100-80gb".to_owned(),
+                        size_gb: 80,
+                        free: false,
+                    },
+                ],
             },
         }
     }
 
+    fn reasons(lab_allows: LabAllows, facts: &Facts) -> Vec<(Choice, Option<String>)> {
+        machines(lab_allows, facts)
+            .into_iter()
+            .map(|machine| (machine.kind, machine.closed_because))
+            .collect()
+    }
+
     #[test]
-    fn a_student_may_choose_a_gpu_for_their_own_lab_when_a_share_is_free() {
-        assert_eq!(gpu_refusal(LabAllows::Either, &facts()), None);
+    fn a_student_sees_every_machine_with_sizes_and_which_shares_are_free() {
+        let list = machines(LabAllows::Either, &facts());
+        let names: Vec<(&str, &str, bool)> = list
+            .iter()
+            .map(|machine| (machine.name.as_str(), machine.detail.as_str(), machine.open))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (
+                    "CPU (runs in your browser)",
+                    "Nothing to install. Good for pandas and scikit-learn; no PyTorch.",
+                    true
+                ),
+                ("CPU server", "4 GB memory on a REVA server.", true),
+                ("GPU mig-3g.48gb", "48 GB GPU memory, a class share.", true),
+                ("GPU a100-80gb", "80 GB GPU memory, a class share.", false),
+            ]
+        );
+        assert_eq!(list[3].free, Some(false));
     }
 
     #[test]
     fn the_lab_setting_wins_over_the_student() {
-        assert!(gpu_refusal(LabAllows::Browser, &facts()).is_some());
+        let browser = reasons(LabAllows::Browser, &facts());
+        assert_eq!(browser[0].1, None);
+        assert!(
+            browser[1..]
+                .iter()
+                .all(|(_, reason)| reason.as_deref() == Some(BROWSER_ONLY))
+        );
+        let server = reasons(LabAllows::Server, &facts());
+        assert_eq!(server[0].1.as_deref(), Some(SERVER_ONLY));
+        assert_eq!(server[1].1, None);
+        assert_eq!(server[2].1.as_deref(), Some(SERVER_ONLY));
         let elsewhere = Facts {
             own_lab: false,
             ..facts()
         };
-        assert_eq!(gpu_refusal(LabAllows::Gpu, &elsewhere), None);
-        assert!(gpu_refusal(LabAllows::Either, &elsewhere).is_some());
+        assert_eq!(reasons(LabAllows::Server, &elsewhere)[1].1, None);
+        assert_eq!(
+            reasons(LabAllows::Either, &elsewhere)[1].1.as_deref(),
+            Some(NOT_YOURS)
+        );
     }
 
     #[test]
-    fn no_hub_closes_the_gpu_with_a_plain_reason() {
+    fn no_hub_closes_every_server_machine_with_a_plain_reason() {
         let none = Facts {
             hub: false,
             ..facts()
         };
-        assert_eq!(
-            gpu_refusal(LabAllows::Either, &none).as_deref(),
-            Some("GPU notebooks aren't set up yet.")
+        let list = reasons(LabAllows::Either, &none);
+        assert_eq!(list[0].1, None);
+        assert!(
+            list[1..]
+                .iter()
+                .all(|(_, reason)| reason.as_deref() == Some(NO_HUB))
         );
     }
 
     #[test]
-    fn a_used_allowance_or_a_busy_cluster_closes_the_gpu() {
+    fn used_minutes_close_the_gpus_but_not_the_cpu_server() {
         let used = Facts {
             minutes_left: 0,
             ..facts()
         };
-        let busy = Facts {
-            gpu: ClassGpu {
-                sizes_gb: vec![48],
-                free: false,
-            },
-            ..facts()
-        };
+        let list = reasons(LabAllows::Either, &used);
+        assert_eq!(list[1].1, None);
         assert!(
-            gpu_refusal(LabAllows::Either, &used)
+            list[2]
+                .1
+                .as_deref()
                 .is_some_and(|reason| reason.contains("today's 30 GPU minutes"))
         );
-        assert!(gpu_refusal(LabAllows::Either, &busy).is_some());
+        let off = Facts {
+            minutes_per_day: 0,
+            ..facts()
+        };
+        assert_eq!(
+            reasons(LabAllows::Either, &off)[2].1.as_deref(),
+            Some("GPU time for lab notebooks is turned off.")
+        );
+    }
+
+    #[test]
+    fn no_shares_still_shows_a_closed_gpu_with_its_reason() {
+        let bare = Facts {
+            gpu: ClassGpu::default(),
+            ..facts()
+        };
+        let list = machines(LabAllows::Either, &bare);
+        assert_eq!(list.len(), 3);
+        assert_eq!(
+            list[2].closed_because.as_deref(),
+            Some("No class GPU shares are set up yet.")
+        );
+    }
+
+    #[test]
+    fn picking_a_busy_share_gives_its_reason_and_a_free_one_its_size() {
+        let offer = RuntimeOffer::new(LabAllows::Either, &facts());
+        assert_eq!(offer.pick(Choice::Gpu, None), Ok(Some(48)));
+        assert_eq!(offer.pick(Choice::Gpu, Some(48)), Ok(Some(48)));
+        assert!(
+            offer
+                .pick(Choice::Gpu, Some(80))
+                .is_err_and(|reason| reason.contains("busy"))
+        );
+        assert_eq!(offer.pick(Choice::CpuServer, None), Ok(None));
+        assert!(offer.pick(Choice::Gpu, Some(12)).is_err());
+    }
+
+    #[test]
+    fn memory_reads_in_gigabytes() {
+        assert_eq!(gigabytes(NonZeroU32::MIN.saturating_add(1023)), "1");
+        assert_eq!(gigabytes(NonZeroU32::MIN.saturating_add(1535)), "1.5");
     }
 
     #[test]

@@ -11490,12 +11490,12 @@
                 "type": "object",
                 "properties": {
                   "runtime": {
-                    "description": "Where to run a lab that lets the student choose; the browser when left out.",
-                    "type": "string",
-                    "enum": [
-                      "browser",
-                      "gpu"
-                    ]
+                    "description": "The machine to run on; the lab's own setting decides when left out.",
+                    "$ref": "#/components/schemas/NotebookMachineKind"
+                  },
+                  "gpu_gb": {
+                    "description": "Which class GPU share size to use; the smallest free one when left out.",
+                    "type": "integer"
                   }
                 }
               }
@@ -30515,7 +30515,9 @@
           "notebook_file",
           "grading_assignment",
           "datasets_too_large",
-          "runtime"
+          "runtime",
+          "objective",
+          "steps"
         ],
         "properties": {
           "title": {
@@ -30570,6 +30572,20 @@
           },
           "runtime": {
             "$ref": "#/components/schemas/NotebookRuntimeOffer"
+          },
+          "objective": {
+            "description": "What the lab asks the student to do; null when the lab has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "description": "The lab's steps, in order.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -39803,55 +39819,98 @@
       },
       "NotebookRuntimeOffer": {
         "type": "object",
-        "description": "Where the notebook may run: in the browser or on a class GPU share, and why the GPU is closed when it is.",
+        "description": "The machines this notebook may run on, each open or closed with the reason, and the caller's GPU minutes today.",
         "required": [
           "lab_allows",
-          "gpu_open",
-          "gpu_closed_because",
+          "machines",
           "minutes_left",
-          "minutes_per_day",
-          "sizes_gb"
+          "minutes_per_day"
         ],
         "properties": {
           "lab_allows": {
-            "description": "The lab's own setting: browser only, needs a GPU, or the student chooses.",
+            "description": "The lab's own setting: browser only, a CPU server only, or the student chooses.",
             "type": "string",
             "enum": [
               "browser",
-              "gpu",
+              "server",
               "either"
             ]
           },
-          "gpu_open": {
-            "description": "Whether the caller may start this notebook on a class GPU share now.",
-            "type": "boolean"
-          },
-          "gpu_closed_because": {
-            "description": "Why the GPU is closed, in plain words; null when it is open.",
-            "type": [
-              "string",
-              "null"
-            ]
+          "machines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookMachine"
+            }
           },
           "minutes_left": {
-            "description": "GPU minutes the caller has left today; the allowance resets at midnight India time.",
+            "description": "GPU minutes the caller has left today.",
             "type": "integer",
             "minimum": 0
           },
           "minutes_per_day": {
-            "description": "The daily GPU allowance in minutes.",
+            "description": "GPU minutes each student gets a day; 0 when GPU time is off.",
             "type": "integer",
             "minimum": 0
-          },
-          "sizes_gb": {
-            "description": "The sizes of the class GPU shares that can be booked, in GB.",
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "minimum": 0
-            }
           }
         }
+      },
+      "NotebookMachine": {
+        "type": "object",
+        "description": "One machine the notebook could run on.",
+        "required": [
+          "kind",
+          "name",
+          "detail",
+          "gpu_gb",
+          "free",
+          "open",
+          "closed_because"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NotebookMachineKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "detail": {
+            "description": "Memory and what the machine is good for, in plain words.",
+            "type": "string"
+          },
+          "gpu_gb": {
+            "description": "GPU memory of a class GPU share; null for other machines.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "free": {
+            "description": "Whether a share of this size is free now; null for machines that are not GPU shares.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "open": {
+            "description": "Whether the caller may start the notebook on this machine now.",
+            "type": "boolean"
+          },
+          "closed_because": {
+            "description": "Why the machine is closed, in plain words; null when it is open.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "NotebookMachineKind": {
+        "type": "string",
+        "enum": [
+          "browser",
+          "cpu_server",
+          "gpu"
+        ]
       }
     }
   }

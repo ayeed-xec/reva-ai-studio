@@ -55,16 +55,49 @@ fn the_browser_notebook_opens_one_document_in_the_studio_theme() -> TestResult {
 }
 
 #[test]
-fn the_slim_toolbar_has_run_all_restart_add_code_and_add_text() -> TestResult {
+fn the_notebook_shows_studio_cells_without_the_jupyterlab_chrome() -> TestResult {
     let overrides = overrides()?;
-    let labels: Vec<&str> = overrides["@jupyterlab/notebook-extension:panel"]["toolbar"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item["label"].as_str())
-        .collect();
+    let style = fs::read_to_string(deploy().join("jupyterlite/reva-theme/style/index.css"))?;
+    let theme = fs::read_to_string(deploy().join("jupyterlite/reva-theme/index.js"))?;
 
-    assert_eq!(labels, ["Run all", "Restart", "Add code", "Add text"]);
+    assert_eq!(
+        overrides["@jupyterlab/statusbar-extension:plugin"]["visible"],
+        false
+    );
+    assert_eq!(
+        overrides["@jupyterlab/docmanager-extension:plugin"]["autosaveInterval"],
+        30
+    );
+    for hidden in [
+        "#jp-main-statusbar",
+        "#jp-left-stack",
+        ".jp-NotebookPanel-toolbar",
+    ] {
+        assert!(style.contains(hidden), "{hidden} is not hidden");
+    }
+    for tool in [
+        "'Run this cell'",
+        "'Move cell up'",
+        "'Move cell down'",
+        "'Delete cell'",
+        "'Explain this error'",
+        "'Hint'",
+    ] {
+        assert!(theme.contains(tool), "{tool} is missing");
+    }
+    Ok(())
+}
+
+#[test]
+fn ask_ai_sends_only_the_cell_and_its_error_to_the_studio_page() -> TestResult {
+    let theme = fs::read_to_string(deploy().join("jupyterlite/reva-theme/index.js"))?;
+
+    assert!(
+        theme.contains(
+            "{ type: 'reva-ask', mode, source: cell.model.sharedModel.getSource(), error }"
+        )
+    );
+    assert!(theme.contains("window.location.origin"));
     Ok(())
 }
 

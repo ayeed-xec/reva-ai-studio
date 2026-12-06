@@ -967,16 +967,25 @@ Faculty and administrators can try a lab before assigning it: **Try this lab** o
 - Trials live only in `labs_trials`. They write nothing to `grading_*`, `labs_assignments` or submitted notebook versions, so grades, insights and batch reports never count them. Faculty's own session-end notebook versions of a trial stay in their notebook history.
 - Old trial files are not removed yet. To free space, delete `trials/` folders older than a day from the file store; the rows in `labs_trials` stay as the record of who tried what.
 
-### 11.10 The notebook page and the runtime picker
+### 11.10 The notebook page and the machine picker
 
-Notebooks in the browser open as one document in the studio's colours: no menu bar, no launcher, the file browser folded to its icon, and a slim toolbar with **Run all**, **Restart**, **Add code** and **Add text**. Python starts by itself, so students no longer see **Select Kernel**. The release builds this into JupyterLite: `deploy/rivo/build-release.sh` builds the theme extension in `deploy/rivo/jupyterlite/reva-theme` (Node and `jupyterlab~=4.4.10` at build time only) and passes `deploy/rivo/jupyterlite/overrides.json` and `jupyter-lite.json` to `jupyter lite build`.
+Notebooks in the browser look like a studio page that runs code. JupyterLab's menu bar, launcher, left icon strip, status bar and toolbar are hidden. Cells are cards with a run button in the gutter, and a small toolbar appears on hover with **Move cell up**, **Move cell down** and **Delete cell**. The studio header above the notebook shows the machine, whether Python is ready, and **Saved 10 s ago** (JupyterLab autosaves every 30 seconds). Below it, the studio's own toolbar drives JupyterLab: **Run cell**, **Run all**, **Interrupt**, **Restart**, **+ Code**, **+ Text**, **Save**, **Download .ipynb**, **Download .py** and **Shortcuts**. Python starts by itself, so students never see **Select Kernel**.
 
-- Check: open a browser lab, press **Start**. The page says **Starting Python in your browser…**, then **Python is ready**, and the notebook is open with no dialog.
-- **Submit my work** on the notebook page saves the notebook and sends it to grading (`POST /api/grading/my/assignments/<id>/submissions`). **Upload a file instead** opens the old upload page.
-- The runtime picker appears only on labs whose version says **Students choose: their browser or a class GPU share** (runtime `either`, migration 0068). Labs set to the browser or to a REVA server keep that setting. Training-slice labs cannot be set to `either`.
-- GPU sizes come from the bookable student shares in `booking_slices`; the option is greyed out when none is free now.
-- Each person gets **GPU minutes a day for each student** (Administration, Features, Notebooks; 30 by default; 0 turns GPU off). Minutes count from `notebooks_gpu_sessions`, reset at midnight India time, and count every server notebook, including labs set to a REVA server.
-- Until `[notebooks]` names a JupyterHub, the GPU option says **GPU notebooks aren't set up yet** and stays greyed out. This is the state on rivo today.
+The release builds this into JupyterLite. `deploy/rivo/build-release.sh` builds the extension in `deploy/rivo/jupyterlite/reva-theme` (Node and `jupyterlab~=4.4.10` are needed at build time only). It then passes `deploy/rivo/jupyterlite/overrides.json` and `jupyter-lite.json` to `jupyter lite build`. The studio has no dark mode, so the notebook stays light.
+
+- **Check:** open a browser lab and press **Start**. The page says **Starting Python in your browser…**, then **Python is ready**. The notebook shows no JupyterLab chrome and no dialog.
+- **Machine:** the **Machine** button opens **Change machine**. It lists:
+  - **CPU (runs in your browser)**;
+  - **CPU server**, with the lab version's memory;
+  - one **GPU** entry for each kind of bookable student share in `booking_slices`, with its GPU memory and **Free now** or **Busy**.
+
+  Each machine that can't be used says why: the lab is browser-only or CPU-server-only, GPU and server notebooks aren't set up yet, the lab isn't one the student was assigned, GPU time is off, today's minutes are used, or every share is busy. The browser remembers the choice for each lab. The lab's own setting wins: only labs set to **Students choose** (runtime `either`) take a choice, and the server checks it again on **Start** (409 `machine_closed` with the reason).
+- **GPU minutes:** a GPU start sends `gpu_gb` with the share size to JupyterHub in the server options and records the minutes in `notebooks_gpu_sessions`. A CPU server records none. The allowance is **GPU minutes a day for each student** (Administration, Features, Notebooks; 30 by default; 0 turns GPU time off), and it resets at midnight India time.
+- **Hub:** until `[notebooks]` names a JupyterHub, both server machines say **GPU and server notebooks aren't set up yet**. This is the state on rivo today. The JupyterHub on rivo is CPU-only Docker, so it ignores `gpu_gb` until its spawner can attach a GPU.
+- **Lab panel:** the panel on the right shows the lab's objective and steps (from the library manifest, or the lab summary), the due date and points, and the latest grading result. The result refreshes every 5 seconds while a submission is being graded. **Submit my work** saves the notebook and sends it to grading. **Upload a file instead** opens the old upload page.
+- **Datasets:** the Datasets tab lists every file under `datasets/` with **Copy path** and, for CSV files, a preview of the first rows. It reads the same listing JupyterLite uses, so it shows exactly what the notebook can open.
+- **Contents:** the Contents tab lists the headings in text cells. Pressing one scrolls to its cell.
+- **Ask AI:** **Explain this error** and **Hint** appear under a cell that stopped with an error. They send that cell's code and its traceback, and nothing else, to `POST /api/chat/completions` with the first class model. That route adds tutor mode and charges the student's chat budget, so a used budget or a strict tutor batch behaves as in Chat. The notebook never holds `checks.py` or `solution.ipynb`, so neither can be sent.
 
 ## 12. Contacts
 

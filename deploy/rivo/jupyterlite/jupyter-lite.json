@@ -5,7 +5,8 @@
       "@jupyterlab/launcher-extension:plugin",
       "@jupyterlab/apputils-extension:announcements",
       "@jupyterlab/help-extension:about",
-      "@jupyterlite/application-extension:about"
+      "@jupyterlite/application-extension:about",
+      "@jupyterlab/cell-toolbar-extension:plugin"
     ]
   }
 }

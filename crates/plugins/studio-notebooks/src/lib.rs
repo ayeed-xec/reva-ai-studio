@@ -33,7 +33,9 @@ pub use folders::{LabFolderError, LabFolders, LabWork};
 pub use hub::HubConnection;
 pub use lite::BROWSER_DATASETS;
 pub use runtime::STUDENT_GPU_MINUTES;
-pub use shelf::{ClassGpu, LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf};
+pub use shelf::{
+    ClassGpu, GpuShare, LabBrief, LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf,
+};
 
 use crate::error::NotebookError;
 use crate::hub::Hub;
