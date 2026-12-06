@@ -16,7 +16,7 @@ REVA AI Studio is one web platform for four kinds of people:
 | Researcher | Book a 48 GB slice for an interactive session, queue batch and fine-tuning jobs, run a shared endpoint. |
 | Admin | See all four GPUs, set the allocation policy, approve requests, manage models, people and quotas, read the audit log. |
 
-It runs on `https://rivo.race.reva.edu.in` for development and testing. It reaches the GPUs only through `https://gpu.reva.edu.in`. After IT approval it moves to a production host by changing configuration, not code (section 11).
+It runs on `https://rivo.race.reva.edu.in` for development and testing. It reaches the GPUs only through `https://aistudio.reva.edu.in`. After IT approval it moves to a production host by changing configuration, not code (section 11).
 
 ### Goals
 
@@ -34,7 +34,7 @@ Multi-campus tenancy, billing, a marketplace of third-party plugins loaded at ru
 
 ![System context](diagrams/01-system-context.svg)
 
-The browser talks only to REVA AI Studio. REVA AI Studio talks to four things on the cluster side, all under `https://gpu.reva.edu.in`:
+The browser talks only to REVA AI Studio. REVA AI Studio talks to four things on the cluster side, all under `https://aistudio.reva.edu.in`:
 
 | Cluster service | Path | Used for | State today |
 |---|---|---|---|
@@ -64,7 +64,7 @@ There is no Redis, no message broker and no separate worker deployment. The job 
 
 ### 3.2 Network rule
 
-REVA AI Studio makes outbound HTTPS on 443 to `gpu.reva.edu.in` and to the identity provider. The only connection inward from the cluster is a dataset copy Job fetching one dataset version from `/api/datasets/sync/files` with a one-time token (RUNBOOK 9.10). REVA AI Studio never uses SSH (port 32222) and never uses a personal Rancher login.
+REVA AI Studio makes outbound HTTPS on 443 to `aistudio.reva.edu.in` and to the identity provider. The only connection inward from the cluster is a dataset copy Job fetching one dataset version from `/api/datasets/sync/files` with a one-time token (RUNBOOK 9.10). REVA AI Studio never uses SSH (port 32222) and never uses a personal Rancher login.
 
 ### 3.3 Cluster-side changes REVA AI Studio needs
 
@@ -167,7 +167,7 @@ The events are the ones in `studio_plugin::events`; booking, fine-tuning, monito
 | `BlobStore` | `studio-ports` | Local directory | Temp directory |
 | `Notifier` | `studio-ports` | SMTP, Teams incoming webhook | Collects messages in memory |
 
-`studio-cluster` holds the three adapters that speak to `gpu.reva.edu.in`. They share one HTTP client, one base URL and one retry and timeout policy.
+`studio-cluster` holds the three adapters that speak to `aistudio.reva.edu.in`. They share one HTTP client, one base URL and one retry and timeout policy.
 
 ### 4.5 Front-end plugins
 
@@ -221,7 +221,7 @@ A new Cargo workspace. Core crates sit in `crates/`, core feature plugins in `cr
 | `studio-plugin` | `Plugin`, `PluginState`, `Permission`, `NavEntry`, events, job and clock abstractions |
 | `studio-ports` | Traits and value types for external systems; fakes behind the `fakes` feature |
 | `studio-compute` | `ComputeProvider` and its Kubernetes implementation |
-| `studio-cluster` | Rancher, vLLM router and Prometheus adapters for `gpu.reva.edu.in`; JupyterHub client for the hub wherever it runs |
+| `studio-cluster` | Rancher, vLLM router and Prometheus adapters for `aistudio.reva.edu.in`; JupyterHub client for the hub wherever it runs |
 | `studio-observability` | Prometheus metrics for REVA AI Studio itself |
 | `studio-backup` | Backup and restore |
 | `studio-*` in `crates/plugins/` (8 crates) | Core feature plugins |
@@ -380,7 +380,7 @@ Conventions: `uuid` primary keys (v7, time-ordered), `timestamptz` everywhere, `
 
 ## 8. Identity, roles and permissions
 
-Sign-in uses OpenID Connect with PKCE, implemented in `studio-auth`. The identity provider is Microsoft Entra ID: Rancher on `gpu.reva.edu.in` already signs in against REVA's Entra tenant (verified 2 Dec 2026), so REVA AI Studio registers a second application in the same tenant. Until IT registers the application, the development host uses local accounts.
+Sign-in uses OpenID Connect with PKCE, implemented in `studio-auth`. The identity provider is Microsoft Entra ID: Rancher on `aistudio.reva.edu.in` already signs in against REVA's Entra tenant (verified 2 Dec 2026), so REVA AI Studio registers a second application in the same tenant. Until IT registers the application, the development host uses local accounts.
 
 Each user has one `Persona` (`Student`, `Faculty`, `Researcher`, `Admin`), carried in the session claims. Access is checked by named permission, never by comparing personas:
 
@@ -448,7 +448,7 @@ client_id = "..."
 client_secret_file = "/etc/reva-studio/oidc_secret"
 
 [cluster]
-base_url = "https://gpu.reva.edu.in"
+base_url = "https://aistudio.reva.edu.in"
 kubernetes_path = "/k8s/clusters/local"
 token_file = "/etc/reva-studio/rancher_token"
 
@@ -548,7 +548,7 @@ Only T0, S1 and S2, roughly 130 GB reserved, serve the 2,000 students. The rest 
 | 9 | Browser notebooks (JupyterLite) for Year 1 and API-only labs | No server memory per student, which matters most for a large crowd | Server notebooks for every lab |
 | 6 | Kueue for queue and lending | Open source, built for quota borrowing | Run:ai (licence, not installed) |
 | 7 | Checkpoint and restart | Works with any training script | Pause to NVMe (not available on this cluster) |
-| 8 | REVA AI Studio on rivo acts as the only edge | Same origin for the browser, cluster credentials stay server-side | Browser calling `gpu.reva.edu.in` directly |
+| 8 | REVA AI Studio on rivo acts as the only edge | Same origin for the browser, cluster credentials stay server-side | Browser calling `aistudio.reva.edu.in` directly |
 
 ## 15. Open items to verify
 
@@ -560,6 +560,6 @@ Only T0, S1 and S2, roughly 130 GB reserved, serve the 2,000 students. The rest 
 6. No GPU operator or MIG manager is installed (device plugin only), so changing `worker-2` GPU 0 to 4 × 24 GB is a manual change on the node, and keeping it after a reboot needs the same mechanism as `worker-1` (RUNBOOK 9.8).
 7. Add a ServiceMonitor for the vLLM engines and routers; Prometheus has no `vllm:*` series today, so latency panels have no source.
 8. Settled on 3 December: `POST /v1/embeddings` with `bge-small-en-v1.5` answers 200 on both routers, and the gateway serves it at `/api/gateway/v1/embeddings`.
-9. Whether the path between rivo and `gpu.reva.edu.in` stays on campus or crosses the internet; it affects latency and what IT must allow.
+9. Whether the path between rivo and `aistudio.reva.edu.in` stays on campus or crosses the internet; it affects latency and what IT must allow.
 10. Number of enrolled students per semester, to size storage and the hour grants.
 11. Data-retention rule for prompts and submissions.
