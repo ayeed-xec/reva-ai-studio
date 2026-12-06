@@ -1,0 +1,31 @@
+{
+  "name": "@reva/jupyterlab-theme",
+  "version": "1.0.0",
+  "description": "The REVA AI Studio look for notebooks that run in the browser.",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "style/*.css"
+  ],
+  "scripts": {
+    "build": "jupyter labextension build ."
+  },
+  "dependencies": {
+    "@jupyterlab/application": "~4.4.10",
+    "@jupyterlab/apputils": "~4.5.10"
+  },
+  "devDependencies": {
+    "@jupyterlab/builder": "~4.4.10",
+    "@jupyterlab/theme-light-extension": "~4.4.10"
+  },
+  "jupyterlab": {
+    "extension": true,
+    "themePath": "style/index.css",
+    "outputDir": "labextension"
+  },
+  "overrides": {
+    "webpack": "~5.99.9"
+  }
+}

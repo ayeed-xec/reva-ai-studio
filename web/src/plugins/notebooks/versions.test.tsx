@@ -42,6 +42,14 @@ const serverLab: NotebookPage = {
   address: 'https://notebooks.example.org/jupyter/user/0190a1b2/lab/tree/labs/x',
   notebook_file: 'finetune.ipynb',
   grading_assignment: null,
+  runtime: {
+    lab_allows: 'gpu',
+    gpu_open: true,
+    gpu_closed_because: null,
+    minutes_left: 30,
+    minutes_per_day: 30,
+    sizes_gb: [48],
+  },
 };
 
 const browserLab: NotebookPage = {
@@ -49,7 +57,7 @@ const browserLab: NotebookPage = {
   title: 'Arrays with NumPy',
   runs_in: 'browser',
   server: null,
-  address: `/api/notebooks/lite/${lab}/lab/index.html?path=intro.ipynb`,
+  address: `/api/notebooks/lite/${lab}/lab/index.html?notebook=intro.ipynb`,
   notebook_file: 'intro.ipynb',
 };
 

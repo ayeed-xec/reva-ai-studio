@@ -10,7 +10,7 @@ use serde_json::Value;
 use studio_auth::http::{AuthState, SignInMethod};
 use studio_db::TestDb;
 use studio_notebooks::{
-    HubConnection, LabCode, LabNotebook, Notebooks, OPEN, RunsOn, StockedShelf,
+    ClassGpu, HubConnection, LabCode, LabNotebook, Notebooks, OPEN, RunsOn, StockedShelf,
 };
 use studio_observability::Metrics;
 use studio_plugin::{Caller, EventBus, Permission, Plugin, PluginState, SystemClock, UserId};
@@ -36,6 +36,7 @@ pub type TestResult = Result<(), Failure>;
 
 pub const YEAR_ONE: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0001);
 pub const TRANSFORMERS: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0002);
+pub const CHOICE: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0003);
 pub const YEAR_ONE_GRADING: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0021);
 pub const BATCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0031);
 pub const OTHER_BATCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0032);
@@ -76,6 +77,7 @@ fn open_labs() -> InMemoryLabAccess {
     labs.open_to_everyone("y1-numpy", YEAR_ONE);
     labs.open_to_everyone("g31", TRANSFORMERS);
     labs.open_to_everyone("another-lab", Uuid::nil());
+    labs.open_to_everyone("c01", CHOICE);
     labs
 }
 
@@ -105,8 +107,30 @@ fn shelf() -> Result<StockedShelf, Failure> {
                 datasets: Vec::new(),
             },
         ),
+        (
+            CHOICE,
+            LabNotebook {
+                code: LabCode::new("c01")?,
+                title: "Predict industrial equipment failures".to_owned(),
+                runs_on: RunsOn::Either {
+                    memory_mib: NonZeroU32::try_from(4096)?,
+                },
+                files: choice_files()?,
+                grading_assignment: None,
+                datasets: Vec::new(),
+            },
+        ),
     ])
-    .taken_by(YEAR_ONE, [BATCH]))
+    .taken_by(YEAR_ONE, [BATCH])
+    .taken_by(CHOICE, [BATCH])
+    .with_gpu(ClassGpu {
+        sizes_gb: vec![48],
+        free: true,
+    }))
+}
+
+pub fn choice_files() -> Result<BlobKey, Failure> {
+    Ok(BlobKey::new(format!("labs/{CHOICE}/v1"))?)
 }
 
 pub fn transformers_files() -> Result<BlobKey, Failure> {
@@ -142,6 +166,12 @@ async fn seed_files(files: &InMemoryBlobStore) -> Result<(), Failure> {
     files
         .put(
             &transformers_files()?.join(SERVER_NOTEBOOK)?,
+            br#"{"cells": []}"#.to_vec(),
+        )
+        .await?;
+    files
+        .put(
+            &choice_files()?.join("notebook.ipynb")?,
             br#"{"cells": []}"#.to_vec(),
         )
         .await?;

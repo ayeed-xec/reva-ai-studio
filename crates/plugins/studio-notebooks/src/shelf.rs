@@ -18,6 +18,14 @@ pub trait LabShelf: Send + Sync {
     ) -> Result<Option<LabNotebook>, ShelfError>;
 
     async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError>;
+
+    async fn class_gpu(&self, now: OffsetDateTime) -> Result<ClassGpu, ShelfError>;
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClassGpu {
+    pub sizes_gb: Vec<u16>,
+    pub free: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +42,7 @@ pub struct LabNotebook {
 pub enum RunsOn {
     Browser,
     Server { memory_mib: NonZeroU32 },
+    Either { memory_mib: NonZeroU32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +88,7 @@ pub struct ShelfError(pub String);
 pub struct StockedShelf {
     labs: HashMap<Uuid, LabNotebook>,
     batches: HashMap<Uuid, Vec<Uuid>>,
+    gpu: ClassGpu,
 }
 
 impl StockedShelf {
@@ -86,12 +96,19 @@ impl StockedShelf {
         Self {
             labs: labs.into_iter().collect(),
             batches: HashMap::new(),
+            gpu: ClassGpu::default(),
         }
     }
 
     #[must_use]
     pub fn taken_by(mut self, lab: Uuid, batches: impl IntoIterator<Item = Uuid>) -> Self {
         self.batches.entry(lab).or_default().extend(batches);
+        self
+    }
+
+    #[must_use]
+    pub fn with_gpu(mut self, gpu: ClassGpu) -> Self {
+        self.gpu = gpu;
         self
     }
 }
@@ -108,5 +125,9 @@ impl LabShelf for StockedShelf {
 
     async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError> {
         Ok(self.batches.get(&lab).cloned().unwrap_or_default())
+    }
+
+    async fn class_gpu(&self, _now: OffsetDateTime) -> Result<ClassGpu, ShelfError> {
+        Ok(self.gpu.clone())
     }
 }

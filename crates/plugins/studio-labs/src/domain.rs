@@ -191,6 +191,7 @@ pub enum Rung {
 pub enum RuntimeKind {
     Browser,
     Server,
+    Either,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +214,7 @@ impl Bounded {
 pub enum Runtime {
     Browser,
     Server { memory_mb: Bounded },
+    Either { memory_mb: Bounded },
 }
 
 impl Runtime {
@@ -220,13 +222,14 @@ impl Runtime {
         match self {
             Self::Browser => RuntimeKind::Browser,
             Self::Server { .. } => RuntimeKind::Server,
+            Self::Either { .. } => RuntimeKind::Either,
         }
     }
 
     pub fn memory_mb(self) -> Option<u32> {
         match self {
             Self::Browser => None,
-            Self::Server { memory_mb } => Some(memory_mb.get()),
+            Self::Server { memory_mb } | Self::Either { memory_mb } => Some(memory_mb.get()),
         }
     }
 }
@@ -256,14 +259,13 @@ impl Manifest {
                 ));
             }
             (RuntimeKind::Server, memory_mb) => Runtime::Server {
-                memory_mb: Bounded::within(
-                    "memory_mb",
-                    memory_mb.unwrap_or(DEFAULT_SERVER_MEMORY_MB),
-                    MEMORY_MB,
-                )?,
+                memory_mb: server_memory(memory_mb)?,
+            },
+            (RuntimeKind::Either, memory_mb) => Runtime::Either {
+                memory_mb: server_memory(memory_mb)?,
             },
         };
-        if rung == Rung::TrainingSlice && runtime == Runtime::Browser {
+        if rung == Rung::TrainingSlice && runtime.kind() != RuntimeKind::Server {
             return Err(Invalid::new(
                 "runtime",
                 "training together on the shared GPU needs a notebook on a REVA server; choose that",
@@ -276,6 +278,14 @@ impl Manifest {
             output_tokens: Bounded::within("output_tokens", output_tokens, TOKENS)?,
         })
     }
+}
+
+fn server_memory(memory_mb: Option<u32>) -> Result<Bounded, Invalid> {
+    Bounded::within(
+        "memory_mb",
+        memory_mb.unwrap_or(DEFAULT_SERVER_MEMORY_MB),
+        MEMORY_MB,
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -395,6 +405,18 @@ mod tests {
         let refused = Manifest::new(Rung::CpuOnly, RuntimeKind::Browser, Some(512), 512, 128);
 
         assert_eq!(refused.map_err(|invalid| invalid.field), Err("memory_mb"));
+    }
+
+    #[test]
+    fn students_may_choose_a_gpu_only_on_labs_that_do_not_train() {
+        let either = Manifest::new(Rung::FrozenModel, RuntimeKind::Either, None, 512, 128);
+        let training = Manifest::new(Rung::TrainingSlice, RuntimeKind::Either, None, 512, 128);
+
+        assert_eq!(
+            either.map(|manifest| manifest.runtime.memory_mb()),
+            Ok(Some(DEFAULT_SERVER_MEMORY_MB))
+        );
+        assert_eq!(training.map_err(|invalid| invalid.field), Err("runtime"));
     }
 
     #[test]

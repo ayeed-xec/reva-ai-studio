@@ -5,7 +5,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use studio_compute::names::ResourceName;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId, BookingsError};
-use studio_notebooks::{LabCode, LabNotebook, RunsOn, ShelfError};
+use studio_notebooks::{ClassGpu, LabCode, LabNotebook, RunsOn, ShelfError};
 use studio_plugin::UserId;
 use studio_ports::blobs::BlobKey;
 use studio_ports::datasets::DatasetSlug;
@@ -146,6 +146,9 @@ fn runs_on(row: &PgRow) -> Result<RunsOn, Box<dyn Error>> {
             ("server", Some(memory)) => RunsOn::Server {
                 memory_mib: NonZeroU32::try_from(u32::try_from(memory)?)?,
             },
+            ("either", Some(memory)) => RunsOn::Either {
+                memory_mib: NonZeroU32::try_from(u32::try_from(memory)?)?,
+            },
             _ => RunsOn::Browser,
         },
     )
@@ -168,6 +171,31 @@ fn decode_trial(trial: Uuid, row: &PgRow) -> Result<LabNotebook, Box<dyn Error>>
         files: BlobKey::new(format!("trials/{trial}/files"))?,
         grading_assignment: None,
         datasets: declared(row)?,
+    })
+}
+
+pub async fn class_gpu(pool: &PgPool, now: OffsetDateTime) -> Result<ClassGpu, ShelfError> {
+    let rows: Vec<(i32, bool)> = sqlx::query_as(
+        "SELECT s.size_gb, NOT EXISTS ( \
+           SELECT 1 FROM booking_bookings b \
+           WHERE b.slice_id = s.id AND b.state IN ('confirmed', 'active') \
+             AND b.starts_at <= $1 AND b.ends_at > $1) \
+         FROM booking_slices s \
+         WHERE s.pool = 'student' AND s.bookable AND s.in_service",
+    )
+    .bind(now)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| ShelfError(error.to_string()))?;
+    let mut sizes_gb: Vec<u16> = rows
+        .iter()
+        .filter_map(|(size, _)| u16::try_from(*size).ok())
+        .collect();
+    sizes_gb.sort_unstable();
+    sizes_gb.dedup();
+    Ok(ClassGpu {
+        sizes_gb,
+        free: rows.iter().any(|(_, free)| *free),
     })
 }
 

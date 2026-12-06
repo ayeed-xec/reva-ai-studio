@@ -22,7 +22,7 @@ function withRuntime(manifest: Manifest, runtime: Runtime): Manifest {
   return {
     ...manifest,
     runtime,
-    memory_mb: runtime === 'server' ? (manifest.memory_mb ?? defaultServerMemory) : null,
+    memory_mb: runtime === 'browser' ? null : (manifest.memory_mb ?? defaultServerMemory),
   };
 }
 
