@@ -1,0 +1,134 @@
+@import '~@jupyterlab/theme-light-extension/style/variables.css';
+
+:root {
+  --jp-ui-font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --jp-content-font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --jp-code-font-family: 'JetBrains Mono', menlo, consolas, 'DejaVu Sans Mono', monospace;
+  --jp-ui-font-color0: #161922;
+  --jp-ui-font-color1: #1f2430;
+  --jp-ui-font-color2: #5b6472;
+  --jp-ui-font-color3: #5b6472;
+  --jp-content-font-color0: #161922;
+  --jp-content-font-color1: #1f2430;
+  --jp-content-font-color2: #5b6472;
+  --jp-content-font-color3: #5b6472;
+  --jp-content-link-color: #1e4f9c;
+  --jp-border-radius: 6px;
+  --jp-border-color0: #d0d4db;
+  --jp-border-color1: #d0d4db;
+  --jp-border-color2: #e3e5ea;
+  --jp-border-color3: #eef0f3;
+  --jp-layout-color0: #ffffff;
+  --jp-layout-color1: #ffffff;
+  --jp-layout-color2: #f7f7f8;
+  --jp-layout-color3: #e3e5ea;
+  --jp-layout-color4: #d0d4db;
+  --jp-brand-color0: #9a3412;
+  --jp-brand-color1: #c2410c;
+  --jp-brand-color2: #f48120;
+  --jp-brand-color3: #fde2cf;
+  --jp-brand-color4: #fff1ea;
+  --jp-accent-color0: #9a3412;
+  --jp-accent-color1: #c2410c;
+  --jp-accent-color2: #f48120;
+  --jp-accent-color3: #fde2cf;
+  --jp-warn-color0: #8a4b00;
+  --jp-error-color0: #b42318;
+  --jp-error-color1: #b42318;
+  --jp-success-color0: #1f7a45;
+  --jp-success-color1: #1f7a45;
+  --jp-info-color0: #1e4f9c;
+  --jp-info-color1: #1e4f9c;
+  --jp-cell-editor-background: #fafafb;
+  --jp-cell-editor-border-color: #e3e5ea;
+  --jp-cell-editor-active-background: #ffffff;
+  --jp-cell-editor-active-border-color: #c2410c;
+  --jp-cell-prompt-not-active-font-color: #5b6472;
+  --jp-cell-inprompt-font-color: #5b6472;
+  --jp-cell-outprompt-font-color: #5b6472;
+  --jp-notebook-select-background: #fff1ea;
+  --jp-notebook-multiselected-color: #fde2cf;
+  --jp-toolbar-background: #ffffff;
+  --jp-toolbar-border-color: #e3e5ea;
+  --jp-toolbar-box-shadow: none;
+  --jp-toolbar-micro-height: 32px;
+  --jp-private-toolbar-height: 44px;
+  --jp-input-active-border-color: #c2410c;
+  --jp-input-active-box-shadow-color: rgb(194 65 12 / 25%);
+  --jp-statusbar-height: 28px;
+  --jp-private-menu-panel-height: 0px;
+  --jp-private-menubar-height: 0px;
+}
+
+.jp-ThemedContainer tt,
+.jp-ThemedContainer code,
+.jp-ThemedContainer kbd,
+.jp-ThemedContainer samp,
+.jp-ThemedContainer pre {
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
+  line-height: var(--jp-code-line-height);
+}
+
+body {
+  background: #fafafb;
+}
+
+#jp-menu-panel,
+#jp-main-statusbar .jp-switch,
+.jp-FileBrowser-toolbar .jp-ToolbarButton:first-child {
+  display: none !important;
+}
+
+.jp-Notebook {
+  background: #fafafb;
+}
+
+.jp-NotebookPanel-notebook .jp-Cell {
+  margin: 6px auto;
+  max-width: 1080px;
+  border-radius: 8px;
+}
+
+.jp-NotebookPanel-notebook .jp-Cell.jp-mod-active {
+  box-shadow: 0 1px 2px 0 rgb(22 25 34 / 5%), 0 1px 3px 0 rgb(22 25 34 / 4%);
+  background: #ffffff;
+}
+
+.jp-Cell .jp-Collapser {
+  border-radius: 4px;
+}
+
+.jp-NotebookPanel-toolbar {
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #e3e5ea;
+}
+
+.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent {
+  border-radius: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1f2430;
+}
+
+.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent:hover {
+  background: #eef0f3;
+}
+
+.jp-ThemedContainer :focus-visible,
+.jp-NotebookPanel-toolbar .jp-ToolbarButtonComponent:focus-visible {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
+}
+
+.jp-StatusBar-Widget {
+  background: #f7f7f8;
+  border-top: 1px solid #e3e5ea;
+  color: #5b6472;
+}

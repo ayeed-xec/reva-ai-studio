@@ -6,6 +6,10 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Students
 
+- **A notebook page that looks like Colab**: browser notebooks open straight into the lab's notebook in the studio's colours, with a slim toolbar (**Run all**, **Restart**, **Add code**, **Add text**), no menu bar or launcher, and the file browser folded away. Python starts by itself, so **Select Kernel** no longer appears on open or after Save, and the page says **Starting Python in your browser…** until Python is ready, then shows the runtime and Python's state. RUNBOOK 11.10.
+- **Submit my work from the notebook**: the notebook page saves the notebook and submits it to grading in one press. Downloading the `.ipynb` and uploading it stays available as **Upload a file instead**.
+- **Choose where a notebook runs**: on labs whose faculty allow it, students pick **This browser (CPU)** or a **GPU pool**, sized from the class GPU shares. The GPU is only for their own assigned lab notebooks, counts against a daily allowance (**GPU minutes a day for each student**, 30 by default, reset at midnight India time), and is greyed out with the reason when the allowance is used, no share is free, or no JupyterHub is set up (**GPU notebooks aren't set up yet**, as on rivo today). Faculty set a lab version to **Students choose** (runtime `either`); training-slice labs cannot be (migration 0068).
+
 - **Fine-tuning is off for students**: students no longer hold `finetune.run`, so Fine-tune leaves their menu and the class fine-tune endpoints refuse them. Faculty and researchers keep it. Giving it back to a student will need the faculty's and an administrator's approval (migration 0066).
 
 ### Faculty

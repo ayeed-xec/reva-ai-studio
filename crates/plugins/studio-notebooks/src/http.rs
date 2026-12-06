@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -6,7 +7,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use studio_plugin::events::NotebookStopped;
-use studio_plugin::{Caller, PluginState, Problem};
+use studio_plugin::{Caller, PluginState, Problem, UserId};
 use studio_ports::datasets::MountedDataset;
 use studio_ports::notebooks::{ServerSpec, ServerState};
 use studio_ports::roster::PersonId;
@@ -16,7 +17,8 @@ use uuid::Uuid;
 use crate::error::NotebookError;
 use crate::hub::{Hub, hub_name};
 use crate::lite::{file_names, is_installed, is_notebook, served};
-use crate::shelf::{LabNotebook, RunsOn};
+use crate::runtime::{self, Choice, Facts, LabAllows, RuntimeOffer, STUDENT_GPU_MINUTES};
+use crate::shelf::{ClassGpu, LabNotebook, RunsOn};
 use crate::versions;
 use crate::{Shared, lab_folder};
 
@@ -45,6 +47,7 @@ pub struct NotebookPage {
     notebook_file: Option<String>,
     grading_assignment: Option<Uuid>,
     datasets_too_large: bool,
+    runtime: RuntimeOffer,
 }
 
 #[derive(Deserialize)]
@@ -52,10 +55,15 @@ struct Leaving {
     notebook: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Starting {
+    runtime: Option<Choice>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Visit {
     Look,
-    Start,
+    Start(Option<Choice>),
 }
 
 pub(crate) async fn page(
@@ -74,9 +82,13 @@ pub(crate) async fn start(
     State(state): State<PluginState>,
     caller: Caller,
     Path(lab): Path<Uuid>,
+    body: Bytes,
 ) -> Result<Json<NotebookPage>, Problem> {
+    let choice = serde_json::from_slice::<Starting>(&body)
+        .ok()
+        .and_then(|starting| starting.runtime);
     Ok(Json(
-        open(&shared, &state, &caller, lab, Visit::Start).await?,
+        open(&shared, &state, &caller, lab, Visit::Start(choice)).await?,
     ))
 }
 
@@ -92,9 +104,12 @@ pub(crate) async fn stop(
         .ok()
         .and_then(|leaving| leaving.notebook);
     versions::keep_at_session_end(&shared, &state, &caller, lab, &notebook, sent).await;
-    if let (RunsOn::Server { .. }, Some(hub)) = (notebook.runs_on, shared.hub.as_ref()) {
+    if let (RunsOn::Server { .. } | RunsOn::Either { .. }, Some(hub)) =
+        (notebook.runs_on, shared.hub.as_ref())
+    {
         let user = hub_name(caller.user()).map_err(NotebookError::from)?;
         hub.stop(&user).await.map_err(NotebookError::from)?;
+        gpu_stopped(&state, caller.user()).await;
     }
     stopped(&state, &caller, &notebook);
     Ok(StatusCode::NO_CONTENT)
@@ -114,25 +129,47 @@ async fn open(
     lab: Uuid,
     visit: Visit,
 ) -> Result<NotebookPage, NotebookError> {
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let now = state.clock.now();
+    let notebook = shared.notebook(lab, now).await?;
+    let offer = offer(shared, state, caller, lab, &notebook).await?;
+    if visit == Visit::Start(Some(Choice::Gpu))
+        && LabAllows::of(notebook.runs_on) != LabAllows::Gpu
+        && let Some(reason) = offer.refusal()
+    {
+        return Err(NotebookError::GpuClosed(reason.to_owned()));
+    }
     let server = match (notebook.runs_on, shared.hub.as_ref()) {
-        (RunsOn::Server { memory_mib }, Some(hub)) => {
-            let user = hub_name(caller.user())?;
-            Some(if visit == Visit::Start {
-                let spec = ServerSpec {
-                    bundle: Some(notebook.files.clone()),
-                    memory_mib,
-                    datasets: mounted_datasets(shared, caller).await,
-                };
-                hub.start(&user, &spec).await?
-            } else {
-                hub.state(&user).await?
-            })
-        }
+        (RunsOn::Server { memory_mib }, Some(hub)) => Some(match visit {
+            Visit::Start(_) => {
+                start_server(shared, state, caller, hub, lab, &notebook, memory_mib).await?
+            }
+            Visit::Look => hub.state(&hub_name(caller.user())?).await?,
+        }),
+        (RunsOn::Either { memory_mib }, Some(hub)) => match visit {
+            Visit::Start(Some(Choice::Gpu)) => {
+                Some(start_server(shared, state, caller, hub, lab, &notebook, memory_mib).await?)
+            }
+            Visit::Start(_) => {
+                let user = hub_name(caller.user())?;
+                if hub.state(&user).await? != ServerState::Stopped {
+                    hub.stop(&user).await?;
+                }
+                gpu_stopped(state, caller.user()).await;
+                None
+            }
+            Visit::Look => match hub.state(&hub_name(caller.user())?).await? {
+                ServerState::Stopped => {
+                    gpu_stopped(state, caller.user()).await;
+                    None
+                }
+                running => Some(running),
+            },
+        },
         _ => None,
     };
     if server == Some(ServerState::Stopped) {
         stopped(state, caller, &notebook);
+        gpu_stopped(state, caller.user()).await;
     }
     let notebook_file = match shared.notebook_file(&notebook).await {
         Ok(name) => Some(name),
@@ -162,7 +199,86 @@ async fn open(
         notebook_file,
         grading_assignment: notebook.grading_assignment,
         datasets_too_large,
+        runtime: offer,
     })
+}
+
+async fn start_server(
+    shared: &Shared,
+    state: &PluginState,
+    caller: &Caller,
+    hub: &Hub,
+    lab: Uuid,
+    notebook: &LabNotebook,
+    memory_mib: NonZeroU32,
+) -> Result<ServerState, NotebookError> {
+    let spec = ServerSpec {
+        bundle: Some(notebook.files.clone()),
+        memory_mib,
+        datasets: mounted_datasets(shared, caller).await,
+    };
+    let started = hub.start(&hub_name(caller.user())?, &spec).await?;
+    if let Err(error) =
+        runtime::started(state.db.pool(), caller.user(), lab, state.clock.now()).await
+    {
+        tracing::warn!(%error, "a GPU notebook started without its minutes being recorded");
+    }
+    Ok(started)
+}
+
+async fn gpu_stopped(state: &PluginState, user: UserId) {
+    if let Err(error) = runtime::stopped(state.db.pool(), user, state.clock.now()).await {
+        tracing::warn!(%error, "the end of a GPU notebook could not be recorded");
+    }
+}
+
+async fn offer(
+    shared: &Shared,
+    state: &PluginState,
+    caller: &Caller,
+    lab: Uuid,
+    notebook: &LabNotebook,
+) -> Result<RuntimeOffer, NotebookError> {
+    let now = state.clock.now();
+    let lab_allows = LabAllows::of(notebook.runs_on);
+    let minutes_per_day = u32::try_from(state.policy().number(&STUDENT_GPU_MINUTES)).unwrap_or(0);
+    if lab_allows == LabAllows::Browser {
+        return Ok(RuntimeOffer::new(
+            lab_allows,
+            Facts {
+                hub: shared.hub.is_some(),
+                own_lab: false,
+                minutes_left: minutes_per_day,
+                minutes_per_day,
+                gpu: ClassGpu::default(),
+            },
+        ));
+    }
+    let used = runtime::minutes_used_today(state.db.pool(), caller.user(), now).await?;
+    Ok(RuntimeOffer::new(
+        lab_allows,
+        Facts {
+            hub: shared.hub.is_some(),
+            own_lab: takes_lab(shared, caller, lab).await?,
+            minutes_left: minutes_per_day.saturating_sub(used),
+            minutes_per_day,
+            gpu: shared.shelf.class_gpu(now).await?,
+        },
+    ))
+}
+
+async fn takes_lab(shared: &Shared, caller: &Caller, lab: Uuid) -> Result<bool, NotebookError> {
+    let taking = shared.shelf.batches_taking(lab).await?;
+    if taking.is_empty() {
+        return Ok(false);
+    }
+    let person = PersonId::from_uuid(caller.user().as_uuid());
+    Ok(shared
+        .roster
+        .batches_of(person)
+        .await?
+        .iter()
+        .any(|batch| taking.contains(&batch.as_uuid())))
 }
 
 async fn mounted_datasets(shared: &Shared, caller: &Caller) -> Vec<MountedDataset> {
@@ -201,7 +317,7 @@ async fn browser_address(
     let names = file_names(shared.files.as_ref(), &notebook.files).await?;
     let opening = names.iter().find(|name| is_notebook(name)).map(|name| {
         format!(
-            "?path={}",
+            "?notebook={}",
             byte_serialize(name.as_bytes()).collect::<String>()
         )
     });

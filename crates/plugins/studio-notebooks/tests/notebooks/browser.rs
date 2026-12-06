@@ -30,7 +30,7 @@ async fn opens_a_year_one_lab_in_the_browser_without_starting_a_server() -> Test
     assert_eq!(page["grading_assignment"], YEAR_ONE_GRADING.to_string());
     assert_eq!(
         page["address"],
-        format!("/api/notebooks/lite/{YEAR_ONE}/lab/index.html?path=intro.ipynb")
+        format!("/api/notebooks/lite/{YEAR_ONE}/lab/index.html?notebook=intro.ipynb")
     );
     assert_eq!(studio.hub.running_spec(&studio.hub_user()?), None);
     Ok(())

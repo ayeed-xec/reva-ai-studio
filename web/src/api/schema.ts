@@ -4831,7 +4831,7 @@ export interface components {
             actors: components["schemas"]["AdminPerson"][];
         };
         LabRung: "cpu_only" | "class_model" | "frozen_model" | "training_slice";
-        LabRuntime: "browser" | "server";
+        LabRuntime: "browser" | "server" | "either";
         LabManifest: {
             rung: components["schemas"]["LabRung"];
             runtime: components["schemas"]["LabRuntime"];
@@ -6353,6 +6353,7 @@ export interface components {
             notebook_file: string | null;
             grading_assignment: string | null;
             datasets_too_large: boolean;
+            runtime: components["schemas"]["NotebookRuntimeOffer"];
         };
         NotebookVersion: {
             id: string;
@@ -8172,6 +8173,14 @@ export interface components {
         };
         InsightsSummaryMail: {
             subscribed: boolean;
+        };
+        NotebookRuntimeOffer: {
+            lab_allows: "browser" | "gpu" | "either";
+            gpu_open: boolean;
+            gpu_closed_because: string | null;
+            minutes_left: number;
+            minutes_per_day: number;
+            sizes_gb: number[];
         };
     };
     responses: never;
@@ -17249,7 +17258,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    runtime?: "browser" | "gpu";
+                };
+            };
+        };
         responses: {
             200: {
                 headers: {

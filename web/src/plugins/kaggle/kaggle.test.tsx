@@ -228,6 +228,14 @@ const serverLab = {
   address: 'https://notebooks.example.org/jupyter/user/0190a1b2/lab/tree/labs/x',
   notebook_file: 'lab.ipynb',
   grading_assignment: null,
+  runtime: {
+    lab_allows: 'gpu',
+    gpu_open: true,
+    gpu_closed_because: null,
+    minutes_left: 30,
+    minutes_per_day: 30,
+    sizes_gb: [48],
+  },
 };
 
 function run(changes: Partial<KaggleRun>): KaggleRun {

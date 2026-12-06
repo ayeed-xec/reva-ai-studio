@@ -19,10 +19,20 @@ export function notebookQuery(lab: string) {
   });
 }
 
+export type NotebookRuntime = 'browser' | 'gpu';
+export type RuntimeOffer = components['schemas']['NotebookRuntimeOffer'];
+type SubmittedNotebook = components['schemas']['Notebook'];
+
 export function useStartNotebook(lab: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => answerOf(studioApi.POST('/api/notebooks/labs/{lab}/start', { params: { path: { lab } } })),
+    mutationFn: (runtime?: NotebookRuntime) =>
+      answerOf(
+        studioApi.POST('/api/notebooks/labs/{lab}/start', {
+          params: { path: { lab } },
+          body: runtime === undefined ? {} : { runtime },
+        }),
+      ),
     onSuccess: (page) => {
       queryClient.setQueryData(notebookKey(lab), page);
     },
@@ -142,3 +152,25 @@ export const myNotebooksQuery = queryOptions({
   queryKey: ['notebooks', 'mine'] as const,
   queryFn: () => answerOf(studioApi.GET('/api/notebooks/mine')),
 });
+
+export function isSubmittable(value: unknown): value is SubmittedNotebook {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && 'cells' in value;
+}
+
+export function useSubmitSavedNotebook(assignment: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notebook: SubmittedNotebook) => {
+      if (assignment === null) {
+        throw new Error('This lab is not set up for grading yet.');
+      }
+      return answerOf(
+        studioApi.POST('/api/grading/my/assignments/{assignment}/submissions', {
+          params: { path: { assignment } },
+          body: notebook,
+        }),
+      );
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['grading'] }),
+  });
+}

@@ -7,6 +7,7 @@ mod hub;
 mod lite;
 mod paths;
 mod proxy;
+mod runtime;
 mod shelf;
 mod versions;
 mod working;
@@ -31,7 +32,8 @@ use uuid::Uuid;
 pub use folders::{LabFolderError, LabFolders, LabWork};
 pub use hub::HubConnection;
 pub use lite::BROWSER_DATASETS;
-pub use shelf::{LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf};
+pub use runtime::STUDENT_GPU_MINUTES;
+pub use shelf::{ClassGpu, LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf};
 
 use crate::error::NotebookError;
 use crate::hub::Hub;
@@ -131,7 +133,7 @@ impl Plugin for Notebooks {
     }
 
     fn policies(&self) -> &[PolicyField] {
-        &[BROWSER_DATASETS]
+        &[BROWSER_DATASETS, STUDENT_GPU_MINUTES]
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {

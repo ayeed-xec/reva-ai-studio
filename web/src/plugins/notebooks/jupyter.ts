@@ -2,8 +2,13 @@ interface ContentsModel {
   content: unknown;
 }
 
+interface KernelWidget {
+  sessionContext?: { session?: { kernel?: { status?: string } | null } | null };
+}
+
 interface JupyterApp {
   commands: { execute: (command: string) => Promise<unknown> };
+  shell?: { currentWidget?: KernelWidget | null };
   serviceManager: {
     contents: {
       get: (path: string, options: { content: boolean }) => Promise<ContentsModel>;
@@ -18,6 +23,10 @@ interface JupyterWindow {
 
 function appIn(frame: HTMLIFrameElement | null): JupyterApp | undefined {
   return (frame?.contentWindow as JupyterWindow | null | undefined)?.jupyterapp;
+}
+
+export function kernelStatus(frame: HTMLIFrameElement | null): string | null {
+  return appIn(frame)?.shell?.currentWidget?.sessionContext?.session?.kernel?.status ?? null;
 }
 
 export async function saveAll(frame: HTMLIFrameElement | null): Promise<boolean> {

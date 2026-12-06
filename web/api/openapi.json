@@ -11481,6 +11481,26 @@
               }
             }
           }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "runtime": {
+                    "description": "Where to run a lab that lets the student choose; the browser when left out.",
+                    "type": "string",
+                    "enum": [
+                      "browser",
+                      "gpu"
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -22747,7 +22767,8 @@
         "type": "string",
         "enum": [
           "browser",
-          "server"
+          "server",
+          "either"
         ]
       },
       "LabManifest": {
@@ -30493,7 +30514,8 @@
           "address",
           "notebook_file",
           "grading_assignment",
-          "datasets_too_large"
+          "datasets_too_large",
+          "runtime"
         ],
         "properties": {
           "title": {
@@ -30545,6 +30567,9 @@
           "datasets_too_large": {
             "description": "Whether the lab's datasets are larger than notebooks in the browser may hold, so the lab needs a server notebook.",
             "type": "boolean"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/NotebookRuntimeOffer"
           }
         }
       },
@@ -39773,6 +39798,58 @@
         "properties": {
           "subscribed": {
             "type": "boolean"
+          }
+        }
+      },
+      "NotebookRuntimeOffer": {
+        "type": "object",
+        "description": "Where the notebook may run: in the browser or on a class GPU share, and why the GPU is closed when it is.",
+        "required": [
+          "lab_allows",
+          "gpu_open",
+          "gpu_closed_because",
+          "minutes_left",
+          "minutes_per_day",
+          "sizes_gb"
+        ],
+        "properties": {
+          "lab_allows": {
+            "description": "The lab's own setting: browser only, needs a GPU, or the student chooses.",
+            "type": "string",
+            "enum": [
+              "browser",
+              "gpu",
+              "either"
+            ]
+          },
+          "gpu_open": {
+            "description": "Whether the caller may start this notebook on a class GPU share now.",
+            "type": "boolean"
+          },
+          "gpu_closed_because": {
+            "description": "Why the GPU is closed, in plain words; null when it is open.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "minutes_left": {
+            "description": "GPU minutes the caller has left today; the allowance resets at midnight India time.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "minutes_per_day": {
+            "description": "The daily GPU allowance in minutes.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "sizes_gb": {
+            "description": "The sizes of the class GPU shares that can be booked, in GB.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         }
       }

@@ -11,6 +11,7 @@ export const rungLabels: Record<Rung, string> = {
 export const runtimeLabels: Record<Runtime, string> = {
   browser: 'In the browser (nothing to install)',
   server: 'On a REVA server (faster, supports PyTorch)',
+  either: 'Students choose: their browser or a class GPU share',
 };
 
 export const statusLabels: Record<LabStatus, { label: string; tone: PillTone }> = {

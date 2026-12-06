@@ -967,6 +967,17 @@ Faculty and administrators can try a lab before assigning it: **Try this lab** o
 - Trials live only in `labs_trials`. They write nothing to `grading_*`, `labs_assignments` or submitted notebook versions, so grades, insights and batch reports never count them. Faculty's own session-end notebook versions of a trial stay in their notebook history.
 - Old trial files are not removed yet. To free space, delete `trials/` folders older than a day from the file store; the rows in `labs_trials` stay as the record of who tried what.
 
+### 11.10 The notebook page and the runtime picker
+
+Notebooks in the browser open as one document in the studio's colours: no menu bar, no launcher, the file browser folded to its icon, and a slim toolbar with **Run all**, **Restart**, **Add code** and **Add text**. Python starts by itself, so students no longer see **Select Kernel**. The release builds this into JupyterLite: `deploy/rivo/build-release.sh` builds the theme extension in `deploy/rivo/jupyterlite/reva-theme` (Node and `jupyterlab~=4.4.10` at build time only) and passes `deploy/rivo/jupyterlite/overrides.json` and `jupyter-lite.json` to `jupyter lite build`.
+
+- Check: open a browser lab, press **Start**. The page says **Starting Python in your browser…**, then **Python is ready**, and the notebook is open with no dialog.
+- **Submit my work** on the notebook page saves the notebook and sends it to grading (`POST /api/grading/my/assignments/<id>/submissions`). **Upload a file instead** opens the old upload page.
+- The runtime picker appears only on labs whose version says **Students choose: their browser or a class GPU share** (runtime `either`, migration 0068). Labs set to the browser or to a REVA server keep that setting. Training-slice labs cannot be set to `either`.
+- GPU sizes come from the bookable student shares in `booking_slices`; the option is greyed out when none is free now.
+- Each person gets **GPU minutes a day for each student** (Administration, Features, Notebooks; 30 by default; 0 turns GPU off). Minutes count from `notebooks_gpu_sessions`, reset at midnight India time, and count every server notebook, including labs set to a REVA server.
+- Until `[notebooks]` names a JupyterHub, the GPU option says **GPU notebooks aren't set up yet** and stays greyed out. This is the state on rivo today.
+
 ## 12. Contacts
 
 Keep this list current. Router, Prometheus, the Rancher service account and the GPU cluster: MiPhi. The host, disk, network and sign-in provider: REVA IT. Add names and numbers here.

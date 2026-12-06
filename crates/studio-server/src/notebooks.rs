@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use sqlx::PgPool;
-use studio_notebooks::{LabNotebook, LabShelf, ShelfError};
+use studio_notebooks::{ClassGpu, LabNotebook, LabShelf, ShelfError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -28,5 +28,9 @@ impl LabShelf for PgLabShelf {
 
     async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError> {
         store::batches_taking(&self.pool, lab).await
+    }
+
+    async fn class_gpu(&self, now: OffsetDateTime) -> Result<ClassGpu, ShelfError> {
+        store::class_gpu(&self.pool, now).await
     }
 }
