@@ -52,7 +52,7 @@ pub enum NotebookError {
     #[error("This lab has no notebook file, so there is nothing to save. Tell your faculty.")]
     NoNotebookFile,
     #[error("{0}")]
-    GpuClosed(String),
+    MachineClosed(String),
     #[error(transparent)]
     Shelf(#[from] ShelfError),
     #[error("the class lists could not be read: {0}")]
@@ -87,7 +87,7 @@ impl From<NotebookError> for Problem {
             NotebookError::NotRunning => (StatusCode::CONFLICT, "notebook_not_running"),
             NotebookError::WorkingFileMissing => (StatusCode::CONFLICT, "notebook_file_missing"),
             NotebookError::NoNotebookFile => (StatusCode::CONFLICT, "lab_has_no_notebook"),
-            NotebookError::GpuClosed(_) => (StatusCode::CONFLICT, "gpu_closed"),
+            NotebookError::MachineClosed(_) => (StatusCode::CONFLICT, "machine_closed"),
             NotebookError::Hub(HubError::StartFailed(_)) => {
                 (StatusCode::BAD_GATEWAY, "notebook_did_not_start")
             }

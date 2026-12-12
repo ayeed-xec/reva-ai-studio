@@ -117,6 +117,23 @@ async fn never_hands_students_the_hidden_checks_or_the_solution() -> TestResult 
 }
 
 #[tokio::test]
+async fn refuses_the_reference_solution_to_a_student() -> TestResult {
+    let studio = studio(None, true).await?;
+
+    let solution = studio
+        .call(
+            Method::GET,
+            &format!("/api/notebooks/labs/{YEAR_ONE}/solution"),
+            None,
+        )
+        .await?;
+
+    assert!(solution.status.is_client_error(), "{}", solution.status);
+    assert!(!solution.text.contains("answer"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn explains_when_browser_notebooks_are_not_installed() -> TestResult {
     let studio = studio(None, false).await?;
 

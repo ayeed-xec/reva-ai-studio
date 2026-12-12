@@ -225,12 +225,6 @@ impl Plugin for Gateway {
         &[
             NavEntry {
                 section: "AI",
-                label: "Playground",
-                path: "/playground",
-                permission: USE,
-            },
-            NavEntry {
-                section: "AI",
                 label: "Access keys",
                 path: "/access-keys",
                 permission: USE,

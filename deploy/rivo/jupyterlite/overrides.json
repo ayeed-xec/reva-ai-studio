@@ -10,25 +10,10 @@
     "kernelShutdown": false
   },
   "@jupyterlab/docmanager-extension:plugin": {
-    "renameUntitledFileOnSave": false
+    "renameUntitledFileOnSave": false,
+    "autosaveInterval": 30
   },
-  "@jupyterlab/notebook-extension:panel": {
-    "toolbar": [
-      { "name": "save", "disabled": true },
-      { "name": "insert", "disabled": true },
-      { "name": "cut", "disabled": true },
-      { "name": "copy", "disabled": true },
-      { "name": "paste", "disabled": true },
-      { "name": "restart", "disabled": true },
-      { "name": "restart-and-run", "disabled": true },
-      { "name": "cellType", "disabled": true },
-      { "name": "scrollbar", "disabled": true },
-      { "name": "reva-run-all", "command": "notebook:run-all-cells", "label": "Run all", "icon": "ui-components:fast-forward", "rank": 5 },
-      { "name": "run", "command": "notebook:run-cell-and-select-next", "rank": 6 },
-      { "name": "interrupt", "command": "notebook:interrupt-kernel", "rank": 7 },
-      { "name": "reva-restart", "command": "notebook:restart-kernel", "label": "Restart", "icon": "ui-components:refresh", "rank": 8 },
-      { "name": "reva-add-code", "command": "reva:add-code-cell", "label": "Add code", "icon": "ui-components:add", "rank": 9 },
-      { "name": "reva-add-text", "command": "reva:add-text-cell", "label": "Add text", "icon": "ui-components:add", "rank": 10 }
-    ]
+  "@jupyterlab/statusbar-extension:plugin": {
+    "visible": false
   }
 }

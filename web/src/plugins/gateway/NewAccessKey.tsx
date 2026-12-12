@@ -25,7 +25,7 @@ export function NewAccessKey({ created, model, onDone }: NewAccessKeyProps) {
         </p>
         {model === undefined ? (
           <p className="text-sm text-muted">
-            Replace {MODEL_PLACEHOLDER} with the name of the class model, shown on the Playground page.
+            Replace {MODEL_PLACEHOLDER} with the name of the class model, shown on the Chat page.
           </p>
         ) : null}
         <CopyBlock label="Python example" text={pythonExample(input)} />

@@ -33,6 +33,20 @@ type Meter = Arc<dyn ChatMeter<PluginState>>;
 pub(crate) struct ModelList {
     models: Vec<Model>,
     embedding_models: Vec<Model>,
+    tiers: Vec<TierState>,
+}
+
+#[derive(Serialize)]
+struct TierState {
+    tier: &'static str,
+    running: bool,
+}
+
+fn tier_name(tier: Tier) -> &'static str {
+    match tier {
+        Tier::Student => "student",
+        Tier::Researcher => "researcher",
+    }
 }
 
 #[derive(Serialize)]
@@ -98,16 +112,21 @@ pub(crate) async fn models(
             .map(|(tier, model)| Model {
                 id: model.id.as_str().to_owned(),
                 vision: model.vision,
-                tier: match tier {
-                    Tier::Student => "student",
-                    Tier::Researcher => "researcher",
-                },
+                tier: tier_name(tier),
             })
             .collect()
     };
+    let mut tiers = Vec::new();
+    for &tier in reachable(&caller) {
+        tiers.push(TierState {
+            tier: tier_name(tier),
+            running: inference.models(tier).await.is_ok(),
+        });
+    }
     Ok(Json(ModelList {
         models: cards(chat),
         embedding_models: cards(embedding),
+        tiers,
     }))
 }
 

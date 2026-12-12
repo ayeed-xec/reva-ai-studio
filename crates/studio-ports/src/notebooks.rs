@@ -25,7 +25,7 @@ use crate::value::{InvalidValue, SecretText, text_value};
 /// let hub = InMemoryNotebooks::new();
 /// let user = HubUserName::new("r23cs0412")?;
 /// hub.ensure_user(&user).await?;
-/// let spec = ServerSpec { bundle: None, memory_mib: 1024.try_into()?, datasets: Vec::new() };
+/// let spec = ServerSpec { bundle: None, memory_mib: 1024.try_into()?, gpu_gb: None, datasets: Vec::new() };
 /// assert_eq!(hub.start_server(&user, &spec).await?, ServerState::Running);
 /// # Ok(())
 /// # }
@@ -120,6 +120,7 @@ text_value!(HubUserName);
 /// let spec = ServerSpec {
 ///     bundle: Some(BlobKey::new("labs/transformers-101/v2/bundle.zip")?),
 ///     memory_mib: 2048.try_into()?,
+///     gpu_gb: None,
 ///     datasets: Vec::new(),
 /// };
 /// assert_eq!(spec.memory_mib.get(), 2048);
@@ -131,6 +132,8 @@ pub struct ServerSpec {
     pub bundle: Option<BlobKey>,
     /// The memory limit of the server's container.
     pub memory_mib: NonZeroU32,
+    /// The GPU share to attach, in gigabytes of GPU memory, if the student chose one.
+    pub gpu_gb: Option<u16>,
     /// The library datasets to mount read-only under `~/datasets/`.
     pub datasets: Vec<MountedDataset>,
 }

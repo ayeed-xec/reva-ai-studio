@@ -645,7 +645,7 @@ async fn overview_totals_memory_and_names_who_holds_each_gpu() -> TestResult {
         1024.0 * GIB
     );
     assert_eq!(overview["summary"]["devices_total"], 6);
-    assert_eq!(overview["summary"]["devices_in_use"], 5);
+    assert_eq!(overview["summary"]["devices_in_use"], 1);
     let held = overview["devices"]
         .as_array()
         .and_then(|devices| {

@@ -48,7 +48,7 @@ export type ClusterAnswers = Schemas['ClusterAnswers'];
 export type ClusterReadiness = Schemas['ClusterReadiness'];
 export type ClusterFinding = Schemas['ClusterFinding'];
 
-const refreshEvery = 30 * 1000;
+const refreshEvery = 15 * 1000;
 
 export const consoleKey = ['clusterops'] as const;
 

@@ -33,7 +33,9 @@ pub use folders::{LabFolderError, LabFolders, LabWork};
 pub use hub::HubConnection;
 pub use lite::BROWSER_DATASETS;
 pub use runtime::STUDENT_GPU_MINUTES;
-pub use shelf::{ClassGpu, LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf};
+pub use shelf::{
+    ClassGpu, GpuShare, LabBrief, LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf,
+};
 
 use crate::error::NotebookError;
 use crate::hub::Hub;
@@ -182,6 +184,11 @@ impl Plugin for Notebooks {
                 OPEN,
                 post(versions::http::restore.layer(DefaultBodyLimit::max(versions::BODY_LIMIT)))
                     .layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/solution",
+                VIEW_STUDENT_VERSIONS,
+                get(versions::http::solution).layer(shared.clone()),
             )
             .route(
                 "/labs/{lab}/students/{student}/versions",

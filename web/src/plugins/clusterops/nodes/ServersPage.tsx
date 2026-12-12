@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../../shell/QueryStatus';
 import { PageHead } from '../../../ui/PageHead';
+import { UpdatedAgo } from '../../../ui/UpdatedAgo';
 import { Pill } from '../../../ui/Pill';
 import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
@@ -31,6 +32,7 @@ export default function ServersPage() {
     <>
       <PageHead
         title="Servers and GPUs"
+        actions={<UpdatedAgo at={servers.dataUpdatedAt} />}
         subtitle="Each server in the cluster, its group, its GPUs and what runs on it. Open a server to pause it or move its work off."
       />
       <ConsoleLinks />

@@ -97,7 +97,7 @@ export const handlers = [
     email_ready: true,
   }),
   serveApi("/api/labs/assigned", { labs: [] }),
-  serveApi("/api/chat/models", { models: [{ id: studentModel, tier: 'student' }], embedding_models: [] }),
+  serveApi("/api/chat/models", { models: [{ id: studentModel, tier: 'student' }], tiers: [], embedding_models: [] }),
   serveApi("/api/chat/tutoring/batches/:batch", { strictness: "standard", can_set: true }),
   serveApi("/api/chat/teaching", { mode: "tutor", strictness: "standard" }),
   serveApi("/api/gateway/playground-limits", { caps: { prompt_tokens: 2048, completion_tokens: 512 }, personal: false }),

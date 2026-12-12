@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { PageHead } from '../../ui/PageHead';
+import { UpdatedAgo } from '../../ui/UpdatedAgo';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { classModelsQuery } from './api';
@@ -15,6 +16,7 @@ export default function ModelsPage() {
     <>
       <PageHead
         title="Available models"
+        actions={<UpdatedAgo at={models.dataUpdatedAt} />}
         subtitle={
           audience === 'student'
             ? 'The models you can chat with in your classes, and the ones that make embeddings.'
@@ -22,18 +24,30 @@ export default function ModelsPage() {
         }
       />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
-        {({ models: chat, embedding_models: embedding }) => {
+        {({ models: chat, embedding_models: embedding, tiers }) => {
           const list = [
             ...chat.map((model) => ({ ...model, use: 'Chat' })),
             ...embedding.map((model) => ({ ...model, use: 'Embeddings' })),
           ];
+          const stopped = tiers.filter((entry) => !entry.running);
+          const down =
+            stopped.length === 0 ? null : (
+              <p role="status" className="text-sm text-warn">
+                {stopped.map((entry) => `${tierName[entry.tier]} tier: not running, so its models are not listed.`).join(' ')}
+              </p>
+            );
           return list.length === 0 ? (
-            <EmptyState
-              title="The class model is not available right now"
-              detail="Try again later, or tell the AI Lab administrators."
-            />
+            <>
+              {down}
+              <EmptyState
+                title="The class model is not available right now"
+                detail="Try again later, or tell the AI Lab administrators."
+              />
+            </>
           ) : (
-            <Table
+            <>
+              {down}
+              <Table
               caption={audience === 'student' ? 'Models for classes' : 'Models you can use'}
               rows={list}
               rowKey={(model) => model.id}
@@ -53,7 +67,8 @@ export default function ModelsPage() {
                 { header: 'Used for', cell: (model) => model.use },
                 { header: 'Tier', cell: (model) => tierName[model.tier] },
               ]}
-            />
+              />
+            </>
           );
         }}
       </QueryStatus>

@@ -162,7 +162,7 @@ async fn chat_lists_the_student_models() -> TestResult {
 
     assert_eq!(
         answer.json()?,
-        json!({ "models": [{ "id": STUDENT_MODEL, "tier": "student", "vision": false }], "embedding_models": [] })
+        json!({ "models": [{ "id": STUDENT_MODEL, "tier": "student", "vision": false }], "embedding_models": [], "tiers": [{ "tier": "student", "running": true }] })
     );
     Ok(())
 }
@@ -176,10 +176,12 @@ async fn chat_lists_researcher_models_only_to_those_who_may_use_them() -> TestRe
             { "id": RESEARCH_MODEL, "tier": "researcher", "vision": false },
         ],
         "embedding_models": [{ "id": "fixture-embed", "tier": "student", "vision": false }],
+        "tiers": [{ "tier": "student", "running": true }, { "tier": "researcher", "running": true }],
     });
     let student_only = json!({
         "models": [{ "id": STUDENT_MODEL, "tier": "student", "vision": false }],
         "embedding_models": [{ "id": "fixture-embed", "tier": "student", "vision": false }],
+        "tiers": [{ "tier": "student", "running": true }],
     });
 
     for (persona, expected) in [

@@ -125,11 +125,13 @@ async fn running_server_keeps_the_spec_it_started_with() -> TestResult {
     let lab = ServerSpec {
         bundle: Some(BlobKey::new("labs/transformers-101/v2/bundle.zip")?),
         memory_mib: 2048.try_into()?,
+        gpu_gb: None,
         datasets: Vec::new(),
     };
     let other = ServerSpec {
         bundle: None,
         memory_mib: 512.try_into()?,
+        gpu_gb: None,
         datasets: Vec::new(),
     };
     hub.ensure_user(&user).await?;

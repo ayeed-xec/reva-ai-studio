@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use studio_plugin::{PluginState, UserId};
-use studio_ports::inference::{InferenceError, ModelId, TokenStream};
+use studio_ports::inference::{InferenceError, ModelId, Tier, TokenStream};
 use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -54,6 +54,15 @@ impl ChatMeter<PluginState> for GatewayMeter {
             return Err(MeteringError::Inference(InferenceError::ModelNotFound(
                 request.model.clone(),
             )));
+        }
+        if chat.tier == Tier::Student {
+            let pool = state.db.pool();
+            let settings = self.gateway.settings(pool).await.map_err(refused)?;
+            let caps = store::personal_caps(pool, user)
+                .await
+                .map_err(refused)?
+                .unwrap_or(settings.playground_caps);
+            request.max_tokens = request.max_tokens.min(caps.completion_tokens);
         }
         let prompt_estimate = request
             .messages

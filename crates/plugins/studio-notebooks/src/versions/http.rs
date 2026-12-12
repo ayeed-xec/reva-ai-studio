@@ -368,3 +368,49 @@ pub(crate) async fn student_view(
         .await?,
     ))
 }
+#[derive(Serialize)]
+pub(crate) struct Solution {
+    notebook: String,
+}
+
+pub(crate) async fn solution(
+    Extension(shared): Extension<Arc<Shared>>,
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(lab): Path<Uuid>,
+) -> Result<Json<Solution>, Problem> {
+    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let taking = shared
+        .shelf
+        .batches_taking(lab)
+        .await
+        .map_err(NotebookError::from)?;
+    let teaches = caller.holds(VIEW_STUDENT_VERSIONS)
+        || taking
+            .iter()
+            .any(|&batch| caller.holds_on(VIEW_STUDENT_VERSIONS, Scope::Batch(batch)));
+    if !teaches {
+        return Err(NotebookError::FileNotFound.into());
+    }
+    let bytes = match shared
+        .files
+        .get(
+            &notebook
+                .files
+                .join(SOLUTION_FILE)
+                .map_err(NotebookError::from)?,
+        )
+        .await
+    {
+        Ok(bytes) => bytes,
+        Err(studio_ports::blobs::BlobError::NotFound(_)) => {
+            return Err(NotebookError::FileNotFound.into());
+        }
+        Err(error) => return Err(NotebookError::from(error).into()),
+    };
+    Ok(Json(Solution {
+        notebook: String::from_utf8(bytes).map_err(|_| NotebookError::FileNotFound)?,
+    }))
+}
+
+const SOLUTION_FILE: &str = "solution.ipynb";

@@ -10,7 +10,8 @@ use serde_json::Value;
 use studio_auth::http::{AuthState, SignInMethod};
 use studio_db::TestDb;
 use studio_notebooks::{
-    ClassGpu, HubConnection, LabCode, LabNotebook, Notebooks, OPEN, RunsOn, StockedShelf,
+    ClassGpu, GpuShare, HubConnection, LabBrief, LabCode, LabNotebook, Notebooks, OPEN, RunsOn,
+    StockedShelf,
 };
 use studio_observability::Metrics;
 use studio_plugin::{Caller, EventBus, Permission, Plugin, PluginState, SystemClock, UserId};
@@ -92,6 +93,7 @@ fn shelf() -> Result<StockedShelf, Failure> {
                 files: year_one_files()?,
                 grading_assignment: Some(YEAR_ONE_GRADING),
                 datasets: vec![DatasetSlug::new(MAINTENANCE)?],
+                brief: LabBrief::default(),
             },
         ),
         (
@@ -105,6 +107,7 @@ fn shelf() -> Result<StockedShelf, Failure> {
                 files: transformers_files()?,
                 grading_assignment: None,
                 datasets: Vec::new(),
+                brief: LabBrief::default(),
             },
         ),
         (
@@ -118,14 +121,24 @@ fn shelf() -> Result<StockedShelf, Failure> {
                 files: choice_files()?,
                 grading_assignment: None,
                 datasets: Vec::new(),
+                brief: LabBrief {
+                    objective: Some("Predict which machines fail next week.".to_owned()),
+                    steps: vec![
+                        "Load the sensor readings.".to_owned(),
+                        "Train a classifier.".to_owned(),
+                    ],
+                },
             },
         ),
     ])
     .taken_by(YEAR_ONE, [BATCH])
     .taken_by(CHOICE, [BATCH])
     .with_gpu(ClassGpu {
-        sizes_gb: vec![48],
-        free: true,
+        shares: vec![GpuShare {
+            name: "mig-3g.48gb".to_owned(),
+            size_gb: 48,
+            free: true,
+        }],
     }))
 }
 

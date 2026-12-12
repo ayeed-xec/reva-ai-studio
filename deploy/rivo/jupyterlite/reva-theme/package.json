@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@jupyterlab/application": "~4.4.10",
-    "@jupyterlab/apputils": "~4.5.10"
+    "@jupyterlab/apputils": "~4.5.10",
+    "@jupyterlab/notebook": "~4.4.10"
   },
   "devDependencies": {
     "@jupyterlab/builder": "~4.4.10",

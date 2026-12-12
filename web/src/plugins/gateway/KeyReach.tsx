@@ -20,7 +20,7 @@ function reach(models: readonly GatewayModel[]): string {
     ...(embedding.length === 0 ? [] : [`${inWords.format(embedding)} for embeddings`]),
   ];
   return `Your keys can use ${uses.join(', and ')}. ${
-    chat.length === 0 ? '' : 'The chat models are the same ones you can try on the Playground page. '
+    chat.length === 0 ? '' : 'The chat models are the same ones you can try on the Chat page. '
   }Any tool that works with the OpenAI API can use them at this address.`;
 }
 
