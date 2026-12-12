@@ -1,6 +1,6 @@
 # REVA AI Studio on the REVA cluster
 
-Runs `studio-server` and `web/dist` in namespace `reva-studio`, with Postgres 16 on Longhorn and ingress `aistudio` for `aistudio.reva.edu.in`. TLS terminates upstream, so the ingress has no TLS block. Studio reaches Rancher privately at `https://rancher.cattle-system.svc`.
+Runs `studio-server` and `web/dist` in namespace `reva-studio`, with Postgres 16 on Longhorn and ingress `aistudio` for `aistudio.reva.edu.in`. TLS terminates upstream, so the ingress has no TLS block. Studio reaches Rancher privately at `https://rancher-internal.cattle-system.svc`.
 
 ## Build
 
@@ -18,7 +18,7 @@ Set `newTag` in `kustomization.yaml` to the published tag. If the GHCR package i
 
 - secret files are under `/var/run/reva-studio/`: `database_url`, `secret_store.key`, `emergency_admin_password`, `router_token`, `cluster_token`
 - data is under `/var/lib/reva-studio`, on PVC `studio-data`
-- `[compute]` and `[clusterops]` point at `https://rancher.cattle-system.svc`
+- `[compute]` and `[clusterops]` point at `https://rancher-internal.cattle-system.svc`
 
 The image has no JupyterLite assets and no Docker. So browser notebooks (`[notebooks]`) and `[grading] adapter = "docker"` do not work in the cluster yet. Remove those sections or point them elsewhere.
 

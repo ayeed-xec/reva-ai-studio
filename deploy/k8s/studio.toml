@@ -62,7 +62,7 @@ max_output_mib = 1024
 
 [compute]
 adapter = "kubernetes"
-base_url = "https://rancher.cattle-system.svc"
+base_url = "https://rancher-internal.cattle-system.svc"
 kubernetes_path = "/k8s/clusters/local"
 token_file = "/var/run/reva-studio/cluster_token"
 namespaces = ["reva-finetune"]
@@ -166,7 +166,7 @@ utc_offset = "+05:30"
 images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0@sha256:eb29911ebc15e99fcbf87c8dfac241be95df97ae80d49aba97455d8038f52617"]
 
 [clusterops]
-api_url = "https://rancher.cattle-system.svc"
+api_url = "https://rancher-internal.cattle-system.svc"
 token_file = "/var/run/reva-studio/cluster_token"
 dry_run_only = true
 pool_label = "reva.example.org/pool"
