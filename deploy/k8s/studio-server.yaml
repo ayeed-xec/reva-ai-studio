@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: studio-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn-retain
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio-server
+spec:
+  selector:
+    app: studio-server
+  ports:
+    - name: http
+      port: 8787
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: studio-server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: studio-server
+  template:
+    metadata:
+      labels:
+        app: studio-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      initContainers:
+        - name: ca-bundle
+          image: ghcr.io/ayeed-xec/reva-ai-studio
+          command: ["/bin/sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /rancher-ca/ca.crt > /ca-bundle/ca-certificates.crt"]
+          volumeMounts:
+            - name: rancher-ca
+              mountPath: /rancher-ca
+              readOnly: true
+            - name: ca-bundle
+              mountPath: /ca-bundle
+      containers:
+        - name: studio-server
+          image: ghcr.io/ayeed-xec/reva-ai-studio
+          args: ["/etc/reva-studio/studio.toml"]
+          env:
+            - name: SSL_CERT_FILE
+              value: /ca-bundle/ca-certificates.crt
+            - name: RUST_LOG
+              value: info
+          ports:
+            - name: http
+              containerPort: 8787
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/reva-studio
+              readOnly: true
+            - name: secrets
+              mountPath: /var/run/reva-studio
+              readOnly: true
+            - name: ca-bundle
+              mountPath: /ca-bundle
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/reva-studio
+      volumes:
+        - name: config
+          configMap:
+            name: studio-config
+        - name: secrets
+          projected:
+            sources:
+              - secret:
+                  name: studio-server
+              - secret:
+                  name: rancher-token
+                  items:
+                    - key: token
+                      path: cluster_token
+        - name: rancher-ca
+          secret:
+            secretName: rancher-ca
+        - name: ca-bundle
+          emptyDir: {}
+        - name: data
+          persistentVolumeClaim:
+            claimName: studio-data
