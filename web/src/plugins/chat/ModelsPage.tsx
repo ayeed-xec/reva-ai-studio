@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { PageHead } from '../../ui/PageHead';
+import { UpdatedAgo } from '../../ui/UpdatedAgo';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { classModelsQuery } from './api';
@@ -15,6 +16,7 @@ export default function ModelsPage() {
     <>
       <PageHead
         title="Available models"
+        actions={<UpdatedAgo at={models.dataUpdatedAt} />}
         subtitle={
           audience === 'student'
             ? 'The models you can chat with in your classes, and the ones that make embeddings.'

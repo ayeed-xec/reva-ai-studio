@@ -1,6 +1,7 @@
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
+import { UpdatedAgo } from '../../ui/UpdatedAgo';
 import { AllocationView } from './AllocationView';
 import { useAllocation } from './useAllocation';
 
@@ -13,6 +14,7 @@ export default function AllocationPage() {
         subtitle="Who holds each GPU share now, today's bookings, the standby queue, and anything on the cluster that the studio did not book."
         actions={
           <>
+            <UpdatedAgo at={allocation.dataUpdatedAt} />
             <Button
               title="Ends bookings whose time is up and starts the next booking on each GPU share, without waiting for the regular check."
               disabled={timeRules.isPending}

@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Suspense, lazy, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '../../ui/Button';
-import { Field, Select, TextArea } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { formatDateTime } from '../../ui/formatDate';
@@ -145,17 +144,38 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
     (attachment) => attachment.images > 0,
   );
 
-  function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const lastAnswer = chat.turns.at(-1)?.answer;
+  useEffect(() => {
+    const box = scroller.current;
+    if (box !== null && pinned.current) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }, [chat.turns.length, lastAnswer]);
+
+  function submit() {
     const question = draft.trim();
     if (question === '' || chat.answering || uploading) {
       return;
     }
+    pinned.current = true;
     chat.ask(question, attached);
     setDraft('');
     setAttached([]);
   }
 
+  function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submit();
+  }
+
+  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  }
   async function open(id: string) {
     setOpening(undefined);
     try {
@@ -196,34 +216,46 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
-      <EarlierChats
-        open={saved.id}
-        disabled={chat.answering}
-        onOpen={(id) => {
-          void open(id);
-        }}
-      />
-      <div className="flex min-w-0 flex-col gap-4">
-        {opening === undefined ? null : (
-          <p role="alert" className="text-sm font-medium text-err">
-            {opening}
-          </p>
-        )}
-        <Panel
-          title="Conversation"
-          flush
-          actions={teaching.data === undefined ? undefined : <TeachingChip mode={teaching.data} />}
+    <div className="grid h-[calc(100dvh-9rem)] min-h-[32rem] grid-rows-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-1">
+      <div className="min-h-0 overflow-y-auto max-lg:max-h-40">
+        <EarlierChats
+          open={saved.id}
+          disabled={chat.answering}
+          onOpen={(id) => {
+            void open(id);
+          }}
+        />
+      </div>
+      <section
+        className="flex min-h-0 min-w-0 flex-col rounded-box border border-line bg-bg shadow-card"
+      >
+        <header className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2">
+          <h2 className="text-base font-semibold text-ink">Conversation</h2>
+          {teaching.data === undefined ? null : <TeachingChip mode={teaching.data} />}
+        </header>
+        <div
+          ref={scroller}
+          onScroll={(event) => {
+            const box = event.currentTarget;
+            pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+          }}
+          className="min-h-0 flex-1 overflow-y-auto"
         >
+          {opening === undefined ? null : (
+            <p role="alert" className="px-4 pt-3 text-sm font-medium text-err">
+              {opening}
+            </p>
+          )}
           {chat.turns.length === 0 ? (
             <div className="p-4">
               <EmptyState
                 title="Start a conversation"
-                detail="Type a question below and press Send, or pick one of these to ask it now. The model sees the whole conversation."
+                detail="Type a question below and press Enter, or pick one of these to ask it now. The model sees the whole conversation."
                 action={starters.map((starter) => (
                   <Button
                     key={starter}
                     onClick={() => {
+                      pinned.current = true;
                       chat.ask(starter);
                     }}
                   >
@@ -239,110 +271,101 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
               ))}
             </ol>
           )}
-        </Panel>
-        {saved.failure === undefined ? null : (
-          <p role="alert" className="text-sm text-warn">
-            {saved.failure} This chat is still here until you leave the page.
-          </p>
-        )}
-        <form
-          aria-label="Send a message"
-          onSubmit={send}
-          className="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-line bg-bg py-3"
-        >
-          {only === undefined ? (
-            <Field
-              label="Choose a model"
-              {...(chat.turns.length === 0
-                ? {}
-                : {
-                    hint: 'Switching keeps this conversation; the next answer comes from the model you choose.',
-                  })}
-            >
-              {(control) => (
-                <Select
-                  {...control}
+          {saved.failure === undefined ? null : (
+            <p role="alert" className="px-4 pb-3 text-sm text-warn">
+              {saved.failure} This chat is still here until you leave the page.
+            </p>
+          )}
+        </div>
+        <form aria-label="Send a message" onSubmit={send} className="sticky bottom-0 flex flex-col gap-2 border-t border-line bg-bg p-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {only === undefined ? (
+              <label className="flex items-center gap-2 text-text">
+                Choose a model
+                <select
                   value={model}
-                  options={models.map((entry) => ({
-                    value: entry.id,
-                    label: modelLabel(entry),
-                  }))}
                   onChange={(event) => {
                     onModel(event.target.value);
                   }}
-                />
-              )}
-            </Field>
-          ) : (
-            <p className="text-sm text-text">
-              Model: <span className="font-semibold text-ink">{modelLabel(only)}</span>
-            </p>
-          )}
-          <Field
-            label="Message"
-            hint={`Answers come from ${answeredBy(model, student)}. It can be wrong, so check important answers.`}
-          >
-            {(control) => (
-              <TextArea
-                {...control}
-                value={draft}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                }}
-              />
+                  className="h-8 rounded-box border border-line-strong bg-bg px-2 text-sm text-text"
+                >
+                  {models.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {modelLabel(entry)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="text-text">
+                Model: <span className="font-semibold text-ink">{modelLabel(only)}</span>
+              </p>
             )}
-          </Field>
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-1 text-sm font-medium text-ink">
-              Attach files (PDF, images, Excel, CSV, PowerPoint; up to 20 MB each)
+            <label className="cursor-pointer text-text underline">
+              Attach files
               <input
                 type="file"
                 multiple
                 accept={attachmentTypes}
                 disabled={uploading || chat.answering}
+                title="PDF, images, Excel, CSV, PowerPoint; up to 20 MB each"
                 onChange={(event) => {
                   void attach(event);
                 }}
-                className="text-sm text-text file:mr-3 file:rounded-box file:border file:border-line file:bg-side file:px-3 file:py-1 file:text-sm file:text-ink"
+                className="sr-only"
               />
             </label>
-            {uploading ? <p className="text-xs text-muted">Reading the file</p> : null}
-            {uploadFailure === undefined ? null : (
-              <p role="alert" className="text-sm font-medium text-err">
-                {uploadFailure}
-              </p>
-            )}
-            {attached.length === 0 ? null : (
-              <ul aria-label="Attached files" className="flex flex-wrap gap-2">
-                {attached.map((attachment) => (
-                  <li
-                    key={attachment.id}
-                    className="flex items-center gap-2 rounded-box border border-line px-2 py-1 text-xs text-ink"
-                  >
-                    <span>{attachment.name}</span>
-                    {attachment.notes.length === 0 ? null : (
-                      <span className="text-muted">{attachment.notes.join(' ')}</span>
-                    )}
-                    <Button
-                      onClick={() => {
-                        setAttached((current) => current.filter((entry) => entry.id !== attachment.id));
-                      }}
-                      aria-label={`Remove ${attachment.name}`}
-                    >
-                      Remove
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {withImages && !reads ? (
-              <p role="status" className="text-sm text-warn">
-                This model cannot read images, so only the text of your files is sent. Choose a model that reads images
-                to send pictures, scans and slides.
-              </p>
-            ) : null}
+            {uploading ? <span className="text-xs text-muted">Reading the file</span> : null}
           </div>
-          <div className="flex flex-wrap gap-2">
+          {uploadFailure === undefined ? null : (
+            <p role="alert" className="text-sm font-medium text-err">
+              {uploadFailure}
+            </p>
+          )}
+          {attached.length === 0 ? null : (
+            <ul aria-label="Attached files" className="flex flex-wrap gap-2">
+              {attached.map((attachment) => (
+                <li
+                  key={attachment.id}
+                  className="flex items-center gap-2 rounded-box border border-line px-2 py-1 text-xs text-ink"
+                >
+                  <span>{attachment.name}</span>
+                  {attachment.notes.length === 0 ? null : (
+                    <span className="text-muted">{attachment.notes.join(' ')}</span>
+                  )}
+                  <Button
+                    onClick={() => {
+                      setAttached((current) => current.filter((entry) => entry.id !== attachment.id));
+                    }}
+                    aria-label={`Remove ${attachment.name}`}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {withImages && !reads ? (
+            <p role="status" className="text-sm text-warn">
+              This model cannot read images, so only the text of your files is sent. Choose a model that reads images to
+              send pictures, scans and slides.
+            </p>
+          ) : null}
+          <div className="flex items-end gap-2">
+            <label className="sr-only" htmlFor="chat-message">
+              Message
+            </label>
+            <textarea
+              id="chat-message"
+              rows={2}
+              value={draft}
+              placeholder={`Message ${answeredBy(model, student)}. Enter sends, Shift+Enter adds a line.`}
+              onChange={(event) => {
+                setDraft(event.target.value);
+              }}
+              onKeyDown={onKey}
+              className="max-h-40 min-h-10 flex-1 resize-y rounded-box border border-line-strong bg-bg px-2.5 py-2 text-sm text-text"
+            />
             <Button type="submit" variant="primary" disabled={chat.answering || uploading || draft.trim() === ''}>
               Send
             </Button>
@@ -354,8 +377,14 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
               </Button>
             )}
           </div>
+          <p className="text-xs text-muted">
+            {`Answers come from ${answeredBy(model, student)}. It can be wrong, so check important answers.`}
+            {chat.turns.length === 0 || only !== undefined
+              ? null
+              : ' Switching keeps this conversation; the next answer comes from the model you choose.'}
+          </p>
         </form>
-      </div>
+      </section>
     </div>
   );
 }

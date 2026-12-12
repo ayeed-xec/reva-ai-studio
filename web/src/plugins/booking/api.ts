@@ -46,14 +46,14 @@ export function boardQuery(pool: HolderPool) {
   return queryOptions({
     queryKey: ['booking', pool, 'board'],
     queryFn: holderDeskApi[pool].board,
-    refetchInterval: 30 * 1000,
+    refetchInterval: 15 * 1000,
   });
 }
 
 export const allocationQuery = queryOptions({
   queryKey: ['booking', 'allocation'],
   queryFn: () => answerOf(studioApi.GET('/api/booking/allocation')),
-  refetchInterval: 30 * 1000,
+  refetchInterval: 15 * 1000,
 });
 
 export function releaseForAdmin(id: string): Promise<Booking> {

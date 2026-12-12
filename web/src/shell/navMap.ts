@@ -69,7 +69,6 @@ export const navPlaces: readonly NavPlace[] = [
   { path: '/my-models', group: 'Research', label: 'My models' },
 
   { path: '/chat', group: 'AI tools', label: 'Chat' },
-  { path: '/playground', group: 'AI tools', label: 'Playground' },
   { path: '/models', group: 'AI tools', label: 'Available models' },
   { path: '/access-keys', group: 'AI tools', label: 'Access keys' },
   { path: '/usage', group: 'AI tools', label: 'My usage' },

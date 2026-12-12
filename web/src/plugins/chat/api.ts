@@ -11,7 +11,7 @@ export type ChatAttachment = Schemas['ChatAttachment'];
 export const classModelsQuery = queryOptions({
   queryKey: ['chat', 'models'],
   queryFn: () => answerOf(studioApi.GET('/api/chat/models')),
-  staleTime: 60 * 1000,
+  refetchInterval: 15 * 1000,
 });
 
 export const chatModelsQuery = queryOptions({

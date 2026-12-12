@@ -1,7 +1,7 @@
 import { lazy } from 'react';
+import { Navigate } from 'react-router';
 import type { StudioPlugin } from '../../shell/plugin';
 
-const PlaygroundPage = lazy(() => import('./PlaygroundPage'));
 const AccessKeysPage = lazy(() => import('./AccessKeysPage'));
 const GatewayPage = lazy(() => import('./GatewayPage'));
 const MyUsagePage = lazy(() => import('./MyUsagePage'));
@@ -18,7 +18,7 @@ const BatchPersonUsagePage = lazy(() =>
 export const gatewayPlugin: StudioPlugin = {
   id: 'gateway',
   routes: [
-    { path: 'playground', element: <PlaygroundPage /> },
+    { path: 'playground', element: <Navigate to="/chat" replace /> },
     { path: 'access-keys', element: <AccessKeysPage /> },
     { path: 'usage', element: <MyUsagePage /> },
     { path: 'teaching/usage', element: <BatchUsagePage /> },
@@ -29,7 +29,6 @@ export const gatewayPlugin: StudioPlugin = {
     { path: 'admin/budgets', element: <BudgetsPage /> },
   ],
   nav: [
-    { path: '/playground', icon: 'play' },
     { path: '/access-keys', icon: 'key' },
     { path: '/usage', icon: 'usage' },
     { path: '/teaching/usage', icon: 'pie' },

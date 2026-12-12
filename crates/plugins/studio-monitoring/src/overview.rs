@@ -123,7 +123,7 @@ pub(crate) fn build(
         devices_total: devices.len(),
         devices_in_use: devices
             .iter()
-            .filter(|card| !matches!(card.kind, Use::Free))
+            .filter(|card| !card.pods.is_empty())
             .count(),
         cpu_busy_percent: cpu_busy(&nodes),
     };
@@ -385,7 +385,7 @@ mod tests {
                 ("In use, but no pod is named for it", Use::Unknown),
             ]
         );
-        assert_eq!(overview.summary.devices_in_use, 2);
+        assert_eq!(overview.summary.devices_in_use, 1);
         assert_eq!(overview.summary.devices_total, 3);
         Ok(())
     }
