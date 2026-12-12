@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: reva-studio
+resources:
+  - namespace.yaml
+  - storageclass.yaml
+  - postgres.yaml
+  - studio-server.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: studio-config
+    files:
+      - studio.toml
+images:
+  - name: ghcr.io/ayeed-xec/reva-ai-studio
+    newTag: "0.1.0"
