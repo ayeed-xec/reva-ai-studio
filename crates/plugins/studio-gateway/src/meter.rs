@@ -9,7 +9,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::budget;
-use crate::domain::{Outcome, RequestKind, Source, estimated_tokens, fit_conversation};
+use crate::domain::{Outcome, RequestKind, Source, estimated_tokens};
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::metering::{Draft, MeteredStream, Trace, chat_prompt};
@@ -62,8 +62,6 @@ impl ChatMeter<PluginState> for GatewayMeter {
                 .await
                 .map_err(refused)?
                 .unwrap_or(settings.playground_caps);
-            request.messages = fit_conversation(request.messages, caps.prompt_tokens)
-                .map_err(|over| MeteringError::Unavailable(format!("The conversation is about {} tokens; the limit is {}. Start a new chat to continue.", over.estimated, over.cap)))?;
             request.max_tokens = request.max_tokens.min(caps.completion_tokens);
         }
         let prompt_estimate = request

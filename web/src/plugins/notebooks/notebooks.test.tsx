@@ -165,7 +165,6 @@ describe('notebook', () => {
       'href',
       '/grading/assignments/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
 
     const frame = await screen.findByTitle('Notebook for Arrays with NumPy');
     expect(frame).toHaveAttribute('src', yearOne.address);
@@ -244,7 +243,6 @@ describe('notebook', () => {
     );
     const saved: string[] = [];
     renderStudio({ plugins, nav: studentNav, path });
-    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
     const frame = await screen.findByTitle<HTMLIFrameElement>('Notebook for Arrays with NumPy');
     Object.assign(frame.contentWindow ?? {}, {
       jupyterapp: {
@@ -329,7 +327,6 @@ describe('notebook', () => {
       expect(closed).toHaveAccessibleDescription(`A machine. ${BROWSER_ONLY}`);
     }
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
 
     expect(asked).toEqual({});
   });
@@ -351,7 +348,6 @@ describe('notebook', () => {
       }),
     );
     renderStudio({ plugins, nav: studentNav, path });
-    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
     const frame = await screen.findByTitle<HTMLIFrameElement>('Notebook for Arrays with NumPy');
     fireEvent.load(frame);
 
@@ -392,7 +388,6 @@ describe('notebook', () => {
   it('ignores_ask_messages_that_do_not_come_from_the_notebook', async () => {
     server.use(serveApi(`/api/notebooks/labs/${lab}`, yearOne), serveStart(yearOne));
     renderStudio({ plugins, nav: studentNav, path });
-    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
     fireEvent.load(await screen.findByTitle('Notebook for Arrays with NumPy'));
 
     window.dispatchEvent(
@@ -439,7 +434,6 @@ describe('notebook', () => {
       ),
     );
     renderStudio({ plugins, nav: studentNav, path });
-    await user.click(await screen.findByRole('button', { name: 'Start' }));
     await user.click(await screen.findByRole('tab', { name: 'Datasets' }));
 
     expect(await screen.findByText('datasets/maintenance/readings.csv')).toBeInTheDocument();

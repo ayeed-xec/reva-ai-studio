@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { StudioApiError } from '../../api/client';
 import { NotebookPanels } from '../../shell/Panels';
@@ -11,7 +11,7 @@ import { Panel } from '../../ui/Panel';
 import { EmptyState, ErrorState, LoadingState } from '../../ui/states';
 import { Tabs } from '../../ui/Tabs';
 import { useToasts } from '../../ui/toasts';
-import { AskModelPanel } from './AskModelPanel';
+import { AskModelHelp } from './AskModelPanel';
 import { AskPanel, useAsk } from './AskPanel';
 import {
   isAskRequest,
@@ -31,6 +31,7 @@ import { LabPanel } from './LabPanel';
 import { MachineDialog, machineName, minutesLine, remember, startingMachine } from './MachineDialog';
 import { CommandBar, ContentsPanel, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
 import { SaveVersionDialog } from './SaveVersionDialog';
+import { SolutionButton } from './SolutionButton';
 import { VersionsPanel } from './VersionsPanel';
 
 const STARTING_SERVER = 'Starting your notebook. This takes up to a minute the first time.';
@@ -42,6 +43,24 @@ const READY = new Set(['idle', 'busy']);
 const COULD_NOT_START = 'Your notebook could not start. Try again; if it keeps failing, tell your faculty.';
 const COPY_EVERY_MS = 60_000;
 const BEACON_LIMIT = 60_000;
+
+function Drawer({ label, title, wide = false, children }: { label: string; title: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <details className="relative">
+      <summary
+        aria-label={title}
+        className="inline-flex h-8 cursor-pointer list-none items-center rounded-box border border-line-strong bg-bg px-3 text-sm font-medium text-ink hover:bg-hover"
+      >
+        {label}
+      </summary>
+      <div
+        className={`absolute right-0 z-20 mt-1 flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-box border border-line bg-bg p-3 shadow-card ${wide ? 'w-[min(40rem,90vw)]' : 'w-[min(24rem,90vw)]'}`}
+      >
+        {children}
+      </div>
+    </details>
+  );
+}
 
 export default function NotebookPage() {
   const { labId = '' } = useParams();
@@ -218,6 +237,15 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
     });
   };
 
+  const autoStart = !onServer && notebook.browser_ready && offer.lab_allows === 'browser';
+  const tried = useRef(false);
+  useEffect(() => {
+    if (autoStart && !tried.current) {
+      tried.current = true;
+      open();
+    }
+  });
+
   const choose = (choice: MachineChoice) => {
     setChoosingMachine(false);
     setMachine(choice);
@@ -366,7 +394,9 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 showing && (onServer || pythonReady) ? 'bg-ok' : showing ? 'bg-warn' : 'bg-line-strong'
               }`}
             />
-            <span className="truncate">{showing ? statusLine : `Runs on ${machineLabel}. Press Start to open it.`}</span>
+            <span className="truncate">
+              {showing ? statusLine : autoStart ? `Opening on ${machineLabel}…` : `Runs on ${machineLabel}. Press Start to open it.`}
+            </span>
             {showing && !onServer && loaded ? <span className="text-muted">· {saved}</span> : null}
           </p>
           <span className="flex flex-wrap items-center gap-2">
@@ -378,7 +408,18 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
             >
               Machine: {machineLabel}
             </Button>
-            {showing ? null : (
+            {file === null ? null : (
+              <Drawer label="Versions" title="Versions" wide>
+                <VersionsPanel lab={lab} ready={versionReady} onServer={onServer} current={current} onRestored={putBack} />
+              </Drawer>
+            )}
+            <SolutionButton lab={lab} frame={frame} inBrowser={showing && !onServer && loaded} />
+            {onServer ? null : (
+              <Drawer label="?" title="How to ask the model from your notebook">
+                <AskModelHelp />
+              </Drawer>
+            )}
+            {showing || (autoStart && !start.isError && !stoppedByUs) ? null : (
               <Button
                 variant="primary"
                 onClick={() => {
@@ -434,9 +475,12 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 className="block h-[75vh] w-full bg-canvas"
               />
               {pythonReady || waitedLong ? null : (
-                <div className="absolute inset-0 flex items-center justify-center bg-canvas/95">
-                  <LoadingState label={loaded ? STARTING_PYTHON : PREPARING_BROWSER} />
-                </div>
+                <p
+                  role="status"
+                  className="absolute top-2 right-2 rounded-pill border border-line bg-bg px-3 py-1 text-xs text-muted shadow-card"
+                >
+                  {loaded ? STARTING_PYTHON : PREPARING_BROWSER}
+                </p>
               )}
             </div>
             {panelOpen ? (
@@ -458,7 +502,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
         ) : null}
       </section>
       {showing && !onServer ? null : <Panel title="About this lab">{labPanel}</Panel>}
-      {start.isPending ? (
+      {start.isPending && !autoStart ? (
         <LoadingState label={onServer || machine.kind !== 'browser' ? STARTING_SERVER : PREPARING_BROWSER} />
       ) : null}
       {start.isError ? (
@@ -491,9 +535,6 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           Your notebook opens in a new tab. It saves there every two minutes, and whenever you press Ctrl+S.
         </p>
       ) : null}
-      {file === null ? null : (
-        <VersionsPanel lab={lab} ready={versionReady} onServer={onServer} current={current} onRestored={putBack} />
-      )}
       {savingVersion ? (
         <SaveVersionDialog
           lab={lab}
@@ -504,7 +545,6 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           }}
         />
       ) : null}
-      {onServer ? null : <AskModelPanel />}
       {choosingMachine ? (
         <MachineDialog
           offer={offer}
@@ -514,6 +554,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           onClose={() => {
             setChoosingMachine(false);
           }}
+          extra={<NotebookPanels lab={lab} onServer={onServer} current={current} place={place} />}
         />
       ) : null}
       {showingShortcuts ? (
@@ -523,7 +564,6 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           }}
         />
       ) : null}
-      <NotebookPanels lab={lab} onServer={onServer} current={current} place={place} />
     </div>
   );
 }

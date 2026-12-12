@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { Pill } from '../../ui/Pill';
@@ -54,9 +54,10 @@ interface MachineDialogProps {
   running: boolean;
   onChoose: (choice: MachineChoice) => void;
   onClose: () => void;
+  extra?: ReactNode;
 }
 
-export function MachineDialog({ offer, value, running, onChoose, onClose }: MachineDialogProps) {
+export function MachineDialog({ offer, value, running, onChoose, onClose, extra }: MachineDialogProps) {
   const name = useId();
   const [picked, setPicked] = useState<MachineChoice>(value);
   const changed = !(picked.kind === value.kind && picked.gpu_gb === value.gpu_gb);
@@ -110,6 +111,7 @@ export function MachineDialog({ offer, value, running, onChoose, onClose }: Mach
       {offer.minutes_per_day > 0 && offer.lab_allows === 'either' ? (
         <p className="mt-3 text-sm text-muted">{minutesLine(offer)}</p>
       ) : null}
+      {extra}
       {running && changed ? (
         <p className="mt-2 text-sm text-text">Your notebook restarts on the new machine. Save first; unsaved changes are lost.</p>
       ) : null}

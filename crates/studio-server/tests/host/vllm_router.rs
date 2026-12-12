@@ -227,7 +227,8 @@ async fn the_model_list_keeps_the_configured_embedding_models_apart_from_chat() 
                 { "id": "first-model", "tier": "student", "vision": false },
                 { "id": "second-model", "tier": "student", "vision": false },
             ],
-            "embedding_models": [{ "id": "bge-small-en-v1.5", "tier": "student", "vision": false }]
+            "embedding_models": [{ "id": "bge-small-en-v1.5", "tier": "student", "vision": false }],
+            "tiers": [{ "tier": "student", "running": true }]
         })
     );
     Ok(())

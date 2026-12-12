@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -296,6 +297,7 @@ describe('kaggle gpu on the notebook page', () => {
       }),
     );
     const { user } = renderStudio({ plugins, nav: labNav, path: `/notebooks/${lab}` });
+    await userEvent.click(await screen.findByRole('button', { name: /^Machine:/ }));
 
     const panel = await screen.findByRole('region', { name: 'Run on Kaggle GPU' });
     expect(panel).toHaveTextContent(/your own Kaggle GPU quota/);
@@ -350,6 +352,7 @@ describe('kaggle gpu on the notebook page', () => {
       }),
     );
     const { user } = renderStudio({ plugins, nav: labNav, path: `/notebooks/${lab}` });
+    await userEvent.click(await screen.findByRole('button', { name: /^Machine:/ }));
 
     const runs = await screen.findByRole('table', { name: 'Your Kaggle runs of this notebook' });
     expect(within(runs).getAllByRole('link', { name: 'Open on Kaggle' })[0]).toHaveAttribute(
@@ -371,8 +374,9 @@ describe('kaggle gpu on the notebook page', () => {
       serveApi('/api/kaggle/runs', { runs: [] }),
     );
     renderStudio({ plugins, nav: labNav, path: `/notebooks/${lab}` });
+    await userEvent.click(await screen.findByRole('button', { name: /^Machine:/ }));
 
-    expect(await screen.findByText(/Connect your Kaggle account on the Datasets page/)).toBeInTheDocument();
+    expect(await screen.findByText(/connect your Kaggle account on the Datasets page/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run on Kaggle GPU' })).not.toBeInTheDocument();
   });
 });

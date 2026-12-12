@@ -13,7 +13,7 @@ const mixed = {
     { id: 'Llama-3.2-1B-Instruct', tier: 'student' },
     { id: 'Qwen3.8-27B-FP8', tier: 'researcher' },
   ],
-  embedding_models: [],
+  tiers: [], embedding_models: [],
 };
 
 describe('chat', () => {
@@ -56,7 +56,7 @@ describe('chat', () => {
           { id: 'meta-llama/Llama-3.1-8B-Instruct', tier: 'student' },
           { id: 'reva-student-chat', tier: 'student' },
         ],
-        embedding_models: [],
+        tiers: [], embedding_models: [],
       }),
     );
     renderStudio({ plugins, path: '/chat' });
@@ -76,7 +76,7 @@ describe('chat', () => {
           { id: 'Llama-3.2-1B-Instruct', tier: 'student' },
           { id: 'Qwen3.8-27B-FP8', tier: 'researcher' },
         ],
-        embedding_models: [],
+        tiers: [], embedding_models: [],
       }),
     );
     renderStudio({ plugins, path: '/chat' });
@@ -98,7 +98,7 @@ describe('chat', () => {
   });
 
   it('names_the_model_for_a_student_as_the_class_model', async () => {
-    server.use(serveApi('/api/chat/models', { models: [{ id: 'Llama-3.2-1B-Instruct', tier: 'student' }], embedding_models: [] }));
+    server.use(serveApi('/api/chat/models', { models: [{ id: 'Llama-3.2-1B-Instruct', tier: 'student' }], tiers: [], embedding_models: [] }));
     renderStudio({ plugins, nav: r0StudentNav, path: '/chat' });
 
     expect(await screen.findByText('Llama 3.2 1B (Student)')).toBeInTheDocument();
@@ -146,7 +146,7 @@ describe('chat', () => {
   });
 
   it('ignores_an_address_model_the_caller_may_not_use', async () => {
-    server.use(serveApi('/api/chat/models', { models: [mixed.models[0]], embedding_models: [] }));
+    server.use(serveApi('/api/chat/models', { models: [mixed.models[0]], tiers: [], embedding_models: [] }));
     renderStudio({ plugins, nav: r0StudentNav, path: '/chat?model=Qwen3.8-27B-FP8' });
 
     expect(await screen.findByText('Llama 3.2 1B (Student)')).toBeInTheDocument();
@@ -224,7 +224,7 @@ describe('chat', () => {
   });
 
   it('says_when_no_model_is_served', async () => {
-    server.use(serveApi('/api/chat/models', { models: [], embedding_models: [] }));
+    server.use(serveApi('/api/chat/models', { models: [], tiers: [], embedding_models: [] }));
     renderStudio({ plugins, path: '/chat' });
 
     expect(await screen.findByRole('heading', { name: 'The class model is not available right now' })).toBeInTheDocument();
@@ -265,7 +265,7 @@ describe('models', () => {
     server.use(
       serveApi('/api/chat/models', {
         models: [{ id: studentModel, tier: 'student' }],
-        embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }],
+        tiers: [], embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }],
       }),
     );
     renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
@@ -275,6 +275,22 @@ describe('models', () => {
     expect(within(table).getByRole('row', { name: /bge-small-en-v1\.5/ })).toHaveTextContent('Embeddings');
   });
 
+  it('says_a_tier_whose_router_is_down_is_not_running', async () => {
+    server.use(
+      serveApi('/api/chat/models', {
+        models: [{ id: studentModel, tier: 'student' }],
+        tiers: [
+          { tier: 'student', running: true },
+          { tier: 'researcher', running: false },
+        ],
+        embedding_models: [],
+      }),
+    );
+    renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
+
+    expect(await screen.findByText(/Researcher tier: not running/)).toBeInTheDocument();
+  });
+
   it('shows_the_tier_of_each_model', async () => {
     server.use(
       serveApi('/api/chat/models', {
@@ -282,7 +298,7 @@ describe('models', () => {
           { id: 'Llama-3.2-1B-Instruct', tier: 'student' },
           { id: 'Qwen3.8-27B-FP8', tier: 'researcher' },
         ],
-        embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }],
+        tiers: [], embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }],
       }),
     );
     renderStudio({ plugins, nav: r0FacultyNav, path: '/models' });
@@ -296,7 +312,7 @@ describe('models', () => {
 
   it('links_each_chat_model_to_chat_with_it_chosen', async () => {
     server.use(
-      serveApi('/api/chat/models', { ...mixed, embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }] }),
+      serveApi('/api/chat/models', { ...mixed, tiers: [], embedding_models: [{ id: 'bge-small-en-v1.5', tier: 'student' }] }),
     );
     renderStudio({ plugins, nav: r0AdminNav, path: '/models' });
 
@@ -307,7 +323,7 @@ describe('models', () => {
   });
 
   it('says_when_no_model_is_served', async () => {
-    server.use(serveApi('/api/chat/models', { models: [], embedding_models: [] }));
+    server.use(serveApi('/api/chat/models', { models: [], tiers: [], embedding_models: [] }));
     renderStudio({ plugins, path: '/models' });
 
     expect(await screen.findByRole('heading', { name: 'The class model is not available right now' })).toBeInTheDocument();

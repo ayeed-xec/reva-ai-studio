@@ -34,6 +34,60 @@ function errorOf(cell) {
   return null;
 }
 
+const STUB = /raise\s+NotImplementedError/;
+const ANSI = /\u001b\[[0-9;]*m/g;
+
+function exerciseName(error) {
+  const names = [...(error.traceback ?? []).join('\n').replace(ANSI, '').matchAll(/in (\w+)\(/g)]
+    .map((match) => match[1])
+    .filter((name) => name !== 'module');
+  return names.at(-1) ?? null;
+}
+
+function markExercise(cell) {
+  const stub = STUB.test(cell.model.sharedModel.getSource());
+  cell.node.classList.toggle('reva-exercise', stub);
+  let banner = cell.node.querySelector(':scope > .reva-exercise-banner');
+  if (stub && !banner) {
+    banner = document.createElement('p');
+    banner.className = 'reva-exercise-banner';
+    banner.textContent = 'Your task: write this function';
+    cell.node.prepend(banner);
+  }
+  if (!stub && banner) {
+    banner.remove();
+  }
+}
+
+function explainExercise(cell, note) {
+  const error = errorOf(cell);
+  const exercise = error?.ename === 'NotImplementedError';
+  cell.node.classList.toggle('reva-exercise-failed', exercise);
+  note.hidden = !exercise;
+  if (!exercise) {
+    return;
+  }
+  const name = exerciseName(error);
+  const message = note.querySelector('span');
+  message.textContent = `This is your exercise: write ${name ? `\`${name}\`` : 'the function'}${error.evalue ? `. ${error.evalue}` : '.'}`;
+}
+
+function exerciseNote(cell) {
+  const note = document.createElement('div');
+  note.className = 'reva-exercise-note';
+  note.setAttribute('role', 'status');
+  const message = document.createElement('span');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.textContent = 'Show details';
+  toggle.addEventListener('click', () => {
+    const shown = cell.node.classList.toggle('reva-show-trace');
+    toggle.textContent = shown ? 'Hide details' : 'Show details';
+  });
+  note.append(message, toggle);
+  return note;
+}
+
 function decorate(app, panel) {
   const notebook = panel.content;
   for (const cell of notebook.widgets) {
@@ -79,10 +133,15 @@ function decorate(app, panel) {
       ask.append(choice);
     }
     cell.node.append(ask);
+    const note = exerciseNote(cell);
+    cell.node.append(note);
     const show = () => {
       ask.hidden = errorOf(cell) === null;
+      explainExercise(cell, note);
     };
     cell.model.outputs?.changed.connect(show);
+    cell.model.sharedModel.changed.connect(() => markExercise(cell));
+    markExercise(cell);
     show();
   }
 }

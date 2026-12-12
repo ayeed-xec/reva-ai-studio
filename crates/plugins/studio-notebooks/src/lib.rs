@@ -186,6 +186,11 @@ impl Plugin for Notebooks {
                     .layer(shared.clone()),
             )
             .route(
+                "/labs/{lab}/solution",
+                VIEW_STUDENT_VERSIONS,
+                get(versions::http::solution).layer(shared.clone()),
+            )
+            .route(
                 "/labs/{lab}/students/{student}/versions",
                 VIEW_STUDENT_VERSIONS,
                 get(versions::http::student_list).layer(shared.clone()),

@@ -4499,6 +4499,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notebooks/labs/{lab}/solution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLabSolution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4544,6 +4560,7 @@ export interface components {
         ModelList: {
             models: components["schemas"]["ChatModel"][];
             embedding_models: components["schemas"]["ChatModel"][];
+            tiers: components["schemas"]["ChatTierState"][];
         };
         ChatModel: {
             id: string;
@@ -8192,6 +8209,13 @@ export interface components {
             closed_because: string | null;
         };
         NotebookMachineKind: "browser" | "cpu_server" | "gpu";
+        ChatTierState: {
+            tier: "student" | "researcher";
+            running: boolean;
+        };
+        LabSolution: {
+            notebook: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -24611,6 +24635,43 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getLabSolution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabSolution"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

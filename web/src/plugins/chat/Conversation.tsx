@@ -216,7 +216,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
   }
 
   return (
-    <div className="grid h-[calc(100dvh-9rem)] min-h-[32rem] grid-rows-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-1">
+    <div className="grid h-[calc(100dvh-12rem)] min-h-[32rem] grid-rows-[auto_minmax(0,1fr)] gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-1">
       <div className="min-h-0 overflow-y-auto max-lg:max-h-40">
         <EarlierChats
           open={saved.id}
@@ -229,7 +229,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
       <section
         className="flex min-h-0 min-w-0 flex-col rounded-box border border-line bg-bg shadow-card"
       >
-        <header className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3.5 py-2">
           <h2 className="text-base font-semibold text-ink">Conversation</h2>
           {teaching.data === undefined ? null : <TeachingChip mode={teaching.data} />}
         </header>

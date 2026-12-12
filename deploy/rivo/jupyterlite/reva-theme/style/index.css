@@ -256,3 +256,10 @@ body {
   outline: 2px solid #c2410c;
   outline-offset: 2px;
 }
+
+.jp-Cell.reva-exercise { border-left: 4px solid var(--jp-warn-color1, #b26b00); background: var(--jp-warn-color3, #fff6e5); }
+.reva-exercise-banner { margin: 0 0 4px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: var(--jp-warn-color0, #7a4a00); }
+.reva-exercise-note { display: flex; gap: 8px; align-items: center; margin: 4px 0 4px 64px; padding: 6px 10px; border-radius: 6px; background: var(--jp-warn-color3, #fff6e5); font-size: 13px; }
+.reva-exercise-note[hidden] { display: none; }
+.reva-exercise-note button { border: 1px solid currentColor; border-radius: 4px; background: transparent; padding: 1px 8px; cursor: pointer; }
+.jp-Cell.reva-exercise-failed:not(.reva-show-trace) .jp-OutputArea-output[data-mime-type="application/vnd.jupyter.stderr"] { display: none; }

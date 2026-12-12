@@ -121,10 +121,7 @@ pub(crate) fn build(
             gpu_node_cards.iter().map(|node| node.memory_total_bytes),
         ),
         devices_total: devices.len(),
-        devices_in_use: devices
-            .iter()
-            .filter(|card| !card.pods.is_empty())
-            .count(),
+        devices_in_use: devices.iter().filter(|card| !card.pods.is_empty()).count(),
         cpu_busy_percent: cpu_busy(&nodes),
     };
     Overview {

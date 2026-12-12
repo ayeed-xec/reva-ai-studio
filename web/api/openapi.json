@@ -21095,6 +21095,56 @@
           }
         }
       }
+    },
+    "/api/notebooks/labs/{lab}/solution": {
+      "get": {
+        "operationId": "getLabSolution",
+        "tags": [],
+        "summary": "The lab's reference solution notebook, for the faculty who teach it and for admins. Students are refused.",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The solution notebook as JSON text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabSolution"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment, or the student is not in a batch the caller teaches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21279,7 +21329,8 @@
         "type": "object",
         "required": [
           "models",
-          "embedding_models"
+          "embedding_models",
+          "tiers"
         ],
         "additionalProperties": false,
         "properties": {
@@ -21293,6 +21344,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ChatModel"
+            }
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatTierState"
             }
           }
         }
@@ -39911,6 +39968,39 @@
           "cpu_server",
           "gpu"
         ]
+      },
+      "ChatTierState": {
+        "type": "object",
+        "required": [
+          "tier",
+          "running"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "student",
+              "researcher"
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether the tier's model router answers right now."
+          }
+        }
+      },
+      "LabSolution": {
+        "type": "object",
+        "required": [
+          "notebook"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "notebook": {
+            "type": "string"
+          }
+        }
       }
     }
   }

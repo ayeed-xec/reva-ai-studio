@@ -167,11 +167,9 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
   }
   if (account.data?.state === 'not_connected') {
     return (
-      <Panel title="Run on Kaggle GPU">
-        <p className="text-sm text-muted">
-          Connect your Kaggle account on the Datasets page to run this notebook on your own free Kaggle GPU.
-        </p>
-      </Panel>
+      <p className="mt-3 text-sm text-muted">
+        Kaggle GPU: connect your Kaggle account on the Datasets page to run this notebook on your own free Kaggle GPU.
+      </p>
     );
   }
   const imported = (imports.data ?? []).filter((entry) => entry.status === 'done');
