@@ -10,10 +10,12 @@
 //! assert_eq!(SampleSignalled::NAME, "sample.signalled");
 //! ```
 
+mod decision;
 mod notebook;
 mod notification;
 pub mod teaching;
 
+pub use self::decision::{AccountDisabled, Decision, DecisionKind};
 pub use self::notebook::{NotebookStopped, NotebookSubmitted};
 pub use self::notification::NotificationRequested;
 
