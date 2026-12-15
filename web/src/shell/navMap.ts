@@ -1,157 +1,153 @@
-export type NavGroupTitle =
-  | 'Learn'
-  | 'Teaching'
-  | 'Research'
-  | 'AI tools'
-  | 'People and classes'
-  | 'GPUs and models'
-  | 'Reports'
-  | 'Settings'
-  | 'Account and help';
+export type MenuRole = 'student' | 'mentor' | 'admin' | 'researcher';
 
-export const navGroupOrder: readonly NavGroupTitle[] = [
-  'Learn',
-  'Teaching',
-  'Research',
-  'AI tools',
-  'People and classes',
-  'GPUs and models',
-  'Reports',
-  'Settings',
-  'Account and help',
-];
+export const advancedGroup = 'Advanced';
 
-export interface NavFamily {
-  label: string;
-  tabsLabel: string;
-}
-
-export interface NavPlace {
+export interface MenuPage {
   path: string;
-  group: NavGroupTitle;
   label: string;
-  family?: NavFamily;
-  tab?: string;
-  studentGroup?: NavGroupTitle;
 }
 
-const studioSettings: NavFamily = { label: 'Studio settings', tabsLabel: 'Studio settings pages' };
-const adminNotifications: NavFamily = { label: 'Notifications', tabsLabel: 'Notification pages' };
-const bookingsAndQueue: NavFamily = { label: 'Bookings and queue', tabsLabel: 'Bookings and queue pages' };
-const labLibrary: NavFamily = { label: 'Lab library', tabsLabel: 'Lab library pages' };
-const manageModels: NavFamily = { label: 'Manage models', tabsLabel: 'Model pages' };
+export interface MenuItem {
+  label: string;
+  pages: readonly MenuPage[];
+  group?: typeof advancedGroup;
+}
 
-export const navPlaces: readonly NavPlace[] = [
-  { path: '/labs', group: 'Learn', label: 'My labs' },
-  { path: '/grading', group: 'Learn', label: 'My grades' },
-  { path: '/notebooks', group: 'Learn', label: 'My notebooks' },
-  { path: '/datasets', group: 'Learn', label: 'Datasets' },
+export const accountPath = '/account';
 
-  { path: '/batches', group: 'Teaching', label: 'My batches' },
-  { path: '/teaching/library', group: 'Teaching', label: 'Lab library', family: labLibrary, tab: 'Browse labs' },
-  { path: '/teaching/labs', group: 'Teaching', label: 'Build and publish labs' },
-  { path: '/grading/review', group: 'Teaching', label: 'Grade work' },
-  { path: '/notebooks/students', group: 'Teaching', label: 'Student notebooks' },
-  { path: '/teaching/usage', group: 'Teaching', label: 'Batch usage' },
-  { path: '/endorse-hours', group: 'Teaching', label: 'GPU time requests' },
-  {
-    path: '/admin/library',
-    group: 'Teaching',
-    label: 'Manage lab library',
-    family: labLibrary,
-    tab: 'Manage the library',
-  },
+const page = (path: string, label: string): MenuPage => ({ path, label });
 
-  { path: '/research', group: 'Research', label: 'Book a GPU' },
-  { path: '/experiments', group: 'Research', label: 'Training jobs' },
-  { path: '/finetune', group: 'Research', label: 'Fine-tune a model', studentGroup: 'Learn' },
-  { path: '/gpu-hours', group: 'Research', label: 'Ask for GPU time', studentGroup: 'Learn' },
-  { path: '/my-models', group: 'Research', label: 'My models' },
+const home = page('/', 'Home');
+const myAccount: MenuItem = {
+  label: 'My account',
+  pages: [page(accountPath, 'My account'), page('/settings/notifications', 'My notifications')],
+};
 
-  { path: '/chat', group: 'AI tools', label: 'Chat' },
-  { path: '/models', group: 'AI tools', label: 'Available models' },
-  { path: '/access-keys', group: 'AI tools', label: 'Access keys' },
-  { path: '/usage', group: 'AI tools', label: 'My usage' },
+const practiceRequests: MenuPage[] = [];
+const timetableAndBooking: MenuPage[] = [];
+const liveClass: MenuPage[] = [];
+const gpuCalendar: MenuPage[] = [];
 
-  { path: '/admin/requests', group: 'People and classes', label: 'Requests to approve' },
-  { path: '/admin/users', group: 'People and classes', label: 'People' },
-  { path: '/admin/batches', group: 'People and classes', label: 'Batches' },
-  { path: '/admin/access', group: 'People and classes', label: 'Roles and permissions' },
-
-  { path: '/admin/monitoring', group: 'GPUs and models', label: 'GPU overview' },
-  { path: '/admin/allocation', group: 'GPUs and models', label: 'GPU bookings', family: bookingsAndQueue, tab: 'GPU bookings' },
-  {
-    path: '/admin/training-queue',
-    group: 'GPUs and models',
-    label: 'Training queue',
-    family: bookingsAndQueue,
-    tab: 'Training queue',
-  },
-  {
-    path: '/admin/models',
-    group: 'GPUs and models',
-    label: 'Models people can use',
-    family: manageModels,
-    tab: 'Models people can use',
-  },
-  {
-    path: '/admin/gateway',
-    group: 'GPUs and models',
-    label: 'Class model limits',
-    family: manageModels,
-    tab: 'Class model limits',
-  },
-  { path: '/admin/usage', group: 'GPUs and models', label: 'Token usage' },
-  { path: '/admin/budgets', group: 'GPUs and models', label: 'Token budgets' },
-  { path: '/clusterops', group: 'GPUs and models', label: 'Cluster console (advanced)' },
-
-  { path: '/insights', group: 'Reports', label: 'Insights' },
-
-  { path: '/admin/settings', group: 'Settings', label: 'Limits', family: studioSettings, tab: 'Limits' },
-  { path: '/admin/settings/features', group: 'Settings', label: 'Features', family: studioSettings, tab: 'Features' },
-  { path: '/admin/settings/sign-in', group: 'Settings', label: 'Sign-in', family: studioSettings, tab: 'Sign-in' },
-  {
-    path: '/admin/settings/connections',
-    group: 'Settings',
-    label: 'Connections',
-    family: studioSettings,
-    tab: 'Connections',
-  },
-  {
-    path: '/admin/notifications/templates',
-    group: 'Settings',
-    label: 'Notification messages',
-    family: adminNotifications,
-    tab: 'Messages',
-  },
-  {
-    path: '/admin/notifications/deliveries',
-    group: 'Settings',
-    label: 'Sent notifications',
-    family: adminNotifications,
-    tab: 'Sent',
-  },
-  { path: '/admin/datasets', group: 'Settings', label: 'Dataset storage' },
-  { path: '/admin/addons', group: 'Settings', label: 'Manage add-ons' },
-  { path: '/admin/audit', group: 'Settings', label: 'Audit log' },
-
-  { path: '/settings/notifications', group: 'Account and help', label: 'My notifications' },
-  { path: '/addons', group: 'Account and help', label: 'Add-ons' },
-  { path: '/releases', group: 'Account and help', label: "What's new" },
+const studentMenu: readonly MenuItem[] = [
+  { label: 'Home', pages: [home] },
+  { label: 'My labs', pages: [page('/labs', 'My labs')] },
+  { label: 'My notebooks', pages: [page('/notebooks', 'My notebooks')] },
+  { label: 'My grades', pages: [page('/grading', 'My grades')] },
+  { label: 'Practice requests', pages: practiceRequests },
+  { label: 'AI chat', pages: [page('/chat', 'AI chat')] },
+  myAccount,
 ];
 
-const placeByPath = new Map(navPlaces.map((place) => [place.path, place]));
+const mentorMenu: readonly MenuItem[] = [
+  { label: 'Home', pages: [home] },
+  {
+    label: 'My batches',
+    pages: [page('/batches', 'My batches'), page('/notebooks/students', 'Student notebooks')],
+  },
+  {
+    label: 'My labs',
+    pages: [page('/teaching/labs', 'Build labs'), page('/teaching/library', 'Lab library')],
+  },
+  { label: 'Timetable and booking', pages: timetableAndBooking },
+  { label: 'Live class', pages: liveClass },
+  { label: 'Grading', pages: [page('/grading/review', 'Grading')] },
+  { label: 'Reports', pages: [page('/teaching/usage', 'Batch usage'), page('/insights', 'Insights')] },
+  myAccount,
+];
 
-export function placeOf(path: string, learnerOnly = false): NavPlace | undefined {
-  const place = placeByPath.get(path);
-  if (place?.studentGroup !== undefined && learnerOnly) {
-    return { ...place, group: place.studentGroup };
+const adminMenu: readonly MenuItem[] = [
+  { label: 'Overview', pages: [home] },
+  { label: 'Approvals', pages: [page('/admin/requests', 'Approvals')] },
+  { label: 'GPU calendar', pages: gpuCalendar },
+  {
+    label: 'People and batches',
+    pages: [page('/admin/users', 'People'), page('/admin/batches', 'Batches')],
+  },
+  {
+    label: 'AI models',
+    pages: [
+      page('/admin/models', 'Models people can use'),
+      page('/models', 'Available models'),
+      page('/access-keys', 'Access keys'),
+      page('/usage', 'My usage'),
+      page('/datasets', 'Datasets'),
+      page('/finetune', 'Fine-tune a model'),
+    ],
+  },
+  {
+    label: 'Reports',
+    pages: [
+      page('/admin/usage', 'Token usage'),
+      page('/teaching/usage', 'Batch usage'),
+      page('/insights', 'Insights'),
+      page('/admin/monitoring', 'GPU overview'),
+    ],
+  },
+  {
+    label: 'Settings',
+    pages: [
+      page('/admin/settings', 'Limits'),
+      page('/admin/budgets', 'Token budgets'),
+      page('/admin/gateway', 'Class model limits'),
+      page('/admin/notifications/templates', 'Notification messages'),
+      page('/admin/notifications/deliveries', 'Sent notifications'),
+      page('/admin/settings/sign-in', 'Sign-in'),
+      page('/admin/datasets', 'Dataset storage'),
+      page('/admin/library', 'Manage lab library'),
+    ],
+  },
+  { label: 'Audit log', pages: [page('/admin/audit', 'Audit log')] },
+  {
+    label: 'Research',
+    pages: [page('/admin/allocation', 'GPU bookings'), page('/admin/training-queue', 'Training queue')],
+  },
+  { label: 'Cluster console', pages: [page('/clusterops', 'Cluster console')], group: advancedGroup },
+  { label: 'Role permissions', pages: [page('/admin/access', 'Role permissions')], group: advancedGroup },
+  { label: 'Connections', pages: [page('/admin/settings/connections', 'Connections')], group: advancedGroup },
+  { label: 'Features', pages: [page('/admin/settings/features', 'Features')], group: advancedGroup },
+];
+
+const researcherMenu: readonly MenuItem[] = [
+  { label: 'Home', pages: [home] },
+  { label: 'Book a GPU', pages: [page('/research', 'Book a GPU')] },
+  { label: 'Training jobs', pages: [page('/experiments', 'Training jobs')] },
+  { label: 'My models', pages: [page('/my-models', 'My models')] },
+  { label: 'Fine-tune', pages: [page('/finetune', 'Fine-tune a model')] },
+  { label: 'My notebooks', pages: [page('/notebooks', 'My notebooks')] },
+  { label: 'Datasets', pages: [page('/datasets', 'Datasets')] },
+  { label: 'AI chat', pages: [page('/chat', 'AI chat')] },
+  {
+    label: 'AI models',
+    pages: [page('/models', 'Available models'), page('/access-keys', 'Access keys'), page('/usage', 'My usage')],
+  },
+  myAccount,
+];
+
+export const menus: Readonly<Record<MenuRole, readonly MenuItem[]>> = {
+  student: studentMenu,
+  mentor: mentorMenu,
+  admin: adminMenu,
+  researcher: researcherMenu,
+};
+
+export function menuRoleOf(roles: readonly string[]): MenuRole {
+  if (roles.includes('Admin')) {
+    return 'admin';
   }
-  return place;
+  if (roles.includes('Faculty') || roles.includes('Management')) {
+    return 'mentor';
+  }
+  return roles.includes('Researcher') ? 'researcher' : 'student';
 }
 
-const researchRoles = new Set(['Researcher', 'Admin']);
+export const removedPaths: readonly string[] = ['/addons', '/admin/addons', '/releases', '/gpu-hours', '/endorse-hours'];
 
-export function isLearnerOnly(roles: readonly string[]) {
-  return roles.includes('Student') && !roles.some((role) => researchRoles.has(role));
-}
+export const researcherPhasePlugins: readonly string[] = ['booking', 'kaggle', 'models', 'queue'];
+
+export const navPlaces: readonly MenuPage[] = [
+  ...new Map(
+    Object.values(menus)
+      .flatMap((items) => items.flatMap((item) => item.pages))
+      .map((place) => [place.path, place] as const),
+  ).values(),
+];

@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use sqlx::PgPool;
-use studio_plugin::{Clock, Features, NavEntry, Permission};
+use studio_plugin::{Clock, Features, Permission};
 use time::UtcOffset;
 use url::Url;
 
@@ -40,21 +40,6 @@ pub use proxy::proxy;
 use crate::limit::RateLimit;
 
 const ADMIN_CONFIGURE: Permission = Permission::new("admin.configure");
-
-pub const NAV: [NavEntry; 2] = [
-    NavEntry {
-        section: "Add-ons",
-        label: "Add-ons",
-        path: "/addons",
-        permission: Permission::SHELL_NAVIGATE,
-    },
-    NavEntry {
-        section: "Administration",
-        label: "Manage add-ons",
-        path: "/admin/addons",
-        permission: ADMIN_CONFIGURE,
-    },
-];
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

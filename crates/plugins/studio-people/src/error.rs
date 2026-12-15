@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::cohort::{CohortId, InvalidCohort};
 use crate::requests::InvalidRequest;
 use crate::roster::RosterRefused;
+use crate::staff::InvalidDetails;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum PeopleError {
@@ -30,6 +31,10 @@ pub(crate) enum PeopleError {
     DisablingYourself,
     #[error("{0} is not a faculty member")]
     NotFaculty(String),
+    #[error("{0} is not a faculty member, so has no staff details")]
+    NoStaffDetails(String),
+    #[error(transparent)]
+    InvalidDetails(#[from] InvalidDetails),
     #[error("no request has this id")]
     RequestNotFound,
     #[error("the student already has an open request")]
@@ -108,6 +113,9 @@ impl From<PeopleError> for Problem {
                 "not_faculty",
                 format!("{name} is not a faculty member, so cannot be assigned to a batch."),
             ),
+            PeopleError::NoStaffDetails(_) | PeopleError::InvalidDetails(_) => {
+                crate::staff::problem(&error)
+            }
             PeopleError::RequestNotFound => Self::new(
                 StatusCode::NOT_FOUND,
                 "request_not_found",

@@ -1,7 +1,17 @@
 import { createContext, useContext, type ComponentType } from 'react';
 import type { Person, ShellNav } from '../api/client';
 import type { IconName } from '../ui/Icon';
-import { isLearnerOnly, navGroupOrder, navPlaces, placeOf, type NavPlace } from './navMap';
+import {
+  accountPath,
+  advancedGroup,
+  menuRoleOf,
+  menus,
+  removedPaths,
+  researcherPhasePlugins,
+  type MenuItem,
+} from './navMap';
+
+export const researcherPhase = 'researcher';
 import type { NotebookPanelProps, StudioPlugin } from './plugin';
 
 export interface WorkspacePage {
@@ -27,6 +37,7 @@ export interface WorkspaceSection {
 export interface Workspace {
   person: Person;
   sections: readonly WorkspaceSection[];
+  paths: ReadonlySet<string>;
   plugins: ReadonlySet<string>;
   off: ReadonlySet<string>;
   panels: WorkspacePanels;
@@ -47,103 +58,89 @@ export interface WhereYouAre {
 interface Entry {
   plugin: string;
   path: string;
-  label: string;
   icon: IconName;
-  serverSection: string | null;
-  place: NavPlace | undefined;
 }
-
-const lastGroup = navGroupOrder.length - 1;
 
 function linkKey(plugin: string, path: string) {
   return `${plugin} ${path}`;
 }
 
-function placeRank(entry: Entry) {
-  return entry.place === undefined ? navPlaces.length : navPlaces.findIndex((place) => place.path === entry.place?.path);
-}
+const accountEntry = { plugin: 'account', path: accountPath, icon: 'person' } as const;
 
-function sectionTitleOf(entry: Entry) {
-  return entry.place?.group ?? entry.serverSection;
-}
-
-function sectionRank(title: string | null, firstSeen: number) {
-  if (title === null) {
-    return -1;
-  }
-  const known = navGroupOrder.findIndex((group) => group === title);
-  if (known === -1) {
-    return lastGroup + firstSeen / 1000;
-  }
-  return known === lastGroup ? navGroupOrder.length : known;
-}
-
-interface LinkDraft extends WorkspaceLink {
-  pages: WorkspacePage[];
-}
-
-function linksOf(entries: readonly Entry[]): WorkspaceLink[] {
-  const links: LinkDraft[] = [];
-  const families = new Map<string, LinkDraft>();
-  for (const entry of [...entries].sort((left, right) => placeRank(left) - placeRank(right))) {
-    const family = entry.place?.family;
-    const page = { path: entry.path, label: entry.place?.label ?? entry.label, tab: entry.place?.tab ?? null };
-    const existing = family === undefined ? undefined : families.get(family.label);
-    if (existing !== undefined) {
-      existing.pages.push(page);
-      continue;
-    }
-    const link: LinkDraft = {
-      plugin: entry.plugin,
-      path: entry.path,
-      label: family?.label ?? page.label,
-      icon: entry.icon,
-      pages: [page],
-      tabsLabel: family?.tabsLabel ?? null,
-    };
-    if (family !== undefined) {
-      families.set(family.label, link);
-    }
-    links.push(link);
-  }
-  return links.map((link) => {
-    const [only] = link.pages;
-    return link.pages.length === 1 && only !== undefined ? { ...link, label: only.label, tabsLabel: null } : link;
+function linkOf(item: MenuItem, entries: ReadonlyMap<string, Entry>): WorkspaceLink | null {
+  const present = item.pages.flatMap((page) => {
+    const entry = entries.get(page.path);
+    return entry === undefined ? [] : [{ page, entry }];
   });
+  const [first] = present;
+  if (first === undefined) {
+    return null;
+  }
+  const tabbed = present.length > 1;
+  return {
+    plugin: first.entry.plugin,
+    path: first.page.path,
+    label: item.label,
+    icon: first.entry.icon,
+    pages: present.map(({ page }) => ({ path: page.path, label: page.label, tab: tabbed ? page.label : null })),
+    tabsLabel: tabbed ? `${item.label} pages` : null,
+  };
 }
 
 export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]): Workspace {
   const icons = new Map(plugins.flatMap((plugin) => plugin.nav.map((item) => [linkKey(plugin.id, item.path), item.icon])));
-  const learnerOnly = isLearnerOnly(nav.person.roles);
-  const entries: Entry[] = nav.sections.flatMap((section) =>
+  const off = new Set(nav.off ?? []);
+  const researcherOff = off.has(researcherPhase);
+  const served: Entry[] = nav.sections.flatMap((section) =>
     section.entries.flatMap((entry) => {
       const icon = icons.get(linkKey(entry.plugin, entry.path));
       if (icon === undefined) {
         return [];
       }
-      const place = section.title === null ? undefined : placeOf(entry.path, learnerOnly);
-      return [{ plugin: entry.plugin, path: entry.path, label: entry.label, icon, serverSection: section.title, place }];
+      if (researcherOff && researcherPhasePlugins.includes(entry.plugin)) {
+        return [];
+      }
+      return [{ plugin: entry.plugin, path: entry.path, icon }];
     }),
   );
-  const titles: (string | null)[] = [];
-  for (const entry of entries) {
-    const title = sectionTitleOf(entry);
-    if (!titles.includes(title)) {
-      titles.push(title);
+  const hasHome = served.some((entry) => entry.plugin === 'home');
+  const entries = hasHome && plugins.some((plugin) => plugin.id === accountEntry.plugin) ? [...served, accountEntry] : served;
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+  const menu = menus[menuRoleOf(nav.person.roles)];
+  const groups: (string | null)[] = [null, advancedGroup];
+  const sections = groups
+    .map((title) => ({
+      title,
+      links: menu
+        .filter((item) => (item.group ?? null) === title)
+        .flatMap((item) => {
+          const link = linkOf(item, byPath);
+          return link === null ? [] : [link];
+        }),
+    }))
+    .filter((section) => section.links.length > 0);
+  if (researcherOff) {
+    for (const id of researcherPhasePlugins) {
+      off.add(id);
     }
   }
-  const sections = titles
-    .map((title, firstSeen) => ({ title, rank: sectionRank(title, firstSeen) }))
-    .sort((left, right) => left.rank - right.rank)
-    .map(({ title }) => ({ title, links: linksOf(entries.filter((entry) => sectionTitleOf(entry) === title)) }));
   return {
     person: nav.person,
     sections,
+    paths: new Set(entries.map((entry) => entry.path).filter((path) => !removedPaths.includes(path))),
     plugins: new Set(entries.map((entry) => entry.plugin)),
-    off: new Set(nav.off ?? []),
+    off,
     panels: {
-      datasets: plugins.flatMap((plugin) => (plugin.panels?.datasets === undefined ? [] : [plugin.panels.datasets])),
-      notebook: plugins.flatMap((plugin) => (plugin.panels?.notebook === undefined ? [] : [plugin.panels.notebook])),
+      datasets: plugins.flatMap((plugin) =>
+        plugin.panels?.datasets === undefined || (researcherOff && researcherPhasePlugins.includes(plugin.id))
+          ? []
+          : [plugin.panels.datasets],
+      ),
+      notebook: plugins.flatMap((plugin) =>
+        plugin.panels?.notebook === undefined || (researcherOff && researcherPhasePlugins.includes(plugin.id))
+          ? []
+          : [plugin.panels.notebook],
+      ),
     },
   };
 }

@@ -545,9 +545,9 @@ export function MyBookingsCard() {
           return {
             tone: 'neutral',
             status: 'No GPU hours',
-            headline: 'You need GPU hours before you can book.',
+            headline: 'You need GPU hours before you can book. Ask the AI Lab administrators.',
             items: [],
-            action: { label: 'Ask for GPU time', to: '/gpu-hours' },
+            action: { label: 'Open GPU booking', to: '/research' },
           };
         }
         return {

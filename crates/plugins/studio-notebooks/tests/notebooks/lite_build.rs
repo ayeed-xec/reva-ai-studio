@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::support::TestResult;
 
 fn deploy() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/rivo")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy")
 }
 
 fn overrides() -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
@@ -103,10 +103,15 @@ fn ask_ai_sends_only_the_cell_and_its_error_to_the_studio_page() -> TestResult {
 
 #[test]
 fn the_release_build_bundles_the_theme_and_the_overrides() -> TestResult {
-    let script = fs::read_to_string(deploy().join("build-release.sh"))?;
+    let script = fs::read_to_string(deploy().join("rivo/build-release.sh"))?;
+    let image = fs::read_to_string(deploy().join("k8s/Dockerfile"))?;
 
     assert!(script.contains("jupyter labextension build ."));
     assert!(script.contains("--LiteBuildConfig.federated_extensions="));
     assert!(script.contains("deploy/rivo/jupyterlite/overrides.json"));
+    assert!(image.contains("COPY deploy/jupyterlite /src"));
+    assert!(image.contains("--LiteBuildConfig.federated_extensions=/src/reva-theme/labextension"));
+    assert!(image.contains("/src/overrides.json"));
+    assert!(!image.to_lowercase().contains("rivo"));
     Ok(())
 }

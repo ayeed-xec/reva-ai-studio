@@ -319,7 +319,8 @@ describe('book gpu', () => {
     renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     expect(await screen.findByRole('heading', { name: 'You need GPU hours before you can book' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ask for GPU time' })).toHaveAttribute('href', '/gpu-hours');
+    expect(screen.getByText(/ask the AI Lab administrators for GPU hours first/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ask for GPU time' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Book this time' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'My bookings' })).toBeNull();
     expect(screen.queryByText(/0 min/)).toBeNull();
