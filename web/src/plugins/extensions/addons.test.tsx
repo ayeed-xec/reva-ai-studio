@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
-import { plugins } from '..';
+import { plugins as livePlugins, retiredPlugins } from '..';
+
+const plugins = [...livePlugins, ...retiredPlugins];
 import {
   addonsAdminNav,
   addonsStudentNav,

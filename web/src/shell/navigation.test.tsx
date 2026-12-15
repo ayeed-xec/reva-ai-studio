@@ -39,40 +39,36 @@ function pagesFor(nav: ShellNav): StudioPlugin[] {
 describe('navigation map', () => {
   it('groups_the_admin_menu_around_what_admins_want_to_do', async () => {
     expect(await menuOf(liveAdminNav)).toEqual([
-      [null, ['Home']],
-      ['Teaching', ['Grade work']],
-      ['AI tools', ['Chat', 'Available models']],
-      ['People and classes', ['Requests to approve', 'People', 'Batches', 'Roles and permissions']],
-      ['GPUs and models', ['GPU overview', 'Bookings and queue', 'Manage models', 'Cluster console (advanced)']],
-      ['Settings', ['Studio settings', 'Notifications', 'Audit log']],
-      ['Account and help', ['My notifications', "What's new"]],
+      [
+        null,
+        [
+          'Overview',
+          'Approvals',
+          'People and batches',
+          'AI models',
+          'Reports',
+          'Settings',
+          'Audit log',
+          'Research',
+        ],
+      ],
+      ['Advanced', ['Cluster console', 'Role permissions', 'Connections', 'Features']],
     ]);
   });
 
   it('shows_a_faculty_member_only_teaching', async () => {
-    expect(await menuOf(facultyNav)).toEqual([
-      [null, ['Home']],
-      ['Teaching', ['My batches', 'Lab library', 'Build and publish labs', 'Grade work']],
-      ['Account and help', ["What's new"]],
-    ]);
+    expect(await menuOf(facultyNav)).toEqual([[null, ['Home', 'My batches', 'My labs', 'Grading', 'My account']]]);
   });
 
   it('shows_a_student_only_learning', async () => {
-    expect(await menuOf(learnerNav)).toEqual([
-      [null, ['Home']],
-      ['Learn', ['My labs', 'My grades', 'Ask for GPU time']],
-      ['Account and help', ["What's new"]],
-    ]);
+    expect(await menuOf(learnerNav)).toEqual([[null, ['Home', 'My labs', 'My grades', 'My account']]]);
   });
 
   it('shows_a_researcher_only_research', async () => {
-    expect(await menuOf(researcherNav)).toEqual([
-      [null, ['Home']],
-      ['Research', ['Book a GPU', 'Training jobs', 'Fine-tune a model']],
-    ]);
+    expect(await menuOf(researcherNav)).toEqual([[null, ['Home', 'Book a GPU', 'Training jobs', 'Fine-tune', 'My account']]]);
   });
 
-  it('places_usage_budgets_and_insights_without_stray_groups', async () => {
+  it('merges_usage_and_insights_into_reports_and_budgets_and_limits_into_settings', async () => {
     const nav: ShellNav = {
       person: { display_name: 'Lakshmi Anand', roles: ['Admin', 'Management'] },
       sections: [
@@ -90,16 +86,10 @@ describe('navigation map', () => {
       ],
     };
 
-    expect(await menuOf(nav)).toEqual([
-      [null, ['Home']],
-      ['AI tools', ['My usage']],
-      ['GPUs and models', ['Token usage', 'Token budgets']],
-      ['Reports', ['Insights']],
-      ['Settings', ['Limits']],
-    ]);
+    expect(await menuOf(nav)).toEqual([[null, ['Overview', 'AI models', 'Reports', 'Settings']]]);
   });
 
-  it('puts_fine_tuning_and_gpu_time_under_learn_for_a_student_and_research_for_a_researcher', async () => {
+  it('keeps_fine_tuning_and_gpu_time_out_of_a_student_menu_but_gives_a_researcher_fine_tuning', async () => {
     const entries = [
       { plugin: 'finetune', path: '/finetune', label: 'Fine-tune' },
       { plugin: 'people', path: '/gpu-hours', label: 'Request GPU hours' },
@@ -111,20 +101,14 @@ describe('navigation map', () => {
     };
     renderStudio({ plugins, nav: student });
     await screen.findByRole('heading', { level: 1, name: /Welcome/ });
-    expect(menu()).toEqual([
-      [null, ['Home']],
-      ['Learn', ['Fine-tune a model', 'Ask for GPU time']],
-    ]);
+    expect(menu()).toEqual([[null, ['Home', 'My account']]]);
     cleanup();
 
     const researcher: ShellNav = { ...student, person: { display_name: 'Diya Patel', roles: ['Researcher'] } };
-    expect(await menuOf(researcher)).toEqual([
-      [null, ['Home']],
-      ['Research', ['Fine-tune a model', 'Ask for GPU time']],
-    ]);
+    expect(await menuOf(researcher)).toEqual([[null, ['Home', 'Fine-tune', 'My account']]]);
   });
 
-  it('keeps_an_unknown_section_with_its_server_name_before_account_and_help', async () => {
+  it('leaves_an_unknown_section_out_of_the_menu', async () => {
     const addon = fixturePlugin('extensions', '/addons/timetable', 'Timetable');
     const nav: ShellNav = {
       ...learnerNav,
@@ -136,7 +120,7 @@ describe('navigation map', () => {
     renderStudio({ plugins: [...plugins, addon.plugin], nav });
     await screen.findByRole('heading', { level: 1, name: /Welcome/ });
 
-    expect(menu().map(([title]) => title)).toEqual([null, 'Learn', 'Campus', 'Account and help']);
+    expect(menu()).toEqual([[null, ['Home', 'My labs', 'My grades', 'My account']]]);
   });
 });
 
@@ -148,7 +132,7 @@ describe('page trail', () => {
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(trail).getAllByRole('listitem').map((item) => item.textContent.replace('/', ''))).toEqual([
       'Home',
-      'People and classes',
+      'People and batches',
       'People',
     ]);
     expect(within(trail).getByText('People')).toHaveAttribute('aria-current', 'page');
@@ -161,28 +145,29 @@ describe('page trail', () => {
     const { user } = renderStudio({ plugins: pagesFor(liveAdminNav), nav: liveAdminNav, path: '/admin/settings' });
 
     await screen.findByRole('heading', { level: 1, name: 'Settings page' });
-    const tabs = screen.getByRole('navigation', { name: 'Studio settings pages' });
+    const tabs = screen.getByRole('navigation', { name: 'Settings pages' });
     expect(within(tabs).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Limits',
-      'Features',
+      'Class model limits',
+      'Notification messages',
+      'Sent notifications',
       'Sign-in',
-      'Connections',
     ]);
 
-    await user.click(within(tabs).getByRole('link', { name: 'Connections' }));
+    await user.click(within(tabs).getByRole('link', { name: 'Sent notifications' }));
 
-    await screen.findByRole('heading', { level: 1, name: 'Connections page' });
-    const after = screen.getByRole('navigation', { name: 'Studio settings pages' });
-    expect(within(after).getByRole('link', { name: 'Connections' })).toHaveAttribute('aria-current', 'page');
+    await screen.findByRole('heading', { level: 1, name: 'Notification log page' });
+    const after = screen.getByRole('navigation', { name: 'Settings pages' });
+    expect(within(after).getByRole('link', { name: 'Sent notifications' })).toHaveAttribute('aria-current', 'page');
     const nav = screen.getByRole('navigation', { name: 'Studio' });
-    expect(within(nav).getByRole('link', { name: 'Studio settings' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps_every_old_address_working', async () => {
     renderStudio({ plugins: pagesFor(liveAdminNav), nav: liveAdminNav, path: '/admin/training-queue' });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Waiting training jobs page' })).toBeInTheDocument();
-    const tabs = screen.getByRole('navigation', { name: 'Bookings and queue pages' });
+    const tabs = screen.getByRole('navigation', { name: 'Research pages' });
     expect(within(tabs).getByRole('link', { name: 'Training queue' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -197,27 +182,28 @@ describe('page trail', () => {
 
   it('does_not_repeat_a_family_name_that_is_also_the_page_name', async () => {
     const nav: ShellNav = {
-      person: { display_name: 'Lakshmi Anand', roles: ['Admin'] },
+      person: { display_name: 'Priya Nair', roles: ['Faculty'] },
       sections: [
         { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
         {
           title: 'Teaching',
           entries: [
-            { plugin: 'labs', path: '/teaching/library', label: 'Lab library' },
-            { plugin: 'labs', path: '/admin/library', label: 'Lab library' },
+            { plugin: 'people', path: '/batches', label: 'My batches' },
+            { plugin: 'notebooks', path: '/notebooks/students', label: 'Student notebooks' },
           ],
         },
       ],
     };
-    renderStudio({ plugins: pagesFor(nav), nav, path: '/teaching/library' });
+    renderStudio({ plugins: pagesFor(nav), nav, path: '/batches' });
 
-    await screen.findByRole('heading', { level: 1, name: 'Lab library page' });
+    await screen.findByRole('heading', { level: 1, name: 'My batches page' });
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(trail).getAllByRole('listitem').map((item) => item.textContent.replace('/', ''))).toEqual([
       'Home',
-      'Teaching',
-      'Lab library',
+      'My batches',
     ]);
+    const tabs = screen.getByRole('navigation', { name: 'My batches pages' });
+    expect(within(tabs).getAllByRole('link').map((link) => link.textContent)).toEqual(['My batches', 'Student notebooks']);
   });
 
   it('shows_no_trail_on_home', async () => {

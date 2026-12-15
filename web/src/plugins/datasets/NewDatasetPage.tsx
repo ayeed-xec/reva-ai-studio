@@ -9,6 +9,7 @@ import { createDataset, datasetsKey, upload, type DatasetDetails, type Progress 
 import { DetailsForm } from './DetailsForm';
 import { FilePicker } from './FilePicker';
 import { OneDrivePanel } from './OneDrivePanel';
+import { useWorkspace } from '../../shell/workspace';
 
 type Source = 'computer' | 'onedrive' | 'kaggle';
 
@@ -62,9 +63,12 @@ export default function NewDatasetPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [source, setSource] = useState<Source>('computer');
   const rights = useRights();
-  const offered: Source[] = rights.everywhere('kaggle.use')
-    ? ['computer', 'onedrive', 'kaggle']
-    : ['computer', 'onedrive'];
+  const researcherPhase = !useWorkspace().off.has('researcher');
+  const offered: Source[] = !researcherPhase
+    ? ['computer']
+    : rights.everywhere('kaggle.use')
+      ? ['computer', 'onedrive', 'kaggle']
+      : ['computer', 'onedrive'];
   const [progress, setProgress] = useState<Progress | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();

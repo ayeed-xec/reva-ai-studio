@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::support::TestResult;
 
 fn deploy() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/rivo")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy")
 }
 
 fn overrides() -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {

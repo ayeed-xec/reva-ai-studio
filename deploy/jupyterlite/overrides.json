@@ -1,0 +1,19 @@
+{
+  "@jupyterlab/apputils-extension:themes": {
+    "theme": "REVA Studio"
+  },
+  "@jupyterlab/application-extension:shell": {
+    "startMode": "single"
+  },
+  "@jupyterlab/notebook-extension:tracker": {
+    "autoStartDefaultKernel": true,
+    "kernelShutdown": false
+  },
+  "@jupyterlab/docmanager-extension:plugin": {
+    "renameUntitledFileOnSave": false,
+    "autosaveInterval": 30
+  },
+  "@jupyterlab/statusbar-extension:plugin": {
+    "visible": false
+  }
+}

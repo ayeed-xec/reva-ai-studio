@@ -286,7 +286,8 @@ async fn the_features_needed_to_sign_in_and_manage_people_stay_on() -> TestResul
         cards,
         [
             ("probe".to_owned(), false, true),
-            ("people".to_owned(), true, true)
+            ("people".to_owned(), true, true),
+            ("researcher".to_owned(), false, true)
         ]
     );
     assert!(probed.host.state.features.is_on("people"));
@@ -504,5 +505,86 @@ async fn saved_switches_and_rules_are_read_back_when_the_studio_starts_again() -
         after_restart.policy().number(&SPACE),
         probed.host.state.policy().number(&SPACE)
     );
+    Ok(())
+}
+
+struct TrainingQueue;
+
+impl Plugin for TrainingQueue {
+    fn id(&self) -> &'static str {
+        "queue"
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[]
+    }
+
+    fn routes(&self) -> Routes {
+        Routes::new()
+    }
+
+    fn nav(&self) -> &'static [studio_plugin::NavEntry] {
+        &[studio_plugin::NavEntry {
+            section: "Research",
+            label: "Training jobs",
+            path: "/experiments",
+            permission: Permission::SHELL_NAVIGATE,
+        }]
+    }
+}
+
+async fn researcher_nav(host: &Host, cookie: &str) -> Outcome<Value> {
+    let answer = host
+        .send_as(cookie, Method::GET, "/api/shell/nav", None)
+        .await?;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    answer.json()
+}
+
+#[tokio::test]
+async fn the_researcher_phase_is_off_until_an_admin_turns_it_on() -> TestResult {
+    let host = host(vec![Box::new(TrainingQueue)]).await?;
+    let list = studio_server::router::feature_list(&host.registry, None);
+    studio_server::settings::features::load(host.pool(), &list, &host.state.features).await?;
+    let admin = host.sign_in(Persona::Admin).await?;
+
+    let before = researcher_nav(&host, &admin).await?;
+    assert!(!before.to_string().contains("/experiments"), "{before}");
+    assert!(
+        before["off"]
+            .as_array()
+            .is_some_and(|off| off.contains(&json!("researcher")))
+    );
+    let cards = host
+        .send_as(&admin, Method::GET, "/api/settings/features", None)
+        .await?
+        .json()?;
+    let card = cards["features"]
+        .as_array()
+        .and_then(|cards| cards.iter().find(|card| card["id"] == "researcher"))
+        .ok_or("the researcher phase has no card")?;
+    assert_eq!(card["title"], "Researcher phase");
+    assert_eq!(card["on"], false);
+
+    let turned = host
+        .send_as(
+            &admin,
+            Method::PUT,
+            "/api/settings/features/researcher",
+            Some(&json!({ "on": true })),
+        )
+        .await?;
+    assert_eq!(turned.status, StatusCode::OK, "{}", turned.text);
+    let after = researcher_nav(&host, &admin).await?;
+    assert!(after.to_string().contains("/experiments"), "{after}");
+    assert!(
+        after
+            .get("off")
+            .is_none_or(|off| !off.to_string().contains("researcher"))
+    );
+
+    let after_restart = studio_plugin::Features::new();
+    studio_server::settings::features::load(host.pool(), &list, &after_restart).await?;
+    assert!(after_restart.is_on("researcher"));
     Ok(())
 }
