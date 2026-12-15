@@ -5,7 +5,10 @@ import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { r0AdminNav, r0StudentNav } from '../../mocks/navigation';
 import { releasePlan } from '../../mocks/r0';
-import { plugins } from '..';
+import { plugins as livePlugins } from '..';
+import { releasesPlugin } from '.';
+
+const plugins = [...livePlugins, releasesPlugin];
 
 const path = '/releases';
 

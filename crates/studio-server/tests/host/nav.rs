@@ -27,27 +27,15 @@ fn ai() -> Value {
     ] })
 }
 
-fn compute() -> Value {
-    json!({ "title": "Compute", "entries": [
-        { "plugin": "people", "label": "Request GPU hours", "path": "/gpu-hours" },
-    ] })
-}
-
-fn about() -> Value {
-    json!({ "title": "About", "entries": [
-        { "plugin": "releases", "label": "What's new", "path": "/releases" },
-    ] })
-}
-
 #[tokio::test]
-async fn a_student_sees_chat_models_and_releases_but_no_administration() -> TestResult {
+async fn a_student_sees_chat_and_models_but_no_administration() -> TestResult {
     let nav = navigation_of(Persona::Student).await?;
 
     assert_eq!(
         nav,
         json!({
             "person": { "display_name": "Fixture Student", "roles": ["Student"] },
-            "sections": [home(), ai(), compute(), about()],
+            "sections": [home(), ai()],
         })
     );
     Ok(())
@@ -65,9 +53,7 @@ async fn a_faculty_member_also_sees_their_batches_under_teaching() -> TestResult
             ai(),
             { "title": "Teaching", "entries": [
                 { "plugin": "people", "label": "My batches", "path": "/batches" },
-                { "plugin": "people", "label": "Endorse GPU hours", "path": "/endorse-hours" },
             ] },
-            about(),
         ])
     );
     Ok(())
@@ -89,17 +75,16 @@ async fn an_admin_also_sees_monitoring_people_and_batches_under_administration()
                 { "plugin": "people", "label": "Requests", "path": "/admin/requests" },
                 { "plugin": "settings", "label": "Features", "path": "/admin/settings/features" },
             ] },
-            about(),
         ])
     );
     Ok(())
 }
 
 #[tokio::test]
-async fn a_researcher_sees_home_chat_the_gpu_hour_request_and_their_release() -> TestResult {
+async fn a_researcher_sees_home_and_chat_until_the_researcher_phase() -> TestResult {
     let nav = navigation_of(Persona::Researcher).await?;
 
-    assert_eq!(nav["sections"], json!([home(), ai(), compute(), about()]));
+    assert_eq!(nav["sections"], json!([home(), ai()]));
     Ok(())
 }
 

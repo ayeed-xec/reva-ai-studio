@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, ButtonLink } from '../../ui/Button';
+import { Button } from '../../ui/Button';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
@@ -97,12 +97,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
           detail={
             board.pool === 'researcher'
               ? 'Ask the AI Lab administrators for GPU hours for your project. Once they give you hours, you can pick a time here.'
-              : 'Your labs already run on shared GPU time. For project work outside class, ask for GPU hours first.'
-          }
-          action={
-            <ButtonLink to="/gpu-hours" variant="primary">
-              Ask for GPU time
-            </ButtonLink>
+              : 'Your labs already run on shared GPU time. For project work outside class, ask the AI Lab administrators for GPU hours first.'
           }
         />
         {showSlices ? (
@@ -151,8 +146,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
         {noHours ? (
           <EmptyState
             title="No GPU hours left"
-            detail="You have used your GPU hours. Ask for more if your project needs them."
-            action={<ButtonLink to="/gpu-hours">Ask for GPU time</ButtonLink>}
+            detail="You have used your GPU hours. Ask the AI Lab administrators for more if your project needs them."
           />
         ) : (
           <Panel title={`Pick a ${duration(board.slot_minutes)} booking time`} flush>

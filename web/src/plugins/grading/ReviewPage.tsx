@@ -18,7 +18,7 @@ export default function ReviewPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHead
-        title="Grade work"
+        title="Grading"
         subtitle="Each submission is run again from the top by the grader and scored by the lab's checks. Open one to review it, change a score with a reason, then release the grades."
       />
       <QueryStatus query={assignments} loading="Loading the assignments" failure="The assignments could not be loaded">

@@ -30,6 +30,41 @@ pub const NAV: NavEntry = NavEntry {
     permission: Permission::FEATURES_MANAGE,
 };
 
+pub const RESEARCHER_PHASE: &str = "researcher";
+
+pub const RESEARCHER_PLUGINS: [&str; 4] = ["booking", "kaggle", "models", "queue"];
+
+const OFF_UNTIL_TURNED_ON: [&str; 1] = [RESEARCHER_PHASE];
+
+pub struct ResearcherPhase;
+
+impl Plugin for ResearcherPhase {
+    fn id(&self) -> &'static str {
+        RESEARCHER_PHASE
+    }
+
+    fn title(&self) -> &'static str {
+        "Researcher phase"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Book a GPU, training jobs, the training queue, My models, Kaggle and OneDrive. Leave this off until researchers join."
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[]
+    }
+
+    fn routes(&self) -> Routes {
+        Routes::new()
+    }
+}
+
+pub fn shows(features: &Features, plugin: &str) -> bool {
+    features.is_on(plugin)
+        && (features.is_on(RESEARCHER_PHASE) || !RESEARCHER_PLUGINS.contains(&plugin))
+}
+
 #[derive(Clone)]
 pub struct FeatureList {
     plugins: Arc<[Arc<dyn Plugin>]>,
@@ -108,7 +143,12 @@ impl FeatureList {
             .map(JobHandler::kind)
             .collect();
         Self {
-            plugins: registry.plugins().cloned().chain(extra).collect(),
+            plugins: registry
+                .plugins()
+                .cloned()
+                .chain(extra)
+                .chain([Arc::new(ResearcherPhase) as Arc<dyn Plugin>])
+                .collect(),
             while_off: Arc::new(while_off),
         }
     }
@@ -179,6 +219,9 @@ pub async fn load(
     for plugin in list.plugins.iter() {
         let id = plugin.id();
         let Some((value, _)) = store::saved(pool, &name(id)).await? else {
+            if OFF_UNTIL_TURNED_ON.contains(&id) {
+                features.switch(id, false);
+            }
             continue;
         };
         let stored: Stored = serde_json::from_value(value)?;

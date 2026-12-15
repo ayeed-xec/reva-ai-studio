@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::settings::features;
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Extension, Json};
@@ -83,7 +84,7 @@ async fn nav(
         entries: vec![HOME],
     }];
     for &(plugin, entry) in navigation.entries.iter().filter(|(plugin, entry)| {
-        navigation.features.is_on(plugin) && caller.holds(entry.permission)
+        features::shows(&navigation.features, plugin) && caller.holds(entry.permission)
     }) {
         let item = NavItem {
             plugin,
@@ -107,6 +108,9 @@ async fn nav(
         .filter(|(plugin, _)| !navigation.features.is_on(plugin))
         .map(|(plugin, _)| *plugin)
         .collect();
+    if !navigation.features.is_on(features::RESEARCHER_PHASE) {
+        off.push(features::RESEARCHER_PHASE);
+    }
     off.sort_unstable();
     off.dedup();
     sections.sort_by_key(|section| {

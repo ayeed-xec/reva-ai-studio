@@ -36,7 +36,20 @@ afterAll(async () => {
 });
 
 describe('production bundle', () => {
-  const pages = sourceFiles(['src/plugins'], ['Page.tsx']).map((file) => file.path);
+  const retired = [
+    'src/plugins/extensions/',
+    'src/plugins/releases/',
+    'src/plugins/people/GpuHoursPage.tsx',
+    'src/plugins/people/EndorseHoursPage.tsx',
+  ];
+  const all = sourceFiles(['src/plugins'], ['Page.tsx']).map((file) => file.path);
+  const pages = all.filter((page) => !retired.some((prefix) => page.startsWith(prefix)));
+
+  it('ships_no_retired_page', () => {
+    const retiredPages = all.filter((page) => !pages.includes(page));
+    expect(retiredPages.length).toBeGreaterThan(0);
+    expect(retiredPages.filter((page) => manifest[page] !== undefined)).toEqual([]);
+  });
 
   it('emits_every_plugin_page_as_its_own_lazily_loaded_chunk', () => {
     expect(pages.length).toBeGreaterThan(0);
