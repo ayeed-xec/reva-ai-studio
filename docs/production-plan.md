@@ -1,0 +1,174 @@
+# AI Studio production plan
+
+Integration branch: `production-v1`, cut from `origin/cluster-full-studio` (PR 144, stacked on PR 143 `sso-keep-admin-passwords`).
+Each package is one PR against `production-v1`. The last PR goes from `production-v1` to `main` and stays unmerged: the user releases it in one step.
+
+## Resume here
+
+1. Read the status table below. Every package names its branch and PR.
+2. A package is merged only when CI is green on its last commit, a reviewer that did not write it found no open correctness or security problem, and its new behaviour has tests.
+3. Work that needs the real cluster is marked "needs cluster" and is never claimed as tested.
+
+## Status
+
+| Package | Branch | PR | State | Evidence |
+|---|---|---|---|---|
+| A. Shared design: schema and contracts | `pkg/a-shared-design` | see PR list | in review | `cargo test -p studio-planner` (11 capacity and property tests, 4 database tests); migration round trip `cargo test -p studio-db --test migrations` |
+| B. Clean-up: menus, removals, wording, mentor details | `pkg/b-cleanup` | | not started | |
+| C. One calendar and planner | `pkg/c-planner` | | not started | |
+| D. Lab builder: experiments, trial run, semester timetable | `pkg/d-lab-builder` | | not started | |
+| E. CPU and GPU notebooks | `pkg/e-notebooks` | | not started | |
+| F. AI in the notebook | `pkg/f-notebook-ai` | | not started | |
+| G. Live class, attendance, practice requests | `pkg/g-live-class` | | not started | |
+| H. Reports and emails | `pkg/h-reports` | | not started | |
+| I. Proof: journeys, planner properties, load scripts | `pkg/i-proof` | | not started | |
+| aiDAPTIV+ | none | none | waits on the vendor | left out by instruction |
+| Memory limits per student, 2 labs of 100 at once, 500 AI users, GPU server failure, backup restore | none | none | needs cluster | no cluster access in the build session |
+
+## The plan
+
+### Starting point
+
+* Integration branch `production-v1` from `origin/cluster-full-studio`. Not from `main`: it lacks PRs 143 and 144.
+* Push early and often.
+* Extend what exists (labs, batches, bookings, grading, notebooks, the Ask AI panel, live class, reports, queue); do not rebuild it.
+
+### Rules
+
+* Decide from evidence (code, tests, CI, this brief) and record each decision below.
+* One PR per package against `production-v1`, merged when CI is green on the final commit, a separate reviewer finds no unresolved correctness or security problem, and the new behaviour has tests. Never skip, weaken or delete a test.
+* No deploying, image release tags, cluster, server or VPN access.
+* No secrets, no real student data; generated test accounts only.
+* No code comments; deliberate shortcuts go in the PR description.
+* Migrations are additive. Removing a screen hides the UI and its route; stored data stays.
+
+### Packages and order
+
+* A. Shared design first, before any fan-out: schema and API contracts for experiments, reservations, groups and turns, seats and approval rules.
+* B. Clean-up: role menus, removals, plain wording, mentor details (employee ID, department, phone).
+* C. One calendar and planner (needs A).
+* D. Lab builder (needs A): experiments, trial run, semester timetable.
+* E. CPU and GPU notebooks (needs C).
+* F. AI in the notebook (after A, alongside).
+* G. Live class and attendance, practice requests (needs C, E).
+* H. Reports and emails (alongside).
+* I. Proof: end-to-end journeys for Admin, Mentor and Student with generated accounts, planner property tests, load-test scripts ready for the cluster.
+* aiDAPTIV+ is left out: it waits on the vendor.
+
+### Roles
+
+One address for everything including notebooks: `aistudio.reva.edu.in`. Nothing depends on the old rivo host.
+
+* Student: Home (today's lab and next turn), My labs, My notebooks, My grades, Practice requests, AI chat, My account.
+* Mentor: Home, My batches, My labs (with library), Timetable and booking, Live class, Grading, Reports, My account.
+* Admin: Overview, Approvals, GPU calendar, People and batches, AI models, Reports, Settings, Audit log. Under Advanced: Cluster console, Role permissions, Connections, Features.
+* Remove: Add-ons, Manage add-ons, What's new, Endorse GPU hours, the old GPU-hours request page.
+* Merge: Batch usage, Token usage and Insights into Reports. Token budgets, Class model limits, Limits, Notification messages and Sent notifications into Settings. Student notebooks into My batches.
+* Hide from students and mentors: Access keys, Available models, My usage, Datasets, Fine-tune.
+* Hide until the researcher phase: Book a GPU, Training jobs, Training queue, My models, Kaggle, OneDrive.
+
+### Calendar and planner
+
+* A lab holds several experiments, each CPU or GPU, with minutes, dataset and marks. The planner rotates groups through the GPU while others do CPU work.
+* GPU roles are settings: 2 GPUs for student labs, 1 research, 1 AI answers. The two lab GPUs are 8 shares of 24 GB: 32 seats at 4 students a share, 16 at 2, 8 at 1. Measured memory from the trial run decides which.
+* Approve automatically when GPU minutes needed are at most 85% of what the booked time offers; otherwise offer other times, a longer lab, smaller groups, or ask the admin. Each role has an automatic or manual switch.
+* Labs, practice and personal requests share one calendar. The database prevents double booking. Two batches may overlap if the minutes fit. A confirmed lab is never cancelled to fit another.
+* Priority: confirmed labs, catch-up, practice, personal use.
+* Admin can block time and override a full day; the audit log records who and why.
+* Worked example: 100 students, 3 hours, one GPU experiment, 32 seats gives 4 groups of about 45 minutes before changeover.
+
+### Mentor journeys
+
+* Create a lab from blank, the library or an earlier lab. Per experiment: aim, instructions or pseudocode, required function and result names, CPU or GPU, minutes, dataset, marks, AI help level. Private solution and checks; AI may draft both for review.
+* Trial run executes the solution and measures time and GPU memory; the planner uses them plus a margin. Warn before booking when memory is too high. Then publish.
+* Book one date or a semester timetable; see groups, turns and GPU minutes per student before confirming.
+* Live class shows each student: not joined, on CPU, on GPU, waiting, stuck, finished. Mentor views a notebook read-only, messages, swaps turns, gives spare minutes, extends if free. Another mentor of the batch can run the class.
+* Attendance and completion come from real activity; the mentor corrects and confirms. Review automatic marks, comment, release grades.
+* Cancelling frees seats and tells students. Corrections after publishing keep student work and show what changed.
+
+### Student journeys
+
+* Instructions left, notebook middle, AI right. The notebook starts empty with one headed section per experiment.
+* CPU experiments run straight away. Notice 5 minutes before a GPU turn; the same notebook switches to GPU with files kept and variables cleared, and returns to CPU at the end. Save every minute.
+* Missed turn: the seat goes to someone waiting after 5 minutes. Disconnect: seat held 5 minutes. Finished early: give the seat back. Late: later turn or spare seat.
+* Too much GPU memory or endless code affects only that student, with a clear message. No seat, no start.
+* "Check my work" any number of times, then submit; later see marks, comments and failed checks.
+* GPU access ends with the lab. Work stays editable on CPU until the due date. More GPU time needs a practice request.
+* A student in no batch sees that on Home and can ask to be added.
+
+### AI in the notebook
+
+* Five actions: Explain, Hint, Write code, Check, Fix error. Proposed code is a suggestion to accept or reject; nothing runs by itself.
+* It sees instructions, the student's code and the last error. It never receives the mentor's solution or hidden checks; enforced and tested on the server.
+* Help level per experiment: full, hints and explanations only, or off. Enforced on the server.
+* Mark AI-written cells, show the mentor how much was AI-written, allow two or three short understanding questions.
+* Use whichever model is configured; never choose, install or hard-code one. When busy, show the place in the queue.
+
+### Sign-in, reports, emails
+
+* Microsoft Entra SSO for everyone except named password accounts and the emergency administrator (PR 143). Disabling an account ends access at once and keeps the work.
+* Weekly Excel and PDF reports. Emails for every decision over configurable SMTP; with none configured, the message shows in the app and nothing fails.
+
+### Defaults awaiting the user's confirmation (all settings)
+
+| Setting | Default | Where |
+|---|---|---|
+| Labs may borrow the research GPU when nobody booked it | off | `PlannerSettings::labs_borrow_research_gpu` |
+| AI help | full help, AI cells marked | `PlannerSettings::ai_help_default`, `mark_ai_cells` |
+| Notebooks editable on CPU until the due date | on | `PlannerSettings::editable_on_cpu_until_due` |
+| Practice per student per week | 60 minutes | `PlannerSettings::practice_minutes_per_week` |
+
+## Package A design
+
+### Schema (`crates/studio-db/migrations/0069_planner.up.sql`, additive)
+
+| Table | Holds |
+|---|---|
+| `labs_experiments` | experiments of one lab version: aim, instructions, required names, device (`cpu`/`gpu`), minutes, dataset, marks, AI help (`full`/`hints`/`off`), private solution and checks blob keys, trial-run measurement (seconds, GPU memory) |
+| `planner_gpus` | each physical GPU and its role (`student_lab`, `research`, `ai_answers`) |
+| `planner_shares` | 24 GB shares of a GPU |
+| `planner_approval_rules` | per role: `automatic` or `manual`, threshold percent (85) |
+| `planner_reservations` | one calendar for every kind: `block`, `lab`, `catch_up`, `practice`, `personal`; a generated `priority` column in that order; state; GPU minutes needed and offered; `slots_per_student`; `series_id` for a semester timetable; `override` needs a reason |
+| `planner_groups`, `planner_group_members` | rotation groups of one reservation; a student is in one group per reservation |
+| `planner_turns` | one row per seat held: share, slot (0 to 3), time, state |
+| `planner_seat_events` | joined, left, gave back, missed, reassigned, swapped, extended, memory exceeded, stopped |
+
+Guarantees in the database:
+
+* `planner_turns_no_double_booking`: an exclusion constraint on (share, slot, time) for live turns. A share has 4 slots of 6 GB; a student needing a whole share takes 4 slot rows, so 4, 2 or 1 students a share all use the same unit and can never overlap. Two batches may overlap in time on different slots.
+* `planner_turns_outside_blocks`: a live turn inside a confirmed block is refused unless its reservation is overridden, and an override needs a reason.
+* `planner_reservations_keep_confirmed_labs`: a confirmed lab is cancelled only with a named person and a reason.
+
+### Contracts (`crates/plugins/studio-planner`)
+
+* `contract.rs`: wire types in camelCase JSON: `Experiment`, `Measurement`, `Reservation`, `Turn`, `LabRequest` (with `repeatWeeks` for a semester), `PersonalRequest`, `BlockRequest`, `Decision` (`approved`, `needs_admin`, `alternatives`), `Alternative` (`other_time`, `longer_lab`, `smaller_groups`, `ask_admin`), `PlanPreview`.
+* `capacity.rs`: pure planner arithmetic shared by every package: `slots_per_student` from measured memory plus margin, `seats`, `rotation`, `gpu_minutes_needed`, `gpu_minutes_offered`, `fits` at the threshold, and `check`.
+* `settings.rs`: `PlannerSettings`, stored as the `planner` row of `studio_settings`, with every unconfirmed default above.
+
+HTTP routes, under `/api/planner`, are added by package C with the OpenAPI entries alongside, because the host test `every_plugin_address_the_web_calls_is_served` refuses documented paths that are not served:
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `POST /api/planner/preview` | `LabRequest` | `PlanPreview` |
+| `POST /api/planner/labs` | `LabRequest` | `PlanPreview` with reservations saved |
+| `POST /api/planner/requests` | `PersonalRequest` | `Reservation` |
+| `POST /api/planner/blocks` | `BlockRequest` | `Reservation` (admin) |
+| `GET /api/planner/calendar?from&to` | | `Reservation[]` |
+| `GET /api/planner/reservations/{id}/turns` | | `Turn[]` |
+| `POST /api/planner/reservations/{id}/decide` | approve or decline with reason | `Reservation` (admin) |
+| `POST /api/planner/reservations/{id}/cancel` | reason | `Reservation` |
+| `GET`/`PUT /api/planner/settings` | `PlannerSettings` | admin |
+| `GET`/`PUT /api/planner/approval-rules` | per role mode | admin |
+
+## Decisions
+
+| Decision | Evidence |
+|---|---|
+| Start from `origin/cluster-full-studio`, not `main` | Brief; `git log` shows PR 143 and 144 commits on it |
+| CI runs on every pull request whatever the base, so package PRs get real CI | `.github/workflows/ci.yml` has `on: pull_request` with no branch filter |
+| One seat unit: a slot of a quarter share (6 GB). Students per share map to 1, 2 or 4 slots | Lets one exclusion constraint prevent double booking for every group size; tested in `tests/schema.rs` |
+| Blocks are reservations of kind `block`, enforced by trigger | One calendar for everything as the brief asks; a trigger is needed because exclusion constraints cannot span two tables |
+| A new crate `studio-planner` holds the contracts rather than `studio-booking` | `studio-booking` models researcher MIG slices with one booking per person (`booking_bookings_one_waiting_per_person`); the lab calendar has different rules, and the old GPU-hours pages are being removed |
+| Settings stored in the existing `studio_settings` table under `planner` | `0032_studio_settings` already holds named JSON settings with who saved them |
+| Routes and OpenAPI arrive with package C, not A | `crates/studio-server/tests/host/declared.rs` fails on documented paths that are not served |
+| Approval rule keys use the existing role keys `admin`, `faculty`, `student` | `0015_roles.up.sql` |
