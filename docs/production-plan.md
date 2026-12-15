@@ -13,7 +13,7 @@ Each package is one PR against `production-v1`. The last PR goes from `productio
 
 | Package | Branch | PR | State | Evidence |
 |---|---|---|---|---|
-| A. Shared design: schema and contracts | `pkg/a-shared-design` | see PR list | in review | `cargo test -p studio-planner` (11 capacity and property tests, 4 database tests); migration round trip `cargo test -p studio-db --test migrations` |
+| A. Shared design: schema and contracts | `pkg/a-shared-design` | ayeed-xec/reva-ai-studio#145 | merged | CI green on cfe3d7d (all 9 jobs); 13 capacity and property tests, 6 database tests; reviewer found 2 blocking gaps (confirmed lab removable by decline, delete or kind change; block confirmable over booked turns), both fixed with tests |
 | B. Clean-up: menus, removals, wording, mentor details | `pkg/b-cleanup` | | not started | |
 | C. One calendar and planner | `pkg/c-planner` | | not started | |
 | D. Lab builder: experiments, trial run, semester timetable | `pkg/d-lab-builder` | | not started | |
@@ -171,4 +171,6 @@ HTTP routes, under `/api/planner`, are added by package C with the OpenAPI entri
 | A new crate `studio-planner` holds the contracts rather than `studio-booking` | `studio-booking` models researcher MIG slices with one booking per person (`booking_bookings_one_waiting_per_person`); the lab calendar has different rules, and the old GPU-hours pages are being removed |
 | Settings stored in the existing `studio_settings` table under `planner` | `0032_studio_settings` already holds named JSON settings with who saved them |
 | Routes and OpenAPI arrive with package C, not A | `crates/studio-server/tests/host/declared.rs` fails on documented paths that are not served |
+| Migration numbers reserved per package: B 0070, C 0071, D 0072, F 0073, H 0074, E 0075, G 0076, I 0077 | Parallel packages cannot collide on sqlx version numbers |
+| Turn slot alignment and one live turn per student are enforced by the planner service (package C), not the schema | A 2-slot student holds two rows, so a per-user exclusion would refuse valid plans; noted by the package A reviewer |
 | Approval rule keys use the existing role keys `admin`, `faculty`, `student` | `0015_roles.up.sql` |
