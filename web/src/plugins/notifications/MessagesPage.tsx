@@ -78,7 +78,7 @@ export default function MessagesPage() {
   return (
     <>
       <PageHead
-        title="Messages"
+        title="My messages"
         subtitle="Notices about your reservations, requests and grades that were not emailed to you."
       />
       <QueryStatus

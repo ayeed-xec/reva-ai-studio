@@ -6,11 +6,7 @@ import { serveApi } from "../../mocks/handlers";
 import { server } from "../../mocks/server";
 import { renderStudio } from "../../test/renderStudio";
 import { plugins } from "..";
-import type {
-  InsightsFilters,
-  InsightsOverview,
-  InsightsTopUsers,
-} from "./api";
+import type { InsightsFilters, InsightsOverview, InsightsTopUsers } from "./api";
 import { toCsv } from "./InsightTable";
 import { indiaDay } from "./InsightsPage";
 
@@ -40,33 +36,10 @@ function filters(namesShown: boolean): InsightsFilters {
 const overview: InsightsOverview = {
   from: "2026-11-05",
   to: "2026-12-04",
-  totals: {
-    active_users: 3,
-    new_users: 1,
-    sessions: 4,
-    gpu_hours: 2.5,
-    chat_turns: 6,
-    requests: 8,
-  },
+  totals: { active_users: 3, new_users: 1, sessions: 4, gpu_hours: 2.5, chat_turns: 6, requests: 8 },
   series: [
-    {
-      day: "2026-12-03",
-      active: 2,
-      weekly_active: 2,
-      monthly_active: 2,
-      new_users: 1,
-      sessions: 2,
-      gpu_hours: 2.5,
-    },
-    {
-      day: "2026-12-04",
-      active: 3,
-      weekly_active: 3,
-      monthly_active: 3,
-      new_users: 0,
-      sessions: 2,
-      gpu_hours: 0,
-    },
+    { day: "2026-12-03", active: 2, weekly_active: 2, monthly_active: 2, new_users: 1, sessions: 2, gpu_hours: 2.5 },
+    { day: "2026-12-04", active: 3, weekly_active: 3, monthly_active: 3, new_users: 0, sessions: 2, gpu_hours: 0 },
   ],
   retention: [],
 };
@@ -101,10 +74,7 @@ function serveBoard(namesShown: boolean, seen: URLSearchParams[] = []) {
       seen.push(new URL(request.url).searchParams);
       return HttpResponse.json(overview);
     }),
-    serveApi(
-      "/api/insights/top-users",
-      topUsers(namesShown ? "Asha Rao" : null),
-    ),
+    serveApi("/api/insights/top-users", topUsers(namesShown ? "Asha Rao" : null)),
   );
 }
 
@@ -114,15 +84,8 @@ describe("insights", () => {
     server.use(serveApi("/api/insights/summaries", { summaries: [] }));
     renderStudio({ plugins, nav, path: "/insights?tab=summary" });
 
-    expect(
-      await screen.findByRole("tab", {
-        name: "Weekly summary",
-        selected: true,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByText("No weekly summary yet"),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Weekly summary", selected: true })).toBeInTheDocument();
+    expect(await screen.findByText("No weekly summary yet")).toBeInTheDocument();
   });
 
   it("labels_each_summary_as_a_complete_week_and_mails_it_on_request", async () => {
@@ -130,63 +93,31 @@ describe("insights", () => {
     const asked: unknown[] = [];
     server.use(
       serveApi("/api/insights/summaries", {
-        summaries: [
-          {
-            week: "2026-11-23",
-            text: "Busy week.",
-            model: "Qwen3.8-27B-FP8",
-            created_at: "2026-11-30T01:00:00Z",
-          },
-        ],
+        summaries: [{ week: "2026-11-23", text: "Busy week.", model: "Qwen3.8-27B-FP8", created_at: "2026-11-30T01:00:00Z" }],
       }),
       http.put("*/api/insights/summary-mail", async ({ request }) => {
         asked.push(await request.json());
         return HttpResponse.json({ subscribed: true });
       }),
     );
-    const { user } = renderStudio({
-      plugins,
-      nav,
-      path: "/insights?tab=summary",
-    });
+    const { user } = renderStudio({ plugins, nav, path: "/insights?tab=summary" });
 
-    expect(
-      await screen.findByRole("heading", {
-        name: "Complete week: 23 Nov 2026 to 29 Nov 2026",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/This week so far is on the Overview tab/),
-    ).toBeInTheDocument();
-    const mail = screen.getByRole("checkbox", {
-      name: "Email me each weekly summary",
-    });
+    expect(await screen.findByRole("heading", { name: "Complete week: 23 Nov 2026 to 29 Nov 2026" })).toBeInTheDocument();
+    expect(screen.getByText(/This week so far is on the Overview tab/)).toBeInTheDocument();
+    const mail = screen.getByRole("checkbox", { name: "Email me each weekly summary" });
     expect(mail).not.toBeChecked();
     await user.click(mail);
 
     expect(asked).toEqual([{ subscribed: true }]);
-    expect(
-      await screen.findByRole("checkbox", {
-        name: "Email me each weekly summary",
-      }),
-    ).toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: "Email me each weekly summary" })).toBeChecked();
   });
 
   it("waits_for_the_first_refresh_before_showing_the_tables", async () => {
-    server.use(
-      serveApi("/api/insights/filters", {
-        ...filters(false),
-        refreshed_at: null,
-      }),
-    );
+    server.use(serveApi("/api/insights/filters", { ...filters(false), refreshed_at: null }));
     renderStudio({ plugins, nav, path: "/insights" });
 
-    expect(
-      await screen.findByRole("heading", { name: "Working out the figures" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("tab", { name: "Overview" }),
-    ).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Working out the figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Overview" })).not.toBeInTheDocument();
   });
 
   it("prints_the_current_view_as_a_pdf", async () => {
@@ -194,9 +125,7 @@ describe("insights", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     const { user } = renderStudio({ plugins, nav, path: "/insights" });
 
-    await user.click(
-      await screen.findByRole("button", { name: "Download this view (PDF)" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Download this view (PDF)" }));
 
     expect(print).toHaveBeenCalledTimes(1);
     print.mockRestore();
@@ -207,9 +136,7 @@ describe("insights", () => {
     const { user } = renderStudio({ plugins, nav, path: "/insights" });
 
     expect(
-      await screen.findByText(
-        /The same person keeps the same pseudonym in every table and period/,
-      ),
+      await screen.findByText(/The same person keeps the same pseudonym in every table and period/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Top users" }));
     const table = await screen.findByRole("table", { name: "Top users" });
@@ -223,9 +150,7 @@ describe("insights", () => {
     serveBoard(true);
     const { user } = renderStudio({ plugins, nav, path: "/insights" });
 
-    expect(
-      await screen.findByText(/You can see people's names/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/You can see people's names/)).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Top users" }));
     const table = await screen.findByRole("table", { name: "Top users" });
     expect(within(table).getByText("Asha Rao")).toBeInTheDocument();
@@ -253,10 +178,7 @@ describe("insights", () => {
   it("writes_csv_with_quoted_fields", () => {
     const csv = toCsv(
       [
-        {
-          header: "Lab",
-          value: (row: { title: string; starts: number | null }) => row.title,
-        },
+        { header: "Lab", value: (row: { title: string; starts: number | null }) => row.title },
         { header: "Starts", value: (row) => row.starts },
       ],
       [

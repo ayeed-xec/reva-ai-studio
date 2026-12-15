@@ -63,7 +63,7 @@ describe("weekly report", () => {
       serveApi("/api/insights/weekly-report/options", options()),
       http.put("*/api/insights/weekly-report/mail", async ({ request }) => {
         saved = await request.json();
-        return HttpResponse.json(saved);
+        return HttpResponse.json({ subscribed: true });
       }),
     );
     const { user } = renderStudio({ plugins, nav, path: "/reports/weekly" });

@@ -12,6 +12,6 @@ export const insightsPlugin: StudioPlugin = {
   ],
   nav: [
     { path: "/insights", icon: "trend" },
-    { path: "/reports/weekly", icon: "trend" },
+    { path: "/reports/weekly", icon: "report" },
   ],
 };

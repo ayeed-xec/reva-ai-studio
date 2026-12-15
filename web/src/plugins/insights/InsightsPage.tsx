@@ -8,12 +8,7 @@ import { Segmented } from "../../ui/Segmented";
 import { Tabs } from "../../ui/Tabs";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
-import {
-  filtersQuery,
-  type InsightsFilters,
-  type InsightsRole,
-  type Scope,
-} from "./api";
+import { filtersQuery, type InsightsFilters, type InsightsRole, type Scope } from "./api";
 import {
   AiTab,
   FacultyTab,
@@ -23,7 +18,7 @@ import {
   SummariesTab,
   TopUsersTab,
 } from "./tabs";
-import { formatDateTime } from "../../ui/formatDate";
+import { formatDateTime } from '../../ui/formatDate';
 
 type Period = "7" | "30" | "90" | "custom";
 
@@ -43,9 +38,7 @@ const roleNames: Partial<Record<string, string>> = {
 };
 
 export function indiaDay(offset: number, from: Date = new Date()): string {
-  return new Date(
-    from.getTime() + offset * 24 * 60 * 60 * 1000,
-  ).toLocaleDateString("en-CA", {
+  return new Date(from.getTime() + offset * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", {
     timeZone: "Asia/Kolkata",
   });
 }
@@ -61,18 +54,12 @@ function refreshedLabel(at: string | null | undefined): string {
 function Board({ filters }: { filters: InsightsFilters }) {
   const [search] = useSearchParams();
   const [period, setPeriod] = useState<Period>("30");
-  const [custom, setCustom] = useState({
-    from: indiaDay(-29),
-    to: indiaDay(0),
-  });
+  const [custom, setCustom] = useState({ from: indiaDay(-29), to: indiaDay(0) });
   const [role, setRole] = useState("");
   const [cohort, setCohort] = useState("");
   const [department, setDepartment] = useState("");
   const [model, setModel] = useState("");
-  const range =
-    period === "custom"
-      ? custom
-      : { from: indiaDay(1 - Number(period)), to: indiaDay(0) };
+  const range = period === "custom" ? custom : { from: indiaDay(1 - Number(period)), to: indiaDay(0) };
   const scope: Scope = {
     ...range,
     ...(role === "" ? {} : { role: role as InsightsRole }),
@@ -80,10 +67,10 @@ function Board({ filters }: { filters: InsightsFilters }) {
     ...(department === "" ? {} : { department }),
     ...(model === "" ? {} : { model }),
   };
-  const choices = (
-    all: string,
-    values: readonly { value: string; label: string }[],
-  ) => [{ value: "", label: all }, ...values];
+  const choices = (all: string, values: readonly { value: string; label: string }[]) => [
+    { value: "", label: all },
+    ...values,
+  ];
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
@@ -94,12 +81,7 @@ function Board({ filters }: { filters: InsightsFilters }) {
         Chat contents are never shown.
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        <Segmented
-          label="Period"
-          options={periods}
-          value={period}
-          onChange={setPeriod}
-        />
+        <Segmented label="Period" options={periods} value={period} onChange={setPeriod} />
         {period === "custom" ? (
           <>
             <Field label="From">
@@ -138,10 +120,7 @@ function Board({ filters }: { filters: InsightsFilters }) {
               }}
               options={choices(
                 "Everyone",
-                filters.roles.map((value) => ({
-                  value,
-                  label: roleNames[value] ?? value,
-                })),
+                filters.roles.map((value) => ({ value, label: roleNames[value] ?? value })),
               )}
             />
           )}
@@ -156,10 +135,7 @@ function Board({ filters }: { filters: InsightsFilters }) {
               }}
               options={choices(
                 "All batches",
-                filters.cohorts.map((value) => ({
-                  value: value.id,
-                  label: value.name,
-                })),
+                filters.cohorts.map((value) => ({ value: value.id, label: value.name })),
               )}
             />
           )}
@@ -198,8 +174,8 @@ function Board({ filters }: { filters: InsightsFilters }) {
       {filters.refreshed_at === null ? (
         <Panel title="Working out the figures">
           <p role="status" className="text-sm text-text">
-            The studio is adding up its figures for the first time. This takes a
-            few minutes; the tables appear here on their own when it is done.
+            The studio is adding up its figures for the first time. This takes a few minutes; the tables appear here
+            on their own when it is done.
           </p>
         </Panel>
       ) : (
@@ -207,31 +183,11 @@ function Board({ filters }: { filters: InsightsFilters }) {
           label="Insights"
           initial={search.get("tab") ?? undefined}
           tabs={[
-            {
-              id: "overview",
-              label: "Overview",
-              panel: <OverviewTab scope={scope} />,
-            },
-            {
-              id: "top",
-              label: "Top users",
-              panel: <TopUsersTab scope={scope} />,
-            },
-            {
-              id: "students",
-              label: "Students",
-              panel: <StudentsTab scope={scope} />,
-            },
-            {
-              id: "faculty",
-              label: "Faculty",
-              panel: <FacultyTab scope={scope} />,
-            },
-            {
-              id: "researchers",
-              label: "Researchers",
-              panel: <ResearchersTab scope={scope} />,
-            },
+            { id: "overview", label: "Overview", panel: <OverviewTab scope={scope} /> },
+            { id: "top", label: "Top users", panel: <TopUsersTab scope={scope} /> },
+            { id: "students", label: "Students", panel: <StudentsTab scope={scope} /> },
+            { id: "faculty", label: "Faculty", panel: <FacultyTab scope={scope} /> },
+            { id: "researchers", label: "Researchers", panel: <ResearchersTab scope={scope} /> },
             { id: "ai", label: "AI usage", panel: <AiTab scope={scope} /> },
             { id: "summary", label: "Weekly summary", panel: <SummariesTab /> },
           ]}
@@ -262,11 +218,7 @@ export default function InsightsPage() {
           </Button>
         }
       />
-      <QueryStatus
-        query={filters}
-        loading="Loading insights"
-        failure="Insights could not be loaded"
-      >
+      <QueryStatus query={filters} loading="Loading insights" failure="Insights could not be loaded">
         {(answer) => <Board filters={answer} />}
       </QueryStatus>
     </div>
