@@ -408,6 +408,40 @@ fn validate_lab(request: &LabRequest) -> Result<(), PlannerError> {
     Ok(())
 }
 
+fn conflict_warnings(weeks: &[Week]) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if weeks.iter().any(|week| week.outcome.blocked) {
+        warnings.push("Part of this time is blocked by an administrator.".to_owned());
+    }
+    if weeks.iter().any(|week| week.outcome.busy_students) {
+        warnings.push("Some students already hold a GPU turn at this time.".to_owned());
+    }
+    warnings
+}
+
+fn alternatives(
+    failed: &LabInput<'_>,
+    calendar: &Calendar,
+    settings: &PlannerSettings,
+    threshold: u32,
+    slots: u32,
+) -> Vec<Alternative> {
+    let mut options: Vec<Alternative> = plan::other_times(failed, calendar, settings, threshold, 3)
+        .into_iter()
+        .map(|starts_at| Alternative::OtherTime { starts_at })
+        .collect();
+    if let Some(minutes) = plan::longer_lab(failed, calendar, settings, threshold) {
+        options.push(Alternative::LongerLab { minutes });
+    }
+    if slots < SLOTS_PER_SHARE {
+        options.push(Alternative::SmallerGroups {
+            students_per_share: (SLOTS_PER_SHARE / slots / 2).max(1),
+        });
+    }
+    options.push(Alternative::AskAdmin);
+    options
+}
+
 async fn plan_request(
     pool: &PgPool,
     actor: Actor,
@@ -477,26 +511,8 @@ async fn plan_request(
     } else if let Some(failed) = first_failure {
         let calendar =
             load_calendar(pool, request.starts_at - Duration::days(1), horizon_end).await?;
-        let mut options: Vec<Alternative> =
-            plan::other_times(&failed, &calendar, &settings, threshold, 3)
-                .into_iter()
-                .map(|starts_at| Alternative::OtherTime { starts_at })
-                .collect();
-        if let Some(minutes) = plan::longer_lab(&failed, &calendar, &settings, threshold) {
-            options.push(Alternative::LongerLab { minutes });
-        }
-        if shape.slots < SLOTS_PER_SHARE {
-            options.push(Alternative::SmallerGroups {
-                students_per_share: (SLOTS_PER_SHARE / shape.slots / 2).max(1),
-            });
-        }
-        options.push(Alternative::AskAdmin);
-        if weeks.iter().any(|week| week.outcome.blocked) {
-            warnings.push("Part of this time is blocked by an administrator.".to_owned());
-        }
-        if weeks.iter().any(|week| week.outcome.busy_students) {
-            warnings.push("Some students already hold a GPU turn at this time.".to_owned());
-        }
+        let options = alternatives(&failed, &calendar, &settings, threshold, shape.slots);
+        warnings.extend(conflict_warnings(&weeks));
         Decision::Alternatives { options }
     } else if mode == ApprovalMode::Automatic {
         Decision::Approved
@@ -945,6 +961,84 @@ pub async fn turns(pool: &PgPool, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
         .collect()
 }
 
+async fn approve(
+    pool: &PgPool,
+    transaction: &mut PgConnection,
+    id: Uuid,
+    current: &Stored,
+    decision: &DecideRequest,
+    reason: &str,
+) -> Result<(), PlannerError> {
+    let settings = settings(pool).await?;
+    let shares = shares(pool, &settings).await?;
+    let reservation = &current.reservation;
+    let calendar = load_calendar(pool, reservation.starts_at, reservation.ends_at).await?;
+    if decision.override_blocks {
+        sqlx::query("UPDATE planner_reservations SET override = true, reason = $2 WHERE id = $1")
+            .bind(id)
+            .bind(reason)
+            .execute(&mut *transaction)
+            .await?;
+    }
+    if reservation.kind == Kind::Lab {
+        let (lab_id, lab_version) = current.lab.ok_or_else(|| {
+            PlannerError::Conflict("This lab booking has no lab recorded.".to_owned())
+        })?;
+        let request = LabRequest {
+            cohort_id: reservation.cohort_id.unwrap_or_default(),
+            assignment_id: reservation.assignment_id,
+            lab_id,
+            lab_version,
+            starts_at: reservation.starts_at,
+            minutes: u32::try_from((reservation.ends_at - reservation.starts_at).whole_minutes())
+                .unwrap_or(0),
+            repeat_weeks: 1,
+        };
+        let shape = lab_shape(pool, &request, &settings).await?;
+        let input = LabInput {
+            students: &shape.students,
+            starts_at: request.starts_at,
+            minutes: request.minutes,
+            gpu_minutes: shape.gpu_minutes,
+            slots_per_student: shape.slots,
+            shares: &shares,
+            ignore_blocks: decision.override_blocks,
+        };
+        let outcome = plan::plan_lab(&input, &calendar, &settings, 100);
+        let plan = outcome
+            .plan
+            .as_ref()
+            .filter(|_| (!outcome.blocked || decision.override_blocks) && !outcome.busy_students)
+            .ok_or_else(|| {
+                PlannerError::Conflict(
+                    "There are not enough free seats at this time any more. Decline it or block another time.".to_owned(),
+                )
+            })?;
+        insert_turns(&mut *transaction, id, &plan.turns, shape.gpu_experiment).await?;
+        sqlx::query("UPDATE planner_reservations SET gpu_minutes_offered = $2, gpu_minutes_needed = $3 WHERE id = $1")
+            .bind(id)
+            .bind(signed(outcome.offered))
+            .bind(signed(outcome.needed))
+            .execute(&mut *transaction)
+            .await?;
+    } else if reservation.kind != Kind::Block {
+        let user = reservation.user_id.unwrap_or(current.requested_by);
+        let turn = personal_turn(
+            &calendar,
+            &shares,
+            user,
+            reservation.starts_at,
+            reservation.ends_at,
+            decision.override_blocks,
+        )
+        .ok_or_else(|| {
+            PlannerError::Conflict("No GPU seat is free at this time any more.".to_owned())
+        })?;
+        insert_single_turn(&mut *transaction, id, &turn).await?;
+    }
+    Ok(())
+}
+
 pub async fn decide(
     pool: &PgPool,
     actor: Actor,
@@ -966,77 +1060,7 @@ pub async fn decide(
     }
     let mut transaction = pool.begin().await?;
     if decision.approve {
-        let settings = settings(pool).await?;
-        let shares = shares(pool, &settings).await?;
-        let reservation = &current.reservation;
-        let calendar = load_calendar(pool, reservation.starts_at, reservation.ends_at).await?;
-        if decision.override_blocks {
-            sqlx::query(
-                "UPDATE planner_reservations SET override = true, reason = $2 WHERE id = $1",
-            )
-            .bind(id)
-            .bind(reason)
-            .execute(&mut *transaction)
-            .await?;
-        }
-        if reservation.kind == Kind::Lab {
-            let (lab_id, lab_version) = current.lab.ok_or_else(|| {
-                PlannerError::Conflict("This lab booking has no lab recorded.".to_owned())
-            })?;
-            let request = LabRequest {
-                cohort_id: reservation.cohort_id.unwrap_or_default(),
-                assignment_id: reservation.assignment_id,
-                lab_id,
-                lab_version,
-                starts_at: reservation.starts_at,
-                minutes: u32::try_from(
-                    (reservation.ends_at - reservation.starts_at).whole_minutes(),
-                )
-                .unwrap_or(0),
-                repeat_weeks: 1,
-            };
-            let shape = lab_shape(pool, &request, &settings).await?;
-            let input = LabInput {
-                students: &shape.students,
-                starts_at: request.starts_at,
-                minutes: request.minutes,
-                gpu_minutes: shape.gpu_minutes,
-                slots_per_student: shape.slots,
-                shares: &shares,
-                ignore_blocks: decision.override_blocks,
-            };
-            let outcome = plan::plan_lab(&input, &calendar, &settings, 100);
-            let plan = outcome
-                .plan
-                .as_ref()
-                .filter(|_| (!outcome.blocked || decision.override_blocks) && !outcome.busy_students)
-                .ok_or_else(|| {
-                    PlannerError::Conflict(
-                        "There are not enough free seats at this time any more. Decline it or block another time.".to_owned(),
-                    )
-                })?;
-            insert_turns(&mut transaction, id, &plan.turns, shape.gpu_experiment).await?;
-            sqlx::query("UPDATE planner_reservations SET gpu_minutes_offered = $2, gpu_minutes_needed = $3 WHERE id = $1")
-                .bind(id)
-                .bind(signed(outcome.offered))
-                .bind(signed(outcome.needed))
-                .execute(&mut *transaction)
-                .await?;
-        } else if reservation.kind != Kind::Block {
-            let user = reservation.user_id.unwrap_or(current.requested_by);
-            let turn = personal_turn(
-                &calendar,
-                &shares,
-                user,
-                reservation.starts_at,
-                reservation.ends_at,
-                decision.override_blocks,
-            )
-            .ok_or_else(|| {
-                PlannerError::Conflict("No GPU seat is free at this time any more.".to_owned())
-            })?;
-            insert_single_turn(&mut transaction, id, &turn).await?;
-        }
+        approve(pool, &mut transaction, id, &current, decision, reason).await?;
     }
     sqlx::query(
         "UPDATE planner_reservations SET state = $2::planner_state, decided_by = $3, decided_at = $4,
