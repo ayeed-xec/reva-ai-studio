@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgPool, Row};
+use sqlx::PgPool;
 use studio_auth::persona::Persona;
 use studio_auth::service as accounts;
 use studio_plugin::{Caller, PluginState, Problem};
@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::error::PeopleError;
+use crate::store;
 
 #[derive(Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -108,20 +109,14 @@ async fn faculty_member(pool: &PgPool, user: Uuid) -> Result<(), PeopleError> {
 }
 
 async fn read(pool: &PgPool, user: Uuid) -> Result<StaffDetails, PeopleError> {
-    let row = sqlx::query(
-        "SELECT employee_id, department, phone FROM people_staff_details WHERE user_id = $1",
-    )
-    .bind(user)
-    .fetch_optional(pool)
-    .await?;
-    Ok(match row {
-        Some(row) => StaffDetails {
-            employee_id: row.try_get("employee_id")?,
-            department: row.try_get("department")?,
-            phone: row.try_get("phone")?,
-        },
-        None => StaffDetails::default(),
-    })
+    Ok(store::staff_details(pool, user)
+        .await?
+        .map(|(employee_id, department, phone)| StaffDetails {
+            employee_id,
+            department,
+            phone,
+        })
+        .unwrap_or_default())
 }
 
 async fn write(
@@ -132,20 +127,13 @@ async fn write(
     now: OffsetDateTime,
 ) -> Result<StaffDetails, PeopleError> {
     let details = details.checked()?;
-    sqlx::query(
-        "INSERT INTO people_staff_details (user_id, employee_id, department, phone, updated_at, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (user_id) DO UPDATE SET employee_id = EXCLUDED.employee_id,
-             department = EXCLUDED.department, phone = EXCLUDED.phone,
-             updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by",
+    store::save_staff_details(
+        pool,
+        user,
+        by,
+        [&details.employee_id, &details.department, &details.phone],
+        now,
     )
-    .bind(user)
-    .bind(&details.employee_id)
-    .bind(&details.department)
-    .bind(&details.phone)
-    .bind(now)
-    .bind(by)
-    .execute(pool)
     .await?;
     Ok(details)
 }
