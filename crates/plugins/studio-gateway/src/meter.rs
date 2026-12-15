@@ -117,7 +117,11 @@ impl ChatMeter<PluginState> for GatewayMeter {
         }
     }
 
-    async fn queue_place(&self, _state: &PluginState) -> Result<Option<usize>, MeteringError> {
+    async fn queue_place(&self, state: &PluginState) -> Result<Option<usize>, MeteringError> {
+        self.gateway
+            .settings(state.db.pool())
+            .await
+            .map_err(refused)?;
         Ok(self.gateway.scheduler.place_for(Priority::Tutor))
     }
 

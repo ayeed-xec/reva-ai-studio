@@ -27,7 +27,8 @@ const MAX_ANSWER_CHARS: usize = 4_000;
 const MAX_QUESTIONS: usize = 3;
 const MAX_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(767);
 const CODE_LEFT_OUT: &str = "(code left out: this experiment allows hints and explanations only)";
-const UNAVAILABLE: &str = "The notebook AI could not read the experiment right now. Try again in a minute.";
+const UNAVAILABLE: &str =
+    "The notebook AI could not read the experiment right now. Try again in a minute.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -153,7 +154,10 @@ impl NotebookPrompt<'_> {
                 self.brief.required_names.join(", ")
             ));
         }
-        user.push_str(&format!("\nStudent's code:\n```python\n{}\n```\n", self.code));
+        user.push_str(&format!(
+            "\nStudent's code:\n```python\n{}\n```\n",
+            self.code
+        ));
         if let Some(error) = self.error.filter(|error| !error.trim().is_empty()) {
             user.push_str(&format!("\nLast error:\n{error}\n"));
         }
@@ -631,7 +635,9 @@ fn bounded<'a>(
         return Err(Problem::new(
             StatusCode::PAYLOAD_TOO_LARGE,
             code,
-            format!("The {what} is {length} characters long; the limit is {limit}. Send a shorter part."),
+            format!(
+                "The {what} is {length} characters long; the limit is {limit}. Send a shorter part."
+            ),
         ));
     }
     Ok(text)
@@ -752,7 +758,12 @@ mod tests {
         assert_eq!(allowed(AiHelp::Full).len(), 5);
         assert_eq!(
             allowed(AiHelp::Hints),
-            vec![Action::Explain, Action::Hint, Action::Check, Action::FixError]
+            vec![
+                Action::Explain,
+                Action::Hint,
+                Action::Check,
+                Action::FixError
+            ]
         );
         assert!(allowed(AiHelp::Off).is_empty());
         assert!(permit(Action::WriteCode, AiHelp::Hints).is_err());
@@ -773,7 +784,8 @@ mod tests {
 
     #[test]
     fn questions_are_read_one_per_line() {
-        let text = "1. What does x hold?\n2) Why loop twice?\nNot a question\n- What if empty?\n4. Extra?";
+        let text =
+            "1. What does x hold?\n2) Why loop twice?\nNot a question\n- What if empty?\n4. Extra?";
         assert_eq!(
             parse_questions(text),
             vec!["What does x hold?", "Why loop twice?", "What if empty?"]
@@ -800,7 +812,12 @@ mod tests {
             .iter()
             .map(|message| message.content.clone())
             .collect();
-        for part in ["Write mean(xs).", "def mean(xs): pass", "TypeError", "never write code"] {
+        for part in [
+            "Write mean(xs).",
+            "def mean(xs): pass",
+            "TypeError",
+            "never write code",
+        ] {
             assert!(text.contains(part), "{part}");
         }
     }
