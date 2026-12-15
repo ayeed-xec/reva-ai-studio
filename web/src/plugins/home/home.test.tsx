@@ -245,7 +245,7 @@ describe('role homes', () => {
     expect(within(guide).getByRole('link', { name: 'Publish a lab' })).toHaveAttribute('href', '/teaching/labs/l2');
   });
 
-  it('shows_a_student_their_labs_with_due_dates_and_gpu_time', async () => {
+  it('shows_a_student_their_labs_with_due_dates_but_no_gpu_time_request', async () => {
     server.use(
       serveApi('/api/labs/assigned', {
         labs: [
@@ -277,8 +277,7 @@ describe('role homes', () => {
     const lab = await within(labs).findByRole('link', { name: /Linear regression/ });
     expect(lab).toHaveAttribute('href', '/labs/a1');
     expect(within(lab).getByText('Due soon')).toBeInTheDocument();
-    const gpu = await card('My GPU time');
-    expect(await within(gpu).findByText('2 h 30 min left')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'My GPU time' })).not.toBeInTheDocument();
     const guide = await card('Do your next lab: Linear regression');
     expect(within(guide).getByRole('link', { name: 'Open the lab' })).toHaveAttribute('href', '/labs/a1');
     expect(within(guide).getByRole('link', { name: 'Submit your work' })).toHaveAttribute('href', '/grading/assignments/a1');
@@ -404,7 +403,7 @@ describe('role homes', () => {
     renderStudio({ plugins, nav: r0StudentNav });
 
     expect(await screen.findByText('Nothing needs you right now')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Chat' })).toHaveAttribute('href', '/chat');
+    expect(screen.getByRole('link', { name: 'Open AI chat' })).toHaveAttribute('href', '/chat');
   });
 
   it('says_what_to_do_when_no_area_is_open_yet', async () => {

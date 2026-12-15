@@ -3,9 +3,10 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
-import { plugins as livePlugins, retiredPlugins } from '..';
+import { plugins as livePlugins } from '..';
+import { extensionsPlugin } from '.';
 
-const plugins = [...livePlugins, ...retiredPlugins];
+const plugins = [...livePlugins, extensionsPlugin];
 import { addonsStudentNav, extensionsHandlers, helloPage } from './extensions.fixtures';
 import { refusedMessage } from './frameBridge';
 

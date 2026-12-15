@@ -6,6 +6,7 @@ import {
   advancedGroup,
   menuRoleOf,
   menus,
+  removedPaths,
   researcherPhasePlugins,
   type MenuItem,
 } from './navMap';
@@ -36,6 +37,7 @@ export interface WorkspaceSection {
 export interface Workspace {
   person: Person;
   sections: readonly WorkspaceSection[];
+  paths: ReadonlySet<string>;
   plugins: ReadonlySet<string>;
   off: ReadonlySet<string>;
   panels: WorkspacePanels;
@@ -63,7 +65,7 @@ function linkKey(plugin: string, path: string) {
   return `${plugin} ${path}`;
 }
 
-const accountEntry = { plugin: 'people', path: accountPath, icon: 'users' } as const;
+const accountEntry = { plugin: 'account', path: accountPath, icon: 'person' } as const;
 
 function linkOf(item: MenuItem, entries: ReadonlyMap<string, Entry>): WorkspaceLink | null {
   const present = item.pages.flatMap((page) => {
@@ -125,6 +127,7 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
   return {
     person: nav.person,
     sections,
+    paths: new Set(entries.map((entry) => entry.path).filter((path) => !removedPaths.includes(path))),
     plugins: new Set(entries.map((entry) => entry.plugin)),
     off,
     panels: {

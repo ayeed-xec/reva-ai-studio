@@ -5,9 +5,10 @@ import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
-import { plugins as livePlugins, retiredPlugins } from '..';
+import { plugins as livePlugins } from '..';
+import { retiredPeoplePlugin } from './retired';
 
-const plugins = [...livePlugins, ...retiredPlugins];
+const plugins = [...livePlugins, retiredPeoplePlugin];
 import type { ComputeRequest, MyGrants } from './api';
 
 const ID = '0190d1a0-0000-7000-8000-0000000000c1';
