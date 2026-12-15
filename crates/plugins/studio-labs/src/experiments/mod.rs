@@ -584,8 +584,7 @@ pub fn notebook_of(code: &str) -> Vec<u8> {
 
 pub(crate) fn solution_notebook(bytes: Vec<u8>) -> Result<Vec<u8>, LabError> {
     if serde_json::from_slice::<Value>(&bytes)
-        .ok()
-        .is_some_and(|value| value.get("cells").is_some_and(Value::is_array))
+        .is_ok_and(|value| value.get("cells").is_some_and(Value::is_array))
     {
         return Ok(bytes);
     }
