@@ -99,8 +99,8 @@ export function SignIn() {
               <ProviderSignIn />
               {emergency ? (
                 <details className="text-sm text-muted">
-                  <summary className="cursor-pointer">Emergency administrator sign-in</summary>
-                  <p className="my-2">Only for the emergency administrator, when single sign-on is not working.</p>
+                  <summary className="cursor-pointer">Administrator password sign-in</summary>
+                  <p className="my-2">Only for administrators who have been given a studio password.</p>
                   <LocalSignIn />
                 </details>
               ) : null}

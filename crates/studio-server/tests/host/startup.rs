@@ -92,6 +92,7 @@ async fn the_emergency_administrator_takes_the_password_in_its_file_at_every_sta
                 emergency_admin: Some(EmergencyAdminConfig {
                     username: "studio.emergency".to_owned(),
                     password_file: private_file(password)?,
+                    also_admit: Vec::new(),
                 }),
                 saved: None,
             },
@@ -308,6 +309,7 @@ async fn saved_single_sign_on_that_cannot_start_lets_only_the_emergency_administ
             emergency_admin: Some(EmergencyAdminConfig {
                 username: "studio.emergency".to_owned(),
                 password_file: private_file("the emergency password")?,
+                also_admit: Vec::new(),
             }),
             saved: Some(unreachable_single_sign_on()),
         },
@@ -348,6 +350,7 @@ async fn the_emergency_username_cannot_take_over_an_existing_account() -> TestRe
             emergency_admin: Some(EmergencyAdminConfig {
                 username: "lab.admin".to_owned(),
                 password_file: private_file("a password to take the account")?,
+                also_admit: Vec::new(),
             }),
             saved: None,
         },

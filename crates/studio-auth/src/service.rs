@@ -83,6 +83,7 @@ pub async fn verify_callback(
 pub async fn finish_oidc_sign_in(
     pool: &PgPool,
     sign_in: &OidcSignIn,
+    password_accounts: &[String],
     callback: ProviderCallback<'_>,
     now: OffsetDateTime,
 ) -> Result<NewSession, AuthError> {
@@ -92,6 +93,7 @@ pub async fn finish_oidc_sign_in(
         &sign_in.admission,
         sign_in.client.issuer().as_str(),
         &identity,
+        password_accounts,
         callback.request_id,
         now,
     )
@@ -103,6 +105,7 @@ pub async fn admit(
     admission: &Admission,
     issuer: &str,
     identity: &VerifiedIdentity,
+    password_accounts: &[String],
     request_id: &str,
     now: OffsetDateTime,
 ) -> Result<NewSession, AuthError> {
@@ -122,6 +125,16 @@ pub async fn admit(
                 );
                 email = None;
                 None
+            } else if added.is_none() && identity.email_verified {
+                match password_accounts
+                    .iter()
+                    .find(|username| username.eq_ignore_ascii_case(address))
+                {
+                    Some(username) => store::find_local_account(&mut *transaction, username)
+                        .await?
+                        .map(|account| account.user_id),
+                    None => None,
+                }
             } else {
                 added
             }

@@ -107,6 +107,8 @@ pub struct SecretStoreConfig {
 pub struct EmergencyAdminConfig {
     pub username: String,
     pub password_file: PathBuf,
+    #[serde(default)]
+    pub also_admit: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -555,6 +557,7 @@ mod tests {
             [emergency_admin]
             username = "studio.emergency"
             password_file = "/etc/reva-studio/emergency_admin_password"
+            also_admit = ["demo.admin"]
 
             [blobs]
             adapter = "fake"
@@ -571,6 +574,13 @@ mod tests {
                 .as_ref()
                 .map(|admin| admin.username.as_str()),
             Some("studio.emergency")
+        );
+        assert_eq!(
+            config
+                .emergency_admin
+                .as_ref()
+                .map(|admin| admin.also_admit.as_slice()),
+            Some(["demo.admin".to_owned()].as_slice())
         );
         assert_eq!(
             config.secret_store_key(Path::new("/etc/reva-studio/studio.toml")),

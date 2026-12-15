@@ -861,7 +861,7 @@ Sign-in and the cluster connections are set in the studio, under **Administratio
 2. **Test sign-in**, then **Open the test sign-in in a new tab** and sign in with your own Microsoft account. The screen turns to **Passed** or says why it failed.
 3. **Turn on**. It takes effect for the next sign-in; no restart.
 
-If single sign-on breaks, sign in as the emergency administrator (the sign-in page offers **Emergency administrator sign-in**) and fix it the same way. The account's name and password file are in `[emergency_admin]`. Switching back to studio passwords is the same three steps with **Studio passwords** chosen.
+If single sign-on breaks, sign in as the emergency administrator (the sign-in page offers **Administrator password sign-in**) and fix it the same way. The account's name and password file are in `[emergency_admin]`. Switching back to studio passwords is the same three steps with **Studio passwords** chosen.
 
 ### 11.2 Change a connection
 

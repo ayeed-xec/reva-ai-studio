@@ -102,7 +102,7 @@ describe('shell', () => {
       'href',
       '/api/auth/oidc/start',
     );
-    expect(screen.queryByText('Emergency administrator sign-in')).not.toBeInTheDocument();
+    expect(screen.queryByText('Administrator password sign-in')).not.toBeInTheDocument();
   });
 
   it('keeps_a_password_sign_in_for_the_emergency_administrator', async () => {
@@ -112,7 +112,7 @@ describe('shell', () => {
     );
     const { user } = renderStudio({ plugins: [homePlugin] });
 
-    await user.click(await screen.findByText('Emergency administrator sign-in'));
+    await user.click(await screen.findByText('Administrator password sign-in'));
 
     expect(screen.getByRole('link', { name: 'Sign in with your REVA account' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Sign in' })).toBeVisible();

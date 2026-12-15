@@ -335,6 +335,11 @@ pub(crate) async fn turn_on(
     caller: Caller,
 ) -> Result<Json<SignInView>, SettingsError> {
     let (draft, saved) = draft(&settings).await?.ok_or(SettingsError::NoDraft)?;
+    if draft.mode == SignInMode::Entra && settings.emergency_admin.is_none() {
+        return Err(SettingsError::Invalid(
+            "Set up an emergency administrator in the server configuration first, so that someone can still sign in if single sign-on breaks.".to_owned(),
+        ));
+    }
     let method = match draft.mode {
         SignInMode::Local => SignInMethod::Local,
         SignInMode::Entra => SignInMethod::Oidc(
