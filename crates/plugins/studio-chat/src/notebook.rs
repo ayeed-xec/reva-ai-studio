@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
 use axum::extract::{Path, Query, State};
@@ -140,28 +141,26 @@ impl NotebookPrompt<'_> {
         }
         let mut user = String::new();
         if !self.brief.title.is_empty() {
-            user.push_str(&format!("Experiment: {}\n", self.brief.title));
+            let _ = writeln!(user, "Experiment: {}", self.brief.title);
         }
         if !self.brief.aim.is_empty() {
-            user.push_str(&format!("Aim: {}\n", self.brief.aim));
+            let _ = writeln!(user, "Aim: {}", self.brief.aim);
         }
         if !self.brief.instructions.is_empty() {
-            user.push_str(&format!("Instructions:\n{}\n", self.brief.instructions));
+            let _ = writeln!(user, "Instructions:\n{}", self.brief.instructions);
         }
         if !self.brief.required_names.is_empty() {
-            user.push_str(&format!(
-                "Required names: {}\n",
+            let _ = writeln!(
+                user,
+                "Required names: {}",
                 self.brief.required_names.join(", ")
-            ));
+            );
         }
-        user.push_str(&format!(
-            "\nStudent's code:\n```python\n{}\n```\n",
-            self.code
-        ));
+        let _ = writeln!(user, "\nStudent's code:\n```python\n{}\n```", self.code);
         if let Some(error) = self.error.filter(|error| !error.trim().is_empty()) {
-            user.push_str(&format!("\nLast error:\n{error}\n"));
+            let _ = writeln!(user, "\nLast error:\n{error}");
         }
-        user.push_str(&format!("\nTask: {}", self.action.task(self.help)));
+        let _ = write!(user, "\nTask: {}", self.action.task(self.help));
         vec![
             ChatMessage {
                 role: Role::System,
