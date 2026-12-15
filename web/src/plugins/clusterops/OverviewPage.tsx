@@ -13,7 +13,7 @@ export default function OverviewPage() {
   return (
     <>
       <PageHead
-        title="Cluster console (advanced)"
+        title="Cluster console"
         subtitle="Check the GPU servers, see what is wrong and fix it, without signing in to Rancher."
       />
       <ConsoleLinks />

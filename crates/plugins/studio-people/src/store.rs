@@ -531,3 +531,42 @@ pub(crate) async fn close_batch_request(
     .await
     .map(|done| done.rows_affected() == 1)
 }
+
+type StaffRow = (Option<String>, Option<String>, Option<String>);
+
+pub(crate) async fn staff_details(
+    executor: impl PgExecutor<'_>,
+    user: Uuid,
+) -> Result<Option<StaffRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT employee_id, department, phone FROM people_staff_details WHERE user_id = $1",
+    )
+    .bind(user)
+    .fetch_optional(executor)
+    .await
+}
+
+pub(crate) async fn save_staff_details(
+    executor: impl PgExecutor<'_>,
+    user: Uuid,
+    by: Uuid,
+    [employee_id, department, phone]: [&Option<String>; 3],
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO people_staff_details (user_id, employee_id, department, phone, updated_at, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (user_id) DO UPDATE SET employee_id = EXCLUDED.employee_id,
+             department = EXCLUDED.department, phone = EXCLUDED.phone,
+             updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by",
+    )
+    .bind(user)
+    .bind(employee_id)
+    .bind(department)
+    .bind(phone)
+    .bind(now)
+    .bind(by)
+    .execute(executor)
+    .await?;
+    Ok(())
+}

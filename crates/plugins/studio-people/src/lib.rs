@@ -12,6 +12,7 @@ mod request_service;
 mod requests;
 mod roster;
 mod service;
+mod staff;
 mod store;
 mod teachers;
 
@@ -97,6 +98,16 @@ impl Plugin for People {
             )
         };
         routes
+            .route(
+                "/me/staff-details",
+                VIEW_OWN_COHORTS,
+                get(staff::mine).put(staff::save_mine),
+            )
+            .route(
+                "/users/{user}/staff-details",
+                Permission::ROLES_MANAGE,
+                get(staff::of_person).put(staff::save_for_person),
+            )
             .route("/faculty", LIST_FACULTY, get(cohorts::faculty))
             .route(
                 "/cohorts",
@@ -197,22 +208,10 @@ impl Plugin for People {
                 permission: VIEW_OWN_COHORTS,
             },
             NavEntry {
-                section: "Teaching",
-                label: "Endorse GPU hours",
-                path: "/endorse-hours",
-                permission: ENDORSE_REQUEST,
-            },
-            NavEntry {
                 section: "Administration",
                 label: "Requests",
                 path: "/admin/requests",
                 permission: APPROVE_REQUEST,
-            },
-            NavEntry {
-                section: "Compute",
-                label: "Request GPU hours",
-                path: "/gpu-hours",
-                permission: REQUEST_COMPUTE,
             },
         ]
     }

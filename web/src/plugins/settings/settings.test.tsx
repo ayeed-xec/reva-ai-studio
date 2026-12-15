@@ -42,7 +42,7 @@ describe("sign-in settings", () => {
         /The emergency administrator studio.emergency can always sign in/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Sign-in" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
   });
 
   it("says_when_the_saved_draft_is_not_in_force_yet", async () => {

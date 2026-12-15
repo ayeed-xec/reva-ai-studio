@@ -7,5 +7,6 @@ mod directory;
 mod grants;
 mod migration;
 mod roster;
+mod staff_details;
 mod support;
 mod teaching;

@@ -35,7 +35,7 @@ export default function ChatPage() {
     preferred?.id;
   return (
     <>
-      <PageHead title="Chat" subtitle={subtitleOf(model, student)} />
+      <PageHead title="AI chat" subtitle={subtitleOf(model, student)} />
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {(loaded) =>
           loaded.length === 0 || model === undefined ? (

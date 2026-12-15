@@ -136,6 +136,8 @@ export const handlers = [
     requests: [],
   }),
   serveApi("/api/people/cohorts", { cohorts: [] }),
+  serveApi("/api/people/me/staff-details", { employee_id: null, department: null, phone: null }),
+  serveApi("/api/people/users/:user/staff-details", { employee_id: null, department: null, phone: null }),
   serveApi("/api/settings/connections", { cards: [] }),
   serveApi("/api/settings/langfuse", {
     enabled: false,

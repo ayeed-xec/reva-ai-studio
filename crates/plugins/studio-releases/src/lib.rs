@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::get;
 use serde::{Deserialize, Serialize};
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{Permission, Plugin, Routes};
 
 pub const VIEW: Permission = Permission::new("releases.view");
 
@@ -79,14 +79,5 @@ impl Plugin for Releases {
             VIEW,
             get(http::status).layer(Extension(Arc::clone(&self.plan))),
         )
-    }
-
-    fn nav(&self) -> &'static [NavEntry] {
-        &[NavEntry {
-            section: "About",
-            label: "What's new",
-            path: "/releases",
-            permission: VIEW,
-        }]
     }
 }
