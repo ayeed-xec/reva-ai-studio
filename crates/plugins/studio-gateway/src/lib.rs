@@ -24,7 +24,7 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{delete, get, post, put};
 use sqlx::PgPool;
-use studio_plugin::events::NotebookStopped;
+use studio_plugin::events::{AccountDisabled, NotebookStopped};
 use studio_plugin::{
     JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
 };
@@ -38,7 +38,7 @@ pub use private::{NoPrivateModels, PrivateModels};
 
 use crate::gateway::Gateway as Shared;
 
-pub use crate::service::access_key_owner;
+pub use crate::service::{access_key_owner, revoke_everything};
 
 pub const USE: Permission = Permission::new("gateway.use");
 pub const CONFIGURE: Permission = Permission::new("gateway.configure");
@@ -267,11 +267,21 @@ impl Plugin for Gateway {
     }
 
     fn subscriptions(&self) -> Vec<Subscription> {
-        vec![Subscription::new(
-            "gateway.revoke_notebook_tokens",
-            |stopped: NotebookStopped, state: PluginState| async move {
-                service::revoke_lab_tokens(&state, stopped.user, &stopped.lab).await
-            },
-        )]
+        vec![
+            Subscription::new(
+                "gateway.revoke_notebook_tokens",
+                |stopped: NotebookStopped, state: PluginState| async move {
+                    service::revoke_lab_tokens(&state, stopped.user, &stopped.lab).await
+                },
+            ),
+            Subscription::new(
+                "gateway.revoke_disabled_account",
+                |disabled: AccountDisabled, state: PluginState| async move {
+                    service::revoke_everything(&state, disabled.user)
+                        .await
+                        .map(drop)
+                },
+            ),
+        ]
     }
 }

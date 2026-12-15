@@ -19,7 +19,7 @@ use axum::Extension;
 use axum::extract::DefaultBodyLimit;
 use axum::handler::Handler;
 use axum::routing::{get, on, post};
-use studio_plugin::events::NotebookSubmitted;
+use studio_plugin::events::{AccountDisabled, NotebookSubmitted};
 use studio_plugin::{
     Clock, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
 };
@@ -231,12 +231,22 @@ impl Plugin for Notebooks {
 
     fn subscriptions(&self) -> Vec<Subscription> {
         let shared = Arc::clone(&self.shared);
-        vec![Subscription::new(
-            "notebooks.keep_submitted_version",
-            move |submitted: NotebookSubmitted, state: PluginState| {
-                let shared = Arc::clone(&shared);
-                async move { versions::keep_submitted(&shared, &state, submitted).await }
-            },
-        )]
+        let stopping = Arc::clone(&self.shared);
+        vec![
+            Subscription::new(
+                "notebooks.keep_submitted_version",
+                move |submitted: NotebookSubmitted, state: PluginState| {
+                    let shared = Arc::clone(&shared);
+                    async move { versions::keep_submitted(&shared, &state, submitted).await }
+                },
+            ),
+            Subscription::new(
+                "notebooks.stop_disabled_account",
+                move |disabled: AccountDisabled, state: PluginState| {
+                    let shared = Arc::clone(&stopping);
+                    async move { http::stop_for_disabled(&shared, &state, disabled.user).await }
+                },
+            ),
+        ]
     }
 }

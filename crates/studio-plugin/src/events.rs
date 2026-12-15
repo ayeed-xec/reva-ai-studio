@@ -17,7 +17,7 @@ pub mod teaching;
 
 pub use self::decision::{AccountDisabled, Decision, DecisionKind};
 pub use self::notebook::{NotebookStopped, NotebookSubmitted};
-pub use self::notification::NotificationRequested;
+pub use self::notification::{AttachedFile, NotificationRequested, NotificationWithFiles};
 
 use crate::{Event, UserId};
 

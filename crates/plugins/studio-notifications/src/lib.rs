@@ -3,6 +3,7 @@
 mod domain;
 mod error;
 mod http;
+mod inbox;
 mod jobs;
 mod reminders;
 mod service;
@@ -12,7 +13,7 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::routing::{get, post, put};
-use studio_plugin::events::NotificationRequested;
+use studio_plugin::events::{NotificationRequested, NotificationWithFiles};
 use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::notifier::{ChannelName, Notifier};
@@ -64,7 +65,7 @@ impl Plugin for Notifications {
     }
 
     fn summary(&self) -> &'static str {
-        "Sends reminders and news by email and Teams."
+        "Sends reminders, news and decisions by email and Teams, and keeps them in the app when mail cannot be sent."
     }
 
     fn permissions(&self) -> &'static [Permission] {
@@ -84,8 +85,14 @@ impl Plugin for Notifications {
             .route(
                 "/test",
                 SET_PREFERENCES,
-                post(http::send_test).layer(delivery),
+                post(http::send_test).layer(delivery.clone()),
             )
+            .route(
+                "/inbox",
+                SET_PREFERENCES,
+                get(inbox::list).layer(delivery.clone()),
+            )
+            .route("/inbox/{id}/read", SET_PREFERENCES, post(inbox::mark_read))
             .route("/templates", CONFIGURE, get(http::templates))
             .route("/templates/{topic}", CONFIGURE, put(http::save_template))
             .route("/deliveries", CONFIGURE, get(http::deliveries))
@@ -127,6 +134,12 @@ impl Plugin for Notifications {
                 "notifications.queue_delivery",
                 |request: NotificationRequested, state: PluginState| async move {
                     service::request_delivery(&state, request).await
+                },
+            ),
+            Subscription::new(
+                "notifications.queue_delivery_with_files",
+                |request: NotificationWithFiles, state: PluginState| async move {
+                    service::request_delivery_with_files(&state, request).await
                 },
             ),
             Subscription::new(
