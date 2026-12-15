@@ -1,5 +1,6 @@
 use axum::Json;
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 use studio_auth::persona::Persona;
@@ -33,6 +34,21 @@ pub(crate) enum InvalidDetails {
         "The phone number must have 6 to 15 digits. It may start with + and use spaces or - between digits."
     )]
     Phone,
+}
+
+pub(crate) fn problem(error: &PeopleError) -> Problem {
+    match error {
+        PeopleError::NoStaffDetails(name) => Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "not_faculty",
+            format!("{name} is not a mentor, so has no employee ID, department or phone."),
+        ),
+        other => Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_staff_details",
+            other.to_string(),
+        ),
+    }
 }
 
 fn blank_to_none(value: Option<String>) -> Option<String> {
@@ -195,16 +211,15 @@ mod tests {
     }
 
     #[test]
-    fn good_details_are_kept_and_blanks_cleared() {
-        let checked = details(" EMP-0042 ", "Computer Science", "+91 98450 00000")
-            .checked()
-            .expect("valid details");
+    fn good_details_are_kept_and_blanks_cleared() -> Result<(), super::InvalidDetails> {
+        let checked = details(" EMP-0042 ", "Computer Science", "+91 98450 00000").checked()?;
         assert_eq!(
             checked,
             details("EMP-0042", "Computer Science", "+91 98450 00000")
         );
-        let cleared = details("", " ", "").checked().expect("blanks are fine");
+        let cleared = details("", " ", "").checked()?;
         assert_eq!(cleared, StaffDetails::default());
+        Ok(())
     }
 
     #[test]

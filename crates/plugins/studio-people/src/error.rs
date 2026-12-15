@@ -113,16 +113,9 @@ impl From<PeopleError> for Problem {
                 "not_faculty",
                 format!("{name} is not a faculty member, so cannot be assigned to a batch."),
             ),
-            PeopleError::NoStaffDetails(name) => Self::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "not_faculty",
-                format!("{name} is not a mentor, so has no employee ID, department or phone."),
-            ),
-            PeopleError::InvalidDetails(invalid) => Self::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "invalid_staff_details",
-                invalid.to_string(),
-            ),
+            PeopleError::NoStaffDetails(_) | PeopleError::InvalidDetails(_) => {
+                crate::staff::problem(&error)
+            }
             PeopleError::RequestNotFound => Self::new(
                 StatusCode::NOT_FOUND,
                 "request_not_found",
