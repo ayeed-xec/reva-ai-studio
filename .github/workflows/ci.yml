@@ -440,7 +440,8 @@ jobs:
             deploy/rivo/nginx/reva-studio.conf > "$work/site.conf"
           printf 'pid /tmp/nginx.pid;\nevents {}\nhttp { include /work/site.conf; }\n' > "$work/nginx.conf"
           docker run --rm -v "$work:/work:ro" nginx:1.24 nginx -t -c /work/nginx.conf
-grading-service:
+
+  grading-service:
     name: Grading service
     runs-on: ubuntu-24.04
     timeout-minutes: 20
