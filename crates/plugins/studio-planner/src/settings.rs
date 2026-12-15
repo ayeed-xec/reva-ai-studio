@@ -1,0 +1,66 @@
+use serde::{Deserialize, Serialize};
+
+use crate::contract::AiHelp;
+
+pub const SETTINGS_NAME: &str = "planner";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PlannerSettings {
+    pub share_gb: u32,
+    pub shares_per_lab_gpu: u32,
+    pub lab_gpus: u32,
+    pub research_gpus: u32,
+    pub ai_answer_gpus: u32,
+    pub approval_threshold_percent: u32,
+    pub changeover_minutes: u32,
+    pub memory_margin_percent: u32,
+    pub time_margin_percent: u32,
+    pub gpu_notice_minutes: u32,
+    pub missed_turn_minutes: u32,
+    pub disconnect_hold_minutes: u32,
+    pub labs_borrow_research_gpu: bool,
+    pub practice_minutes_per_week: u32,
+    pub ai_help_default: AiHelp,
+    pub mark_ai_cells: bool,
+    pub editable_on_cpu_until_due: bool,
+}
+
+impl Default for PlannerSettings {
+    fn default() -> Self {
+        Self {
+            share_gb: 24,
+            shares_per_lab_gpu: 4,
+            lab_gpus: 2,
+            research_gpus: 1,
+            ai_answer_gpus: 1,
+            approval_threshold_percent: 85,
+            changeover_minutes: 5,
+            memory_margin_percent: 20,
+            time_margin_percent: 20,
+            gpu_notice_minutes: 5,
+            missed_turn_minutes: 5,
+            disconnect_hold_minutes: 5,
+            labs_borrow_research_gpu: false,
+            practice_minutes_per_week: 60,
+            ai_help_default: AiHelp::Full,
+            mark_ai_cells: true,
+            editable_on_cpu_until_due: true,
+        }
+    }
+}
+
+impl PlannerSettings {
+    pub fn is_valid(&self) -> bool {
+        (1..=100).contains(&self.approval_threshold_percent)
+            && self.memory_margin_percent <= 200
+            && self.time_margin_percent <= 200
+            && self.share_gb > 0
+            && self.shares_per_lab_gpu > 0
+            && self.changeover_minutes <= 60
+    }
+
+    pub fn lab_shares(&self) -> u32 {
+        self.lab_gpus.saturating_mul(self.shares_per_lab_gpu)
+    }
+}
