@@ -152,7 +152,8 @@ async fn queue(
         enqueue(&mut *transaction, id, deliver_after).await?;
     }
     if inserted && let Some(reason) = destination.unreachable.as_deref() {
-        let (subject, body) = written(&mut *transaction, topic.as_str(), &facts_of(&request_facts)).await?;
+        let (subject, body) =
+            written(&mut *transaction, topic.as_str(), &facts_of(&request_facts)).await?;
         inbox::keep(
             &mut *transaction,
             &Kept {
@@ -230,8 +231,11 @@ pub(crate) async fn deliver(
             let next =
                 DeliveryState::after_failure(attempt_number, Deliver::MAX_ATTEMPTS, retryable);
             if next == DeliveryState::Failed
-                && let (Some(subject), Some(body), Some(user)) =
-                    (subject.as_deref(), body.as_deref(), inbox::recipient_of(pool, id).await?)
+                && let (Some(subject), Some(body), Some(user)) = (
+                    subject.as_deref(),
+                    body.as_deref(),
+                    inbox::recipient_of(pool, id).await?,
+                )
             {
                 inbox::keep(
                     pool,

@@ -121,10 +121,11 @@ pub(crate) async fn decide(
     if !store::close_batch_request(pool, id, admin.as_uuid(), decision.added, now).await? {
         return Err(PeopleError::RequestNotFound);
     }
-    let person: Uuid = sqlx::query_scalar("SELECT user_id FROM people_batch_requests WHERE id = $1")
-        .bind(id)
-        .fetch_one(pool)
-        .await?;
+    let person: Uuid =
+        sqlx::query_scalar("SELECT user_id FROM people_batch_requests WHERE id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await?;
     Ok((open(pool).await?, decided(person, id, decision.added)))
 }
 

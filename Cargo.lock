@@ -3082,17 +3082,24 @@ name = "studio-insights"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "calamine",
  "futures",
+ "lopdf",
  "serde",
  "serde_json",
  "sqlx",
  "studio-db",
+ "studio-notifications",
+ "studio-observability",
  "studio-plugin",
  "studio-ports",
+ "studio-server",
  "thiserror",
  "time",
+ "tokio",
  "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]

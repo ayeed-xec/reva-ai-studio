@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use crate::{Event, UserId};
 use super::NotificationRequested;
+use crate::{Event, UserId};
 
 /// A decision a person is told about by email, or in the app when no mail server is set up.
 ///

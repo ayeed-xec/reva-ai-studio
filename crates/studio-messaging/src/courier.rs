@@ -1,5 +1,7 @@
 use async_trait::async_trait;
-use studio_ports::notifier::{Attachment, ChannelName, Notification, Notifier, NotifyError, Recipient};
+use studio_ports::notifier::{
+    Attachment, ChannelName, Notification, Notifier, NotifyError, Recipient,
+};
 
 use crate::config::{MessagingConfig, MessagingConfigError};
 use crate::smtp::SmtpMailer;

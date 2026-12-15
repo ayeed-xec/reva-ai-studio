@@ -1,7 +1,7 @@
+use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::Extension;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
@@ -49,7 +49,10 @@ pub(crate) struct Inbox {
     email_ready: bool,
 }
 
-pub(crate) async fn keep(executor: impl PgExecutor<'_>, kept: &Kept<'_>) -> Result<(), sqlx::Error> {
+pub(crate) async fn keep(
+    executor: impl PgExecutor<'_>,
+    kept: &Kept<'_>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO notifications_inbox (id, user_id, delivery_id, topic, subject, body, reason, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -57,7 +60,7 @@ pub(crate) async fn keep(executor: impl PgExecutor<'_>, kept: &Kept<'_>) -> Resu
     )
     .bind(Uuid::now_v7())
     .bind(kept.user)
-    .bind(kept.delivery.map(|id| id.as_uuid()))
+    .bind(kept.delivery.map(DeliveryId::as_uuid))
     .bind(kept.topic)
     .bind(kept.subject)
     .bind(kept.body)
@@ -144,7 +147,10 @@ pub(crate) async fn list(
     .bind(INBOX_LENGTH)
     .fetch_all(state.db.pool())
     .await?;
-    let unread = messages.iter().filter(|message| message.read_at.is_none()).count();
+    let unread = messages
+        .iter()
+        .filter(|message| message.read_at.is_none())
+        .count();
     Ok(Json(Inbox {
         messages,
         unread,

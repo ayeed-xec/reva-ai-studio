@@ -5,6 +5,7 @@ mod refresh;
 mod report;
 mod store;
 mod summary;
+mod weekly;
 
 use std::sync::Arc;
 
@@ -14,6 +15,7 @@ use studio_ports::inference::InferenceBackend;
 
 pub const VIEW: Permission = Permission::new("insights.view");
 pub const VIEW_PEOPLE: Permission = Permission::new("insights.view_people");
+pub const WEEKLY_REPORT: Permission = Permission::new("insights.weekly_report");
 
 pub struct Insights {
     inference: Arc<dyn InferenceBackend>,
@@ -39,7 +41,7 @@ impl Plugin for Insights {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[VIEW, VIEW_PEOPLE]
+        &[VIEW, VIEW_PEOPLE, WEEKLY_REPORT]
     }
 
     fn routes(&self) -> Routes {
@@ -56,6 +58,17 @@ impl Plugin for Insights {
                 "/summary-mail",
                 VIEW,
                 get(report::summary_mail).put(report::set_summary_mail),
+            )
+            .route("/weekly-report", WEEKLY_REPORT, get(weekly::download))
+            .route(
+                "/weekly-report/options",
+                WEEKLY_REPORT,
+                get(weekly::options),
+            )
+            .route(
+                "/weekly-report/mail",
+                WEEKLY_REPORT,
+                axum::routing::put(weekly::set_mail),
             )
     }
 

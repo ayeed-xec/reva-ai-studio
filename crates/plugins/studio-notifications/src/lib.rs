@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::routing::{get, post, put};
-use studio_plugin::events::{NotificationRequested, NotificationWithFiles};
 use studio_plugin::events::teaching::{GradesReleased, LabPublished};
+use studio_plugin::events::{NotificationRequested, NotificationWithFiles};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::notifier::{ChannelName, Notifier};
 use studio_ports::roster::Roster;

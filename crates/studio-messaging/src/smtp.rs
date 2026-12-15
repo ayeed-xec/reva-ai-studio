@@ -78,7 +78,8 @@ impl SmtpMailer {
                 .header(ContentType::TEXT_PLAIN)
                 .body(notification.body.clone())
         } else {
-            let mut parts = MultiPart::mixed().singlepart(SinglePart::plain(notification.body.clone()));
+            let mut parts =
+                MultiPart::mixed().singlepart(SinglePart::plain(notification.body.clone()));
             for attachment in attachments {
                 let kind = ContentType::parse(&attachment.content_type).map_err(|_| {
                     NotifyError::Rejected(format!(
