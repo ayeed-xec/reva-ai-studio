@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { Button } from '../../ui/Button';
-import { Field, TextArea, TextInput } from '../../ui/Field';
-import type { NotificationTemplate, TemplateDraft } from './api';
+import { useState, type FormEvent } from "react";
+import { Button } from "../../ui/Button";
+import { Field, TextArea, TextInput } from "../../ui/Field";
+import type { NotificationTemplate, TemplateDraft } from "./api";
 
 interface TemplateEditorProps {
   template: NotificationTemplate | null;
@@ -11,10 +11,16 @@ interface TemplateEditorProps {
   onCancel: () => void;
 }
 
-export function TemplateEditor({ template, saving, failure, onSave, onCancel }: TemplateEditorProps) {
-  const [topic, setTopic] = useState(template?.topic ?? '');
-  const [subject, setSubject] = useState(template?.subject ?? '');
-  const [body, setBody] = useState(template?.body ?? '');
+export function TemplateEditor({
+  template,
+  saving,
+  failure,
+  onSave,
+  onCancel,
+}: TemplateEditorProps) {
+  const [topic, setTopic] = useState(template?.topic ?? "");
+  const [subject, setSubject] = useState(template?.subject ?? "");
+  const [body, setBody] = useState(template?.body ?? "");
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -22,7 +28,11 @@ export function TemplateEditor({ template, saving, failure, onSave, onCancel }: 
   }
 
   return (
-    <form aria-label="Template" onSubmit={submit} className="flex max-w-2xl flex-col gap-4">
+    <form
+      aria-label="Template"
+      onSubmit={submit}
+      className="flex max-w-2xl flex-col gap-4"
+    >
       <Field
         label="Topic"
         hint="The plugin id and the event, as the plugin that sends it names them, such as grading.released."
@@ -76,9 +86,11 @@ export function TemplateEditor({ template, saving, failure, onSave, onCancel }: 
       )}
       <div className="flex gap-2">
         <Button type="submit" variant="primary" disabled={saving}>
-          {saving ? 'Saving' : 'Save template'}
+          {saving ? "Saving" : "Save template"}
         </Button>
-        {template === null ? null : <Button onClick={onCancel}>Write a new template instead</Button>}
+        {template === null ? null : (
+          <Button onClick={onCancel}>Write a new template instead</Button>
+        )}
       </div>
     </form>
   );

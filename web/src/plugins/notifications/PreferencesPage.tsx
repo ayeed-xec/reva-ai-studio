@@ -1,22 +1,28 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { QueryStatus } from '../../shell/QueryStatus';
-import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
-import { useToasts } from '../../ui/toasts';
-import { preferencesQuery, savePreferences, type NotificationPreferences } from './api';
-import { clockTime } from './clock';
-import { DeliveryCard } from './DeliveryCard';
-import { PreferencesForm } from './PreferencesForm';
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryStatus } from "../../shell/QueryStatus";
+import { PageHead } from "../../ui/PageHead";
+import { Panel } from "../../ui/Panel";
+import { useToasts } from "../../ui/toasts";
+import {
+  preferencesQuery,
+  savePreferences,
+  type NotificationPreferences,
+} from "./api";
+import { clockTime } from "./clock";
+import { DeliveryCard } from "./DeliveryCard";
+import { PreferencesForm } from "./PreferencesForm";
 
 function confirmation(saved: NotificationPreferences) {
-  if (saved.channel === 'muted') {
-    return 'Saved. You will not receive notifications.';
+  if (saved.channel === "muted") {
+    return "Saved. You will not receive notifications.";
   }
   const destination =
-    saved.channel === 'teams' ? `the Teams channel ${saved.teams_channel ?? ''}` : 'your email address';
+    saved.channel === "teams"
+      ? `the Teams channel ${saved.teams_channel ?? ""}`
+      : "your email address";
   const held =
     saved.quiet_hours === null
-      ? ''
+      ? ""
       : `, held from ${clockTime(saved.quiet_hours.from_minute)} to ${clockTime(saved.quiet_hours.until_minute)}`;
   return `Saved. Notifications go to ${destination}${held}.`;
 }
@@ -29,7 +35,7 @@ export default function PreferencesPage() {
     mutationFn: savePreferences,
     onSuccess: (saved) => {
       queryClient.setQueryData(preferencesQuery.queryKey, saved);
-      showToast(confirmation(saved), 'ok');
+      showToast(confirmation(saved), "ok");
     },
   });
 

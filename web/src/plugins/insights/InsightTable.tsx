@@ -74,7 +74,10 @@ export function InsightTable<Row>({
       }
     >
       {rows.length === 0 ? (
-        <EmptyState title={empty} detail="Try a longer period or fewer filters." />
+        <EmptyState
+          title={empty}
+          detail="Try a longer period or fewer filters."
+        />
       ) : (
         <Table
           caption={title}
@@ -83,8 +86,7 @@ export function InsightTable<Row>({
           columns={columns.map((column) => ({
             header: column.header,
             numeric: column.numeric === true,
-            cell: (row: Row) =>
-              column.show?.(row) ?? column.value(row) ?? "—",
+            cell: (row: Row) => column.show?.(row) ?? column.value(row) ?? "—",
           }))}
         />
       )}

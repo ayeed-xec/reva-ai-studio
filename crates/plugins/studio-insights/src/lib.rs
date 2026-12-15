@@ -73,12 +73,20 @@ impl Plugin for Insights {
     }
 
     fn nav(&self) -> &'static [NavEntry] {
-        &[NavEntry {
-            section: "Insights",
-            label: "Insights",
-            path: "/insights",
-            permission: VIEW,
-        }]
+        &[
+            NavEntry {
+                section: "Insights",
+                label: "Insights",
+                path: "/insights",
+                permission: VIEW,
+            },
+            NavEntry {
+                section: "Insights",
+                label: "Weekly report",
+                path: "/reports/weekly",
+                permission: WEEKLY_REPORT,
+            },
+        ]
     }
 
     fn jobs(&self) -> Vec<JobHandler> {

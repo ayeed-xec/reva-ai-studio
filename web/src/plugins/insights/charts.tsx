@@ -23,13 +23,21 @@ export function DayChart({
   every?: "day" | "week";
 }) {
   const dates = lines.flatMap((line) => line.points.map((point) => point.date));
-  const first = dates.reduce((low, date) => (date < low ? date : low), dates[0] ?? "");
+  const first = dates.reduce(
+    (low, date) => (date < low ? date : low),
+    dates[0] ?? "",
+  );
   const last = dates.reduce((high, date) => (date > high ? date : high), first);
   if (
     first === "" ||
     lines.every((line) => line.points.every((point) => point.value === 0))
   ) {
-    return <EmptyState title={empty} detail="The chart fills in once there is use to show." />;
+    return (
+      <EmptyState
+        title={empty}
+        detail="The chart fills in once there is use to show."
+      />
+    );
   }
   return (
     <DaysChart
@@ -38,14 +46,25 @@ export function DayChart({
       to={last}
       format={format}
       every={every}
-      series={lines.map((line) => ({ name: line.name, tone: line.tone, points: line.points }))}
+      series={lines.map((line) => ({
+        name: line.name,
+        tone: line.tone,
+        points: line.points,
+      }))}
     />
   );
 }
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
-const shades = ["opacity-0", "opacity-20", "opacity-40", "opacity-60", "opacity-80", "opacity-100"];
+const shades = [
+  "opacity-0",
+  "opacity-20",
+  "opacity-40",
+  "opacity-60",
+  "opacity-80",
+  "opacity-100",
+];
 
 export function PeakHours({ counts }: { counts: InsightsAi["peak_hours"] }) {
   if (counts.length === 0) {
@@ -70,7 +89,11 @@ export function PeakHours({ counts }: { counts: InsightsAi["peak_hours"] }) {
           <tr>
             <th scope="col" className="w-10" />
             {hours.map((hour) => (
-              <th key={hour} scope="col" className="font-mono font-normal text-muted">
+              <th
+                key={hour}
+                scope="col"
+                className="font-mono font-normal text-muted"
+              >
                 {String(hour).padStart(2, "0")}
               </th>
             ))}

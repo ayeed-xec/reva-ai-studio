@@ -1,16 +1,16 @@
 const topicNames: Readonly<Record<string, string>> = {
-  'booking.confirmed': 'GPU booking confirmed',
-  'datasets.ready': 'Dataset ready to use',
-  'datasets.storage_decided': 'Dataset storage request answered',
-  'finetune.run_finished': 'Fine-tune run finished',
-  'gateway.budget_warning': 'Class model allowance running low',
-  'grading.released': 'Grade released',
-  'models.request_decided': 'Model request answered',
-  'notifications.test': 'Test message',
-  'people.request_decided': 'Access request answered',
-  'teaching.due_soon': 'Lab due soon',
-  'teaching.grades_released': 'Grades released for a lab',
-  'teaching.new_lab': 'New lab published',
+  "booking.confirmed": "GPU booking confirmed",
+  "datasets.ready": "Dataset ready to use",
+  "datasets.storage_decided": "Dataset storage request answered",
+  "finetune.run_finished": "Fine-tune run finished",
+  "gateway.budget_warning": "Class model allowance running low",
+  "grading.released": "Grade released",
+  "models.request_decided": "Model request answered",
+  "notifications.test": "Test message",
+  "people.request_decided": "Access request answered",
+  "teaching.due_soon": "Lab due soon",
+  "teaching.grades_released": "Grades released for a lab",
+  "teaching.new_lab": "New lab published",
 };
 
 export function topicName(topic: string) {
@@ -18,7 +18,7 @@ export function topicName(topic: string) {
   if (known !== undefined) {
     return known;
   }
-  const words = (topic.split('.').at(-1) ?? topic).replaceAll('_', ' ');
+  const words = (topic.split(".").at(-1) ?? topic).replaceAll("_", " ");
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 

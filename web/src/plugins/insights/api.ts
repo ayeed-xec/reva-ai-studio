@@ -105,14 +105,21 @@ export const summaryMailQuery = queryOptions({
 });
 
 export function setSummaryMail(subscribed: boolean): Promise<void> {
-  return completed(studioApi.PUT("/api/insights/summary-mail", { body: { subscribed } }));
+  return completed(
+    studioApi.PUT("/api/insights/summary-mail", { body: { subscribed } }),
+  );
 }
 
 export function weekSpan(week: string): string {
   const start = new Date(`${week}T00:00:00Z`);
   const end = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000);
   const day = (at: Date) =>
-    at.toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+    at.toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   return `${day(start)} to ${day(end)}`;
 }
 
@@ -141,4 +148,29 @@ export const oneDecimal = (value: number) => value.toFixed(1);
 
 export function share(part: number, whole: number): string {
   return whole === 0 ? "—" : `${((100 * part) / whole).toFixed(0)}%`;
+}
+
+export type InsightsReportOptions = Schemas["InsightsReportOptions"];
+
+export const reportOptionsQuery = queryOptions({
+  queryKey: ["insights", "weekly-report", "options"],
+  queryFn: () => answerOf(studioApi.GET("/api/insights/weekly-report/options")),
+});
+
+export function setReportMail(subscribed: boolean): Promise<void> {
+  return completed(
+    studioApi.PUT("/api/insights/weekly-report/mail", { body: { subscribed } }),
+  );
+}
+
+export function reportAddress(
+  format: "xlsx" | "pdf",
+  week: string,
+  batch: string,
+): string {
+  const query = new URLSearchParams({ format, week });
+  if (batch !== "") {
+    query.set("batch", batch);
+  }
+  return `/api/insights/weekly-report?${query.toString()}`;
 }

@@ -107,6 +107,12 @@ impl Plugin for Notifications {
                 permission: SET_PREFERENCES,
             },
             NavEntry {
+                section: "Account",
+                label: "Messages",
+                path: "/messages",
+                permission: SET_PREFERENCES,
+            },
+            NavEntry {
                 section: "Administration",
                 label: "Notification templates",
                 path: "/admin/notifications/templates",
