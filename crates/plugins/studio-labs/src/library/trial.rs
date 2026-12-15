@@ -31,7 +31,7 @@ const OUTPUT_LIMIT: usize = 4000;
 
 pub(crate) type Grader = Option<Arc<dyn GradingRunner>>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "labs_trial_outcome", rename_all = "snake_case")]
 pub enum Outcome {
@@ -53,6 +53,17 @@ pub struct CellOutput {
     pub source: String,
     pub text: String,
     pub error: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExperimentResult {
+    pub experiment_id: Uuid,
+    pub title: String,
+    pub outcome: Outcome,
+    pub seconds: Option<u32>,
+    pub peak_memory_mb: Option<u32>,
+    pub checks: Vec<Check>,
+    pub reason: Option<String>,
 }
 
 pub fn folder(id: Uuid) -> String {
@@ -220,6 +231,7 @@ pub struct Finished {
     pub checks: Vec<Check>,
     pub reason: Option<String>,
     pub output: Vec<CellOutput>,
+    pub experiments: Vec<ExperimentResult>,
 }
 
 fn stopped(reason: &str) -> Finished {
@@ -228,6 +240,7 @@ fn stopped(reason: &str) -> Finished {
         checks: Vec::new(),
         reason: Some(reason.to_owned()),
         output: Vec::new(),
+        experiments: Vec::new(),
     }
 }
 
@@ -333,6 +346,7 @@ fn finished(outcome: &GradingOutcome) -> Finished {
             checks: checks.iter().map(check).collect(),
             reason: None,
             output,
+            experiments: Vec::new(),
         },
         GradingOutcome::TimedOut { .. } => Finished {
             outcome: Outcome::TimedOut,
@@ -341,12 +355,14 @@ fn finished(outcome: &GradingOutcome) -> Finished {
                 "The solution was still running after {TIME_LIMIT_SECONDS} seconds, the limit students get. Make it finish sooner."
             )),
             output,
+            experiments: Vec::new(),
         },
         GradingOutcome::Stopped { reason, .. } => Finished {
             outcome: Outcome::Stopped,
             checks: Vec::new(),
             reason: Some(reason.clone()),
             output,
+            experiments: Vec::new(),
         },
     }
 }
@@ -417,10 +433,125 @@ pub async fn run(
     if row.outcome.is_some() {
         return Ok(());
     }
-    let finished = graded(blobs, grader, &row).await?;
+    let experiments = match (row.lab_id, row.lab_version) {
+        (Some(lab), Some(version)) => {
+            crate::experiments::of_version(pool, LabId::from_uuid(lab), version)
+                .await
+                .map_err(|error| error.to_string())?
+        }
+        _ => Vec::new(),
+    };
+    let finished = if experiments.is_empty() {
+        graded(blobs, grader, &row).await?
+    } else {
+        let finished = per_experiment(blobs, grader, &experiments).await?;
+        let now = state.clock.now();
+        for (experiment, result) in experiments.iter().zip(&finished.experiments) {
+            if let Some(seconds) = result.seconds {
+                crate::experiments::record_measurement(
+                    pool,
+                    experiment.id,
+                    seconds,
+                    result.peak_memory_mb,
+                    now,
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+            }
+        }
+        finished
+    };
     record_trial(pool, id, &finished, state.clock.now())
         .await
         .map_err(|error| error.to_string())
+}
+
+async fn experiment_result(
+    blobs: &dyn BlobStore,
+    grader: &dyn GradingRunner,
+    experiment: &crate::experiments::ExperimentRow,
+) -> Result<ExperimentResult, String> {
+    let mut result = ExperimentResult {
+        experiment_id: experiment.id,
+        title: experiment.title.clone(),
+        outcome: Outcome::Stopped,
+        seconds: None,
+        peak_memory_mb: None,
+        checks: Vec::new(),
+        reason: None,
+    };
+    let (Some(solution), Some(checks)) = (&experiment.solution_key, &experiment.checks_key) else {
+        result.reason = Some(
+            "This experiment has no solution or no checks yet, so it could not be run.".to_owned(),
+        );
+        return Ok(result);
+    };
+    let read = |key: &str| {
+        let key = BlobKey::new(key.to_owned()).map_err(|error| error.to_string());
+        async move { blobs.get(&key?).await.map_err(|error| error.to_string()) }
+    };
+    let Some(notebook) = cleared(&read(solution).await?) else {
+        result.reason = Some("The solution is not a Jupyter notebook.".to_owned());
+        return Ok(result);
+    };
+    let run = GradingRun {
+        notebook,
+        checks: read(checks).await?,
+        time_limit: TimeLimit::from_seconds(TIME_LIMIT_SECONDS)
+            .map_err(|error| error.to_string())?,
+    };
+    match grader.grade_measured(&run).await {
+        Ok(measured) => {
+            let finished = finished(&measured.outcome);
+            result.outcome = finished.outcome;
+            result.checks = finished.checks;
+            result.reason = finished.reason;
+            result.seconds = Some(measured.seconds);
+            result.peak_memory_mb = measured.peak_memory_mb;
+        }
+        Err(error) => result.reason = Some(format!("{error}. Run the trial again.")),
+    }
+    Ok(result)
+}
+
+async fn per_experiment(
+    blobs: &dyn BlobStore,
+    grader: Option<&dyn GradingRunner>,
+    experiments: &[crate::experiments::ExperimentRow],
+) -> Result<Finished, String> {
+    let Some(grader) = grader else {
+        return Ok(stopped(
+            "Grading is not turned on for this studio, so the experiments could not run. Ask the AI Lab administrators to set up [grading].",
+        ));
+    };
+    let mut results = Vec::new();
+    for experiment in experiments {
+        results.push(experiment_result(blobs, grader, experiment).await?);
+    }
+    let failed = results
+        .iter()
+        .find(|result| result.outcome != Outcome::Checked);
+    Ok(Finished {
+        outcome: failed.map_or(Outcome::Checked, |result| result.outcome),
+        checks: results
+            .iter()
+            .flat_map(|result| {
+                result.checks.iter().map(|check| Check {
+                    name: format!("{}: {}", result.title, check.name),
+                    ..check.clone()
+                })
+            })
+            .collect(),
+        reason: failed.map(|result| {
+            format!(
+                "{}: {}",
+                result.title,
+                result.reason.clone().unwrap_or_default()
+            )
+        }),
+        output: Vec::new(),
+        experiments: results,
+    })
 }
 
 pub(crate) fn handlers(files: &Files, grader: &Grader) -> Vec<JobHandler> {
@@ -453,6 +584,7 @@ pub(crate) struct TrialBody {
     points_possible: u32,
     reason: Option<String>,
     output: Vec<CellOutput>,
+    experiments: Vec<ExperimentResult>,
     #[serde(with = "time::serde::rfc3339")]
     started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -485,6 +617,7 @@ fn body(row: TrialRow) -> Result<TrialBody, LibraryError> {
         checks,
         reason: row.reason,
         output: row.output.0,
+        experiments: row.experiment_results.0,
         started_at: row.started_at,
         finished_at: row.finished_at,
     })

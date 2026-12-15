@@ -39,6 +39,7 @@ pub struct LibraryCopy {
 }
 
 pub struct Publication {
+    pub acknowledged_untested: bool,
     pub cohort: CohortId,
     pub class_slot: Option<ClassSlotId>,
     pub window: AssignmentWindow,
@@ -247,6 +248,17 @@ pub async fn start_version(
         .ok_or(LabError::StoredValue("version"))?;
     store::insert_version(&mut *tx, lab.id, next, &latest.manifest).await?;
     bundle::copy(blobs, lab.id, latest.number, next).await?;
+    crate::experiments::copy_rows(
+        &mut tx,
+        blobs,
+        (
+            lab.id,
+            store::stored_number(latest.number.get(), "version")?,
+        ),
+        (lab.id, store::stored_number(next.get(), "version")?),
+        state.clock.now(),
+    )
+    .await?;
     tx.commit().await?;
     Ok(next)
 }
@@ -309,6 +321,15 @@ pub async fn publish(
     let lab = reached_lab(&mut tx, caller, lab, Need::Publish).await?;
     let version = locked_version(&mut tx, lab.id, number).await?;
     ensure_bundle_complete(&bundle::files(blobs, lab.id, number).await?)?;
+    if version.published_at.is_none() {
+        crate::revisions::ensure_tried(
+            &mut tx,
+            caller,
+            (lab.id, store::stored_number(number.get(), "version")?),
+            publication.acknowledged_untested,
+        )
+        .await?;
+    }
     let slot = class_slot(&mut tx, publication.class_slot).await?;
     let reservations = match &slot {
         Some(slot) => store::reservations_overlapping(&mut *tx, slot.period).await?,

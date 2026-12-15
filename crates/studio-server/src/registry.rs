@@ -68,6 +68,7 @@ pub fn compiled_in_with(
                 model_use,
             )
             .grading_trials_with(grader)
+            .drafting_with(Arc::clone(&ports.inference))
             .importing_datasets_with(dataset_imports),
         ),
         Box::new(gateway),

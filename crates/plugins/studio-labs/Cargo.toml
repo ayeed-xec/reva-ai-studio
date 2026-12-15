@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+futures.workspace = true
 hex.workspace = true
 miniz_oxide.workspace = true
 serde.workspace = true
@@ -16,6 +17,7 @@ sha2.workspace = true
 sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-db = { path = "../../studio-db" }
+studio-planner = { path = "../studio-planner" }
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
 thiserror.workspace = true

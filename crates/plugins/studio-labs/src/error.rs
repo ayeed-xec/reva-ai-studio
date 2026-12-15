@@ -55,6 +55,28 @@ pub enum LabError {
     PersonNotFound,
     #[error("This lab is not open to you, or it does not exist. Open it from your lab list.")]
     AssignmentNotFound,
+    #[error(
+        "This version has no experiment with that id. Open the lab again to see its experiments."
+    )]
+    ExperimentNotFound,
+    #[error(
+        "Run a trial of this version and let every check pass before publishing, or confirm that you publish it untested."
+    )]
+    TrialRequired,
+    #[error("This experiment has no AI draft waiting for review. Ask the AI to draft one first.")]
+    NoDraft,
+    #[error(
+        "AI drafting is not turned on for this studio. Upload the solution and checks yourself, or ask the AI Lab administrators to configure a model."
+    )]
+    DraftingOff,
+    #[error(
+        "The AI could not draft a solution and checks: {0}. Try again, or write them yourself."
+    )]
+    DraftFailed(String),
+    #[error(
+        "A correction needs an earlier published version of this lab. Publish the first version to a batch instead."
+    )]
+    NothingToCorrect,
     #[error("The lab bundle has no file named {0}.")]
     FileNotFound(String),
     #[error("lab files could not be used: {0}")]
