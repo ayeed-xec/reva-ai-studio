@@ -440,3 +440,19 @@ jobs:
             deploy/rivo/nginx/reva-studio.conf > "$work/site.conf"
           printf 'pid /tmp/nginx.pid;\nevents {}\nhttp { include /work/site.conf; }\n' > "$work/nginx.conf"
           docker run --rm -v "$work:/work:ro" nginx:1.24 nginx -t -c /work/nginx.conf
+grading-service:
+    name: Grading service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Grade notebooks the way the cluster does
+        run: |
+          image="$(grep -oE 'ghcr.io/ayeed-xec/reva-notebook-grader[^ ]+' deploy/k8s/grader.yaml)"
+          docker network create --internal grading
+          docker run -d --name grader --network grading --user 65534:65534 --read-only \
+            --tmpfs /tmp:rw,size=512m,mode=1777 --cap-drop ALL --security-opt no-new-privileges \
+            --memory 4g --cpus 1 -e HOME=/tmp -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$PWD/deploy/k8s/grader-serve.py:/grader/grader-serve.py:ro" \
+            "$image" python3 /grader/grader-serve.py
+          docker run --rm --network container:grader -v "$PWD:/repo:ro" "$image" python3 /repo/deploy/k8s/grader-check.py \ || { docker logs grader; exit 1; }
