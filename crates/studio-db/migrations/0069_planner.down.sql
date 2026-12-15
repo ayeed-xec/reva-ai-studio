@@ -1,6 +1,8 @@
 DROP TABLE IF EXISTS planner_seat_events;
 DROP TRIGGER IF EXISTS planner_reservations_keep_confirmed_labs ON planner_reservations;
 DROP FUNCTION IF EXISTS planner_keep_confirmed_labs();
+DROP TRIGGER IF EXISTS planner_reservations_blocks_over_turns ON planner_reservations;
+DROP FUNCTION IF EXISTS planner_refuse_blocks_over_turns();
 DROP TRIGGER IF EXISTS planner_turns_outside_blocks ON planner_turns;
 DROP FUNCTION IF EXISTS planner_refuse_turns_in_blocks();
 DROP TABLE IF EXISTS planner_turns;

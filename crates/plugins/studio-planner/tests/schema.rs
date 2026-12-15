@@ -264,3 +264,111 @@ async fn a_confirmed_lab_is_not_cancelled_without_a_person_and_a_reason() -> Tes
     assert!(named.is_ok());
     Ok(())
 }
+
+async fn confirmed_lab(pool: &PgPool, mentor: Uuid) -> Result<Uuid, sqlx::Error> {
+    let cohort = Uuid::new_v4();
+    sqlx::query("INSERT INTO people_cohorts (id, name, programme, year_of_study) VALUES ($1, $2, 'BTech', 2)")
+        .bind(cohort)
+        .bind(format!("Generated {cohort}"))
+        .execute(pool)
+        .await?;
+    let lab = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, requested_by, decided_by, decided_at, reason)
+         VALUES ($1, 'lab', 'confirmed', $2, 'Generated lab', '2027-01-05T09:00Z', '2027-01-05T12:00Z', $3, $3, now(), 'approved')",
+    )
+    .bind(lab)
+    .bind(cohort)
+    .bind(mentor)
+    .execute(pool)
+    .await?;
+    Ok(lab)
+}
+
+#[tokio::test]
+async fn a_confirmed_lab_cannot_be_declined_deleted_or_turned_into_practice() -> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let mentor = person(pool).await?;
+    let lab = confirmed_lab(pool, mentor).await?;
+
+    let declined = sqlx::query("UPDATE planner_reservations SET state = 'declined' WHERE id = $1")
+        .bind(lab)
+        .execute(pool)
+        .await;
+    let stale = sqlx::query("UPDATE planner_reservations SET state = 'cancelled' WHERE id = $1")
+        .bind(lab)
+        .execute(pool)
+        .await;
+    let rekind = sqlx::query(
+        "UPDATE planner_reservations SET kind = 'practice', user_id = $2 WHERE id = $1",
+    )
+    .bind(lab)
+    .bind(mentor)
+    .execute(pool)
+    .await;
+    let deleted = sqlx::query("DELETE FROM planner_reservations WHERE id = $1")
+        .bind(lab)
+        .execute(pool)
+        .await;
+    let finished = sqlx::query("UPDATE planner_reservations SET state = 'finished' WHERE id = $1")
+        .bind(lab)
+        .execute(pool)
+        .await;
+
+    assert!(declined.is_err());
+    assert!(stale.is_err());
+    assert!(rekind.is_err());
+    assert!(deleted.is_err());
+    assert!(finished.is_ok());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_block_cannot_be_confirmed_over_booked_turns_and_booked_turns_still_progress()
+-> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let admin = person(pool).await?;
+    let share = share(pool).await?;
+    let practice = reservation(
+        pool,
+        "practice",
+        admin,
+        "2027-01-26T10:00Z",
+        "2027-01-26T11:00Z",
+    )
+    .await?;
+    let held = turn(
+        pool,
+        practice,
+        &share,
+        0,
+        "2027-01-26T10:00Z",
+        "2027-01-26T11:00Z",
+    )
+    .await?;
+    let block = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, title, starts_at, ends_at, requested_by)
+         VALUES ($1, 'block', 'requested', 'Holiday', '2027-01-26T00:00Z', '2027-01-27T00:00Z', $2)",
+    )
+    .bind(block)
+    .bind(admin)
+    .execute(pool)
+    .await?;
+
+    let confirmed =
+        sqlx::query("UPDATE planner_reservations SET state = 'confirmed' WHERE id = $1")
+            .bind(block)
+            .execute(pool)
+            .await;
+    let progressed = sqlx::query("UPDATE planner_turns SET state = 'active' WHERE id = $1")
+        .bind(held)
+        .execute(pool)
+        .await;
+
+    assert!(confirmed.is_err());
+    assert!(progressed.is_ok());
+    Ok(())
+}

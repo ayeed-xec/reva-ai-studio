@@ -51,6 +51,15 @@ impl Default for PlannerSettings {
 }
 
 impl PlannerSettings {
+    pub fn is_valid(&self) -> bool {
+        (1..=100).contains(&self.approval_threshold_percent)
+            && self.memory_margin_percent <= 200
+            && self.time_margin_percent <= 200
+            && self.share_gb > 0
+            && self.shares_per_lab_gpu > 0
+            && self.changeover_minutes <= 60
+    }
+
     pub fn lab_shares(&self) -> u32 {
         self.lab_gpus.saturating_mul(self.shares_per_lab_gpu)
     }

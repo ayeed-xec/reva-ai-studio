@@ -157,7 +157,18 @@ CREATE INDEX planner_turns_user_idx ON planner_turns (user_id, starts_at) WHERE 
 CREATE FUNCTION planner_refuse_turns_in_blocks() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF NEW.state IN ('planned', 'notified', 'active') AND EXISTS (
+    IF NEW.state NOT IN ('planned', 'notified', 'active') THEN
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE'
+       AND OLD.state IN ('planned', 'notified', 'active')
+       AND OLD.starts_at = NEW.starts_at
+       AND OLD.ends_at = NEW.ends_at
+       AND OLD.reservation_id = NEW.reservation_id THEN
+        RETURN NEW;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('planner_calendar'));
+    IF EXISTS (
         SELECT 1 FROM planner_reservations block
         JOIN planner_reservations own ON own.id = NEW.reservation_id
         WHERE block.kind = 'block'
@@ -176,12 +187,54 @@ CREATE TRIGGER planner_turns_outside_blocks
     BEFORE INSERT OR UPDATE ON planner_turns
     FOR EACH ROW EXECUTE FUNCTION planner_refuse_turns_in_blocks();
 
+CREATE FUNCTION planner_refuse_blocks_over_turns() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.kind <> 'block' OR NEW.state <> 'confirmed' THEN
+        RETURN NEW;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('planner_calendar'));
+    IF EXISTS (
+        SELECT 1 FROM planner_turns turn
+        JOIN planner_reservations own ON own.id = turn.reservation_id
+        WHERE turn.state IN ('planned', 'notified', 'active')
+          AND NOT own.override
+          AND tstzrange(NEW.starts_at, NEW.ends_at) && tstzrange(turn.starts_at, turn.ends_at)
+    ) THEN
+        RAISE EXCEPTION 'turns are booked between % and %; move or cancel them first', NEW.starts_at, NEW.ends_at
+            USING ERRCODE = 'exclusion_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER planner_reservations_blocks_over_turns
+    BEFORE INSERT OR UPDATE ON planner_reservations
+    FOR EACH ROW EXECUTE FUNCTION planner_refuse_blocks_over_turns();
+
 CREATE FUNCTION planner_keep_confirmed_labs() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF OLD.kind = 'lab' AND OLD.state = 'confirmed' AND NEW.state = 'cancelled'
-       AND (NEW.decided_by IS NULL OR NEW.reason = '') THEN
-        RAISE EXCEPTION 'a confirmed lab is cancelled only by a named person with a reason'
+    IF OLD.kind <> 'lab' OR OLD.state <> 'confirmed' THEN
+        RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'a confirmed lab is cancelled, not deleted'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.kind <> OLD.kind THEN
+        RAISE EXCEPTION 'a confirmed lab cannot change kind'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.state IN ('confirmed', 'finished') THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.state <> 'cancelled'
+       OR NEW.decided_by IS NULL
+       OR NEW.reason = ''
+       OR NEW.decided_at IS NOT DISTINCT FROM OLD.decided_at
+       OR NEW.reason IS NOT DISTINCT FROM OLD.reason THEN
+        RAISE EXCEPTION 'a confirmed lab is cancelled only by a named person with a new reason'
             USING ERRCODE = 'integrity_constraint_violation';
     END IF;
     RETURN NEW;
@@ -189,7 +242,7 @@ END;
 $$;
 
 CREATE TRIGGER planner_reservations_keep_confirmed_labs
-    BEFORE UPDATE ON planner_reservations
+    BEFORE UPDATE OR DELETE ON planner_reservations
     FOR EACH ROW EXECUTE FUNCTION planner_keep_confirmed_labs();
 
 CREATE TABLE planner_seat_events (

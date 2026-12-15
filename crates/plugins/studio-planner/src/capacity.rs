@@ -22,8 +22,9 @@ pub enum Fit {
 }
 
 pub fn slots_per_student(measured_memory_mb: u32, settings: &PlannerSettings) -> Option<u32> {
-    let with_margin =
-        u64::from(measured_memory_mb) * u64::from(100 + settings.memory_margin_percent) / 100;
+    let with_margin = u64::from(measured_memory_mb)
+        * u64::from(settings.memory_margin_percent.saturating_add(100))
+        / 100;
     let share_mb = u64::from(settings.share_gb) * 1024;
     [1_u32, 2, 4]
         .into_iter()
@@ -34,7 +35,7 @@ pub fn seats(shares: u32, slots_per_student: u32) -> u32 {
     if slots_per_student == 0 {
         return 0;
     }
-    shares * SLOTS_PER_SHARE / slots_per_student
+    shares.saturating_mul(SLOTS_PER_SHARE) / slots_per_student
 }
 
 pub fn rotation(
@@ -64,7 +65,8 @@ pub fn gpu_minutes_needed(
     experiment_minutes: u32,
     settings: &PlannerSettings,
 ) -> u32 {
-    let per_student = u64::from(experiment_minutes) * u64::from(100 + settings.time_margin_percent);
+    let per_student =
+        u64::from(experiment_minutes) * u64::from(settings.time_margin_percent.saturating_add(100));
     u32::try_from((u64::from(students) * per_student).div_ceil(100)).unwrap_or(u32::MAX)
 }
 
@@ -92,6 +94,9 @@ pub fn check(
     };
     let seats = seats(settings.lab_shares(), slots);
     let plan = rotation(students, lab_minutes, seats, settings.changeover_minutes);
+    if plan.is_none() {
+        return (Fit::OverThreshold, None);
+    }
     let needed = gpu_minutes_needed(students, gpu_experiment_minutes, settings);
     let offered = gpu_minutes_offered(seats, lab_minutes);
     (

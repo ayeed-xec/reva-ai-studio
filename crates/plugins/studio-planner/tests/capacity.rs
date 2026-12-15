@@ -110,3 +110,22 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_lab_too_short_for_its_groups_never_fits() {
+    let (fit, plan) = check(400, 20, 1, 4_000, &PlannerSettings::default());
+
+    assert_eq!(fit, Fit::OverThreshold);
+    assert_eq!(plan, None);
+}
+
+#[test]
+fn out_of_range_settings_are_refused() {
+    let settings = PlannerSettings {
+        approval_threshold_percent: 150,
+        ..PlannerSettings::default()
+    };
+
+    assert!(!settings.is_valid());
+    assert!(PlannerSettings::default().is_valid());
+}
