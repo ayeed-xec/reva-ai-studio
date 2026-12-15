@@ -137,6 +137,7 @@ pub enum ComputeConfig {
 #[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GradingConfig {
     Docker { image: String },
+    Service { address: String },
     Fake,
 }
 

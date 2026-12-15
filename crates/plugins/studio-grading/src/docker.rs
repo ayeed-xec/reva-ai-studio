@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
@@ -9,10 +10,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 use uuid::Uuid;
 
-const DRIVER: &str = include_str!("grade.py");
-const KERNEL_START_ALLOWANCE: Duration = Duration::from_secs(60);
+pub(crate) const DRIVER: &str = include_str!("grade.py");
+pub(crate) const KERNEL_START_ALLOWANCE: Duration = Duration::from_secs(60);
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(15);
-const LONGEST_REPORT: u64 = 64 * 1024 * 1024;
+pub(crate) const LONGEST_REPORT: u64 = 64 * 1024 * 1024;
 const LONGEST_ERROR: u64 = 16 * 1024;
 const KILLED: i32 = 137;
 const LONGEST_IMAGE_NAME: usize = 255;
@@ -22,9 +23,9 @@ pub struct DockerRunner {
 }
 
 #[derive(Serialize)]
-struct Request<'a> {
-    notebook: &'a str,
-    checks: &'a str,
+pub(crate) struct Request<'a> {
+    notebook: Cow<'a, str>,
+    checks: Cow<'a, str>,
     time_limit: u32,
 }
 
@@ -137,12 +138,8 @@ impl DockerRunner {
 #[async_trait]
 impl GradingRunner for DockerRunner {
     async fn grade(&self, run: &GradingRun) -> Result<GradingOutcome, GradingError> {
-        let request = serde_json::to_vec(&Request {
-            notebook: &String::from_utf8_lossy(&run.notebook),
-            checks: &String::from_utf8_lossy(&run.checks),
-            time_limit: run.time_limit.seconds(),
-        })
-        .map_err(|error| unavailable("the request could not be encoded", &error))?;
+        let request = serde_json::to_vec(&request(run))
+            .map_err(|error| unavailable("the request could not be encoded", &error))?;
         let name = format!("studio-grading-{}", Uuid::new_v4().simple());
         let child = Command::new("docker")
             .args(self.arguments(&name))
@@ -165,7 +162,15 @@ impl GradingRunner for DockerRunner {
     }
 }
 
-fn unavailable(what: &str, error: &dyn std::fmt::Display) -> GradingError {
+pub(crate) fn request(run: &GradingRun) -> Request<'_> {
+    Request {
+        notebook: String::from_utf8_lossy(&run.notebook),
+        checks: String::from_utf8_lossy(&run.checks),
+        time_limit: run.time_limit.seconds(),
+    }
+}
+
+pub(crate) fn unavailable(what: &str, error: &dyn std::fmt::Display) -> GradingError {
     GradingError::Unavailable(format!("{what}: {error}"))
 }
 
@@ -194,7 +199,10 @@ async fn exchange(mut child: Child, request: Vec<u8>) -> Result<Exit, GradingErr
     })
 }
 
-async fn read_at_most(stream: impl AsyncRead + Unpin, limit: u64) -> std::io::Result<Vec<u8>> {
+pub(crate) async fn read_at_most(
+    stream: impl AsyncRead + Unpin,
+    limit: u64,
+) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     stream.take(limit).read_to_end(&mut bytes).await?;
     Ok(bytes)
@@ -214,7 +222,11 @@ fn interpret(exit: &Exit) -> Result<GradingOutcome, GradingError> {
             String::from_utf8_lossy(&exit.errors).trim()
         )));
     }
-    let report: Report = serde_json::from_slice(&exit.report)
+    outcome(&exit.report)
+}
+
+pub(crate) fn outcome(report: &[u8]) -> Result<GradingOutcome, GradingError> {
+    let report: Report = serde_json::from_slice(report)
         .map_err(|error| unavailable("the grading container's report could not be read", &error))?;
     Ok(match report {
         Report::Checked { executed, checks } => GradingOutcome::Checked {

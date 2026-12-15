@@ -14,68 +14,107 @@ key_file = "/var/run/reva-studio/secret_store.key"
 [emergency_admin]
 username = "studio.emergency"
 password_file = "/var/run/reva-studio/emergency_admin_password"
+also_admit = ["first.admin@example.org", "demo.admin", "demo.faculty", "demo.student", "demo.researcher"]
 
-[blobs]
-adapter = "directory"
-root = "/var/lib/reva-studio/blobs"
+[identity]
+adapter = "local"
+
+[[identity.accounts]]
+username = "first.admin@example.org"
+display_name = "First Admin"
+persona = "admin"
+password_file = "/var/run/reva-studio/first_admin_password"
+
+[[identity.accounts]]
+username = "demo.admin"
+display_name = "Demo Admin"
+persona = "admin"
+password_file = "/var/run/reva-studio/demo_admin"
+
+[[identity.accounts]]
+username = "demo.faculty"
+display_name = "Demo Faculty"
+persona = "faculty"
+password_file = "/var/run/reva-studio/demo_faculty"
+
+[[identity.accounts]]
+username = "demo.student"
+display_name = "Demo Student"
+persona = "student"
+password_file = "/var/run/reva-studio/demo_student"
+
+[[identity.accounts]]
+username = "demo.researcher"
+display_name = "Demo Researcher"
+persona = "researcher"
+password_file = "/var/run/reva-studio/demo_researcher"
 
 [inference]
 adapter = "vllm_router"
 endpoint = "https://aistudio.reva.edu.in/student/v1"
 token_file = "/var/run/reva-studio/router_token"
+default_model = "Llama-3.2-1B-Instruct"
 embedding_models = ["bge-small-en-v1.5"]
 
 [inference.researcher]
 endpoint = "https://aistudio.reva.edu.in/researcher/v1"
-token_file = "/var/run/reva-studio/router_token"
+token_file = "/var/run/reva-studio/research_router_token"
+
+[metrics]
+adapter = "prometheus"
+endpoint = "https://rancher-internal.cattle-system.svc/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-prometheus:9090/proxy"
+token_file = "/var/run/reva-studio/metrics_token"
+
+[monitoring]
+gpus = [
+  { node = "worker-2", index = 0 },
+  { node = "worker-2", index = 1 },
+  { node = "worker-1", index = 0, mig_instance = 1 },
+  { node = "worker-1", index = 0, mig_instance = 2 },
+  { node = "worker-1", index = 1, mig_instance = 1 },
+  { node = "worker-1", index = 1, mig_instance = 2 },
+]
 
 [plugins]
-enabled = []
+enabled = ["chat", "monitoring", "people", "releases", "admin", "labs", "gateway", "notifications", "notebooks", "access", "clusterops", "grading", "booking", "finetune", "queue", "datasets", "insights", "kaggle"]
+
+[grading]
+adapter = "service"
+address = "grader.reva-studio.svc:8790"
+
+[blobs]
+adapter = "directory"
+root = "/var/lib/reva-studio/blobs"
 
 [notebooks]
 browser_assets = "/opt/reva-studio/jupyterlite"
 
-[datasets]
-root = "/var/lib/reva-studio/datasets"
-claim = "studio-datasets"
-aidaptiv_claim = "finetune-datasets"
-student_quota_gib = 2
-researcher_quota_gib = 50
-max_file_gib = 10
+[clusterops]
+api_url = "https://rancher-internal.cattle-system.svc/k8s/clusters/local"
+token_file = "/var/run/reva-studio/console_token"
+dry_run_only = true
+pool_label = "reva.miphi.ai/workload"
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb"]
+watched_namespaces = ["reva-inference", "reva-finetune"]
+alertmanager = "cattle-monitoring-system/rancher-monitoring-alertmanager:9093"
+prometheus = "cattle-monitoring-system/rancher-monitoring-prometheus:9090"
+grafana_url = "https://aistudio.reva.edu.in/k8s/clusters/local/api/v1/namespaces/cattle-monitoring-system/services/http:rancher-monitoring-grafana:80/proxy/"
+rancher_url = "https://aistudio.reva.edu.in"
+session_host = "10.37.0.16"
 
-[datasets.onedrive]
-
-[models]
-root = "/var/lib/reva-studio/models"
-claim = "researcher-models"
-namespace = "reva-finetune"
-engine_image = "vllm/vllm-openai:v0.10.1"
-copy_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:3d6aa1786063e33e10db33324ab3cc97e8c6fefc3cef9ef940eb1753797cdbf3"
-quota_gib = 200
-max_model_gib = 60
-share_gib = 48
-
-[[models.publish]]
-tier = "researcher"
-node = "worker-1"
-claim = "finetune-models"
-serving_root = "/data/models"
-
-[kaggle]
-max_output_mib = 1024
+[clusterops.serving]
+tiers = ["student", "researcher"]
+data_dir = "/mnt/reva-data"
+helper_image = "ghcr.io/ayeed-xec/reva-helper:1.0.0-rc.1@sha256:f1fed5a81f96f7c3b45bd010f536802a99021d77b3fbe3e94bf402731f98e37a"
 
 [compute]
 adapter = "kubernetes"
 base_url = "https://rancher-internal.cattle-system.svc"
-kubernetes_path = "/k8s/clusters/local"
-token_file = "/var/run/reva-studio/cluster_token"
+kubernetes_path = "/k8s/clusters/local/"
+token_file = "/var/run/reva-studio/compute_token"
 namespaces = ["reva-finetune"]
 gpu_namespaces = ["reva-inference"]
-gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb", "nvidia.com/mig-1g.24gb"]
-
-[grading]
-adapter = "docker"
-image = "ghcr.io/ayeed-xec/reva-notebook-grader:0.2.0@sha256:329489235174d54e8da3a495e5cf187529e2caed8700c59244b6146ed7e0932e"
+gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.48gb"]
 
 [grants]
 adapter = "approved"
@@ -87,10 +126,13 @@ reconcile_namespaces = ["reva-finetune"]
 slices = [
     { id = "R1", node = "worker-1", gpu = 0, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
     { id = "R2", node = "worker-1", gpu = 0, mig_instance = 2, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
-    { id = "R3", node = "worker-1", gpu = 1, mig_instance = 1, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
-    { id = "R4", node = "worker-1", gpu = 1, mig_instance = 2, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
-    { id = "G1", node = "worker-2", gpu = 1, size_gb = 96, pool = "researcher", resource = "nvidia.com/gpu", purpose = "Researcher bookings", bookable = true },
+    { id = "R3", node = "worker-1", gpu = 1, mig_instance = 2, size_gb = 48, pool = "researcher", resource = "nvidia.com/mig-2g.48gb", purpose = "Researcher bookings", bookable = true },
 ]
+
+[booking.student]
+opens_hour = 8
+closes_hour = 22
+slot_hours = 2
 
 [booking.researcher]
 opens_hour = 8
@@ -99,17 +141,14 @@ slot_hours = 4
 
 [booking.sessions]
 namespace = "reva-finetune"
-image = "ghcr.io/ayeed-xec/reva-gpu-session:0.2.0@sha256:7a756937550ab7a59b1c42ef2e39e252d5ab8052e45ca2aade2ad8d21a65a394"
+image = "ghcr.io/ayeed-xec/reva-gpu-session:1.0.0-rc.1@sha256:2459f1671ff2422bfa257e9190fef6de751455fc5d3aabbac986ce842da5d3f0"
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
 
-[booking.aidaptiv]
-enabled = false
-
 [finetune]
 namespace = "reva-finetune"
-trainer_image = "ghcr.io/ayeed-xec/reva-trainer:0.2.0@sha256:7fa20aedaf3a90f3fffacf04a5e6a78a315ded7de52a4467d8eedb34a53f8543"
+trainer_image = "ghcr.io/ayeed-xec/reva-trainer:1.0.0-rc.1@sha256:cedcd07adaf972ed23c9e35f7468dda4b754251026842edf3ec4234d42219c82"
 trainer_command = ["python", "-m", "reva_train"]
 artefact_root = "/artefacts/finetune"
 artefact_claim = "finetune-artefacts"
@@ -121,44 +160,6 @@ models = [
     { id = "Qwen/Qwen2.5-0.5B", label = "Qwen2.5 0.5B", parameters_millions = 494 },
 ]
 
-[finetune.student_pool]
-node = "worker-2"
-slice_resource = "nvidia.com/mig-1g.24gb"
-slices = 4
-slice_memory_gib = 24
-budget_gib = 22
-runs_per_slice = 4
-run_minutes = 30
-max_steps = 200
-daily_minutes = 90
-runner_command = ["python", "-m", "reva_train.pool"]
-runner_memory_mib = 65536
-dataset_max_kib = 256
-utc_offset = "+05:30"
-models = ["Qwen/Qwen2.5-0.5B"]
-
-[finetune.aidaptiv]
-enabled = false
-image = "registry.example.org/miphi/aidaptiv:<TAG>"
-local_queue = "researcher-jobs"
-gpu_resource = "nvidia.com/mig-2g.48gb"
-node_selector = "reva.miphi.ai/workload=researcher"
-memory_mib = 131072
-max_hours = 72
-slice_memory_gib = 48
-device_checkpoint = "/var/lib/kubelet/device-plugins/kubelet_internal_checkpoint"
-program = "/usr/bin/miphiai"
-
-[finetune.aidaptiv.training]
-precision_mode = "bf16"
-weight_file_format = "safetensors"
-lr_scheduler = "cosine"
-learning_rate = 0.0001
-master_port = 29500
-per_device_batch_size = 1
-total_batch_size = 8
-lora_target_modules = ["q_proj", "k_proj", "v_proj", "o_proj"]
-
 [queue]
 namespace = "reva-finetune"
 local_queue = "researcher-jobs"
@@ -169,26 +170,15 @@ checkpoint_root = "/checkpoints"
 checkpoint_claim = "researcher-checkpoints"
 max_run_hours = 72
 utc_offset = "+05:30"
-images = ["ghcr.io/ayeed-xec/reva-pytorch:0.2.0@sha256:eb29911ebc15e99fcbf87c8dfac241be95df97ae80d49aba97455d8038f52617"]
+images = ["ghcr.io/ayeed-xec/reva-pytorch:1.0.0-rc.1@sha256:2e5d46c814ba026df90ab6368f19b936710ec8c49d450e308628e169bb6936cf"]
 
-[clusterops]
-api_url = "https://rancher-internal.cattle-system.svc"
-token_file = "/var/run/reva-studio/cluster_token"
-dry_run_only = true
-pool_label = "reva.example.org/pool"
-gpu_resources = ["nvidia.com/gpu", "nvidia.com/mig-2g.24gb"]
-watched_namespaces = ["reva-inference", "reva-finetune", "reva-sessions"]
-alertmanager = "cattle-monitoring-system/alertmanager:9093"
-prometheus = "cattle-monitoring-system/prometheus:9090"
-grafana_url = "https://grafana.example.org"
-rancher_url = "https://cluster.example.org"
-session_host = "10.37.0.16"
-session_port = 32222
-
-[clusterops.serving]
-tiers = ["student", "researcher"]
-data_dir = "/mnt/reva-data"
-helper_image = "ghcr.io/ayeed-xec/reva-helper:0.2.0@sha256:3d6aa1786063e33e10db33324ab3cc97e8c6fefc3cef9ef940eb1753797cdbf3"
-upload_dir = "/var/lib/reva-studio/model-uploads"
-max_upload_gib = 500
-gpu_memory_gib = 96
+[datasets]
+root = "/var/lib/reva-studio/datasets"
+claim = ""
+aidaptiv_claim = ""
+student_quota_gib = 2
+researcher_quota_gib = 50
+max_file_gib = 10
+namespace = "reva-finetune"
+aidaptiv_node = "worker-1"
+helper_image = "ghcr.io/ayeed-xec/reva-helper:1.0.0-rc.1@sha256:f1fed5a81f96f7c3b45bd010f536802a99021d77b3fbe3e94bf402731f98e37a"
