@@ -1,0 +1,707 @@
+use std::collections::BTreeMap;
+use std::error::Error;
+
+use sqlx::PgPool;
+use studio_db::TestDb;
+use studio_planner::contract::{
+    ApprovalMode, ApprovalRule, BlockRequest, DecideRequest, Decision, Kind, LabRequest,
+    PersonalRequest, State, TurnState,
+};
+use studio_planner::error::PlannerError;
+use studio_planner::service::{self, Actor};
+use studio_planner::settings::PlannerSettings;
+use time::format_description::well_known::Rfc3339;
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn at(text: &str) -> OffsetDateTime {
+    OffsetDateTime::parse(text, &Rfc3339).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+}
+
+fn now() -> OffsetDateTime {
+    at("2027-01-01T08:00:00Z")
+}
+
+struct World {
+    database: TestDb,
+    admin: Actor,
+    mentor: Actor,
+}
+
+impl World {
+    fn pool(&self) -> &PgPool {
+        self.database.db().pool()
+    }
+}
+
+async fn person(pool: &PgPool, role: &str) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO users (id, display_name, email) VALUES ($1, 'Generated tester', $2)")
+        .bind(id)
+        .bind(format!("{}@example.org", id.simple()))
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, source)
+         SELECT $1, $2, roles.id, 'global', 'admin' FROM roles WHERE roles.key = $3",
+    )
+    .bind(Uuid::new_v4())
+    .bind(id)
+    .bind(role)
+    .execute(pool)
+    .await?;
+    Ok(id)
+}
+
+async fn world() -> Result<World, Box<dyn Error>> {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    for (gpu, index, role) in [
+        ("lab-a", 0, "student_lab"),
+        ("lab-b", 1, "student_lab"),
+        ("research-a", 2, "research"),
+    ] {
+        sqlx::query("INSERT INTO planner_gpus (id, node, gpu_index, memory_gb, role) VALUES ($1, 'node-1', $2, 96, $3::planner_gpu_role)")
+            .bind(gpu)
+            .bind(index)
+            .bind(role)
+            .execute(pool)
+            .await?;
+        for share in 0..4 {
+            sqlx::query("INSERT INTO planner_shares (id, gpu_id, share_index, memory_gb) VALUES ($1, $2, $3, 24)")
+                .bind(format!("{gpu}-{share}"))
+                .bind(gpu)
+                .bind(share)
+                .execute(pool)
+                .await?;
+        }
+    }
+    let admin = person(pool, "admin").await?;
+    let mentor = person(pool, "faculty").await?;
+    Ok(World {
+        database,
+        admin: Actor {
+            id: admin,
+            manager: true,
+        },
+        mentor: Actor {
+            id: mentor,
+            manager: false,
+        },
+    })
+}
+
+async fn batch(pool: &PgPool, students: &[Uuid]) -> Result<Uuid, sqlx::Error> {
+    let cohort = Uuid::new_v4();
+    sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, $2, 1)")
+        .bind(cohort)
+        .bind(format!("Batch {}", cohort.simple()))
+        .execute(pool)
+        .await?;
+    for (index, student) in students.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO people_enrolments (id, cohort_id, roll_number, display_name, email)
+             SELECT $1, $2, $3, 'Generated student', email FROM users WHERE id = $4",
+        )
+        .bind(Uuid::new_v4())
+        .bind(cohort)
+        .bind(format!("R{index:04}"))
+        .bind(student)
+        .execute(pool)
+        .await?;
+    }
+    Ok(cohort)
+}
+
+async fn students(pool: &PgPool, count: usize) -> Result<Vec<Uuid>, sqlx::Error> {
+    let mut all = Vec::with_capacity(count);
+    for _ in 0..count {
+        all.push(person(pool, "student").await?);
+    }
+    Ok(all)
+}
+
+async fn lab(
+    pool: &PgPool,
+    author: Uuid,
+    gpu_minutes: i32,
+    memory_mb: Option<i32>,
+) -> Result<(Uuid, i32), sqlx::Error> {
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO labs_labs (id, slug, title, summary, created_by) VALUES ($1, $2, 'Generated lab', '', $3)")
+        .bind(id)
+        .bind(format!("L{}", &id.simple().to_string()[..12]))
+        .bind(author)
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO labs_versions (lab_id, number, rung, runtime, memory_mb, input_tokens, output_tokens, published_at) VALUES ($1, 1, 'cpu_only', 'server', 4096, 1, 1, now())")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO labs_experiments (id, lab_id, lab_version, position, title, device, minutes) VALUES ($1, $2, 1, 0, 'Warm up', 'cpu', 20)")
+        .bind(Uuid::new_v4())
+        .bind(id)
+        .execute(pool)
+        .await?;
+    let measured_at: Option<OffsetDateTime> = memory_mb.map(|_| now());
+    sqlx::query("INSERT INTO labs_experiments (id, lab_id, lab_version, position, title, device, minutes, measured_seconds, measured_memory_mb, measured_at) VALUES ($1, $2, 1, 1, 'Train', 'gpu', $3, $4, $5, $6)")
+        .bind(Uuid::new_v4())
+        .bind(id)
+        .bind(gpu_minutes)
+        .bind(memory_mb.map(|_| 60))
+        .bind(memory_mb)
+        .bind(measured_at)
+        .execute(pool)
+        .await?;
+    Ok((id, 1))
+}
+
+fn request(cohort: Uuid, lab: (Uuid, i32), starts_at: &str, minutes: u32) -> LabRequest {
+    LabRequest {
+        cohort_id: cohort,
+        assignment_id: None,
+        lab_id: lab.0,
+        lab_version: lab.1,
+        starts_at: at(starts_at),
+        minutes,
+        repeat_weeks: 0,
+    }
+}
+
+async fn live_turns(pool: &PgPool, reservation: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM planner_turns WHERE reservation_id = $1 AND state IN ('planned', 'notified', 'active')",
+    )
+    .bind(reservation)
+    .fetch_one(pool)
+    .await
+}
+
+async fn set_rule(world: &World, role: &str, mode: ApprovalMode) -> TestResult {
+    service::save_approval_rules(
+        world.pool(),
+        world.admin,
+        &[ApprovalRule {
+            role_key: role.to_owned(),
+            mode,
+            threshold_percent: 85,
+        }],
+        now(),
+    )
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_worked_example_gives_four_groups_of_about_45_minutes() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let roster = students(pool, 100).await?;
+    let cohort = batch(pool, &roster).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+
+    let booked = service::book_lab(
+        pool,
+        world.mentor,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 180),
+        now(),
+    )
+    .await?;
+
+    assert_eq!(booked.decision, Decision::Approved);
+    assert_eq!(booked.seats, 32);
+    assert_eq!(booked.groups, 4);
+    assert_eq!(booked.turn_minutes, 45);
+    assert_eq!(booked.gpu_minutes_per_student, 40);
+    let reservation = &booked.reservations[0];
+    assert_eq!(reservation.state, State::Confirmed);
+    let turns = service::turns(pool, reservation.id).await?;
+    let mut per_student: BTreeMap<Uuid, usize> = BTreeMap::new();
+    for turn in &turns {
+        if let Some(user) = turn.user_id {
+            *per_student.entry(user).or_default() += 1;
+        }
+        assert_eq!(turn.ends_at - turn.starts_at, Duration::minutes(40));
+        assert!(turn.experiment_id.is_some());
+    }
+    assert_eq!(per_student.len(), 100);
+    assert!(per_student.values().all(|count| *count == 1));
+    Ok(())
+}
+
+#[tokio::test]
+async fn two_batches_overlap_when_seats_fit_and_a_third_is_refused() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let first = batch(pool, &students(pool, 50).await?).await?;
+    let second = batch(pool, &students(pool, 20).await?).await?;
+    let third = batch(pool, &students(pool, 40).await?).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    let when = "2027-01-04T09:00:00Z";
+
+    let a = service::book_lab(pool, world.mentor, &request(first, lab, when, 180), now()).await?;
+    let b = service::book_lab(pool, world.mentor, &request(second, lab, when, 180), now()).await?;
+    let c = service::book_lab(pool, world.mentor, &request(third, lab, when, 180), now()).await?;
+
+    assert_eq!(a.decision, Decision::Approved);
+    assert_eq!(b.decision, Decision::Approved);
+    assert_eq!(b.seats, 7);
+    assert!(
+        matches!(c.decision, Decision::Alternatives { .. }),
+        "{:?}",
+        c.decision
+    );
+    assert_eq!(c.reservations[0].state, State::Requested);
+    assert_eq!(live_turns(pool, c.reservations[0].id).await?, 0);
+    let Decision::Alternatives { options } = c.decision else {
+        return Err("expected alternatives".into());
+    };
+    assert!(options.iter().any(|option| matches!(
+        option,
+        studio_planner::contract::Alternative::OtherTime { starts_at } if *starts_at >= at("2027-01-04T12:00:00Z")
+    )));
+    Ok(())
+}
+
+#[tokio::test]
+async fn blocked_time_refuses_labs_and_requests() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let roster = students(pool, 10).await?;
+    let cohort = batch(pool, &roster).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    service::block(
+        pool,
+        world.admin,
+        &BlockRequest {
+            starts_at: at("2027-01-04T00:00:00Z"),
+            ends_at: at("2027-01-05T00:00:00Z"),
+            reason: "Holiday".to_owned(),
+        },
+        now(),
+    )
+    .await?;
+
+    let booked = service::book_lab(
+        pool,
+        world.mentor,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 120),
+        now(),
+    )
+    .await?;
+    let practice = service::request(
+        pool,
+        Actor {
+            id: roster[0],
+            manager: false,
+        },
+        &PersonalRequest {
+            kind: Kind::Practice,
+            starts_at: at("2027-01-04T10:00:00Z"),
+            minutes: 30,
+            reason: String::new(),
+        },
+        now(),
+    )
+    .await?;
+    let forced = service::decide(
+        pool,
+        world.admin,
+        practice.id,
+        &DecideRequest {
+            approve: true,
+            reason: String::new(),
+            override_blocks: false,
+        },
+        now(),
+    )
+    .await;
+    let overridden = service::decide(
+        pool,
+        world.admin,
+        practice.id,
+        &DecideRequest {
+            approve: true,
+            reason: "Exam preparation".to_owned(),
+            override_blocks: true,
+        },
+        now(),
+    )
+    .await?;
+
+    assert!(matches!(booked.decision, Decision::Alternatives { .. }));
+    assert_eq!(live_turns(pool, booked.reservations[0].id).await?, 0);
+    assert_eq!(practice.state, State::Requested);
+    assert!(matches!(forced, Err(PlannerError::Conflict(_))));
+    assert_eq!(overridden.state, State::Confirmed);
+    assert_eq!(live_turns(pool, practice.id).await?, 1);
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE plugin = 'planner' AND actor_id = $1 AND request_id LIKE '%override: Exam preparation'",
+    )
+    .bind(world.admin.id)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(audited, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_confirmed_lab_is_never_displaced() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let first = batch(pool, &students(pool, 32).await?).await?;
+    let second = batch(pool, &students(pool, 32).await?).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    let when = "2027-01-04T09:00:00Z";
+    let confirmed = service::book_lab(pool, world.mentor, &request(first, lab, when, 60), now())
+        .await?
+        .reservations[0]
+        .clone();
+
+    let rival =
+        service::book_lab(pool, world.admin, &request(second, lab, when, 60), now()).await?;
+    let block = service::block(
+        pool,
+        world.admin,
+        &BlockRequest {
+            starts_at: at(when),
+            ends_at: at("2027-01-04T10:00:00Z"),
+            reason: "Maintenance".to_owned(),
+        },
+        now(),
+    )
+    .await;
+
+    assert!(matches!(rival.decision, Decision::Alternatives { .. }));
+    assert!(matches!(block, Err(PlannerError::Conflict(_))), "{block:?}");
+    assert_eq!(live_turns(pool, confirmed.id).await?, 32);
+    let calendar = service::calendar(pool, at(when), at("2027-01-04T10:00:00Z")).await?;
+    let kept = calendar
+        .iter()
+        .find(|reservation| reservation.id == confirmed.id)
+        .ok_or("missing")?;
+    assert_eq!(kept.state, State::Confirmed);
+    Ok(())
+}
+
+#[tokio::test]
+async fn approval_is_automatic_or_manual_per_role() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let roster = students(pool, 4).await?;
+    let cohort = batch(pool, &roster).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    set_rule(&world, "student", ApprovalMode::Manual).await?;
+    let student = Actor {
+        id: roster[0],
+        manager: false,
+    };
+
+    let practice = service::request(
+        pool,
+        student,
+        &PersonalRequest {
+            kind: Kind::Practice,
+            starts_at: at("2027-01-06T10:00:00Z"),
+            minutes: 30,
+            reason: "Revision".to_owned(),
+        },
+        now(),
+    )
+    .await?;
+    let automatic = service::book_lab(
+        pool,
+        world.mentor,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 60),
+        now(),
+    )
+    .await?;
+    set_rule(&world, "faculty", ApprovalMode::Manual).await?;
+    let manual = service::book_lab(
+        pool,
+        world.mentor,
+        &request(cohort, lab, "2027-01-05T09:00:00Z", 60),
+        now(),
+    )
+    .await?;
+    let waiting = manual.reservations[0].id;
+    let held_before_decision = live_turns(pool, waiting).await?;
+    let decline_without_reason = service::decide(
+        pool,
+        world.admin,
+        waiting,
+        &DecideRequest {
+            approve: false,
+            reason: String::new(),
+            override_blocks: false,
+        },
+        now(),
+    )
+    .await;
+    let approved = service::decide(
+        pool,
+        world.admin,
+        waiting,
+        &DecideRequest {
+            approve: true,
+            reason: String::new(),
+            override_blocks: false,
+        },
+        now(),
+    )
+    .await?;
+    let declined = service::decide(
+        pool,
+        world.admin,
+        practice.id,
+        &DecideRequest {
+            approve: false,
+            reason: "Cluster busy".to_owned(),
+            override_blocks: false,
+        },
+        now(),
+    )
+    .await?;
+
+    assert_eq!(practice.state, State::Requested);
+    assert_eq!(automatic.decision, Decision::Approved);
+    assert!(matches!(manual.decision, Decision::NeedsAdmin { .. }));
+    assert_eq!(held_before_decision, 0);
+    assert!(matches!(
+        decline_without_reason,
+        Err(PlannerError::Invalid(_))
+    ));
+    assert_eq!(approved.state, State::Confirmed);
+    assert_eq!(live_turns(pool, waiting).await?, 4);
+    assert_eq!(declined.state, State::Declined);
+    assert_eq!(declined.reason, "Cluster busy");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_threshold_admits_exactly_85_percent() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    service::save_settings(
+        pool,
+        world.admin,
+        &PlannerSettings {
+            time_margin_percent: 0,
+            ..PlannerSettings::default()
+        },
+        now(),
+    )
+    .await?;
+    let cohort = batch(pool, &students(pool, 32).await?).await?;
+    let at_limit = lab(pool, world.mentor.id, 85, Some(4000)).await?;
+    let over = lab(pool, world.mentor.id, 86, Some(4000)).await?;
+
+    let fits = service::preview(
+        pool,
+        world.mentor,
+        &request(cohort, at_limit, "2027-01-04T09:00:00Z", 100),
+        now(),
+    )
+    .await?;
+    let refused = service::preview(
+        pool,
+        world.mentor,
+        &request(cohort, over, "2027-01-04T09:00:00Z", 100),
+        now(),
+    )
+    .await?;
+
+    assert_eq!(fits.reservations[0].gpu_minutes_needed, 2720);
+    assert_eq!(fits.reservations[0].gpu_minutes_offered, 3200);
+    assert_eq!(fits.decision, Decision::Approved);
+    assert!(matches!(refused.decision, Decision::Alternatives { .. }));
+    let Decision::Alternatives { options } = refused.decision else {
+        return Err("expected alternatives".into());
+    };
+    assert!(options.iter().any(|option| matches!(
+        option,
+        studio_planner::contract::Alternative::LongerLab { minutes } if *minutes > 100
+    )));
+    Ok(())
+}
+
+#[tokio::test]
+async fn practice_is_limited_per_student_per_week() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let student = Actor {
+        id: person(pool, "student").await?,
+        manager: false,
+    };
+    let ask = |starts_at: &str, minutes: u32| PersonalRequest {
+        kind: Kind::Practice,
+        starts_at: at(starts_at),
+        minutes,
+        reason: String::new(),
+    };
+
+    let first = service::request(pool, student, &ask("2027-01-05T10:00:00Z", 45), now()).await?;
+    let over = service::request(pool, student, &ask("2027-01-07T10:00:00Z", 30), now()).await;
+    let rest = service::request(pool, student, &ask("2027-01-07T10:00:00Z", 15), now()).await?;
+    let next_week =
+        service::request(pool, student, &ask("2027-01-12T10:00:00Z", 30), now()).await?;
+
+    assert_eq!(first.state, State::Confirmed);
+    assert!(
+        matches!(over, Err(PlannerError::PracticeLimit(_))),
+        "{over:?}"
+    );
+    assert_eq!(rest.state, State::Confirmed);
+    assert_eq!(next_week.state, State::Confirmed);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_semester_creates_one_reservation_a_week_in_one_series() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let cohort = batch(pool, &students(pool, 8).await?).await?;
+    let lab = lab(pool, world.mentor.id, 30, None).await?;
+    let mut semester = request(cohort, lab, "2027-01-04T09:00:00Z", 90);
+    semester.repeat_weeks = 5;
+
+    let booked = service::book_lab(pool, world.mentor, &semester, now()).await?;
+
+    assert_eq!(booked.reservations.len(), 5);
+    let series = booked.reservations[0].series_id.ok_or("no series")?;
+    assert!(
+        booked
+            .reservations
+            .iter()
+            .all(|reservation| reservation.series_id == Some(series)
+                && reservation.state == State::Confirmed)
+    );
+    assert_eq!(
+        booked.reservations[4].starts_at - booked.reservations[0].starts_at,
+        Duration::weeks(4)
+    );
+    assert!(
+        booked
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("not been measured"))
+    );
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM planner_reservations WHERE series_id = $1")
+            .bind(series)
+            .fetch_one(pool)
+            .await?;
+    assert_eq!(stored, 5);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_student_is_never_in_two_places_at_once() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let roster = students(pool, 6).await?;
+    let first = batch(pool, &roster[..4]).await?;
+    let second = batch(pool, &roster[2..]).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    let when = "2027-01-04T09:00:00Z";
+
+    let a = service::book_lab(pool, world.mentor, &request(first, lab, when, 60), now()).await?;
+    let b = service::book_lab(pool, world.mentor, &request(second, lab, when, 60), now()).await?;
+    let practice = service::request(
+        pool,
+        Actor {
+            id: roster[0],
+            manager: false,
+        },
+        &PersonalRequest {
+            kind: Kind::Practice,
+            starts_at: at("2027-01-04T09:10:00Z"),
+            minutes: 20,
+            reason: String::new(),
+        },
+        now(),
+    )
+    .await?;
+
+    assert_eq!(a.decision, Decision::Approved);
+    assert!(matches!(b.decision, Decision::Alternatives { .. }));
+    assert!(
+        b.warnings
+            .iter()
+            .any(|warning| warning.contains("already hold"))
+    );
+    assert_eq!(practice.state, State::Requested);
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancelling_frees_seats_and_is_audited() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let first = batch(pool, &students(pool, 32).await?).await?;
+    let second = batch(pool, &students(pool, 32).await?).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    let when = "2027-01-04T09:00:00Z";
+    let booked =
+        service::book_lab(pool, world.mentor, &request(first, lab, when, 60), now()).await?;
+    let id = booked.reservations[0].id;
+    let stranger = Actor {
+        id: person(pool, "faculty").await?,
+        manager: false,
+    };
+
+    let later = now() + Duration::hours(1);
+    let refused = service::cancel(pool, stranger, id, "Not mine", later).await;
+    let cancelled = service::cancel(pool, world.mentor, id, "Mentor unwell", later).await?;
+    let again =
+        service::book_lab(pool, world.mentor, &request(second, lab, when, 60), now()).await?;
+
+    assert!(matches!(refused, Err(PlannerError::Forbidden(_))));
+    assert_eq!(cancelled.reservation.state, State::Cancelled);
+    assert_eq!(cancelled.emails.len(), 32);
+    assert_eq!(live_turns(pool, id).await?, 0);
+    let turns = service::turns(pool, id).await?;
+    assert!(turns.iter().all(|turn| turn.state == TurnState::Cancelled));
+    assert_eq!(again.decision, Decision::Approved);
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE plugin = 'planner' AND actor_id = $1 AND path = $2 AND request_id LIKE '%Mentor unwell'",
+    )
+    .bind(world.mentor.id)
+    .bind(format!("/api/planner/reservations/{id}/cancel"))
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(audited, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn settings_are_validated_and_stored() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let invalid = service::save_settings(
+        pool,
+        world.admin,
+        &PlannerSettings {
+            approval_threshold_percent: 0,
+            ..PlannerSettings::default()
+        },
+        now(),
+    )
+    .await;
+    service::save_settings(
+        pool,
+        world.admin,
+        &PlannerSettings {
+            practice_minutes_per_week: 90,
+            ..PlannerSettings::default()
+        },
+        now(),
+    )
+    .await?;
+
+    assert!(matches!(invalid, Err(PlannerError::Invalid(_))));
+    assert_eq!(service::settings(pool).await?.practice_minutes_per_week, 90);
+    Ok(())
+}
