@@ -170,6 +170,7 @@ pub async fn draft(
     blobs.put(&solution_key, notebook_of(&solution)).await?;
     blobs.put(&checks_key, checks.clone().into_bytes()).await?;
     let now = state.clock.now();
+    let replaced = store::draft(&mut *tx, id).await?;
     store::save_draft(
         &mut *tx,
         id,
@@ -179,6 +180,9 @@ pub async fn draft(
     )
     .await?;
     tx.commit().await?;
+    if let Some((old_solution, old_checks, _)) = replaced {
+        forget(blobs, [old_solution, old_checks]).await;
+    }
     Ok(DraftBody {
         solution,
         checks,
@@ -206,6 +210,16 @@ pub async fn review(
     })
 }
 
+async fn forget(blobs: &dyn BlobStore, keys: [String; 2]) {
+    for key in keys {
+        if let Ok(key) = BlobKey::new(key)
+            && let Err(error) = blobs.delete(&key).await
+        {
+            tracing::warn!(%error, "an old AI draft file could not be removed");
+        }
+    }
+}
+
 pub async fn decide(
     state: &PluginState,
     blobs: &dyn BlobStore,
@@ -220,7 +234,10 @@ pub async fn decide(
     let (solution, checks, _) = store::draft(&mut *tx, id).await?.ok_or(LabError::NoDraft)?;
     store::drop_draft(&mut *tx, id).await?;
     if accept {
-        for (kind, key) in [(Private::Solution, solution), (Private::Checks, checks)] {
+        for (kind, key) in [
+            (Private::Solution, solution.clone()),
+            (Private::Checks, checks.clone()),
+        ] {
             let bytes = blobs.get(&BlobKey::new(key)?).await?;
             let target = experiments::blob_key(editing.lab, id, kind.file())?;
             blobs.delete(&target).await?;
@@ -229,6 +246,7 @@ pub async fn decide(
         }
     }
     tx.commit().await?;
+    forget(blobs, [solution, checks]).await;
     Ok(())
 }
 

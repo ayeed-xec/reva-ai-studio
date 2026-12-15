@@ -664,9 +664,13 @@ pub(crate) async fn copy_rows(
     blobs: &dyn BlobStore,
     from: (LabId, i32),
     to: (LabId, i32),
-    now: OffsetDateTime,
+    (now, with_private): (OffsetDateTime, bool),
 ) -> Result<(), LabError> {
-    for row in store::of_version(&mut *connection, from.0, from.1).await? {
+    for mut row in store::of_version(&mut *connection, from.0, from.1).await? {
+        if !with_private {
+            row.solution_key = None;
+            row.checks_key = None;
+        }
         let id = Uuid::now_v7();
         let solution = copied_blob(
             blobs,

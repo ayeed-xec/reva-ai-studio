@@ -6,7 +6,7 @@ use crate::CREATE;
 use crate::access::{Need, reach};
 use crate::bundle;
 use crate::domain::{
-    Lab, LabId, LabSlug, LabTitle, Summary, VersionNumber, ensure_bundle_complete,
+    Lab, LabId, LabSlug, LabTitle, Summary, VersionNumber, ensure_bundle_complete, for_students,
 };
 use crate::error::LabError;
 use crate::experiments::store as experiment_store;
@@ -38,6 +38,7 @@ pub async fn copy_lab(
         .find(|version| version.number == number)
         .ok_or(LabError::VersionNotFound(number.get()))?;
     drop(connection);
+    let with_private = reach(acting.caller, source.id, Need::Edit).is_ok();
     let lab = Lab {
         id: LabId::generate(),
         slug: LabSlug::parse(copy.slug)?,
@@ -45,7 +46,11 @@ pub async fn copy_lab(
         summary: Summary::parse(&source.summary.to_string())?,
     };
     create_lab(state, acting, &lab, &version.manifest, None).await?;
-    for name in bundle::files(blobs, source.id, number).await? {
+    for name in bundle::files(blobs, source.id, number)
+        .await?
+        .into_iter()
+        .filter(|name| with_private || for_students(name))
+    {
         let bytes = bundle::read(blobs, source.id, number, &name).await?;
         bundle::replace(blobs, lab.id, VersionNumber::FIRST, &name, bytes).await?;
     }
@@ -58,7 +63,7 @@ pub async fn copy_lab(
             lab.id,
             stored_number(VersionNumber::FIRST.get(), "version")?,
         ),
-        state.clock.now(),
+        (state.clock.now(), with_private),
     )
     .await?;
     tx.commit().await?;

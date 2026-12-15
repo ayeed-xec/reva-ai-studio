@@ -2,6 +2,8 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_auth::persona::Persona;
 use studio_ports::blobs::{BlobKey, BlobStore};
+use studio_ports::roster::PersonId;
+use studio_ports::submissions::{Stage, StudentProgress};
 use uuid::Uuid;
 
 use crate::support::{Answer, Host, MEASURED_MEMORY_MB, Session, TestResult};
@@ -487,6 +489,15 @@ async fn a_correction_after_publishing_keeps_student_work_and_lists_what_changed
     trial(&host, &admin, (&lab, 1)).await?;
     let assignment = host.publish(&admin, (&lab, 1), batch, 0).await?;
     let assignment = assignment.text("id");
+    host.submissions.record(StudentProgress {
+        assignment: Uuid::parse_str(&assignment)?,
+        person: PersonId::from_uuid(diya.id),
+        stage: Stage::Graded,
+        extended_to: None,
+    });
+    let before = host
+        .send(&diya, Method::GET, &format!("/assigned/{assignment}"), None)
+        .await?;
 
     let started = host
         .send(&admin, Method::POST, &format!("/labs/{lab}/versions"), None)
@@ -541,7 +552,13 @@ async fn a_correction_after_publishing_keeps_student_work_and_lists_what_changed
         ])
     );
     assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    assert_eq!(before.body["lab"]["status"], "graded");
     assert_eq!(page.body["lab"]["assignment_id"], assignment.as_str());
+    assert_eq!(page.body["lab"]["status"], "graded");
+    let listed = host.send(&diya, Method::GET, "/assigned", None).await?;
+    assert_eq!(listed.body["labs"][0]["assignment_id"], assignment.as_str());
+    assert_eq!(listed.body["labs"][0]["version"], 2);
+    assert_eq!(listed.body["labs"][0]["status"], "graded");
     assert_eq!(page.body["lab"]["version"], 2);
     assert_eq!(page.body["changes"]["note"], "Longer training time");
     assert_eq!(page.body["changes"]["changes"][1]["title"], "Evaluate");
@@ -597,5 +614,60 @@ async fn the_ai_drafts_a_solution_and_checks_that_wait_for_the_mentor() -> TestR
     assert_eq!(row["has_checks"], true);
     assert_eq!(again.status, StatusCode::NOT_FOUND);
     assert!(host.files.get(&checks_key).await.is_ok());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_teacher_who_is_not_an_author_copies_a_lab_without_its_solution_or_checks() -> TestResult
+{
+    let host = Host::start().await?;
+    let lead = host.sign_in(Persona::Faculty, "Meera Iyer").await?;
+    let teacher = host.sign_in(Persona::Faculty, "Kiran Das").await?;
+    let lab = host.create_lab(&lead, "exp-guarded").await?;
+    let added = add(&host, &lead, (&lab, 1), experiment("Train", "gpu", 40)).await?;
+    with_private(&host, &lead, (&lab, 1), &added.text("id")).await?;
+    host.upload(
+        &lead,
+        &format!("/labs/{lab}/versions/1/files/solution.ipynb"),
+        NOTEBOOK,
+    )
+    .await?;
+    let joined = host.add_to_team(&lead, &lab, &teacher, "teacher").await?;
+    assert!(joined.status.is_success(), "{}", joined.body);
+
+    let copied = host
+        .send(
+            &teacher,
+            Method::POST,
+            &format!("/labs/{lab}/versions/1/copies"),
+            Some(json!({ "slug": "exp-taken", "title": "Taken lab" })),
+        )
+        .await?;
+    let copy = copied.text("id");
+    let listed = list(&host, &teacher, (&copy, 1)).await?;
+    let detail = host
+        .send(&teacher, Method::GET, &format!("/labs/{copy}"), None)
+        .await?;
+    let row = &listed.body["experiments"][0];
+    let (status, _) = host
+        .raw(
+            &teacher,
+            &format!(
+                "{}/{}/solution",
+                experiments_uri(&copy, 1),
+                row["id"].as_str().unwrap_or_default()
+            ),
+        )
+        .await?;
+
+    assert_eq!(copied.status, StatusCode::CREATED, "{}", copied.body);
+    assert_eq!(row["title"], "Train");
+    assert_eq!(row["has_solution"], false);
+    assert_eq!(row["has_checks"], false);
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        detail.body["versions"][0]["files"],
+        json!(["notebook.ipynb"])
+    );
     Ok(())
 }

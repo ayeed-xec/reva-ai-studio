@@ -54,6 +54,7 @@ pub struct Host {
     pub files: Arc<InMemoryBlobStore>,
     pub graded: Arc<Mutex<Vec<GradingRun>>>,
     pub datasets: Arc<InMemoryDatasets>,
+    pub submissions: Arc<InMemorySubmissions>,
     jobs: JobRunner,
     registry: Registry,
     database: TestDb,
@@ -95,11 +96,12 @@ impl Host {
             .with_chat_model(Tier::Researcher, ModelId::new("fixture-chat")?)
             .with_reply([DRAFT_REPLY]);
         let datasets = Arc::new(InMemoryDatasets::new());
+        let submissions = Arc::new(InMemorySubmissions::new());
         let registry = Registry::new(vec![Box::new(
             Labs::new(
                 files.clone(),
                 roster.clone(),
-                Arc::new(InMemorySubmissions::new()),
+                submissions.clone(),
                 work.clone(),
                 model.clone(),
             )
@@ -161,6 +163,7 @@ impl Host {
             files,
             graded,
             datasets,
+            submissions,
             jobs,
             registry,
             database,

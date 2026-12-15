@@ -256,7 +256,7 @@ pub async fn start_version(
             store::stored_number(latest.number.get(), "version")?,
         ),
         (lab.id, store::stored_number(next.get(), "version")?),
-        state.clock.now(),
+        (state.clock.now(), true),
     )
     .await?;
     tx.commit().await?;
