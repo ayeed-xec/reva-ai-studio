@@ -14,13 +14,13 @@ Each package is one PR against `production-v1`. The last PR goes from `productio
 | Package | Branch | PR | State | Evidence |
 |---|---|---|---|---|
 | A. Shared design: schema and contracts | `pkg/a-shared-design` | ayeed-xec/reva-ai-studio#145 | merged | CI green on cfe3d7d (all 9 jobs); 13 capacity and property tests, 6 database tests; reviewer found 2 blocking gaps (confirmed lab removable by decline, delete or kind change; block confirmable over booked turns), both fixed with tests |
-| B. Clean-up: menus, removals, wording, mentor details | `pkg/b-cleanup` | | not started | |
-| C. One calendar and planner | `pkg/c-planner` | | not started | |
-| D. Lab builder: experiments, trial run, semester timetable | `pkg/d-lab-builder` | | not started | |
+| B. Clean-up: menus, removals, wording, mentor details | `pkg/b-cleanup` | ayeed-xec/reva-ai-studio#148 | merged | CI green on 52c7494 (all 9 jobs); menus.test.tsx per-role menus, staff_details.rs permissions, researcher-phase host test, ships_no_retired_page; reviewer: nothing blocking. Follow-ups noted: audit-log admin edits of mentor details, single-user lookup |
+| C. One calendar and planner | `pkg/c-planner` | | in progress | |
+| D. Lab builder: experiments, trial run, semester timetable | `pkg/d-lab-builder` | | in progress | |
 | E. CPU and GPU notebooks | `pkg/e-notebooks` | | not started | |
-| F. AI in the notebook | `pkg/f-notebook-ai` | | not started | |
+| F. AI in the notebook | `pkg/f-notebook-ai` | | in progress | |
 | G. Live class, attendance, practice requests | `pkg/g-live-class` | | not started | |
-| H. Reports and emails | `pkg/h-reports` | | not started | |
+| H. Reports and emails | `pkg/h-reports` | | in progress | |
 | I. Proof: journeys, planner properties, load scripts | `pkg/i-proof` | | not started | |
 | aiDAPTIV+ | none | none | waits on the vendor | left out by instruction |
 | Memory limits per student, 2 labs of 100 at once, 500 AI users, GPU server failure, backup restore | none | none | needs cluster | no cluster access in the build session |
@@ -173,4 +173,6 @@ HTTP routes, under `/api/planner`, are added by package C with the OpenAPI entri
 | Routes and OpenAPI arrive with package C, not A | `crates/studio-server/tests/host/declared.rs` fails on documented paths that are not served |
 | Migration numbers reserved per package: B 0070, C 0071, D 0072, F 0073, H 0074, E 0075, G 0076, I 0077 | Parallel packages cannot collide on sqlx version numbers |
 | Turn slot alignment and one live turn per student are enforced by the planner service (package C), not the schema | A 2-slot student holds two rows, so a per-user exclusion would refuse valid plans; noted by the package A reviewer |
+| A person with several roles sees the menu of the highest role (Admin, Faculty or Management, Researcher, Student) | Package B; one menu of 7-8 entries per role as the brief asks |
+| The researcher-phase switch hides screens but leaves APIs served | Approvals still reads whole-GPU requests from the queue; no personal data exposed (reviewer of #148) |
 | Approval rule keys use the existing role keys `admin`, `faculty`, `student` | `0015_roles.up.sql` |
