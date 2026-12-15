@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { accountPath } from '../../shell/navMap';
 import { useWorkspace } from '../../shell/workspace';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -118,9 +119,9 @@ function workspaceName(roles: readonly string[]) {
 }
 
 export default function HomePage() {
-  const { person, sections } = useWorkspace();
-  const links = sections.flatMap((section) => section.links).filter((link) => link.path !== '/');
-  const openPaths = new Set(links.flatMap((link) => link.pages.map((page) => page.path)));
+  const { person, sections, paths } = useWorkspace();
+  const links = sections.flatMap((section) => section.links).filter((link) => link.path !== '/' && link.path !== accountPath);
+  const openPaths = new Set([...paths].filter((path) => path !== '/' && path !== accountPath));
   const firstName = person.display_name.trim().split(/\s+/).at(0) ?? person.display_name;
   const blocks = blocksFor((path) => openPaths.has(path), audienceOf(person.roles)).sort(byRoles(person.roles));
   const [firstLink] = links;

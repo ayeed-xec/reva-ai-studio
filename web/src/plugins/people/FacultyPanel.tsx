@@ -4,6 +4,7 @@ import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Pill } from '../../ui/Pill';
+import { MentorDetailsLine } from './MentorDetails';
 import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
 import {
@@ -169,6 +170,7 @@ export function FacultyPanel({ cohort }: { cohort: CohortSummary }) {
                   {member.until === null ? null : (
                     <span className="text-xs text-muted">{`until ${day.format(new Date(member.until))}`}</span>
                   )}
+                  {member.role === 'teacher' ? <MentorDetailsLine user={member.id} /> : null}
                 </span>
                 <Button
                   aria-label={`Remove ${member.display_name} from ${cohort.name}`}

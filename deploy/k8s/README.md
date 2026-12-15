@@ -44,4 +44,4 @@ Never commit real values. Copy `secret_store.key` from the old host unchanged, o
 
 ## Roll back
 
-Re-apply the temporary `aistudio` ingress that proxies to rivo, and run `systemctl --user start studio-server` on rivo. The migration leaves the rivo database untouched, but anything written in the cluster after the cut-over is not in it.
+Everything runs in the cluster behind `aistudio.reva.edu.in`, including the browser notebooks, which `studio-server` serves from `/opt/reva-studio/jupyterlite` (built from `deploy/jupyterlite`). To roll back a bad release, scale `studio-server` to 0, restore the last archive with `studio-backup restore` as in step 3, and scale it back to 1. Anything written after that archive is not in it.

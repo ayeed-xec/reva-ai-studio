@@ -291,3 +291,21 @@ export const bookableSizesQuery = queryOptions({
   queryFn: () => answerOf(studioApi.GET('/api/booking/sizes')),
   staleTime: 5 * 60 * 1000,
 });
+
+export type StaffDetails = Schemas['StaffDetails'];
+
+export function staffDetailsQuery(user: string | null) {
+  return queryOptions({
+    queryKey: ['people', 'staff-details', user ?? 'me'],
+    queryFn: () =>
+      user === null
+        ? answerOf(studioApi.GET('/api/people/me/staff-details'))
+        : answerOf(studioApi.GET('/api/people/users/{user}/staff-details', { params: { path: { user } } })),
+  });
+}
+
+export function saveStaffDetails(user: string | null, details: StaffDetails) {
+  return user === null
+    ? answerOf(studioApi.PUT('/api/people/me/staff-details', { body: details }))
+    : answerOf(studioApi.PUT('/api/people/users/{user}/staff-details', { params: { path: { user } }, body: details }));
+}

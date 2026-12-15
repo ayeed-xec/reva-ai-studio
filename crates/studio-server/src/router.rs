@@ -32,9 +32,6 @@ pub fn build(
     let features = host.plugin.features.clone();
     let list = feature_list(registry, host.extensions.as_ref());
     let mut navigation = registry.navigation();
-    if host.extensions.is_some() {
-        navigation.extend(studio_extensions::NAV.map(|entry| (studio_extensions::ID, entry)));
-    }
     if host.settings.is_some() {
         navigation.extend(settings::NAV.map(|entry| (settings::ID, entry)));
     }

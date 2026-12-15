@@ -24,13 +24,29 @@ describe('shell', () => {
     expect(within(banner).getByText('Admin')).toBeInTheDocument();
   });
 
-  it('groups_nav_links_under_their_section_titles', async () => {
-    const labs = fixturePlugin('labs', '/labs', 'Labs');
-    const submissions = fixturePlugin('grading', '/submissions', 'Submissions');
-    renderStudio({ plugins: [homePlugin, labs.plugin, submissions.plugin], nav: studentNav });
+  it('groups_advanced_admin_links_under_their_own_title', async () => {
+    const access = fixturePlugin('access', '/admin/access', 'Role permissions');
+    const cluster = fixturePlugin('clusterops', '/clusterops', 'Cluster console');
+    const nav = {
+      ...adminNav,
+      sections: [
+        ...adminNav.sections,
+        {
+          title: 'Advanced',
+          entries: [
+            { plugin: 'access', path: '/admin/access', label: 'Role permissions' },
+            { plugin: 'clusterops', path: '/clusterops', label: 'Cluster console' },
+          ],
+        },
+      ],
+    };
+    renderStudio({ plugins: [homePlugin, access.plugin, cluster.plugin], nav });
 
-    const learn = await screen.findByRole('list', { name: 'Learn' });
-    expect(within(learn).getAllByRole('link').map((link) => link.textContent)).toEqual(['My labs', 'Submissions']);
+    const advanced = await screen.findByRole('list', { name: 'Advanced' });
+    expect(within(advanced).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Cluster console',
+      'Role permissions',
+    ]);
   });
 
   it('asks_a_signed_out_person_to_sign_in', async () => {

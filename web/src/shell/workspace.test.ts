@@ -14,8 +14,8 @@ const nav: ShellNav = {
     {
       title: 'Compute',
       entries: [
-        { plugin: 'booking', path: '/booking', label: 'Book GPU' },
-        { plugin: 'booking', path: '/booking/queue', label: 'Queued jobs' },
+        { plugin: 'queue', path: '/experiments', label: 'Queued jobs' },
+        { plugin: 'booking', path: '/research', label: 'Book GPU' },
         { plugin: 'finetune', path: '/finetune', label: 'Fine-tuning' },
       ],
     },
@@ -24,12 +24,15 @@ const nav: ShellNav = {
 };
 
 describe('buildWorkspace', () => {
-  it('keeps_server_order_and_labels_for_entries_the_web_app_can_open', () => {
-    const workspace = buildWorkspace(nav, [manifest('booking', '/booking/queue', '/booking'), manifest('home', '/')]);
+  it('keeps_the_role_menu_order_and_labels_for_entries_the_web_app_can_open', () => {
+    const workspace = buildWorkspace(nav, [
+      manifest('queue', '/experiments'),
+      manifest('booking', '/research'),
+      manifest('home', '/'),
+    ]);
 
     expect(workspace.sections.map((section) => [section.title, section.links.map((link) => link.label)])).toEqual([
-      [null, ['Home']],
-      ['Compute', ['Book GPU', 'Queued jobs']],
+      [null, ['Home', 'Book a GPU', 'Training jobs']],
     ]);
   });
 
@@ -40,13 +43,13 @@ describe('buildWorkspace', () => {
   });
 
   it('matches_entries_by_plugin_and_path_together', () => {
-    const workspace = buildWorkspace(nav, [manifest('finetune', '/booking')]);
+    const workspace = buildWorkspace(nav, [manifest('finetune', '/research')]);
 
     expect(workspace.sections).toEqual([]);
   });
 
   it('permits_only_plugins_with_a_shown_link', () => {
-    const workspace = buildWorkspace(nav, [manifest('home', '/'), manifest('booking', '/booking'), manifest('datasets')]);
+    const workspace = buildWorkspace(nav, [manifest('home', '/'), manifest('booking', '/research'), manifest('datasets')]);
 
     expect([...workspace.plugins].sort()).toEqual(['booking', 'home']);
   });
