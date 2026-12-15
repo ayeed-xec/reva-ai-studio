@@ -4,6 +4,7 @@ mod attachments;
 mod conversations;
 mod extract;
 mod http;
+mod notebook;
 mod store;
 mod teaching;
 
@@ -12,7 +13,7 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::extract::DefaultBodyLimit;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes};
 use studio_ports::blobs::BlobStore;
 use studio_ports::inference::InferenceBackend;
@@ -98,6 +99,45 @@ impl Plugin for Chat {
                 "/teaching",
                 USE,
                 get(teaching::mode).layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/notebook-ai/help",
+                USE,
+                get(notebook::help).layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/notebook-ai/ask",
+                USE,
+                post(notebook::ask)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.inference)))
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.meter)))
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/notebook-ai/questions",
+                USE,
+                post(notebook::questions)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.inference)))
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.meter)))
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/notebook-ai/answers",
+                USE,
+                post(notebook::save_answers)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/notebook-ai/experiments/{experiment}/cells",
+                USE,
+                put(notebook::save_cells)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
+            .route(
+                "/notebook-ai/batches/{batch}/usage",
+                USE,
+                get(notebook::batch_usage)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
             )
             .route(
                 "/conversations",

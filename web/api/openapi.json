@@ -21145,6 +21145,437 @@
           }
         }
       }
+    },
+    "/api/chat/notebook-ai/help": {
+      "get": {
+        "operationId": "getNotebookAiHelp",
+        "parameters": [
+          {
+            "name": "experiment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The AI help level for this experiment (or the planner default without one), the actions it allows, and whether accepted AI cells are marked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookAiHelp"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the experiment's AI help level refuses the action (ai_off, code_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The experiment is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The experiment could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/notebook-ai/ask": {
+      "post": {
+        "operationId": "askNotebookAi",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotebookAiAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, with proposed code as a suggestion to accept or reject, or the place in the queue when the model is busy. The prompt holds only the experiment instructions, the student's code and the last error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookAiReply"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the experiment's AI help level refuses the action (ai_off, code_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The experiment is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The code or error is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token budget is used up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No model is available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/notebook-ai/questions": {
+      "post": {
+        "operationId": "askNotebookAiQuestions",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotebookAiQuestionsAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Two or three short questions about accepted AI code, or the place in the queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookAiQuestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the experiment's AI help level refuses the action (ai_off, code_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The experiment is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No model is available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/notebook-ai/answers": {
+      "post": {
+        "operationId": "saveNotebookAiAnswers",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotebookAiUnderstanding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The answers are saved for the mentor."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the experiment's AI help level refuses the action (ai_off, code_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The experiment is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Between one and three answers are needed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The answers could not be saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/notebook-ai/experiments/{experiment}/cells": {
+      "parameters": [
+        {
+          "name": "experiment",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "saveNotebookAiCells",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotebookAiCellCount"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The count of AI-written and total cells is saved."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or the experiment's AI help level refuses the action (ai_off, code_not_allowed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The experiment is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More AI-written cells than cells.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The count could not be saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/notebook-ai/batches/{batch}/usage": {
+      "parameters": [
+        {
+          "name": "batch",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getNotebookAiBatchUsage",
+        "responses": {
+          "200": {
+            "description": "How much of each student's notebooks the AI wrote, and their answers to understanding questions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookAiBatchUsage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not a mentor of this batch (not_teaching).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The usage could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -39999,6 +40430,302 @@
         "properties": {
           "notebook": {
             "type": "string"
+          }
+        }
+      },
+      "NotebookAiHelpLevel": {
+        "type": "string",
+        "enum": [
+          "full",
+          "hints",
+          "off"
+        ]
+      },
+      "NotebookAiAction": {
+        "type": "string",
+        "enum": [
+          "explain",
+          "hint",
+          "write_code",
+          "check",
+          "fix_error"
+        ]
+      },
+      "NotebookAiHelp": {
+        "type": "object",
+        "required": [
+          "help",
+          "actions",
+          "mark_ai_cells"
+        ],
+        "properties": {
+          "help": {
+            "$ref": "#/components/schemas/NotebookAiHelpLevel"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookAiAction"
+            }
+          },
+          "mark_ai_cells": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotebookAiAsk": {
+        "type": "object",
+        "required": [
+          "action",
+          "code"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/NotebookAiAction"
+          },
+          "experiment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "NotebookAiReply": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "busy"
+            ]
+          },
+          "help": {
+            "$ref": "#/components/schemas/NotebookAiHelpLevel"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "suggestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "NotebookAiQuestionsAsk": {
+        "type": "object",
+        "required": [
+          "experiment_id",
+          "code"
+        ],
+        "properties": {
+          "experiment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "NotebookAiQuestions": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "busy"
+            ]
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "NotebookAiQuestionAnswer": {
+        "type": "object",
+        "required": [
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        }
+      },
+      "NotebookAiUnderstanding": {
+        "type": "object",
+        "required": [
+          "experiment_id",
+          "answers"
+        ],
+        "properties": {
+          "experiment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookAiQuestionAnswer"
+            }
+          }
+        }
+      },
+      "NotebookAiCellCount": {
+        "type": "object",
+        "required": [
+          "ai_written",
+          "total"
+        ],
+        "properties": {
+          "ai_written": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "NotebookAiExperimentUsage": {
+        "type": "object",
+        "required": [
+          "experiment_id",
+          "title",
+          "ai_written",
+          "total"
+        ],
+        "properties": {
+          "experiment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "ai_written": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "NotebookAiStoredAnswer": {
+        "type": "object",
+        "required": [
+          "experiment_id",
+          "question",
+          "answer",
+          "created_at"
+        ],
+        "properties": {
+          "experiment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotebookAiStudentUsage": {
+        "type": "object",
+        "required": [
+          "student_id",
+          "display_name",
+          "roll_number",
+          "ai_written",
+          "total",
+          "experiments",
+          "answers"
+        ],
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "roll_number": {
+            "type": "string"
+          },
+          "ai_written": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "experiments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookAiExperimentUsage"
+            }
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookAiStoredAnswer"
+            }
+          }
+        }
+      },
+      "NotebookAiBatchUsage": {
+        "type": "object",
+        "required": [
+          "students"
+        ],
+        "properties": {
+          "students": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookAiStudentUsage"
+            }
           }
         }
       }

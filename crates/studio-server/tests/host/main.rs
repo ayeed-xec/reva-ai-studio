@@ -15,6 +15,7 @@ mod langfuse_card;
 mod live_class;
 mod live_settings;
 mod monitoring;
+mod notebook_ai;
 mod nav;
 mod notifications;
 mod r0;
