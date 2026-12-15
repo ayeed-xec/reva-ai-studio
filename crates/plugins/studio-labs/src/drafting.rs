@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::domain::{LabId, VersionNumber};
 use crate::error::LabError;
+use crate::experiments::store;
 use crate::experiments::{
     self, CHECKS_FILE, ExperimentRow, Private, SOLUTION_FILE, draft_key, editable, notebook_of,
 };
@@ -108,30 +109,13 @@ async fn ask(inference: &dyn InferenceBackend, question: String) -> Result<Strin
         .collect())
 }
 
-async fn draft_row(
-    connection: &mut sqlx::PgConnection,
-    id: Uuid,
-) -> Result<Option<(String, String, OffsetDateTime)>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT solution_key, checks_key, drafted_at FROM labs_experiment_drafts \
-         WHERE experiment_id = $1",
-    )
-    .bind(id)
-    .fetch_optional(connection)
-    .await
-}
-
 async fn experiment(
     connection: &mut sqlx::PgConnection,
     lab: LabId,
     version: i32,
     id: Uuid,
 ) -> Result<ExperimentRow, LabError> {
-    experiments::of_version(connection, lab, version)
-        .await?
-        .into_iter()
-        .find(|row| row.id == id)
-        .ok_or(LabError::ExperimentNotFound)
+    experiments::find(connection, lab, version, id).await
 }
 
 fn text_of(bytes: &[u8]) -> String {
@@ -186,17 +170,13 @@ pub async fn draft(
     blobs.put(&solution_key, notebook_of(&solution)).await?;
     blobs.put(&checks_key, checks.clone().into_bytes()).await?;
     let now = state.clock.now();
-    sqlx::query(
-        "INSERT INTO labs_experiment_drafts (experiment_id, solution_key, checks_key, drafted_by, drafted_at) \
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (experiment_id) DO UPDATE \
-         SET solution_key = $2, checks_key = $3, drafted_by = $4, drafted_at = $5",
+    store::save_draft(
+        &mut *tx,
+        id,
+        (solution_key.as_str(), checks_key.as_str()),
+        caller.user().as_uuid(),
+        now,
     )
-    .bind(id)
-    .bind(solution_key.as_str())
-    .bind(checks_key.as_str())
-    .bind(caller.user().as_uuid())
-    .bind(now)
-    .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(DraftBody {
@@ -216,7 +196,7 @@ pub async fn review(
     let mut connection = state.db.pool().acquire().await?;
     let editing = editable(&mut connection, caller, path).await?;
     experiment(&mut connection, editing.lab, editing.version, id).await?;
-    let (solution, checks, drafted_at) = draft_row(&mut connection, id)
+    let (solution, checks, drafted_at) = store::draft(&mut *connection, id)
         .await?
         .ok_or(LabError::NoDraft)?;
     Ok(DraftBody {
@@ -237,29 +217,15 @@ pub async fn decide(
     let mut tx = state.db.pool().begin().await?;
     let editing = editable(&mut tx, caller, path).await?;
     experiment(&mut tx, editing.lab, editing.version, id).await?;
-    let (solution, checks, _) = draft_row(&mut tx, id).await?.ok_or(LabError::NoDraft)?;
-    sqlx::query("DELETE FROM labs_experiment_drafts WHERE experiment_id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    let (solution, checks, _) = store::draft(&mut *tx, id).await?.ok_or(LabError::NoDraft)?;
+    store::drop_draft(&mut *tx, id).await?;
     if accept {
         for (kind, key) in [(Private::Solution, solution), (Private::Checks, checks)] {
             let bytes = blobs.get(&BlobKey::new(key)?).await?;
             let target = experiments::blob_key(editing.lab, id, kind.file())?;
             blobs.delete(&target).await?;
             blobs.put(&target, bytes).await?;
-            sqlx::query(&format!(
-                "UPDATE labs_experiments SET {} = $2, updated_at = $3 WHERE id = $1",
-                match kind {
-                    Private::Solution => "solution_key",
-                    Private::Checks => "checks_key",
-                }
-            ))
-            .bind(id)
-            .bind(target.as_str())
-            .bind(state.clock.now())
-            .execute(&mut *tx)
-            .await?;
+            experiments::set_key(&mut *tx, id, kind, &target, state.clock.now()).await?;
         }
     }
     tx.commit().await?;

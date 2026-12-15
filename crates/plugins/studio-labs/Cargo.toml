@@ -17,7 +17,6 @@ sha2.workspace = true
 sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-db = { path = "../../studio-db" }
-studio-planner = { path = "../studio-planner" }
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
 thiserror.workspace = true

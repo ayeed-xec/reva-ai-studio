@@ -77,6 +77,8 @@ pub enum LabError {
         "A correction needs an earlier published version of this lab. Publish the first version to a batch instead."
     )]
     NothingToCorrect,
+    #[error("the GPU planner could not be used: {0}")]
+    Planning(String),
     #[error("The lab bundle has no file named {0}.")]
     FileNotFound(String),
     #[error("lab files could not be used: {0}")]

@@ -28,6 +28,7 @@ use studio_ports::fakes::{
 use studio_ports::grading::{CheckResult, GradingOutcome, GradingRun};
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
+use studio_server::planning::PlannerSeats;
 use studio_server::registry::Registry;
 use studio_server::runner::JobRunner;
 use studio_server::{HostState, router};
@@ -104,6 +105,7 @@ impl Host {
             )
             .grading_trials_with(Some(Arc::new(scripted)))
             .drafting_with(Arc::new(drafting))
+            .planning_seats_with(Arc::new(PlannerSeats::new(database.db().pool().clone())))
             .importing_datasets_with(datasets.clone()),
         )])?;
         let clock = Arc::new(ManualClock::starting_at(

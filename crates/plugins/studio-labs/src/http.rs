@@ -165,9 +165,10 @@ fn status_of(error: &LabError) -> (StatusCode, &'static str) {
         LabError::Files(_) | LabError::FileKey(_) => {
             (StatusCode::SERVICE_UNAVAILABLE, "lab_files_unavailable")
         }
-        LabError::Database(_) | LabError::StoredValue(_) | LabError::Users(_) => {
-            (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable")
-        }
+        LabError::Database(_)
+        | LabError::StoredValue(_)
+        | LabError::Users(_)
+        | LabError::Planning(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
     }
 }
 

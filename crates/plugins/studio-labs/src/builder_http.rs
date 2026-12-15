@@ -20,6 +20,7 @@ use crate::revisions::{self, Copy, Correction};
 use crate::team::Acting;
 
 pub(crate) type Drafting = Option<Arc<dyn InferenceBackend>>;
+pub(crate) type Seats = crate::experiments::Seats;
 
 #[derive(Serialize)]
 pub(crate) struct ExperimentList {
@@ -54,11 +55,13 @@ pub(crate) struct DraftDecision {
 
 pub(crate) async fn list(
     State(state): State<PluginState>,
+    Extension(seats): Extension<Seats>,
     caller: Caller,
     Path(path): Path<(LabId, u32)>,
 ) -> Result<Json<ExperimentList>, Problem> {
     let path = version_path(path)?;
-    let (experiments, readiness) = experiments::list(&state, &caller, path).await?;
+    let (experiments, readiness) =
+        experiments::list(&state, seats.as_deref(), &caller, path).await?;
     let changes = experiments::change_notice(
         state.db.pool(),
         path.0,
@@ -74,23 +77,26 @@ pub(crate) async fn list(
 
 pub(crate) async fn add(
     State(state): State<PluginState>,
+    Extension(seats): Extension<Seats>,
     caller: Caller,
     Path(path): Path<(LabId, u32)>,
     Json(body): Json<ExperimentFields>,
 ) -> Result<(StatusCode, Json<ExperimentBody>), Problem> {
-    let added = experiments::add(&state, &caller, version_path(path)?, body).await?;
+    let added =
+        experiments::add(&state, seats.as_deref(), &caller, version_path(path)?, body).await?;
     Ok((StatusCode::CREATED, Json(added)))
 }
 
 pub(crate) async fn edit(
     State(state): State<PluginState>,
+    Extension(seats): Extension<Seats>,
     caller: Caller,
     Path((lab, version, experiment)): Path<(LabId, u32, Uuid)>,
     Json(body): Json<ExperimentFields>,
 ) -> Result<Json<ExperimentBody>, Problem> {
     let path = version_path((lab, version))?;
     Ok(Json(
-        experiments::edit(&state, &caller, path, experiment, body).await?,
+        experiments::edit(&state, seats.as_deref(), &caller, path, (experiment, body)).await?,
     ))
 }
 

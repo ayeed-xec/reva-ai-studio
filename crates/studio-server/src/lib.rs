@@ -15,6 +15,7 @@ pub mod kaggle;
 pub mod live;
 mod not_set_up;
 pub mod notebooks;
+pub mod planning;
 pub mod private_models;
 pub mod registry;
 pub mod router;

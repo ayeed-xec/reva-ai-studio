@@ -35,6 +35,7 @@ use studio_ports::datasets::DatasetImports;
 use studio_ports::grading::GradingRunner;
 use studio_ports::inference::InferenceBackend;
 use studio_ports::live_class::{ModelUse, WorkProgress};
+use studio_ports::planning::SeatPlanner;
 use studio_ports::roster::Roster;
 use studio_ports::submissions::Submissions;
 
@@ -62,6 +63,7 @@ pub struct Labs {
     grader: library::trial::Grader,
     imports: Option<Arc<dyn DatasetImports>>,
     drafter: drafting::Drafter,
+    seats: experiments::Seats,
 }
 
 impl Labs {
@@ -81,12 +83,19 @@ impl Labs {
             grader: None,
             imports: None,
             drafter: None,
+            seats: None,
         }
     }
 
     #[must_use]
     pub fn grading_trials_with(mut self, grader: Option<Arc<dyn GradingRunner>>) -> Self {
         self.grader = grader;
+        self
+    }
+
+    #[must_use]
+    pub fn planning_seats_with(mut self, seats: Arc<dyn SeatPlanner>) -> Self {
+        self.seats = Some(seats);
         self
     }
 
@@ -100,6 +109,15 @@ impl Labs {
     pub fn importing_datasets_with(mut self, imports: Arc<dyn DatasetImports>) -> Self {
         self.imports = Some(imports);
         self
+    }
+}
+
+impl Labs {
+    fn builder_extensions(&self) -> (Extension<drafting::Drafter>, Extension<experiments::Seats>) {
+        (
+            Extension(self.drafter.clone()),
+            Extension(self.seats.clone()),
+        )
     }
 }
 
@@ -228,7 +246,7 @@ impl Plugin for Labs {
                     .layer::<_, Infallible>(files.clone())
                     .layer(roster),
             );
-        let routes = builder_routes(routes, files.clone(), Extension(self.drafter.clone()));
+        let routes = builder_routes(routes, files.clone(), self.builder_extensions());
         let routes = library_routes(routes, files);
         match &self.imports {
             Some(imports) => dataset_routes(routes, Extension(Arc::clone(imports))),
@@ -287,18 +305,22 @@ fn dataset_routes(routes: Routes, imports: Extension<Arc<dyn DatasetImports>>) -
 fn builder_routes(
     routes: Routes,
     files: Extension<Arc<dyn BlobStore>>,
-    drafting: Extension<drafting::Drafter>,
+    (drafting, seats): (Extension<drafting::Drafter>, Extension<experiments::Seats>),
 ) -> Routes {
     routes
         .route(
             "/labs/{lab}/versions/{version}/experiments",
             PUBLISH,
-            get(builder_http::list).post(builder_http::add),
+            get(builder_http::list)
+                .post(builder_http::add)
+                .layer(seats.clone()),
         )
         .route(
             "/labs/{lab}/versions/{version}/experiments/{experiment}",
             PUBLISH,
-            put(builder_http::edit).delete(builder_http::remove),
+            put(builder_http::edit)
+                .delete(builder_http::remove)
+                .layer(seats),
         )
         .route(
             "/labs/{lab}/versions/{version}/experiments/{experiment}/solution",

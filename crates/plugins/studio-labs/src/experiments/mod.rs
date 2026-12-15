@@ -1,25 +1,44 @@
+pub(crate) mod store;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::types::Json;
-use sqlx::{FromRow, PgConnection, PgExecutor};
-use studio_planner::capacity as planner;
-use studio_planner::contract::{AiHelp, Device};
-use studio_planner::settings::{PlannerSettings, SETTINGS_NAME};
+use sqlx::PgConnection;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::blobs::{BlobError, BlobKey, BlobStore};
+use studio_ports::planning::{SeatPlan, SeatPlanner};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub(crate) use self::store::ExperimentRow;
+use self::store::NewFields;
 use crate::access::Need;
 use crate::domain::{Invalid, LabId, VersionNumber};
 use crate::error::LabError;
 use crate::service::reached_lab;
-use crate::store::{self, stored_number};
+use crate::store::{self as lab_store, stored_number};
 
 pub const SOLUTION_FILE: &str = "solution.ipynb";
 pub const CHECKS_FILE: &str = "checks.py";
 const MAX_NAMES: usize = 20;
 const MAX_TEXT: usize = 20_000;
+
+pub(crate) type Seats = Option<std::sync::Arc<dyn SeatPlanner>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Device {
+    Cpu,
+    Gpu,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiHelp {
+    #[default]
+    Full,
+    Hints,
+    Off,
+}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ExperimentFields {
@@ -40,33 +59,6 @@ pub struct ExperimentFields {
     pub ai_help: AiHelp,
 }
 
-#[derive(Clone, Debug, FromRow)]
-pub(crate) struct ExperimentRow {
-    pub id: Uuid,
-    pub position: i32,
-    pub title: String,
-    pub aim: String,
-    pub instructions: String,
-    pub required_names: Json<Vec<String>>,
-    pub device: String,
-    pub minutes: i32,
-    pub dataset_id: Option<String>,
-    pub marks: i32,
-    pub ai_help: String,
-    pub solution_key: Option<String>,
-    pub checks_key: Option<String>,
-    pub measured_seconds: Option<i32>,
-    pub measured_memory_mb: Option<i32>,
-    pub measured_at: Option<OffsetDateTime>,
-    pub has_draft: bool,
-}
-
-const COLUMNS: &str = "e.id, e.position, e.title, e.aim, e.instructions, \
-     e.required_names, e.device::text AS device, e.minutes, e.dataset_id, e.marks, \
-     e.ai_help::text AS ai_help, e.solution_key, e.checks_key, e.measured_seconds, \
-     e.measured_memory_mb, e.measured_at, \
-     EXISTS (SELECT 1 FROM labs_experiment_drafts d WHERE d.experiment_id = e.id) AS has_draft";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Measured {
     pub seconds: u32,
@@ -81,6 +73,17 @@ pub struct Planning {
     pub slots_per_student: Option<u32>,
     pub seats: u32,
     pub memory_too_high: bool,
+}
+
+impl From<SeatPlan> for Planning {
+    fn from(plan: SeatPlan) -> Self {
+        Self {
+            memory_with_margin_mb: plan.memory_with_margin_mb,
+            slots_per_student: plan.slots_per_student,
+            seats: plan.seats,
+            memory_too_high: plan.memory_too_high(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -186,6 +189,14 @@ fn invalid(field: &'static str, reason: &str) -> LabError {
     LabError::Invalid(Invalid::new(field, reason))
 }
 
+fn python_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 impl ExperimentFields {
     pub fn validated(mut self) -> Result<Self, LabError> {
         self.title = self.title.trim().to_owned();
@@ -213,14 +224,9 @@ impl ExperimentFields {
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty())
             .collect();
-        let python_name = |name: &String| {
-            let mut chars = name.chars();
-            chars
-                .next()
-                .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-                && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        };
-        if self.required_names.len() > MAX_NAMES || !self.required_names.iter().all(python_name) {
+        if self.required_names.len() > MAX_NAMES
+            || !self.required_names.iter().all(|name| python_name(name))
+        {
             return Err(invalid(
                 "required_names",
                 "Required names must be Python names such as train_model or accuracy, at most 20.",
@@ -232,17 +238,19 @@ impl ExperimentFields {
             .filter(|id| !id.is_empty());
         Ok(self)
     }
-}
 
-pub(crate) fn planning(memory_mb: u32, settings: &PlannerSettings) -> Planning {
-    let slots = planner::slots_per_student(memory_mb, settings);
-    let with_margin =
-        u64::from(memory_mb) * u64::from(settings.memory_margin_percent.saturating_add(100)) / 100;
-    Planning {
-        memory_with_margin_mb: u32::try_from(with_margin).unwrap_or(u32::MAX),
-        slots_per_student: slots,
-        seats: slots.map_or(0, |slots| planner::seats(settings.lab_shares(), slots)),
-        memory_too_high: slots.is_none(),
+    fn stored(&self) -> Result<NewFields<'_>, LabError> {
+        Ok(NewFields {
+            title: &self.title,
+            aim: &self.aim,
+            instructions: &self.instructions,
+            required_names: &self.required_names,
+            device: device_text(self.device),
+            minutes: stored_number(self.minutes, "minutes")?,
+            dataset_id: self.dataset_id.as_deref(),
+            marks: stored_number(self.marks, "marks")?,
+            ai_help: ai_help_text(self.ai_help),
+        })
     }
 }
 
@@ -250,10 +258,10 @@ impl ExperimentRow {
     fn measured(&self) -> Result<Option<Measured>, LabError> {
         match (self.measured_seconds, self.measured_at) {
             (Some(seconds), Some(at)) => Ok(Some(Measured {
-                seconds: store::read_number(seconds, "measured_seconds")?,
+                seconds: lab_store::read_number(seconds, "measured_seconds")?,
                 memory_mb: self
                     .measured_memory_mb
-                    .map(|memory| store::read_number(memory, "measured_memory_mb"))
+                    .map(|memory| lab_store::read_number(memory, "measured_memory_mb"))
                     .transpose()?,
                 at,
             })),
@@ -261,24 +269,33 @@ impl ExperimentRow {
         }
     }
 
-    pub(crate) fn body(&self, settings: &PlannerSettings) -> Result<ExperimentBody, LabError> {
+    async fn body(&self, seats: Option<&dyn SeatPlanner>) -> Result<ExperimentBody, LabError> {
         let device = device_of(&self.device)?;
         let measured = self.measured()?;
-        let planning = match (device, measured.and_then(|measured| measured.memory_mb)) {
-            (Device::Gpu, Some(memory)) => Some(planning(memory, settings)),
+        let planning = match (
+            device,
+            measured.and_then(|measured| measured.memory_mb),
+            seats,
+        ) {
+            (Device::Gpu, Some(memory), Some(seats)) => Some(Planning::from(
+                seats
+                    .plan(memory)
+                    .await
+                    .map_err(|error| LabError::Planning(error.to_string()))?,
+            )),
             _ => None,
         };
         Ok(ExperimentBody {
             id: self.id,
-            position: store::read_number(self.position, "position")?,
+            position: lab_store::read_number(self.position, "position")?,
             title: self.title.clone(),
             aim: self.aim.clone(),
             instructions: self.instructions.clone(),
             required_names: self.required_names.0.clone(),
             device,
-            minutes: store::read_number(self.minutes, "minutes")?,
+            minutes: lab_store::read_number(self.minutes, "minutes")?,
             dataset_id: self.dataset_id.clone(),
-            marks: store::read_number(self.marks, "marks")?,
+            marks: lab_store::read_number(self.marks, "marks")?,
             ai_help: ai_help_of(&self.ai_help)?,
             has_solution: self.solution_key.is_some(),
             has_checks: self.checks_key.is_some(),
@@ -290,15 +307,15 @@ impl ExperimentRow {
 
     pub(crate) fn for_students(&self) -> Result<StudentExperiment, LabError> {
         Ok(StudentExperiment {
-            position: store::read_number(self.position, "position")?,
+            position: lab_store::read_number(self.position, "position")?,
             title: self.title.clone(),
             aim: self.aim.clone(),
             instructions: self.instructions.clone(),
             required_names: self.required_names.0.clone(),
             device: device_of(&self.device)?,
-            minutes: store::read_number(self.minutes, "minutes")?,
+            minutes: lab_store::read_number(self.minutes, "minutes")?,
             dataset_id: self.dataset_id.clone(),
-            marks: store::read_number(self.marks, "marks")?,
+            marks: lab_store::read_number(self.marks, "marks")?,
             ai_help: ai_help_of(&self.ai_help)?,
         })
     }
@@ -317,51 +334,23 @@ impl ExperimentRow {
     }
 }
 
-pub(crate) async fn load_settings(
-    executor: impl PgExecutor<'_>,
-) -> Result<PlannerSettings, LabError> {
-    let value: Option<Value> =
-        sqlx::query_scalar("SELECT value FROM studio_settings WHERE name = $1")
-            .bind(SETTINGS_NAME)
-            .fetch_optional(executor)
-            .await?;
-    Ok(value
-        .and_then(|value| serde_json::from_value::<PlannerSettings>(value).ok())
-        .filter(PlannerSettings::is_valid)
-        .unwrap_or_default())
-}
-
 pub(crate) async fn of_version(
-    executor: impl PgExecutor<'_>,
+    executor: impl sqlx::PgExecutor<'_>,
     lab: LabId,
     version: i32,
-) -> Result<Vec<ExperimentRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
-        "SELECT {COLUMNS} FROM labs_experiments e WHERE e.lab_id = $1 AND e.lab_version = $2 \
-         ORDER BY e.position"
-    ))
-    .bind(lab.as_uuid())
-    .bind(version)
-    .fetch_all(executor)
-    .await
+) -> Result<Vec<ExperimentRow>, LabError> {
+    Ok(store::of_version(executor, lab, version).await?)
 }
 
-async fn find(
-    executor: impl PgExecutor<'_>,
+pub(crate) async fn find(
+    executor: impl sqlx::PgExecutor<'_>,
     lab: LabId,
     version: i32,
     id: Uuid,
 ) -> Result<ExperimentRow, LabError> {
-    sqlx::query_as(&format!(
-        "SELECT {COLUMNS} FROM labs_experiments e \
-         WHERE e.lab_id = $1 AND e.lab_version = $2 AND e.id = $3"
-    ))
-    .bind(lab.as_uuid())
-    .bind(version)
-    .bind(id)
-    .fetch_optional(executor)
-    .await?
-    .ok_or(LabError::ExperimentNotFound)
+    store::find(executor, lab, version, id)
+        .await?
+        .ok_or(LabError::ExperimentNotFound)
 }
 
 pub(crate) fn blob_key(lab: LabId, experiment: Uuid, name: &str) -> Result<BlobKey, LabError> {
@@ -392,7 +381,7 @@ pub(crate) async fn editable(
     (lab, number): (LabId, VersionNumber),
 ) -> Result<Editing, LabError> {
     let lab = reached_lab(connection, caller, lab, Need::Edit).await?;
-    store::lock_version(connection, lab.id, number)
+    lab_store::lock_version(connection, lab.id, number)
         .await?
         .ok_or(LabError::VersionNotFound(number.get()))?
         .ensure_draft(&lab.slug)?;
@@ -402,38 +391,35 @@ pub(crate) async fn editable(
     })
 }
 
-pub(crate) async fn visible(
+async fn visible(
     connection: &mut PgConnection,
     caller: &Caller,
     (lab, number): (LabId, VersionNumber),
 ) -> Result<(LabId, i32), LabError> {
     let lab = reached_lab(connection, caller, lab, Need::See).await?;
     let version = stored_number(number.get(), "version")?;
-    let exists: Option<i32> =
-        sqlx::query_scalar("SELECT number FROM labs_versions WHERE lab_id = $1 AND number = $2")
-            .bind(lab.id.as_uuid())
-            .bind(version)
-            .fetch_optional(&mut *connection)
-            .await?;
-    exists.ok_or(LabError::VersionNotFound(number.get()))?;
+    if !store::version_exists(&mut *connection, lab.id, version).await? {
+        return Err(LabError::VersionNotFound(number.get()));
+    }
     Ok((lab.id, version))
 }
 
 pub async fn list(
     state: &PluginState,
+    seats: Option<&dyn SeatPlanner>,
     caller: &Caller,
     path: (LabId, VersionNumber),
 ) -> Result<(Vec<ExperimentBody>, Readiness), LabError> {
     let mut connection = state.db.pool().acquire().await?;
     let (lab, version) = visible(&mut connection, caller, path).await?;
-    let settings = load_settings(&mut *connection).await?;
-    let rows = of_version(&mut *connection, lab, version).await?;
-    let bodies = rows
-        .iter()
-        .map(|row| row.body(&settings))
-        .collect::<Result<Vec<_>, _>>()?;
-    let trial_passed = trial_passed(&mut *connection, lab, version).await?;
-    Ok((bodies.clone(), readiness(&bodies, trial_passed)))
+    let rows = store::of_version(&mut *connection, lab, version).await?;
+    let mut bodies = Vec::new();
+    for row in &rows {
+        bodies.push(row.body(seats).await?);
+    }
+    let trial_passed = store::trial_passed(&mut *connection, lab, version).await?;
+    let readiness = readiness(&bodies, trial_passed);
+    Ok((bodies, readiness))
 }
 
 pub(crate) fn readiness(experiments: &[ExperimentBody], trial_passed: bool) -> Readiness {
@@ -449,16 +435,20 @@ pub(crate) fn readiness(experiments: &[ExperimentBody], trial_passed: bool) -> R
         if experiment.device != Device::Gpu {
             continue;
         }
-        match &experiment.planning {
-            None => warnings.push(format!(
+        match (&experiment.planning, &experiment.measured) {
+            (None, None) => warnings.push(format!(
                 "{} has not been measured on a GPU yet. Run a trial before booking.",
                 experiment.title
             )),
-            Some(planning) if planning.memory_too_high => warnings.push(format!(
+            (None, Some(_)) => warnings.push(format!(
+                "The trial of {} could not report its GPU memory, so the seats are not known yet.",
+                experiment.title
+            )),
+            (Some(planning), _) if planning.memory_too_high => warnings.push(format!(
                 "{} needs about {} MB of GPU memory with the safety margin, more than one GPU share. Reduce the model or batch size before booking.",
                 experiment.title, planning.memory_with_margin_mb
             )),
-            Some(planning) => {
+            (Some(planning), _) => {
                 seats = Some(seats.map_or(planning.seats, |seats| seats.min(planning.seats)));
             }
         }
@@ -471,43 +461,24 @@ pub(crate) fn readiness(experiments: &[ExperimentBody], trial_passed: bool) -> R
 }
 
 pub(crate) async fn trial_passed(
-    executor: impl PgExecutor<'_>,
+    executor: impl sqlx::PgExecutor<'_>,
     lab: LabId,
     version: i32,
-) -> Result<bool, sqlx::Error> {
-    let passed: Option<bool> = sqlx::query_scalar(
-        "SELECT t.outcome = 'checked' AND NOT EXISTS ( \
-             SELECT 1 FROM jsonb_array_elements(t.checks) c WHERE NOT (c->>'passed')::boolean) \
-         FROM labs_trials t \
-         WHERE t.lab_id = $1 AND t.lab_version = $2 AND t.outcome IS NOT NULL \
-           AND t.started_at >= COALESCE(( \
-               SELECT max(e.updated_at) FROM labs_experiments e \
-               WHERE e.lab_id = $1 AND e.lab_version = $2), '-infinity') \
-         ORDER BY t.started_at DESC LIMIT 1",
-    )
-    .bind(lab.as_uuid())
-    .bind(version)
-    .fetch_optional(executor)
-    .await?;
-    Ok(passed.unwrap_or(false))
+) -> Result<bool, LabError> {
+    Ok(store::trial_passed(executor, lab, version).await?)
 }
 
 pub(crate) async fn count(
-    executor: impl PgExecutor<'_>,
+    executor: impl sqlx::PgExecutor<'_>,
     lab: LabId,
     version: i32,
-) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT count(*) FROM labs_experiments WHERE lab_id = $1 AND lab_version = $2",
-    )
-    .bind(lab.as_uuid())
-    .bind(version)
-    .fetch_one(executor)
-    .await
+) -> Result<i64, LabError> {
+    Ok(store::count(executor, lab, version).await?)
 }
 
 pub async fn add(
     state: &PluginState,
+    seats: Option<&dyn SeatPlanner>,
     caller: &Caller,
     path: (LabId, VersionNumber),
     fields: ExperimentFields,
@@ -515,76 +486,34 @@ pub async fn add(
     let fields = fields.validated()?;
     let mut tx = state.db.pool().begin().await?;
     let editing = editable(&mut tx, caller, path).await?;
-    let position: i32 = sqlx::query_scalar(
-        "SELECT COALESCE(max(position) + 1, 0) FROM labs_experiments \
-         WHERE lab_id = $1 AND lab_version = $2",
-    )
-    .bind(editing.lab.as_uuid())
-    .bind(editing.version)
-    .fetch_one(&mut *tx)
-    .await?;
     let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO labs_experiments (id, lab_id, lab_version, position, title, aim, instructions, \
-         required_names, device, minutes, dataset_id, marks, ai_help, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::labs_device, $10, $11, $12, \
-         $13::labs_ai_help, $14, $14)",
+    store::insert(
+        &mut *tx,
+        (editing.lab, editing.version, id),
+        &fields.stored()?,
+        state.clock.now(),
     )
-    .bind(id)
-    .bind(editing.lab.as_uuid())
-    .bind(editing.version)
-    .bind(position)
-    .bind(&fields.title)
-    .bind(&fields.aim)
-    .bind(&fields.instructions)
-    .bind(Json(&fields.required_names))
-    .bind(device_text(fields.device))
-    .bind(stored_number(fields.minutes, "minutes")?)
-    .bind(&fields.dataset_id)
-    .bind(stored_number(fields.marks, "marks")?)
-    .bind(ai_help_text(fields.ai_help))
-    .bind(state.clock.now())
-    .execute(&mut *tx)
     .await?;
-    let settings = load_settings(&mut *tx).await?;
     let row = find(&mut *tx, editing.lab, editing.version, id).await?;
     tx.commit().await?;
-    row.body(&settings)
+    row.body(seats).await
 }
 
 pub async fn edit(
     state: &PluginState,
+    seats: Option<&dyn SeatPlanner>,
     caller: &Caller,
     path: (LabId, VersionNumber),
-    id: Uuid,
-    fields: ExperimentFields,
+    (id, fields): (Uuid, ExperimentFields),
 ) -> Result<ExperimentBody, LabError> {
     let fields = fields.validated()?;
     let mut tx = state.db.pool().begin().await?;
     let editing = editable(&mut tx, caller, path).await?;
     find(&mut *tx, editing.lab, editing.version, id).await?;
-    sqlx::query(
-        "UPDATE labs_experiments SET title = $2, aim = $3, instructions = $4, required_names = $5, \
-         device = $6::labs_device, minutes = $7, dataset_id = $8, marks = $9, \
-         ai_help = $10::labs_ai_help, updated_at = $11 WHERE id = $1",
-    )
-    .bind(id)
-    .bind(&fields.title)
-    .bind(&fields.aim)
-    .bind(&fields.instructions)
-    .bind(Json(&fields.required_names))
-    .bind(device_text(fields.device))
-    .bind(stored_number(fields.minutes, "minutes")?)
-    .bind(&fields.dataset_id)
-    .bind(stored_number(fields.marks, "marks")?)
-    .bind(ai_help_text(fields.ai_help))
-    .bind(state.clock.now())
-    .execute(&mut *tx)
-    .await?;
-    let settings = load_settings(&mut *tx).await?;
+    store::update(&mut *tx, id, &fields.stored()?, state.clock.now()).await?;
     let row = find(&mut *tx, editing.lab, editing.version, id).await?;
     tx.commit().await?;
-    row.body(&settings)
+    row.body(seats).await
 }
 
 pub async fn remove(
@@ -596,19 +525,13 @@ pub async fn remove(
     let mut tx = state.db.pool().begin().await?;
     let editing = editable(&mut tx, caller, path).await?;
     let removed = find(&mut *tx, editing.lab, editing.version, id).await?;
-    sqlx::query("DELETE FROM labs_experiments WHERE id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query(
-        "UPDATE labs_experiments SET position = position - 1, updated_at = $4 \
-         WHERE lab_id = $1 AND lab_version = $2 AND position > $3",
+    store::delete(&mut *tx, id).await?;
+    store::close_gap(
+        &mut *tx,
+        (editing.lab, editing.version),
+        removed.position,
+        state.clock.now(),
     )
-    .bind(editing.lab.as_uuid())
-    .bind(editing.version)
-    .bind(removed.position)
-    .bind(state.clock.now())
-    .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(())
@@ -627,13 +550,20 @@ impl Private {
             Self::Checks => CHECKS_FILE,
         }
     }
+}
 
-    fn column(self) -> &'static str {
-        match self {
-            Self::Solution => "solution_key",
-            Self::Checks => "checks_key",
-        }
+pub(crate) async fn set_key(
+    executor: impl sqlx::PgExecutor<'_>,
+    id: Uuid,
+    kind: Private,
+    key: &BlobKey,
+    now: OffsetDateTime,
+) -> Result<(), LabError> {
+    match kind {
+        Private::Solution => store::set_solution_key(executor, id, key.as_str(), now).await?,
+        Private::Checks => store::set_checks_key(executor, id, key.as_str(), now).await?,
     }
+    Ok(())
 }
 
 pub fn notebook_of(code: &str) -> Vec<u8> {
@@ -666,25 +596,6 @@ pub(crate) fn solution_notebook(bytes: Vec<u8>) -> Result<Vec<u8>, LabError> {
         )
     })?;
     Ok(notebook_of(&code))
-}
-
-async fn set_key(
-    executor: impl PgExecutor<'_>,
-    id: Uuid,
-    kind: Private,
-    key: &BlobKey,
-    now: OffsetDateTime,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(&format!(
-        "UPDATE labs_experiments SET {} = $2, updated_at = $3 WHERE id = $1",
-        kind.column()
-    ))
-    .bind(id)
-    .bind(key.as_str())
-    .bind(now)
-    .execute(executor)
-    .await?;
-    Ok(())
 }
 
 pub async fn store_private(
@@ -730,6 +641,25 @@ pub async fn read_private(
     Ok(blobs.get(&BlobKey::new(key)?).await?)
 }
 
+async fn copied_blob(
+    blobs: &dyn BlobStore,
+    key: Option<&String>,
+    target: BlobKey,
+) -> Result<Option<String>, LabError> {
+    let Some(key) = key else {
+        return Ok(None);
+    };
+    match blobs.get(&BlobKey::new(key.clone())?).await {
+        Ok(bytes) => {
+            blobs.delete(&target).await?;
+            blobs.put(&target, bytes).await?;
+            Ok(Some(target.to_string()))
+        }
+        Err(BlobError::NotFound(_)) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub(crate) async fn copy_rows(
     connection: &mut PgConnection,
     blobs: &dyn BlobStore,
@@ -737,46 +667,27 @@ pub(crate) async fn copy_rows(
     to: (LabId, i32),
     now: OffsetDateTime,
 ) -> Result<(), LabError> {
-    for row in of_version(&mut *connection, from.0, from.1).await? {
+    for row in store::of_version(&mut *connection, from.0, from.1).await? {
         let id = Uuid::now_v7();
-        let mut keys = Vec::new();
-        for (key, kind) in [
-            (&row.solution_key, Private::Solution),
-            (&row.checks_key, Private::Checks),
-        ] {
-            keys.push(match key {
-                Some(key) => {
-                    let target = blob_key(to.0, id, kind.file())?;
-                    match blobs.get(&BlobKey::new(key.clone())?).await {
-                        Ok(bytes) => {
-                            blobs.delete(&target).await?;
-                            blobs.put(&target, bytes).await?;
-                            Some(target.to_string())
-                        }
-                        Err(BlobError::NotFound(_)) => None,
-                        Err(error) => return Err(error.into()),
-                    }
-                }
-                None => None,
-            });
-        }
-        sqlx::query(
-            "INSERT INTO labs_experiments (id, lab_id, lab_version, position, title, aim, \
-             instructions, required_names, device, minutes, dataset_id, marks, ai_help, \
-             solution_key, checks_key, measured_seconds, measured_memory_mb, measured_at, \
-             created_at, updated_at) \
-             SELECT $1, $2, $3, position, title, aim, instructions, required_names, device, \
-             minutes, dataset_id, marks, ai_help, $4, $5, measured_seconds, measured_memory_mb, \
-             measured_at, $6, $6 FROM labs_experiments WHERE id = $7",
+        let solution = copied_blob(
+            blobs,
+            row.solution_key.as_ref(),
+            blob_key(to.0, id, SOLUTION_FILE)?,
         )
-        .bind(id)
-        .bind(to.0.as_uuid())
-        .bind(to.1)
-        .bind(&keys[0])
-        .bind(&keys[1])
-        .bind(now)
-        .bind(row.id)
-        .execute(&mut *connection)
+        .await?;
+        let checks = copied_blob(
+            blobs,
+            row.checks_key.as_ref(),
+            blob_key(to.0, id, CHECKS_FILE)?,
+        )
+        .await?;
+        store::insert_copy(
+            &mut *connection,
+            row.id,
+            (to.0, to.1, id),
+            (solution.as_deref(), checks.as_deref()),
+            now,
+        )
         .await?;
     }
     Ok(())
@@ -828,68 +739,53 @@ pub(crate) fn changes(before: &[ExperimentRow], after: &[ExperimentRow]) -> Vec<
     changes
 }
 
-#[derive(FromRow)]
-struct ChangeRow {
-    version: i32,
-    from_version: i32,
-    note: String,
-    changes: Json<Vec<ExperimentChange>>,
-    moved_assignments: i32,
-    created_at: OffsetDateTime,
-}
-
 pub(crate) async fn change_notice(
-    executor: impl PgExecutor<'_>,
+    executor: impl sqlx::PgExecutor<'_>,
     lab: LabId,
     version: i32,
 ) -> Result<Option<ChangeNotice>, LabError> {
-    let row: Option<ChangeRow> = sqlx::query_as(
-        "SELECT version, from_version, note, changes, moved_assignments, created_at \
-         FROM labs_version_changes WHERE lab_id = $1 AND version = $2",
-    )
-    .bind(lab.as_uuid())
-    .bind(version)
-    .fetch_optional(executor)
-    .await?;
-    row.map(|row| {
-        Ok(ChangeNotice {
-            version: store::read_number(row.version, "version")?,
-            from_version: store::read_number(row.from_version, "from_version")?,
-            note: row.note,
-            changes: row.changes.0,
-            moved_assignments: store::read_number(row.moved_assignments, "moved_assignments")?,
-            at: row.created_at,
+    store::change(executor, lab, version)
+        .await?
+        .map(|row| {
+            Ok(ChangeNotice {
+                version: lab_store::read_number(row.version, "version")?,
+                from_version: lab_store::read_number(row.from_version, "from_version")?,
+                note: row.note,
+                changes: row.changes.0,
+                moved_assignments: lab_store::read_number(
+                    row.moved_assignments,
+                    "moved_assignments",
+                )?,
+                at: row.created_at,
+            })
         })
-    })
-    .transpose()
+        .transpose()
 }
 
 pub(crate) async fn record_measurement(
-    executor: impl PgExecutor<'_>,
+    executor: impl sqlx::PgExecutor<'_>,
     id: Uuid,
     seconds: u32,
     memory_mb: Option<u32>,
     at: OffsetDateTime,
 ) -> Result<(), LabError> {
-    sqlx::query(
-        "UPDATE labs_experiments SET measured_seconds = $2, measured_memory_mb = $3, \
-         measured_at = $4 WHERE id = $1",
-    )
-    .bind(id)
-    .bind(stored_number(seconds, "measured_seconds")?)
-    .bind(
+    store::record_measurement(
+        executor,
+        id,
+        stored_number(seconds, "measured_seconds")?,
         memory_mb
             .map(|memory| stored_number(memory, "measured_memory_mb"))
             .transpose()?,
+        at,
     )
-    .bind(at)
-    .execute(executor)
     .await?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use sqlx::types::Json;
+
     use super::*;
 
     fn row(title: &str, minutes: i32, solution: bool) -> ExperimentRow {
@@ -944,19 +840,44 @@ mod tests {
     }
 
     #[test]
-    fn measured_memory_maps_to_the_planner_seats() {
-        let settings = PlannerSettings::default();
+    fn a_gpu_experiment_too_big_for_a_share_warns_and_the_smallest_seat_count_wins() {
+        let gpu = |title: &str, planning: Option<Planning>| ExperimentBody {
+            id: Uuid::nil(),
+            position: 0,
+            title: title.to_owned(),
+            aim: String::new(),
+            instructions: String::new(),
+            required_names: Vec::new(),
+            device: Device::Gpu,
+            minutes: 30,
+            dataset_id: None,
+            marks: 0,
+            ai_help: AiHelp::Full,
+            has_solution: true,
+            has_checks: true,
+            has_draft: false,
+            measured: None,
+            planning,
+        };
+        let plan = |slots: Option<u32>, seats: u32| Planning {
+            memory_with_margin_mb: 1,
+            slots_per_student: slots,
+            seats,
+            memory_too_high: slots.is_none(),
+        };
 
-        let small = planning(4_000, &settings);
-        let half = planning(9_000, &settings);
-        let whole = planning(18_000, &settings);
-        let huge = planning(30_000, &settings);
+        let ready = readiness(
+            &[
+                gpu("Small", Some(plan(Some(1), 32))),
+                gpu("Half", Some(plan(Some(2), 16))),
+                gpu("Huge", Some(plan(None, 0))),
+            ],
+            true,
+        );
 
-        assert_eq!((small.slots_per_student, small.seats), (Some(1), 32));
-        assert_eq!((half.slots_per_student, half.seats), (Some(2), 16));
-        assert_eq!((whole.slots_per_student, whole.seats), (Some(4), 8));
-        assert!(huge.memory_too_high);
-        assert_eq!(huge.seats, 0);
+        assert_eq!(ready.seats, Some(16));
+        assert_eq!(ready.warnings.len(), 1);
+        assert!(ready.warnings[0].starts_with("Huge needs about"));
     }
 
     #[test]

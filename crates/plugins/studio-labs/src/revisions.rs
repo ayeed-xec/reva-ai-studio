@@ -1,5 +1,4 @@
 use sqlx::PgConnection;
-use sqlx::types::Json;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::blobs::BlobStore;
 
@@ -10,6 +9,7 @@ use crate::domain::{
     Lab, LabId, LabSlug, LabTitle, Summary, VersionNumber, ensure_bundle_complete,
 };
 use crate::error::LabError;
+use crate::experiments::store as experiment_store;
 use crate::experiments::{self, ChangeNotice};
 use crate::service::{create_lab, reached_lab};
 use crate::store::{self, stored_number};
@@ -80,14 +80,11 @@ pub(crate) async fn ensure_tried(
     if !acknowledged_untested {
         return Err(LabError::TrialRequired);
     }
-    sqlx::query(
-        "UPDATE labs_versions SET untested_acknowledged_by = $3 \
-         WHERE lab_id = $1 AND number = $2 AND published_at IS NULL",
+    experiment_store::acknowledge_untested(
+        &mut *connection,
+        (lab, version),
+        caller.user().as_uuid(),
     )
-    .bind(lab.as_uuid())
-    .bind(version)
-    .bind(caller.user().as_uuid())
-    .execute(&mut *connection)
     .await?;
     Ok(())
 }
@@ -113,15 +110,9 @@ pub async fn correct(
         .ok_or(LabError::VersionNotFound(number.get()))?
         .ensure_draft(&lab.slug)?;
     let version = stored_number(number.get(), "version")?;
-    let from: Option<i32> = sqlx::query_scalar(
-        "SELECT max(number) FROM labs_versions \
-         WHERE lab_id = $1 AND number < $2 AND published_at IS NOT NULL",
-    )
-    .bind(lab.id.as_uuid())
-    .bind(version)
-    .fetch_one(&mut *tx)
-    .await?;
-    let from = from.ok_or(LabError::NothingToCorrect)?;
+    let from = experiment_store::latest_published_before(&mut *tx, lab.id, version)
+        .await?
+        .ok_or(LabError::NothingToCorrect)?;
     ensure_bundle_complete(&bundle::files(blobs, lab.id, number).await?)?;
     ensure_tried(
         &mut tx,
@@ -135,31 +126,21 @@ pub async fn correct(
     let changes = experiments::changes(&before, &after);
     let now = state.clock.now();
     store::mark_published(&mut *tx, lab.id, number, now).await?;
-    let moved = sqlx::query(
-        "UPDATE labs_assignments SET version = $3, updated_at = $4 \
-         WHERE lab_id = $1 AND version = $2",
-    )
-    .bind(lab.id.as_uuid())
-    .bind(from)
-    .bind(version)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    let moved = experiment_store::move_assignments(&mut *tx, lab.id, (from, version), now).await?;
     let moved = i32::try_from(moved).map_err(|_| LabError::StoredValue("moved_assignments"))?;
-    sqlx::query(
-        "INSERT INTO labs_version_changes (lab_id, version, from_version, changes, note, \
-         moved_assignments, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    experiment_store::insert_change(
+        &mut *tx,
+        &experiment_store::NewChange {
+            lab: lab.id,
+            version,
+            from_version: from,
+            changes: &changes,
+            note: correction.note.trim(),
+            moved_assignments: moved,
+            created_by: caller.user().as_uuid(),
+            at: now,
+        },
     )
-    .bind(lab.id.as_uuid())
-    .bind(version)
-    .bind(from)
-    .bind(Json(&changes))
-    .bind(correction.note.trim())
-    .bind(moved)
-    .bind(caller.user().as_uuid())
-    .bind(now)
-    .execute(&mut *tx)
     .await?;
     let notice = experiments::change_notice(&mut *tx, lab.id, version)
         .await?

@@ -161,8 +161,7 @@ pub(crate) async fn page(
     .await?;
     let pool = state.db.pool();
     let experiments = experiments::of_version(pool, row.lab_id, row.version)
-        .await
-        .map_err(crate::error::LabError::from)?
+        .await?
         .iter()
         .map(experiments::ExperimentRow::for_students)
         .collect::<Result<_, _>>()?;
