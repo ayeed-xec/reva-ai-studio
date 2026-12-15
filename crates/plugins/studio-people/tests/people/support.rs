@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -14,7 +14,8 @@ use studio_auth::service;
 use studio_db::TestDb;
 use studio_observability::Metrics;
 use studio_people::People;
-use studio_plugin::{Clock, EventBus, ManualClock, PluginState};
+use studio_plugin::events::{AccountDisabled, NotificationRequested};
+use studio_plugin::{Clock, EventBus, ManualClock, PluginState, Subscription};
 use studio_server::registry::Registry;
 use studio_server::{HostState, router};
 use time::OffsetDateTime;
@@ -29,6 +30,8 @@ const PASSWORD: &str = "fixture password for every persona";
 pub struct Host {
     app: Router,
     pub clock: Arc<ManualClock>,
+    pub told: Arc<Mutex<Vec<NotificationRequested>>>,
+    pub disabled: Arc<Mutex<Vec<AccountDisabled>>>,
     database: TestDb,
 }
 
@@ -61,9 +64,14 @@ impl Host {
             OffsetDateTime::from_unix_timestamp(MONDAY_NINE_AM)?,
         ));
         let shared_clock: Arc<dyn Clock> = clock.clone();
+        let told: Arc<Mutex<Vec<NotificationRequested>>> = Arc::default();
+        let disabled: Arc<Mutex<Vec<AccountDisabled>>> = Arc::default();
         let state = PluginState::new(
             database.db().clone(),
-            EventBus::new(registry.subscriptions()),
+            EventBus::new(registry.subscriptions().into_iter().chain([
+                recording("tests.record_notifications", Arc::clone(&told)),
+                recording("tests.record_disabled_accounts", Arc::clone(&disabled)),
+            ])),
             shared_clock,
         );
         let app = router::build(
@@ -75,8 +83,24 @@ impl Host {
         Ok(Self {
             app,
             clock,
+            told,
+            disabled,
             database,
         })
+    }
+
+    pub async fn heard<E: Clone>(
+        &self,
+        log: &Arc<Mutex<Vec<E>>>,
+    ) -> Result<Vec<E>, Box<dyn Error>> {
+        for _ in 0..40 {
+            let seen = log.lock().map_err(|error| error.to_string())?.clone();
+            if !seen.is_empty() {
+                return Ok(seen);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        Ok(Vec::new())
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -203,4 +227,17 @@ pub fn roster(rows: &[(&str, &str, &str)]) -> Value {
         .collect::<Vec<_>>()
         .concat();
     json!({ "csv": format!("roll_number,name,email\n{lines}") })
+}
+
+fn recording<E: studio_plugin::Event + Clone>(
+    name: &'static str,
+    log: Arc<Mutex<Vec<E>>>,
+) -> Subscription {
+    Subscription::new(name, move |event: E, _state: PluginState| {
+        let log = Arc::clone(&log);
+        async move {
+            log.lock().map_err(|error| error.to_string())?.push(event);
+            Ok::<(), String>(())
+        }
+    })
 }

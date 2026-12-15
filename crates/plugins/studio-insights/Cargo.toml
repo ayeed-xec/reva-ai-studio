@@ -23,6 +23,8 @@ zip.workspace = true
 
 [dev-dependencies]
 calamine.workspace = true
+studio-auth = { path = "../../studio-auth" }
+tower.workspace = true
 studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes"] }
 studio-server = { path = "../../studio-server" }

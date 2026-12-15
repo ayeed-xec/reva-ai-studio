@@ -88,5 +88,10 @@ async fn a_teacher_without_a_batch_asks_once_and_an_admin_closes_the_request() -
         .await?
         .json()?;
     assert_eq!(mine["request"], json!(null));
+    let told = host.heard(&host.told).await?;
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].recipient.as_uuid(), priya.user_id);
+    assert_eq!(told[0].topic, "decisions.batch_join_added");
+    assert_eq!(told[0].reference, id);
     Ok(())
 }

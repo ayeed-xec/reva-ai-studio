@@ -125,6 +125,15 @@ impl Studio {
         });
     }
 
+    pub async fn inbox(&self, user: Uuid) -> Result<Vec<String>, Box<dyn Error>> {
+        Ok(sqlx::query_scalar(
+            "SELECT subject FROM notifications_inbox WHERE user_id = $1 ORDER BY created_at",
+        )
+        .bind(user)
+        .fetch_all(self.database.db().pool())
+        .await?)
+    }
+
     pub async fn settle(&self) -> Result<Vec<Notification>, Box<dyn Error>> {
         let mut idle = 0;
         while idle < 4 {
