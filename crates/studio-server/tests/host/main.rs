@@ -17,6 +17,7 @@ mod live_settings;
 mod monitoring;
 mod nav;
 mod notifications;
+mod planner;
 mod r0;
 mod registry;
 mod rights;

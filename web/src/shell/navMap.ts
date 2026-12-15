@@ -46,8 +46,10 @@ export const navPlaces: readonly NavPlace[] = [
   { path: '/grading', group: 'Learn', label: 'My grades' },
   { path: '/notebooks', group: 'Learn', label: 'My notebooks' },
   { path: '/datasets', group: 'Learn', label: 'Datasets' },
+  { path: '/planner/practice', group: 'Learn', label: 'Practice requests' },
 
   { path: '/batches', group: 'Teaching', label: 'My batches' },
+  { path: '/planner/booking', group: 'Teaching', label: 'Timetable and booking' },
   { path: '/teaching/library', group: 'Teaching', label: 'Lab library', family: labLibrary, tab: 'Browse labs' },
   { path: '/teaching/labs', group: 'Teaching', label: 'Build and publish labs' },
   { path: '/grading/review', group: 'Teaching', label: 'Grade work' },
@@ -79,6 +81,7 @@ export const navPlaces: readonly NavPlace[] = [
   { path: '/admin/access', group: 'People and classes', label: 'Roles and permissions' },
 
   { path: '/admin/monitoring', group: 'GPUs and models', label: 'GPU overview' },
+  { path: '/planner/calendar', group: 'GPUs and models', label: 'GPU calendar' },
   { path: '/admin/allocation', group: 'GPUs and models', label: 'GPU bookings', family: bookingsAndQueue, tab: 'GPU bookings' },
   {
     path: '/admin/training-queue',

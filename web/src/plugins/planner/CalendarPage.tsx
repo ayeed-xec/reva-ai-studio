@@ -1,0 +1,207 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { QueryStatus } from "../../shell/QueryStatus";
+import { Button } from "../../ui/Button";
+import { Field, TextInput } from "../../ui/Field";
+import { PageHead } from "../../ui/PageHead";
+import { Panel } from "../../ui/Panel";
+import { Table } from "../../ui/Table";
+import {
+  blockTime,
+  calendarQuery,
+  decide,
+  kindLabels,
+  stateLabels,
+  toIso,
+  type Reservation,
+} from "./api";
+
+function mondayOf(day: Date): Date {
+  const start = new Date(day);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+const week = 7 * 24 * 3600 * 1000;
+
+export default function CalendarPage() {
+  const client = useQueryClient();
+  const [from, setFrom] = useState(() => mondayOf(new Date()));
+  const to = new Date(from.getTime() + week);
+  const calendar = useQuery(
+    calendarQuery(from.toISOString(), to.toISOString()),
+  );
+  const [blockFrom, setBlockFrom] = useState("");
+  const [blockTo, setBlockTo] = useState("");
+  const [blockReason, setBlockReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function refresh() {
+    await client.invalidateQueries({ queryKey: ["planner", "calendar"] });
+  }
+
+  async function onBlock(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    if (blockFrom === "" || blockTo === "" || blockReason.trim() === "") {
+      setError("Give a start, an end and a reason for the block.");
+      return;
+    }
+    try {
+      await blockTime({
+        startsAt: toIso(blockFrom),
+        endsAt: toIso(blockTo),
+        reason: blockReason,
+      });
+      setBlockReason("");
+      await refresh();
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : "The block failed.",
+      );
+    }
+  }
+
+  async function onDecide(reservation: Reservation, approve: boolean) {
+    setError(null);
+    const reason = approve
+      ? ""
+      : (window.prompt("Why is this declined?") ?? "");
+    try {
+      await decide(reservation.id, approve, reason);
+      await refresh();
+    } catch (failure) {
+      setError(
+        failure instanceof Error ? failure.message : "The decision failed.",
+      );
+    }
+  }
+
+  return (
+    <>
+      <PageHead
+        title="GPU calendar"
+        subtitle="Every lab, practice and personal reservation and blocked time in one week view."
+        actions={
+          <div className="flex gap-2">
+            <Button
+              onClick={() => {
+                setFrom(new Date(from.getTime() - week));
+              }}
+            >
+              Previous week
+            </Button>
+            <Button
+              onClick={() => {
+                setFrom(new Date(from.getTime() + week));
+              }}
+            >
+              Next week
+            </Button>
+          </div>
+        }
+      />
+      {error === null ? null : (
+        <p role="alert" className="text-sm text-err">
+          {error}
+        </p>
+      )}
+      <QueryStatus
+        query={calendar}
+        loading="Loading the GPU calendar"
+        failure="The GPU calendar could not be loaded"
+      >
+        {(list) => (
+          <Table
+            caption={`Week of ${from.toLocaleDateString()}`}
+            rows={list}
+            rowKey={(item) => item.id}
+            columns={[
+              {
+                header: "When",
+                cell: (item) => new Date(item.startsAt).toLocaleString(),
+              },
+              {
+                header: "Until",
+                cell: (item) => new Date(item.endsAt).toLocaleTimeString(),
+              },
+              { header: "Kind", cell: (item) => kindLabels[item.kind] },
+              { header: "Title", cell: (item) => item.title },
+              { header: "State", cell: (item) => stateLabels[item.state] },
+              {
+                header: "GPU minutes",
+                cell: (item) =>
+                  `${String(item.gpuMinutesNeeded)} of ${String(item.gpuMinutesOffered)}`,
+              },
+              {
+                header: "Decision",
+                cell: (item) =>
+                  item.state === "requested" ? (
+                    <div className="flex gap-1">
+                      <Button onClick={() => void onDecide(item, true)}>
+                        Approve {item.title}
+                      </Button>
+                      <Button onClick={() => void onDecide(item, false)}>
+                        Decline {item.title}
+                      </Button>
+                    </div>
+                  ) : null,
+              },
+            ]}
+          />
+        )}
+      </QueryStatus>
+      <Panel title="Block time">
+        <form
+          onSubmit={(event) => void onBlock(event)}
+          className="grid max-w-xl gap-3"
+        >
+          <Field label="Block from">
+            {(control) => (
+              <TextInput
+                {...control}
+                type="datetime-local"
+                value={blockFrom}
+                onChange={(event) => {
+                  setBlockFrom(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Block until">
+            {(control) => (
+              <TextInput
+                {...control}
+                type="datetime-local"
+                value={blockTo}
+                onChange={(event) => {
+                  setBlockTo(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+          <Field
+            label="Reason"
+            hint="Holiday, maintenance or another reason; it is kept in the audit log."
+          >
+            {(control) => (
+              <TextInput
+                {...control}
+                value={blockReason}
+                onChange={(event) => {
+                  setBlockReason(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+          <div>
+            <Button type="submit" variant="primary">
+              Block this time
+            </Button>
+          </div>
+        </form>
+      </Panel>
+    </>
+  );
+}
