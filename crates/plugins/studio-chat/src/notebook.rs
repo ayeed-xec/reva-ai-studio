@@ -764,7 +764,7 @@ mod tests {
                 Action::FixError
             ]
         );
-        assert!(allowed(AiHelp::Off).is_empty());
+        assert_eq!(allowed(AiHelp::Off), Vec::new());
         assert!(permit(Action::WriteCode, AiHelp::Hints).is_err());
         assert!(permit(Action::FixError, AiHelp::Hints).is_ok());
         assert!(permit(Action::Explain, AiHelp::Off).is_err());

@@ -273,7 +273,7 @@ async fn help_off_refuses_every_action_in_plain_words() -> TestResult {
         assert_eq!(status, StatusCode::FORBIDDEN, "{action}: {body}");
         assert_eq!(body["code"], "ai_off");
     }
-    assert!(ai.inference.chats().is_empty());
+    assert_eq!(ai.inference.chats(), Vec::new());
     let help = ai
         .host
         .send_as(
@@ -311,7 +311,7 @@ async fn a_busy_model_returns_the_place_in_the_queue() -> TestResult {
     let (status, body) = ask(&ai, &setup, "hint").await?;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, json!({ "state": "busy", "position": 4 }));
-    assert!(ai.inference.chats().is_empty());
+    assert_eq!(ai.inference.chats(), Vec::new());
     Ok(())
 }
 
