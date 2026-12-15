@@ -2,10 +2,12 @@
 
 pub mod capacity;
 pub mod contract;
+pub mod directory;
 pub mod error;
 mod http;
 pub mod plan;
-pub mod service;
+pub mod store;
+pub use store as service;
 pub mod settings;
 
 use std::sync::Arc;
@@ -15,19 +17,24 @@ use axum::routing::{get, post};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 use studio_ports::notifier::Notifier;
 
+use crate::directory::Directory;
+
 pub const VIEW: Permission = Permission::new("planner.view");
 pub const BOOK: Permission = Permission::new("planner.book");
 pub const REQUEST: Permission = Permission::new("planner.request");
 pub const MANAGE: Permission = Permission::new("planner.manage");
 
-#[derive(Default)]
 pub struct Planner {
+    directory: Arc<dyn Directory>,
     courier: Option<Arc<dyn Notifier>>,
 }
 
 impl Planner {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(directory: Arc<dyn Directory>) -> Self {
+        Self {
+            directory,
+            courier: None,
+        }
     }
 
     #[must_use]
@@ -55,29 +62,48 @@ impl Plugin for Planner {
     }
 
     fn routes(&self) -> Routes {
-        let courier: http::Courier = self.courier.clone();
+        let wired = Extension(Arc::new(http::Wiring {
+            directory: Arc::clone(&self.directory),
+            courier: self.courier.clone(),
+        }));
         Routes::new()
-            .route("/preview", BOOK, post(http::preview))
-            .route("/labs", BOOK, post(http::labs))
-            .route("/requests", REQUEST, post(http::requests))
-            .route("/blocks", MANAGE, post(http::blocks))
-            .route("/calendar", VIEW, get(http::calendar))
-            .route("/reservations/{id}/turns", VIEW, get(http::turns))
-            .route("/reservations/{id}/decide", MANAGE, post(http::decide))
+            .route("/preview", BOOK, post(http::preview).layer(wired.clone()))
+            .route("/labs", BOOK, post(http::labs).layer(wired.clone()))
+            .route(
+                "/requests",
+                REQUEST,
+                post(http::requests).layer(wired.clone()),
+            )
+            .route("/blocks", MANAGE, post(http::blocks).layer(wired.clone()))
+            .route("/calendar", VIEW, get(http::calendar).layer(wired.clone()))
+            .route(
+                "/reservations/{id}/turns",
+                VIEW,
+                get(http::turns).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/decide",
+                MANAGE,
+                post(http::decide).layer(wired.clone()),
+            )
             .route(
                 "/reservations/{id}/cancel",
                 VIEW,
-                post(http::cancel).layer(Extension(courier)),
+                post(http::cancel).layer(wired.clone()),
             )
             .route(
                 "/settings",
                 MANAGE,
-                get(http::get_settings).put(http::put_settings),
+                get(http::get_settings)
+                    .put(http::put_settings)
+                    .layer(wired.clone()),
             )
             .route(
                 "/approval-rules",
                 MANAGE,
-                get(http::get_rules).put(http::put_rules),
+                get(http::get_rules)
+                    .put(http::put_rules)
+                    .layer(wired.clone()),
             )
     }
 

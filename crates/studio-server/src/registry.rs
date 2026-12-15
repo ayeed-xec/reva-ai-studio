@@ -83,7 +83,10 @@ pub fn compiled_in_with(
             .mail_ready(ports.mail_ready),
         ),
         Box::new(people),
-        Box::new(studio_planner::Planner::new().notifying(Arc::clone(&ports.notifier))),
+        Box::new(
+            studio_planner::Planner::new(Arc::new(crate::planner::PlannerDirectory))
+                .notifying(Arc::clone(&ports.notifier)),
+        ),
         Box::new(Releases::bundled()?),
     ])
 }

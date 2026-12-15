@@ -8,8 +8,9 @@ use studio_planner::contract::{
     PersonalRequest, State, TurnState,
 };
 use studio_planner::error::PlannerError;
-use studio_planner::service::{self, Actor};
+use studio_planner::service::{self, Actor, Ctx};
 use studio_planner::settings::PlannerSettings;
+use studio_server::planner::PlannerDirectory;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -18,6 +19,13 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 fn at(text: &str) -> OffsetDateTime {
     OffsetDateTime::parse(text, &Rfc3339).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+}
+
+fn ctx(pool: &PgPool) -> Ctx<'_> {
+    Ctx {
+        pool,
+        directory: &PlannerDirectory,
+    }
 }
 
 fn now() -> OffsetDateTime {
@@ -181,7 +189,7 @@ async fn live_turns(pool: &PgPool, reservation: Uuid) -> Result<i64, sqlx::Error
 
 async fn set_rule(world: &World, role: &str, mode: ApprovalMode) -> TestResult {
     service::save_approval_rules(
-        world.pool(),
+        ctx(world.pool()),
         world.admin,
         &[ApprovalRule {
             role_key: role.to_owned(),
@@ -203,7 +211,7 @@ async fn the_worked_example_gives_four_groups_of_about_45_minutes() -> TestResul
     let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
 
     let booked = service::book_lab(
-        pool,
+        ctx(pool),
         world.mentor,
         &request(cohort, lab, "2027-01-04T09:00:00Z", 180),
         now(),
@@ -217,7 +225,7 @@ async fn the_worked_example_gives_four_groups_of_about_45_minutes() -> TestResul
     assert_eq!(booked.gpu_minutes_per_student, 40);
     let reservation = &booked.reservations[0];
     assert_eq!(reservation.state, State::Confirmed);
-    let turns = service::turns(pool, reservation.id).await?;
+    let turns = service::turns(ctx(pool), reservation.id).await?;
     let mut per_student: BTreeMap<Uuid, usize> = BTreeMap::new();
     for turn in &turns {
         if let Some(user) = turn.user_id {
@@ -241,9 +249,27 @@ async fn two_batches_overlap_when_seats_fit_and_a_third_is_refused() -> TestResu
     let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
     let when = "2027-01-04T09:00:00Z";
 
-    let a = service::book_lab(pool, world.mentor, &request(first, lab, when, 180), now()).await?;
-    let b = service::book_lab(pool, world.mentor, &request(second, lab, when, 180), now()).await?;
-    let c = service::book_lab(pool, world.mentor, &request(third, lab, when, 180), now()).await?;
+    let a = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(first, lab, when, 180),
+        now(),
+    )
+    .await?;
+    let b = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(second, lab, when, 180),
+        now(),
+    )
+    .await?;
+    let c = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(third, lab, when, 180),
+        now(),
+    )
+    .await?;
 
     assert_eq!(a.decision, Decision::Approved);
     assert_eq!(b.decision, Decision::Approved);
@@ -273,7 +299,7 @@ async fn blocked_time_refuses_labs_and_requests() -> TestResult {
     let cohort = batch(pool, &roster).await?;
     let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
     service::block(
-        pool,
+        ctx(pool),
         world.admin,
         &BlockRequest {
             starts_at: at("2027-01-04T00:00:00Z"),
@@ -285,14 +311,14 @@ async fn blocked_time_refuses_labs_and_requests() -> TestResult {
     .await?;
 
     let booked = service::book_lab(
-        pool,
+        ctx(pool),
         world.mentor,
         &request(cohort, lab, "2027-01-04T09:00:00Z", 120),
         now(),
     )
     .await?;
     let practice = service::request(
-        pool,
+        ctx(pool),
         Actor {
             id: roster[0],
             manager: false,
@@ -307,7 +333,7 @@ async fn blocked_time_refuses_labs_and_requests() -> TestResult {
     )
     .await?;
     let forced = service::decide(
-        pool,
+        ctx(pool),
         world.admin,
         practice.id,
         &DecideRequest {
@@ -319,7 +345,7 @@ async fn blocked_time_refuses_labs_and_requests() -> TestResult {
     )
     .await;
     let overridden = service::decide(
-        pool,
+        ctx(pool),
         world.admin,
         practice.id,
         &DecideRequest {
@@ -355,15 +381,25 @@ async fn a_confirmed_lab_is_never_displaced() -> TestResult {
     let second = batch(pool, &students(pool, 32).await?).await?;
     let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
     let when = "2027-01-04T09:00:00Z";
-    let confirmed = service::book_lab(pool, world.mentor, &request(first, lab, when, 60), now())
-        .await?
-        .reservations[0]
+    let confirmed = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(first, lab, when, 60),
+        now(),
+    )
+    .await?
+    .reservations[0]
         .clone();
 
-    let rival =
-        service::book_lab(pool, world.admin, &request(second, lab, when, 60), now()).await?;
+    let rival = service::book_lab(
+        ctx(pool),
+        world.admin,
+        &request(second, lab, when, 60),
+        now(),
+    )
+    .await?;
     let block = service::block(
-        pool,
+        ctx(pool),
         world.admin,
         &BlockRequest {
             starts_at: at(when),
@@ -377,7 +413,7 @@ async fn a_confirmed_lab_is_never_displaced() -> TestResult {
     assert!(matches!(rival.decision, Decision::Alternatives { .. }));
     assert!(matches!(block, Err(PlannerError::Conflict(_))), "{block:?}");
     assert_eq!(live_turns(pool, confirmed.id).await?, 32);
-    let calendar = service::calendar(pool, at(when), at("2027-01-04T10:00:00Z")).await?;
+    let calendar = service::calendar(ctx(pool), at(when), at("2027-01-04T10:00:00Z")).await?;
     let kept = calendar
         .iter()
         .find(|reservation| reservation.id == confirmed.id)
@@ -400,7 +436,7 @@ async fn approval_is_automatic_or_manual_per_role() -> TestResult {
     };
 
     let practice = service::request(
-        pool,
+        ctx(pool),
         student,
         &PersonalRequest {
             kind: Kind::Practice,
@@ -412,7 +448,7 @@ async fn approval_is_automatic_or_manual_per_role() -> TestResult {
     )
     .await?;
     let automatic = service::book_lab(
-        pool,
+        ctx(pool),
         world.mentor,
         &request(cohort, lab, "2027-01-04T09:00:00Z", 60),
         now(),
@@ -420,7 +456,7 @@ async fn approval_is_automatic_or_manual_per_role() -> TestResult {
     .await?;
     set_rule(&world, "faculty", ApprovalMode::Manual).await?;
     let manual = service::book_lab(
-        pool,
+        ctx(pool),
         world.mentor,
         &request(cohort, lab, "2027-01-05T09:00:00Z", 60),
         now(),
@@ -429,7 +465,7 @@ async fn approval_is_automatic_or_manual_per_role() -> TestResult {
     let waiting = manual.reservations[0].id;
     let held_before_decision = live_turns(pool, waiting).await?;
     let decline_without_reason = service::decide(
-        pool,
+        ctx(pool),
         world.admin,
         waiting,
         &DecideRequest {
@@ -441,7 +477,7 @@ async fn approval_is_automatic_or_manual_per_role() -> TestResult {
     )
     .await;
     let approved = service::decide(
-        pool,
+        ctx(pool),
         world.admin,
         waiting,
         &DecideRequest {
@@ -453,7 +489,7 @@ async fn approval_is_automatic_or_manual_per_role() -> TestResult {
     )
     .await?;
     let declined = service::decide(
-        pool,
+        ctx(pool),
         world.admin,
         practice.id,
         &DecideRequest {
@@ -485,7 +521,7 @@ async fn the_threshold_admits_exactly_85_percent() -> TestResult {
     let world = world().await?;
     let pool = world.pool();
     service::save_settings(
-        pool,
+        ctx(pool),
         world.admin,
         &PlannerSettings {
             time_margin_percent: 0,
@@ -499,14 +535,14 @@ async fn the_threshold_admits_exactly_85_percent() -> TestResult {
     let over = lab(pool, world.mentor.id, 86, Some(4000)).await?;
 
     let fits = service::preview(
-        pool,
+        ctx(pool),
         world.mentor,
         &request(cohort, at_limit, "2027-01-04T09:00:00Z", 100),
         now(),
     )
     .await?;
     let refused = service::preview(
-        pool,
+        ctx(pool),
         world.mentor,
         &request(cohort, over, "2027-01-04T09:00:00Z", 100),
         now(),
@@ -542,11 +578,13 @@ async fn practice_is_limited_per_student_per_week() -> TestResult {
         reason: String::new(),
     };
 
-    let first = service::request(pool, student, &ask("2027-01-05T10:00:00Z", 45), now()).await?;
-    let over = service::request(pool, student, &ask("2027-01-07T10:00:00Z", 30), now()).await;
-    let rest = service::request(pool, student, &ask("2027-01-07T10:00:00Z", 15), now()).await?;
+    let first =
+        service::request(ctx(pool), student, &ask("2027-01-05T10:00:00Z", 45), now()).await?;
+    let over = service::request(ctx(pool), student, &ask("2027-01-07T10:00:00Z", 30), now()).await;
+    let rest =
+        service::request(ctx(pool), student, &ask("2027-01-07T10:00:00Z", 15), now()).await?;
     let next_week =
-        service::request(pool, student, &ask("2027-01-12T10:00:00Z", 30), now()).await?;
+        service::request(ctx(pool), student, &ask("2027-01-12T10:00:00Z", 30), now()).await?;
 
     assert_eq!(first.state, State::Confirmed);
     assert!(
@@ -567,7 +605,7 @@ async fn a_semester_creates_one_reservation_a_week_in_one_series() -> TestResult
     let mut semester = request(cohort, lab, "2027-01-04T09:00:00Z", 90);
     semester.repeat_weeks = 5;
 
-    let booked = service::book_lab(pool, world.mentor, &semester, now()).await?;
+    let booked = service::book_lab(ctx(pool), world.mentor, &semester, now()).await?;
 
     assert_eq!(booked.reservations.len(), 5);
     let series = booked.reservations[0].series_id.ok_or("no series")?;
@@ -607,10 +645,22 @@ async fn a_student_is_never_in_two_places_at_once() -> TestResult {
     let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
     let when = "2027-01-04T09:00:00Z";
 
-    let a = service::book_lab(pool, world.mentor, &request(first, lab, when, 60), now()).await?;
-    let b = service::book_lab(pool, world.mentor, &request(second, lab, when, 60), now()).await?;
+    let a = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(first, lab, when, 60),
+        now(),
+    )
+    .await?;
+    let b = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(second, lab, when, 60),
+        now(),
+    )
+    .await?;
     let practice = service::request(
-        pool,
+        ctx(pool),
         Actor {
             id: roster[0],
             manager: false,
@@ -644,8 +694,13 @@ async fn cancelling_frees_seats_and_is_audited() -> TestResult {
     let second = batch(pool, &students(pool, 32).await?).await?;
     let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
     let when = "2027-01-04T09:00:00Z";
-    let booked =
-        service::book_lab(pool, world.mentor, &request(first, lab, when, 60), now()).await?;
+    let booked = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(first, lab, when, 60),
+        now(),
+    )
+    .await?;
     let id = booked.reservations[0].id;
     let stranger = Actor {
         id: person(pool, "faculty").await?,
@@ -653,16 +708,21 @@ async fn cancelling_frees_seats_and_is_audited() -> TestResult {
     };
 
     let later = now() + Duration::hours(1);
-    let refused = service::cancel(pool, stranger, id, "Not mine", later).await;
-    let cancelled = service::cancel(pool, world.mentor, id, "Mentor unwell", later).await?;
-    let again =
-        service::book_lab(pool, world.mentor, &request(second, lab, when, 60), now()).await?;
+    let refused = service::cancel(ctx(pool), stranger, id, "Not mine", later).await;
+    let cancelled = service::cancel(ctx(pool), world.mentor, id, "Mentor unwell", later).await?;
+    let again = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(second, lab, when, 60),
+        now(),
+    )
+    .await?;
 
     assert!(matches!(refused, Err(PlannerError::Forbidden(_))));
     assert_eq!(cancelled.reservation.state, State::Cancelled);
     assert_eq!(cancelled.emails.len(), 32);
     assert_eq!(live_turns(pool, id).await?, 0);
-    let turns = service::turns(pool, id).await?;
+    let turns = service::turns(ctx(pool), id).await?;
     assert!(turns.iter().all(|turn| turn.state == TurnState::Cancelled));
     assert_eq!(again.decision, Decision::Approved);
     let audited: i64 = sqlx::query_scalar(
@@ -681,7 +741,7 @@ async fn settings_are_validated_and_stored() -> TestResult {
     let world = world().await?;
     let pool = world.pool();
     let invalid = service::save_settings(
-        pool,
+        ctx(pool),
         world.admin,
         &PlannerSettings {
             approval_threshold_percent: 0,
@@ -691,7 +751,7 @@ async fn settings_are_validated_and_stored() -> TestResult {
     )
     .await;
     service::save_settings(
-        pool,
+        ctx(pool),
         world.admin,
         &PlannerSettings {
             practice_minutes_per_week: 90,
@@ -702,6 +762,11 @@ async fn settings_are_validated_and_stored() -> TestResult {
     .await?;
 
     assert!(matches!(invalid, Err(PlannerError::Invalid(_))));
-    assert_eq!(service::settings(pool).await?.practice_minutes_per_week, 90);
+    assert_eq!(
+        service::settings(ctx(pool))
+            .await?
+            .practice_minutes_per_week,
+        90
+    );
     Ok(())
 }

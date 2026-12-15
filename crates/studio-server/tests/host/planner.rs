@@ -1,15 +1,18 @@
+use std::sync::Arc;
+
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 use studio_auth::persona::Persona;
 use studio_planner::Planner;
 use studio_plugin::Plugin;
+use studio_server::planner::PlannerDirectory;
 use uuid::Uuid;
 
 use crate::support::{TestResult, host};
 
 #[tokio::test]
 async fn students_cannot_block_time_and_mentors_cannot_decide() -> TestResult {
-    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Planner::new())];
+    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Planner::new(Arc::new(PlannerDirectory)))];
     let host = host(plugins).await?;
     let admin = host.sign_in(Persona::Admin).await?;
     let mentor = host.sign_in(Persona::Faculty).await?;

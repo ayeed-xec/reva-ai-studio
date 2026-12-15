@@ -9,9 +9,16 @@ use crate::contract::{
     Alternative, ApprovalMode, ApprovalRule, BlockRequest, DecideRequest, Decision, Kind,
     LabRequest, PersonalRequest, PlanPreview, Reservation, State, Turn, TurnState,
 };
+use crate::directory::Directory;
 use crate::error::PlannerError;
 use crate::plan::{self, BusyTurn, Calendar, LabInput, Outcome, PlannedTurn};
 use crate::settings::{PlannerSettings, SETTINGS_NAME};
+
+#[derive(Clone, Copy)]
+pub struct Ctx<'a> {
+    pub pool: &'a PgPool,
+    pub directory: &'a dyn Directory,
+}
 
 pub const MAX_REPEAT_WEEKS: u32 = 26;
 pub const MAX_MINUTES: u32 = 12 * 60;
@@ -85,23 +92,20 @@ fn reservation_of(row: &PgRow) -> Result<Stored, PlannerError> {
     })
 }
 
-pub async fn settings(pool: &PgPool) -> Result<PlannerSettings, PlannerError> {
-    let value: Option<serde_json::Value> =
-        sqlx::query_scalar("SELECT value FROM studio_settings WHERE name = $1")
-            .bind(SETTINGS_NAME)
-            .fetch_optional(pool)
-            .await?;
+pub async fn settings(ctx: Ctx<'_>) -> Result<PlannerSettings, PlannerError> {
+    let value = ctx.directory.setting(ctx.pool, SETTINGS_NAME).await?;
     Ok(value
         .and_then(|value| serde_json::from_value(value).ok())
         .unwrap_or_default())
 }
 
 pub async fn save_settings(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     settings: &PlannerSettings,
     now: OffsetDateTime,
 ) -> Result<PlannerSettings, PlannerError> {
+    let pool = ctx.pool;
     if !settings.is_valid() {
         return Err(PlannerError::Invalid(
             "These planner settings are out of range: the threshold must be 1 to 100, margins at most 200, changeover at most 60 minutes, and shares above zero.".to_owned(),
@@ -109,17 +113,10 @@ pub async fn save_settings(
     }
     let value =
         serde_json::to_value(settings).map_err(|error| PlannerError::Invalid(error.to_string()))?;
+    ctx.directory
+        .save_setting(pool, SETTINGS_NAME, value, actor.id, now)
+        .await?;
     let mut transaction = pool.begin().await?;
-    sqlx::query(
-        "INSERT INTO studio_settings (name, value, saved_at, saved_by) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, saved_at = EXCLUDED.saved_at, saved_by = EXCLUDED.saved_by",
-    )
-    .bind(SETTINGS_NAME)
-    .bind(value)
-    .bind(now)
-    .bind(actor.id)
-    .execute(&mut *transaction)
-    .await?;
     audit(
         &mut transaction,
         actor.id,
@@ -132,7 +129,8 @@ pub async fn save_settings(
     Ok(settings.clone())
 }
 
-pub async fn approval_rules(pool: &PgPool) -> Result<Vec<ApprovalRule>, PlannerError> {
+pub async fn approval_rules(ctx: Ctx<'_>) -> Result<Vec<ApprovalRule>, PlannerError> {
+    let pool = ctx.pool;
     let rows = sqlx::query(
         "SELECT role_key, mode::text AS mode, threshold_percent FROM planner_approval_rules ORDER BY role_key",
     )
@@ -151,17 +149,18 @@ pub async fn approval_rules(pool: &PgPool) -> Result<Vec<ApprovalRule>, PlannerE
 }
 
 pub async fn save_approval_rules(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     rules: &[ApprovalRule],
     now: OffsetDateTime,
 ) -> Result<Vec<ApprovalRule>, PlannerError> {
+    let pool = ctx.pool;
     if rules
         .iter()
         .any(|rule| rule.role_key.trim().is_empty() || !(1..=100).contains(&rule.threshold_percent))
     {
         return Err(PlannerError::Invalid(
-            "Each rule needs a role and a threshold from 1 to 100 percent.".to_owned(),
+            "Each rule needs a role and a threshold between 1 and 100 percent.".to_owned(),
         ));
     }
     let mut transaction = pool.begin().await?;
@@ -187,27 +186,18 @@ pub async fn save_approval_rules(
     )
     .await?;
     transaction.commit().await?;
-    approval_rules(pool).await
+    approval_rules(ctx).await
 }
 
 const ROLE_ORDER: [&str; 2] = ["admin", "faculty"];
 
 async fn rule_for(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     user: Uuid,
     now: OffsetDateTime,
 ) -> Result<(ApprovalMode, u32), PlannerError> {
-    let keys: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT roles.key FROM role_assignments
-         JOIN roles ON roles.id = role_assignments.role_id
-         WHERE role_assignments.user_id = $1
-           AND (role_assignments.expires_at IS NULL OR role_assignments.expires_at > $2)",
-    )
-    .bind(user)
-    .bind(now)
-    .fetch_all(pool)
-    .await?;
-    let rules = approval_rules(pool).await?;
+    let keys = ctx.directory.role_keys(ctx.pool, user, now).await?;
+    let rules = approval_rules(ctx).await?;
     let mut ordered: Vec<&String> = ROLE_ORDER
         .iter()
         .filter_map(|key| keys.iter().find(|held| held == key))
@@ -226,10 +216,11 @@ async fn rule_for(
 }
 
 async fn load_calendar(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     from: OffsetDateTime,
     to: OffsetDateTime,
 ) -> Result<Calendar, PlannerError> {
+    let pool = ctx.pool;
     let turns = sqlx::query(
         "SELECT share_id, slot, user_id, starts_at, ends_at FROM planner_turns
          WHERE state IN ('planned', 'notified', 'active')
@@ -267,7 +258,8 @@ async fn load_calendar(
     Ok(calendar)
 }
 
-async fn shares(pool: &PgPool, settings: &PlannerSettings) -> Result<Vec<String>, PlannerError> {
+async fn shares(ctx: Ctx<'_>, settings: &PlannerSettings) -> Result<Vec<String>, PlannerError> {
+    let pool = ctx.pool;
     Ok(sqlx::query_scalar(
         "SELECT planner_shares.id FROM planner_shares
          JOIN planner_gpus ON planner_gpus.id = planner_shares.gpu_id
@@ -291,50 +283,34 @@ struct LabShape {
 }
 
 async fn lab_shape(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     request: &LabRequest,
     settings: &PlannerSettings,
 ) -> Result<LabShape, PlannerError> {
-    let lab = sqlx::query(
-        "SELECT labs_labs.title, labs_versions.published_at FROM labs_versions
-         JOIN labs_labs ON labs_labs.id = labs_versions.lab_id
-         WHERE labs_versions.lab_id = $1 AND labs_versions.number = $2",
-    )
-    .bind(request.lab_id)
-    .bind(request.lab_version)
-    .fetch_optional(pool)
-    .await?
-    .ok_or_else(|| PlannerError::NotFound("There is no such lab version.".to_owned()))?;
-    let published: Option<OffsetDateTime> = lab.try_get("published_at")?;
-    if published.is_none() {
+    let lab = ctx
+        .directory
+        .lab(ctx.pool, request.lab_id, request.lab_version)
+        .await?
+        .ok_or_else(|| PlannerError::NotFound("There is no such lab version.".to_owned()))?;
+    if !lab.published {
         return Err(PlannerError::Invalid(
             "Publish this lab before booking it.".to_owned(),
         ));
     }
-    let title: String = lab.try_get("title")?;
-    let experiments = sqlx::query(
-        "SELECT id, minutes, measured_memory_mb FROM labs_experiments
-         WHERE lab_id = $1 AND lab_version = $2 AND device = 'gpu' ORDER BY position",
-    )
-    .bind(request.lab_id)
-    .bind(request.lab_version)
-    .fetch_all(pool)
-    .await?;
+    let title = lab.title;
     let mut warnings = Vec::new();
     let mut gpu_minutes = 0_u32;
     let mut memory = Some(0_u32);
-    for row in &experiments {
-        gpu_minutes += unsigned(row.try_get("minutes")?);
-        let measured: Option<i32> = row.try_get("measured_memory_mb")?;
-        memory = match (memory, measured) {
-            (Some(most), Some(this)) => Some(most.max(unsigned(this))),
+    for experiment in &lab.gpu_experiments {
+        gpu_minutes += experiment.minutes;
+        memory = match (memory, experiment.memory_mb) {
+            (Some(most), Some(this)) => Some(most.max(this)),
             _ => None,
         };
     }
-    let gpu_experiment = if experiments.len() == 1 {
-        Some(experiments[0].try_get("id")?)
-    } else {
-        None
+    let gpu_experiment = match lab.gpu_experiments.as_slice() {
+        [only] => Some(only.id),
+        _ => None,
     };
     let mut too_much_memory = false;
     let slots = match memory {
@@ -352,20 +328,9 @@ async fn lab_shape(
             SLOTS_PER_SHARE
         }),
     };
-    let students: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT users.id FROM people_enrolments
-         JOIN users ON lower(users.email) = lower(people_enrolments.email)
-         WHERE people_enrolments.cohort_id = $1 AND users.disabled_at IS NULL
-         ORDER BY people_enrolments.roll_number, users.id",
-    )
-    .bind(request.cohort_id)
-    .fetch_all(pool)
-    .await?;
-    let enrolled: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM people_enrolments WHERE cohort_id = $1")
-            .bind(request.cohort_id)
-            .fetch_one(pool)
-            .await?;
+    let batch = ctx.directory.batch(ctx.pool, request.cohort_id).await?;
+    let students = batch.students;
+    let enrolled = i64::from(batch.enrolled);
     let missing = enrolled - i64::try_from(students.len()).unwrap_or(0);
     if missing > 0 {
         warnings.push(format!(
@@ -443,21 +408,21 @@ fn alternatives(
 }
 
 async fn plan_request(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     request: &LabRequest,
     now: OffsetDateTime,
 ) -> Result<Planned, PlannerError> {
     validate_lab(request)?;
-    let settings = settings(pool).await?;
-    let shape = lab_shape(pool, request, &settings).await?;
-    let shares = shares(pool, &settings).await?;
-    let (mode, threshold) = rule_for(pool, actor.id, now).await?;
+    let settings = settings(ctx).await?;
+    let shape = lab_shape(ctx, request, &settings).await?;
+    let shares = shares(ctx, &settings).await?;
+    let (mode, threshold) = rule_for(ctx, actor.id, now).await?;
     let weeks_count = request.repeat_weeks.max(1);
     let horizon_end =
         request.starts_at + Duration::weeks(i64::from(weeks_count)) + Duration::days(15);
     let mut calendar =
-        load_calendar(pool, request.starts_at - Duration::days(1), horizon_end).await?;
+        load_calendar(ctx, request.starts_at - Duration::days(1), horizon_end).await?;
     let series_id = (weeks_count > 1).then(Uuid::new_v4);
     let mut weeks = Vec::new();
     let mut first_failure = None;
@@ -510,7 +475,7 @@ async fn plan_request(
         }
     } else if let Some(failed) = first_failure {
         let calendar =
-            load_calendar(pool, request.starts_at - Duration::days(1), horizon_end).await?;
+            load_calendar(ctx, request.starts_at - Duration::days(1), horizon_end).await?;
         let options = alternatives(&failed, &calendar, &settings, threshold, shape.slots);
         warnings.extend(conflict_warnings(&weeks));
         Decision::Alternatives { options }
@@ -545,21 +510,22 @@ async fn plan_request(
 }
 
 pub async fn preview(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     request: &LabRequest,
     now: OffsetDateTime,
 ) -> Result<PlanPreview, PlannerError> {
-    Ok(plan_request(pool, actor, request, now).await?.preview)
+    Ok(plan_request(ctx, actor, request, now).await?.preview)
 }
 
 pub async fn book_lab(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     request: &LabRequest,
     now: OffsetDateTime,
 ) -> Result<PlanPreview, PlannerError> {
-    let planned = plan_request(pool, actor, request, now).await?;
+    let pool = ctx.pool;
+    let planned = plan_request(ctx, actor, request, now).await?;
     let confirmed = planned.preview.decision == Decision::Approved;
     let mut transaction = pool.begin().await?;
     for week in &planned.weeks {
@@ -719,12 +685,46 @@ fn personal_turn(
         })
 }
 
+async fn practice_limit(
+    ctx: Ctx<'_>,
+    actor: Actor,
+    request: &PersonalRequest,
+    settings: &PlannerSettings,
+) -> Result<(), PlannerError> {
+    let pool = ctx.pool;
+    let week = week_start(request.starts_at);
+    let windows: Vec<(OffsetDateTime, OffsetDateTime)> = sqlx::query_as(
+        "SELECT starts_at, ends_at FROM planner_reservations
+         WHERE user_id = $1 AND kind = 'practice' AND state IN ('requested', 'confirmed', 'finished')
+           AND starts_at >= $2 AND starts_at < $3",
+    )
+    .bind(actor.id)
+    .bind(week)
+    .bind(week + Duration::weeks(1))
+    .fetch_all(pool)
+    .await?;
+    let used: i64 = windows
+        .iter()
+        .map(|(from, to)| (*to - *from).whole_minutes())
+        .sum();
+    let used = u32::try_from(used).unwrap_or(u32::MAX);
+    if used.saturating_add(request.minutes) > settings.practice_minutes_per_week {
+        return Err(PlannerError::PracticeLimit(format!(
+            "Practice is limited to {} minutes a week; you have {} minutes left this week.",
+            settings.practice_minutes_per_week,
+            settings.practice_minutes_per_week.saturating_sub(used)
+        )));
+    }
+    Ok(())
+}
+
 pub async fn request(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     request: &PersonalRequest,
     now: OffsetDateTime,
 ) -> Result<Reservation, PlannerError> {
+    let pool = ctx.pool;
     if !matches!(
         request.kind,
         Kind::Practice | Kind::Personal | Kind::CatchUp
@@ -738,32 +738,14 @@ pub async fn request(
             "A request lasts 1 to {MAX_MINUTES} minutes."
         )));
     }
-    let settings = settings(pool).await?;
+    let settings = settings(ctx).await?;
     let ends_at = plan::ends(request.starts_at, request.minutes);
     if request.kind == Kind::Practice {
-        let week = week_start(request.starts_at);
-        let used: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(sum(EXTRACT(EPOCH FROM (ends_at - starts_at)) / 60), 0)::bigint FROM planner_reservations
-             WHERE user_id = $1 AND kind = 'practice' AND state IN ('requested', 'confirmed', 'finished')
-               AND starts_at >= $2 AND starts_at < $3",
-        )
-        .bind(actor.id)
-        .bind(week)
-        .bind(week + Duration::weeks(1))
-        .fetch_one(pool)
-        .await?;
-        let used = u32::try_from(used).unwrap_or(u32::MAX);
-        if used.saturating_add(request.minutes) > settings.practice_minutes_per_week {
-            return Err(PlannerError::PracticeLimit(format!(
-                "Practice is limited to {} minutes a week; you have {} minutes left this week.",
-                settings.practice_minutes_per_week,
-                settings.practice_minutes_per_week.saturating_sub(used)
-            )));
-        }
+        practice_limit(ctx, actor, request, &settings).await?;
     }
-    let (mode, _) = rule_for(pool, actor.id, now).await?;
-    let shares = shares(pool, &settings).await?;
-    let calendar = load_calendar(pool, request.starts_at, ends_at).await?;
+    let (mode, _) = rule_for(ctx, actor.id, now).await?;
+    let shares = shares(ctx, &settings).await?;
+    let calendar = load_calendar(ctx, request.starts_at, ends_at).await?;
     let turn = personal_turn(
         &calendar,
         &shares,
@@ -845,11 +827,12 @@ async fn insert_single_turn(
 }
 
 pub async fn block(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     request: &BlockRequest,
     now: OffsetDateTime,
 ) -> Result<Reservation, PlannerError> {
+    let pool = ctx.pool;
     let reason = request.reason.trim();
     if reason.is_empty() {
         return Err(PlannerError::Invalid(
@@ -893,10 +876,11 @@ pub async fn block(
 }
 
 pub async fn calendar(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     from: OffsetDateTime,
     to: OffsetDateTime,
 ) -> Result<Vec<Reservation>, PlannerError> {
+    let pool = ctx.pool;
     if to <= from || to - from > Duration::days(400) {
         return Err(PlannerError::Invalid(
             "Choose a range that ends after it starts and spans at most 400 days.".to_owned(),
@@ -916,7 +900,8 @@ pub async fn calendar(
         .collect()
 }
 
-async fn stored(pool: &PgPool, id: Uuid) -> Result<Stored, PlannerError> {
+async fn stored(ctx: Ctx<'_>, id: Uuid) -> Result<Stored, PlannerError> {
+    let pool = ctx.pool;
     let row = sqlx::query(&format!(
         "SELECT {RESERVATION_COLUMNS} FROM planner_reservations WHERE id = $1"
     ))
@@ -927,8 +912,9 @@ async fn stored(pool: &PgPool, id: Uuid) -> Result<Stored, PlannerError> {
     reservation_of(&row)
 }
 
-pub async fn turns(pool: &PgPool, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
-    stored(pool, id).await?;
+pub async fn turns(ctx: Ctx<'_>, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
+    let pool = ctx.pool;
+    stored(ctx, id).await?;
     let rows = sqlx::query(
         "SELECT planner_turns.id, planner_turns.reservation_id, planner_groups.number, planner_turns.experiment_id,
                 planner_turns.user_id, planner_turns.share_id, planner_turns.slot, planner_turns.starts_at,
@@ -962,17 +948,17 @@ pub async fn turns(pool: &PgPool, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
 }
 
 async fn approve(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     transaction: &mut PgConnection,
     id: Uuid,
     current: &Stored,
     decision: &DecideRequest,
     reason: &str,
 ) -> Result<(), PlannerError> {
-    let settings = settings(pool).await?;
-    let shares = shares(pool, &settings).await?;
+    let settings = settings(ctx).await?;
+    let shares = shares(ctx, &settings).await?;
     let reservation = &current.reservation;
-    let calendar = load_calendar(pool, reservation.starts_at, reservation.ends_at).await?;
+    let calendar = load_calendar(ctx, reservation.starts_at, reservation.ends_at).await?;
     if decision.override_blocks {
         sqlx::query("UPDATE planner_reservations SET override = true, reason = $2 WHERE id = $1")
             .bind(id)
@@ -994,7 +980,7 @@ async fn approve(
                 .unwrap_or(0),
             repeat_weeks: 1,
         };
-        let shape = lab_shape(pool, &request, &settings).await?;
+        let shape = lab_shape(ctx, &request, &settings).await?;
         let input = LabInput {
             students: &shape.students,
             starts_at: request.starts_at,
@@ -1040,13 +1026,14 @@ async fn approve(
 }
 
 pub async fn decide(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     id: Uuid,
     decision: &DecideRequest,
     now: OffsetDateTime,
 ) -> Result<Reservation, PlannerError> {
-    let current = stored(pool, id).await?;
+    let pool = ctx.pool;
+    let current = stored(ctx, id).await?;
     if current.reservation.state != State::Requested {
         return Err(PlannerError::Conflict(
             "Only a request waiting for a decision can be approved or declined.".to_owned(),
@@ -1060,7 +1047,7 @@ pub async fn decide(
     }
     let mut transaction = pool.begin().await?;
     if decision.approve {
-        approve(pool, &mut transaction, id, &current, decision, reason).await?;
+        approve(ctx, &mut transaction, id, &current, decision, reason).await?;
     }
     sqlx::query(
         "UPDATE planner_reservations SET state = $2::planner_state, decided_by = $3, decided_at = $4,
@@ -1095,17 +1082,18 @@ pub async fn decide(
     )
     .await?;
     transaction.commit().await?;
-    Ok(stored(pool, id).await?.reservation)
+    Ok(stored(ctx, id).await?.reservation)
 }
 
 pub async fn cancel(
-    pool: &PgPool,
+    ctx: Ctx<'_>,
     actor: Actor,
     id: Uuid,
     reason: &str,
     now: OffsetDateTime,
 ) -> Result<Cancelled, PlannerError> {
-    let current = stored(pool, id).await?;
+    let pool = ctx.pool;
+    let current = stored(ctx, id).await?;
     if !actor.manager && current.requested_by != actor.id {
         return Err(PlannerError::Forbidden(
             "Only the person who booked this or an administrator can cancel it.".to_owned(),
@@ -1125,18 +1113,15 @@ pub async fn cancel(
             "Say why this is cancelled; students are told.".to_owned(),
         ));
     }
-    let emails: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT users.email FROM users
-         WHERE users.email IS NOT NULL AND users.id IN (
-             SELECT user_id FROM planner_turns WHERE reservation_id = $1 AND user_id IS NOT NULL
-             UNION SELECT user_id FROM planner_group_members WHERE reservation_id = $1
-             UNION SELECT user_id FROM planner_reservations WHERE id = $1 AND user_id IS NOT NULL
-         )
-         ORDER BY users.email",
+    let people: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT user_id FROM planner_turns WHERE reservation_id = $1 AND user_id IS NOT NULL
+         UNION SELECT user_id FROM planner_group_members WHERE reservation_id = $1
+         UNION SELECT user_id FROM planner_reservations WHERE id = $1 AND user_id IS NOT NULL",
     )
     .bind(id)
     .fetch_all(pool)
     .await?;
+    let emails = ctx.directory.emails(pool, &people).await?;
     let mut transaction = pool.begin().await?;
     sqlx::query(
         "UPDATE planner_turns SET state = 'cancelled', updated_at = $2
@@ -1166,7 +1151,7 @@ pub async fn cancel(
     .await?;
     transaction.commit().await?;
     Ok(Cancelled {
-        reservation: stored(pool, id).await?.reservation,
+        reservation: stored(ctx, id).await?.reservation,
         emails,
     })
 }
