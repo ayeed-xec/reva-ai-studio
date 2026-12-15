@@ -6,18 +6,19 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
-use studio_planner::contract::AiHelp;
-use studio_planner::settings::{PlannerSettings, SETTINGS_NAME};
+use std::sync::Arc;
 use studio_plugin::{Caller, Permission, PluginState, Problem, Scope};
+use studio_ports::experiments::{AiHelpLevel as AiHelp, Experiments, NotebookAiDefaults};
 use studio_ports::inference::{ChatMessage, ChatRequest, Role, StreamEvent};
 use studio_ports::metering::MeteredChat;
 use studio_ports::roster::{BatchId, PersonId};
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::http::{Inference, Meter, chosen_model, not_metered, refused};
+use crate::store::{self, StoredAnswer};
 use crate::teaching::Batches;
+
+pub(crate) type Briefs = Arc<dyn Experiments>;
 
 const CREATE_LABS: Permission = Permission::new("labs.create");
 const TEACH_BATCH: Permission = Permission::new("people.import_roster");
@@ -117,8 +118,6 @@ pub(crate) struct Brief {
 struct Experiment {
     brief: Brief,
     help: AiHelp,
-    lab_id: Uuid,
-    lab_version: i32,
 }
 
 pub(crate) struct NotebookPrompt<'a> {
@@ -204,6 +203,11 @@ pub(crate) fn strip_code(text: &str) -> String {
     out
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn help_key<S: serde::Serializer>(help: &AiHelp, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(help.key())
+}
+
 #[derive(Deserialize)]
 pub(crate) struct HelpQuery {
     experiment: Option<Uuid>,
@@ -211,21 +215,22 @@ pub(crate) struct HelpQuery {
 
 #[derive(Serialize)]
 pub(crate) struct HelpState {
+    #[serde(serialize_with = "help_key")]
     help: AiHelp,
     actions: Vec<Action>,
     mark_ai_cells: bool,
 }
 
 pub(crate) async fn help(
-    State(state): State<PluginState>,
     Extension(roster): Extension<Batches>,
+    Extension(briefs): Extension<Briefs>,
     caller: Caller,
     Query(query): Query<HelpQuery>,
 ) -> Result<Json<HelpState>, Problem> {
-    let settings = planner_settings(state.db.pool()).await?;
+    let settings = defaults(&briefs).await?;
     let help = match query.experiment {
-        Some(id) => opened(&state, &roster, &caller, id).await?.help,
-        None => settings.ai_help_default,
+        Some(id) => opened(&briefs, &roster, &caller, id).await?.help,
+        None => settings.help,
     };
     Ok(Json(HelpState {
         help,
@@ -248,6 +253,7 @@ pub(crate) struct Ask {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum Reply {
     Answered {
+        #[serde(serialize_with = "help_key")]
         help: AiHelp,
         answer: String,
         suggestion: Option<String>,
@@ -261,19 +267,17 @@ pub(crate) async fn ask(
     Extension(inference): Extension<Inference>,
     Extension(meter): Extension<Meter>,
     Extension(roster): Extension<Batches>,
+    Extension(briefs): Extension<Briefs>,
     State(state): State<PluginState>,
     caller: Caller,
     Json(ask): Json<Ask>,
 ) -> Result<Json<Reply>, Problem> {
     let (brief, help) = match ask.experiment_id {
         Some(id) => {
-            let experiment = opened(&state, &roster, &caller, id).await?;
+            let experiment = opened(&briefs, &roster, &caller, id).await?;
             (experiment.brief, experiment.help)
         }
-        None => (
-            Brief::default(),
-            planner_settings(state.db.pool()).await?.ai_help_default,
-        ),
+        None => (Brief::default(), defaults(&briefs).await?.help),
     };
     permit(ask.action, help)?;
     let code = bounded(&ask.code, MAX_CODE_CHARS, "code_too_long", "code")?;
@@ -330,11 +334,12 @@ pub(crate) async fn questions(
     Extension(inference): Extension<Inference>,
     Extension(meter): Extension<Meter>,
     Extension(roster): Extension<Batches>,
+    Extension(briefs): Extension<Briefs>,
     State(state): State<PluginState>,
     caller: Caller,
     Json(ask): Json<QuestionsAsk>,
 ) -> Result<Json<QuestionsReply>, Problem> {
-    let experiment = opened(&state, &roster, &caller, ask.experiment_id).await?;
+    let experiment = opened(&briefs, &roster, &caller, ask.experiment_id).await?;
     permit(Action::Explain, experiment.help)?;
     let code = bounded(&ask.code, MAX_CODE_CHARS, "code_too_long", "code")?;
     let messages = vec![
@@ -392,11 +397,12 @@ pub(crate) struct QuestionAnswer {
 
 pub(crate) async fn save_answers(
     Extension(roster): Extension<Batches>,
+    Extension(briefs): Extension<Briefs>,
     State(state): State<PluginState>,
     caller: Caller,
     Json(understanding): Json<Understanding>,
 ) -> Result<StatusCode, Problem> {
-    opened(&state, &roster, &caller, understanding.experiment_id).await?;
+    opened(&briefs, &roster, &caller, understanding.experiment_id).await?;
     if understanding.answers.is_empty() || understanding.answers.len() > MAX_QUESTIONS {
         return Err(Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -416,24 +422,20 @@ pub(crate) async fn save_answers(
             ));
         }
     }
-    let now = state.clock.now();
-    let mut tx = state.db.pool().begin().await.map_err(|_| unavailable())?;
-    for pair in &understanding.answers {
-        sqlx::query(
-            "INSERT INTO notebook_ai_answers (id, student_id, experiment_id, question, answer, created_at) \
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(Uuid::now_v7())
-        .bind(caller.user().as_uuid())
-        .bind(understanding.experiment_id)
-        .bind(pair.question.trim())
-        .bind(pair.answer.trim())
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .map_err(|_| unavailable())?;
-    }
-    tx.commit().await.map_err(|_| unavailable())?;
+    let pairs: Vec<(&str, &str)> = understanding
+        .answers
+        .iter()
+        .map(|pair| (pair.question.trim(), pair.answer.trim()))
+        .collect();
+    store::add_notebook_answers(
+        state.db.pool(),
+        caller.user().as_uuid(),
+        understanding.experiment_id,
+        &pairs,
+        state.clock.now(),
+    )
+    .await
+    .map_err(|_| unavailable())?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -445,12 +447,13 @@ pub(crate) struct CellCount {
 
 pub(crate) async fn save_cells(
     Extension(roster): Extension<Batches>,
+    Extension(briefs): Extension<Briefs>,
     State(state): State<PluginState>,
     caller: Caller,
     Path(experiment): Path<Uuid>,
     Json(count): Json<CellCount>,
 ) -> Result<StatusCode, Problem> {
-    opened(&state, &roster, &caller, experiment).await?;
+    opened(&briefs, &roster, &caller, experiment).await?;
     if count.ai_written > count.total || count.total > 10_000 {
         return Err(Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -458,18 +461,14 @@ pub(crate) async fn save_cells(
             "AI-written cells cannot be more than the cells in the notebook.",
         ));
     }
-    sqlx::query(
-        "INSERT INTO notebook_ai_cells (student_id, experiment_id, ai_written, total, updated_at) \
-         VALUES ($1, $2, $3, $4, $5) \
-         ON CONFLICT (student_id, experiment_id) DO UPDATE \
-         SET ai_written = EXCLUDED.ai_written, total = EXCLUDED.total, updated_at = EXCLUDED.updated_at",
+    store::save_notebook_cells(
+        state.db.pool(),
+        caller.user().as_uuid(),
+        experiment,
+        i32::try_from(count.ai_written).unwrap_or(i32::MAX),
+        i32::try_from(count.total).unwrap_or(i32::MAX),
+        state.clock.now(),
     )
-    .bind(caller.user().as_uuid())
-    .bind(experiment)
-    .bind(i32::try_from(count.ai_written).unwrap_or(i32::MAX))
-    .bind(i32::try_from(count.total).unwrap_or(i32::MAX))
-    .bind(state.clock.now())
-    .execute(state.db.pool())
     .await
     .map_err(|_| unavailable())?;
     Ok(StatusCode::NO_CONTENT)
@@ -491,7 +490,7 @@ struct StudentUsage {
     answers: Vec<StoredAnswer>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 struct ExperimentUsage {
     experiment_id: Uuid,
     title: String,
@@ -499,17 +498,9 @@ struct ExperimentUsage {
     total: i32,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
-struct StoredAnswer {
-    experiment_id: Uuid,
-    question: String,
-    answer: String,
-    #[serde(with = "time::serde::rfc3339")]
-    created_at: OffsetDateTime,
-}
-
 pub(crate) async fn batch_usage(
     Extension(roster): Extension<Batches>,
+    Extension(briefs): Extension<Briefs>,
     State(state): State<PluginState>,
     caller: Caller,
     Path(batch): Path<Uuid>,
@@ -525,6 +516,11 @@ pub(crate) async fn batch_usage(
         .students_of(BatchId::from_uuid(batch))
         .await
         .map_err(|_| unavailable())?;
+    let published = briefs
+        .of_batch(BatchId::from_uuid(batch))
+        .await
+        .map_err(|_| unavailable())?;
+    let ids: Vec<Uuid> = published.iter().map(|experiment| experiment.id).collect();
     let pool = state.db.pool();
     let mut students = Vec::new();
     for entry in entries {
@@ -532,32 +528,26 @@ pub(crate) async fn batch_usage(
             continue;
         };
         let student = person.as_uuid();
-        let experiments: Vec<ExperimentUsage> = sqlx::query_as(
-            "SELECT cells.experiment_id, experiments.title, cells.ai_written, cells.total \
-             FROM notebook_ai_cells cells \
-             JOIN labs_experiments experiments ON experiments.id = cells.experiment_id \
-             JOIN labs_assignments assignments ON assignments.lab_id = experiments.lab_id \
-                 AND assignments.version = experiments.lab_version AND assignments.cohort_id = $2 \
-             WHERE cells.student_id = $1 ORDER BY experiments.lab_id, experiments.position",
-        )
-        .bind(student)
-        .bind(batch)
-        .fetch_all(pool)
-        .await
-        .map_err(|_| unavailable())?;
-        let answers: Vec<StoredAnswer> = sqlx::query_as(
-            "SELECT answers.experiment_id, answers.question, answers.answer, answers.created_at \
-             FROM notebook_ai_answers answers \
-             JOIN labs_experiments experiments ON experiments.id = answers.experiment_id \
-             JOIN labs_assignments assignments ON assignments.lab_id = experiments.lab_id \
-                 AND assignments.version = experiments.lab_version AND assignments.cohort_id = $2 \
-             WHERE answers.student_id = $1 ORDER BY answers.created_at",
-        )
-        .bind(student)
-        .bind(batch)
-        .fetch_all(pool)
-        .await
-        .map_err(|_| unavailable())?;
+        let counted = store::notebook_cells(pool, student, &ids)
+            .await
+            .map_err(|_| unavailable())?;
+        let experiments: Vec<ExperimentUsage> = published
+            .iter()
+            .filter_map(|experiment| {
+                counted
+                    .iter()
+                    .find(|cells| cells.experiment_id == experiment.id)
+                    .map(|cells| ExperimentUsage {
+                        experiment_id: experiment.id,
+                        title: experiment.title.clone(),
+                        ai_written: cells.ai_written,
+                        total: cells.total,
+                    })
+            })
+            .collect();
+        let answers = store::notebook_answers(pool, student, &ids)
+            .await
+            .map_err(|_| unavailable())?;
         let sum = |pick: fn(&ExperimentUsage) -> i32| {
             experiments
                 .iter()
@@ -643,88 +633,41 @@ fn bounded<'a>(
 }
 
 async fn opened(
-    state: &PluginState,
+    briefs: &Briefs,
     roster: &Batches,
     caller: &Caller,
     id: Uuid,
 ) -> Result<Experiment, Problem> {
-    let experiment = experiment(state.db.pool(), id)
-        .await?
-        .ok_or_else(not_found)?;
-    if caller.holds(CREATE_LABS) {
-        return Ok(experiment);
-    }
-    let batches: Vec<Uuid> = roster
-        .batches_of(PersonId::from_uuid(caller.user().as_uuid()))
+    let brief = briefs
+        .brief(id)
         .await
         .map_err(|_| unavailable())?
-        .into_iter()
-        .map(BatchId::as_uuid)
-        .collect();
-    let assigned: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM labs_assignments \
-         WHERE lab_id = $1 AND version = $2 AND cohort_id = ANY($3))",
-    )
-    .bind(experiment.lab_id)
-    .bind(experiment.lab_version)
-    .bind(&batches)
-    .fetch_one(state.db.pool())
-    .await
-    .map_err(|_| unavailable())?;
-    if assigned {
-        Ok(experiment)
-    } else {
-        Err(not_found())
-    }
-}
-
-#[derive(sqlx::FromRow)]
-struct ExperimentRow {
-    title: String,
-    aim: String,
-    instructions: String,
-    required_names: sqlx::types::Json<Vec<String>>,
-    ai_help: String,
-    lab_id: Uuid,
-    lab_version: i32,
-}
-
-async fn experiment(pool: &PgPool, id: Uuid) -> Result<Option<Experiment>, Problem> {
-    let row: Option<ExperimentRow> = sqlx::query_as(
-        "SELECT title, aim, instructions, required_names, ai_help::text AS ai_help, lab_id, lab_version \
-         FROM labs_experiments WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|_| unavailable())?;
-    Ok(row.map(|row| Experiment {
-        help: match row.ai_help.as_str() {
-            "full" => AiHelp::Full,
-            "hints" => AiHelp::Hints,
-            _ => AiHelp::Off,
-        },
-        brief: Brief {
-            title: row.title,
-            aim: row.aim,
-            instructions: row.instructions,
-            required_names: row.required_names.0,
-        },
-        lab_id: row.lab_id,
-        lab_version: row.lab_version,
-    }))
-}
-
-async fn planner_settings(pool: &PgPool) -> Result<PlannerSettings, Problem> {
-    let saved: Option<serde_json::Value> =
-        sqlx::query_scalar("SELECT value FROM studio_settings WHERE name = $1")
-            .bind(SETTINGS_NAME)
-            .fetch_optional(pool)
+        .ok_or_else(not_found)?;
+    if !caller.holds(CREATE_LABS) {
+        let mine = roster
+            .batches_of(PersonId::from_uuid(caller.user().as_uuid()))
             .await
             .map_err(|_| unavailable())?;
-    Ok(saved
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default())
+        if !brief.batches.iter().any(|batch| mine.contains(batch)) {
+            return Err(not_found());
+        }
+    }
+    Ok(Experiment {
+        help: brief.help,
+        brief: Brief {
+            title: brief.title,
+            aim: brief.aim,
+            instructions: brief.instructions,
+            required_names: brief.required_names,
+        },
+    })
+}
+
+async fn defaults(briefs: &Briefs) -> Result<NotebookAiDefaults, Problem> {
+    briefs
+        .notebook_ai_defaults()
+        .await
+        .map_err(|_| unavailable())
 }
 
 fn not_found() -> Problem {
@@ -745,7 +688,7 @@ fn unavailable() -> Problem {
 
 #[cfg(test)]
 mod tests {
-    use studio_planner::contract::AiHelp;
+    use studio_ports::experiments::AiHelpLevel as AiHelp;
 
     use super::{
         Action, Brief, NotebookPrompt, allowed, first_code_block, parse_questions, permit,

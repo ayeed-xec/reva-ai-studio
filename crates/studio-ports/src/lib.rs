@@ -18,6 +18,7 @@
 
 pub mod blobs;
 pub mod datasets;
+pub mod experiments;
 pub mod gpu;
 pub mod grading;
 pub mod identity;

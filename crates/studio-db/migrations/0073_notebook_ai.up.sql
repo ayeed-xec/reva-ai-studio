@@ -1,4 +1,4 @@
-CREATE TABLE notebook_ai_cells (
+CREATE TABLE chat_notebook_ai_cells (
     student_id uuid NOT NULL REFERENCES users (id),
     experiment_id uuid NOT NULL REFERENCES labs_experiments (id) ON DELETE CASCADE,
     ai_written integer NOT NULL CHECK (ai_written >= 0),
@@ -7,9 +7,9 @@ CREATE TABLE notebook_ai_cells (
     PRIMARY KEY (student_id, experiment_id)
 );
 
-CREATE INDEX notebook_ai_cells_experiment_idx ON notebook_ai_cells (experiment_id);
+CREATE INDEX chat_notebook_ai_cells_experiment_idx ON chat_notebook_ai_cells (experiment_id);
 
-CREATE TABLE notebook_ai_answers (
+CREATE TABLE chat_notebook_ai_answers (
     id uuid PRIMARY KEY,
     student_id uuid NOT NULL REFERENCES users (id),
     experiment_id uuid NOT NULL REFERENCES labs_experiments (id) ON DELETE CASCADE,
@@ -18,4 +18,4 @@ CREATE TABLE notebook_ai_answers (
     created_at timestamptz NOT NULL
 );
 
-CREATE INDEX notebook_ai_answers_student_idx ON notebook_ai_answers (student_id, experiment_id, created_at);
+CREATE INDEX chat_notebook_ai_answers_student_idx ON chat_notebook_ai_answers (student_id, experiment_id, created_at);

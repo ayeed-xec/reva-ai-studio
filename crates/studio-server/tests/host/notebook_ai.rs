@@ -20,7 +20,10 @@ use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use uuid::Uuid;
 
-use crate::support::{Host, STUDENT_MODEL, TestResult, host};
+use studio_db::TestDb;
+use studio_server::experiments::LabExperiments;
+
+use crate::support::{Host, STUDENT_MODEL, TestResult, host_over};
 
 const MARKER: &str = "SECRET-MARKER-7f3a9c";
 const PROPOSAL: &str = "Here you go:\n```python\ndef mean(xs):\n    return sum(xs) / len(xs)\n```\nIt divides the sum by the count.";
@@ -66,24 +69,26 @@ async fn notebook_ai(busy: bool) -> Result<NotebookAi, Box<dyn Error>> {
     } else {
         gateway.chat_meter()
     };
-    let host = host(vec![
-        Box::new(Chat::new(
-            inference.clone(),
-            meter,
-            roster.clone(),
-            blobs.clone(),
-        )),
-        Box::new(gateway),
-        Box::new(Labs::new(
-            blobs.clone(),
-            roster.clone(),
-            Arc::new(InMemorySubmissions::new()),
-            Arc::new(InMemoryWorkProgress::new()),
-            Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
-        )),
-        Box::new(People::new()),
-    ])
-    .await?;
+    let database = TestDb::new().await?;
+    let experiments = Arc::new(LabExperiments::new(database.db().pool().clone()));
+    let host = host_over(
+        database,
+        vec![
+            Box::new(
+                Chat::new(inference.clone(), meter, roster.clone(), blobs.clone())
+                    .reading_experiments(experiments),
+            ),
+            Box::new(gateway),
+            Box::new(Labs::new(
+                blobs.clone(),
+                roster.clone(),
+                Arc::new(InMemorySubmissions::new()),
+                Arc::new(InMemoryWorkProgress::new()),
+                Arc::new(InMemoryModelUse::new(NonZeroU32::MIN)),
+            )),
+            Box::new(People::new()),
+        ],
+    )?;
     Ok(NotebookAi {
         host,
         inference,
@@ -397,5 +402,56 @@ async fn ai_written_cells_and_answers_are_shown_only_to_mentors_of_the_batch() -
     assert_eq!(student["total"], 5);
     assert_eq!(student["experiments"][0]["title"], "Mean");
     assert_eq!(student["answers"][0]["answer"], "To average.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_planner_defaults_apply_without_an_experiment() -> TestResult {
+    let ai = notebook_ai(false).await?;
+    let setup = experiment_for_student(&ai, "full").await?;
+    let help = ai
+        .host
+        .send_as(
+            &setup.student,
+            Method::GET,
+            "/api/chat/notebook-ai/help",
+            None,
+        )
+        .await?;
+    assert_eq!(
+        help.json()?,
+        json!({ "help": "full", "actions": ["explain", "hint", "write_code", "check", "fix_error"], "mark_ai_cells": true })
+    );
+    sqlx::query(
+        "INSERT INTO studio_settings (name, value, saved_at, saved_by) \
+         SELECT 'planner', '{\"aiHelpDefault\": \"hints\", \"markAiCells\": false}', now(), id \
+         FROM users WHERE display_name = 'Fixture Student'",
+    )
+    .execute(ai.host.pool())
+    .await?;
+    let help = ai
+        .host
+        .send_as(
+            &setup.student,
+            Method::GET,
+            "/api/chat/notebook-ai/help",
+            None,
+        )
+        .await?;
+    assert_eq!(
+        help.json()?,
+        json!({ "help": "hints", "actions": ["explain", "hint", "check", "fix_error"], "mark_ai_cells": false })
+    );
+    let body = json!({ "action": "write_code", "code": "x = 1" });
+    let refused = ai
+        .host
+        .send_as(
+            &setup.student,
+            Method::POST,
+            "/api/chat/notebook-ai/ask",
+            Some(&body),
+        )
+        .await?;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
     Ok(())
 }

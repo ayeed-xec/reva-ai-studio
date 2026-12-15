@@ -1,2 +1,2 @@
-DROP TABLE IF EXISTS notebook_ai_answers;
-DROP TABLE IF EXISTS notebook_ai_cells;
+DROP TABLE IF EXISTS chat_notebook_ai_answers;
+DROP TABLE IF EXISTS chat_notebook_ai_cells;

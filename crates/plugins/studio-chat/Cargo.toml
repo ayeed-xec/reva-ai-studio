@@ -18,7 +18,6 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
-studio-planner = { path = "../studio-planner" }
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
 time.workspace = true
