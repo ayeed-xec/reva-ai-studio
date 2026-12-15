@@ -1,9 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { Button } from "../../ui/Button";
-import { Field, Select, TextInput } from "../../ui/Field";
-import { PageHead } from "../../ui/PageHead";
-import { Panel } from "../../ui/Panel";
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Button } from '../../ui/Button';
+import { Field, Select, TextInput } from '../../ui/Field';
+import { PageHead } from '../../ui/PageHead';
+import { Panel } from '../../ui/Panel';
 import {
   calendarQuery,
   kindLabels,
@@ -11,20 +11,20 @@ import {
   stateLabels,
   toIso,
   type Reservation,
-} from "./api";
+} from './api';
 
 const kinds = [
-  { value: "practice", label: "Practice" },
-  { value: "catch_up", label: "Catch-up for a missed lab" },
-  { value: "personal", label: "Personal use" },
+  { value: 'practice', label: 'Practice' },
+  { value: 'catch_up', label: 'Catch-up for a missed lab' },
+  { value: 'personal', label: 'Personal use' },
 ];
 
 export default function PracticePage() {
   const client = useQueryClient();
-  const [kind, setKind] = useState<Reservation["kind"]>("practice");
-  const [startsAt, setStartsAt] = useState("");
-  const [minutes, setMinutes] = useState("30");
-  const [reason, setReason] = useState("");
+  const [kind, setKind] = useState<Reservation['kind']>('practice');
+  const [startsAt, setStartsAt] = useState('');
+  const [minutes, setMinutes] = useState('30');
+  const [reason, setReason] = useState('');
   const [mine, setMine] = useState<Reservation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [range] = useState(() => {
@@ -43,8 +43,8 @@ export default function PracticePage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    if (startsAt === "") {
-      setError("Choose when you want the GPU.");
+    if (startsAt === '') {
+      setError('Choose when you want the GPU.');
       return;
     }
     try {
@@ -55,10 +55,10 @@ export default function PracticePage() {
         reason,
       });
       setMine((list) => [made, ...list]);
-      await client.invalidateQueries({ queryKey: ["planner", "calendar"] });
+      await client.invalidateQueries({ queryKey: ['planner', 'calendar'] });
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "The request failed.",
+        failure instanceof Error ? failure.message : 'The request failed.',
       );
     }
   }
@@ -80,7 +80,7 @@ export default function PracticePage() {
               options={kinds}
               value={kind}
               onChange={(event) => {
-                setKind(event.target.value as Reservation["kind"]);
+                setKind(event.target.value as Reservation['kind']);
               }}
             />
           )}
@@ -137,8 +137,8 @@ export default function PracticePage() {
           <ul aria-label="My requests" className="text-sm">
             {shown.map((item) => (
               <li key={item.id}>
-                {kindLabels[item.kind]} on{" "}
-                {new Date(item.startsAt).toLocaleString()}:{" "}
+                {kindLabels[item.kind]} on{' '}
+                {new Date(item.startsAt).toLocaleString()}:{' '}
                 {stateLabels[item.state]}
               </li>
             ))}

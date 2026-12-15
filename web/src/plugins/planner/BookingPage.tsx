@@ -1,9 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { Button } from "../../ui/Button";
-import { Field, Select, TextInput } from "../../ui/Field";
-import { PageHead } from "../../ui/PageHead";
-import { Panel } from "../../ui/Panel";
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Button } from '../../ui/Button';
+import { Field, Select, TextInput } from '../../ui/Field';
+import { PageHead } from '../../ui/PageHead';
+import { Panel } from '../../ui/Panel';
 import {
   bookLab,
   describeAlternative,
@@ -15,7 +15,7 @@ import {
   toIso,
   type LabRequest,
   type PlanPreview,
-} from "./api";
+} from './api';
 
 function PreviewPanel({
   preview,
@@ -40,7 +40,7 @@ function PreviewPanel({
         <dd>{preview.reservations.length}</dd>
       </dl>
       <p className="mt-2 text-sm font-semibold">{describeDecision(decision)}</p>
-      {decision.outcome === "alternatives" ? (
+      {decision.outcome === 'alternatives' ? (
         <ul aria-label="Alternatives" className="list-disc pl-5 text-sm">
           {(decision.options ?? []).map((option, index) => (
             <li key={index}>{describeAlternative(option)}</li>
@@ -57,7 +57,7 @@ function PreviewPanel({
       <ul aria-label="Sessions" className="mt-2 text-sm">
         {preview.reservations.map((reservation) => (
           <li key={reservation.id}>
-            {new Date(reservation.startsAt).toLocaleString()} —{" "}
+            {new Date(reservation.startsAt).toLocaleString()} —{' '}
             {stateLabels[reservation.state]}
           </li>
         ))}
@@ -69,25 +69,25 @@ function PreviewPanel({
 export default function BookingPage() {
   const cohorts = useQuery(teachingCohortsQuery);
   const labs = useQuery(publishedLabsQuery);
-  const [cohort, setCohort] = useState("");
-  const [lab, setLab] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [minutes, setMinutes] = useState("180");
-  const [repeatWeeks, setRepeatWeeks] = useState("0");
+  const [cohort, setCohort] = useState('');
+  const [lab, setLab] = useState('');
+  const [startsAt, setStartsAt] = useState('');
+  const [minutes, setMinutes] = useState('180');
+  const [repeatWeeks, setRepeatWeeks] = useState('0');
   const [preview, setPreview] = useState<PlanPreview | null>(null);
   const [booked, setBooked] = useState<PlanPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const cohortOptions = [{ value: "", label: "Choose a batch" }].concat(
+  const cohortOptions = [{ value: '', label: 'Choose a batch' }].concat(
     (cohorts.data ?? []).map((item) => ({ value: item.id, label: item.name })),
   );
-  const labOptions = [{ value: "", label: "Choose a published lab" }].concat(
+  const labOptions = [{ value: '', label: 'Choose a published lab' }].concat(
     (labs.data ?? []).map((item) => ({ value: item.id, label: item.title })),
   );
   const chosenLab = labs.data?.find((item) => item.id === lab);
 
   function request(): LabRequest | null {
-    if (cohort === "" || chosenLab === undefined || startsAt === "") {
-      setError("Choose a batch, a published lab and a start time.");
+    if (cohort === '' || chosenLab === undefined || startsAt === '') {
+      setError('Choose a batch, a published lab and a start time.');
       return null;
     }
     return {
@@ -113,7 +113,7 @@ export default function BookingPage() {
       setPreview(await previewLab(body));
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "The preview failed.",
+        failure instanceof Error ? failure.message : 'The preview failed.',
       );
     }
   }
@@ -128,7 +128,7 @@ export default function BookingPage() {
       setPreview(null);
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "The booking failed.",
+        failure instanceof Error ? failure.message : 'The booking failed.',
       );
     }
   }
