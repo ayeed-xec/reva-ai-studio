@@ -674,3 +674,128 @@ async fn students_see_their_practice_quota_and_requests() -> TestResult {
     assert_eq!(summary["requests"][0]["kind"], "practice");
     Ok(())
 }
+
+async fn measured_lab(host: &Host, reservation: Uuid, author: Uuid) -> TestResult {
+    let pool = host.pool();
+    let lab = Uuid::now_v7();
+    sqlx::query("INSERT INTO labs_labs (id, slug, title, summary, created_by) VALUES ($1, $2, 'Generated lab', '', $3)")
+        .bind(lab)
+        .bind(format!("L{}", &lab.simple().to_string()[..12]))
+        .bind(author)
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO labs_versions (lab_id, number, rung, runtime, memory_mb, input_tokens, output_tokens) VALUES ($1, 1, 'cpu_only', 'server', 4096, 1, 1)")
+        .bind(lab)
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO labs_experiments (id, lab_id, lab_version, position, title, device, minutes, measured_seconds, measured_memory_mb, measured_at) VALUES ($1, $2, 1, 0, 'Train', 'gpu', 20, 60, 20000, now())")
+        .bind(Uuid::now_v7())
+        .bind(lab)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE labs_versions SET published_at = now() WHERE lab_id = $1")
+        .bind(lab)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE planner_reservations SET lab_id = $2 WHERE id = $1")
+        .bind(reservation)
+        .bind(lab)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_the_batch_mentor_or_an_admin_changes_a_lab_plan_and_students_hear_of_it() -> TestResult
+{
+    use studio_planner::{BOOK, MANAGE, VIEW};
+    use studio_plugin::{Caller, UserId};
+
+    let (host, runner) = inbox_host().await?;
+    let (mentor, student, other, reservation) = seeded_lab(&host).await?;
+    measured_lab(&host, reservation, mentor).await?;
+    let path = format!("/api/planner/reservations/{reservation}/plan");
+    let caller = |user: Uuid, manage: bool| {
+        Some(if manage {
+            Caller::new(UserId::from_uuid(user), [VIEW, BOOK, MANAGE])
+        } else {
+            Caller::new(UserId::from_uuid(user), [VIEW, BOOK])
+        })
+    };
+    let two_groups = json!({ "groups": 2 });
+    let packed = json!({ "studentsPerShare": 2 });
+
+    let by_student = host
+        .send(
+            Method::PUT,
+            &path,
+            Some(Caller::new(UserId::from_uuid(student), [VIEW])),
+            Some(&two_groups),
+        )
+        .await?;
+    assert_eq!(by_student.status, StatusCode::FORBIDDEN);
+    let by_other = host
+        .send(Method::PUT, &path, caller(other, false), Some(&two_groups))
+        .await?;
+    assert_eq!(by_other.status, StatusCode::FORBIDDEN, "{}", by_other.text);
+    let mentor_packs = host
+        .send(Method::PUT, &path, caller(mentor, false), Some(&packed))
+        .await?;
+    assert_eq!(
+        mentor_packs.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        mentor_packs.text
+    );
+
+    let shown = host
+        .send(Method::GET, &path, caller(mentor, false), None)
+        .await?;
+    assert_eq!(shown.status, StatusCode::OK, "{}", shown.text);
+    assert_eq!(shown.json()?["groups"], 1);
+    let previewed = host
+        .send(
+            Method::POST,
+            &format!("{path}/preview"),
+            caller(mentor, false),
+            Some(&two_groups),
+        )
+        .await?;
+    assert_eq!(previewed.status, StatusCode::OK, "{}", previewed.text);
+    assert_eq!(previewed.json()?["turnMinutes"], 60);
+    let saved = host
+        .send(Method::PUT, &path, caller(mentor, false), Some(&two_groups))
+        .await?;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    assert_eq!(saved.json()?["workingMinutes"], 55);
+    let told = inbox_of(&host, &runner, student, "decisions.turn_moved").await?;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0]["body"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("now runs from"),
+        "{told:?}"
+    );
+
+    let no_reason = host
+        .send(Method::PUT, &path, caller(other, true), Some(&packed))
+        .await?;
+    assert_eq!(
+        no_reason.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        no_reason.text
+    );
+    let admin_packs = host
+        .send(
+            Method::PUT,
+            &path,
+            caller(other, true),
+            Some(&json!({ "studentsPerShare": 2, "reason": "Smaller model this week" })),
+        )
+        .await?;
+    assert_eq!(admin_packs.status, StatusCode::OK, "{}", admin_packs.text);
+    assert!(admin_packs.json()?["memoryWarning"].is_string());
+    Ok(())
+}

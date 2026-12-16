@@ -7,6 +7,7 @@ import { Field, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
+import { LabPlanDialog } from './LabPlanDialog';
 import { EmptyState } from '../../ui/states';
 import {
   blockTime,
@@ -39,6 +40,7 @@ export default function CalendarPage() {
   const [blockReason, setBlockReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [declining, setDeclining] = useState<Reservation | null>(null);
+  const [planning, setPlanning] = useState<Reservation | null>(null);
 
   async function refresh() {
     await client.invalidateQueries({ queryKey: ['planner', 'calendar'] });
@@ -157,26 +159,41 @@ export default function CalendarPage() {
                 },
                 {
                   header: 'Decision',
-                  cell: (item) =>
-                    item.state === 'requested' ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => void onDecide(item, true)}
-                        >
-                          Approve {item.title}
-                        </Button>
+                  cell: (item) => (
+                    <div className="flex flex-wrap gap-1.5">
+                      {item.kind === 'lab' &&
+                      (item.state === 'requested' ||
+                        item.state === 'confirmed') ? (
                         <Button
                           size="sm"
                           onClick={() => {
-                            setDeclining(item);
+                            setPlanning(item);
                           }}
                         >
-                          Decline {item.title}
+                          Plan {item.title}
                         </Button>
-                      </div>
-                    ) : null,
+                      ) : null}
+                      {item.state === 'requested' ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => void onDecide(item, true)}
+                          >
+                            Approve {item.title}
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setDeclining(item);
+                            }}
+                          >
+                            Decline {item.title}
+                          </Button>
+                        </>
+                      ) : null}
+                    </div>
+                  ),
                 },
               ]}
             />
@@ -197,6 +214,15 @@ export default function CalendarPage() {
             const reservation = declining;
             setDeclining(null);
             void onDecide(reservation, false, reason);
+          }}
+        />
+      )}
+      {planning === null ? null : (
+        <LabPlanDialog
+          id={planning.id}
+          title={planning.title}
+          onClose={() => {
+            setPlanning(null);
           }}
         />
       )}
