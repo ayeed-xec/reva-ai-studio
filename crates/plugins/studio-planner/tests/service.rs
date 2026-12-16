@@ -1208,13 +1208,29 @@ async fn the_active_turn_shows_and_finished_or_cancelled_turns_do_not() -> TestR
         None
     );
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cancelled_lab_leaves_no_next_turn() -> TestResult {
+    use studio_planner::seats::store::next_turn;
+    let world = world().await?;
+    let pool = world.pool();
+    let (roster, reservation, _) = booked_for_next_turn(&world, 40).await?;
     let other = roster[1];
     assert!(
         next_turn(pool, &PlannerDirectory, other, now())
             .await?
             .is_some()
     );
-    service::cancel(ctx(pool), world.mentor, reservation, "Mentor unwell", now()).await?;
+    service::cancel(
+        ctx(pool),
+        world.mentor,
+        reservation,
+        "Mentor unwell",
+        now() + Duration::hours(1),
+    )
+    .await?;
     assert_eq!(
         next_turn(pool, &PlannerDirectory, other, now()).await?,
         None
