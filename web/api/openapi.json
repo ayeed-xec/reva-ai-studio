@@ -25678,6 +25678,238 @@
           }
         }
       }
+    },
+    "/api/planner/reservations/{id}/plan": {
+      "get": {
+        "operationId": "getPlannerLabPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lab's effective group plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerLabPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such reservation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "savePlannerLabPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerPlanOverrides"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved plan; future turns are re-planned and moved students are told.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerLabPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lab has started, or the new plan does not fit; the message names alternatives.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such reservation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/reservations/{id}/plan/preview": {
+      "post": {
+        "operationId": "previewPlannerLabPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerPlanOverrides"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The plan these choices would give, with the approval decision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerLabPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lab has started, or the new plan does not fit; the message names alternatives.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such reservation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -45488,6 +45720,9 @@
           "repeatWeeks": {
             "type": "integer",
             "minimum": 0
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlannerPlanOverrides"
           }
         }
       },
@@ -45843,6 +46078,16 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "workingMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerPlanRow"
             }
           }
         }
@@ -47085,6 +47330,240 @@
           "noticeMinutes": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "PlannerPlanOverrides": {
+        "type": "object",
+        "description": "Per-lab plan choices; null means the automatic value.",
+        "properties": {
+          "studentsPerShare": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              1,
+              2,
+              4,
+              null
+            ]
+          },
+          "groups": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "turnMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "changeoverMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "seatCap": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PlannerPlanRow": {
+        "type": "object",
+        "required": [
+          "group",
+          "startsAt",
+          "endsAt",
+          "workingMinutes",
+          "students"
+        ],
+        "properties": {
+          "group": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workingMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "students": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PlannerAutomaticPlan": {
+        "type": "object",
+        "required": [
+          "studentsPerShare",
+          "groups",
+          "turnMinutes",
+          "changeoverMinutes",
+          "seats"
+        ],
+        "properties": {
+          "studentsPerShare": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "turnMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changeoverMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seats": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PlannerLabPlan": {
+        "type": "object",
+        "required": [
+          "reservationId",
+          "title",
+          "startsAt",
+          "labMinutes",
+          "students",
+          "started",
+          "overrides",
+          "automatic",
+          "studentsPerShare",
+          "groups",
+          "turnMinutes",
+          "workingMinutes",
+          "changeoverMinutes",
+          "seats",
+          "gpuMinutesPerStudent",
+          "gpuMinutesNeeded",
+          "gpuMinutesOffered",
+          "rows",
+          "decision",
+          "needsReason",
+          "mayPack",
+          "warnings",
+          "memoryWarning"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "labMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "students": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "started": {
+            "type": "boolean"
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/PlannerPlanOverrides"
+          },
+          "automatic": {
+            "$ref": "#/components/schemas/PlannerAutomaticPlan"
+          },
+          "studentsPerShare": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "turnMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "workingMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changeoverMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "seats": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpuMinutesPerStudent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpuMinutesNeeded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpuMinutesOffered": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerPlanRow"
+            }
+          },
+          "decision": {
+            "$ref": "#/components/schemas/PlannerDecision"
+          },
+          "memoryWarning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "needsReason": {
+            "type": "boolean"
+          },
+          "mayPack": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
