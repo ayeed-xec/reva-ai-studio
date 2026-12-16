@@ -237,7 +237,7 @@ async fn gather(
                     &everyone,
                     Window {
                         since: current.reservation.starts_at,
-                        until: current.reservation.ends_at.max(now),
+                        until,
                         recent_since: now - Duration::minutes(STUCK_MINUTES),
                     },
                 )
@@ -332,7 +332,7 @@ pub async fn live(
             }
         })
         .collect();
-    let messages = messages_where(ctx, "m.reservation_id = $1", id).await?;
+    let messages = messages_where(ctx, "m.reservation_id = $1", id, None).await?;
     Ok(LiveClass {
         reservation_id: id,
         title: current.reservation.title.clone(),
@@ -352,13 +352,15 @@ async fn messages_where(
     ctx: Ctx<'_>,
     filter: &str,
     value: Uuid,
+    lab: Option<Uuid>,
 ) -> Result<Vec<LiveMessage>, PlannerError> {
     let rows = sqlx::query(&format!(
         "SELECT m.id, m.reservation_id, m.student_id, m.sender_id, r.title, m.body, m.sent_at
          FROM planner_live_messages m JOIN planner_reservations r ON r.id = m.reservation_id
-         WHERE {filter} ORDER BY m.sent_at DESC, m.id LIMIT 50"
+         WHERE {filter} AND ($2::uuid IS NULL OR r.lab_id = $2) ORDER BY m.sent_at DESC, m.id LIMIT 50"
     ))
     .bind(value)
+    .bind(lab)
     .fetch_all(ctx.pool)
     .await?;
     rows.iter()
@@ -381,16 +383,7 @@ pub async fn messages_for(
     student: Uuid,
     lab: Option<Uuid>,
 ) -> Result<Vec<LiveMessage>, PlannerError> {
-    let mut found = messages_where(ctx, "m.student_id = $1", student).await?;
-    if let Some(lab) = lab {
-        let of_lab: Vec<Uuid> =
-            sqlx::query_scalar("SELECT id FROM planner_reservations WHERE lab_id = $1")
-                .bind(lab)
-                .fetch_all(ctx.pool)
-                .await?;
-        found.retain(|message| of_lab.contains(&message.reservation_id));
-    }
-    Ok(found)
+    messages_where(ctx, "m.student_id = $1", student, lab).await
 }
 
 async fn record_action(
@@ -663,6 +656,26 @@ async fn taken_seats(
         .collect()
 }
 
+async fn own_overlap(
+    connection: &mut PgConnection,
+    student: Uuid,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+    except: &[Uuid],
+) -> Result<bool, PlannerError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM planner_turns WHERE user_id = $1
+           AND state IN ('planned', 'notified', 'active')
+           AND tstzrange(starts_at, ends_at) && tstzrange($2, $3) AND NOT (id = ANY($4)))",
+    )
+    .bind(student)
+    .bind(from)
+    .bind(to)
+    .bind(except)
+    .fetch_one(&mut *connection)
+    .await?)
+}
+
 fn check_minutes(minutes: u32) -> Result<Duration, PlannerError> {
     if minutes == 0 || minutes > MAX_EXTRA_MINUTES {
         return Err(PlannerError::Invalid(format!(
@@ -713,6 +726,12 @@ pub async fn extend(
             "Another student's turn follows on this seat; extending would displace it.".to_owned(),
         ));
     }
+    if own_overlap(&mut work, student, old_end, new_end, &ids).await? {
+        return Err(PlannerError::Conflict(
+            "This student has another GPU turn in that time; extending would give them two seats."
+                .to_owned(),
+        ));
+    }
     sqlx::query("UPDATE planner_turns SET ends_at = $2, updated_at = $3 WHERE id = ANY($1)")
         .bind(&ids)
         .bind(new_end)
@@ -758,18 +777,21 @@ pub async fn spare(
     let ends = (now + extra).min(current.reservation.ends_at);
     let mut work = ctx.pool.begin().await?;
     lock_seats(&mut work).await?;
-    let holding: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM planner_turns WHERE reservation_id = $1 AND user_id = $2
-           AND state IN ('planned', 'notified', 'active') AND starts_at <= $3 AND ends_at > $3)",
+    let still: Option<bool> = sqlx::query_scalar(
+        "SELECT state = 'confirmed' AND starts_at <= $2 AND ends_at > $2 FROM planner_reservations WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
-    .bind(student)
     .bind(now)
-    .fetch_one(&mut *work)
+    .fetch_optional(&mut *work)
     .await?;
-    if holding {
+    if still != Some(true) {
         return Err(PlannerError::Conflict(
-            "This student already has a GPU seat now; extend it instead.".to_owned(),
+            "This lab is not running now, so its seats cannot change.".to_owned(),
+        ));
+    }
+    if own_overlap(&mut work, student, now, ends, &[]).await? {
+        return Err(PlannerError::Conflict(
+            "This student already has a GPU turn in that time; extend it instead.".to_owned(),
         ));
     }
     let shares: Vec<String> = sqlx::query_scalar(
@@ -867,7 +889,8 @@ async fn refresh_attendance(
                 completed = CASE WHEN planner_attendance.corrected_by IS NULL AND planner_attendance.confirmed_at IS NULL
                                  THEN EXCLUDED.completed ELSE planner_attendance.completed END,
                 joined_at = EXCLUDED.joined_at, cpu_minutes = EXCLUDED.cpu_minutes, gpu_minutes = EXCLUDED.gpu_minutes,
-                checks_run = EXCLUDED.checks_run, submitted = EXCLUDED.submitted, updated_at = EXCLUDED.updated_at",
+                checks_run = EXCLUDED.checks_run, submitted = EXCLUDED.submitted, updated_at = EXCLUDED.updated_at
+             WHERE planner_attendance.confirmed_at IS NULL",
         )
         .bind(current.reservation.id)
         .bind(person.id)

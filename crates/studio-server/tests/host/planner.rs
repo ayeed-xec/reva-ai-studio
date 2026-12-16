@@ -447,6 +447,40 @@ async fn inbox_host() -> Result<(Host, studio_server::runner::JobRunner), Box<dy
     Ok((host, runner))
 }
 
+async fn outsiders_are_refused(
+    host: &Host,
+    reservation: Uuid,
+    student: Uuid,
+    other: Uuid,
+) -> TestResult {
+    use studio_planner::{BOOK, VIEW};
+    use studio_plugin::{Caller, UserId};
+    for path in [
+        format!("/api/planner/reservations/{reservation}/attendance"),
+        "/api/planner/live".to_owned(),
+    ] {
+        let refused = host
+            .send(
+                Method::GET,
+                &path,
+                Some(Caller::new(UserId::from_uuid(student), [VIEW])),
+                None,
+            )
+            .await?;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let other_attendance = host
+        .send(
+            Method::GET,
+            &format!("/api/planner/reservations/{reservation}/attendance"),
+            Some(Caller::new(UserId::from_uuid(other), [VIEW, BOOK])),
+            None,
+        )
+        .await?;
+    assert_eq!(other_attendance.status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
 #[tokio::test]
 async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> TestResult {
     use studio_planner::{BOOK, VIEW};
@@ -472,6 +506,7 @@ async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> T
         )
         .await?;
     assert_eq!(by_student.status, StatusCode::FORBIDDEN);
+    outsiders_are_refused(&host, reservation, student, other).await?;
     let by_other = host
         .send(
             Method::GET,
