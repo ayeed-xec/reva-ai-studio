@@ -1,0 +1,481 @@
+use std::error::Error;
+
+use sqlx::PgPool;
+use studio_db::TestDb;
+use studio_planner::error::PlannerError;
+use studio_planner::live::store as live;
+use studio_planner::live::{AttendanceEntry, AttendanceUpdate, LiveStatus};
+use studio_planner::seats::store as seats;
+use studio_planner::service::{Actor, Ctx};
+use studio_server::planner::PlannerDirectory;
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+fn at(minute: i64) -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp(1_798_790_400).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+        + Duration::minutes(minute)
+}
+
+struct Class {
+    database: TestDb,
+    lab: Uuid,
+    reservation: Uuid,
+    mentor: Uuid,
+    co_mentor: Uuid,
+    outsider: Uuid,
+    students: Vec<Uuid>,
+}
+
+impl Class {
+    fn pool(&self) -> &PgPool {
+        self.database.db().pool()
+    }
+
+    fn ctx(&self) -> Ctx<'_> {
+        Ctx {
+            pool: self.pool(),
+            directory: &PlannerDirectory,
+        }
+    }
+
+    fn as_user(id: Uuid) -> Actor {
+        Actor { id, manager: false }
+    }
+}
+
+async fn person(pool: &PgPool, name: &str) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO users (id, display_name, email) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(name)
+        .bind(format!("{}@example.org", id.simple()))
+        .execute(pool)
+        .await?;
+    Ok(id)
+}
+
+async fn teach(pool: &PgPool, user: Uuid, cohort: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, scope_id, source)
+         SELECT gen_random_uuid(), $1, roles.id, 'batch', $2, 'admin' FROM roles WHERE roles.key = 'batch_teacher'",
+    )
+    .bind(user)
+    .bind(cohort)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn class(students: usize) -> Result<Class, Box<dyn Error>> {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    sqlx::query("INSERT INTO planner_gpus (id, node, gpu_index, memory_gb, role) VALUES ('lab-a', 'node-1', 0, 96, 'student_lab')")
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO planner_shares (id, gpu_id, share_index, memory_gb) VALUES ('lab-a-0', 'lab-a', 0, 24)")
+        .execute(pool)
+        .await?;
+    let cohort = Uuid::new_v4();
+    sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Generated batch', 1)")
+        .bind(cohort)
+        .execute(pool)
+        .await?;
+    let mentor = person(pool, "Generated mentor").await?;
+    let co_mentor = person(pool, "Generated co-mentor").await?;
+    let outsider = person(pool, "Generated other mentor").await?;
+    teach(pool, mentor, cohort).await?;
+    teach(pool, co_mentor, cohort).await?;
+    let other = Uuid::new_v4();
+    sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Other batch', 1)")
+        .bind(other)
+        .execute(pool)
+        .await?;
+    teach(pool, outsider, other).await?;
+    let mut people = Vec::new();
+    for index in 0..students {
+        let student = person(pool, "Generated student").await?;
+        sqlx::query(
+            "INSERT INTO people_enrolments (id, cohort_id, roll_number, display_name, email)
+             SELECT $1, $2, $3, $4, email FROM users WHERE id = $5",
+        )
+        .bind(Uuid::new_v4())
+        .bind(cohort)
+        .bind(format!("R{index:02}"))
+        .bind(format!("Student {index}"))
+        .bind(student)
+        .execute(pool)
+        .await?;
+        people.push(student);
+    }
+    let (lab, reservation) = (Uuid::new_v4(), Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, requested_by, lab_id, lab_version) \
+         VALUES ($1, 'lab', 'confirmed', $2, 'Generated lab', $3, $4, $5, $6, 1)",
+    )
+    .bind(reservation)
+    .bind(cohort)
+    .bind(at(0))
+    .bind(at(120))
+    .bind(mentor)
+    .bind(lab)
+    .execute(pool)
+    .await?;
+    let group = Uuid::new_v4();
+    sqlx::query("INSERT INTO planner_groups (id, reservation_id, number) VALUES ($1, $2, 1)")
+        .bind(group)
+        .bind(reservation)
+        .execute(pool)
+        .await?;
+    for student in &people {
+        sqlx::query(
+            "INSERT INTO planner_group_members (group_id, reservation_id, user_id) VALUES ($1, $2, $3)",
+        )
+        .bind(group)
+        .bind(reservation)
+        .bind(student)
+        .execute(pool)
+        .await?;
+    }
+    Ok(Class {
+        database,
+        lab,
+        reservation,
+        mentor,
+        co_mentor,
+        outsider,
+        students: people,
+    })
+}
+
+async fn turn(class: &Class, user: Uuid, slot: i16, from: i64, to: i64) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO planner_turns (id, reservation_id, user_id, share_id, slot, starts_at, ends_at) \
+         VALUES ($1, $2, $3, 'lab-a-0', $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(class.reservation)
+    .bind(user)
+    .bind(slot)
+    .bind(at(from))
+    .bind(at(to))
+    .execute(class.pool())
+    .await?;
+    Ok(id)
+}
+
+async fn live_turns(pool: &PgPool, user: Uuid) -> Result<Vec<(i16, OffsetDateTime, OffsetDateTime)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT slot, starts_at, ends_at FROM planner_turns WHERE user_id = $1 AND state IN ('planned', 'notified', 'active') ORDER BY starts_at, slot",
+    )
+    .bind(user)
+    .fetch_all(pool)
+    .await
+}
+
+async fn actions(pool: &PgPool, reservation: Uuid) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT kind FROM planner_live_actions WHERE reservation_id = $1 ORDER BY at, kind")
+        .bind(reservation)
+        .fetch_all(pool)
+        .await
+}
+
+fn status_of(class: &studio_planner::live::LiveClass, user: Uuid) -> Option<LiveStatus> {
+    class
+        .students
+        .iter()
+        .find(|student| student.user_id == user)
+        .map(|student| student.status)
+}
+
+#[tokio::test]
+async fn status_comes_from_presence_seats_and_notebook_activity() -> TestResult {
+    let class = class(5).await?;
+    let pool = class.pool();
+    let [absent, cpu, gpu, quiet, done] = [
+        class.students[0],
+        class.students[1],
+        class.students[2],
+        class.students[3],
+        class.students[4],
+    ];
+    let gpu_turn = turn(&class, gpu, 0, 0, 30).await?;
+    seats::tick(pool, &PlannerDirectory, at(1)).await?;
+    seats::seen(pool, &PlannerDirectory, cpu, class.lab, at(2)).await?;
+    seats::seen(pool, &PlannerDirectory, gpu, class.lab, at(2)).await?;
+    seats::seen(pool, &PlannerDirectory, quiet, class.lab, at(2)).await?;
+    seats::seen(pool, &PlannerDirectory, cpu, class.lab, at(14)).await?;
+    seats::seen(pool, &PlannerDirectory, gpu, class.lab, at(14)).await?;
+    sqlx::query(
+        "INSERT INTO notebooks_versions (id, lab_id, student_id, kind, file_name, blob_key, bytes, digest, created_at)
+         VALUES ($1, $2, $3, 'submitted', 'lab.ipynb', $4, 10, $5, $6)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(class.lab)
+    .bind(done)
+    .bind(format!("blob-{}", Uuid::new_v4()))
+    .bind("a".repeat(64))
+    .bind(at(10))
+    .execute(pool)
+    .await?;
+    let joined: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM planner_seat_presence WHERE turn_id = $1)")
+        .bind(gpu_turn)
+        .fetch_one(pool)
+        .await?;
+    assert!(joined);
+
+    let seen = live::live(class.ctx(), Class::as_user(class.mentor), class.reservation, at(15)).await?;
+    assert!(seen.running);
+    assert_eq!(status_of(&seen, absent), Some(LiveStatus::NotJoined));
+    assert_eq!(status_of(&seen, cpu), Some(LiveStatus::OnCpu));
+    assert_eq!(status_of(&seen, gpu), Some(LiveStatus::OnGpu));
+    assert_eq!(status_of(&seen, quiet), Some(LiveStatus::Stuck));
+    assert_eq!(status_of(&seen, done), Some(LiveStatus::Finished));
+    assert_eq!(seen.counts.on_gpu, 1);
+    assert_eq!(seen.students.len(), 5);
+
+    seats::wait(pool, absent, class.lab, at(16)).await?;
+    let later = live::live(class.ctx(), Class::as_user(class.co_mentor), class.reservation, at(16)).await?;
+    assert_eq!(status_of(&later, absent), Some(LiveStatus::Waiting));
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_mentors_of_the_batch_run_the_class() -> TestResult {
+    let class = class(2).await?;
+    let student = class.students[0];
+    let co = live::live(class.ctx(), Class::as_user(class.co_mentor), class.reservation, at(5)).await;
+    assert!(co.is_ok());
+    for refused in [class.outsider, student] {
+        let seen = live::live(class.ctx(), Class::as_user(refused), class.reservation, at(5)).await;
+        assert!(matches!(seen, Err(PlannerError::Forbidden(_))), "{seen:?}");
+        let sent = live::send_message(class.ctx(), Class::as_user(refused), class.reservation, student, "Hi", at(5)).await;
+        assert!(matches!(sent, Err(PlannerError::Forbidden(_))), "{sent:?}");
+        let extended = live::extend(class.ctx(), Class::as_user(refused), class.reservation, student, 5, at(5)).await;
+        assert!(matches!(extended, Err(PlannerError::Forbidden(_))), "{extended:?}");
+        let attendance = live::attendance(class.ctx(), Class::as_user(refused), class.reservation, at(5)).await;
+        assert!(matches!(attendance, Err(PlannerError::Forbidden(_))), "{attendance:?}");
+    }
+    let classes = live::my_classes(class.ctx(), Class::as_user(class.co_mentor), at(5)).await?;
+    assert_eq!(classes.len(), 1);
+    let none = live::my_classes(class.ctx(), Class::as_user(class.outsider), at(5)).await?;
+    assert_eq!(none.len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn messages_reach_the_student_and_are_audited() -> TestResult {
+    let class = class(2).await?;
+    let student = class.students[1];
+    let sent = live::send_message(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        student,
+        "  Restart the kernel and run the first cell.  ",
+        at(5),
+    )
+    .await?;
+    assert_eq!(sent.body, "Restart the kernel and run the first cell.");
+    let mine = live::messages_for(class.ctx(), student, Some(class.lab)).await?;
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0].sender_id, class.co_mentor);
+    assert_eq!(live::messages_for(class.ctx(), student, Some(Uuid::new_v4())).await?.len(), 0);
+    assert_eq!(live::messages_for(class.ctx(), class.students[0], None).await?.len(), 0);
+    let stranger = live::send_message(class.ctx(), Class::as_user(class.mentor), class.reservation, class.outsider, "Hi", at(5)).await;
+    assert!(matches!(stranger, Err(PlannerError::Invalid(_))));
+    let empty = live::send_message(class.ctx(), Class::as_user(class.mentor), class.reservation, student, "   ", at(5)).await;
+    assert!(matches!(empty, Err(PlannerError::Invalid(_))));
+    assert_eq!(actions(class.pool(), class.reservation).await?, ["message"]);
+    let audited: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE actor_id = $1 AND plugin = 'planner'")
+        .bind(class.co_mentor)
+        .fetch_one(class.pool())
+        .await?;
+    assert_eq!(audited, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn extending_never_displaces_the_next_confirmed_turn() -> TestResult {
+    let class = class(3).await?;
+    let pool = class.pool();
+    let [first, next, free] = [class.students[0], class.students[1], class.students[2]];
+    turn(&class, first, 0, 0, 30).await?;
+    turn(&class, next, 0, 30, 60).await?;
+    turn(&class, free, 1, 0, 30).await?;
+    seats::tick(pool, &PlannerDirectory, at(1)).await?;
+
+    let blocked = live::extend(class.ctx(), Class::as_user(class.mentor), class.reservation, first, 10, at(10)).await;
+    assert!(matches!(blocked, Err(PlannerError::Conflict(_))), "{blocked:?}");
+    assert_eq!(live_turns(pool, first).await?, [(0, at(0), at(30))]);
+    assert_eq!(live_turns(pool, next).await?, [(0, at(30), at(60))]);
+
+    let extended = live::extend(class.ctx(), Class::as_user(class.co_mentor), class.reservation, free, 15, at(10)).await?;
+    assert_eq!(extended, at(45));
+    assert_eq!(live_turns(pool, free).await?, [(1, at(0), at(45))]);
+
+    let past_lab = live::extend(class.ctx(), Class::as_user(class.mentor), class.reservation, free, 90, at(10)).await;
+    assert!(matches!(past_lab, Err(PlannerError::Conflict(_))));
+
+    let raw = sqlx::query("UPDATE planner_turns SET ends_at = $2 WHERE user_id = $1")
+        .bind(first)
+        .bind(at(40))
+        .execute(pool)
+        .await;
+    assert!(raw.is_err(), "the database refuses an overlapping turn");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM planner_seat_events e JOIN planner_turns t ON t.id = e.turn_id WHERE t.user_id = $1 AND e.kind = 'extended'",
+    )
+    .bind(free)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(events, 1);
+    assert_eq!(actions(pool, class.reservation).await?, ["extend"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn swapping_exchanges_turns_without_double_booking() -> TestResult {
+    let class = class(3).await?;
+    let pool = class.pool();
+    let [early, late, busy] = [class.students[0], class.students[1], class.students[2]];
+    turn(&class, early, 0, 30, 60).await?;
+    turn(&class, late, 1, 60, 90).await?;
+    turn(&class, busy, 2, 30, 60).await?;
+    turn(&class, busy, 3, 60, 90).await?;
+
+    live::swap(class.ctx(), Class::as_user(class.co_mentor), class.reservation, early, late, at(10)).await?;
+    assert_eq!(live_turns(pool, early).await?, [(1, at(60), at(90))]);
+    assert_eq!(live_turns(pool, late).await?, [(0, at(30), at(60))]);
+
+    let twice = live::swap(class.ctx(), Class::as_user(class.mentor), class.reservation, early, busy, at(10)).await;
+    assert!(matches!(twice, Err(PlannerError::Conflict(_))), "{twice:?}");
+    assert_eq!(live_turns(pool, early).await?, [(1, at(60), at(90))]);
+    assert_eq!(live_turns(pool, busy).await?, [(2, at(30), at(60)), (3, at(60), at(90))]);
+
+    let same = live::swap(class.ctx(), Class::as_user(class.mentor), class.reservation, late, late, at(10)).await;
+    assert!(matches!(same, Err(PlannerError::Invalid(_))));
+    seats::tick(pool, &PlannerDirectory, at(31)).await?;
+    let started = live::swap(class.ctx(), Class::as_user(class.mentor), class.reservation, late, early, at(31)).await;
+    assert!(matches!(started, Err(PlannerError::Conflict(_))));
+    assert_eq!(actions(pool, class.reservation).await?, ["swap"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn spare_minutes_take_only_a_free_seat() -> TestResult {
+    let class = class(6).await?;
+    let pool = class.pool();
+    for (slot, student) in class.students[..3].iter().enumerate() {
+        turn(&class, *student, i16::try_from(slot)?, 0, 60).await?;
+    }
+    seats::tick(pool, &PlannerDirectory, at(1)).await?;
+    let (waiting, second, third) = (class.students[3], class.students[4], class.students[5]);
+    seats::wait(pool, waiting, class.lab, at(5)).await?;
+
+    let holding = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, class.students[0], 10, at(10)).await;
+    assert!(matches!(holding, Err(PlannerError::Conflict(_))));
+    let ends = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, waiting, 200, at(10)).await;
+    assert!(matches!(ends, Err(PlannerError::Invalid(_))));
+    let given = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, waiting, 20, at(10)).await?;
+    assert_eq!(given, at(30));
+    assert_eq!(live_turns(pool, waiting).await?, [(3, at(10), at(30))]);
+    let still_waiting: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM planner_seat_waiting WHERE user_id = $1)")
+        .bind(waiting)
+        .fetch_one(pool)
+        .await?;
+    assert!(!still_waiting);
+
+    let full = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, second, 10, at(12)).await;
+    assert!(matches!(full, Err(PlannerError::Conflict(_))), "{full:?}");
+    let after = live::spare(class.ctx(), Class::as_user(class.co_mentor), class.reservation, third, 10, at(31)).await?;
+    assert_eq!(after, at(41));
+    assert_eq!(live_turns(pool, third).await?, [(3, at(31), at(41))]);
+    let seen = live::live(class.ctx(), Class::as_user(class.mentor), class.reservation, at(32)).await?;
+    assert_eq!(seen.students.iter().filter(|student| student.turn.is_some()).count(), 5);
+    assert_eq!(actions(pool, class.reservation).await?, ["spare_minutes", "spare_minutes"]);
+
+    let ended = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, second, 10, at(121)).await;
+    assert!(matches!(ended, Err(PlannerError::Conflict(_))));
+    Ok(())
+}
+
+#[tokio::test]
+async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -> TestResult {
+    let class = class(3).await?;
+    let pool = class.pool();
+    let [here, away, finished] = [class.students[0], class.students[1], class.students[2]];
+    for minute in 0..=10 {
+        seats::seen(pool, &PlannerDirectory, here, class.lab, at(minute)).await?;
+    }
+    sqlx::query(
+        "INSERT INTO notebooks_versions (id, lab_id, student_id, kind, file_name, blob_key, bytes, digest, created_at)
+         VALUES ($1, $2, $3, 'submitted', 'lab.ipynb', $4, 10, $5, $6)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(class.lab)
+    .bind(finished)
+    .bind(format!("blob-{}", Uuid::new_v4()))
+    .bind("b".repeat(64))
+    .bind(at(50))
+    .execute(pool)
+    .await?;
+
+    let auto = live::attendance(class.ctx(), Class::as_user(class.mentor), class.reservation, at(60)).await?;
+    let row = |user: Uuid| auto.rows.iter().find(|row| row.user_id == user).cloned();
+    let here_row = row(here).ok_or("missing row")?;
+    assert!(here_row.present && !here_row.completed);
+    assert_eq!(here_row.cpu_minutes, 10);
+    let away_row = row(away).ok_or("missing row")?;
+    assert!(!away_row.present);
+    let finished_row = row(finished).ok_or("missing row")?;
+    assert!(finished_row.present && finished_row.completed && finished_row.submitted);
+    assert_eq!(auto.confirmed_at, None);
+
+    let saved = live::save_attendance(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        &AttendanceUpdate {
+            entries: vec![AttendanceEntry {
+                user_id: away,
+                present: true,
+                completed: false,
+                note: "Worked on a lab PC without signing in".to_owned(),
+            }],
+            confirm: true,
+        },
+        at(125),
+    )
+    .await?;
+    assert_eq!(saved.confirmed_by, Some(class.co_mentor));
+    let corrected = saved.rows.iter().find(|row| row.user_id == away).ok_or("missing row")?;
+    assert!(corrected.present && corrected.corrected && !corrected.auto_present);
+
+    seats::seen(pool, &PlannerDirectory, away, class.lab, at(100)).await?;
+    let again = live::attendance(class.ctx(), Class::as_user(class.mentor), class.reservation, at(130)).await?;
+    let kept = again.rows.iter().find(|row| row.user_id == away).ok_or("missing row")?;
+    assert!(kept.present);
+    assert_eq!(kept.note, "Worked on a lab PC without signing in");
+    assert_eq!(actions(pool, class.reservation).await?, ["attendance_confirmed"]);
+    let outsider = live::save_attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        &AttendanceUpdate {
+            entries: vec![AttendanceEntry {
+                user_id: class.outsider,
+                present: true,
+                completed: true,
+                note: String::new(),
+            }],
+            confirm: false,
+        },
+        at(130),
+    )
+    .await;
+    assert!(matches!(outsider, Err(PlannerError::Invalid(_))));
+    Ok(())
+}

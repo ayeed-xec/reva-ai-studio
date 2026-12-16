@@ -24626,6 +24626,665 @@
           }
         }
       }
+    },
+    "/api/planner/live": {
+      "get": {
+        "operationId": "listPlannerLiveClasses",
+        "responses": {
+          "200": {
+            "description": "The labs the mentor can run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerClasses"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/reservations/{id}/live": {
+      "get": {
+        "operationId": "getPlannerLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The live class.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerLiveClass"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/reservations/{id}/live/messages": {
+      "post": {
+        "operationId": "sendPlannerLiveMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The message as sent; the student also gets it in their messages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerLiveMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/reservations/{id}/live/swap": {
+      "post": {
+        "operationId": "swapPlannerTurns",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerSwapRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The turns were swapped."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change would displace another turn, has no free seat, or the lab is not running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/reservations/{id}/live/extend": {
+      "post": {
+        "operationId": "extendPlannerTurn",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerMinutesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The turn was extended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerTurnEnd"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change would displace another turn, has no free seat, or the lab is not running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/reservations/{id}/live/spare": {
+      "post": {
+        "operationId": "givePlannerSpareMinutes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerMinutesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The student has a free seat until the time given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerTurnEnd"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change would displace another turn, has no free seat, or the lab is not running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/reservations/{id}/attendance": {
+      "get": {
+        "operationId": "getPlannerAttendance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attendance filled from real activity, with the mentor's corrections.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerAttendance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "savePlannerAttendance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerAttendanceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The attendance after the corrections.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerAttendance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change would displace another turn, has no free seat, or the lab is not running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/messages": {
+      "get": {
+        "operationId": "listMyPlannerMessages",
+        "parameters": [
+          {
+            "name": "labId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Messages from mentors.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerMessages"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/practice": {
+      "get": {
+        "operationId": "getMyPlannerPractice",
+        "responses": {
+          "200": {
+            "description": "The practice allowance and requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerPracticeSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -45197,6 +45856,592 @@
           },
           "gpu": {
             "type": "boolean"
+          }
+        }
+      },
+      "PlannerLiveTurn": {
+        "type": "object",
+        "description": "The GPU turn shown for a student: the one running now, else the next, else the last.",
+        "required": [
+          "id",
+          "state",
+          "startsAt",
+          "endsAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "notified",
+              "active",
+              "finished",
+              "released",
+              "missed",
+              "cancelled"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlannerLiveStudent": {
+        "type": "object",
+        "description": "One student in a live class and the status derived from presence, seats and notebook activity.",
+        "required": [
+          "userId",
+          "name",
+          "rollNumber",
+          "status",
+          "waiting",
+          "turn",
+          "lastActiveAt",
+          "checksRun",
+          "failedRecently",
+          "submitted",
+          "gpuMinutes"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rollNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_joined",
+              "on_cpu",
+              "on_gpu",
+              "waiting",
+              "stuck",
+              "finished"
+            ]
+          },
+          "waiting": {
+            "type": "boolean"
+          },
+          "turn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlannerLiveTurn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastActiveAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "checksRun": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failedRecently": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "submitted": {
+            "type": "boolean"
+          },
+          "gpuMinutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PlannerLiveCounts": {
+        "type": "object",
+        "description": "How many students have each status.",
+        "required": [
+          "notJoined",
+          "onCpu",
+          "onGpu",
+          "waiting",
+          "stuck",
+          "finished"
+        ],
+        "properties": {
+          "notJoined": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "onCpu": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "onGpu": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stuck": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "finished": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PlannerLiveMessage": {
+        "type": "object",
+        "description": "A message a mentor sent a student during a lab.",
+        "required": [
+          "id",
+          "reservationId",
+          "studentId",
+          "senderId",
+          "title",
+          "body",
+          "sentAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reservationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "senderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlannerLiveClass": {
+        "type": "object",
+        "description": "A booked lab as its mentors see it while it runs.",
+        "required": [
+          "reservationId",
+          "title",
+          "labId",
+          "cohortId",
+          "startsAt",
+          "endsAt",
+          "running",
+          "stuckMinutes",
+          "counts",
+          "students",
+          "messages"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "labId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "cohortId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "stuckMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PlannerLiveCounts"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerLiveStudent"
+            }
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerLiveMessage"
+            }
+          }
+        }
+      },
+      "PlannerClassSummary": {
+        "type": "object",
+        "description": "A booked lab the signed-in mentor can run.",
+        "required": [
+          "reservationId",
+          "title",
+          "cohortId",
+          "startsAt",
+          "endsAt",
+          "running"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "cohortId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlannerClasses": {
+        "type": "object",
+        "description": "Booked labs from a week ago to two weeks ahead that the signed-in mentor teaches.",
+        "required": [
+          "classes"
+        ],
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerClassSummary"
+            }
+          }
+        }
+      },
+      "PlannerMessages": {
+        "type": "object",
+        "description": "Messages mentors sent the signed-in student, newest first.",
+        "required": [
+          "messages"
+        ],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerLiveMessage"
+            }
+          }
+        }
+      },
+      "PlannerMessageRequest": {
+        "type": "object",
+        "description": "A message to one student of the lab.",
+        "required": [
+          "studentId",
+          "body"
+        ],
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "PlannerSwapRequest": {
+        "type": "object",
+        "description": "Two students whose next GPU turns are exchanged.",
+        "required": [
+          "firstStudentId",
+          "secondStudentId"
+        ],
+        "properties": {
+          "firstStudentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "secondStudentId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PlannerMinutesRequest": {
+        "type": "object",
+        "description": "Minutes to add to a student's turn or to give on a free seat.",
+        "required": [
+          "studentId",
+          "minutes"
+        ],
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          }
+        }
+      },
+      "PlannerTurnEnd": {
+        "type": "object",
+        "description": "When the student's GPU turn now ends.",
+        "required": [
+          "endsAt"
+        ],
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlannerAttendanceRow": {
+        "type": "object",
+        "description": "One student's attendance: what real activity shows and what the mentor recorded.",
+        "required": [
+          "userId",
+          "name",
+          "rollNumber",
+          "autoPresent",
+          "autoCompleted",
+          "present",
+          "completed",
+          "cpuMinutes",
+          "gpuMinutes",
+          "checksRun",
+          "submitted",
+          "note",
+          "corrected"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rollNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "autoPresent": {
+            "type": "boolean"
+          },
+          "autoCompleted": {
+            "type": "boolean"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "cpuMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpuMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checksRun": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "submitted": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "corrected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlannerAttendance": {
+        "type": "object",
+        "description": "Attendance and completion of a booked lab.",
+        "required": [
+          "reservationId",
+          "title",
+          "confirmedAt",
+          "confirmedBy",
+          "rows"
+        ],
+        "properties": {
+          "reservationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "confirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerAttendanceRow"
+            }
+          }
+        }
+      },
+      "PlannerAttendanceEntry": {
+        "type": "object",
+        "description": "A mentor's correction for one student.",
+        "required": [
+          "userId",
+          "present",
+          "completed"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "PlannerAttendanceUpdate": {
+        "type": "object",
+        "description": "Corrections, and whether to confirm the attendance.",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerAttendanceEntry"
+            }
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlannerPracticeSummary": {
+        "type": "object",
+        "description": "The signed-in student's practice allowance this week and their recent requests.",
+        "required": [
+          "weekMinutes",
+          "usedMinutes",
+          "remainingMinutes",
+          "weekStartsAt",
+          "requests"
+        ],
+        "properties": {
+          "weekMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remainingMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "weekStartsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reservation"
+            }
           }
         }
       }

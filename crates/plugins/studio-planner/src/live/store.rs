@@ -593,14 +593,15 @@ pub async fn swap(
     .execute(&mut *work)
     .await?;
     let double: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM planner_turns x JOIN planner_turns y
-            ON x.user_id = y.user_id AND x.id <> y.id AND x.starts_at <> y.starts_at
-         WHERE x.user_id IN ($1, $2)
-           AND x.state IN ('planned', 'notified', 'active') AND y.state IN ('planned', 'notified', 'active')
-           AND tstzrange(x.starts_at, x.ends_at) && tstzrange(y.starts_at, y.ends_at))",
+        "SELECT EXISTS (SELECT 1 FROM planner_turns x
+         WHERE x.user_id IN ($1, $2) AND x.state IN ('planned', 'notified', 'active')
+           AND (SELECT COUNT(*) FROM planner_turns y
+                WHERE y.user_id = x.user_id AND y.state IN ('planned', 'notified', 'active')
+                  AND y.starts_at <= x.starts_at AND y.ends_at > x.starts_at) > $3)",
     )
     .bind(first)
     .bind(second)
+    .bind(i64::from(current.reservation.slots_per_student.max(1)))
     .fetch_one(&mut *work)
     .await?;
     if double {
