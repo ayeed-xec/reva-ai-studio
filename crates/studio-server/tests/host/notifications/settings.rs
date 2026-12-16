@@ -163,6 +163,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "decisions.batch_join_declined",
             "decisions.block_created",
             "decisions.grades_released",
+            "decisions.mentor_message",
             "decisions.practice_approved",
             "decisions.practice_declined",
             "decisions.reservation_approved",
@@ -183,7 +184,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "teaching.new_lab",
         ]
     );
-    assert_eq!(list["templates"][16]["subject"], "{{lab}} is graded");
+    assert_eq!(list["templates"][17]["subject"], "{{lab}} is graded");
     Ok(())
 }
 

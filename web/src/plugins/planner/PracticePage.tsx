@@ -4,9 +4,10 @@ import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
+import { Kpi, KpiRow } from '../../ui/Kpi';
 import {
-  calendarQuery,
   kindLabels,
+  practiceQuery,
   requestTime,
   stateLabels,
   toIso,
@@ -27,18 +28,13 @@ export default function PracticePage() {
   const [reason, setReason] = useState('');
   const [mine, setMine] = useState<Reservation[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [range] = useState(() => {
-    const from = new Date();
-    const to = new Date(from.getTime() + 28 * 24 * 3600 * 1000);
-    return { from: from.toISOString(), to: to.toISOString() };
-  });
-  const calendar = useQuery(calendarQuery(range.from, range.to));
-  const upcoming = (calendar.data ?? []).filter((item) =>
-    mine.some((own) => own.id === item.id),
-  );
-  const shown = mine.map(
-    (own) => upcoming.find((item) => item.id === own.id) ?? own,
-  );
+  const practice = useQuery(practiceQuery);
+  const stored = practice.data?.requests ?? [];
+  const known = [
+    ...mine.filter((own) => !stored.some((item) => item.id === own.id)),
+    ...stored,
+  ];
+  const shown = known;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -56,6 +52,7 @@ export default function PracticePage() {
       });
       setMine((list) => [made, ...list]);
       await client.invalidateQueries({ queryKey: ['planner', 'calendar'] });
+      await client.invalidateQueries({ queryKey: ['planner', 'practice'] });
     } catch (failure) {
       setError(
         failure instanceof Error ? failure.message : 'The request failed.',
@@ -69,6 +66,22 @@ export default function PracticePage() {
         title="Practice requests"
         subtitle="Ask for GPU time outside your labs. Practice is limited each week."
       />
+      {practice.data === undefined ? null : (
+        <KpiRow>
+          <Kpi
+            label="Practice this week"
+            value={`${String(practice.data.usedMinutes)} of ${String(practice.data.weekMinutes)} minutes used`}
+            progress={{
+              value: practice.data.usedMinutes,
+              max: Math.max(practice.data.weekMinutes, 1),
+            }}
+          />
+          <Kpi
+            label="Left this week"
+            value={`${String(practice.data.remainingMinutes)} minutes`}
+          />
+        </KpiRow>
+      )}
       <form
         onSubmit={(event) => void onSubmit(event)}
         className="grid max-w-xl gap-3"
@@ -140,6 +153,7 @@ export default function PracticePage() {
                 {kindLabels[item.kind]} on{' '}
                 {new Date(item.startsAt).toLocaleString()}:{' '}
                 {stateLabels[item.state]}
+                {item.state === 'declined' && item.reason !== '' ? `. Reason: ${item.reason}` : ''}
               </li>
             ))}
           </ul>

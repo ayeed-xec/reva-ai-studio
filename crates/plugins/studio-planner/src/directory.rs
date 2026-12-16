@@ -24,6 +24,31 @@ pub struct Batch {
     pub enrolled: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Person {
+    pub id: Uuid,
+    pub name: String,
+    pub roll_number: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    pub since: OffsetDateTime,
+    pub until: OffsetDateTime,
+    pub recent_since: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Activity {
+    pub user: Uuid,
+    pub last_saved_at: Option<OffsetDateTime>,
+    pub checks_run: u32,
+    pub failed_recently: u32,
+    pub last_check_at: Option<OffsetDateTime>,
+    pub submitted: bool,
+    pub gpu_minutes: u32,
+}
+
 #[async_trait]
 pub trait Directory: Send + Sync {
     async fn lab(
@@ -62,4 +87,19 @@ pub trait Directory: Send + Sync {
         actor: Uuid,
         now: OffsetDateTime,
     ) -> Result<(), sqlx::Error>;
+
+    async fn people(
+        &self,
+        pool: &PgPool,
+        cohort: Uuid,
+        users: &[Uuid],
+    ) -> Result<Vec<Person>, sqlx::Error>;
+
+    async fn activity(
+        &self,
+        pool: &PgPool,
+        lab: Uuid,
+        users: &[Uuid],
+        window: Window,
+    ) -> Result<Vec<Activity>, sqlx::Error>;
 }

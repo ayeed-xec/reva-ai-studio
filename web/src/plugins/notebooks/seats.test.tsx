@@ -111,6 +111,29 @@ describe('lab notebook with GPU seats', () => {
     });
   });
 
+  it('shows_messages_from_the_mentor_on_the_lab_page', async () => {
+    server.use(
+      serveSeat(seat({})),
+      serveApi('/api/planner/messages', {
+        messages: [
+          {
+            id: '0190c4a2-9999-7000-8000-000000000001',
+            reservationId: '0190c4a2-9999-7000-8000-000000000002',
+            studentId: '0190c4a2-9999-7000-8000-000000000003',
+            senderId: '0190c4a2-9999-7000-8000-000000000004',
+            title: 'Image classifier',
+            body: 'Restart the kernel, then run the first cell.',
+            sentAt: '2026-12-16T10:00:00Z',
+          },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path });
+
+    const messages = await screen.findByRole('region', { name: 'Messages from your mentor' });
+    expect(within(messages).getByText(/Restart the kernel, then run the first cell./)).toBeInTheDocument();
+  });
+
   it('gives_notice_before_a_gpu_turn', async () => {
     server.use(serveSeat(seat({ phase: 'notified', starts_at: '2026-12-16T10:05:00Z', ends_at: '2026-12-16T10:35:00Z' })));
     renderStudio({ plugins, nav: studentNav, path });

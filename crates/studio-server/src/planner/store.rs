@@ -1,7 +1,9 @@
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{PgPool, Row};
-use studio_planner::directory::{Batch, Directory, GpuExperiment, LabFacts};
+use studio_planner::directory::{
+    Activity, Batch, Directory, GpuExperiment, LabFacts, Person, Window,
+};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -154,5 +156,85 @@ impl Directory for PlannerDirectory {
         .execute(pool)
         .await?;
         Ok(())
+    }
+
+    async fn people(
+        &self,
+        pool: &PgPool,
+        cohort: Uuid,
+        users: &[Uuid],
+    ) -> Result<Vec<Person>, sqlx::Error> {
+        let rows = sqlx::query(
+            "SELECT users.id, COALESCE(enrolled.display_name, users.display_name) AS name, enrolled.roll_number
+             FROM users
+             LEFT JOIN LATERAL (
+                 SELECT people_enrolments.display_name, people_enrolments.roll_number FROM people_enrolments
+                 WHERE people_enrolments.cohort_id = $1 AND lower(people_enrolments.email) = lower(users.email)
+                 LIMIT 1
+             ) enrolled ON true
+             WHERE users.id = ANY($2)
+             ORDER BY enrolled.roll_number NULLS LAST, name, users.id",
+        )
+        .bind(cohort)
+        .bind(users)
+        .fetch_all(pool)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(Person {
+                    id: row.try_get("id")?,
+                    name: row.try_get("name")?,
+                    roll_number: row.try_get("roll_number")?,
+                })
+            })
+            .collect()
+    }
+
+    async fn activity(
+        &self,
+        pool: &PgPool,
+        lab: Uuid,
+        users: &[Uuid],
+        window: Window,
+    ) -> Result<Vec<Activity>, sqlx::Error> {
+        let rows = sqlx::query(
+            "SELECT person.id,
+                (SELECT MAX(v.created_at) FROM notebooks_versions v
+                 WHERE v.student_id = person.id AND v.lab_id = $1 AND v.created_at >= $3 AND v.created_at < $4) AS last_saved_at,
+                (SELECT EXISTS (SELECT 1 FROM notebooks_versions v
+                 WHERE v.student_id = person.id AND v.lab_id = $1 AND v.kind = 'submitted' AND v.created_at >= $3 AND v.created_at < $4)) AS submitted,
+                (SELECT COUNT(*) FROM grading_submissions s JOIN grading_assignments a ON a.assignment_id = s.assignment_id
+                 WHERE s.student_id = person.id AND a.lab_id = $1 AND s.created_at >= $3 AND s.created_at < $4)::integer AS checks_run,
+                (SELECT MAX(s.created_at) FROM grading_submissions s JOIN grading_assignments a ON a.assignment_id = s.assignment_id
+                 WHERE s.student_id = person.id AND a.lab_id = $1 AND s.created_at >= $3 AND s.created_at < $4) AS last_check_at,
+                (SELECT COUNT(*) FROM grading_submissions s JOIN grading_assignments a ON a.assignment_id = s.assignment_id
+                 WHERE s.student_id = person.id AND a.lab_id = $1 AND s.created_at >= $5 AND s.created_at < $4
+                   AND (s.state IN ('timed_out', 'stopped')
+                        OR EXISTS (SELECT 1 FROM grading_checks c WHERE c.submission_id = s.id AND NOT c.passed)))::integer AS failed_recently,
+                (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (LEAST(COALESCE(g.stopped_at, $4), $4) - GREATEST(g.started_at, $3))) / 60), 0)
+                 FROM notebooks_gpu_sessions g
+                 WHERE g.user_id = person.id AND g.lab_id = $1 AND g.started_at < $4 AND COALESCE(g.stopped_at, $4) > $3)::integer AS gpu_minutes
+             FROM unnest($2::uuid[]) AS person(id)",
+        )
+        .bind(lab)
+        .bind(users)
+        .bind(window.since)
+        .bind(window.until)
+        .bind(window.recent_since)
+        .fetch_all(pool)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(Activity {
+                    user: row.try_get("id")?,
+                    last_saved_at: row.try_get("last_saved_at")?,
+                    checks_run: unsigned(row.try_get("checks_run")?),
+                    failed_recently: unsigned(row.try_get("failed_recently")?),
+                    last_check_at: row.try_get("last_check_at")?,
+                    submitted: row.try_get("submitted")?,
+                    gpu_minutes: unsigned(row.try_get("gpu_minutes")?),
+                })
+            })
+            .collect()
     }
 }
