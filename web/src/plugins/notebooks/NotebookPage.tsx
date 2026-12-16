@@ -5,7 +5,7 @@ import { StudioApiError } from '../../api/client';
 import { NotebookPanels } from '../../shell/Panels';
 import type { LabFile } from '../../shell/plugin';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { Button, ButtonLink } from '../../ui/Button';
+import { Button, ButtonLink, buttonClass } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { EmptyState, ErrorState, LoadingState } from '../../ui/states';
@@ -64,12 +64,12 @@ function Drawer({ label, title, wide = false, children }: { label: string; title
     <details className="relative">
       <summary
         aria-label={title}
-        className="inline-flex h-8 cursor-pointer list-none items-center rounded-box border border-line-strong bg-bg px-3 text-sm font-medium text-ink hover:bg-hover"
+        className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass()}`}
       >
         {label}
       </summary>
       <div
-        className={`absolute right-0 z-20 mt-1 flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-box border border-line bg-bg p-3 shadow-card ${wide ? 'w-[min(40rem,90vw)]' : 'w-[min(24rem,90vw)]'}`}
+        className={`absolute right-0 z-20 mt-1 flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-bg p-3 shadow-pop motion-safe:animate-pop-in ${wide ? 'w-[min(40rem,90vw)]' : 'w-[min(24rem,90vw)]'}`}
       >
         {children}
       </div>
@@ -418,12 +418,15 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
               </Button>
             ) : null}
             {notebook.grading_assignment !== null && showing && !onServer && loaded ? (
-              <Button onClick={submitWork} disabled={submitSaved.isPending}>
+              <Button variant="primary" onClick={submitWork} disabled={submitSaved.isPending}>
                 {submitSaved.isPending ? 'Submitting' : 'Submit my work'}
               </Button>
             ) : null}
             {notebook.grading_assignment === null ? null : (
-              <ButtonLink to={`/grading/assignments/${notebook.grading_assignment}`}>
+              <ButtonLink
+                variant={showing && !onServer && loaded ? 'ghost' : 'secondary'}
+                to={`/grading/assignments/${notebook.grading_assignment}`}
+              >
                 {showing && !onServer && loaded ? 'Upload a file instead' : 'Submit my work'}
               </ButtonLink>
             )}
@@ -432,7 +435,9 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 Stop notebook
               </Button>
             ) : null}
-            <ButtonLink to="/labs">Back to labs</ButtonLink>
+            <ButtonLink variant="ghost" to="/labs">
+              Back to labs
+            </ButtonLink>
           </>
         }
       />

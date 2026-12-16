@@ -173,16 +173,19 @@ export function daysAhead(days, hourIst, minute = 0) {
 
 export async function findInWeeks(page, locator, weeks = 3) {
   for (let week = 0; week <= weeks; week += 1) {
-    const caption = page.getByRole('table').locator('caption');
-    await caption.waitFor();
-    const shown = await caption.innerText();
+    const heading = page.getByRole('heading', { name: /^Week of / });
+    await heading.waitFor();
+    const shown = await heading.innerText();
     try {
       await locator.first().waitFor({ timeout: 2500 });
       return locator.first();
     } catch {
       await page.getByRole('button', { name: 'Next week' }).click();
       await page.waitForFunction(
-        (before) => document.querySelector('table caption')?.textContent !== before,
+        (before) =>
+          [...document.querySelectorAll('h2')].some(
+            (element) => element.textContent?.startsWith('Week of ') && element.textContent !== before,
+          ),
         shown,
       );
     }

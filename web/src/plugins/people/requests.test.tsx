@@ -91,6 +91,23 @@ describe('requests (admin)', () => {
     expect(screen.queryByRole('heading', { name: 'Whole-GPU time' })).not.toBeInTheDocument();
   });
 
+  it('leaves_out_whole_gpu_time_when_its_plugin_is_not_served', async () => {
+    server.use(
+      admin(['people.approve_request', 'queue.approve_window']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      http.get('*/api/queue/window-requests', () =>
+        HttpResponse.json({ code: 'not_found', message: 'There is nothing at this address.' }, { status: 404 }),
+      ),
+    );
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Whole-GPU time' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText('The requests could not be loaded')).not.toBeInTheDocument();
+  });
+
   it.each(['/admin/gpu-hours', '/admin/whole-gpu'])('sends_the_old_address_%s_to_requests', async (path) => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     const { router } = renderStudio({ plugins, nav: adminNav, path });

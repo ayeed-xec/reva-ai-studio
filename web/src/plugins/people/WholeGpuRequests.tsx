@@ -4,7 +4,7 @@ import { Button } from '../../ui/Button';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import { decideWindow, windowRequestsKey, windowRequestsQuery, type WindowRequest } from './api';
-import { NothingWaiting, RequestSection } from './RequestSection';
+import { NothingWaiting, notServedHere, RequestSection } from './RequestSection';
 
 interface Decision {
   request: WindowRequest;
@@ -37,6 +37,9 @@ export function WholeGpuRequests() {
     },
   });
 
+  if (notServedHere(requests.error)) {
+    return null;
+  }
   return (
     <RequestSection
       id="whole-gpu-requests"

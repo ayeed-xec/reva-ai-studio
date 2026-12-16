@@ -119,6 +119,9 @@ export default function CalendarPage() {
           {error}
         </p>
       )}
+      <h2 className="text-md font-semibold text-ink">
+        Week of {from.toLocaleDateString()}
+      </h2>
       <QueryStatus
         query={calendar}
         loading="Loading the GPU calendar"

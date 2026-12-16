@@ -5,6 +5,7 @@ import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { formatDateTime } from '../../ui/formatDate';
 import { EmptyState } from '../../ui/states';
+import { controlShape } from '../../ui/Field';
 import {
   attachmentTypes,
   chatTeachingQuery,
@@ -287,7 +288,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
                   onChange={(event) => {
                     onModel(event.target.value);
                   }}
-                  className="h-8 rounded-box border border-line-strong bg-bg px-2 text-sm text-text"
+                  className={`max-w-56 ${controlShape}`}
                 >
                   {models.map((entry) => (
                     <option key={entry.id} value={entry.id}>
