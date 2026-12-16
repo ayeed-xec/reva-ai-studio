@@ -127,16 +127,21 @@ pub(crate) async fn refresh(state: &PluginState) -> Result<(), InsightsError> {
     Ok(())
 }
 
-pub(crate) fn handlers(inference: &Arc<dyn InferenceBackend>) -> Vec<JobHandler> {
+pub(crate) fn handlers(
+    inference: &Arc<dyn InferenceBackend>,
+    records: &crate::analytics::Records,
+) -> Vec<JobHandler> {
     let inference = Arc::clone(inference);
+    let records = Arc::clone(records);
     vec![
         JobHandler::new(|_: Refresh, state: PluginState| async move { refresh(&state).await }),
         JobHandler::new(move |job: Summarise, state: PluginState| {
             let inference = Arc::clone(&inference);
             async move { summary::write(&state, inference.as_ref(), &job.week).await }
         }),
-        JobHandler::new(|job: MailReports, state: PluginState| async move {
-            weekly::mail(&state, &job.week).await
+        JobHandler::new(move |job: MailReports, state: PluginState| {
+            let records = Arc::clone(&records);
+            async move { weekly::mail(&state, &records, &job.week).await }
         }),
     ]
 }

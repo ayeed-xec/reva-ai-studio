@@ -17,6 +17,7 @@
 #![deny(missing_docs)]
 
 pub mod blobs;
+pub mod class_records;
 pub mod datasets;
 pub mod experiments;
 pub mod gpu;

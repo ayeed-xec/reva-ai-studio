@@ -1,10 +1,11 @@
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use studio_auth::persona::Persona;
 use studio_auth::service as accounts;
+use studio_db::audit::{AuditId, NewAuditEvent};
 use studio_plugin::{Caller, PluginState, Problem};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -119,22 +120,84 @@ async fn read(pool: &PgPool, user: Uuid) -> Result<StaffDetails, PeopleError> {
         .unwrap_or_default())
 }
 
-async fn write(
-    pool: &PgPool,
+pub(crate) fn changes(before: &StaffDetails, after: &StaffDetails) -> Vec<String> {
+    let shown = |value: &Option<String>| value.clone().unwrap_or_else(|| "(blank)".to_owned());
+    [
+        ("Employee ID", &before.employee_id, &after.employee_id),
+        ("Department", &before.department, &after.department),
+        ("Phone", &before.phone, &after.phone),
+    ]
+    .into_iter()
+    .filter(|(_, old, new)| old != new)
+    .map(|(field, old, new)| format!("{field}: {} → {}", shown(old), shown(new)))
+    .collect()
+}
+
+fn request_id(headers: &HeaderMap) -> String {
+    headers
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+struct Edit<'a> {
     user: Uuid,
     by: Uuid,
-    details: StaffDetails,
+    path: &'a str,
+    request_id: &'a str,
     now: OffsetDateTime,
+}
+
+async fn write(
+    pool: &PgPool,
+    edit: Edit<'_>,
+    details: StaffDetails,
 ) -> Result<StaffDetails, PeopleError> {
     let details = details.checked()?;
+    let mut work = pool.begin().await?;
+    let before = store::staff_details(&mut *work, edit.user)
+        .await?
+        .map(|(employee_id, department, phone)| StaffDetails {
+            employee_id,
+            department,
+            phone,
+        })
+        .unwrap_or_default();
     store::save_staff_details(
-        pool,
-        user,
-        by,
+        &mut *work,
+        edit.user,
+        edit.by,
         [&details.employee_id, &details.department, &details.phone],
-        now,
+        edit.now,
     )
     .await?;
+    let changed = changes(&before, &details);
+    if !changed.is_empty() {
+        let id = AuditId::generate();
+        studio_db::store::begin_audit(
+            &mut *work,
+            &NewAuditEvent {
+                id,
+                request_id: edit.request_id,
+                actor: Some(edit.by),
+                method: "STAFF_DETAILS",
+                path: edit.path,
+                plugin: Some("people"),
+                at: edit.now,
+            },
+        )
+        .await?;
+        studio_db::store::describe_audit(
+            &mut *work,
+            id,
+            Some(edit.user),
+            &format!("Changed staff details: {}", changed.join("; ")),
+        )
+        .await?;
+        studio_db::store::finish_audit(&mut *work, id, 200, edit.now).await?;
+    }
+    work.commit().await?;
     Ok(details)
 }
 
@@ -150,13 +213,20 @@ pub(crate) async fn mine(
 pub(crate) async fn save_mine(
     State(state): State<PluginState>,
     caller: Caller,
+    headers: HeaderMap,
     Json(details): Json<StaffDetails>,
 ) -> Result<Json<StaffDetails>, Problem> {
     let me = caller.user().as_uuid();
     faculty_member(state.db.pool(), me).await?;
-    Ok(Json(
-        write(state.db.pool(), me, me, details, state.clock.now()).await?,
-    ))
+    let request = request_id(&headers);
+    let edit = Edit {
+        user: me,
+        by: me,
+        path: "/api/people/me/staff-details",
+        request_id: &request,
+        now: state.clock.now(),
+    };
+    Ok(Json(write(state.db.pool(), edit, details).await?))
 }
 
 pub(crate) async fn of_person(
@@ -170,25 +240,44 @@ pub(crate) async fn of_person(
 pub(crate) async fn save_for_person(
     State(state): State<PluginState>,
     caller: Caller,
+    headers: HeaderMap,
     Path(user): Path<Uuid>,
     Json(details): Json<StaffDetails>,
 ) -> Result<Json<StaffDetails>, Problem> {
     faculty_member(state.db.pool(), user).await?;
-    Ok(Json(
-        write(
-            state.db.pool(),
-            user,
-            caller.user().as_uuid(),
-            details,
-            state.clock.now(),
-        )
-        .await?,
-    ))
+    let request = request_id(&headers);
+    let path = format!("/api/people/users/{user}/staff-details");
+    let edit = Edit {
+        user,
+        by: caller.user().as_uuid(),
+        path: &path,
+        request_id: &request,
+        now: state.clock.now(),
+    };
+    Ok(Json(write(state.db.pool(), edit, details).await?))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::StaffDetails;
+    use super::{StaffDetails, changes};
+
+    #[test]
+    fn lists_only_the_fields_that_changed_with_old_and_new_values() {
+        let before = details("EMP-1", "Physics", "+91 98450 12345");
+        let after = StaffDetails {
+            department: Some("Chemistry".to_owned()),
+            phone: None,
+            ..details("EMP-1", "", "")
+        };
+        assert_eq!(
+            changes(&before, &after),
+            [
+                "Department: Physics → Chemistry",
+                "Phone: +91 98450 12345 → (blank)"
+            ]
+        );
+        assert!(changes(&after, &after).is_empty());
+    }
 
     fn details(employee_id: &str, department: &str, phone: &str) -> StaffDetails {
         StaffDetails {

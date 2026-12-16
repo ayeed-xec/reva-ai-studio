@@ -80,7 +80,13 @@ pub fn compiled_in_with(
             .importing_datasets_with(dataset_imports),
         ),
         Box::new(gateway),
-        Box::new(studio_insights::Insights::new(Arc::clone(&ports.inference))),
+        Box::new(
+            studio_insights::Insights::new(Arc::clone(&ports.inference)).with_class_records(
+                Arc::new(crate::class_records::HostClassRecords::new(
+                    ports.pool.clone(),
+                )),
+            ),
+        ),
         Box::new(monitoring(ports, gpus)),
         Box::new(
             Notifications::new(

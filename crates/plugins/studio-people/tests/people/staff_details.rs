@@ -132,3 +132,65 @@ async fn staff_details_are_checked_and_kept_for_mentors_only() -> TestResult {
     assert!(student_details.text.contains("not_faculty"));
     Ok(())
 }
+
+#[tokio::test]
+async fn every_staff_details_change_is_audited_with_old_and_new_values() -> TestResult {
+    let host = Host::start().await?;
+    let admin = host.sign_in(Admin, "Fixture Admin").await?;
+    let mentor = host.sign_in(Faculty, "Fixture Mentor").await?;
+    let theirs = format!("/api/people/users/{}/staff-details", mentor.user_id);
+    let first =
+        json!({ "employee_id": "EMP-0042", "department": "Physics", "phone": "+91 90000 00001" });
+    let saved = host
+        .send(
+            Some(&mentor),
+            Method::PUT,
+            "/api/people/me/staff-details",
+            Some(&first),
+        )
+        .await?;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    let changed = json!({ "employee_id": "EMP-0042", "department": "Chemistry", "phone": null });
+    let saved = host
+        .send(Some(&admin), Method::PUT, &theirs, Some(&changed))
+        .await?;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    let again = host
+        .send(Some(&admin), Method::PUT, &theirs, Some(&changed))
+        .await?;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+
+    let rows: Vec<(
+        Option<uuid::Uuid>,
+        Option<uuid::Uuid>,
+        String,
+        String,
+        String,
+    )> = sqlx::query_as(
+        "SELECT e.actor_id, d.target_user, d.detail, e.request_id, e.path
+         FROM audit_events e JOIN audit_details d ON d.audit_id = e.id
+         WHERE e.method = 'STAFF_DETAILS' ORDER BY e.created_at, d.detail",
+    )
+    .fetch_all(host.pool())
+    .await?;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let by = |who: uuid::Uuid| {
+        rows.iter()
+            .find(|row| row.0 == Some(who))
+            .ok_or("missing audit row")
+    };
+    let (_, target, detail, request, path) = by(admin.user_id)?;
+    assert_eq!(*target, Some(mentor.user_id));
+    assert_eq!(
+        detail,
+        "Changed staff details: Department: Physics → Chemistry; Phone: +91 90000 00001 → (blank)"
+    );
+    assert!(!request.is_empty());
+    assert_eq!(path, &theirs);
+    assert!(
+        by(mentor.user_id)?
+            .2
+            .contains("Employee ID: (blank) → EMP-0042")
+    );
+    Ok(())
+}

@@ -6,9 +6,9 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    Attendance, AttendanceMarks, AttendanceRow, AttendanceUpdate, ClassSummary, GpuNow, LiveClass,
-    LiveCounts, LiveMessage, LiveStudent, LiveTurnView, MAX_EXTRA_MINUTES, MAX_MESSAGE_CHARS,
-    STUCK_MINUTES, Seat, StudentFacts, auto_attendance, free_slots, status,
+    Attendance, AttendanceMarks, AttendanceRow, AttendanceStatus, AttendanceUpdate, ClassSummary,
+    GpuNow, LiveClass, LiveCounts, LiveMessage, LiveStudent, LiveTurnView, MAX_EXTRA_MINUTES,
+    MAX_MESSAGE_CHARS, STUCK_MINUTES, Seat, StudentFacts, auto_attendance, free_slots, status,
 };
 use crate::contract::{Kind, State, TurnState};
 use crate::directory::{Activity, Person, Window};
@@ -251,7 +251,15 @@ async fn gather(
     let mut facts = HashMap::new();
     let mut seen_seconds = HashMap::new();
     for person in &everyone {
-        let lab = presence.get(person);
+        let lab = presence
+            .get(person)
+            .filter(|seen| seen.joined_at < current.reservation.ends_at);
+        let seat_joined = turns
+            .iter()
+            .filter(|turn| turn.user == *person)
+            .filter_map(|turn| turn.joined_at)
+            .filter(|joined| *joined < until)
+            .min();
         let gpu_now = turns
             .iter()
             .find(|turn| {
@@ -267,8 +275,8 @@ async fn gather(
         facts.insert(
             *person,
             StudentFacts {
-                lab_joined_at: lab.map(|seen| seen.joined_at),
-                lab_last_seen_at: lab.map(|seen| seen.last_seen_at),
+                lab_joined_at: lab.map(|seen| seen.joined_at).or(seat_joined),
+                lab_last_seen_at: lab.map(|seen| seen.last_seen_at.min(until)),
                 gpu_now,
                 waiting: waiting.contains(person),
                 activity: activity.iter().find(|found| found.user == *person).copied(),
@@ -880,17 +888,18 @@ async fn refresh_attendance(
         let auto = auto_attendance(&facts, seen);
         sqlx::query(
             "INSERT INTO planner_attendance (reservation_id, user_id, auto_present, auto_completed, present, completed,
-                joined_at, cpu_minutes, gpu_minutes, checks_run, submitted, updated_at)
-             VALUES ($1, $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, $10)
+                joined_at, cpu_minutes, gpu_minutes, checks_run, submitted, updated_at, auto_joined)
+             VALUES ($1, $2, $3, $4, $3, $4, $5, $6, $7, $8, $9, $10, $11)
              ON CONFLICT (reservation_id, user_id) DO UPDATE SET
                 auto_present = EXCLUDED.auto_present, auto_completed = EXCLUDED.auto_completed,
+                auto_joined = EXCLUDED.auto_joined,
                 present = CASE WHEN planner_attendance.corrected_by IS NULL AND planner_attendance.confirmed_at IS NULL
                                THEN EXCLUDED.present ELSE planner_attendance.present END,
                 completed = CASE WHEN planner_attendance.corrected_by IS NULL AND planner_attendance.confirmed_at IS NULL
                                  THEN EXCLUDED.completed ELSE planner_attendance.completed END,
                 joined_at = EXCLUDED.joined_at, cpu_minutes = EXCLUDED.cpu_minutes, gpu_minutes = EXCLUDED.gpu_minutes,
                 checks_run = EXCLUDED.checks_run, submitted = EXCLUDED.submitted, updated_at = EXCLUDED.updated_at
-             WHERE planner_attendance.confirmed_at IS NULL",
+             WHERE planner_attendance.confirmed_at IS NULL AND planner_attendance.finalised_at IS NULL",
         )
         .bind(current.reservation.id)
         .bind(person.id)
@@ -902,6 +911,7 @@ async fn refresh_attendance(
         .bind(signed(auto.checks_run))
         .bind(auto.submitted)
         .bind(now)
+        .bind(auto.joined)
         .execute(&mut *work)
         .await?;
     }
@@ -912,8 +922,8 @@ async fn refresh_attendance(
 async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, PlannerError> {
     let id = current.reservation.id;
     let rows = sqlx::query(
-        "SELECT user_id, auto_present, auto_completed, present, completed, cpu_minutes, gpu_minutes,
-                checks_run, submitted, note, corrected_by, confirmed_by, confirmed_at
+        "SELECT user_id, auto_present, auto_completed, auto_joined, present, completed, cpu_minutes, gpu_minutes,
+                checks_run, submitted, note, corrected_by, confirmed_by, confirmed_at, finalised_at
          FROM planner_attendance WHERE reservation_id = $1",
     )
     .bind(id)
@@ -929,6 +939,7 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
     };
     let mut confirmed_at = None;
     let mut confirmed_by = None;
+    let mut finalised_at = None;
     let mut shown = Vec::with_capacity(people.len());
     for person in &people {
         let Some(row) = rows
@@ -943,16 +954,28 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
             confirmed_by = row.try_get("confirmed_by")?;
         }
         let corrected: Option<Uuid> = row.try_get("corrected_by")?;
+        let done: Option<OffsetDateTime> = row.try_get("finalised_at")?;
+        finalised_at = finalised_at.or(done);
+        let auto_present: bool = row.try_get("auto_present")?;
+        let auto_completed: bool = row.try_get("auto_completed")?;
+        let auto_joined: bool = row.try_get("auto_joined")?;
+        let present: bool = row.try_get("present")?;
+        let completed: bool = row.try_get("completed")?;
+        let joined = auto_joined || present || completed;
         shown.push(AttendanceRow {
             user_id: person.id,
             name: person.name.clone(),
             roll_number: person.roll_number.clone(),
             auto: AttendanceMarks {
-                present: row.try_get("auto_present")?,
-                completed: row.try_get("auto_completed")?,
+                present: auto_present,
+                completed: auto_completed,
             },
-            present: row.try_get("present")?,
-            completed: row.try_get("completed")?,
+            joined,
+            auto_status: AttendanceStatus::of(auto_joined, auto_present, auto_completed),
+            status: AttendanceStatus::of(joined, present, completed),
+            marked_by_mentor: corrected.is_some(),
+            present,
+            completed,
             cpu_minutes: unsigned(row.try_get("cpu_minutes")?),
             gpu_minutes: unsigned(row.try_get("gpu_minutes")?),
             checks_run: unsigned(row.try_get("checks_run")?),
@@ -966,6 +989,7 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
         title: current.reservation.title.clone(),
         confirmed_at,
         confirmed_by,
+        finalised_at,
         rows: shown,
     })
 }
@@ -995,6 +1019,34 @@ pub async fn save_attendance(
     refresh_attendance(ctx, &current, now).await?;
     let mut work = ctx.pool.begin().await?;
     for entry in &update.entries {
+        let before: Option<(bool, bool, bool)> = sqlx::query_as(
+            "SELECT auto_joined, present, completed FROM planner_attendance
+             WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
+        )
+        .bind(id)
+        .bind(entry.user_id)
+        .fetch_optional(&mut *work)
+        .await?;
+        if let Some((joined, present, completed)) = before
+            && (present, completed) != (entry.present, entry.completed)
+        {
+            let was = AttendanceStatus::of(joined, present, completed);
+            let now_is = AttendanceStatus::of(joined, entry.present, entry.completed);
+            correction_audit(
+                &mut work,
+                actor.id,
+                entry.user_id,
+                &format!("/api/planner/reservations/{id}/attendance"),
+                &format!(
+                    "Corrected attendance for {}: {} → {}",
+                    current.reservation.title,
+                    was.label(),
+                    now_is.label()
+                ),
+                now,
+            )
+            .await?;
+        }
         let changed = sqlx::query(
             "UPDATE planner_attendance SET present = $3, completed = $4, note = $5,
                 corrected_by = CASE WHEN $3 <> auto_present OR $4 <> auto_completed THEN $6 ELSE corrected_by END,
@@ -1037,4 +1089,97 @@ pub async fn save_attendance(
     }
     work.commit().await?;
     read_attendance(ctx, &current).await
+}
+
+pub async fn mark(
+    ctx: Ctx<'_>,
+    id: Uuid,
+    now: OffsetDateTime,
+    finalise_after: Duration,
+) -> Result<bool, PlannerError> {
+    let current = stored(ctx, id).await?;
+    if current.reservation.kind != Kind::Lab
+        || current.reservation.state != State::Confirmed
+        || now < current.reservation.starts_at
+    {
+        return Ok(false);
+    }
+    refresh_attendance(ctx, &current, now).await?;
+    let finalise = now >= current.reservation.ends_at + finalise_after;
+    let mut work = ctx.pool.begin().await?;
+    if finalise {
+        sqlx::query(
+            "UPDATE planner_attendance SET finalised_at = $2 WHERE reservation_id = $1 AND finalised_at IS NULL",
+        )
+        .bind(id)
+        .bind(now)
+        .execute(&mut *work)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO planner_attendance_runs (reservation_id, marked_at, finalised_at) VALUES ($1, $2, $3)
+         ON CONFLICT (reservation_id) DO UPDATE SET marked_at = EXCLUDED.marked_at,
+            finalised_at = COALESCE(planner_attendance_runs.finalised_at, EXCLUDED.finalised_at)",
+    )
+    .bind(id)
+    .bind(now)
+    .bind(finalise.then_some(now))
+    .execute(&mut *work)
+    .await?;
+    work.commit().await?;
+    Ok(finalise)
+}
+
+pub async fn labs_to_mark(
+    pool: &sqlx::PgPool,
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, PlannerError> {
+    Ok(sqlx::query_scalar(
+        "SELECT r.id FROM planner_reservations r
+         WHERE r.kind = 'lab' AND r.state = 'confirmed' AND r.starts_at <= $1
+           AND NOT EXISTS (SELECT 1 FROM planner_attendance_runs a
+                           WHERE a.reservation_id = r.id AND a.finalised_at IS NOT NULL)
+         ORDER BY r.starts_at, r.id",
+    )
+    .bind(now)
+    .fetch_all(pool)
+    .await?)
+}
+
+pub async fn any_unmarked(pool: &sqlx::PgPool) -> Result<bool, PlannerError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM planner_reservations r
+         WHERE r.kind = 'lab' AND r.state = 'confirmed'
+           AND NOT EXISTS (SELECT 1 FROM planner_attendance_runs a
+                           WHERE a.reservation_id = r.id AND a.finalised_at IS NOT NULL))",
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+async fn correction_audit(
+    connection: &mut PgConnection,
+    actor: Uuid,
+    student: Uuid,
+    path: &str,
+    detail: &str,
+    now: OffsetDateTime,
+) -> Result<(), PlannerError> {
+    let id = studio_db::audit::AuditId::generate();
+    studio_db::store::begin_audit(
+        &mut *connection,
+        &studio_db::audit::NewAuditEvent {
+            id,
+            request_id: "planner attendance correction",
+            actor: Some(actor),
+            method: "ATTENDANCE",
+            path,
+            plugin: Some("planner"),
+            at: now,
+        },
+    )
+    .await?;
+    studio_db::store::describe_audit(&mut *connection, id, Some(student), detail).await?;
+    studio_db::store::finish_audit(&mut *connection, id, 200, now).await?;
+    Ok(())
 }

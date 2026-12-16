@@ -3,10 +3,10 @@ mod xlsx;
 
 use std::collections::BTreeMap;
 
-use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use studio_plugin::events::{AttachedFile, NotificationRequested, NotificationWithFiles};
@@ -15,6 +15,7 @@ use time::format_description::well_known::Iso8601;
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use crate::analytics::{self, Records};
 use crate::filter::IST;
 use crate::refresh::InsightsError;
 use crate::report::unavailable;
@@ -235,8 +236,92 @@ fn sheets(people: &[PersonWeek], named: bool, scope: &str, week: Date) -> Vec<Sh
     ]
 }
 
+fn percent(share: Option<f64>) -> Cell {
+    share.map_or_else(
+        || text(""),
+        |share| Cell::Number((share * 1000.0).round() / 10.0),
+    )
+}
+
+fn number(value: u32) -> Cell {
+    Cell::Number(f64::from(value))
+}
+
+pub(crate) fn attendance_sheets(figures: &analytics::Figures, named: bool) -> Vec<Sheet> {
+    let mut sheets = vec![Sheet {
+        name: "Lab attendance".to_owned(),
+        columns: vec![
+            "Batch",
+            "Lab sessions",
+            "Marks",
+            "Completed",
+            "Present",
+            "Joined only",
+            "Absent",
+            "Attendance rate %",
+            "Completion rate %",
+            "Corrected by mentor",
+        ],
+        rows: figures
+            .batches
+            .iter()
+            .map(|batch| {
+                vec![
+                    text(batch.name.clone()),
+                    number(batch.counts.sessions),
+                    number(batch.counts.marks),
+                    number(batch.counts.completed),
+                    number(batch.counts.present),
+                    number(batch.counts.joined),
+                    number(batch.counts.absent),
+                    percent(batch.counts.attendance_rate),
+                    percent(batch.counts.completion_rate),
+                    number(batch.counts.corrected),
+                ]
+            })
+            .collect(),
+    }];
+    if named {
+        sheets.push(Sheet {
+            name: "Attendance by student".to_owned(),
+            columns: vec![
+                "Student",
+                "Roll number",
+                "Batch",
+                "Lab sessions",
+                "Completed",
+                "Present",
+                "Joined only",
+                "Absent",
+                "Attendance rate %",
+                "Corrected by mentor",
+            ],
+            rows: figures
+                .students
+                .iter()
+                .map(|student| {
+                    vec![
+                        text(student.name.clone()),
+                        text(student.roll_number.clone().unwrap_or_default()),
+                        text(student.batch_name.clone()),
+                        number(student.counts.sessions),
+                        number(student.counts.completed),
+                        number(student.counts.present),
+                        number(student.counts.joined),
+                        number(student.counts.absent),
+                        percent(student.counts.attendance_rate),
+                        number(student.counts.corrected),
+                    ]
+                })
+                .collect(),
+        });
+    }
+    sheets
+}
+
 pub(crate) async fn build(
     pool: &PgPool,
+    records: &Records,
     audience: &Audience,
     week: Date,
 ) -> Result<Built, InsightsError> {
@@ -256,7 +341,20 @@ pub(crate) async fn build(
             }
         }
     };
-    let sheets = sheets(&people, audience.named, &scope, week);
+    let mut sheets = sheets(&people, audience.named, &scope, week);
+    let from = analytics::instant(week);
+    let (sessions, work) = analytics::gather(
+        records.as_ref(),
+        &audience.reach,
+        from,
+        from + Duration::weeks(1),
+    )
+    .await
+    .map_err(|error| InsightsError::Invalid(error.to_string()))?;
+    sheets.extend(attendance_sheets(
+        &analytics::analyse(&sessions, &work),
+        audience.named,
+    ));
     let title = format!("REVA AI Studio weekly report, week of {week}, {scope}");
     Ok(Built {
         xlsx: xlsx::workbook(&sheets).map_err(|error| InsightsError::Invalid(error.to_string()))?,
@@ -284,6 +382,7 @@ fn week_of(state: &PluginState, given: Option<&str>) -> Result<Date, Problem> {
 
 pub(crate) async fn download(
     State(state): State<PluginState>,
+    Extension(records): Extension<Records>,
     caller: Caller,
     Query(query): Query<ReportQuery>,
 ) -> Result<Response, Problem> {
@@ -306,7 +405,7 @@ pub(crate) async fn download(
             )));
         }
     };
-    let built = build(pool, &audience, week)
+    let built = build(pool, &records, &audience, week)
         .await
         .map_err(|error| unavailable(&error))?;
     let bytes = if extension == "pdf" {
@@ -366,7 +465,11 @@ pub(crate) async fn set_mail(
     Ok(Json(choice))
 }
 
-pub(crate) async fn mail(state: &PluginState, week: &str) -> Result<(), InsightsError> {
+pub(crate) async fn mail(
+    state: &PluginState,
+    records: &Records,
+    week: &str,
+) -> Result<(), InsightsError> {
     let week = Date::parse(week, &Iso8601::DATE)
         .map_err(|error| InsightsError::Invalid(error.to_string()))?;
     let pool = state.db.pool();
@@ -387,7 +490,7 @@ pub(crate) async fn mail(state: &PluginState, week: &str) -> Result<(), Insights
         else {
             continue;
         };
-        let built = build(pool, &audience, week).await?;
+        let built = build(pool, records, &audience, week).await?;
         let scope = match &audience.reach {
             Reach::Studio => "the whole studio".to_owned(),
             Reach::Batches(_) => "your batches".to_owned(),

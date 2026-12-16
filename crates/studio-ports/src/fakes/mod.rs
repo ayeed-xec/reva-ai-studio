@@ -3,6 +3,7 @@
 //! [`Faults`].
 
 mod blobs;
+mod class_records;
 mod datasets;
 mod grading;
 mod identity;
@@ -21,6 +22,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use self::blobs::InMemoryBlobStore;
+pub use self::class_records::InMemoryClassRecords;
 pub use self::datasets::InMemoryDatasets;
 pub use self::grading::{ScriptedGradingRunner, ScriptedRun};
 pub use self::identity::ScriptedIdentityProvider;
