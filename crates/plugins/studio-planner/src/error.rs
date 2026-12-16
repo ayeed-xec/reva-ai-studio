@@ -14,6 +14,8 @@ pub enum PlannerError {
     Forbidden(String),
     #[error("{0}")]
     PracticeLimit(String),
+    #[error("{0}")]
+    Busy(String),
     #[error("database: {0}")]
     Database(sqlx::Error),
     #[error("database: {0}")]
@@ -33,10 +35,22 @@ impl From<sqlx::Error> for PlannerError {
                 Some("23000") => {
                     return Self::Conflict(database.message().to_owned());
                 }
+                Some("55P03" | "40P01" | "40001") => {
+                    return Self::busy();
+                }
                 _ => {}
             }
         }
+        if matches!(error, sqlx::Error::PoolTimedOut) {
+            return Self::busy();
+        }
         Self::Database(error)
+    }
+}
+
+impl PlannerError {
+    fn busy() -> Self {
+        Self::Busy("The calendar is busy, try again in a moment.".to_owned())
     }
 }
 
@@ -48,6 +62,7 @@ impl IntoResponse for PlannerError {
             Self::Conflict(_) => (StatusCode::CONFLICT, "calendar_conflict"),
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             Self::PracticeLimit(_) => (StatusCode::CONFLICT, "practice_limit"),
+            Self::Busy(_) => (StatusCode::SERVICE_UNAVAILABLE, "calendar_busy"),
             Self::Database(_) | Self::Store(_) => {
                 tracing::error!(error = %self, "planner request failed");
                 return Problem::new(
