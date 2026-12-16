@@ -405,26 +405,32 @@ async fn ai_written_cells_and_answers_are_shown_only_to_mentors_of_the_batch() -
     Ok(())
 }
 
-#[tokio::test]
-async fn the_planner_defaults_apply_without_an_experiment() -> TestResult {
-    let ai = notebook_ai(false).await?;
-    let setup = experiment_for_student(&ai, "full").await?;
-    let help = ai
+async fn ask_without_experiment(
+    ai: &NotebookAi,
+    cookie: &str,
+    action: &str,
+) -> Result<(StatusCode, Value), Box<dyn Error>> {
+    let body = json!({ "action": action, "code": "x = 1" });
+    let answer = ai
         .host
         .send_as(
-            &setup.student,
-            Method::GET,
-            "/api/chat/notebook-ai/help",
-            None,
+            cookie,
+            Method::POST,
+            "/api/chat/notebook-ai/ask",
+            Some(&body),
         )
         .await?;
-    assert_eq!(
-        help.json()?,
-        json!({ "help": "full", "actions": ["explain", "hint", "write_code", "check", "fix_error"], "mark_ai_cells": true })
-    );
+    let status = answer.status;
+    Ok((status, answer.json()?))
+}
+
+#[tokio::test]
+async fn students_without_an_experiment_get_no_help_even_with_a_full_default() -> TestResult {
+    let ai = notebook_ai(false).await?;
+    let setup = experiment_for_student(&ai, "full").await?;
     sqlx::query(
         "INSERT INTO studio_settings (name, value, saved_at, saved_by) \
-         SELECT 'planner', '{\"aiHelpDefault\": \"hints\", \"markAiCells\": false}', now(), id \
+         SELECT 'planner', '{\"aiHelpDefault\": \"full\", \"markAiCells\": true}', now(), id \
          FROM users WHERE display_name = 'Fixture Student'",
     )
     .execute(ai.host.pool())
@@ -438,20 +444,130 @@ async fn the_planner_defaults_apply_without_an_experiment() -> TestResult {
             None,
         )
         .await?;
-    assert_eq!(
-        help.json()?,
-        json!({ "help": "hints", "actions": ["explain", "hint", "check", "fix_error"], "mark_ai_cells": false })
+    assert_eq!(help.json()?["help"], "off");
+    for action in ["explain", "hint", "write_code", "check", "fix_error"] {
+        let (status, body) = ask_without_experiment(&ai, &setup.student, action).await?;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{action}: {body}");
+        assert_eq!(body["code"], "ai_off");
+    }
+    assert_eq!(ai.inference.chats(), Vec::new());
+
+    let faculty = ai.host.sign_in(Faculty).await?;
+    let (status, body) = ask_without_experiment(&ai, &faculty, "write_code").await?;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn dropping_the_id_of_an_off_experiment_does_not_unlock_code() -> TestResult {
+    let ai = notebook_ai(false).await?;
+    let setup = experiment_for_student(&ai, "off").await?;
+    let (status, body) = ask(&ai, &setup, "write_code").await?;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, body) = ask_without_experiment(&ai, &setup.student, "write_code").await?;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "ai_off");
+    assert_eq!(ai.inference.chats(), Vec::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn missing_or_malformed_planner_settings_fall_back_to_hints_for_staff() -> TestResult {
+    let ai = notebook_ai(false).await?;
+    let faculty = ai.host.sign_in(Faculty).await?;
+    let help = ai
+        .host
+        .send_as(&faculty, Method::GET, "/api/chat/notebook-ai/help", None)
+        .await?;
+    assert_eq!(help.json()?["help"], "hints");
+    sqlx::query(
+        "INSERT INTO studio_settings (name, value, saved_at, saved_by) \
+         SELECT 'planner', '{\"aiHelpDefault\": \"everything\"}', now(), id \
+         FROM users WHERE display_name = 'Fixture Faculty'",
+    )
+    .execute(ai.host.pool())
+    .await?;
+    let help = ai
+        .host
+        .send_as(&faculty, Method::GET, "/api/chat/notebook-ai/help", None)
+        .await?;
+    assert_eq!(help.json()?["help"], "hints");
+    let (status, _) = ask_without_experiment(&ai, &faculty, "write_code").await?;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+#[tokio::test]
+async fn accepted_suggestions_are_counted_by_the_server() -> TestResult {
+    let ai = notebook_ai(false).await?;
+    let setup = experiment_for_student(&ai, "full").await?;
+    let accepted = format!(
+        "/api/chat/notebook-ai/experiments/{}/accepted",
+        setup.experiment
     );
-    let body = json!({ "action": "write_code", "code": "x = 1" });
+    let early = ai
+        .host
+        .send_as(&setup.student, Method::POST, &accepted, None)
+        .await?;
+    assert_eq!(early.status, StatusCode::CONFLICT);
+    let (_, body) = ask(&ai, &setup, "write_code").await?;
+    assert!(body["suggestion"].is_string());
+    let (_, body) = ask(&ai, &setup, "explain").await?;
+    assert_eq!(body["suggestion"], Value::Null);
+    let first = ai
+        .host
+        .send_as(&setup.student, Method::POST, &accepted, None)
+        .await?;
+    assert_eq!(first.status, StatusCode::NO_CONTENT, "{}", first.text);
+    let again = ai
+        .host
+        .send_as(&setup.student, Method::POST, &accepted, None)
+        .await?;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    let counts: (i32, i32) = sqlx::query_as(
+        "SELECT suggested, accepted FROM chat_notebook_ai_cells WHERE experiment_id = $1",
+    )
+    .bind(setup.experiment)
+    .fetch_one(ai.host.pool())
+    .await?;
+    assert_eq!(counts, (1, 1));
+    Ok(())
+}
+
+#[tokio::test]
+async fn understanding_answers_are_capped_per_experiment() -> TestResult {
+    let ai = notebook_ai(false).await?;
+    let setup = experiment_for_student(&ai, "full").await?;
+    let body = json!({
+        "experiment_id": setup.experiment,
+        "answers": [
+            { "question": "A?", "answer": "a" },
+            { "question": "B?", "answer": "b" },
+            { "question": "C?", "answer": "c" },
+        ],
+    });
+    for _ in 0..10 {
+        let saved = ai
+            .host
+            .send_as(
+                &setup.student,
+                Method::POST,
+                "/api/chat/notebook-ai/answers",
+                Some(&body),
+            )
+            .await?;
+        assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.text);
+    }
     let refused = ai
         .host
         .send_as(
             &setup.student,
             Method::POST,
-            "/api/chat/notebook-ai/ask",
+            "/api/chat/notebook-ai/answers",
             Some(&body),
         )
         .await?;
-    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refused.json()?["code"], "too_many_answers");
     Ok(())
 }

@@ -3,6 +3,8 @@ CREATE TABLE chat_notebook_ai_cells (
     experiment_id uuid NOT NULL REFERENCES labs_experiments (id) ON DELETE CASCADE,
     ai_written integer NOT NULL CHECK (ai_written >= 0),
     total integer NOT NULL CHECK (total >= ai_written),
+    suggested integer NOT NULL DEFAULT 0 CHECK (suggested >= 0),
+    accepted integer NOT NULL DEFAULT 0 CHECK (accepted >= 0 AND accepted <= suggested),
     updated_at timestamptz NOT NULL,
     PRIMARY KEY (student_id, experiment_id)
 );

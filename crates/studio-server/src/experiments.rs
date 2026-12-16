@@ -56,17 +56,24 @@ impl Experiments for LabExperiments {
         let saved = store::planner_settings(&self.pool)
             .await
             .map_err(|error| unread(&error))?;
-        let defaults = NotebookAiDefaults::default();
-        Ok(saved.map_or(defaults, |value| NotebookAiDefaults {
-            help: value
-                .get("aiHelpDefault")
-                .and_then(serde_json::Value::as_str)
-                .and_then(AiHelpLevel::parse)
-                .unwrap_or(defaults.help),
-            mark_ai_cells: value
-                .get("markAiCells")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(defaults.mark_ai_cells),
-        }))
+        let closed = NotebookAiDefaults::default();
+        let Some(value) = saved else {
+            return Ok(closed);
+        };
+        let help = value
+            .get("aiHelpDefault")
+            .and_then(serde_json::Value::as_str)
+            .and_then(AiHelpLevel::parse);
+        let mark = value
+            .get("markAiCells")
+            .and_then(serde_json::Value::as_bool);
+        Ok(match (help, mark) {
+            (Some(help), Some(mark_ai_cells)) => NotebookAiDefaults {
+                help,
+                mark_ai_cells,
+            },
+            (Some(help), None) => NotebookAiDefaults { help, ..closed },
+            _ => closed,
+        })
     }
 }

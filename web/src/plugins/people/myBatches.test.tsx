@@ -93,6 +93,8 @@ describe('my batches', () => {
             roll_number: 'R23CS0101',
             ai_written: 2,
             total: 8,
+            suggested: 3,
+            accepted: 2,
             experiments: [],
             answers: [
               {
@@ -110,8 +112,9 @@ describe('my batches', () => {
 
     const table = await screen.findByRole('table', { name: 'AI-written notebook cells in Year 3 Batch 1' });
     expect(within(table).getByText('Diya Patel (R23CS0101)')).toBeInTheDocument();
-    expect(within(table).getByText('2 of 8')).toBeInTheDocument();
-    expect(within(table).getByText('25%')).toBeInTheDocument();
+    expect(within(table).getByText('2 of 3 suggested')).toBeInTheDocument();
+    expect(within(table).getByText('2 of 8 (25%)')).toBeInTheDocument();
+    expect(screen.getByText(/advisory only/)).toBeInTheDocument();
     expect(within(table).getByText('To average.')).toBeInTheDocument();
   });
 

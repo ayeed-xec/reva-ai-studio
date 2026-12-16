@@ -27,6 +27,7 @@ const MAX_ERROR_CHARS: usize = 4_000;
 const MAX_QUESTION_CHARS: usize = 500;
 const MAX_ANSWER_CHARS: usize = 4_000;
 const MAX_QUESTIONS: usize = 3;
+const MAX_STORED_ANSWERS: i64 = 30;
 const MAX_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(767);
 const CODE_LEFT_OUT: &str = "(code left out: this experiment allows hints and explanations only)";
 const UNAVAILABLE: &str =
@@ -186,21 +187,39 @@ pub(crate) fn first_code_block(text: &str) -> Option<String> {
 }
 
 pub(crate) fn strip_code(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("```") {
-        out.push_str(&rest[..start]);
-        out.push_str(CODE_LEFT_OUT);
-        let after = &rest[start + 3..];
-        match after.find("```") {
-            Some(end) => rest = &after[end + 3..],
-            None => {
-                rest = "";
+    let mut out: Vec<&str> = Vec::new();
+    let mut fence: Option<&str> = None;
+    let mut hidden = false;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let opener = ["```", "~~~"]
+            .into_iter()
+            .find(|mark| trimmed.starts_with(mark));
+        let code = match (fence, opener) {
+            (Some(open), Some(mark)) if open == mark => {
+                fence = None;
+                true
             }
+            (Some(_), _) => true,
+            (None, Some(mark)) => {
+                fence = Some(mark);
+                true
+            }
+            (None, None) => {
+                (line.starts_with("    ") || line.starts_with('\t')) && !trimmed.is_empty()
+            }
+        };
+        if code {
+            if !hidden {
+                out.push(CODE_LEFT_OUT);
+                hidden = true;
+            }
+        } else {
+            out.push(line);
+            hidden = false;
         }
     }
-    out.push_str(rest);
-    out
+    out.join("\n")
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -230,7 +249,7 @@ pub(crate) async fn help(
     let settings = defaults(&briefs).await?;
     let help = match query.experiment {
         Some(id) => opened(&briefs, &roster, &caller, id).await?.help,
-        None => settings.help,
+        None => unnamed(&caller, settings.help),
     };
     Ok(Json(HelpState {
         help,
@@ -277,7 +296,10 @@ pub(crate) async fn ask(
             let experiment = opened(&briefs, &roster, &caller, id).await?;
             (experiment.brief, experiment.help)
         }
-        None => (Brief::default(), defaults(&briefs).await?.help),
+        None => (
+            Brief::default(),
+            unnamed(&caller, defaults(&briefs).await?.help),
+        ),
     };
     permit(ask.action, help)?;
     let code = bounded(&ask.code, MAX_CODE_CHARS, "code_too_long", "code")?;
@@ -303,6 +325,16 @@ pub(crate) async fn ask(
             .proposes_code()
             .then(|| first_code_block(&answer))
             .flatten();
+        if let (Some(_), Some(experiment)) = (&suggestion, ask.experiment_id) {
+            store::note_suggestion(
+                state.db.pool(),
+                caller.user().as_uuid(),
+                experiment,
+                state.clock.now(),
+            )
+            .await
+            .map_err(|_| unavailable())?;
+        }
         Reply::Answered {
             help,
             answer,
@@ -422,6 +454,21 @@ pub(crate) async fn save_answers(
             ));
         }
     }
+    let stored = store::notebook_answer_count(
+        state.db.pool(),
+        caller.user().as_uuid(),
+        understanding.experiment_id,
+    )
+    .await
+    .map_err(|_| unavailable())?;
+    let adding = i64::try_from(understanding.answers.len()).unwrap_or(i64::MAX);
+    if stored.saturating_add(adding) > MAX_STORED_ANSWERS {
+        return Err(Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_answers",
+            "You have saved the most answers allowed for this experiment.",
+        ));
+    }
     let pairs: Vec<(&str, &str)> = understanding
         .answers
         .iter()
@@ -474,6 +521,33 @@ pub(crate) async fn save_cells(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(crate) async fn accepted(
+    Extension(roster): Extension<Batches>,
+    Extension(briefs): Extension<Briefs>,
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(experiment): Path<Uuid>,
+) -> Result<StatusCode, Problem> {
+    opened(&briefs, &roster, &caller, experiment).await?;
+    let counted = store::note_accept(
+        state.db.pool(),
+        caller.user().as_uuid(),
+        experiment,
+        state.clock.now(),
+    )
+    .await
+    .map_err(|_| unavailable())?;
+    if counted {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Problem::new(
+            StatusCode::CONFLICT,
+            "no_suggestion",
+            "There is no AI suggestion waiting to be accepted for this experiment.",
+        ))
+    }
+}
+
 #[derive(Serialize)]
 pub(crate) struct BatchUsage {
     students: Vec<StudentUsage>,
@@ -486,6 +560,8 @@ struct StudentUsage {
     roll_number: String,
     ai_written: u32,
     total: u32,
+    suggested: u32,
+    accepted: u32,
     experiments: Vec<ExperimentUsage>,
     answers: Vec<StoredAnswer>,
 }
@@ -496,6 +572,8 @@ struct ExperimentUsage {
     title: String,
     ai_written: i32,
     total: i32,
+    suggested: i32,
+    accepted: i32,
 }
 
 pub(crate) async fn batch_usage(
@@ -542,6 +620,8 @@ pub(crate) async fn batch_usage(
                         title: experiment.title.clone(),
                         ai_written: cells.ai_written,
                         total: cells.total,
+                        suggested: cells.suggested,
+                        accepted: cells.accepted,
                     })
             })
             .collect();
@@ -560,6 +640,8 @@ pub(crate) async fn batch_usage(
             roll_number: entry.roll_number,
             ai_written: sum(|usage| usage.ai_written),
             total: sum(|usage| usage.total),
+            suggested: sum(|usage| usage.suggested),
+            accepted: sum(|usage| usage.accepted),
             experiments,
             answers,
         });
@@ -663,6 +745,14 @@ async fn opened(
     })
 }
 
+fn unnamed(caller: &Caller, default: AiHelp) -> AiHelp {
+    if caller.holds(CREATE_LABS) {
+        default
+    } else {
+        AiHelp::Off
+    }
+}
+
 async fn defaults(briefs: &Briefs) -> Result<NotebookAiDefaults, Problem> {
     briefs
         .notebook_ai_defaults()
@@ -721,7 +811,10 @@ mod tests {
         assert!(!stripped.contains("x = 1"));
         assert!(stripped.starts_with("Try this:"));
         assert!(stripped.ends_with("Done."));
-        assert!(!strip_code("a ```open\nleak").contains("leak"));
+        assert!(!strip_code("a\n```open\nleak").contains("leak"));
+        assert!(!strip_code("See:\n~~~\nx = 2\n~~~\nok").contains("x = 2"));
+        assert!(!strip_code("See:\n\n    x = 3\n\tprint(x)\nok").contains("x = 3"));
+        assert!(!strip_code("\tprint(x)").contains("print"));
     }
 
     #[test]

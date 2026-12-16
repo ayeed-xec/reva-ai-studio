@@ -21680,6 +21680,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "The most answers allowed for this experiment are saved (too_many_answers).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -21812,6 +21822,77 @@
           },
           "503": {
             "description": "The usage could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat/notebook-ai/experiments/{experiment}/accepted": {
+      "parameters": [
+        {
+          "name": "experiment",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "acceptNotebookAiSuggestion",
+        "responses": {
+          "204": {
+            "description": "One served code suggestion is counted as accepted."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The experiment is not open to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No served suggestion is waiting to be accepted (no_suggestion).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The count could not be saved.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40903,7 +40984,9 @@
           "experiment_id",
           "title",
           "ai_written",
-          "total"
+          "total",
+          "suggested",
+          "accepted"
         ],
         "properties": {
           "experiment_id": {
@@ -40917,6 +41000,12 @@
             "type": "integer"
           },
           "total": {
+            "type": "integer"
+          },
+          "suggested": {
+            "type": "integer"
+          },
+          "accepted": {
             "type": "integer"
           }
         }
@@ -40955,7 +41044,9 @@
           "ai_written",
           "total",
           "experiments",
-          "answers"
+          "answers",
+          "suggested",
+          "accepted"
         ],
         "properties": {
           "student_id": {
@@ -40985,6 +41076,12 @@
             "items": {
               "$ref": "#/components/schemas/NotebookAiStoredAnswer"
             }
+          },
+          "suggested": {
+            "type": "integer"
+          },
+          "accepted": {
+            "type": "integer"
           }
         }
       },

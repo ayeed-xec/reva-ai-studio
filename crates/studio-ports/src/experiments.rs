@@ -47,7 +47,7 @@ pub struct ExperimentTitle {
     pub title: String,
 }
 
-/// The platform defaults for the notebook AI.
+/// The platform defaults for the notebook AI; hints only when nothing is configured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotebookAiDefaults {
     /// The help level used when no experiment is named.
@@ -79,7 +79,7 @@ impl AiHelpLevel {
 impl Default for NotebookAiDefaults {
     fn default() -> Self {
         Self {
-            help: AiHelpLevel::Full,
+            help: AiHelpLevel::Hints,
             mark_ai_cells: true,
         }
     }

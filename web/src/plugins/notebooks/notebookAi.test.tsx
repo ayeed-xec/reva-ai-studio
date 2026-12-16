@@ -99,11 +99,16 @@ describe('notebook AI panel', () => {
     const placed: { code: string; mark: boolean }[] = [];
     let counted: unknown = null;
     let answered: unknown = null;
+    let acceptedCalls = 0;
     server.use(
       serveApi('/api/chat/notebook-ai/help', { help: 'full', actions: all, mark_ai_cells: true }),
       http.post('*/api/chat/notebook-ai/ask', () =>
         HttpResponse.json({ state: 'answered', help: 'full', answer: 'Try this.', suggestion: 'x = 1' }),
       ),
+      http.post('*/api/chat/notebook-ai/experiments/:id/accepted', () => {
+        acceptedCalls += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
       http.put('*/api/chat/notebook-ai/experiments/:id/cells', async ({ request }) => {
         counted = await request.json();
         return new HttpResponse(null, { status: 204 });
@@ -134,6 +139,7 @@ describe('notebook AI panel', () => {
     await user.type(await screen.findByRole('textbox', { name: 'What does x hold?' }), 'one');
     await user.type(screen.getByRole('textbox', { name: 'Why 1?' }), 'start');
     expect(counted).toEqual({ ai_written: 1, total: 3 });
+    expect(acceptedCalls).toBe(1);
     await user.click(screen.getByRole('button', { name: 'Save answers' }));
     expect(await screen.findByText('Your answers are saved for your mentor.')).toBeInTheDocument();
     expect(answered).toEqual({

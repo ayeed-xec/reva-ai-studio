@@ -150,6 +150,13 @@ impl Plugin for Chat {
                     .layer::<_, Infallible>(experiments.clone()),
             )
             .route(
+                "/notebook-ai/experiments/{experiment}/accepted",
+                USE,
+                post(notebook::accepted)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster)))
+                    .layer::<_, Infallible>(experiments.clone()),
+            )
+            .route(
                 "/notebook-ai/batches/{batch}/usage",
                 USE,
                 get(notebook::batch_usage)

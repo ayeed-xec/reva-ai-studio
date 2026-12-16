@@ -96,6 +96,9 @@ export function NotebookAiPanel({ experiment, code, lastError, accept, count }: 
     if (experiment === null) {
       return;
     }
+    await completed(
+      studioApi.POST('/api/chat/notebook-ai/experiments/{experiment}/accepted', { params: { path: { experiment } } }),
+    ).catch(() => undefined);
     const totals = count();
     if (totals !== null) {
       await completed(
