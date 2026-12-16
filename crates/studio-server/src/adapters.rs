@@ -601,7 +601,7 @@ fn notebooks(
         (Some(hub), Some(origin)) => Some((hub, origin)),
         (Some(_), None) => {
             tracing::warn!(
-                "notebooks that need a server are off: [notebooks] has a hub but no server_origin. Give notebook servers a host name of their own, such as server_origin = \"https://notebooks.example.org\"; until then every lab runs in the browser"
+                "notebooks that need a server are off: [notebooks] has a hub but no server_origin. Give notebook servers a host name of their own, under the Studio address, such as server_origin = \"https://notebooks.aistudio.reva.edu.in\"; until then every lab runs in the browser"
             );
             None
         }
@@ -628,7 +628,11 @@ fn notebooks(
         config.browser_assets,
         hub,
         library,
-    )?)
+    )?
+    .seating_with(Arc::new(crate::seats::PlannerSeats::new(
+        pool.clone(),
+        Arc::new(crate::planner::PlannerDirectory),
+    ))))
 }
 
 fn compute_provider(config: &ComputeConfig) -> Result<Arc<dyn ComputeProvider>, AdapterError> {

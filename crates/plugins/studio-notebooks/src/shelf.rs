@@ -20,6 +20,33 @@ pub trait LabShelf: Send + Sync {
     async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError>;
 
     async fn class_gpu(&self, now: OffsetDateTime) -> Result<ClassGpu, ShelfError>;
+
+    async fn lab_plan(
+        &self,
+        _lab: Uuid,
+        _batches: &[Uuid],
+        _now: OffsetDateTime,
+    ) -> Result<Option<LabPlan>, ShelfError> {
+        Ok(None)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabPlan {
+    pub version: i32,
+    pub assignment: Option<Uuid>,
+    pub due_at: Option<OffsetDateTime>,
+    pub experiments: Vec<PlannedSection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedSection {
+    pub experiment: Uuid,
+    pub position: i32,
+    pub title: String,
+    pub aim: String,
+    pub instructions: String,
+    pub gpu: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -99,6 +126,7 @@ impl fmt::Display for LabCode {
 pub struct ShelfError(pub String);
 
 pub struct StockedShelf {
+    plans: HashMap<Uuid, LabPlan>,
     labs: HashMap<Uuid, LabNotebook>,
     batches: HashMap<Uuid, Vec<Uuid>>,
     gpu: ClassGpu,
@@ -107,6 +135,7 @@ pub struct StockedShelf {
 impl StockedShelf {
     pub fn new(labs: impl IntoIterator<Item = (Uuid, LabNotebook)>) -> Self {
         Self {
+            plans: HashMap::new(),
             labs: labs.into_iter().collect(),
             batches: HashMap::new(),
             gpu: ClassGpu::default(),
@@ -116,6 +145,12 @@ impl StockedShelf {
     #[must_use]
     pub fn taken_by(mut self, lab: Uuid, batches: impl IntoIterator<Item = Uuid>) -> Self {
         self.batches.entry(lab).or_default().extend(batches);
+        self
+    }
+
+    #[must_use]
+    pub fn planned(mut self, lab: Uuid, plan: LabPlan) -> Self {
+        self.plans.insert(lab, plan);
         self
     }
 
@@ -142,5 +177,14 @@ impl LabShelf for StockedShelf {
 
     async fn class_gpu(&self, _now: OffsetDateTime) -> Result<ClassGpu, ShelfError> {
         Ok(self.gpu.clone())
+    }
+
+    async fn lab_plan(
+        &self,
+        lab: Uuid,
+        _batches: &[Uuid],
+        _now: OffsetDateTime,
+    ) -> Result<Option<LabPlan>, ShelfError> {
+        Ok(self.plans.get(&lab).cloned())
     }
 }

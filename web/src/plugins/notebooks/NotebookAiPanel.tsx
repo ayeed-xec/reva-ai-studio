@@ -15,17 +15,22 @@ const ACTIONS: readonly { action: Action; label: string }[] = [
   { action: 'fix_error', label: 'Fix error' },
 ];
 
-export function notebookAiHelpQuery(experiment: string | null) {
+export function notebookAiHelpQuery(experiment: string | null, lab?: string) {
   return queryOptions({
-    queryKey: ['chat', 'notebook-ai', 'help', experiment],
+    queryKey: ['chat', 'notebook-ai', 'help', experiment, lab],
     queryFn: () =>
       answerOf(
         studioApi.GET('/api/chat/notebook-ai/help', {
-          params: { query: experiment === null ? {} : { experiment } },
+          params: { query: helpQuery(experiment, lab) },
         }),
       ),
     retry: false,
   });
+}
+
+function helpQuery(experiment: string | null, lab?: string) {
+  if (experiment === null) return {};
+  return lab === undefined ? { experiment } : { experiment, lab };
 }
 
 export interface CellTotals {
@@ -35,14 +40,15 @@ export interface CellTotals {
 
 interface NotebookAiPanelProps {
   experiment: string | null;
+  lab?: string;
   code: () => string;
   lastError: string | null;
   accept: (code: string, mark: boolean) => Promise<boolean>;
   count: () => CellTotals | null;
 }
 
-export function NotebookAiPanel({ experiment, code, lastError, accept, count }: NotebookAiPanelProps) {
-  const help = useQuery(notebookAiHelpQuery(experiment));
+export function NotebookAiPanel({ experiment, lab, code, lastError, accept, count }: NotebookAiPanelProps) {
+  const help = useQuery(notebookAiHelpQuery(experiment, lab));
   const [reply, setReply] = useState<Reply | null>(null);
   const [rejected, setRejected] = useState(false);
   const [questions, setQuestions] = useState<string[]>([]);
@@ -53,7 +59,7 @@ export function NotebookAiPanel({ experiment, code, lastError, accept, count }: 
     mutationFn: (action: Action) =>
       answerOf(
         studioApi.POST('/api/chat/notebook-ai/ask', {
-          body: { action, experiment_id: experiment, code: code(), error: lastError },
+          body: { action, experiment_id: experiment, lab_id: lab ?? null, code: code(), error: lastError },
         }),
       ),
     onMutate: () => {

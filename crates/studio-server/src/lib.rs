@@ -22,6 +22,7 @@ pub mod private_models;
 pub mod registry;
 pub mod router;
 pub mod runner;
+pub mod seats;
 mod session;
 pub mod settings;
 mod shell;

@@ -230,6 +230,7 @@ fn help_key<S: serde::Serializer>(help: &AiHelp, serializer: S) -> Result<S::Ok,
 #[derive(Deserialize)]
 pub(crate) struct HelpQuery {
     experiment: Option<Uuid>,
+    lab: Option<Uuid>,
 }
 
 #[derive(Serialize)]
@@ -248,7 +249,7 @@ pub(crate) async fn help(
 ) -> Result<Json<HelpState>, Problem> {
     let settings = defaults(&briefs).await?;
     let help = match query.experiment {
-        Some(id) => opened(&briefs, &roster, &caller, id).await?.help,
+        Some(id) => opened(&briefs, &roster, &caller, id, query.lab).await?.help,
         None => unnamed(&caller, settings.help),
     };
     Ok(Json(HelpState {
@@ -263,6 +264,8 @@ pub(crate) struct Ask {
     action: Action,
     #[serde(default)]
     experiment_id: Option<Uuid>,
+    #[serde(default)]
+    lab_id: Option<Uuid>,
     code: String,
     #[serde(default)]
     error: Option<String>,
@@ -293,7 +296,7 @@ pub(crate) async fn ask(
 ) -> Result<Json<Reply>, Problem> {
     let (brief, help) = match ask.experiment_id {
         Some(id) => {
-            let experiment = opened(&briefs, &roster, &caller, id).await?;
+            let experiment = opened(&briefs, &roster, &caller, id, ask.lab_id).await?;
             (experiment.brief, experiment.help)
         }
         None => (
@@ -371,7 +374,7 @@ pub(crate) async fn questions(
     caller: Caller,
     Json(ask): Json<QuestionsAsk>,
 ) -> Result<Json<QuestionsReply>, Problem> {
-    let experiment = opened(&briefs, &roster, &caller, ask.experiment_id).await?;
+    let experiment = opened(&briefs, &roster, &caller, ask.experiment_id, None).await?;
     permit(Action::Explain, experiment.help)?;
     let code = bounded(&ask.code, MAX_CODE_CHARS, "code_too_long", "code")?;
     let messages = vec![
@@ -434,7 +437,7 @@ pub(crate) async fn save_answers(
     caller: Caller,
     Json(understanding): Json<Understanding>,
 ) -> Result<StatusCode, Problem> {
-    opened(&briefs, &roster, &caller, understanding.experiment_id).await?;
+    opened(&briefs, &roster, &caller, understanding.experiment_id, None).await?;
     if understanding.answers.is_empty() || understanding.answers.len() > MAX_QUESTIONS {
         return Err(Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -500,7 +503,7 @@ pub(crate) async fn save_cells(
     Path(experiment): Path<Uuid>,
     Json(count): Json<CellCount>,
 ) -> Result<StatusCode, Problem> {
-    opened(&briefs, &roster, &caller, experiment).await?;
+    opened(&briefs, &roster, &caller, experiment, None).await?;
     if count.ai_written > count.total || count.total > 10_000 {
         return Err(Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -528,7 +531,7 @@ pub(crate) async fn accepted(
     caller: Caller,
     Path(experiment): Path<Uuid>,
 ) -> Result<StatusCode, Problem> {
-    opened(&briefs, &roster, &caller, experiment).await?;
+    opened(&briefs, &roster, &caller, experiment, None).await?;
     let counted = store::note_accept(
         state.db.pool(),
         caller.user().as_uuid(),
@@ -719,6 +722,7 @@ async fn opened(
     roster: &Batches,
     caller: &Caller,
     id: Uuid,
+    lab: Option<Uuid>,
 ) -> Result<Experiment, Problem> {
     let brief = briefs
         .brief(id)
@@ -732,6 +736,13 @@ async fn opened(
             .map_err(|_| unavailable())?;
         if !brief.batches.iter().any(|batch| mine.contains(batch)) {
             return Err(not_found());
+        }
+        if !briefs
+            .in_notebook_of(caller.user().as_uuid(), lab, id)
+            .await
+            .map_err(|_| unavailable())?
+        {
+            return Err(not_in_notebook());
         }
     }
     Ok(Experiment {
@@ -765,6 +776,14 @@ fn not_found() -> Problem {
         StatusCode::NOT_FOUND,
         "experiment_not_found",
         "This experiment is not open to you.",
+    )
+}
+
+fn not_in_notebook() -> Problem {
+    Problem::new(
+        StatusCode::FORBIDDEN,
+        "experiment_not_in_notebook",
+        "The notebook AI helps only with the experiments of the lab notebook you have open.",
     )
 }
 

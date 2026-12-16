@@ -4,5 +4,6 @@ mod lite_build;
 mod model;
 mod proxy;
 mod runtime_choice;
+mod seats;
 mod support;
 mod versions;

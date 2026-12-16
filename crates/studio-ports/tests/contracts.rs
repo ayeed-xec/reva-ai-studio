@@ -85,6 +85,7 @@ async fn in_memory_notebooks_meet_contract() -> Result<(), ContractViolation> {
             memory_mib: 1024.try_into().during("fixture")?,
             gpu_gb: None,
             datasets: Vec::new(),
+            execution_timeout_seconds: None,
         },
     };
     contract::notebooks::run(&InMemoryNotebooks::new(), &fixture).await

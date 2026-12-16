@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 use studio_ports::blobs::BlobKey;
@@ -62,6 +63,8 @@ pub(super) struct ServerOptions<'a> {
     gpu_gb: Option<u16>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     datasets: Vec<DatasetOption<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    execution_timeout_seconds: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -84,6 +87,7 @@ impl<'a> From<&'a ServerSpec> for ServerOptions<'a> {
                     folder: &dataset.folder,
                 })
                 .collect(),
+            execution_timeout_seconds: spec.execution_timeout_seconds.map(NonZeroU32::get),
         }
     }
 }

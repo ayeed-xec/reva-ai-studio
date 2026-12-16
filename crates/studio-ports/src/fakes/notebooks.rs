@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 use super::{Faults, lock, opaque_value};
 use crate::notebooks::{
     HubToken, HubTokenId, HubUserName, NotebookError, NotebookRuntime, ServerSpec, ServerState,
+    StopReason,
 };
 use crate::value::SecretText;
 
@@ -39,6 +40,7 @@ struct Account {
     server: Option<ServerSpec>,
     tokens: HashSet<HubTokenId>,
     last_activity: Option<OffsetDateTime>,
+    stopped_because: Option<StopReason>,
 }
 
 impl InMemoryNotebooks {
@@ -49,6 +51,18 @@ impl InMemoryNotebooks {
             accounts: Mutex::new(HashMap::new()),
             faults: Faults::new(),
         }
+    }
+
+    /// Stops the person's server as the hub would when their code breaks a limit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotebookError::UserNotFound`] when the person has no account.
+    pub fn kill(&self, user: &HubUserName, reason: StopReason) -> Result<(), NotebookError> {
+        self.with_account(user, |account| {
+            account.server = None;
+            account.stopped_because = Some(reason);
+        })
     }
 
     /// Records activity on the person's server at `at`.
@@ -121,6 +135,7 @@ impl NotebookRuntime for InMemoryNotebooks {
         self.faults.admit().await?;
         self.with_account(user, |account| {
             account.server.get_or_insert_with(|| spec.clone());
+            account.stopped_because = None;
             ServerState::Running
         })
     }
@@ -172,5 +187,10 @@ impl NotebookRuntime for InMemoryNotebooks {
     ) -> Result<Option<OffsetDateTime>, NotebookError> {
         self.faults.admit().await?;
         self.with_account(user, |account| account.last_activity)
+    }
+
+    async fn stop_reason(&self, user: &HubUserName) -> Result<Option<StopReason>, NotebookError> {
+        self.faults.admit().await?;
+        self.with_account(user, |account| account.stopped_because)
     }
 }

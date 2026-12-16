@@ -8,6 +8,9 @@ use studio_plugin::events::{Decision, DecisionKind};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use studio_ports::roster::{PersonId, Roster};
+
+use crate::class_lists::ClassLists;
 use crate::error::PeopleError;
 use crate::requests::InvalidRequest;
 use crate::store::{self, BatchRequestRow};
@@ -38,6 +41,12 @@ pub(crate) struct BatchRequestView {
 
 #[derive(Serialize)]
 pub(crate) struct MyBatchRequest {
+    request: Option<BatchRequestView>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct MyBatch {
+    pub(crate) in_batch: bool,
     request: Option<BatchRequestView>,
 }
 
@@ -101,6 +110,17 @@ pub(crate) async fn mine(pool: &PgPool, person: UserId) -> Result<MyBatchRequest
         .collect();
     Ok(MyBatchRequest {
         request: views(pool, rows).await?.into_iter().next(),
+    })
+}
+
+pub(crate) async fn my_batch(pool: &PgPool, person: UserId) -> Result<MyBatch, PeopleError> {
+    let batches = ClassLists::new(pool.clone())
+        .batches_of(PersonId::from_uuid(person.as_uuid()))
+        .await
+        .map_err(|error| PeopleError::Database(sqlx::Error::Protocol(error.to_string())))?;
+    Ok(MyBatch {
+        in_batch: !batches.is_empty(),
+        request: mine(pool, person).await?.request,
     })
 }
 

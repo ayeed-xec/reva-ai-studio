@@ -7,6 +7,7 @@ use reqwest::redirect::Policy;
 use studio_plugin::UserId;
 use studio_ports::notebooks::{
     HubToken, HubUserName, NotebookError as HubError, NotebookRuntime, ServerSpec, ServerState,
+    StopReason,
 };
 use studio_ports::value::{InvalidValue, SecretText};
 use tokio::time::Instant;
@@ -89,6 +90,16 @@ impl Hub {
         match self.runtime.stop_server(user).await {
             Err(HubError::UserNotFound(_)) => Ok(()),
             stopped => stopped,
+        }
+    }
+
+    pub(crate) async fn stop_reason(
+        &self,
+        user: &HubUserName,
+    ) -> Result<Option<StopReason>, HubError> {
+        match self.runtime.stop_reason(user).await {
+            Err(HubError::UserNotFound(_)) => Ok(None),
+            reason => reason,
         }
     }
 
