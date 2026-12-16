@@ -5,10 +5,10 @@ import { StudioApiError } from '../../api/client';
 import { NotebookPanels } from '../../shell/Panels';
 import type { LabFile } from '../../shell/plugin';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { Button, ButtonLink, buttonClass } from '../../ui/Button';
+import { Button, ButtonLink, buttonClass, Spinner } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { EmptyState, ErrorState, LoadingState } from '../../ui/states';
+import { EmptyState, ErrorState, LoadingState, Skeleton } from '../../ui/states';
 import { Tabs } from '../../ui/Tabs';
 import { useToasts } from '../../ui/toasts';
 import { AskModelHelp } from './AskModelPanel';
@@ -74,6 +74,28 @@ function Drawer({ label, title, wide = false, children }: { label: string; title
         {children}
       </div>
     </details>
+  );
+}
+
+function NotebookLoading({ label }: { label: string }) {
+  return (
+    <div role="status" className="absolute inset-0 flex flex-col gap-4 bg-bg p-6 font-sans">
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <Spinner className="size-4 text-action" />
+        {label}
+      </div>
+      <div aria-hidden="true" className="flex flex-col gap-3">
+        {['w-11/12', 'w-3/4', 'w-5/6'].map((width) => (
+          <div key={width} className="flex gap-3">
+            <Skeleton className="h-4 w-10 shrink-0" />
+            <div className="flex flex-1 flex-col gap-2 rounded-box border border-line p-3">
+              <Skeleton className={`h-3 ${width}`} />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -424,7 +446,6 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
             ) : null}
             {notebook.grading_assignment === null ? null : (
               <ButtonLink
-                variant={showing && !onServer && loaded ? 'ghost' : 'secondary'}
                 to={`/grading/assignments/${notebook.grading_assignment}`}
               >
                 {showing && !onServer && loaded ? 'Upload a file instead' : 'Submit my work'}
@@ -546,12 +567,14 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 }}
                 className="block h-[70vh] w-full bg-canvas lg:h-[75vh]"
               />
-              {pythonReady || waitedLong ? null : (
+              {waitedLong || pythonReady ? null : kernel === null ? (
+                <NotebookLoading label={loaded ? STARTING_PYTHON : PREPARING_BROWSER} />
+              ) : (
                 <p
                   role="status"
                   className="absolute top-2 right-2 rounded-pill border border-line bg-bg px-3 py-1 text-xs text-muted shadow-card"
                 >
-                  {loaded ? STARTING_PYTHON : PREPARING_BROWSER}
+                  {STARTING_PYTHON}
                 </p>
               )}
             </div>

@@ -106,7 +106,22 @@ describe('shell', () => {
     await user.type(within(form).getByLabelText('Password'), 'not the password');
     await user.click(within(form).getByRole('button', { name: 'Sign in' }));
 
-    expect(await within(form).findByText('The username or password is wrong.')).toBeInTheDocument();
+    expect(await within(form).findByRole('alert')).toHaveTextContent('The username or password is wrong.');
+    expect(within(form).getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows_and_hides_the_password', async () => {
+    server.use(failShellNav(401, 'no session'));
+    const { user } = renderStudio({ plugins: [homePlugin] });
+
+    const form = await screen.findByRole('form', { name: 'Sign in' });
+    const password = within(form).getByLabelText('Password');
+    expect(password).toHaveAttribute('type', 'password');
+    await user.click(within(form).getByRole('button', { name: 'Show' }));
+    expect(password).toHaveAttribute('type', 'text');
+    expect(within(form).getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(form).getByRole('button', { name: 'Hide' }));
+    expect(password).toHaveAttribute('type', 'password');
   });
 
   it('sends_reva_accounts_to_the_university_sign_in', async () => {
