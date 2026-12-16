@@ -38,6 +38,12 @@ pub struct Session {
     cookie: HeaderValue,
 }
 
+impl Session {
+    pub(crate) fn from_cookie(cookie: HeaderValue) -> Self {
+        Self { cookie }
+    }
+}
+
 pub struct LabToken {
     bearer: HeaderValue,
 }

@@ -7,17 +7,28 @@ use std::sync::Arc;
 use anyhow::{Context, bail};
 use studio_load::accounts;
 use studio_load::class;
+use studio_load::drill::{self, DrillReport};
 use studio_load::host::Host;
 use studio_load::report::Report;
 use studio_load::scenario::Scenario;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
-    let mut arguments = std::env::args_os().skip(1).map(PathBuf::from);
+    let arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    if let Some(name) = arguments
+        .first()
+        .and_then(|first| first.to_str())
+        .filter(|name| matches!(*name, "lab-day" | "ai-crowd" | "booking-storm"))
+    {
+        return run_drill(name, &arguments[1..]).await;
+    }
+    let mut arguments = arguments.into_iter();
     let (Some(scenario_path), Some(accounts_path), None) =
         (arguments.next(), arguments.next(), arguments.next())
     else {
-        bail!("usage: studio-load <scenario.toml> <accounts.toml>");
+        bail!(
+            "usage: studio-load <scenario.toml> <accounts.toml>\n       studio-load lab-day|booking-storm <drill.toml> <students.toml> <staff.toml>\n       studio-load ai-crowd <drill.toml> <students.toml>"
+        );
     };
     let scenario = Scenario::load(&scenario_path)?;
     let accounts = accounts::load(&accounts_path, scenario.class_size)?;
@@ -44,6 +55,61 @@ async fn main() -> anyhow::Result<ExitCode> {
     } else {
         ExitCode::FAILURE
     })
+}
+
+async fn run_drill(name: &str, rest: &[PathBuf]) -> anyhow::Result<ExitCode> {
+    let (Some(drill_path), Some(students_path)) = (rest.first(), rest.get(1)) else {
+        bail!("usage: studio-load {name} <drill.toml> <students.toml> [<staff.toml>]");
+    };
+    let students = accounts::load_all(students_path)?;
+    let staff = match rest.get(2) {
+        Some(path) => accounts::load_all(path)?,
+        None => Vec::new(),
+    };
+    let report: DrillReport = match name {
+        "lab-day" => {
+            let config: drill::lab_day::LabDay = drill::load(drill_path)?;
+            let path = config.common.report.clone();
+            let report = drill::lab_day::run(config, students, staff).await?;
+            save(path.as_deref(), &report)?;
+            report
+        }
+        "booking-storm" => {
+            let config: drill::booking::BookingStorm = drill::load(drill_path)?;
+            let path = config.common.report.clone();
+            let report = drill::booking::run(config, students, staff).await?;
+            save(path.as_deref(), &report)?;
+            report
+        }
+        _ => {
+            let config: drill::ai_crowd::AiCrowd = drill::load(drill_path)?;
+            let path = config.common.report.clone();
+            let report = drill::ai_crowd::run(config, students).await?;
+            save(path.as_deref(), &report)?;
+            report
+        }
+    };
+    print!("\n{report}");
+    Ok(if report.passed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+fn save<T: serde::Serialize>(path: Option<&Path>, report: &T) -> anyhow::Result<()> {
+    let Some(path) = path else {
+        return Ok(());
+    };
+    if let Some(directory) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(directory)
+            .with_context(|| format!("could not create {}", directory.display()))?;
+    }
+    let json = serde_json::to_vec_pretty(report).context("the report could not be encoded")?;
+    std::fs::write(path, json).with_context(|| format!("could not write {}", path.display()))
 }
 
 fn write_report(path: &Path, report: &Report) -> anyhow::Result<()> {
