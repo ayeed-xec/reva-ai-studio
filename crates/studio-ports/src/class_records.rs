@@ -97,6 +97,15 @@ pub struct StudentWork {
     pub total_cells: u32,
 }
 
+/// A batch reports can cover.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BatchName {
+    /// The batch.
+    pub id: Uuid,
+    /// The batch's name.
+    pub name: String,
+}
+
 /// Why records could not be read.
 #[derive(Debug, Error)]
 #[error("class records could not be read: {0}")]
@@ -116,6 +125,9 @@ pub struct ClassRecordsError(pub String);
 /// ```
 #[async_trait]
 pub trait ClassRecords: Send + Sync {
+    /// The batches `mentor` teaches now, or every batch when `None`, by name.
+    async fn batches(&self, mentor: Option<Uuid>) -> Result<Vec<BatchName>, ClassRecordsError>;
+
     /// Lab sessions starting in `[from, to)`, of `batches` or of every batch when `None`.
     async fn sessions(
         &self,
@@ -137,6 +149,10 @@ pub struct NoClassRecords;
 
 #[async_trait]
 impl ClassRecords for NoClassRecords {
+    async fn batches(&self, _mentor: Option<Uuid>) -> Result<Vec<BatchName>, ClassRecordsError> {
+        Ok(Vec::new())
+    }
+
     async fn sessions(
         &self,
         _batches: Option<&[Uuid]>,

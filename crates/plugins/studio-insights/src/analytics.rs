@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Query, State};
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState, Problem};
@@ -9,11 +10,10 @@ use studio_ports::class_records::{ClassRecords, LabSession, Mark, StudentWork};
 use time::{Date, Duration, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use crate::VIEW;
 use crate::filter::IST;
 use crate::report::unavailable;
-use crate::store::{self, BatchChoice};
-use crate::weekly::{Reach, audience_of};
-use crate::{VIEW, VIEW_PEOPLE};
+use crate::weekly::Reach;
 
 pub(crate) const ABSENT_AT_RISK: u32 = 2;
 pub(crate) const FAILED_CHECKS_AT_RISK: u32 = 5;
@@ -149,9 +149,15 @@ pub(crate) struct Figures {
 }
 
 #[derive(Serialize)]
+pub(crate) struct Choice {
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize)]
 pub(crate) struct ClassAnalytics {
     pub(crate) whole_studio: bool,
-    pub(crate) choices: Vec<BatchChoice>,
+    pub(crate) choices: Vec<Choice>,
     pub(crate) batch: Option<Uuid>,
     pub(crate) weeks: Vec<String>,
     pub(crate) from: String,
@@ -376,11 +382,11 @@ pub(crate) async fn gather(
     from: OffsetDateTime,
     to: OffsetDateTime,
 ) -> Result<(Vec<LabSession>, Vec<StudentWork>), studio_ports::class_records::ClassRecordsError> {
-    let batches = match reach {
-        Reach::Studio => None,
-        Reach::Batches(batches) => Some(batches.as_slice()),
+    let sessions = match reach {
+        Reach::Studio => records.sessions(None, from, to).await?,
+        Reach::Batches(batches) if batches.is_empty() => Vec::new(),
+        Reach::Batches(batches) => records.sessions(Some(batches), from, to).await?,
     };
-    let sessions = records.sessions(batches, from, to).await?;
     let mut students: Vec<Uuid> = Vec::new();
     let mut labs: Vec<Uuid> = Vec::new();
     for session in &sessions {
@@ -409,17 +415,32 @@ pub(crate) async fn page(
     caller: Caller,
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<ClassAnalytics>, Problem> {
-    let pool = state.db.pool();
     let whole_studio = caller.holds(VIEW);
     let user = caller.user().as_uuid();
-    let audience = audience_of(
-        pool,
-        whole_studio,
-        caller.holds(VIEW_PEOPLE),
-        user,
-        query.batch,
-    )
-    .await?;
+    let choices: Vec<Choice> = records
+        .batches((!whole_studio).then_some(user))
+        .await
+        .map_err(|error| unavailable(&error))?
+        .into_iter()
+        .map(|batch| Choice {
+            id: batch.id,
+            name: batch.name,
+        })
+        .collect();
+    let reach = match query.batch {
+        Some(batch) if whole_studio || choices.iter().any(|choice| choice.id == batch) => {
+            Reach::Batches(vec![batch])
+        }
+        Some(_) => {
+            return Err(Problem::new(
+                StatusCode::FORBIDDEN,
+                "report_out_of_reach",
+                "You can see class analytics only for the batches you mentor.",
+            ));
+        }
+        None if whole_studio => Reach::Studio,
+        None => Reach::Batches(choices.iter().map(|choice| choice.id).collect()),
+    };
     let count = query.weeks.unwrap_or(DEFAULT_WEEKS).clamp(1, MAX_WEEKS);
     let now = state.clock.now();
     let this_week = week_start(now);
@@ -431,15 +452,9 @@ pub(crate) async fn page(
                 .to_string()
         })
         .collect();
-    let (sessions, work) = gather(records.as_ref(), &audience.reach, instant(first), now)
+    let (sessions, work) = gather(records.as_ref(), &reach, instant(first), now)
         .await
         .map_err(|error| unavailable(&error))?;
-    let choices = if whole_studio {
-        store::all_batches(pool).await
-    } else {
-        store::taught_batches(pool, user).await
-    }
-    .map_err(|error| unavailable(&error))?;
     Ok(Json(ClassAnalytics {
         whole_studio,
         choices,

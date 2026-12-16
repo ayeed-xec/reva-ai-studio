@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use sqlx::{PgPool, Row};
 use studio_ports::class_records::{
-    ClassRecords, ClassRecordsError, LabSession, Mark, StudentMark, StudentWork,
+    BatchName, ClassRecords, ClassRecordsError, LabSession, Mark, StudentMark, StudentWork,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -40,6 +40,28 @@ fn mark_of(joined: bool, present: bool, completed: bool) -> Mark {
 
 #[async_trait]
 impl ClassRecords for HostClassRecords {
+    async fn batches(&self, mentor: Option<Uuid>) -> Result<Vec<BatchName>, ClassRecordsError> {
+        let rows = sqlx::query(
+            "SELECT c.id, c.name FROM people_cohorts c
+             WHERE $1::uuid IS NULL OR EXISTS (
+                 SELECT 1 FROM role_assignments a WHERE a.user_id = $1 AND a.scope = 'batch' AND a.scope_id = c.id
+                   AND (a.expires_at IS NULL OR a.expires_at > now()))
+             ORDER BY c.name, c.id",
+        )
+        .bind(mentor)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failed)?;
+        rows.iter()
+            .map(|row| {
+                Ok(BatchName {
+                    id: row.try_get("id").map_err(failed)?,
+                    name: row.try_get("name").map_err(failed)?,
+                })
+            })
+            .collect()
+    }
+
     async fn sessions(
         &self,
         batches: Option<&[Uuid]>,

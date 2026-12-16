@@ -58,6 +58,8 @@ async fn seeded(studio: &Studio) -> Result<Seeded, Box<dyn std::error::Error>> {
     let mentor_a = studio
         .person("Fixture Mentor", "faculty", (a, "Batch A"), "faculty")
         .await?;
+    studio.records.batch(a, "Batch A", &[mentor_a]);
+    studio.records.batch(b, "Batch B", &[]);
     let (steady, missing, other) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
     let first = OffsetDateTime::from_unix_timestamp(1_795_494_600)?;
     let second = OffsetDateTime::from_unix_timestamp(1_796_099_400)?;
@@ -152,6 +154,20 @@ async fn a_mentor_sees_figures_for_their_own_batch_only() -> TestResult {
         )
         .await?;
     assert_eq!(chosen.status, StatusCode::OK);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_mentor_without_a_batch_sees_nothing() -> TestResult {
+    let studio = studio().await?;
+    seeded(&studio).await?;
+    let lonely = studio
+        .get(&mentor(Uuid::now_v7()), "/api/insights/class-analytics")
+        .await?;
+    assert_eq!(lonely.status, StatusCode::OK);
+    let body = json(&lonely.bytes)?;
+    assert_eq!(body["totals"]["sessions"], 0);
+    assert_eq!(body["choices"].as_array().map(Vec::len), Some(0));
     Ok(())
 }
 

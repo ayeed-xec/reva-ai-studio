@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::lock;
-use crate::class_records::{ClassRecords, ClassRecordsError, LabSession, StudentWork};
+use crate::class_records::{BatchName, ClassRecords, ClassRecordsError, LabSession, StudentWork};
 
 /// Class records held in memory.
 ///
@@ -22,6 +22,7 @@ use crate::class_records::{ClassRecords, ClassRecordsError, LabSession, StudentW
 /// ```
 #[derive(Default)]
 pub struct InMemoryClassRecords {
+    batches: Mutex<Vec<(BatchName, Vec<Uuid>)>>,
     sessions: Mutex<Vec<LabSession>>,
     work: Mutex<Vec<StudentWork>>,
 }
@@ -30,6 +31,17 @@ impl InMemoryClassRecords {
     /// No records yet.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Adds a batch and the mentors who teach it.
+    pub fn batch(&self, id: Uuid, name: &str, mentors: &[Uuid]) {
+        lock(&self.batches).push((
+            BatchName {
+                id,
+                name: name.to_owned(),
+            },
+            mentors.to_vec(),
+        ));
     }
 
     /// Adds a session with its marks.
@@ -45,6 +57,14 @@ impl InMemoryClassRecords {
 
 #[async_trait]
 impl ClassRecords for InMemoryClassRecords {
+    async fn batches(&self, mentor: Option<Uuid>) -> Result<Vec<BatchName>, ClassRecordsError> {
+        Ok(lock(&self.batches)
+            .iter()
+            .filter(|(_, mentors)| mentor.is_none_or(|mentor| mentors.contains(&mentor)))
+            .map(|(batch, _)| batch.clone())
+            .collect())
+    }
+
     async fn sessions(
         &self,
         batches: Option<&[Uuid]>,
