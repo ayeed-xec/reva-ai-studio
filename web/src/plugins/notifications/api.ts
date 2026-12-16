@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { answerOf, studioApi } from '../../api/client';
+import { answerOf, completed, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
 
 type Schemas = components['schemas'];
@@ -46,4 +46,16 @@ export const deliveriesQuery = queryOptions({
 
 export function sendTest(): Promise<Schemas['NotificationTestSent']> {
   return answerOf(studioApi.POST('/api/notifications/test'));
+}
+
+export type NotificationInbox = Schemas['NotificationInbox'];
+export type InboxMessage = Schemas['NotificationInboxMessage'];
+
+export const inboxQuery = queryOptions({
+  queryKey: ['notifications', 'inbox'],
+  queryFn: () => answerOf(studioApi.GET('/api/notifications/inbox')),
+});
+
+export function markRead(id: string): Promise<void> {
+  return completed(studioApi.POST('/api/notifications/inbox/{id}/read', { params: { path: { id } } }));
 }

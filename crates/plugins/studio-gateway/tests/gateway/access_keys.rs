@@ -254,3 +254,107 @@ async fn an_admin_sees_who_holds_a_working_key_and_a_student_does_not() -> TestR
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
     Ok(())
 }
+
+#[tokio::test]
+async fn disabling_an_account_revokes_its_keys_and_tokens_and_keeps_its_usage() -> TestResult {
+    let lab = lab(backend()?).await?;
+    let ananya = lab.enrolled_student().await?;
+    let secret = lab.key_secret(&ananya).await?;
+    lab.mint(&ananya, "g09-sentiment").await?;
+    let before = lab
+        .with_key(&secret, Method::POST, CHAT, Some(&question("Hi")))
+        .await?;
+    assert_eq!(before.status, StatusCode::OK, "{}", before.text);
+    lab.usage_rows(1).await?;
+
+    lab.state.publish(&studio_plugin::events::AccountDisabled {
+        user: ananya.user(),
+    });
+    let mut live: i64 = 1;
+    for _ in 0..40 {
+        live = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM gateway_access_keys WHERE user_id = $1 AND revoked_at IS NULL)
+                  + (SELECT count(*) FROM gateway_lab_tokens WHERE user_id = $1 AND revoked_at IS NULL)",
+        )
+        .bind(ananya.user().as_uuid())
+        .fetch_one(lab.pool())
+        .await?;
+        if live == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let after = lab
+        .with_key(&secret, Method::POST, CHAT, Some(&question("Hi")))
+        .await?;
+
+    assert_eq!(live, 0);
+    assert_eq!(after.status, StatusCode::UNAUTHORIZED, "{}", after.text);
+    assert_eq!(lab.usage_rows(1).await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_disabled_account_is_refused_even_before_its_clean_up_runs() -> TestResult {
+    let lab = lab(backend()?).await?;
+    let ananya = lab.enrolled_student().await?;
+    let secret = lab.key_secret(&ananya).await?;
+    let token = lab.mint(&ananya, "g09-sentiment").await?;
+    sqlx::query("UPDATE users SET disabled_at = now() WHERE id = $1")
+        .bind(ananya.user().as_uuid())
+        .execute(lab.pool())
+        .await?;
+
+    let with_key = lab
+        .with_key(&secret, Method::POST, CHAT, Some(&question("Hi")))
+        .await?;
+    let with_token = lab
+        .send(crate::support::request(
+            &ananya,
+            Method::POST,
+            CHAT,
+            Some(&question("Hi")),
+            Some(&token),
+        )?)
+        .await?;
+
+    assert_eq!(
+        with_key.status,
+        StatusCode::UNAUTHORIZED,
+        "{}",
+        with_key.text
+    );
+    assert_ne!(with_token.status, StatusCode::OK, "{}", with_token.text);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_durable_clean_up_job_revokes_keys_and_tokens() -> TestResult {
+    let lab = lab(backend()?).await?;
+    let ananya = lab.enrolled_student().await?;
+    lab.key_secret(&ananya).await?;
+    lab.mint(&ananya, "g09-sentiment").await?;
+    let job = lab
+        .jobs
+        .iter()
+        .find(|job| job.kind() == studio_plugin::events::REVOKE_GATEWAY_ACCESS_JOB)
+        .ok_or("no clean-up job")?;
+
+    let ran = job
+        .run(
+            json!({ "user": ananya.user().as_uuid() }),
+            lab.state.clone(),
+        )
+        .await;
+
+    assert_eq!(ran, Ok(()));
+    let live: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM gateway_access_keys WHERE user_id = $1 AND revoked_at IS NULL)
+              + (SELECT count(*) FROM gateway_lab_tokens WHERE user_id = $1 AND revoked_at IS NULL)",
+    )
+    .bind(ananya.user().as_uuid())
+    .fetch_one(lab.pool())
+    .await?;
+    assert_eq!(live, 0);
+    Ok(())
+}

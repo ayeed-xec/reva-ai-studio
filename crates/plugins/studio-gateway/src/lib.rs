@@ -24,7 +24,7 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{delete, get, post, put};
 use sqlx::PgPool;
-use studio_plugin::events::NotebookStopped;
+use studio_plugin::events::{AccountDisabled, NotebookStopped};
 use studio_plugin::{
     JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
 };
@@ -38,7 +38,7 @@ pub use private::{NoPrivateModels, PrivateModels};
 
 use crate::gateway::Gateway as Shared;
 
-pub use crate::service::access_key_owner;
+pub use crate::service::{access_key_owner, revoke_everything};
 
 pub const USE: Permission = Permission::new("gateway.use");
 pub const CONFIGURE: Permission = Permission::new("gateway.configure");
@@ -263,15 +263,42 @@ impl Plugin for Gateway {
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
-        jobs::handlers(&self.shared)
+        let mut handlers = jobs::handlers(&self.shared);
+        handlers.push(JobHandler::new(
+            |job: RevokeDisabled, state: PluginState| async move {
+                service::revoke_everything(&state, job.0.user)
+                    .await
+                    .map(drop)
+            },
+        ));
+        handlers
     }
 
     fn subscriptions(&self) -> Vec<Subscription> {
-        vec![Subscription::new(
-            "gateway.revoke_notebook_tokens",
-            |stopped: NotebookStopped, state: PluginState| async move {
-                service::revoke_lab_tokens(&state, stopped.user, &stopped.lab).await
-            },
-        )]
+        vec![
+            Subscription::new(
+                "gateway.revoke_notebook_tokens",
+                |stopped: NotebookStopped, state: PluginState| async move {
+                    service::revoke_lab_tokens(&state, stopped.user, &stopped.lab).await
+                },
+            ),
+            Subscription::new(
+                "gateway.revoke_disabled_account",
+                |disabled: AccountDisabled, state: PluginState| async move {
+                    service::revoke_everything(&state, disabled.user)
+                        .await
+                        .map(drop)
+                },
+            ),
+        ]
     }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub(crate) struct RevokeDisabled(pub(crate) studio_plugin::events::DisabledAccountJob);
+
+impl studio_plugin::Job for RevokeDisabled {
+    const KIND: &'static str = studio_plugin::events::REVOKE_GATEWAY_ACCESS_JOB;
+    const MAX_ATTEMPTS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN.saturating_add(19);
 }

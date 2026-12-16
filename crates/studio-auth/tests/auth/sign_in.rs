@@ -335,6 +335,26 @@ async fn a_disabled_person_is_signed_out_and_cannot_sign_in_until_enabled(
 }
 
 #[sqlx::test(migrations = "../studio-db/migrations")]
+async fn disabling_queues_a_durable_clean_up_job_for_each_plugin(pool: PgPool) -> TestResult {
+    let user = local_person(&pool, "fixture.cleanup", Persona::Student).await?;
+
+    service::set_disabled(&pool, user, true, now()).await?;
+
+    let kinds: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM jobs WHERE payload->>'user' = $1 ORDER BY kind")
+            .bind(user.as_uuid().to_string())
+            .fetch_all(&pool)
+            .await?;
+    let mut expected: Vec<String> = studio_plugin::events::DISABLED_ACCOUNT_JOBS
+        .iter()
+        .map(|kind| (*kind).to_owned())
+        .collect();
+    expected.sort();
+    assert_eq!(kinds, expected);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
 async fn a_disabled_local_account_cannot_sign_in(pool: PgPool) -> TestResult {
     let user = local_person(&pool, "fixture.teacher", Persona::Faculty).await?;
     service::set_disabled(&pool, user, true, now()).await?;

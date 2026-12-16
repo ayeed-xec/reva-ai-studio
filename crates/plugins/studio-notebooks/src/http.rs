@@ -254,6 +254,22 @@ async fn start_server(
     Ok(started)
 }
 
+pub(crate) async fn stop_for_disabled(
+    shared: &Shared,
+    state: &PluginState,
+    user: UserId,
+) -> Result<(), NotebookError> {
+    let stopped = match shared.hub.as_ref() {
+        Some(hub) => hub
+            .stop(&hub_name(user)?)
+            .await
+            .map_err(NotebookError::from),
+        None => Ok(()),
+    };
+    gpu_stopped(state, user).await;
+    stopped
+}
+
 async fn gpu_stopped(state: &PluginState, user: UserId) {
     if let Err(error) = runtime::stopped(state.db.pool(), user, state.clock.now()).await {
         tracing::warn!(%error, "the end of a GPU notebook could not be recorded");

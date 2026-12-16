@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 use sqlx::PgExecutor;
 use studio_db::DbError;
 use studio_db::jobs::{JobId, NewJob};
-use studio_plugin::events::NotificationRequested;
+use studio_plugin::events::{NotificationRequested, NotificationWithFiles};
 use studio_plugin::{Job, PluginState, UserId};
 use studio_ports::identity::EmailAddress;
 use studio_ports::notifier::{ChannelName, Notification, Notifier, NotifyError, Recipient};
@@ -15,10 +15,13 @@ use crate::domain::{
     TemplateText, Topic, utc_offset,
 };
 use crate::error::NotificationsError;
+use crate::inbox;
 use crate::jobs::Deliver;
+use crate::store::Kept;
 use crate::store::{self, DeliveryRow, NewDelivery, PreferencesRow, Settlement, TemplateRow};
 
 const DELIVERY_LOG_LENGTH: i64 = 200;
+pub(crate) const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 const TEST_TOPIC: &str = "notifications.test";
 
 struct Destination {
@@ -33,6 +36,7 @@ enum Attempt {
     },
     Failed {
         subject: Option<String>,
+        body: Option<String>,
         retryable: bool,
         reason: String,
     },
@@ -42,7 +46,22 @@ pub(crate) async fn request_delivery(
     state: &PluginState,
     request: NotificationRequested,
 ) -> Result<(), NotificationsError> {
-    queue(state, request, false).await
+    queue(state, request, false, None).await
+}
+
+pub(crate) async fn request_delivery_with_files(
+    state: &PluginState,
+    request: NotificationWithFiles,
+) -> Result<(), NotificationsError> {
+    let size: usize = request.files.iter().map(|file| file.bytes.len()).sum();
+    let files = (size <= MAX_ATTACHMENT_BYTES).then(|| inbox::encode_files(&request.files));
+    if files.is_none() {
+        tracing::warn!(
+            size,
+            "attachments over the size limit were left off a notification"
+        );
+    }
+    queue(state, request.request, false, files).await
 }
 
 pub(crate) async fn send_test(
@@ -63,7 +82,7 @@ pub(crate) async fn send_test(
         reference: DeliveryId::generate().to_string(),
         facts: BTreeMap::from([("channel", channel.to_owned())]),
     };
-    queue(state, request, true).await?;
+    queue(state, request, true, None).await?;
     Ok(preferences.channel.kind())
 }
 
@@ -71,6 +90,7 @@ async fn queue(
     state: &PluginState,
     request: NotificationRequested,
     at_once: bool,
+    files: Option<Value>,
 ) -> Result<(), NotificationsError> {
     let topic = Topic::new(request.topic)?;
     let recipient = request.recipient.as_uuid();
@@ -104,6 +124,7 @@ async fn queue(
     } else {
         preferences.deliver_after(now)
     };
+    let request_facts = request.facts.clone();
     let facts: Map<String, Value> = request
         .facts
         .into_iter()
@@ -133,8 +154,28 @@ async fn queue(
         },
     )
     .await?;
+    if inserted && let Some(files) = &files {
+        store::attach(&mut *transaction, id, files).await?;
+    }
     if inserted && destination.unreachable.is_none() {
         enqueue(&mut *transaction, id, deliver_after).await?;
+    }
+    if inserted && let Some(reason) = destination.unreachable.as_deref() {
+        let (subject, body) =
+            written(&mut *transaction, topic.as_str(), &facts_of(&request_facts)).await?;
+        store::keep(
+            &mut *transaction,
+            &Kept {
+                user: recipient,
+                delivery: Some(id),
+                topic: topic.as_str(),
+                subject: &subject,
+                body: &body,
+                reason: Some(reason),
+                now,
+            },
+        )
+        .await?;
     }
     transaction.commit().await?;
     Ok(())
@@ -176,7 +217,7 @@ pub(crate) async fn deliver(
     let attempts = delivery.attempts.saturating_add(1);
     let attempt_number =
         u32::try_from(attempts).map_err(|_| DbError::OutOfRange { column: "attempts" })?;
-    let outcome = attempt(pool, notifier, &delivery).await?;
+    let outcome = attempt(pool, notifier, &delivery, id).await?;
     let now = state.clock.now();
     match outcome {
         Attempt::Delivered { subject } => {
@@ -188,15 +229,38 @@ pub(crate) async fn deliver(
                 now,
             };
             store::settle_delivery(pool, id, &settlement).await?;
+            store::clear_attachments(pool, id).await?;
             Ok(())
         }
         Attempt::Failed {
             subject,
+            body,
             retryable,
             reason,
         } => {
             let next =
                 DeliveryState::after_failure(attempt_number, Deliver::MAX_ATTEMPTS, retryable);
+            if next == DeliveryState::Failed
+                && let (Some(subject), Some(body), Some(user)) = (
+                    subject.as_deref(),
+                    body.as_deref(),
+                    store::recipient_of(pool, id).await?,
+                )
+            {
+                store::keep(
+                    pool,
+                    &Kept {
+                        user,
+                        delivery: Some(id),
+                        topic: &delivery.topic,
+                        subject,
+                        body,
+                        reason: Some(&reason),
+                        now,
+                    },
+                )
+                .await?;
+            }
             let settlement = Settlement {
                 state: next,
                 attempts,
@@ -205,6 +269,9 @@ pub(crate) async fn deliver(
                 now,
             };
             store::settle_delivery(pool, id, &settlement).await?;
+            if next != DeliveryState::Retrying {
+                store::clear_attachments(pool, id).await?;
+            }
             if next == DeliveryState::Retrying {
                 Err(NotificationsError::Retrying(reason))
             } else {
@@ -215,18 +282,21 @@ pub(crate) async fn deliver(
 }
 
 async fn attempt(
-    executor: impl PgExecutor<'_>,
+    pool: &sqlx::PgPool,
     notifier: &dyn Notifier,
     delivery: &DeliveryRow,
+    id: DeliveryId,
 ) -> Result<Attempt, NotificationsError> {
     let refused = |reason: String| Attempt::Failed {
         subject: None,
+        body: None,
         retryable: false,
         reason,
     };
-    let Some(template) = store::template(executor, &delivery.topic).await? else {
+    let Some(template) = store::template(pool, &delivery.topic).await? else {
         return Ok(Attempt::Failed {
             subject: None,
+            body: None,
             retryable: true,
             reason: format!(
                 "There is no template for {} yet. Add one under Notification templates; delivery is retried until then.",
@@ -249,12 +319,19 @@ async fn attempt(
         subject: rendered.subject,
         body: rendered.body,
     };
-    Ok(match notifier.send(&notification).await {
+    let files = store::attachments(pool, id).await?;
+    let sent = if files.is_empty() {
+        notifier.send(&notification).await
+    } else {
+        notifier.send_with_attachments(&notification, &files).await
+    };
+    Ok(match sent {
         Ok(()) => Attempt::Delivered {
             subject: notification.subject,
         },
         Err(error) => Attempt::Failed {
             subject: Some(notification.subject),
+            body: Some(notification.body),
             retryable: matches!(error, NotifyError::Unavailable(_)),
             reason: error.to_string(),
         },
@@ -274,6 +351,38 @@ fn recipient(channel: ChannelKind, address: Option<&str>) -> Result<Recipient, S
             .map_err(|_| format!("{address:?} is not a Teams channel name.")),
         ChannelKind::Muted => Err("The person had muted notifications.".to_owned()),
     }
+}
+
+fn facts_of(given: &BTreeMap<&'static str, String>) -> BTreeMap<String, String> {
+    given
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), value.clone()))
+        .collect()
+}
+
+async fn written(
+    executor: impl PgExecutor<'_>,
+    topic: &str,
+    facts: &BTreeMap<String, String>,
+) -> Result<(String, String), NotificationsError> {
+    let rendered = store::template(executor, topic)
+        .await?
+        .and_then(|template| {
+            TemplateText::new(template.subject, template.body)
+                .and_then(|text| text.render(facts))
+                .ok()
+        });
+    Ok(match rendered {
+        Some(rendered) => (rendered.subject, rendered.body),
+        None => (
+            topic.to_owned(),
+            facts
+                .iter()
+                .map(|(name, value)| format!("{name}: {value}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+    })
 }
 
 fn facts(stored: &Value) -> BTreeMap<String, String> {

@@ -20,7 +20,11 @@ const page = (path: string, label: string): MenuPage => ({ path, label });
 const home = page('/', 'Home');
 const myAccount: MenuItem = {
   label: 'My account',
-  pages: [page(accountPath, 'My account'), page('/settings/notifications', 'My notifications')],
+  pages: [
+    page(accountPath, 'My account'),
+    page('/messages', 'My messages'),
+    page('/settings/notifications', 'My notifications'),
+  ],
 };
 
 const practiceRequests: MenuPage[] = [page('/planner/practice', 'Practice requests')];
@@ -51,7 +55,14 @@ const mentorMenu: readonly MenuItem[] = [
   { label: 'Timetable and booking', pages: timetableAndBooking },
   { label: 'Live class', pages: liveClass },
   { label: 'Grading', pages: [page('/grading/review', 'Grading')] },
-  { label: 'Reports', pages: [page('/teaching/usage', 'Batch usage'), page('/insights', 'Insights')] },
+  {
+    label: 'Reports',
+    pages: [
+      page('/reports/weekly', 'Weekly report'),
+      page('/teaching/usage', 'Batch usage'),
+      page('/insights', 'Insights'),
+    ],
+  },
   myAccount,
 ];
 
@@ -77,6 +88,7 @@ const adminMenu: readonly MenuItem[] = [
   {
     label: 'Reports',
     pages: [
+      page('/reports/weekly', 'Weekly report'),
       page('/admin/usage', 'Token usage'),
       page('/teaching/usage', 'Batch usage'),
       page('/insights', 'Insights'),

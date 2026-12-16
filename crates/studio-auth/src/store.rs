@@ -430,3 +430,15 @@ pub(crate) async fn list_users(
         })
         .collect())
 }
+
+pub(crate) async fn is_turned_off(
+    executor: impl PgExecutor<'_>,
+    user: uuid::Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND disabled_at IS NOT NULL)",
+    )
+    .bind(user)
+    .fetch_one(executor)
+    .await
+}

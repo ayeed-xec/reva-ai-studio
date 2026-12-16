@@ -1,6 +1,6 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use studio_auth::persona::Persona::{Admin, Student};
+use studio_auth::persona::Persona::{Admin, Faculty, Student};
 
 use studio_people::People;
 
@@ -167,5 +167,56 @@ async fn an_admin_cannot_disable_themselves_or_someone_who_is_not_there() -> Tes
             .status,
         StatusCode::OK
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn disabling_a_person_ends_their_access_at_once_and_keeps_their_work() -> TestResult {
+    let host = Host::start().await?;
+    let admin = host.sign_in(Admin, "Fixture Admin").await?;
+    let priya = host.sign_in(Faculty, "Fixture Mentor").await?;
+    let asked = host
+        .send(
+            Some(&priya),
+            Method::POST,
+            "/api/people/batch-requests",
+            Some(&json!({ "note": "Generated test note" })),
+        )
+        .await?;
+    assert_eq!(asked.status, StatusCode::CREATED, "{}", asked.text);
+
+    let disabled = host
+        .send(
+            Some(&admin),
+            Method::PUT,
+            &format!("/api/people/users/{}/disabled", priya.user_id),
+            Some(&json!({ "disabled": true })),
+        )
+        .await?;
+    let shut_out = host
+        .send(
+            Some(&priya),
+            Method::GET,
+            "/api/people/batch-requests/mine",
+            None,
+        )
+        .await?;
+    let told = host.heard(&host.disabled).await?;
+    let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE user_id = $1")
+        .bind(priya.user_id)
+        .fetch_one(host.pool())
+        .await?;
+    let kept: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM people_batch_requests WHERE user_id = $1")
+            .bind(priya.user_id)
+            .fetch_one(host.pool())
+            .await?;
+
+    assert_eq!(disabled.status, StatusCode::NO_CONTENT, "{}", disabled.text);
+    assert_eq!(shut_out.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(sessions, 0);
+    assert_eq!(kept, 1);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].user.as_uuid(), priya.user_id);
     Ok(())
 }

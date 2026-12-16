@@ -6,8 +6,10 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+studio-auth = { path = "../../studio-auth" }
 axum.workspace = true
 futures.workspace = true
+lopdf.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
@@ -18,6 +20,15 @@ thiserror.workspace = true
 time.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+calamine.workspace = true
+tower.workspace = true
+studio-observability = { path = "../../studio-observability" }
+studio-ports = { path = "../../studio-ports", features = ["fakes"] }
+studio-server = { path = "../../studio-server" }
+tokio.workspace = true
 
 [lints]
 workspace = true

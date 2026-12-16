@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use studio_plugin::events::NotificationRequested;
 use studio_plugin::{PluginState, UserId};
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, StreamEvent, Tier,
+    ChatMessage, ChatRequest, InferenceBackend, ModelKind, Role, StreamEvent, Tier,
 };
 use time::format_description::well_known::Iso8601;
 use time::{Date, Duration};
@@ -17,7 +17,6 @@ use crate::refresh::InsightsError;
 use crate::report;
 use crate::store;
 
-pub(crate) const MODEL: &str = "Qwen3.8-27B-FP8";
 const SUMMARY_TOPIC: &str = "insights.weekly_summary";
 const MAX_TOKENS: NonZeroU32 = match NonZeroU32::new(1_500) {
     Some(tokens) => tokens,
@@ -199,11 +198,20 @@ pub(crate) async fn write(
         this_week: week_figures(pool, week).await?,
         previous_week: week_figures(pool, week.saturating_sub(Duration::days(7))).await?,
     };
+    let mut written_by = String::new();
     let summary = if figures.this_week.active_people == 0 {
         QUIET_WEEK.to_owned()
     } else {
-        let model =
-            ModelId::new(MODEL).map_err(|error| InsightsError::Invalid(error.to_string()))?;
+        let model = inference
+            .models(Tier::Researcher)
+            .await?
+            .into_iter()
+            .find(|model| model.kind == ModelKind::Chat)
+            .ok_or_else(|| {
+                InsightsError::Invalid("no researcher chat model is configured".to_owned())
+            })?
+            .id;
+        written_by = model.as_str().to_owned();
         let stream = inference
             .chat(
                 Tier::Researcher,
@@ -232,7 +240,7 @@ pub(crate) async fn write(
     store::save_summary(
         pool,
         week,
-        MODEL,
+        &written_by,
         &summary,
         &serde_json::to_value(&figures)?,
         state.clock.now(),

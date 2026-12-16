@@ -241,3 +241,62 @@ async fn the_notebook_page_carries_the_lab_objective_and_steps() -> TestResult {
     );
     Ok(())
 }
+
+async fn stop_disabled(studio: &Studio) -> Result<bool, Failure> {
+    let job = studio
+        .jobs
+        .iter()
+        .find(|job| job.kind() == studio_plugin::events::STOP_NOTEBOOKS_JOB)
+        .ok_or("no clean-up job")?;
+    Ok(job
+        .run(
+            json!({ "user": studio.student.user().as_uuid() }),
+            studio.state.clone(),
+        )
+        .await
+        .is_ok())
+}
+
+async fn open_gpu_sessions(studio: &Studio) -> Result<i64, Failure> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM notebooks_gpu_sessions WHERE user_id = $1 AND stopped_at IS NULL",
+    )
+    .bind(studio.student.user().as_uuid())
+    .fetch_one(studio.database.db().pool())
+    .await?)
+}
+
+#[tokio::test]
+async fn the_clean_up_job_stops_a_disabled_persons_server_and_their_gpu_minutes() -> TestResult {
+    let studio = studio(hub()?, true).await?;
+    enrolled(&studio);
+    let started = start_on_gpu(&studio, CHOICE).await?;
+    assert_eq!(started.status, StatusCode::OK, "{}", started.text);
+    assert_eq!(open_gpu_sessions(&studio).await?, 1);
+
+    let ran = stop_disabled(&studio).await?;
+
+    assert!(ran);
+    assert_eq!(studio.hub.running_spec(&studio.hub_user()?), None);
+    assert_eq!(open_gpu_sessions(&studio).await?, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn gpu_minutes_stop_even_when_the_hub_cannot_be_reached() -> TestResult {
+    let studio = studio(hub()?, true).await?;
+    enrolled(&studio);
+    start_on_gpu(&studio, CHOICE).await?;
+    studio
+        .hub
+        .faults()
+        .fail_every_call(studio_ports::notebooks::NotebookError::Unavailable(
+            "hub restarting".to_owned(),
+        ));
+
+    let ran = stop_disabled(&studio).await?;
+
+    assert!(!ran);
+    assert_eq!(open_gpu_sessions(&studio).await?, 0);
+    Ok(())
+}

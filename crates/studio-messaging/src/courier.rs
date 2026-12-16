@@ -1,5 +1,7 @@
 use async_trait::async_trait;
-use studio_ports::notifier::{ChannelName, Notification, Notifier, NotifyError, Recipient};
+use studio_ports::notifier::{
+    Attachment, ChannelName, Notification, Notifier, NotifyError, Recipient,
+};
 
 use crate::config::{MessagingConfig, MessagingConfigError};
 use crate::smtp::SmtpMailer;
@@ -43,6 +45,19 @@ impl Notifier for Courier {
                 notification.recipient.clone(),
             )),
             (Recipient::Channel(_), _) => self.teams.send(notification).await,
+        }
+    }
+
+    async fn send_with_attachments(
+        &self,
+        notification: &Notification,
+        attachments: &[Attachment],
+    ) -> Result<(), NotifyError> {
+        match (&notification.recipient, &self.mail) {
+            (Recipient::Email(_), Some(mail)) => {
+                mail.send_with_attachments(notification, attachments).await
+            }
+            _ => self.send(notification).await,
         }
     }
 }

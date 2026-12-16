@@ -33,6 +33,7 @@ pub struct Actor {
 pub struct Cancelled {
     pub reservation: Reservation,
     pub emails: Vec<String>,
+    pub people: Vec<Uuid>,
 }
 
 const RESERVATION_COLUMNS: &str = "id, kind::text AS kind, state::text AS state, title, cohort_id, assignment_id, user_id, starts_at, ends_at, students, gpu_minutes_needed, gpu_minutes_offered, slots_per_student, series_id, reason, requested_by, lab_id, lab_version, override";
@@ -1229,6 +1230,10 @@ pub async fn cancel(
     .fetch_all(pool)
     .await?;
     let emails = ctx.directory.emails(pool, &people).await?;
+    let mut people = people;
+    if !people.contains(&current.requested_by) && current.requested_by != actor.id {
+        people.push(current.requested_by);
+    }
     let mut transaction = pool.begin().await?;
     let state = locked_state(&mut transaction, id).await?;
     if !matches!(state, State::Requested | State::Confirmed) {
@@ -1266,7 +1271,29 @@ pub async fn cancel(
     Ok(Cancelled {
         reservation: stored(ctx, id).await?.reservation,
         emails,
+        people,
     })
+}
+
+pub async fn requested_by(ctx: Ctx<'_>, id: Uuid) -> Result<Uuid, PlannerError> {
+    Ok(stored(ctx, id).await?.requested_by)
+}
+
+pub async fn booked_during(
+    ctx: Ctx<'_>,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+) -> Result<Vec<Uuid>, PlannerError> {
+    let people: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT requested_by FROM planner_reservations
+         WHERE kind <> 'block' AND state IN ('requested', 'confirmed')
+           AND tstzrange(starts_at, ends_at) && tstzrange($1, $2)",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_all(ctx.pool)
+    .await?;
+    Ok(people)
 }
 
 async fn lock_calendar(connection: &mut PgConnection) -> Result<(), PlannerError> {

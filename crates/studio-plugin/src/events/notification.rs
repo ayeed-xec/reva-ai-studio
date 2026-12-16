@@ -40,3 +40,30 @@ pub struct NotificationRequested {
 impl Event for NotificationRequested {
     const NAME: &'static str = "notifications.requested";
 }
+
+/// A file sent with a notification, such as a weekly report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttachedFile {
+    /// The name the file is saved under, such as `weekly-report.xlsx`.
+    pub file_name: String,
+    /// The file's media type, such as `application/pdf`.
+    pub content_type: String,
+    /// The file's contents.
+    pub bytes: Vec<u8>,
+}
+
+/// A plugin asks for a person to be sent a notification with files attached.
+///
+/// Delivered like [`NotificationRequested`]; when the message cannot be mailed it is kept in
+/// the person's in-app messages without the files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotificationWithFiles {
+    /// The notification itself.
+    pub request: NotificationRequested,
+    /// The files sent with it.
+    pub files: Vec<AttachedFile>,
+}
+
+impl Event for NotificationWithFiles {
+    const NAME: &'static str = "notifications.requested_with_files";
+}
