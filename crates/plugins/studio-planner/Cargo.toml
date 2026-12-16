@@ -6,15 +6,22 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sqlx.workspace = true
+studio-db = { path = "../../studio-db" }
+studio-plugin = { path = "../../studio-plugin" }
+studio-ports = { path = "../../studio-ports" }
+thiserror.workspace = true
+async-trait.workspace = true
 time.workspace = true
+tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+studio-server = { path = "../../studio-server" }
 proptest.workspace = true
-sqlx.workspace = true
-studio-db = { path = "../../studio-db" }
 tokio.workspace = true
 
 [lints]

@@ -17,7 +17,8 @@ import { monitoringPlugin } from './monitoring';
 import { notebooksPlugin } from './notebooks';
 import { notificationsPlugin } from './notifications';
 import { accountPlugin, peoplePlugin } from './people';
+import { plannerPlugin } from './planner';
 import { queuePlugin } from './queue';
 import { settingsPlugin } from './settings';
 
-export const plugins: readonly StudioPlugin[] = [accessPlugin, homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, insightsPlugin, notificationsPlugin, peoplePlugin, accountPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin, notebooksPlugin, datasetsPlugin, kagglePlugin, modelsPlugin, queuePlugin, settingsPlugin];
+export const plugins: readonly StudioPlugin[] = [accessPlugin, homePlugin, chatPlugin, gatewayPlugin, labsPlugin, monitoringPlugin, insightsPlugin, notificationsPlugin, peoplePlugin, accountPlugin, adminPlugin, gradingPlugin, finetunePlugin, bookingPlugin, clusteropsPlugin, notebooksPlugin, datasetsPlugin, kagglePlugin, modelsPlugin, queuePlugin, settingsPlugin, plannerPlugin];

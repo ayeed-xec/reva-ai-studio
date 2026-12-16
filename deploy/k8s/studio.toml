@@ -76,7 +76,7 @@ gpus = [
 ]
 
 [plugins]
-enabled = ["chat", "monitoring", "people", "releases", "admin", "labs", "gateway", "notifications", "notebooks", "access", "clusterops", "grading", "booking", "finetune", "queue", "datasets", "insights", "kaggle"]
+enabled = ["chat", "monitoring", "people", "releases", "admin", "labs", "gateway", "notifications", "notebooks", "access", "clusterops", "grading", "booking", "finetune", "queue", "datasets", "insights", "kaggle", "planner"]
 
 [grading]
 adapter = "service"

@@ -2,4 +2,131 @@
 
 pub mod capacity;
 pub mod contract;
+pub mod directory;
+pub mod error;
+mod http;
+pub mod plan;
+pub mod store;
+pub use store as service;
 pub mod settings;
+
+use std::sync::Arc;
+
+use axum::Extension;
+use axum::routing::{get, post};
+use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_ports::notifier::Notifier;
+
+use crate::directory::Directory;
+
+pub const VIEW: Permission = Permission::new("planner.view");
+pub const BOOK: Permission = Permission::new("planner.book");
+pub const REQUEST: Permission = Permission::new("planner.request");
+pub const MANAGE: Permission = Permission::new("planner.manage");
+
+pub struct Planner {
+    directory: Arc<dyn Directory>,
+    courier: Option<Arc<dyn Notifier>>,
+}
+
+impl Planner {
+    pub fn new(directory: Arc<dyn Directory>) -> Self {
+        Self {
+            directory,
+            courier: None,
+        }
+    }
+
+    #[must_use]
+    pub fn notifying(mut self, courier: Arc<dyn Notifier>) -> Self {
+        self.courier = Some(courier);
+        self
+    }
+}
+
+impl Plugin for Planner {
+    fn id(&self) -> &'static str {
+        "planner"
+    }
+
+    fn title(&self) -> &'static str {
+        "Calendar and planner"
+    }
+
+    fn summary(&self) -> &'static str {
+        "One GPU calendar for labs, practice, personal use and blocked time."
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[VIEW, BOOK, REQUEST, MANAGE]
+    }
+
+    fn routes(&self) -> Routes {
+        let wired = Extension(Arc::new(http::Wiring {
+            directory: Arc::clone(&self.directory),
+            courier: self.courier.clone(),
+        }));
+        Routes::new()
+            .route("/preview", BOOK, post(http::preview).layer(wired.clone()))
+            .route("/labs", BOOK, post(http::labs).layer(wired.clone()))
+            .route(
+                "/requests",
+                REQUEST,
+                post(http::requests).layer(wired.clone()),
+            )
+            .route("/blocks", MANAGE, post(http::blocks).layer(wired.clone()))
+            .route("/calendar", VIEW, get(http::calendar).layer(wired.clone()))
+            .route(
+                "/reservations/{id}/turns",
+                VIEW,
+                get(http::turns).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/decide",
+                MANAGE,
+                post(http::decide).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/cancel",
+                VIEW,
+                post(http::cancel).layer(wired.clone()),
+            )
+            .route(
+                "/settings",
+                MANAGE,
+                get(http::get_settings)
+                    .put(http::put_settings)
+                    .layer(wired.clone()),
+            )
+            .route(
+                "/approval-rules",
+                MANAGE,
+                get(http::get_rules)
+                    .put(http::put_rules)
+                    .layer(wired.clone()),
+            )
+    }
+
+    fn nav(&self) -> &'static [NavEntry] {
+        &[
+            NavEntry {
+                section: "Teaching",
+                label: "Timetable and booking",
+                path: "/planner/booking",
+                permission: BOOK,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "GPU calendar",
+                path: "/planner/calendar",
+                permission: MANAGE,
+            },
+            NavEntry {
+                section: "Learn",
+                label: "Practice requests",
+                path: "/planner/practice",
+                permission: REQUEST,
+            },
+        ]
+    }
+}

@@ -219,6 +219,8 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
             "notifications.set_preferences",
             "people.endorse_request",
             "people.view_own_cohorts",
+            "planner.book",
+            "planner.view",
             "releases.view",
             "shell.navigate"
         ])
