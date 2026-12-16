@@ -326,6 +326,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "labs.open",
                 "notebooks.open",
                 "notifications.set_preferences",
+                "people.request_batch",
                 "people.request_compute",
                 "planner.request",
                 "planner.view",
