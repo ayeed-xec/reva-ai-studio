@@ -56,6 +56,12 @@ pub trait ChatMeter<Context: Sync>: Send + Sync {
         chat: MeteredChat,
     ) -> Result<TokenStream, MeteringError>;
 
+    /// The place a new tutoring question would take in the model queue, or `None` when it
+    /// would be answered at once.
+    async fn queue_place(&self, _context: &Context) -> Result<Option<usize>, MeteringError> {
+        Ok(None)
+    }
+
     /// Whether people may use this model: an admin has not turned it off and it is not
     /// someone's private model. Lists of models a plugin offers leave out the rest.
     async fn available(&self, _context: &Context, _model: &ModelId) -> Result<bool, MeteringError> {

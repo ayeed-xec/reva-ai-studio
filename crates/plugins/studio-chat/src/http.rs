@@ -26,8 +26,8 @@ const NO_MODEL: &str = "No model is available right now. Try again in a minute."
 const STUDENT_TIER: &[Tier] = &[Tier::Student];
 const BOTH_TIERS: &[Tier] = &[Tier::Student, Tier::Researcher];
 
-type Inference = Arc<dyn InferenceBackend>;
-type Meter = Arc<dyn ChatMeter<PluginState>>;
+pub(crate) type Inference = Arc<dyn InferenceBackend>;
+pub(crate) type Meter = Arc<dyn ChatMeter<PluginState>>;
 
 #[derive(Serialize)]
 pub(crate) struct ModelList {
@@ -253,7 +253,7 @@ fn attached(conversation: &Conversation) -> Result<Vec<(usize, Vec<Uuid>)>, Prob
     Ok(attached)
 }
 
-async fn chosen_model(
+pub(crate) async fn chosen_model(
     inference: &Inference,
     meter: &Meter,
     state: &PluginState,
@@ -358,7 +358,7 @@ fn sse_event(event: &Result<StreamEvent, InferenceError>) -> Result<Event, axum:
     }
 }
 
-fn refused(error: &InferenceError) -> Problem {
+pub(crate) fn refused(error: &InferenceError) -> Problem {
     let (status, code) = match error {
         InferenceError::Unavailable(_) => {
             (StatusCode::SERVICE_UNAVAILABLE, "inference_unavailable")
@@ -370,7 +370,7 @@ fn refused(error: &InferenceError) -> Problem {
     Problem::new(status, code, plain(error))
 }
 
-fn not_metered(error: &MeteringError) -> Problem {
+pub(crate) fn not_metered(error: &MeteringError) -> Problem {
     match error {
         MeteringError::OverBudget { message, .. } => Problem::new(
             StatusCode::TOO_MANY_REQUESTS,

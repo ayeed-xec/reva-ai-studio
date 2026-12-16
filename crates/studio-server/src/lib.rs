@@ -8,6 +8,7 @@ pub mod bookings;
 mod browser;
 pub mod config;
 mod error;
+pub mod experiments;
 pub mod grants;
 mod health;
 pub mod identity;
