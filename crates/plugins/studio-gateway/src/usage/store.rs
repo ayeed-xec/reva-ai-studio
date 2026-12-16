@@ -171,15 +171,17 @@ pub async fn recent_requests(
     from: Date,
     to: Date,
 ) -> Result<Vec<Request>, GatewayError> {
-    Ok(sqlx::query_as::<_, Request>(
+    Ok(sqlx::query_as::<_, Request>(concat!(
         "SELECT created_at AS at, source::text AS source, model, lab_id, outcome::text AS outcome,
                 prompt_tokens AS input_tokens, completion_tokens AS output_tokens, duration_ms
          FROM gateway_usage
          WHERE user_id = $1
-           AND (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2 AND $3
+           AND (created_at AT TIME ZONE '",
+        studio_plugin::studio_time_zone!(),
+        "')::date BETWEEN $2 AND $3
          ORDER BY created_at DESC, id DESC
-         LIMIT $4",
-    )
+         LIMIT $4"
+    ))
     .bind(user)
     .bind(from)
     .bind(to)

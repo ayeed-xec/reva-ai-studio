@@ -12,7 +12,11 @@ pub(crate) const LATENCY_BOUNDS_MS: [u32; 12] = [
     250, 500, 1_000, 2_000, 3_000, 5_000, 8_000, 12_000, 20_000, 30_000, 60_000, 120_000,
 ];
 
-const SINCE: &str = "($1::date::timestamp AT TIME ZONE 'Asia/Kolkata')";
+const SINCE: &str = concat!(
+    "($1::date::timestamp AT TIME ZONE '",
+    studio_plugin::studio_time_zone!(),
+    "')"
+);
 
 const ROLE: &str = "($3::text IS NULL OR p.role = $3)";
 
@@ -47,7 +51,14 @@ const DAILY_METRICS: [(&str, bool); 20] = [
 ];
 
 fn local_day(column: &str) -> String {
-    format!("({column} AT TIME ZONE 'Asia/Kolkata')::date")
+    format!(
+        concat!(
+            "({} AT TIME ZONE '",
+            studio_plugin::studio_time_zone!(),
+            "')::date"
+        ),
+        column
+    )
 }
 
 fn people() -> String {
@@ -69,7 +80,11 @@ where
 }
 
 fn ai_rows_sql() -> String {
-    let at = "r.at AT TIME ZONE 'Asia/Kolkata'";
+    let at = concat!(
+        "r.at AT TIME ZONE '",
+        studio_plugin::studio_time_zone!(),
+        "'"
+    );
     let bounds = LATENCY_BOUNDS_MS.map(|bound| bound.to_string()).join(", ");
     let latency = (0..=LATENCY_BOUNDS_MS.len())
         .map(|bucket| {
@@ -182,17 +197,18 @@ fn daily_rows_sql() -> String {
             local_day("x.at")
         ),
         format!(
-            "SELECT d.day, s.user_id, 'gpu_hours',
+            concat!("SELECT d.day, s.user_id, 'gpu_hours',
                     date_part('epoch', least(coalesce(s.ended_at, $2), d.closes)
                                        - greatest(s.started_at, d.opens)) / 3600
              FROM insights_src_gpu_spans({SINCE}) s
              JOIN (SELECT local::date AS day,
-                          local AT TIME ZONE 'Asia/Kolkata' AS opens,
-                          (local + interval '1 day') AT TIME ZONE 'Asia/Kolkata' AS closes
+                          local AT TIME ZONE '", studio_plugin::studio_time_zone!(), "' AS opens,
+                          (local + interval '1 day') AT TIME ZONE '", studio_plugin::studio_time_zone!(), "' AS closes
                    FROM generate_series($1::date::timestamp, {}::timestamp, interval '1 day') AS local) d
                ON s.started_at < d.closes AND coalesce(s.ended_at, $2) > d.opens
-             WHERE least(coalesce(s.ended_at, $2), d.closes) > greatest(s.started_at, d.opens)",
-            local_day("$2")
+             WHERE least(coalesce(s.ended_at, $2), d.closes) > greatest(s.started_at, d.opens)"),
+            local_day("$2"),
+            SINCE = SINCE
         ),
     ]
     .join("\n UNION ALL\n ");

@@ -52,3 +52,12 @@ pub use policy::{
 };
 pub use problem::Problem;
 pub use routes::{Route, Routes};
+
+#[macro_export]
+macro_rules! studio_time_zone {
+    () => {
+        "Asia/Kolkata"
+    };
+}
+
+pub const STUDIO_TIME_ZONE: &str = studio_time_zone!();
