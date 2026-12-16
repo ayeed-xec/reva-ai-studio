@@ -108,6 +108,14 @@ async fn batch(pool: &PgPool, students: &[Uuid]) -> Result<Uuid, sqlx::Error> {
         .bind(format!("Batch {}", cohort.simple()))
         .execute(pool)
         .await?;
+    sqlx::query(
+        "INSERT INTO people_cohort_faculty (cohort_id, faculty_id)
+         SELECT $1, role_assignments.user_id FROM role_assignments
+         JOIN roles ON roles.id = role_assignments.role_id WHERE roles.key = 'faculty'",
+    )
+    .bind(cohort)
+    .execute(pool)
+    .await?;
     for (index, student) in students.iter().enumerate() {
         sqlx::query(
             "INSERT INTO people_enrolments (id, cohort_id, roll_number, display_name, email)
@@ -225,7 +233,7 @@ async fn the_worked_example_gives_four_groups_of_about_45_minutes() -> TestResul
     assert_eq!(booked.gpu_minutes_per_student, 40);
     let reservation = &booked.reservations[0];
     assert_eq!(reservation.state, State::Confirmed);
-    let turns = service::turns(ctx(pool), reservation.id).await?;
+    let turns = service::turns(ctx(pool), world.admin, reservation.id).await?;
     let mut per_student: BTreeMap<Uuid, usize> = BTreeMap::new();
     for turn in &turns {
         if let Some(user) = turn.user_id {
@@ -413,7 +421,7 @@ async fn a_confirmed_lab_is_never_displaced() -> TestResult {
     assert!(matches!(rival.decision, Decision::Alternatives { .. }));
     assert!(matches!(block, Err(PlannerError::Conflict(_))), "{block:?}");
     assert_eq!(live_turns(pool, confirmed.id).await?, 32);
-    let calendar = service::calendar(ctx(pool), at(when), at("2027-01-04T10:00:00Z")).await?;
+    let calendar = service::calendar(ctx(pool), world.admin, at(when), at("2027-01-04T10:00:00Z")).await?;
     let kept = calendar
         .iter()
         .find(|reservation| reservation.id == confirmed.id)
@@ -722,7 +730,7 @@ async fn cancelling_frees_seats_and_is_audited() -> TestResult {
     assert_eq!(cancelled.reservation.state, State::Cancelled);
     assert_eq!(cancelled.emails.len(), 32);
     assert_eq!(live_turns(pool, id).await?, 0);
-    let turns = service::turns(ctx(pool), id).await?;
+    let turns = service::turns(ctx(pool), world.admin, id).await?;
     assert!(turns.iter().all(|turn| turn.state == TurnState::Cancelled));
     assert_eq!(again.decision, Decision::Approved);
     let audited: i64 = sqlx::query_scalar(
@@ -768,5 +776,282 @@ async fn settings_are_validated_and_stored() -> TestResult {
             .practice_minutes_per_week,
         90
     );
+    Ok(())
+}
+
+fn student(id: Uuid) -> Actor {
+    Actor { id, manager: false }
+}
+
+fn ask(kind: Kind, starts_at: &str, minutes: u32) -> PersonalRequest {
+    PersonalRequest {
+        kind,
+        starts_at: at(starts_at),
+        minutes,
+        reason: "Generated".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn students_get_practice_only_inside_the_horizon_and_a_cap() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let me = student(person(pool, "student").await?);
+
+    let personal = service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::Personal, "2027-01-04T10:00:00Z", 30),
+        now(),
+    )
+    .await;
+    let catch_up = service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::CatchUp, "2027-01-04T10:00:00Z", 30),
+        now(),
+    )
+    .await?;
+    let past = service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::Practice, "2026-12-31T10:00:00Z", 10),
+        now(),
+    )
+    .await;
+    let far = service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::Practice, "2027-01-20T10:00:00Z", 10),
+        now(),
+    )
+    .await;
+    service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::Practice, "2027-01-05T10:00:00Z", 10),
+        now(),
+    )
+    .await?;
+    service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::Practice, "2027-01-06T10:00:00Z", 10),
+        now(),
+    )
+    .await?;
+    let fourth = service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::Practice, "2027-01-07T10:00:00Z", 10),
+        now(),
+    )
+    .await;
+
+    assert!(
+        matches!(personal, Err(PlannerError::Forbidden(_))),
+        "{personal:?}"
+    );
+    assert_eq!(catch_up.state, State::Requested);
+    assert_eq!(live_turns(pool, catch_up.id).await?, 0);
+    assert!(matches!(past, Err(PlannerError::Invalid(_))), "{past:?}");
+    assert!(matches!(far, Err(PlannerError::Invalid(_))), "{far:?}");
+    assert!(
+        matches!(fourth, Err(PlannerError::Conflict(_))),
+        "{fourth:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn personal_use_has_a_weekly_quota() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+
+    let first = service::request(
+        ctx(pool),
+        world.mentor,
+        &ask(Kind::Personal, "2027-01-04T10:00:00Z", 45),
+        now(),
+    )
+    .await?;
+    let over = service::request(
+        ctx(pool),
+        world.mentor,
+        &ask(Kind::Personal, "2027-01-05T10:00:00Z", 30),
+        now(),
+    )
+    .await;
+
+    assert_eq!(first.state, State::Confirmed);
+    assert!(
+        matches!(over, Err(PlannerError::PracticeLimit(_))),
+        "{over:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_mentor_books_only_batches_they_teach_with_matching_assignments() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let cohort = batch(pool, &students(pool, 4).await?).await?;
+    let other = batch(pool, &students(pool, 4).await?).await?;
+    let stranger = Actor {
+        id: person(pool, "faculty").await?,
+        manager: false,
+    };
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    let assignment = Uuid::new_v4();
+    sqlx::query("INSERT INTO labs_assignments (id, lab_id, version, cohort_id, capacity, opens_at, due_at, published_by) VALUES ($1, $2, 1, $3, 'ready', now(), now() + interval '30 days', $4)")
+        .bind(assignment)
+        .bind(lab.0)
+        .bind(other)
+        .bind(world.mentor.id)
+        .execute(pool)
+        .await?;
+    let mut mismatched = request(cohort, lab, "2027-01-04T09:00:00Z", 60);
+    mismatched.assignment_id = Some(assignment);
+
+    let refused = service::book_lab(
+        ctx(pool),
+        stranger,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 60),
+        now(),
+    )
+    .await;
+    let wrong = service::book_lab(ctx(pool), world.mentor, &mismatched, now()).await;
+    let admin = service::preview(
+        ctx(pool),
+        world.admin,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 60),
+        now(),
+    )
+    .await?;
+
+    assert!(
+        matches!(refused, Err(PlannerError::Forbidden(_))),
+        "{refused:?}"
+    );
+    assert!(matches!(wrong, Err(PlannerError::Invalid(_))), "{wrong:?}");
+    assert_eq!(admin.decision, Decision::Approved);
+    Ok(())
+}
+
+#[tokio::test]
+async fn others_see_busy_time_but_not_who_or_why() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let roster = students(pool, 4).await?;
+    let cohort = batch(pool, &roster).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    let booked = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 60),
+        now(),
+    )
+    .await?;
+    let mine = student(roster[0]);
+    let other = student(person(pool, "student").await?);
+    let theirs = service::request(
+        ctx(pool),
+        other,
+        &ask(Kind::Practice, "2027-01-05T10:00:00Z", 30),
+        now(),
+    )
+    .await?;
+    let stranger = Actor {
+        id: person(pool, "faculty").await?,
+        manager: false,
+    };
+
+    let seen = service::calendar(
+        ctx(pool),
+        mine,
+        at("2027-01-01T00:00:00Z"),
+        at("2027-01-10T00:00:00Z"),
+    )
+    .await?;
+    let lab_id = booked.reservations[0].id;
+    let my_turns = service::turns(ctx(pool), mine, lab_id).await?;
+    let stranger_turns = service::turns(ctx(pool), stranger, lab_id).await?;
+    let mentor_turns = service::turns(ctx(pool), world.mentor, lab_id).await?;
+
+    let practice = seen
+        .iter()
+        .find(|item| item.id == theirs.id)
+        .ok_or("missing")?;
+    assert_eq!(practice.user_id, None);
+    assert_eq!(practice.title, "Busy");
+    assert_eq!(practice.reason, "");
+    assert_eq!(my_turns.len(), 1);
+    assert_eq!(my_turns[0].user_id, Some(roster[0]));
+    assert!(stranger_turns.is_empty());
+    assert_eq!(mentor_turns.len(), 4);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cancelled_request_cannot_then_be_approved() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let me = student(person(pool, "student").await?);
+    let waiting = service::request(
+        ctx(pool),
+        me,
+        &ask(Kind::CatchUp, "2027-01-04T10:00:00Z", 30),
+        now(),
+    )
+    .await?;
+
+    service::cancel(ctx(pool), me, waiting.id, "Not needed", now()).await?;
+    let approved = service::decide(
+        ctx(pool),
+        world.admin,
+        waiting.id,
+        &DecideRequest {
+            approve: true,
+            reason: String::new(),
+            override_blocks: false,
+        },
+        now(),
+    )
+    .await;
+
+    assert!(
+        matches!(approved, Err(PlannerError::Conflict(_))),
+        "{approved:?}"
+    );
+    assert_eq!(live_turns(pool, waiting.id).await?, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn concurrent_requests_respect_the_weekly_limit_and_one_seat_per_student() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let me = student(person(pool, "student").await?);
+    let first = ask(Kind::Practice, "2027-01-05T10:00:00Z", 40);
+    let second = ask(Kind::Practice, "2027-01-05T10:10:00Z", 40);
+
+    let (a, b) = tokio::join!(
+        service::request(ctx(pool), me, &first, now()),
+        service::request(ctx(pool), me, &second, now()),
+    );
+
+    let made = [a, b];
+    assert_eq!(
+        made.iter().filter(|outcome| outcome.is_ok()).count(),
+        1,
+        "{made:?}"
+    );
+    let live: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM planner_turns WHERE user_id = $1 AND state IN ('planned', 'notified', 'active')",
+    )
+    .bind(me.id)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(live, 1);
     Ok(())
 }

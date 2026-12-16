@@ -99,9 +99,10 @@ pub(crate) struct Range {
 pub(crate) async fn calendar(
     State(state): State<PluginState>,
     Extension(wiring): Wired,
+    caller: Caller,
     Query(range): Query<Range>,
 ) -> Result<Json<Vec<Reservation>>, PlannerError> {
-    service::calendar(ctx(&state, &wiring), range.from, range.to)
+    service::calendar(ctx(&state, &wiring), actor(&caller), range.from, range.to)
         .await
         .map(Json)
 }
@@ -109,9 +110,12 @@ pub(crate) async fn calendar(
 pub(crate) async fn turns(
     State(state): State<PluginState>,
     Extension(wiring): Wired,
+    caller: Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Turn>>, PlannerError> {
-    service::turns(ctx(&state, &wiring), id).await.map(Json)
+    service::turns(ctx(&state, &wiring), actor(&caller), id)
+        .await
+        .map(Json)
 }
 
 pub(crate) async fn decide(

@@ -42,6 +42,14 @@ pub trait Directory: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<Vec<String>, sqlx::Error>;
 
+    async fn teaches(&self, pool: &PgPool, user: Uuid, cohort: Uuid) -> Result<bool, sqlx::Error>;
+
+    async fn assignment_cohort(
+        &self,
+        pool: &PgPool,
+        assignment: Uuid,
+    ) -> Result<Option<Uuid>, sqlx::Error>;
+
     async fn emails(&self, pool: &PgPool, users: &[Uuid]) -> Result<Vec<String>, sqlx::Error>;
 
     async fn setting(&self, pool: &PgPool, name: &str) -> Result<Option<Value>, sqlx::Error>;

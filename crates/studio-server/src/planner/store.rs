@@ -97,6 +97,29 @@ impl Directory for PlannerDirectory {
         .await
     }
 
+    async fn teaches(&self, pool: &PgPool, user: Uuid, cohort: Uuid) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM people_cohort_faculty WHERE cohort_id = $2 AND faculty_id = $1)
+                 OR EXISTS (SELECT 1 FROM role_assignments WHERE user_id = $1 AND scope = 'batch' AND scope_id = $2
+                            AND (expires_at IS NULL OR expires_at > now()))",
+        )
+        .bind(user)
+        .bind(cohort)
+        .fetch_one(pool)
+        .await
+    }
+
+    async fn assignment_cohort(
+        &self,
+        pool: &PgPool,
+        assignment: Uuid,
+    ) -> Result<Option<Uuid>, sqlx::Error> {
+        sqlx::query_scalar("SELECT cohort_id FROM labs_assignments WHERE id = $1")
+            .bind(assignment)
+            .fetch_optional(pool)
+            .await
+    }
+
     async fn emails(&self, pool: &PgPool, users: &[Uuid]) -> Result<Vec<String>, sqlx::Error> {
         sqlx::query_scalar(
             "SELECT DISTINCT email FROM users WHERE email IS NOT NULL AND id = ANY($1) ORDER BY email",

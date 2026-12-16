@@ -414,6 +414,22 @@ async fn plan_request(
     now: OffsetDateTime,
 ) -> Result<Planned, PlannerError> {
     validate_lab(request)?;
+    if !may_see_batch(ctx, actor, Some(request.cohort_id)).await? {
+        return Err(PlannerError::Forbidden(
+            "You can book labs only for batches you teach.".to_owned(),
+        ));
+    }
+    if let Some(assignment) = request.assignment_id
+        && ctx
+            .directory
+            .assignment_cohort(ctx.pool, assignment)
+            .await?
+            != Some(request.cohort_id)
+    {
+        return Err(PlannerError::Invalid(
+            "That lab assignment belongs to another batch.".to_owned(),
+        ));
+    }
     let settings = settings(ctx).await?;
     let shape = lab_shape(ctx, request, &settings).await?;
     let shares = shares(ctx, &settings).await?;
@@ -525,9 +541,10 @@ pub async fn book_lab(
     now: OffsetDateTime,
 ) -> Result<PlanPreview, PlannerError> {
     let pool = ctx.pool;
+    let mut transaction = pool.begin().await?;
+    lock_calendar(&mut transaction).await?;
     let planned = plan_request(ctx, actor, request, now).await?;
     let confirmed = planned.preview.decision == Decision::Approved;
-    let mut transaction = pool.begin().await?;
     for week in &planned.weeks {
         insert_reservation(
             &mut transaction,
@@ -695,12 +712,13 @@ async fn practice_limit(
     let week = week_start(request.starts_at);
     let windows: Vec<(OffsetDateTime, OffsetDateTime)> = sqlx::query_as(
         "SELECT starts_at, ends_at FROM planner_reservations
-         WHERE user_id = $1 AND kind = 'practice' AND state IN ('requested', 'confirmed', 'finished')
+         WHERE user_id = $1 AND kind = $4::planner_kind AND state IN ('requested', 'confirmed', 'finished')
            AND starts_at >= $2 AND starts_at < $3",
     )
     .bind(actor.id)
     .bind(week)
     .bind(week + Duration::weeks(1))
+    .bind(text_of(&request.kind))
     .fetch_all(pool)
     .await?;
     let used: i64 = windows
@@ -710,7 +728,12 @@ async fn practice_limit(
     let used = u32::try_from(used).unwrap_or(u32::MAX);
     if used.saturating_add(request.minutes) > settings.practice_minutes_per_week {
         return Err(PlannerError::PracticeLimit(format!(
-            "Practice is limited to {} minutes a week; you have {} minutes left this week.",
+            "{} is limited to {} minutes a week; you have {} minutes left this week.",
+            if request.kind == Kind::Practice {
+                "Practice"
+            } else {
+                "Personal use"
+            },
             settings.practice_minutes_per_week,
             settings.practice_minutes_per_week.saturating_sub(used)
         )));
@@ -740,7 +763,39 @@ pub async fn request(
     }
     let settings = settings(ctx).await?;
     let ends_at = plan::ends(request.starts_at, request.minutes);
-    if request.kind == Kind::Practice {
+    if request.starts_at < now
+        || request.starts_at > now + Duration::days(i64::from(settings.request_horizon_days))
+    {
+        return Err(PlannerError::Invalid(format!(
+            "Ask for a time between now and {} days ahead.",
+            settings.request_horizon_days
+        )));
+    }
+    let keys = ctx.directory.role_keys(pool, actor.id, now).await?;
+    let staff = actor.manager || keys.iter().any(|key| key != "student");
+    if request.kind == Kind::Personal && !staff {
+        return Err(PlannerError::Forbidden(
+            "Students ask for practice time; a catch-up session is arranged with an administrator."
+                .to_owned(),
+        ));
+    }
+    let mut transaction = pool.begin().await?;
+    lock_calendar(&mut transaction).await?;
+    let open: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM planner_reservations
+         WHERE requested_by = $1 AND kind IN ('practice', 'personal', 'catch_up')
+           AND state IN ('requested', 'confirmed') AND ends_at > $2",
+    )
+    .bind(actor.id)
+    .bind(now)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if !actor.manager && open >= i64::from(settings.max_open_requests) {
+        return Err(PlannerError::Conflict(format!(
+            "You already have {open} open requests; wait for one to pass or cancel one first."
+        )));
+    }
+    if matches!(request.kind, Kind::Practice | Kind::Personal) {
         practice_limit(ctx, actor, request, &settings).await?;
     }
     let (mode, _) = rule_for(ctx, actor.id, now).await?;
@@ -754,7 +809,9 @@ pub async fn request(
         ends_at,
         false,
     );
-    let confirmed = turn.is_some() && mode == ApprovalMode::Automatic;
+    let automatic =
+        mode == ApprovalMode::Automatic && (request.kind != Kind::CatchUp || actor.manager);
+    let confirmed = turn.is_some() && automatic;
     let reservation = Reservation {
         id: Uuid::new_v4(),
         kind: request.kind,
@@ -781,7 +838,6 @@ pub async fn request(
         series_id: None,
         reason: request.reason.trim().to_owned(),
     };
-    let mut transaction = pool.begin().await?;
     insert_reservation(
         &mut transaction,
         &reservation,
@@ -877,6 +933,7 @@ pub async fn block(
 
 pub async fn calendar(
     ctx: Ctx<'_>,
+    actor: Actor,
     from: OffsetDateTime,
     to: OffsetDateTime,
 ) -> Result<Vec<Reservation>, PlannerError> {
@@ -895,9 +952,24 @@ pub async fn calendar(
     .bind(to)
     .fetch_all(pool)
     .await?;
-    rows.iter()
-        .map(|row| reservation_of(row).map(|stored| stored.reservation))
-        .collect()
+    let mut shown = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let stored = reservation_of(row)?;
+        let mut reservation = stored.reservation;
+        let own = stored.requested_by == actor.id || reservation.user_id == Some(actor.id);
+        if !own && !may_see_batch(ctx, actor, reservation.cohort_id).await? {
+            reservation.user_id = None;
+            reservation.reason = String::new();
+            if matches!(
+                reservation.kind,
+                Kind::Practice | Kind::Personal | Kind::CatchUp
+            ) {
+                reservation.title = "Busy".to_owned();
+            }
+        }
+        shown.push(reservation);
+    }
+    Ok(shown)
 }
 
 async fn stored(ctx: Ctx<'_>, id: Uuid) -> Result<Stored, PlannerError> {
@@ -912,9 +984,11 @@ async fn stored(ctx: Ctx<'_>, id: Uuid) -> Result<Stored, PlannerError> {
     reservation_of(&row)
 }
 
-pub async fn turns(ctx: Ctx<'_>, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
+pub async fn turns(ctx: Ctx<'_>, actor: Actor, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
     let pool = ctx.pool;
-    stored(ctx, id).await?;
+    let current = stored(ctx, id).await?;
+    let everyone = current.requested_by == actor.id
+        || may_see_batch(ctx, actor, current.reservation.cohort_id).await?;
     let rows = sqlx::query(
         "SELECT planner_turns.id, planner_turns.reservation_id, planner_groups.number, planner_turns.experiment_id,
                 planner_turns.user_id, planner_turns.share_id, planner_turns.slot, planner_turns.starts_at,
@@ -943,6 +1017,12 @@ pub async fn turns(ctx: Ctx<'_>, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
                 ends_at: row.try_get("ends_at")?,
                 state: enum_text::<TurnState>(&state)?,
             })
+        })
+        .filter(|turn: &Result<Turn, PlannerError>| {
+            everyone
+                || turn
+                    .as_ref()
+                    .map_or(true, |turn| turn.user_id == Some(actor.id))
         })
         .collect()
 }
@@ -1046,13 +1126,19 @@ pub async fn decide(
         ));
     }
     let mut transaction = pool.begin().await?;
+    lock_calendar(&mut transaction).await?;
+    if locked_state(&mut transaction, id).await? != State::Requested {
+        return Err(PlannerError::Conflict(
+            "This request was decided or cancelled meanwhile.".to_owned(),
+        ));
+    }
     if decision.approve {
         approve(ctx, &mut transaction, id, &current, decision, reason).await?;
     }
     sqlx::query(
         "UPDATE planner_reservations SET state = $2::planner_state, decided_by = $3, decided_at = $4,
                 reason = CASE WHEN $5 = '' THEN reason ELSE $5 END, updated_at = $4
-         WHERE id = $1",
+         WHERE id = $1 AND state = 'requested'",
     )
     .bind(id)
     .bind(if decision.approve { "confirmed" } else { "declined" })
@@ -1123,6 +1209,12 @@ pub async fn cancel(
     .await?;
     let emails = ctx.directory.emails(pool, &people).await?;
     let mut transaction = pool.begin().await?;
+    let state = locked_state(&mut transaction, id).await?;
+    if !matches!(state, State::Requested | State::Confirmed) {
+        return Err(PlannerError::Conflict(
+            "This reservation is already closed.".to_owned(),
+        ));
+    }
     sqlx::query(
         "UPDATE planner_turns SET state = 'cancelled', updated_at = $2
          WHERE reservation_id = $1 AND state IN ('planned', 'notified', 'active')",
@@ -1133,7 +1225,7 @@ pub async fn cancel(
     .await?;
     sqlx::query(
         "UPDATE planner_reservations SET state = 'cancelled', decided_by = $2, decided_at = $3, reason = $4, updated_at = $3
-         WHERE id = $1",
+         WHERE id = $1 AND state IN ('requested', 'confirmed')",
     )
     .bind(id)
     .bind(actor.id)
@@ -1154,6 +1246,38 @@ pub async fn cancel(
         reservation: stored(ctx, id).await?.reservation,
         emails,
     })
+}
+
+async fn lock_calendar(connection: &mut PgConnection) -> Result<(), PlannerError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('planner_calendar'))")
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}
+
+async fn locked_state(connection: &mut PgConnection, id: Uuid) -> Result<State, PlannerError> {
+    let state: Option<String> =
+        sqlx::query_scalar("SELECT state::text FROM planner_reservations WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *connection)
+            .await?;
+    enum_text(
+        &state.ok_or_else(|| PlannerError::NotFound("There is no such reservation.".to_owned()))?,
+    )
+}
+
+async fn may_see_batch(
+    ctx: Ctx<'_>,
+    actor: Actor,
+    cohort: Option<Uuid>,
+) -> Result<bool, PlannerError> {
+    if actor.manager {
+        return Ok(true);
+    }
+    match cohort {
+        Some(cohort) => Ok(ctx.directory.teaches(ctx.pool, actor.id, cohort).await?),
+        None => Ok(false),
+    }
 }
 
 async fn audit(

@@ -21,6 +21,8 @@ pub struct PlannerSettings {
     pub disconnect_hold_minutes: u32,
     pub labs_borrow_research_gpu: bool,
     pub practice_minutes_per_week: u32,
+    pub request_horizon_days: u32,
+    pub max_open_requests: u32,
     pub ai_help_default: AiHelp,
     pub mark_ai_cells: bool,
     pub editable_on_cpu_until_due: bool,
@@ -43,6 +45,8 @@ impl Default for PlannerSettings {
             disconnect_hold_minutes: 5,
             labs_borrow_research_gpu: false,
             practice_minutes_per_week: 60,
+            request_horizon_days: 14,
+            max_open_requests: 3,
             ai_help_default: AiHelp::Full,
             mark_ai_cells: true,
             editable_on_cpu_until_due: true,
@@ -58,6 +62,8 @@ impl PlannerSettings {
             && self.share_gb > 0
             && self.shares_per_lab_gpu > 0
             && self.changeover_minutes <= 60
+            && (1..=180).contains(&self.request_horizon_days)
+            && (1..=50).contains(&self.max_open_requests)
     }
 
     pub fn lab_shares(&self) -> u32 {
