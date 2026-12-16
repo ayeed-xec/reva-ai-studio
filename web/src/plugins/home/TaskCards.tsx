@@ -658,7 +658,14 @@ export function StudioAtAGlance() {
   const query = useQuery(homeQueries.insights);
   return (
     <div className="flex flex-col gap-2">
-      {query.isError ? (
+      {query.data !== undefined ? (
+        <KpiRow>
+          <Kpi label="Active people" value={count(query.data.totals.active_users)} />
+          <Kpi label="Sign-ins" value={count(query.data.totals.sessions)} />
+          <Kpi label="GPU-hours" value={query.data.totals.gpu_hours.toFixed(1)} />
+          <Kpi label="Model requests" value={count(query.data.totals.requests)} />
+        </KpiRow>
+      ) : query.isError ? (
         <ErrorState
           title="The figures could not be loaded"
           detail="Check your network connection, then try again."
@@ -666,15 +673,8 @@ export function StudioAtAGlance() {
             void query.refetch();
           }}
         />
-      ) : query.data === undefined ? (
-        <LoadingState label="Loading the figures…" />
       ) : (
-        <KpiRow>
-          <Kpi label="Active people" value={count(query.data.totals.active_users)} />
-          <Kpi label="Sign-ins" value={count(query.data.totals.sessions)} />
-          <Kpi label="GPU-hours" value={query.data.totals.gpu_hours.toFixed(1)} />
-          <Kpi label="Model requests" value={count(query.data.totals.requests)} />
-        </KpiRow>
+        <LoadingState label="Loading the figures…" />
       )}
       <p className="flex flex-wrap gap-x-4 text-sm text-muted">
         <span>Last 7 days, from the Insights figures.</span>

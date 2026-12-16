@@ -45,14 +45,14 @@ const clock = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-function sameZone(zone: string): boolean {
-  const probe = new Date('2027-01-01T00:00:00Z');
+function sameZone(zone: string, at: string): boolean {
+  const probe = new Date(at);
   const offset = (timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).format(probe);
   return zone === STUDIO_TIME_ZONE || offset(zone) === offset(STUDIO_TIME_ZONE);
 }
 
 export function turnTime(turn: NextTurn, now: number, zone: string = browserTimeZone()): string {
-  const label = sameZone(zone) ? '' : ` ${studioZoneLabel(turn.startsAt)}`;
+  const label = sameZone(zone, turn.startsAt) ? '' : ` ${studioZoneLabel(turn.startsAt)}`;
   const span = `${clock.format(new Date(turn.startsAt))}–${clock.format(new Date(turn.endsAt))}${label}`;
   const on = studioDate(turn.startsAt);
   const today = studioDate(now);
