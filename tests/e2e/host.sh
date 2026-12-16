@@ -20,6 +20,9 @@ web_dir="$(cd "$web_dir" && pwd)"
 chmod 700 "$directory" "$directory/passwords"
 umask 077
 printf '%s\n' "$database_url" > "$directory/database_url"
+mkdir -p "$directory/notebook-assets/lab"
+printf '{"jupyter-config-data": {"appName": "Notebook stand-in"}}\n' > "$directory/notebook-assets/jupyter-lite.json"
+printf '<!doctype html><title>Notebook stand-in</title><p>Notebook stand-in</p>\n' > "$directory/notebook-assets/lab/index.html"
 
 cat > "$directory/studio.toml" <<TOML
 [server]
