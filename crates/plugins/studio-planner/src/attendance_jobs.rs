@@ -27,7 +27,12 @@ pub fn handler(directory: Arc<dyn Directory>) -> JobHandler {
         let directory = Arc::clone(&directory);
         async move {
             let now = state.clock.now();
-            if live::any_unmarked(state.db.pool()).await? {
+            let ctx = Ctx {
+                pool: state.db.pool(),
+                directory: directory.as_ref(),
+            };
+            let after = finalise_after(&service::settings(ctx).await?);
+            if live::any_unmarked(state.db.pool(), after).await? {
                 keep_marking(state.db.pool(), next_slot(now)).await?;
             }
             run(state.db.pool(), directory.as_ref(), now).await?;
@@ -42,11 +47,12 @@ pub async fn run(
     now: OffsetDateTime,
 ) -> Result<u32, PlannerError> {
     let ctx = Ctx { pool, directory };
-    let settings = service::settings(ctx).await?;
-    let after = Duration::minutes(i64::from(settings.attendance_final_after_minutes));
+    let after = finalise_after(&service::settings(ctx).await?);
     let mut finalised = 0_u32;
-    for id in live::labs_to_mark(pool, now, LABS_PER_RUN).await? {
-        match live::mark(ctx, id, now, after).await {
+    for id in live::labs_to_mark(pool, now, LABS_PER_RUN, after).await? {
+        let marked = live::mark(ctx, id, now, after).await;
+        live::record_attempt(pool, id, now, marked.is_err()).await?;
+        match marked {
             Ok(true) => finalised = finalised.saturating_add(1),
             Ok(false) => {}
             Err(error) => {
@@ -55,6 +61,10 @@ pub async fn run(
         }
     }
     Ok(finalised)
+}
+
+fn finalise_after(settings: &crate::settings::PlannerSettings) -> Duration {
+    Duration::minutes(i64::from(settings.attendance_final_after_minutes))
 }
 
 pub fn next_slot(now: OffsetDateTime) -> OffsetDateTime {

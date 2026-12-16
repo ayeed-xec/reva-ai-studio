@@ -1174,3 +1174,98 @@ async fn a_mentor_edit_racing_the_job_keeps_explicit_confirmations_and_leaves_th
     assert_eq!(corrected, confirmed.len());
     Ok(())
 }
+
+#[tokio::test]
+async fn a_failing_lab_backs_off_so_later_labs_are_still_marked() -> TestResult {
+    let class = class(1).await?;
+    let pool = class.pool();
+    let other = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, requested_by, lab_id, lab_version)
+         SELECT $2, kind, state, cohort_id, 'Generated second lab', starts_at, ends_at, requested_by, lab_id, lab_version
+         FROM planner_reservations WHERE id = $1",
+    )
+    .bind(class.reservation)
+    .bind(other)
+    .execute(pool)
+    .await?;
+    let after = Duration::minutes(30);
+    let first = live::labs_to_mark(pool, at(30), 1, after).await?;
+    assert_eq!(first.len(), 1);
+    let failing = first[0];
+    let healthy = if failing == other {
+        class.reservation
+    } else {
+        other
+    };
+    live::record_attempt(pool, failing, at(30), true).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(31), 1, after).await?,
+        vec![healthy]
+    );
+    live::record_attempt(pool, healthy, at(31), false).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(32), 50, after).await?,
+        vec![healthy]
+    );
+    live::record_attempt(pool, failing, at(36), true).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(40), 50, after).await?,
+        vec![healthy]
+    );
+    assert_eq!(
+        live::labs_to_mark(pool, at(47), 50, after).await?,
+        vec![healthy, failing]
+    );
+    live::record_attempt(pool, failing, at(47), false).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(48), 1, after).await?,
+        vec![healthy]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lab_finalised_too_early_by_the_release_backfill_is_marked_until_its_time() -> TestResult
+{
+    let class = class(2).await?;
+    let pool = class.pool();
+    sqlx::query(
+        "INSERT INTO planner_attendance_runs (reservation_id, marked_at, finalised_at) VALUES ($1, $2, $2)",
+    )
+    .bind(class.reservation)
+    .bind(at(125))
+    .execute(pool)
+    .await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(130), 50, Duration::minutes(30)).await?,
+        vec![class.reservation]
+    );
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(130)).await?,
+        0
+    );
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM planner_attendance WHERE reservation_id = $1 AND finalised_at IS NULL",
+    )
+    .bind(class.reservation)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(rows, 2);
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(150)).await?,
+        1
+    );
+    let finalised: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT finalised_at FROM planner_attendance_runs WHERE reservation_id = $1",
+    )
+    .bind(class.reservation)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(finalised, Some(at(150)));
+    assert_eq!(
+        live::labs_to_mark(pool, at(160), 50, Duration::minutes(30)).await?,
+        Vec::<Uuid>::new()
+    );
+    Ok(())
+}

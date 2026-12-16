@@ -1145,7 +1145,7 @@ pub async fn mark(
     sqlx::query(
         "INSERT INTO planner_attendance_runs (reservation_id, marked_at, finalised_at) VALUES ($1, $2, $3)
          ON CONFLICT (reservation_id) DO UPDATE SET marked_at = EXCLUDED.marked_at,
-            finalised_at = COALESCE(planner_attendance_runs.finalised_at, EXCLUDED.finalised_at)",
+            finalised_at = COALESCE(EXCLUDED.finalised_at, planner_attendance_runs.finalised_at)",
     )
     .bind(id)
     .bind(now)
@@ -1156,31 +1156,64 @@ pub async fn mark(
     Ok(finalise)
 }
 
+const FINAL: &str = "EXISTS (SELECT 1 FROM planner_attendance_runs a
+    WHERE a.reservation_id = r.id AND a.finalised_at >= r.ends_at + make_interval(mins => $1))";
+
+fn minutes(after: Duration) -> i32 {
+    i32::try_from(after.whole_minutes()).unwrap_or(i32::MAX)
+}
+
 pub async fn labs_to_mark(
     pool: &sqlx::PgPool,
     now: OffsetDateTime,
     limit: i64,
+    finalise_after: Duration,
 ) -> Result<Vec<Uuid>, PlannerError> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(&format!(
         "SELECT r.id FROM planner_reservations r
-         WHERE r.kind = 'lab' AND r.state = 'confirmed' AND r.starts_at <= $1
-           AND NOT EXISTS (SELECT 1 FROM planner_attendance_runs a
-                           WHERE a.reservation_id = r.id AND a.finalised_at IS NOT NULL)
-         ORDER BY r.starts_at, r.id LIMIT $2",
-    )
+         LEFT JOIN planner_attendance_attempts t ON t.reservation_id = r.id
+         WHERE r.kind = 'lab' AND r.state = 'confirmed' AND r.starts_at <= $2
+           AND NOT {FINAL}
+           AND (t.failures IS NULL OR t.failures = 0
+                OR t.attempted_at <= $2 - make_interval(mins => 5 * least(t.failures, 12)))
+         ORDER BY t.attempted_at ASC NULLS FIRST, r.starts_at, r.id LIMIT $3"
+    ))
+    .bind(minutes(finalise_after))
     .bind(now)
     .bind(limit)
     .fetch_all(pool)
     .await?)
 }
 
-pub async fn any_unmarked(pool: &sqlx::PgPool) -> Result<bool, PlannerError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM planner_reservations r
-         WHERE r.kind = 'lab' AND r.state = 'confirmed'
-           AND NOT EXISTS (SELECT 1 FROM planner_attendance_runs a
-                           WHERE a.reservation_id = r.id AND a.finalised_at IS NOT NULL))",
+pub async fn record_attempt(
+    pool: &sqlx::PgPool,
+    id: Uuid,
+    now: OffsetDateTime,
+    failed: bool,
+) -> Result<(), PlannerError> {
+    sqlx::query(
+        "INSERT INTO planner_attendance_attempts (reservation_id, attempted_at, failures)
+         VALUES ($1, $2, CASE WHEN $3 THEN 1 ELSE 0 END)
+         ON CONFLICT (reservation_id) DO UPDATE SET attempted_at = EXCLUDED.attempted_at,
+            failures = CASE WHEN $3 THEN planner_attendance_attempts.failures + 1 ELSE 0 END",
     )
+    .bind(id)
+    .bind(now)
+    .bind(failed)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn any_unmarked(
+    pool: &sqlx::PgPool,
+    finalise_after: Duration,
+) -> Result<bool, PlannerError> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 FROM planner_reservations r
+         WHERE r.kind = 'lab' AND r.state = 'confirmed' AND NOT {FINAL})"
+    ))
+    .bind(minutes(finalise_after))
     .fetch_one(pool)
     .await?)
 }
