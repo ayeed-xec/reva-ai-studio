@@ -285,6 +285,27 @@ describe('people', () => {
     expect(sent).toEqual([{ disabled: true }]);
   });
 
+  it('disables_a_person_through_people_when_the_cluster_console_is_off', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      ...asAdmin(),
+      http.put(`*/api/clusterops/access/accounts/${aarav}/sign-in`, () =>
+        HttpResponse.json({ code: 'not_found', message: 'There is nothing at this address.' }, { status: 404 }),
+      ),
+      http.put(`*/api/people/users/${aarav}/disabled`, async ({ request }) => {
+        sent.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disable' }));
+
+    expect(await screen.findByText(/Aarav Sharma is disabled/)).toBeInTheDocument();
+    expect(sent).toEqual([{ disabled: true }]);
+  });
+
   it('says_so_when_disabling_could_not_turn_cluster_access_off', async () => {
     server.use(
       ...asAdmin(),

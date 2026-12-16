@@ -219,7 +219,7 @@ test('admin sees who did what and why in the audit log', async (t) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Audit log' }).click();
     await page.getByRole('heading', { name: 'Audit log', level: 1 }).waitFor();
     const filter = page.getByRole('form', { name: 'Filter the audit log' });
-    await filter.getByLabel('Who').selectOption({ label: admin().display_name });
+    await filter.getByLabel('Who', { exact: true }).selectOption({ label: admin().display_name });
     const submit = filter.getByRole('button').first();
     if (await submit.isVisible()) {
       await submit.click();
