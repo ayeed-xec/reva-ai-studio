@@ -117,7 +117,7 @@ async fn sessions_carry_marks_only_for_the_batches_asked() -> TestResult {
     assert_eq!(taught.len(), 1);
     assert_eq!(taught[0].name, "Batch A");
     assert_eq!(records.batches(None).await?.len(), 2);
-    assert!(records.batches(Some(first)).await?.is_empty());
+    assert_eq!(records.batches(Some(first)).await?, Vec::new());
     let sessions = records.sessions(Some(&[a]), at(-60), at(60 * 24)).await?;
     assert_eq!(sessions.len(), 1);
     let session = &sessions[0];

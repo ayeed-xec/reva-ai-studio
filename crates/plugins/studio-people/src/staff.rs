@@ -276,7 +276,7 @@ mod tests {
                 "Phone: +91 98450 12345 → (blank)"
             ]
         );
-        assert!(changes(&after, &after).is_empty());
+        assert_eq!(changes(&after, &after), Vec::<String>::new());
     }
 
     fn details(employee_id: &str, department: &str, phone: &str) -> StaffDetails {

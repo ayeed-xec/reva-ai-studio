@@ -187,7 +187,7 @@ async fn every_staff_details_change_is_audited_with_old_and_new_values() -> Test
         detail,
         "Changed staff details: Department: Physics → Chemistry; Phone: +91 90000 00001 → (blank)"
     );
-    assert!(!request.is_empty());
+    assert_ne!(request, "");
     assert_eq!(path, &theirs);
     assert!(
         by(mentor.user_id)?
