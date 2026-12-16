@@ -20,8 +20,10 @@ Each package is one PR against `production-v1`. The last PR goes from `productio
 | E. CPU and GPU notebooks | `pkg/e-notebooks` | | in progress | |
 | F. AI in the notebook | `pkg/f-notebook-ai` | ayeed-xec/reva-ai-studio#146 | merged | CI green on e90ce99 (all 9 jobs); host tests in crates/studio-server/tests/host/notebook_ai.rs: marker planted in solution and checks never reaches the model, full/hints/off enforced, students without an experiment get off, accepted suggestions counted by the server, mentor-only usage, answer cap; 9 web tests. Reviewer found a help-level bypass (omitted experiment id); fixed with tests. Open: a student can name another full-help experiment of their own batch until notebooks carry their experiment (package E) |
 | G. Live class, attendance, practice requests | `pkg/g-live-class` | | not started | |
-| H. Reports and emails | `pkg/h-reports` | | in progress | |
-| I. Proof: journeys, planner properties, load scripts | `pkg/i-proof` | | not started | |
+| H. Reports and emails | `pkg/h-reports` | ayeed-xec/reva-ai-studio#150 | merged | CI green on 0d19f42 (all 9 jobs); xlsx read back with calamine, PDF parsed with lopdf, mentor scope refused for other batches, weekly mail re-checks live permissions (demoted admin, pseudonyms, disabled), decisions mailed or put in the in-app inbox without SMTP (incl. declined practice request), disabled account: lab token and gateway key refused before clean-up, durable clean-up jobs. Reviewer found a report-mail permission leak, non-durable disable and missing decision wiring; all fixed with tests. Real SMTP and hub stop: needs cluster |
+| I1. Proof: cluster load-test scripts | `pkg/i1-load` | ayeed-xec/reva-ai-studio#151 | fixing review findings (operator safety) | CI green; every result row needs cluster |
+| C2. Planner under load | `pkg/c2-planner-load` | | in progress | fake-host storm of 80 practice requests gave 27 server errors: the calendar-wide lock exhausts the connection pool |
+| I2. Proof: end-to-end journeys | `pkg/i2-journeys` | | not started | |
 | aiDAPTIV+ | none | none | waits on the vendor | left out by instruction |
 | Memory limits per student, 2 labs of 100 at once, 500 AI users, GPU server failure, backup restore | none | none | needs cluster | no cluster access in the build session |
 
@@ -180,4 +182,6 @@ HTTP routes, under `/api/planner`, are added by package C with the OpenAPI entri
 | AI-written share shown to mentors is counted by the server on accept; notebook cell marks are advisory | Cell metadata is editable by the student (reviewer of #146) |
 | Students request practice only; catch-up waits for an admin; personal use is staff-only with the practice quota; requests start within 14 days, at most 3 open (settings) | Reviewer of #147 showed students could crowd out labs |
 | Booking and practice requests serialise on one advisory lock | Keeps the weekly quota and one-seat-per-student rule safe under concurrency (#147) |
+| SMTP stays in server config with the password in a secret file, not editable in Settings | Editing it in the UI would store the mail password in the database (#150) |
+| Disabling an account queues durable clean-up jobs in the same transaction, and lab tokens and the notebook proxy refuse disabled users directly | In-process events are not durable (reviewer of #150) |
 | Approval rule keys use the existing role keys `admin`, `faculty`, `student` | `0015_roles.up.sql` |
