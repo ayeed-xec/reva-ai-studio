@@ -154,7 +154,7 @@ async fn lab(
         .bind(author)
         .execute(pool)
         .await?;
-    sqlx::query("INSERT INTO labs_versions (lab_id, number, rung, runtime, memory_mb, input_tokens, output_tokens, published_at) VALUES ($1, 1, 'cpu_only', 'server', 4096, 1, 1, now())")
+    sqlx::query("INSERT INTO labs_versions (lab_id, number, rung, runtime, memory_mb, input_tokens, output_tokens) VALUES ($1, 1, 'cpu_only', 'server', 4096, 1, 1)")
         .bind(id)
         .execute(pool)
         .await?;
@@ -171,6 +171,10 @@ async fn lab(
         .bind(memory_mb.map(|_| 60))
         .bind(memory_mb)
         .bind(measured_at)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE labs_versions SET published_at = now() WHERE lab_id = $1 AND number = 1")
+        .bind(id)
         .execute(pool)
         .await?;
     Ok((id, 1))
