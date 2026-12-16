@@ -18,6 +18,7 @@ import {
   type LabVersion,
   type Rung,
 } from './api';
+import { experimentsQuery, timetablePath } from './experimentsApi';
 import { describeSlot, formatMoment, formatPeriod, fromLocalInput, readyReasons, toLocalInput } from './labels';
 import { useBatchChoices, useManagesBatches } from './useLabRights';
 
@@ -88,6 +89,12 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
   const [opensAt, setOpensAt] = useState(() => toLocalInput(new Date()));
   const [dueAt, setDueAt] = useState(() => toLocalInput(new Date(Date.now() + week)));
   const [published, setPublished] = useState<string | null>(null);
+  const [untested, setUntested] = useState(false);
+  const experiments = useQuery(experimentsQuery(lab.id, version.number));
+  const needsTrial =
+    version.published_at === null &&
+    (experiments.data?.experiments.length ?? 0) > 0 &&
+    experiments.data?.readiness.trial_passed === false;
   const batchId = chosen !== '' ? chosen : batches.length === 1 ? (batches[0]?.id ?? '') : '';
   const batch = batches.find((candidate) => candidate.id === batchId);
   const slot = slots.data?.find((candidate) => candidate.id === slotId);
@@ -98,7 +105,8 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
   const blocked =
     missing.length > 0 ||
     batch === undefined ||
-    (rung === 'training_slice' && (slot === undefined || capacity.data?.state !== 'reserved'));
+    (rung === 'training_slice' && (slot === undefined || capacity.data?.state !== 'reserved')) ||
+    (needsTrial && !untested);
   const release = useMutation({
     mutationFn: () =>
       publish(lab.id, version.number, {
@@ -106,6 +114,7 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
         class_slot_id: slot?.id ?? null,
         opens_at: fromLocalInput(opensAt),
         due_at: fromLocalInput(dueAt),
+        acknowledged_untested: needsTrial && untested,
       }),
     onSuccess: async ({ capacity: held }) => {
       const reserved = held === 'reserved' && slot !== undefined ? ` The shared training GPU is held for ${slot.name}.` : '';
@@ -207,6 +216,21 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
           {capacity.error.message}
         </p>
       )}
+      {needsTrial ? (
+        <div className="flex flex-col gap-1 text-sm">
+          <p className="text-warn">Run a trial of this version and let every check pass before publishing.</p>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={untested}
+              onChange={(event) => {
+                setUntested(event.target.checked);
+              }}
+            />
+            Publish without a passing trial run
+          </label>
+        </div>
+      ) : null}
       {release.error === null ? null : (
         <p role="alert" className="text-sm font-medium text-err">
           {release.error.message}
@@ -216,6 +240,7 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
         <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-text">
           {published}
           <ButtonLink to="/grading/review">See submissions</ButtonLink>
+          <ButtonLink to={timetablePath}>Timetable and booking</ButtonLink>
         </p>
       )}
       <div>

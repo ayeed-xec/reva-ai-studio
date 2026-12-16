@@ -7,6 +7,8 @@ import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { assignedFilePath, assignedLabQuery, type Manifest } from './api';
+import { aiHelpLabels, deviceLabels } from './experimentsApi';
+import { ChangeSummary } from './ExperimentsPanel';
 import { describeSlot, formatMoment, rungLabels, runtimeLabels } from './labels';
 
 function usesClassModel(manifest: Manifest) {
@@ -18,7 +20,7 @@ export default function LabPage() {
   const page = useQuery(assignedLabQuery(assignmentId));
   return (
     <QueryStatus query={page} loading="Loading the lab" failure="The lab could not be loaded">
-      {({ lab, summary, manifest, files }) => (
+      {({ lab, summary, manifest, files, experiments, changes }) => (
         <div className="flex flex-col gap-4">
           <PageHead
             title={`${lab.slug} · ${lab.title}`}
@@ -42,6 +44,31 @@ export default function LabPage() {
             How this works: 1 Open the notebook. 2 Work through it. 3 Submit it for grading. You do not need a key: the
             studio signs you in to the model when you open the notebook.
           </p>
+          {changes === null ? null : (
+            <Panel title="This lab was corrected">
+              <ChangeSummary notice={changes} />
+              <p className="mt-2 text-sm text-muted">Your work is kept.</p>
+            </Panel>
+          )}
+          {experiments.length === 0 ? null : (
+            <Panel title="Experiments">
+              <ol className="flex flex-col gap-3">
+                {experiments.map((experiment) => (
+                  <li key={experiment.position} className="flex flex-col gap-1 text-sm">
+                    <span className="font-semibold text-ink">{`${String(experiment.position + 1)}. ${experiment.title}`}</span>
+                    <span className="text-muted">
+                      {`${deviceLabels[experiment.device]}, ${String(experiment.minutes)} minutes, ${String(experiment.marks)} marks, AI help: ${aiHelpLabels[experiment.ai_help]}`}
+                    </span>
+                    {experiment.aim === '' ? null : <span>{experiment.aim}</span>}
+                    {experiment.instructions === '' ? null : <span className="whitespace-pre-wrap">{experiment.instructions}</span>}
+                    {experiment.required_names.length === 0 ? null : (
+                      <span>{`Define: ${experiment.required_names.join(', ')}`}</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+          )}
           <Panel title="Class">
             <p className="text-sm text-text">
               {lab.class_slot === null

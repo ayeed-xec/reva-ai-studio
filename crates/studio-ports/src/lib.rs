@@ -29,6 +29,7 @@ pub mod metering;
 pub mod metrics;
 pub mod notebooks;
 pub mod notifier;
+pub mod planning;
 pub mod roster;
 pub mod submissions;
 pub mod traces;

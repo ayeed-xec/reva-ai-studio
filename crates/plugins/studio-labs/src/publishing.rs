@@ -57,6 +57,8 @@ struct HeldSlice {
 
 #[derive(Deserialize)]
 pub(crate) struct NewAssignment {
+    #[serde(default)]
+    acknowledged_untested: bool,
     cohort_id: CohortId,
     class_slot_id: Option<ClassSlotId>,
     #[serde(with = "time::serde::rfc3339")]
@@ -133,6 +135,7 @@ pub(crate) async fn publish(
     Json(body): Json<NewAssignment>,
 ) -> Result<(StatusCode, Json<AssignmentCreated>), Problem> {
     let publication = Publication {
+        acknowledged_untested: body.acknowledged_untested,
         cohort: body.cohort_id,
         class_slot: body.class_slot_id,
         window: AssignmentWindow::new(body.opens_at, body.due_at).map_err(LabError::from)?,

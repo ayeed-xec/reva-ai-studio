@@ -25,6 +25,11 @@ macro_rules! entity_id {
             pub fn as_uuid(self) -> Uuid {
                 self.0
             }
+
+            #[allow(dead_code)]
+            pub fn from_uuid(id: Uuid) -> Self {
+                Self(id)
+            }
         }
 
         impl fmt::Display for $name {

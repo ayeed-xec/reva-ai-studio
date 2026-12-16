@@ -614,6 +614,7 @@ describe('trying a lab version', () => {
     points_possible: 0,
     reason: 'This lab has no solution.ipynb, so there is nothing to run the hidden checks against.',
     output: [],
+    experiments: [],
     started_at: '2026-12-05T05:30:00Z',
     finished_at: '2026-12-05T05:30:01Z',
   };

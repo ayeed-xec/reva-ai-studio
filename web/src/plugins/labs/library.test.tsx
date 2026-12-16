@@ -803,6 +803,7 @@ describe('trying a library lab', () => {
     points_possible: 0,
     reason: null,
     output: [],
+    experiments: [],
     started_at: '2026-12-05T05:30:00Z',
     finished_at: null,
   };

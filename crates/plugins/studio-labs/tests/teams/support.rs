@@ -23,10 +23,12 @@ use studio_plugin::{
 };
 use studio_ports::fakes::{
     InMemoryBlobStore, InMemoryDatasets, InMemoryModelUse, InMemoryRoster, InMemorySubmissions,
-    InMemoryWorkProgress, ScriptedGradingRunner, ScriptedRun,
+    InMemoryWorkProgress, ScriptedGradingRunner, ScriptedInference, ScriptedRun,
 };
 use studio_ports::grading::{CheckResult, GradingOutcome, GradingRun};
+use studio_ports::inference::{ModelId, Tier};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
+use studio_server::planning::PlannerSeats;
 use studio_server::registry::Registry;
 use studio_server::runner::JobRunner;
 use studio_server::{HostState, router};
@@ -39,6 +41,8 @@ pub type TestResult = Result<(), Box<dyn Error>>;
 
 const MONDAY_NINE_AM: i64 = 1_799_040_600;
 const PASSWORD: &str = "fixture password for every persona";
+pub const MEASURED_MEMORY_MB: u32 = 9_000;
+pub const DRAFT_REPLY: &str = "Here is a draft.\n```python\naccuracy = 0.97\n```\n```python\ndef check_accuracy(points=2):\n    assert True\n```\n";
 
 pub struct Host {
     app: Router,
@@ -50,6 +54,7 @@ pub struct Host {
     pub files: Arc<InMemoryBlobStore>,
     pub graded: Arc<Mutex<Vec<GradingRun>>>,
     pub datasets: Arc<InMemoryDatasets>,
+    pub submissions: Arc<InMemorySubmissions>,
     jobs: JobRunner,
     registry: Registry,
     database: TestDb,
@@ -85,17 +90,24 @@ impl Host {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(run.clone());
             grade(run)
-        });
+        })
+        .reporting_peak_memory_mb(MEASURED_MEMORY_MB);
+        let drafting = ScriptedInference::new()
+            .with_chat_model(Tier::Researcher, ModelId::new("fixture-chat")?)
+            .with_reply([DRAFT_REPLY]);
         let datasets = Arc::new(InMemoryDatasets::new());
+        let submissions = Arc::new(InMemorySubmissions::new());
         let registry = Registry::new(vec![Box::new(
             Labs::new(
                 files.clone(),
                 roster.clone(),
-                Arc::new(InMemorySubmissions::new()),
+                submissions.clone(),
                 work.clone(),
                 model.clone(),
             )
             .grading_trials_with(Some(Arc::new(scripted)))
+            .drafting_with(Arc::new(drafting))
+            .planning_seats_with(Arc::new(PlannerSeats::new(database.db().pool().clone())))
             .importing_datasets_with(datasets.clone()),
         )])?;
         let clock = Arc::new(ManualClock::starting_at(
@@ -151,6 +163,7 @@ impl Host {
             files,
             graded,
             datasets,
+            submissions,
             jobs,
             registry,
             database,

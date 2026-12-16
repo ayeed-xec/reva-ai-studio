@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
@@ -61,6 +61,34 @@ function Output({ trial }: { trial: LabTrial }) {
   );
 }
 
+function Experiments({ trial }: { trial: LabTrial }) {
+  if (trial.experiments.length === 0) {
+    return null;
+  }
+  return (
+    <Table
+      caption="Experiments in this trial"
+      rows={trial.experiments}
+      rowKey={(experiment) => experiment.experiment_id}
+      columns={[
+        { header: 'Experiment', cell: (experiment) => experiment.title },
+        {
+          header: 'Result',
+          cell: (experiment) =>
+            experiment.outcome === 'checked' ? <Pill tone="ok">Checked</Pill> : <Pill tone="warn">{trialStateLabels[experiment.outcome]}</Pill>,
+        },
+        { header: 'Seconds', numeric: true, cell: (experiment) => (experiment.seconds === null ? '—' : String(experiment.seconds)) },
+        {
+          header: 'Peak GPU memory',
+          cell: (experiment) =>
+            experiment.peak_memory_mb === null ? 'Not reported by the grader' : `${String(experiment.peak_memory_mb)} MB`,
+        },
+        { header: 'Why', cell: (experiment) => experiment.reason ?? '' },
+      ]}
+    />
+  );
+}
+
 function Result({ trial }: { trial: LabTrial }) {
   const tone = trial.state === 'checked' && trial.points_earned === trial.points_possible ? 'ok' : 'warn';
   return (
@@ -77,6 +105,7 @@ function Result({ trial }: { trial: LabTrial }) {
         <p className="text-sm text-text">{`The solution scored ${String(trial.points_earned)} of ${String(trial.points_possible)} marks.`}</p>
       ) : null}
       {trial.reason === null ? null : <p className="text-sm text-err">{trial.reason}</p>}
+      <Experiments trial={trial} />
       <Checks trial={trial} />
       <Output trial={trial} />
     </div>
@@ -85,6 +114,14 @@ function Result({ trial }: { trial: LabTrial }) {
 
 function Running({ source, trial }: { source: TrialSource; trial: string }) {
   const query = useQuery(trialQuery(source, trial));
+  const queryClient = useQueryClient();
+  const finished = query.data !== undefined && query.data.state !== 'running';
+  const measuredLab = source.kind === 'lab' ? source.lab : null;
+  useEffect(() => {
+    if (finished && measuredLab !== null) {
+      void queryClient.invalidateQueries({ queryKey: ['labs', 'lab', measuredLab] });
+    }
+  }, [finished, queryClient, measuredLab]);
   return (
     <QueryStatus query={query} loading="Loading the trial" failure="The trial could not be loaded">
       {(loaded) => <Result trial={loaded} />}
