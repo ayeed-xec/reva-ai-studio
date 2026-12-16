@@ -5321,6 +5321,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planner/reservations/{id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPlannerLabPlan"];
+        put: operations["savePlannerLabPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/planner/reservations/{id}/plan/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewPlannerLabPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9216,6 +9248,7 @@ export interface components {
             startsAt: string;
             minutes: number;
             repeatWeeks: number;
+            plan?: components["schemas"]["PlannerPlanOverrides"];
         };
         PersonalRequest: {
             kind: "block" | "lab" | "catch_up" | "practice" | "personal";
@@ -9284,6 +9317,8 @@ export interface components {
             seats: number;
             decision: components["schemas"]["PlannerDecision"];
             warnings: string[];
+            workingMinutes?: number;
+            rows?: components["schemas"]["PlannerPlanRow"][];
         };
         ApprovalRule: {
             roleKey: string;
@@ -9534,7 +9569,66 @@ export interface components {
             group: number | null;
             noticeMinutes: number;
         };
-        PlannerAttendanceStatus: "completed" | "present" | "joined" | "absent";
+        PlannerPlanOverrides: {
+            studentsPerShare?: 1 | 2 | 4 | null;
+            groups?: number | null;
+            turnMinutes?: number | null;
+            changeoverMinutes?: number | null;
+            seatCap?: number | null;
+            reason?: string;
+        };
+        PlannerPlanRow: {
+            group: number;
+            startsAt: string;
+            endsAt: string;
+            workingMinutes: number;
+            students: number;
+        };
+        PlannerAutomaticPlan: {
+            studentsPerShare: number;
+            groups: number;
+            turnMinutes: number;
+            changeoverMinutes: number;
+            seats: number;
+        };
+        PlannerLabPlan: {
+            reservationId: string;
+            title: string;
+            startsAt: string;
+            labMinutes: number;
+            students: number;
+            started: boolean;
+            overrides: components["schemas"]["PlannerPlanOverrides"];
+            automatic: components["schemas"]["PlannerAutomaticPlan"];
+            studentsPerShare: number;
+            groups: number;
+            turnMinutes: number;
+            workingMinutes: number;
+            changeoverMinutes: number;
+            seats: number;
+            gpuMinutesPerStudent: number;
+            gpuMinutesNeeded: number;
+            gpuMinutesOffered: number;
+            rows: components["schemas"]["PlannerPlanRow"][];
+            decision: components["schemas"]["PlannerDecision"];
+            memoryWarning: string | null;
+            needsReason: boolean;
+            mayPack: boolean;
+            warnings: string[];
+        };
+        ClassAnalytics: {
+            whole_studio: boolean;
+            choices: components["schemas"]["InsightsReportBatch"][];
+            batch: string | null;
+            weeks: string[];
+            from: string;
+            totals: components["schemas"]["ClassAnalyticsGroup"];
+            at_risk: number;
+            trend: components["schemas"]["ClassAnalyticsWeek"][];
+            batches: components["schemas"]["ClassAnalyticsGroup"][];
+            labs: components["schemas"]["ClassAnalyticsGroup"][];
+            students: components["schemas"]["ClassAnalyticsStudent"][];
+        };
         ClassAnalyticsGroup: {
             id: string;
             name: string;
@@ -9583,19 +9677,7 @@ export interface components {
             at_risk: boolean;
             reasons: string[];
         };
-        ClassAnalytics: {
-            whole_studio: boolean;
-            choices: components["schemas"]["InsightsReportBatch"][];
-            batch: string | null;
-            weeks: string[];
-            from: string;
-            totals: components["schemas"]["ClassAnalyticsGroup"];
-            at_risk: number;
-            trend: components["schemas"]["ClassAnalyticsWeek"][];
-            batches: components["schemas"]["ClassAnalyticsGroup"][];
-            labs: components["schemas"]["ClassAnalyticsGroup"][];
-            students: components["schemas"]["ClassAnalyticsStudent"][];
-        };
+        PlannerAttendanceStatus: "completed" | "present" | "joined" | "absent";
     };
     responses: never;
     parameters: never;
@@ -29531,6 +29613,181 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPlannerLabPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerLabPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    savePlannerLabPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannerPlanOverrides"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerLabPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewPlannerLabPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannerPlanOverrides"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerLabPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

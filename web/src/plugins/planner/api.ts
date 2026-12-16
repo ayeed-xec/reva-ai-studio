@@ -307,3 +307,37 @@ export const liveStatusLabels: Record<LiveStudent['status'], string> = {
   stuck: 'Stuck',
   finished: 'Finished',
 };
+
+export type PlanOverrides = Schemas['PlannerPlanOverrides'];
+export type LabPlan = Schemas['PlannerLabPlan'];
+export type PlanRow = Schemas['PlannerPlanRow'];
+
+export function labPlanQuery(id: string) {
+  return queryOptions({
+    queryKey: ['planner', 'plan', id],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET('/api/planner/reservations/{id}/plan', {
+          params: { path: { id } },
+        }),
+      ),
+  });
+}
+
+export function previewLabPlan(id: string, overrides: PlanOverrides): Promise<LabPlan> {
+  return answerOf(
+    studioApi.POST('/api/planner/reservations/{id}/plan/preview', {
+      params: { path: { id } },
+      body: overrides,
+    }),
+  );
+}
+
+export function saveLabPlan(id: string, overrides: PlanOverrides): Promise<LabPlan> {
+  return answerOf(
+    studioApi.PUT('/api/planner/reservations/{id}/plan', {
+      params: { path: { id } },
+      body: overrides,
+    }),
+  );
+}

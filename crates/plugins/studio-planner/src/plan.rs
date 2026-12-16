@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::capacity::{self, Fit, SLOTS_PER_SHARE};
+use crate::capacity::{self, Fit, SLOTS_PER_SHARE, Shape};
 use crate::settings::PlannerSettings;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +55,7 @@ pub struct LabInput<'a> {
     pub slots_per_student: u32,
     pub shares: &'a [String],
     pub ignore_blocks: bool,
+    pub shape: Shape,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +68,7 @@ pub struct Outcome {
     pub needed: u32,
     pub offered: u32,
     pub per_student: u32,
+    pub shape_error: Option<String>,
 }
 
 impl Outcome {
@@ -148,6 +150,26 @@ pub fn per_student_minutes(gpu_minutes: u32, settings: &PlannerSettings) -> u32 
     capacity::gpu_minutes_needed(1, gpu_minutes, settings)
 }
 
+fn nothing_to_plan(blocked: bool) -> Outcome {
+    Outcome {
+        plan: Some(LabPlan {
+            groups: Vec::new(),
+            turns: Vec::new(),
+            seats: 0,
+            turn_minutes: 0,
+            working_minutes: 0,
+        }),
+        fit: Fit::Fits,
+        blocked,
+        busy_students: false,
+        seats: 0,
+        needed: 0,
+        offered: 0,
+        per_student: 0,
+        shape_error: None,
+    }
+}
+
 pub fn plan_lab(
     input: &LabInput<'_>,
     calendar: &Calendar,
@@ -160,22 +182,7 @@ pub fn plan_lab(
     let per_student = per_student_minutes(input.gpu_minutes, settings);
     let needed = capacity::gpu_minutes_needed(students, input.gpu_minutes, settings);
     if input.gpu_minutes == 0 || students == 0 {
-        return Outcome {
-            plan: Some(LabPlan {
-                groups: Vec::new(),
-                turns: Vec::new(),
-                seats: 0,
-                turn_minutes: 0,
-                working_minutes: 0,
-            }),
-            fit: Fit::Fits,
-            blocked,
-            busy_students: false,
-            seats: 0,
-            needed: 0,
-            offered: 0,
-            per_student: 0,
-        };
+        return nothing_to_plan(blocked);
     }
     let seats = calendar.free_seats(
         input.shares,
@@ -183,21 +190,32 @@ pub fn plan_lab(
         input.starts_at,
         ends_at,
     );
-    let count = u32::try_from(seats.len()).unwrap_or(u32::MAX);
-    let offered = capacity::gpu_minutes_offered(count, input.minutes);
-    let rotation = capacity::rotation(students, input.minutes, count, settings.changeover_minutes);
-    let Some(rotation) = rotation else {
-        return Outcome {
-            plan: None,
-            fit: Fit::OverThreshold,
-            blocked,
-            busy_students: false,
-            seats: count,
-            needed,
-            offered,
-            per_student,
-        };
+    let available = u32::try_from(seats.len()).unwrap_or(u32::MAX);
+    let rotation = capacity::shaped_rotation(
+        students,
+        input.minutes,
+        available,
+        settings.changeover_minutes,
+        input.shape,
+    );
+    let rotation = match rotation {
+        Ok(rotation) => rotation,
+        Err(error) => {
+            return Outcome {
+                plan: None,
+                fit: Fit::OverThreshold,
+                blocked,
+                busy_students: false,
+                seats: available,
+                needed,
+                offered: capacity::gpu_minutes_offered(available, input.minutes),
+                per_student,
+                shape_error: Some(error.to_string()),
+            };
+        }
     };
+    let count = rotation.seats;
+    let offered = capacity::gpu_minutes_offered(count, input.minutes);
     let mut fit = capacity::fits(needed, offered, threshold_percent);
     if rotation.working_minutes < per_student {
         fit = Fit::OverThreshold;
@@ -243,6 +261,7 @@ pub fn plan_lab(
         needed,
         offered,
         per_student,
+        shape_error: None,
     }
 }
 

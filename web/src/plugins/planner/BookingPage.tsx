@@ -5,6 +5,13 @@ import { Field, Select, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import {
+  PlanFields,
+  PlanRowsTable,
+  automaticDraft,
+  overridesOf,
+  type PlanDraft,
+} from './PlanFields';
+import {
   bookLab,
   describeAlternative,
   describeDecision,
@@ -36,9 +43,17 @@ function PreviewPanel({
         <dd>{preview.turnMinutes} minutes</dd>
         <dt>GPU minutes per student</dt>
         <dd>{preview.gpuMinutesPerStudent}</dd>
+        <dt>Working minutes a turn</dt>
+        <dd>{preview.workingMinutes ?? 0}</dd>
         <dt>Sessions</dt>
         <dd>{preview.reservations.length}</dd>
       </dl>
+      {(preview.rows ?? []).length === 0 ? null : (
+        <PlanRowsTable
+          rows={preview.rows ?? []}
+          caption="Groups and GPU turns in the first session"
+        />
+      )}
       <p className="mt-2 text-sm font-semibold">{describeDecision(decision)}</p>
       {decision.outcome === 'alternatives' ? (
         <ul aria-label="Alternatives" className="list-disc pl-5 text-sm">
@@ -74,6 +89,7 @@ export default function BookingPage() {
   const [startsAt, setStartsAt] = useState('');
   const [minutes, setMinutes] = useState('180');
   const [repeatWeeks, setRepeatWeeks] = useState('0');
+  const [plan, setPlan] = useState<PlanDraft>(automaticDraft);
   const [preview, setPreview] = useState<PlanPreview | null>(null);
   const [booked, setBooked] = useState<PlanPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +114,7 @@ export default function BookingPage() {
       startsAt: toIso(startsAt),
       minutes: Number(minutes),
       repeatWeeks: Number(repeatWeeks),
+      plan: overridesOf(plan),
     };
   }
 
@@ -209,6 +226,16 @@ export default function BookingPage() {
             />
           )}
         </Field>
+        <details className="text-sm">
+          <summary className="cursor-pointer font-semibold text-ink">
+            Group plan (optional)
+          </summary>
+          <p className="my-2 text-muted">
+            Leave fields empty for the automatic plan. Putting more students on
+            a share than the measured memory allows needs an administrator.
+          </p>
+          <PlanFields draft={plan} onChange={setPlan} />
+        </details>
         <div className="flex gap-2">
           <Button type="submit" variant="primary">
             Preview

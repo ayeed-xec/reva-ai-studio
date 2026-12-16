@@ -4,10 +4,11 @@ use studio_db::audit::{AuditId, NewAuditEvent};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::capacity::{self, SLOTS_PER_SHARE};
+use crate::capacity::{self, SLOTS_PER_SHARE, Shape};
 use crate::contract::{
     Alternative, ApprovalMode, ApprovalRule, BlockRequest, DecideRequest, Decision, Kind,
-    LabRequest, PersonalRequest, PlanPreview, Reservation, State, Turn, TurnState,
+    LabRequest, PersonalRequest, PlanOverrides, PlanPreview, PlanRow, Reservation, State, Turn,
+    TurnState,
 };
 use crate::directory::Directory;
 use crate::error::PlannerError;
@@ -38,7 +39,7 @@ pub struct Cancelled {
 
 const RESERVATION_COLUMNS: &str = "id, kind::text AS kind, state::text AS state, title, cohort_id, assignment_id, user_id, starts_at, ends_at, students, gpu_minutes_needed, gpu_minutes_offered, slots_per_student, series_id, reason, requested_by, lab_id, lab_version, override";
 
-fn enum_text<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, PlannerError> {
+pub(crate) fn enum_text<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, PlannerError> {
     serde_json::from_value(serde_json::Value::String(text.to_owned()))
         .map_err(|_| PlannerError::Invalid(format!("unknown value {text}")))
 }
@@ -50,11 +51,11 @@ fn text_of<T: serde::Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
-fn unsigned(value: i32) -> u32 {
+pub(crate) fn unsigned(value: i32) -> u32 {
     u32::try_from(value).unwrap_or(0)
 }
 
-fn signed(value: u32) -> i32 {
+pub(crate) fn signed(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
@@ -62,6 +63,7 @@ pub(crate) struct Stored {
     pub(crate) reservation: Reservation,
     pub(crate) requested_by: Uuid,
     pub(crate) lab: Option<(Uuid, i32)>,
+    pub(crate) overridden: bool,
 }
 
 fn reservation_of(row: &PgRow) -> Result<Stored, PlannerError> {
@@ -90,6 +92,7 @@ fn reservation_of(row: &PgRow) -> Result<Stored, PlannerError> {
         },
         requested_by: row.try_get("requested_by")?,
         lab: lab_id.zip(lab_version),
+        overridden: row.try_get("override")?,
     })
 }
 
@@ -192,7 +195,7 @@ pub async fn save_approval_rules(
 
 const ROLE_ORDER: [&str; 2] = ["admin", "faculty"];
 
-async fn rule_for(
+pub(crate) async fn rule_for(
     ctx: Ctx<'_>,
     user: Uuid,
     now: OffsetDateTime,
@@ -221,13 +224,24 @@ async fn load_calendar(
     from: OffsetDateTime,
     to: OffsetDateTime,
 ) -> Result<Calendar, PlannerError> {
+    load_calendar_without(connection, from, to, None).await
+}
+
+pub(crate) async fn load_calendar_without(
+    connection: &mut PgConnection,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+    without: Option<Uuid>,
+) -> Result<Calendar, PlannerError> {
     let turns = sqlx::query(
         "SELECT share_id, slot, user_id, starts_at, ends_at FROM planner_turns
          WHERE state IN ('planned', 'notified', 'active')
-           AND tstzrange(starts_at, ends_at) && tstzrange($1, $2)",
+           AND tstzrange(starts_at, ends_at) && tstzrange($1, $2)
+           AND ($3::uuid IS NULL OR reservation_id <> $3)",
     )
     .bind(from)
     .bind(to)
+    .bind(without)
     .fetch_all(&mut *connection)
     .await?;
     let blocks = sqlx::query(
@@ -263,7 +277,10 @@ pub async fn plannable_shares(ctx: Ctx<'_>) -> Result<Vec<String>, PlannerError>
     shares(ctx, &settings).await
 }
 
-async fn shares(ctx: Ctx<'_>, settings: &PlannerSettings) -> Result<Vec<String>, PlannerError> {
+pub(crate) async fn shares(
+    ctx: Ctx<'_>,
+    settings: &PlannerSettings,
+) -> Result<Vec<String>, PlannerError> {
     let pool = ctx.pool;
     Ok(sqlx::query_scalar(
         "SELECT planner_shares.id FROM planner_shares
@@ -278,17 +295,97 @@ async fn shares(ctx: Ctx<'_>, settings: &PlannerSettings) -> Result<Vec<String>,
     .await?)
 }
 
-struct LabShape {
-    title: String,
-    gpu_minutes: u32,
-    gpu_experiment: Option<Uuid>,
-    slots: u32,
-    too_much_memory: bool,
-    warnings: Vec<String>,
-    students: Vec<Uuid>,
+pub(crate) struct LabShape {
+    pub(crate) title: String,
+    pub(crate) gpu_minutes: u32,
+    pub(crate) gpu_experiment: Option<Uuid>,
+    pub(crate) slots: u32,
+    pub(crate) memory_mb: Option<u32>,
+    pub(crate) too_much_memory: bool,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) students: Vec<Uuid>,
 }
 
-async fn lab_shape(
+pub(crate) struct Shaped {
+    pub(crate) slots: u32,
+    pub(crate) shape: Shape,
+    pub(crate) over_memory: bool,
+    pub(crate) memory_warning: Option<String>,
+}
+
+pub(crate) fn shaped(
+    lab: &LabShape,
+    overrides: &PlanOverrides,
+    actor: Actor,
+    share_gb: u32,
+) -> Result<Shaped, PlannerError> {
+    let slots = match overrides.students_per_share {
+        Some(students) => capacity::slots_for(students).ok_or_else(|| {
+            PlannerError::Invalid("Put 1, 2 or 4 students on a share.".to_owned())
+        })?,
+        None => lab.slots,
+    };
+    if overrides
+        .changeover_minutes
+        .is_some_and(|minutes| minutes > 60)
+    {
+        return Err(PlannerError::Invalid(
+            "A changeover lasts at most 60 minutes.".to_owned(),
+        ));
+    }
+    let over_memory = slots < lab.slots;
+    let memory_warning = over_memory.then(|| {
+        let measured = lab
+            .memory_mb
+            .map_or_else(|| "more".to_owned(), |mb| format!("{mb} MB of"));
+        format!(
+            "The trial run used {measured} GPU memory. With {} students per share each gets about {} GB, so notebooks may run out of memory.",
+            capacity::students_per_share(slots),
+            share_gb * slots / SLOTS_PER_SHARE
+        )
+    });
+    if over_memory && !actor.manager {
+        return Err(PlannerError::Forbidden(
+            "Only an administrator can put more students on a share than the measured memory allows.".to_owned(),
+        ));
+    }
+    if over_memory && overrides.reason.trim().is_empty() {
+        return Err(PlannerError::Invalid(
+            "Say why more students share a GPU than the measured memory allows.".to_owned(),
+        ));
+    }
+    Ok(Shaped {
+        slots,
+        shape: Shape {
+            groups: overrides.groups,
+            turn_minutes: overrides.turn_minutes,
+            changeover_minutes: overrides.changeover_minutes,
+            seat_cap: overrides.seat_cap,
+        },
+        over_memory,
+        memory_warning,
+    })
+}
+
+pub(crate) fn plan_rows(plan: &plan::LabPlan) -> Vec<PlanRow> {
+    let mut rows: Vec<PlanRow> = Vec::new();
+    for (index, members) in plan.groups.iter().enumerate() {
+        let group = u32::try_from(index).unwrap_or(0) + 1;
+        let Some(turn) = plan.turns.iter().find(|turn| turn.group == group) else {
+            continue;
+        };
+        rows.push(PlanRow {
+            group,
+            starts_at: turn.starts_at,
+            ends_at: turn.ends_at,
+            working_minutes: plan.working_minutes,
+            students: u32::try_from(members.len()).unwrap_or(0),
+        });
+    }
+    rows
+}
+
+pub(crate) async fn lab_shape(
     ctx: Ctx<'_>,
     request: &LabRequest,
     settings: &PlannerSettings,
@@ -348,6 +445,7 @@ async fn lab_shape(
         gpu_minutes,
         gpu_experiment,
         slots,
+        memory_mb: memory,
         too_much_memory,
         warnings,
         students,
@@ -390,7 +488,7 @@ fn conflict_warnings(weeks: &[Week]) -> Vec<String> {
     warnings
 }
 
-fn alternatives(
+pub(crate) fn alternatives(
     failed: &LabInput<'_>,
     calendar: &Calendar,
     settings: &PlannerSettings,
@@ -413,7 +511,7 @@ fn alternatives(
     options
 }
 
-async fn check_lab_access(
+pub(crate) async fn check_lab_access(
     ctx: Ctx<'_>,
     actor: Actor,
     request: &LabRequest,
@@ -443,10 +541,13 @@ struct LabInputs {
     shares: Vec<String>,
     mode: ApprovalMode,
     threshold: u32,
+    shaped: Shaped,
 }
 
-impl LabInputs {
-    fn window(request: &LabRequest) -> (OffsetDateTime, OffsetDateTime) {
+pub(crate) struct Window;
+
+impl Window {
+    pub(crate) fn window(request: &LabRequest) -> (OffsetDateTime, OffsetDateTime) {
         let weeks_count = request.repeat_weeks.max(1);
         (
             request.starts_at - Duration::days(1),
@@ -467,22 +568,36 @@ async fn lab_inputs(
     let shape = lab_shape(ctx, request, &settings).await?;
     let shares = shares(ctx, &settings).await?;
     let (mode, threshold) = rule_for(ctx, actor.id, now).await?;
+    let shaped = shaped(&shape, &request.plan, actor, settings.share_gb)?;
     Ok(LabInputs {
         settings,
         shape,
         shares,
         mode,
         threshold,
+        shaped,
     })
 }
 
-fn plan_request(request: &LabRequest, inputs: &LabInputs, loaded: &Calendar) -> Planned {
+fn refuse_bad_shape(request: &LabRequest, outcome: Outcome) -> Result<Outcome, PlannerError> {
+    match &outcome.shape_error {
+        Some(error) if !request.plan.is_automatic() => Err(PlannerError::Invalid(error.clone())),
+        _ => Ok(outcome),
+    }
+}
+
+fn plan_request(
+    request: &LabRequest,
+    inputs: &LabInputs,
+    loaded: &Calendar,
+) -> Result<Planned, PlannerError> {
     let LabInputs {
         settings,
         shape,
         shares,
         mode,
         threshold,
+        shaped,
     } = inputs;
     let (mode, threshold) = (*mode, *threshold);
     let weeks_count = request.repeat_weeks.max(1);
@@ -497,11 +612,15 @@ fn plan_request(request: &LabRequest, inputs: &LabInputs, loaded: &Calendar) -> 
             starts_at,
             minutes: request.minutes,
             gpu_minutes: shape.gpu_minutes,
-            slots_per_student: shape.slots,
+            slots_per_student: shaped.slots,
             shares,
             ignore_blocks: false,
+            shape: shaped.shape,
         };
-        let outcome = plan::plan_lab(&input, &calendar, settings, threshold);
+        let outcome = refuse_bad_shape(
+            request,
+            plan::plan_lab(&input, &calendar, settings, threshold),
+        )?;
         if !outcome.fits() && first_failure.is_none() {
             first_failure = Some(input.clone());
         }
@@ -522,7 +641,7 @@ fn plan_request(request: &LabRequest, inputs: &LabInputs, loaded: &Calendar) -> 
                 students: u32::try_from(shape.students.len()).unwrap_or(u32::MAX),
                 gpu_minutes_needed: outcome.needed,
                 gpu_minutes_offered: outcome.offered,
-                slots_per_student: u8::try_from(shape.slots).unwrap_or(1),
+                slots_per_student: u8::try_from(shaped.slots).unwrap_or(1),
                 series_id,
                 reason: String::new(),
             },
@@ -530,6 +649,7 @@ fn plan_request(request: &LabRequest, inputs: &LabInputs, loaded: &Calendar) -> 
         });
     }
     let mut warnings = shape.warnings.clone();
+    warnings.extend(shaped.memory_warning.clone());
     if shares.is_empty() {
         warnings.push("No GPU shares are set up for student labs.".to_owned());
     }
@@ -538,7 +658,7 @@ fn plan_request(request: &LabRequest, inputs: &LabInputs, loaded: &Calendar) -> 
             reason: "The lab needs more GPU memory than one share holds.".to_owned(),
         }
     } else if let Some(failed) = first_failure {
-        let options = alternatives(&failed, loaded, settings, threshold, shape.slots);
+        let options = alternatives(&failed, loaded, settings, threshold, shaped.slots);
         warnings.extend(conflict_warnings(&weeks));
         Decision::Alternatives { options }
     } else if mode == ApprovalMode::Automatic {
@@ -563,12 +683,14 @@ fn plan_request(request: &LabRequest, inputs: &LabInputs, loaded: &Calendar) -> 
         seats: first.map_or(0, |outcome| outcome.seats),
         decision,
         warnings,
+        working_minutes: plan.map_or(0, |plan| plan.working_minutes),
+        rows: plan.map(plan_rows).unwrap_or_default(),
     };
-    Planned {
+    Ok(Planned {
         preview,
         weeks,
         gpu_experiment: shape.gpu_experiment,
-    }
+    })
 }
 
 pub async fn preview(
@@ -578,11 +700,11 @@ pub async fn preview(
     now: OffsetDateTime,
 ) -> Result<PlanPreview, PlannerError> {
     let inputs = lab_inputs(ctx, actor, request, now).await?;
-    let (from, to) = LabInputs::window(request);
+    let (from, to) = Window::window(request);
     let mut connection = ctx.pool.acquire().await?;
     let calendar = load_calendar(&mut connection, from, to).await?;
     drop(connection);
-    Ok(plan_request(request, &inputs, &calendar).preview)
+    Ok(plan_request(request, &inputs, &calendar)?.preview)
 }
 
 pub async fn book_lab(
@@ -592,10 +714,10 @@ pub async fn book_lab(
     now: OffsetDateTime,
 ) -> Result<PlanPreview, PlannerError> {
     let inputs = lab_inputs(ctx, actor, request, now).await?;
-    let (from, to) = LabInputs::window(request);
+    let (from, to) = Window::window(request);
     let mut transaction = locked_transaction(ctx.pool).await?;
     let calendar = load_calendar(&mut transaction, from, to).await?;
-    let planned = plan_request(request, &inputs, &calendar);
+    let planned = plan_request(request, &inputs, &calendar)?;
     let confirmed = planned.preview.decision == Decision::Approved;
     for week in &planned.weeks {
         insert_reservation(
@@ -615,17 +737,121 @@ pub async fn book_lab(
             )
             .await?;
         }
+        if !request.plan.is_automatic() {
+            save_overrides(
+                &mut transaction,
+                week.reservation.id,
+                &request.plan,
+                inputs.shaped.over_memory,
+                actor.id,
+                now,
+            )
+            .await?;
+        }
         audit(
             &mut transaction,
             actor.id,
             &format!("/api/planner/reservations/{}", week.reservation.id),
-            if confirmed { "booked" } else { "requested" },
+            &booked_what(confirmed, &request.plan),
             now,
         )
         .await?;
     }
     transaction.commit().await?;
     Ok(planned.preview)
+}
+
+fn booked_what(confirmed: bool, overrides: &PlanOverrides) -> String {
+    let what = if confirmed { "booked" } else { "requested" };
+    if overrides.is_automatic() {
+        what.to_owned()
+    } else {
+        format!("{what} with plan {}", describe_overrides(overrides))
+    }
+}
+
+pub(crate) fn describe_overrides(overrides: &PlanOverrides) -> String {
+    let show = |value: Option<u32>| value.map_or_else(|| "auto".to_owned(), |v| v.to_string());
+    let mut text = format!(
+        "students per share {}, groups {}, turn {} min, changeover {} min, seat cap {}",
+        show(overrides.students_per_share),
+        show(overrides.groups),
+        show(overrides.turn_minutes),
+        show(overrides.changeover_minutes),
+        show(overrides.seat_cap)
+    );
+    let reason = overrides.reason.trim();
+    if !reason.is_empty() {
+        text.push_str("; reason: ");
+        text.push_str(reason);
+    }
+    text
+}
+
+pub(crate) async fn save_overrides(
+    connection: &mut PgConnection,
+    reservation: Uuid,
+    overrides: &PlanOverrides,
+    over_memory: bool,
+    actor: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), PlannerError> {
+    if overrides.is_automatic() {
+        sqlx::query("DELETE FROM planner_lab_plans WHERE reservation_id = $1")
+            .bind(reservation)
+            .execute(&mut *connection)
+            .await?;
+        return Ok(());
+    }
+    let small = |value: Option<u32>| value.map(|v| i16::try_from(v).unwrap_or(i16::MAX));
+    let int = |value: Option<u32>| value.map(signed);
+    sqlx::query(
+        "INSERT INTO planner_lab_plans (reservation_id, students_per_share, groups, turn_minutes, changeover_minutes, seat_cap, over_memory, reason, updated_by, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (reservation_id) DO UPDATE SET students_per_share = $2, groups = $3, turn_minutes = $4,
+             changeover_minutes = $5, seat_cap = $6, over_memory = $7, reason = $8, updated_by = $9, updated_at = $10",
+    )
+    .bind(reservation)
+    .bind(small(overrides.students_per_share))
+    .bind(int(overrides.groups))
+    .bind(int(overrides.turn_minutes))
+    .bind(int(overrides.changeover_minutes))
+    .bind(int(overrides.seat_cap))
+    .bind(over_memory)
+    .bind(overrides.reason.trim())
+    .bind(actor)
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn stored_overrides(
+    pool: &PgPool,
+    reservation: Uuid,
+) -> Result<PlanOverrides, PlannerError> {
+    let row = sqlx::query(
+        "SELECT students_per_share, groups, turn_minutes, changeover_minutes, seat_cap, reason
+         FROM planner_lab_plans WHERE reservation_id = $1",
+    )
+    .bind(reservation)
+    .fetch_optional(pool)
+    .await?;
+    let Some(row) = row else {
+        return Ok(PlanOverrides::default());
+    };
+    let small: Option<i16> = row.try_get("students_per_share")?;
+    let int = |name: &str| -> Result<Option<u32>, PlannerError> {
+        Ok(row.try_get::<Option<i32>, _>(name)?.map(unsigned))
+    };
+    Ok(PlanOverrides {
+        students_per_share: small.map(|v| u32::try_from(v).unwrap_or(0)),
+        groups: int("groups")?,
+        turn_minutes: int("turn_minutes")?,
+        changeover_minutes: int("changeover_minutes")?,
+        seat_cap: int("seat_cap")?,
+        reason: row.try_get("reason")?,
+    })
 }
 
 async fn insert_reservation(
@@ -664,7 +890,7 @@ async fn insert_reservation(
     Ok(())
 }
 
-async fn insert_turns(
+pub(crate) async fn insert_turns(
     connection: &mut PgConnection,
     reservation: Uuid,
     turns: &[PlannedTurn],
@@ -1092,7 +1318,7 @@ pub async fn turns(ctx: Ctx<'_>, actor: Actor, id: Uuid) -> Result<Vec<Turn>, Pl
 struct ApproveInputs {
     settings: PlannerSettings,
     shares: Vec<String>,
-    lab: Option<(LabRequest, LabShape)>,
+    lab: Option<(LabRequest, LabShape, Shaped)>,
 }
 
 async fn approve_inputs(ctx: Ctx<'_>, current: &Stored) -> Result<ApproveInputs, PlannerError> {
@@ -1112,9 +1338,15 @@ async fn approve_inputs(ctx: Ctx<'_>, current: &Stored) -> Result<ApproveInputs,
             minutes: u32::try_from((reservation.ends_at - reservation.starts_at).whole_minutes())
                 .unwrap_or(0),
             repeat_weeks: 1,
+            plan: stored_overrides(ctx.pool, current.reservation.id).await?,
         };
         let shape = lab_shape(ctx, &request, &settings).await?;
-        Some((request, shape))
+        let trusted = Actor {
+            id: current.requested_by,
+            manager: true,
+        };
+        let shaped = shaped(&shape, &request.plan, trusted, settings.share_gb)?;
+        Some((request, shape, shaped))
     } else {
         None
     };
@@ -1152,15 +1384,16 @@ async fn approve(
             .execute(&mut *transaction)
             .await?;
     }
-    if let Some((request, shape)) = lab {
+    if let Some((request, shape, shaped)) = lab {
         let input = LabInput {
             students: &shape.students,
             starts_at: request.starts_at,
             minutes: request.minutes,
             gpu_minutes: shape.gpu_minutes,
-            slots_per_student: shape.slots,
+            slots_per_student: shaped.slots,
             shares,
             ignore_blocks: decision.override_blocks,
+            shape: shaped.shape,
         };
         let outcome = plan::plan_lab(&input, &calendar, settings, 100);
         let plan = outcome
@@ -1396,7 +1629,10 @@ pub(crate) async fn locked_transaction(
     }
 }
 
-async fn locked_state(connection: &mut PgConnection, id: Uuid) -> Result<State, PlannerError> {
+pub(crate) async fn locked_state(
+    connection: &mut PgConnection,
+    id: Uuid,
+) -> Result<State, PlannerError> {
     let state: Option<String> =
         sqlx::query_scalar("SELECT state::text FROM planner_reservations WHERE id = $1 FOR UPDATE")
             .bind(id)

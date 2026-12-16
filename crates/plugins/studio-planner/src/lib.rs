@@ -7,6 +7,7 @@ pub mod directory;
 pub mod error;
 pub mod gpus;
 mod http;
+pub mod lab_plan;
 pub mod live;
 mod live_http;
 pub mod plan;
@@ -100,6 +101,16 @@ impl Plugin for Planner {
                 "/reservations/{id}/turns",
                 VIEW,
                 get(http::turns).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/plan",
+                BOOK,
+                get(http::get_plan).put(http::put_plan).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/plan/preview",
+                BOOK,
+                post(http::preview_plan).layer(wired.clone()),
             )
             .route(
                 "/reservations/{id}/decide",
