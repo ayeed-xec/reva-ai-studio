@@ -78,6 +78,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'people.list_users': { label: 'See everyone who has signed in', group: 'People' },
   'people.manage_cohorts': { label: 'Create batches and choose who teaches them', group: 'People' },
   'people.request_compute': { label: 'Ask for more GPU hours', group: 'People' },
+  'people.request_batch': { label: 'Ask to be added to a batch', group: 'People' },
   'people.endorse_request': { label: 'Endorse a request for GPU hours', group: 'People' },
   'people.approve_request': { label: 'Approve a request for GPU hours', group: 'People' },
   'admin.configure': {
