@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -305,6 +305,34 @@ describe('one dataset', () => {
       await screen.findByText('Kannada reviews will be at ~/datasets/kannada-reviews/ the next time your notebook server starts.'),
     ).toBeInTheDocument();
     expect(added).toBe(true);
+  });
+
+  it('asks_before_deleting_a_dataset_and_deletes_only_on_confirm', async () => {
+    let deleted = 0;
+    server.use(
+      person(['datasets.use']),
+      serveApi(`/api/datasets/datasets/${mineId}`, detail()),
+      serveApi(`/api/datasets/datasets/${mineId}/preview`, preview),
+      http.delete(`*/api/datasets/datasets/${mineId}`, () => {
+        deleted += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user, router } = renderStudio({ plugins, nav, path: `/datasets/${mineId}` });
+
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Delete Kannada reviews?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(deleted).toBe(0);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    dialog = await screen.findByRole('dialog', { name: 'Delete Kannada reviews?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/datasets');
+    });
+    expect(deleted).toBe(1);
   });
 
   it('saves_a_reupload_as_a_new_version', async () => {

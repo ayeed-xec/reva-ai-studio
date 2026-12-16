@@ -1,13 +1,13 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { QueryStatus } from "../../shell/QueryStatus";
-import { Button } from "../../ui/Button";
-import { ReasonDialog } from "../../ui/Dialog";
-import { Field, TextInput } from "../../ui/Field";
-import { PageHead } from "../../ui/PageHead";
-import { Panel } from "../../ui/Panel";
-import { Table } from "../../ui/Table";
-import { EmptyState } from "../../ui/states";
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { QueryStatus } from '../../shell/QueryStatus';
+import { Button } from '../../ui/Button';
+import { ReasonDialog } from '../../ui/Dialog';
+import { Field, TextInput } from '../../ui/Field';
+import { PageHead } from '../../ui/PageHead';
+import { Panel } from '../../ui/Panel';
+import { Table } from '../../ui/Table';
+import { EmptyState } from '../../ui/states';
 import {
   blockTime,
   calendarQuery,
@@ -16,7 +16,7 @@ import {
   stateLabels,
   toIso,
   type Reservation,
-} from "./api";
+} from './api';
 
 function mondayOf(day: Date): Date {
   const start = new Date(day);
@@ -34,21 +34,21 @@ export default function CalendarPage() {
   const calendar = useQuery(
     calendarQuery(from.toISOString(), to.toISOString()),
   );
-  const [blockFrom, setBlockFrom] = useState("");
-  const [blockTo, setBlockTo] = useState("");
-  const [blockReason, setBlockReason] = useState("");
+  const [blockFrom, setBlockFrom] = useState('');
+  const [blockTo, setBlockTo] = useState('');
+  const [blockReason, setBlockReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [declining, setDeclining] = useState<Reservation | null>(null);
 
   async function refresh() {
-    await client.invalidateQueries({ queryKey: ["planner", "calendar"] });
+    await client.invalidateQueries({ queryKey: ['planner', 'calendar'] });
   }
 
   async function onBlock(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    if (blockFrom === "" || blockTo === "" || blockReason.trim() === "") {
-      setError("Give a start, an end and a reason for the block.");
+    if (blockFrom === '' || blockTo === '' || blockReason.trim() === '') {
+      setError('Give a start, an end and a reason for the block.');
       return;
     }
     try {
@@ -57,11 +57,11 @@ export default function CalendarPage() {
         endsAt: toIso(blockTo),
         reason: blockReason,
       });
-      setBlockReason("");
+      setBlockReason('');
       await refresh();
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "The block failed.",
+        failure instanceof Error ? failure.message : 'The block failed.',
       );
     }
   }
@@ -69,7 +69,7 @@ export default function CalendarPage() {
   async function onDecide(
     reservation: Reservation,
     approve: boolean,
-    reason = "",
+    reason = '',
   ) {
     setError(null);
     try {
@@ -77,7 +77,7 @@ export default function CalendarPage() {
       await refresh();
     } catch (failure) {
       setError(
-        failure instanceof Error ? failure.message : "The decision failed.",
+        failure instanceof Error ? failure.message : 'The decision failed.',
       );
     }
   }
@@ -140,25 +140,25 @@ export default function CalendarPage() {
               rowKey={(item) => item.id}
               columns={[
                 {
-                  header: "When",
+                  header: 'When',
                   cell: (item) => new Date(item.startsAt).toLocaleString(),
                 },
                 {
-                  header: "Until",
+                  header: 'Until',
                   cell: (item) => new Date(item.endsAt).toLocaleTimeString(),
                 },
-                { header: "Kind", cell: (item) => kindLabels[item.kind] },
-                { header: "Title", cell: (item) => item.title },
-                { header: "State", cell: (item) => stateLabels[item.state] },
+                { header: 'Kind', cell: (item) => kindLabels[item.kind] },
+                { header: 'Title', cell: (item) => item.title },
+                { header: 'State', cell: (item) => stateLabels[item.state] },
                 {
-                  header: "GPU minutes",
+                  header: 'GPU minutes',
                   cell: (item) =>
                     `${String(item.gpuMinutesNeeded)} of ${String(item.gpuMinutesOffered)}`,
                 },
                 {
-                  header: "Decision",
+                  header: 'Decision',
                   cell: (item) =>
-                    item.state === "requested" ? (
+                    item.state === 'requested' ? (
                       <div className="flex flex-wrap gap-1.5">
                         <Button
                           size="sm"

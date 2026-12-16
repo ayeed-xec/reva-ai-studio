@@ -108,6 +108,41 @@ describe('requests (admin)', () => {
     expect(screen.queryByText('The requests could not be loaded')).not.toBeInTheDocument();
   });
 
+  it('asks_once_and_does_not_retry_a_section_that_is_not_served', async () => {
+    let asked = 0;
+    server.use(
+      admin(['people.approve_request', 'queue.approve_window']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      http.get('*/api/queue/window-requests', () => {
+        asked += 1;
+        return HttpResponse.json({ code: 'not_found', message: 'There is nothing at this address.' }, { status: 404 });
+      }),
+    );
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(asked).toBe(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(asked).toBe(1);
+  });
+
+  it('shows_the_error_state_when_a_section_fails_with_a_server_error', async () => {
+    server.use(
+      admin(['people.approve_request', 'queue.approve_window']),
+      serveApi('/api/people/grants/approvals', { requests: [] }),
+      http.get('*/api/queue/window-requests', () =>
+        HttpResponse.json({ code: 'internal', message: 'Something broke.' }, { status: 500 }),
+      ),
+    );
+    renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    expect(await screen.findByRole('heading', { name: 'Whole-GPU time' })).toBeInTheDocument();
+    expect(await screen.findByText('The requests could not be loaded', {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+  }, 15000);
+
   it.each(['/admin/gpu-hours', '/admin/whole-gpu'])('sends_the_old_address_%s_to_requests', async (path) => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     const { router } = renderStudio({ plugins, nav: adminNav, path });
