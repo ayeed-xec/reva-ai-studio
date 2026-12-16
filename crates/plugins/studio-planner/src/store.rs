@@ -114,10 +114,10 @@ pub async fn save_settings(
     }
     let value =
         serde_json::to_value(settings).map_err(|error| PlannerError::Invalid(error.to_string()))?;
+    let mut transaction = locked_transaction(pool).await?;
     ctx.directory
         .save_setting(pool, SETTINGS_NAME, value, actor.id, now)
         .await?;
-    let mut transaction = pool.begin().await?;
     audit(
         &mut transaction,
         actor.id,
@@ -164,7 +164,7 @@ pub async fn save_approval_rules(
             "Each rule needs a role and a threshold between 1 and 100 percent.".to_owned(),
         ));
     }
-    let mut transaction = pool.begin().await?;
+    let mut transaction = locked_transaction(pool).await?;
     for rule in rules {
         sqlx::query(
             "INSERT INTO planner_approval_rules (role_key, mode, threshold_percent, updated_at)
@@ -217,11 +217,10 @@ async fn rule_for(
 }
 
 async fn load_calendar(
-    ctx: Ctx<'_>,
+    connection: &mut PgConnection,
     from: OffsetDateTime,
     to: OffsetDateTime,
 ) -> Result<Calendar, PlannerError> {
-    let pool = ctx.pool;
     let turns = sqlx::query(
         "SELECT share_id, slot, user_id, starts_at, ends_at FROM planner_turns
          WHERE state IN ('planned', 'notified', 'active')
@@ -229,7 +228,7 @@ async fn load_calendar(
     )
     .bind(from)
     .bind(to)
-    .fetch_all(pool)
+    .fetch_all(&mut *connection)
     .await?;
     let blocks = sqlx::query(
         "SELECT starts_at, ends_at FROM planner_reservations
@@ -238,7 +237,7 @@ async fn load_calendar(
     )
     .bind(from)
     .bind(to)
-    .fetch_all(pool)
+    .fetch_all(&mut *connection)
     .await?;
     let mut calendar = Calendar::default();
     for row in &turns {
@@ -432,23 +431,56 @@ async fn check_lab_access(
     Ok(())
 }
 
-async fn plan_request(
+struct LabInputs {
+    settings: PlannerSettings,
+    shape: LabShape,
+    shares: Vec<String>,
+    mode: ApprovalMode,
+    threshold: u32,
+}
+
+impl LabInputs {
+    fn window(request: &LabRequest) -> (OffsetDateTime, OffsetDateTime) {
+        let weeks_count = request.repeat_weeks.max(1);
+        (
+            request.starts_at - Duration::days(1),
+            request.starts_at + Duration::weeks(i64::from(weeks_count)) + Duration::days(15),
+        )
+    }
+}
+
+async fn lab_inputs(
     ctx: Ctx<'_>,
     actor: Actor,
     request: &LabRequest,
     now: OffsetDateTime,
-) -> Result<Planned, PlannerError> {
+) -> Result<LabInputs, PlannerError> {
     validate_lab(request)?;
     check_lab_access(ctx, actor, request).await?;
     let settings = settings(ctx).await?;
     let shape = lab_shape(ctx, request, &settings).await?;
     let shares = shares(ctx, &settings).await?;
     let (mode, threshold) = rule_for(ctx, actor.id, now).await?;
+    Ok(LabInputs {
+        settings,
+        shape,
+        shares,
+        mode,
+        threshold,
+    })
+}
+
+fn plan_request(request: &LabRequest, inputs: &LabInputs, loaded: &Calendar) -> Planned {
+    let LabInputs {
+        settings,
+        shape,
+        shares,
+        mode,
+        threshold,
+    } = inputs;
+    let (mode, threshold) = (*mode, *threshold);
     let weeks_count = request.repeat_weeks.max(1);
-    let horizon_end =
-        request.starts_at + Duration::weeks(i64::from(weeks_count)) + Duration::days(15);
-    let mut calendar =
-        load_calendar(ctx, request.starts_at - Duration::days(1), horizon_end).await?;
+    let mut calendar = loaded.clone();
     let series_id = (weeks_count > 1).then(Uuid::new_v4);
     let mut weeks = Vec::new();
     let mut first_failure = None;
@@ -460,10 +492,10 @@ async fn plan_request(
             minutes: request.minutes,
             gpu_minutes: shape.gpu_minutes,
             slots_per_student: shape.slots,
-            shares: &shares,
+            shares,
             ignore_blocks: false,
         };
-        let outcome = plan::plan_lab(&input, &calendar, &settings, threshold);
+        let outcome = plan::plan_lab(&input, &calendar, settings, threshold);
         if !outcome.fits() && first_failure.is_none() {
             first_failure = Some(input.clone());
         }
@@ -500,9 +532,7 @@ async fn plan_request(
             reason: "The lab needs more GPU memory than one share holds.".to_owned(),
         }
     } else if let Some(failed) = first_failure {
-        let calendar =
-            load_calendar(ctx, request.starts_at - Duration::days(1), horizon_end).await?;
-        let options = alternatives(&failed, &calendar, &settings, threshold, shape.slots);
+        let options = alternatives(&failed, loaded, settings, threshold, shape.slots);
         warnings.extend(conflict_warnings(&weeks));
         Decision::Alternatives { options }
     } else if mode == ApprovalMode::Automatic {
@@ -528,11 +558,11 @@ async fn plan_request(
         decision,
         warnings,
     };
-    Ok(Planned {
+    Planned {
         preview,
         weeks,
         gpu_experiment: shape.gpu_experiment,
-    })
+    }
 }
 
 pub async fn preview(
@@ -541,7 +571,12 @@ pub async fn preview(
     request: &LabRequest,
     now: OffsetDateTime,
 ) -> Result<PlanPreview, PlannerError> {
-    Ok(plan_request(ctx, actor, request, now).await?.preview)
+    let inputs = lab_inputs(ctx, actor, request, now).await?;
+    let (from, to) = LabInputs::window(request);
+    let mut connection = ctx.pool.acquire().await?;
+    let calendar = load_calendar(&mut connection, from, to).await?;
+    drop(connection);
+    Ok(plan_request(request, &inputs, &calendar).preview)
 }
 
 pub async fn book_lab(
@@ -550,10 +585,11 @@ pub async fn book_lab(
     request: &LabRequest,
     now: OffsetDateTime,
 ) -> Result<PlanPreview, PlannerError> {
-    let pool = ctx.pool;
-    let mut transaction = pool.begin().await?;
-    lock_calendar(&mut transaction).await?;
-    let planned = plan_request(ctx, actor, request, now).await?;
+    let inputs = lab_inputs(ctx, actor, request, now).await?;
+    let (from, to) = LabInputs::window(request);
+    let mut transaction = locked_transaction(ctx.pool).await?;
+    let calendar = load_calendar(&mut transaction, from, to).await?;
+    let planned = plan_request(request, &inputs, &calendar);
     let confirmed = planned.preview.decision == Decision::Approved;
     for week in &planned.weeks {
         insert_reservation(
@@ -713,12 +749,11 @@ fn personal_turn(
 }
 
 async fn practice_limit(
-    ctx: Ctx<'_>,
+    connection: &mut PgConnection,
     actor: Actor,
     request: &PersonalRequest,
     settings: &PlannerSettings,
 ) -> Result<(), PlannerError> {
-    let pool = ctx.pool;
     let week = week_start(request.starts_at);
     let windows: Vec<(OffsetDateTime, OffsetDateTime)> = sqlx::query_as(
         "SELECT starts_at, ends_at FROM planner_reservations
@@ -729,7 +764,7 @@ async fn practice_limit(
     .bind(week)
     .bind(week + Duration::weeks(1))
     .bind(text_of(&request.kind))
-    .fetch_all(pool)
+    .fetch_all(&mut *connection)
     .await?;
     let used: i64 = windows
         .iter()
@@ -801,8 +836,9 @@ pub async fn request(
     let settings = settings(ctx).await?;
     let ends_at = plan::ends(request.starts_at, request.minutes);
     check_request(ctx, actor, request, &settings, now).await?;
-    let mut transaction = pool.begin().await?;
-    lock_calendar(&mut transaction).await?;
+    let (mode, _) = rule_for(ctx, actor.id, now).await?;
+    let shares = shares(ctx, &settings).await?;
+    let mut transaction = locked_transaction(pool).await?;
     let open: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM planner_reservations
          WHERE requested_by = $1 AND kind IN ('practice', 'personal', 'catch_up')
@@ -818,11 +854,9 @@ pub async fn request(
         )));
     }
     if matches!(request.kind, Kind::Practice | Kind::Personal) {
-        practice_limit(ctx, actor, request, &settings).await?;
+        practice_limit(&mut transaction, actor, request, &settings).await?;
     }
-    let (mode, _) = rule_for(ctx, actor.id, now).await?;
-    let shares = shares(ctx, &settings).await?;
-    let calendar = load_calendar(ctx, request.starts_at, ends_at).await?;
+    let calendar = load_calendar(&mut transaction, request.starts_at, ends_at).await?;
     let turn = personal_turn(
         &calendar,
         &shares,
@@ -939,7 +973,7 @@ pub async fn block(
         series_id: None,
         reason: reason.to_owned(),
     };
-    let mut transaction = pool.begin().await?;
+    let mut transaction = locked_transaction(pool).await?;
     insert_reservation(&mut transaction, &reservation, actor.id, None, Some(now)).await?;
     audit(
         &mut transaction,
@@ -1049,26 +1083,17 @@ pub async fn turns(ctx: Ctx<'_>, actor: Actor, id: Uuid) -> Result<Vec<Turn>, Pl
         .collect()
 }
 
-async fn approve(
-    ctx: Ctx<'_>,
-    transaction: &mut PgConnection,
-    id: Uuid,
-    current: &Stored,
-    decision: &DecideRequest,
-    reason: &str,
-) -> Result<(), PlannerError> {
+struct ApproveInputs {
+    settings: PlannerSettings,
+    shares: Vec<String>,
+    lab: Option<(LabRequest, LabShape)>,
+}
+
+async fn approve_inputs(ctx: Ctx<'_>, current: &Stored) -> Result<ApproveInputs, PlannerError> {
     let settings = settings(ctx).await?;
     let shares = shares(ctx, &settings).await?;
     let reservation = &current.reservation;
-    let calendar = load_calendar(ctx, reservation.starts_at, reservation.ends_at).await?;
-    if decision.override_blocks {
-        sqlx::query("UPDATE planner_reservations SET override = true, reason = $2 WHERE id = $1")
-            .bind(id)
-            .bind(reason)
-            .execute(&mut *transaction)
-            .await?;
-    }
-    if reservation.kind == Kind::Lab {
+    let lab = if reservation.kind == Kind::Lab {
         let (lab_id, lab_version) = current.lab.ok_or_else(|| {
             PlannerError::Conflict("This lab booking has no lab recorded.".to_owned())
         })?;
@@ -1083,16 +1108,55 @@ async fn approve(
             repeat_weeks: 1,
         };
         let shape = lab_shape(ctx, &request, &settings).await?;
+        Some((request, shape))
+    } else {
+        None
+    };
+    Ok(ApproveInputs {
+        settings,
+        shares,
+        lab,
+    })
+}
+
+async fn approve(
+    transaction: &mut PgConnection,
+    id: Uuid,
+    current: &Stored,
+    decision: &DecideRequest,
+    reason: &str,
+    inputs: &ApproveInputs,
+) -> Result<(), PlannerError> {
+    let ApproveInputs {
+        settings,
+        shares,
+        lab,
+    } = inputs;
+    let reservation = &current.reservation;
+    let calendar = load_calendar(
+        &mut *transaction,
+        reservation.starts_at,
+        reservation.ends_at,
+    )
+    .await?;
+    if decision.override_blocks {
+        sqlx::query("UPDATE planner_reservations SET override = true, reason = $2 WHERE id = $1")
+            .bind(id)
+            .bind(reason)
+            .execute(&mut *transaction)
+            .await?;
+    }
+    if let Some((request, shape)) = lab {
         let input = LabInput {
             students: &shape.students,
             starts_at: request.starts_at,
             minutes: request.minutes,
             gpu_minutes: shape.gpu_minutes,
             slots_per_student: shape.slots,
-            shares: &shares,
+            shares,
             ignore_blocks: decision.override_blocks,
         };
-        let outcome = plan::plan_lab(&input, &calendar, &settings, 100);
+        let outcome = plan::plan_lab(&input, &calendar, settings, 100);
         let plan = outcome
             .plan
             .as_ref()
@@ -1113,7 +1177,7 @@ async fn approve(
         let user = reservation.user_id.unwrap_or(current.requested_by);
         let turn = personal_turn(
             &calendar,
-            &shares,
+            shares,
             user,
             reservation.starts_at,
             reservation.ends_at,
@@ -1147,15 +1211,19 @@ pub async fn decide(
             "Give a reason when declining or overriding a block.".to_owned(),
         ));
     }
-    let mut transaction = pool.begin().await?;
-    lock_calendar(&mut transaction).await?;
+    let inputs = if decision.approve {
+        Some(approve_inputs(ctx, &current).await?)
+    } else {
+        None
+    };
+    let mut transaction = locked_transaction(pool).await?;
     if locked_state(&mut transaction, id).await? != State::Requested {
         return Err(PlannerError::Conflict(
             "This request was decided or cancelled meanwhile.".to_owned(),
         ));
     }
-    if decision.approve {
-        approve(ctx, &mut transaction, id, &current, decision, reason).await?;
+    if let Some(inputs) = &inputs {
+        approve(&mut transaction, id, &current, decision, reason, inputs).await?;
     }
     sqlx::query(
         "UPDATE planner_reservations SET state = $2::planner_state, decided_by = $3, decided_at = $4,
@@ -1296,11 +1364,30 @@ pub async fn booked_during(
     Ok(people)
 }
 
-async fn lock_calendar(connection: &mut PgConnection) -> Result<(), PlannerError> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('planner_calendar'))")
-        .execute(&mut *connection)
-        .await?;
-    Ok(())
+const LOCK_ATTEMPTS: u32 = 3;
+
+async fn locked_transaction(
+    pool: &PgPool,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, PlannerError> {
+    let mut attempt = 1;
+    loop {
+        let mut transaction = pool.begin().await?;
+        sqlx::query("SET LOCAL lock_timeout = '4s'")
+            .execute(&mut *transaction)
+            .await?;
+        match sqlx::query("SELECT pg_advisory_xact_lock(hashtext('planner_calendar'))")
+            .execute(&mut *transaction)
+            .await
+            .map_err(PlannerError::from)
+        {
+            Ok(_) => return Ok(transaction),
+            Err(PlannerError::Busy(_)) if attempt < LOCK_ATTEMPTS => {
+                drop(transaction);
+                attempt += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 async fn locked_state(connection: &mut PgConnection, id: Uuid) -> Result<State, PlannerError> {
