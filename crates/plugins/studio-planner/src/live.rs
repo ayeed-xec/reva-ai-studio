@@ -435,7 +435,10 @@ mod tests {
         ];
         assert_eq!(free_slots(&taken, 0, at(10), at(20)), [1, 2, 3]);
         assert_eq!(free_slots(&taken, 0, at(25), at(35)), [1, 3]);
-        assert_eq!(free_slots(&taken, 0, at(30), at(30) + Duration::seconds(1)), [0, 1, 3]);
+        assert_eq!(
+            free_slots(&taken, 0, at(30), at(30) + Duration::seconds(1)),
+            [0, 1, 3]
+        );
         assert_eq!(free_slots(&taken, 1, at(0), at(60)), [0, 2, 3]);
     }
 

@@ -61,7 +61,8 @@ pub(crate) async fn classes(
     Extension(wiring): Wired,
     caller: Caller,
 ) -> Result<Json<Classes>, PlannerError> {
-    let classes = store::my_classes(ctx(&state, &wiring), actor(&caller), state.clock.now()).await?;
+    let classes =
+        store::my_classes(ctx(&state, &wiring), actor(&caller), state.clock.now()).await?;
     Ok(Json(Classes { classes }))
 }
 

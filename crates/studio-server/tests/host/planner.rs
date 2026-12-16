@@ -389,10 +389,12 @@ async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> T
             .await?;
     }
     let cohort = Uuid::now_v7();
-    sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Generated batch', 1)")
-        .bind(cohort)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Generated batch', 1)",
+    )
+    .bind(cohort)
+    .execute(pool)
+    .await?;
     sqlx::query(
         "INSERT INTO role_assignments (id, user_id, role_id, scope, scope_id, source)
          SELECT gen_random_uuid(), $1, roles.id, 'batch', $2, 'admin' FROM roles WHERE roles.key = 'batch_teacher'",
@@ -443,15 +445,27 @@ async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> T
     let as_mentor = || Some(Caller::new(UserId::from_uuid(mentor), [VIEW, BOOK]));
     let live_path = format!("/api/planner/reservations/{reservation}/live");
 
-    let seen = host.send(Method::GET, &live_path, as_mentor(), None).await?;
+    let seen = host
+        .send(Method::GET, &live_path, as_mentor(), None)
+        .await?;
     assert_eq!(seen.status, StatusCode::OK, "{}", seen.text);
     assert_eq!(seen.json()?["students"][0]["status"], "not_joined");
     let by_student = host
-        .send(Method::GET, &live_path, Some(Caller::new(UserId::from_uuid(student), [VIEW])), None)
+        .send(
+            Method::GET,
+            &live_path,
+            Some(Caller::new(UserId::from_uuid(student), [VIEW])),
+            None,
+        )
         .await?;
     assert_eq!(by_student.status, StatusCode::FORBIDDEN);
     let by_other = host
-        .send(Method::GET, &live_path, Some(Caller::new(UserId::from_uuid(other), [VIEW, BOOK])), None)
+        .send(
+            Method::GET,
+            &live_path,
+            Some(Caller::new(UserId::from_uuid(other), [VIEW, BOOK])),
+            None,
+        )
         .await?;
     assert_eq!(by_other.status, StatusCode::FORBIDDEN, "{}", by_other.text);
 
@@ -465,9 +479,17 @@ async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> T
         .await?;
     assert_eq!(sent.status, StatusCode::OK, "{}", sent.text);
     let mine = host
-        .send(Method::GET, "/api/planner/messages", Some(Caller::new(UserId::from_uuid(student), [VIEW])), None)
+        .send(
+            Method::GET,
+            "/api/planner/messages",
+            Some(Caller::new(UserId::from_uuid(student), [VIEW])),
+            None,
+        )
         .await?;
-    assert_eq!(mine.json()?["messages"][0]["body"], "Bring your dataset notes.");
+    assert_eq!(
+        mine.json()?["messages"][0]["body"],
+        "Bring your dataset notes."
+    );
     let told = inbox_of(&host, &runner, student, "decisions.mentor_message").await?;
     assert_eq!(told.len(), 1, "{told:?}");
 
@@ -512,7 +534,9 @@ async fn students_see_their_practice_quota_and_requests() -> TestResult {
         .execute(host.pool())
         .await?;
     let caller = || Some(Caller::new(UserId::from_uuid(student), [REQUEST]));
-    let empty = host.send(Method::GET, "/api/planner/practice", caller(), None).await?;
+    let empty = host
+        .send(Method::GET, "/api/planner/practice", caller(), None)
+        .await?;
     assert_eq!(empty.status, StatusCode::OK, "{}", empty.text);
     assert_eq!(empty.json()?["remainingMinutes"], 60);
     let now = host.clock.now();
@@ -531,7 +555,10 @@ async fn students_see_their_practice_quota_and_requests() -> TestResult {
         )
         .await?;
     assert_eq!(asked.status, StatusCode::OK, "{}", asked.text);
-    let summary = host.send(Method::GET, "/api/planner/practice", caller(), None).await?.json()?;
+    let summary = host
+        .send(Method::GET, "/api/planner/practice", caller(), None)
+        .await?
+        .json()?;
     let monday = |at: time::OffsetDateTime| {
         at.date() - Duration::days(i64::from(at.weekday().number_days_from_monday()))
     };

@@ -97,6 +97,8 @@ export const handlers = [
     email_ready: true,
   }),
   serveApi("/api/labs/assigned", { labs: [] }),
+  serveApi("/api/planner/messages", { messages: [] }),
+  serveApi("/api/planner/practice", { weekMinutes: 60, usedMinutes: 0, remainingMinutes: 60, weekStartsAt: "2027-01-04T00:00:00Z", requests: [] }),
   serveApi("/api/chat/models", { models: [{ id: studentModel, tier: 'student' }], tiers: [], embedding_models: [] }),
   serveApi("/api/chat/tutoring/batches/:batch", { strictness: "standard", can_set: true }),
   serveApi("/api/chat/notebook-ai/batches/:batch/usage", { students: [] }),

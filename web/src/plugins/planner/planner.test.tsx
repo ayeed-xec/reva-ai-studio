@@ -7,7 +7,9 @@ import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type {
+  Attendance,
   BlockRequest,
+  LiveClass,
   LabRequest,
   PersonalRequest,
   PlanPreview,
@@ -325,5 +327,251 @@ describe('practice requests', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'limited to 60 minutes a week',
     );
+  });
+});
+
+const liveId = '44444444-4444-4444-8444-444444444444';
+const ana = '55555555-5555-4555-8555-555555555555';
+const ben = '66666666-6666-4666-8666-666666666666';
+
+const liveClass: LiveClass = {
+  reservationId: liveId,
+  title: 'Image classification',
+  labId,
+  cohortId,
+  startsAt: '2027-01-04T09:00:00Z',
+  endsAt: '2027-01-04T12:00:00Z',
+  running: true,
+  stuckMinutes: 10,
+  counts: { notJoined: 0, onCpu: 0, onGpu: 1, waiting: 0, stuck: 1, finished: 0 },
+  students: [
+    {
+      userId: ana,
+      name: 'Ana Generated',
+      rollNumber: 'R01',
+      status: 'on_gpu',
+      waiting: false,
+      turn: {
+        id: '77777777-7777-4777-8777-777777777777',
+        state: 'active',
+        startsAt: '2027-01-04T09:00:00Z',
+        endsAt: '2027-01-04T09:30:00Z',
+      },
+      lastActiveAt: '2027-01-04T09:10:00Z',
+      checksRun: 2,
+      failedRecently: 0,
+      submitted: false,
+      gpuMinutes: 10,
+    },
+    {
+      userId: ben,
+      name: 'Ben Generated',
+      rollNumber: 'R02',
+      status: 'stuck',
+      waiting: false,
+      turn: null,
+      lastActiveAt: null,
+      checksRun: 0,
+      failedRecently: 3,
+      submitted: false,
+      gpuMinutes: 0,
+    },
+  ],
+  messages: [],
+};
+
+const attendance: Attendance = {
+  reservationId: liveId,
+  title: 'Image classification',
+  confirmedAt: null,
+  confirmedBy: null,
+  rows: [
+    {
+      userId: ana,
+      name: 'Ana Generated',
+      rollNumber: 'R01',
+      autoPresent: true,
+      autoCompleted: false,
+      present: true,
+      completed: false,
+      cpuMinutes: 20,
+      gpuMinutes: 10,
+      checksRun: 2,
+      submitted: false,
+      note: '',
+      corrected: false,
+    },
+    {
+      userId: ben,
+      name: 'Ben Generated',
+      rollNumber: 'R02',
+      autoPresent: false,
+      autoCompleted: false,
+      present: false,
+      completed: false,
+      cpuMinutes: 0,
+      gpuMinutes: 0,
+      checksRun: 0,
+      submitted: false,
+      note: '',
+      corrected: false,
+    },
+  ],
+};
+
+describe('live class', () => {
+  it('shows_each_student_status_and_messages_and_extends', async () => {
+    const messages: unknown[] = [];
+    const extended: unknown[] = [];
+    const swapped: unknown[] = [];
+    server.use(
+      serveApi(`/api/planner/reservations/${liveId}/live`, liveClass),
+      serveApi(`/api/planner/reservations/${liveId}/attendance`, attendance),
+      http.post(`*/api/planner/reservations/${liveId}/live/messages`, async ({ request }) => {
+        const body = (await request.json()) as { studentId: string; body: string };
+        messages.push(body);
+        return HttpResponse.json({
+          id: '88888888-8888-4888-8888-888888888888',
+          reservationId: liveId,
+          studentId: body.studentId,
+          senderId: ana,
+          title: 'Image classification',
+          body: body.body,
+          sentAt: '2027-01-04T09:12:00Z',
+        });
+      }),
+      http.post(`*/api/planner/reservations/${liveId}/live/extend`, async ({ request }) => {
+        extended.push(await request.json());
+        return HttpResponse.json({ endsAt: '2027-01-04T09:40:00Z' });
+      }),
+      http.post(`*/api/planner/reservations/${liveId}/live/swap`, async ({ request }) => {
+        swapped.push(await request.json());
+        return HttpResponse.json(
+          { code: 'calendar_conflict', message: 'A turn that has started cannot be swapped.' },
+          { status: 409 },
+        );
+      }),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: navFor('Faculty', '/planner/live', 'Live class'),
+      path: `/planner/live/${liveId}`,
+    });
+
+    const table = await screen.findByRole('table', { name: 'Students' });
+    expect(within(table).getByText('On GPU')).toBeInTheDocument();
+    expect(within(table).getByText('Stuck')).toBeInTheDocument();
+    await user.click(within(table).getByRole('button', { name: 'Help Ana Generated' }));
+    expect(screen.getByRole('link', { name: 'View notebook (read-only)' })).toHaveAttribute(
+      'href',
+      `/notebooks/${labId}/students/${ana}`,
+    );
+    await user.type(screen.getByLabelText('Message'), 'Lower the batch size.');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    expect(await screen.findByText('Message sent to Ana Generated.')).toBeInTheDocument();
+    expect(messages).toEqual([{ studentId: ana, body: 'Lower the batch size.' }]);
+
+    await user.clear(screen.getByLabelText('Minutes'));
+    await user.type(screen.getByLabelText('Minutes'), '10');
+    await user.click(screen.getByRole('button', { name: 'Extend turn' }));
+    expect(await screen.findByText(/The turn now ends at/)).toBeInTheDocument();
+    expect(extended).toEqual([{ studentId: ana, minutes: 10 }]);
+
+    await user.selectOptions(screen.getByLabelText('Swap turns with'), ben);
+    await user.click(screen.getByRole('button', { name: 'Swap turns' }));
+    expect(await screen.findByText('A turn that has started cannot be swapped.')).toBeInTheDocument();
+    expect(swapped).toEqual([{ firstStudentId: ana, secondStudentId: ben }]);
+  });
+
+  it('corrects_and_confirms_attendance', async () => {
+    const saved: unknown[] = [];
+    server.use(
+      serveApi(`/api/planner/reservations/${liveId}/live`, liveClass),
+      serveApi(`/api/planner/reservations/${liveId}/attendance`, attendance),
+      http.put(`*/api/planner/reservations/${liveId}/attendance`, async ({ request }) => {
+        saved.push(await request.json());
+        return HttpResponse.json({
+          ...attendance,
+          confirmedAt: '2027-01-04T12:05:00Z',
+          confirmedBy: ana,
+          rows: attendance.rows.map((row) =>
+            row.userId === ben ? { ...row, present: true, corrected: true } : row,
+          ),
+        });
+      }),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: navFor('Faculty', '/planner/live', 'Live class'),
+      path: `/planner/live/${liveId}`,
+    });
+
+    const present = await screen.findByRole('checkbox', { name: 'Ben Generated present' });
+    expect(present).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Ana Generated present' })).toBeChecked();
+    await user.click(present);
+    await user.type(screen.getByRole('textbox', { name: 'Ben Generated note' }), 'Used a lab PC');
+    await user.click(screen.getByRole('button', { name: 'Confirm attendance' }));
+    expect(await screen.findByText('Attendance confirmed.')).toBeInTheDocument();
+    expect(saved).toEqual([
+      {
+        entries: [{ userId: ben, present: true, completed: false, note: 'Used a lab PC' }],
+        confirm: true,
+      },
+    ]);
+    expect(await screen.findByText(/^Confirmed /)).toBeInTheDocument();
+  });
+
+  it('lists_the_labs_a_mentor_can_run', async () => {
+    server.use(
+      serveApi('/api/planner/live', {
+        classes: [
+          {
+            reservationId: liveId,
+            title: 'Image classification',
+            cohortId,
+            startsAt: '2027-01-04T09:00:00Z',
+            endsAt: '2027-01-04T12:00:00Z',
+            running: true,
+          },
+        ],
+      }),
+    );
+    renderStudio({
+      plugins,
+      nav: navFor('Faculty', '/planner/live', 'Live class'),
+      path: '/planner/live',
+    });
+    expect(await screen.findByRole('link', { name: 'Image classification' })).toHaveAttribute(
+      'href',
+      `/planner/live/${liveId}`,
+    );
+    expect(screen.getByText('Running')).toBeInTheDocument();
+  });
+});
+
+describe('practice allowance', () => {
+  it('shows_minutes_used_and_left_and_why_a_request_was_declined', async () => {
+    server.use(
+      serveApi('/api/planner/calendar', []),
+      serveApi('/api/planner/practice', {
+        weekMinutes: 60,
+        usedMinutes: 20,
+        remainingMinutes: 40,
+        weekStartsAt: '2027-01-04T00:00:00Z',
+        requests: [
+          { ...reservation, kind: 'practice', state: 'declined', title: 'Practice', reason: 'The lab is full' },
+        ],
+      }),
+    );
+    renderStudio({
+      plugins,
+      nav: navFor('Student', '/planner/practice', 'Practice requests'),
+      path: '/planner/practice',
+    });
+    expect(await screen.findByText('20 of 60 minutes used')).toBeInTheDocument();
+    expect(screen.getByText('40 minutes')).toBeInTheDocument();
+    const mine = screen.getByRole('list', { name: 'My requests' });
+    expect(within(mine).getByText(/Declined. Reason: The lab is full/)).toBeInTheDocument();
   });
 });

@@ -22,11 +22,7 @@ fn forbidden() -> PlannerError {
     )
 }
 
-pub(crate) async fn class_of(
-    ctx: Ctx<'_>,
-    actor: Actor,
-    id: Uuid,
-) -> Result<Stored, PlannerError> {
+pub(crate) async fn class_of(ctx: Ctx<'_>, actor: Actor, id: Uuid) -> Result<Stored, PlannerError> {
     let current = stored(ctx, id).await?;
     if current.reservation.kind != Kind::Lab {
         return Err(PlannerError::NotFound(
@@ -317,11 +313,7 @@ pub async fn live(
         .people
         .iter()
         .map(|person| {
-            let facts = gathered
-                .facts
-                .get(&person.id)
-                .copied()
-                .unwrap_or_default();
+            let facts = gathered.facts.get(&person.id).copied().unwrap_or_default();
             LiveStudent {
                 user_id: person.id,
                 name: person.name.clone(),
@@ -331,7 +323,9 @@ pub async fn live(
                 turn: shown_turn(&gathered.turns, person.id, now),
                 last_active_at: facts.last_active_at(),
                 checks_run: facts.activity.map_or(0, |activity| activity.checks_run),
-                failed_recently: facts.activity.map_or(0, |activity| activity.failed_recently),
+                failed_recently: facts
+                    .activity
+                    .map_or(0, |activity| activity.failed_recently),
                 submitted: facts.submitted(),
                 gpu_minutes: facts.activity.map_or(0, |activity| activity.gpu_minutes),
             }
@@ -858,11 +852,7 @@ async fn refresh_attendance(
     let gathered = gather(ctx, current, now).await?;
     let mut work = ctx.pool.begin().await?;
     for person in &gathered.people {
-        let facts = gathered
-            .facts
-            .get(&person.id)
-            .copied()
-            .unwrap_or_default();
+        let facts = gathered.facts.get(&person.id).copied().unwrap_or_default();
         let seen = gathered.seen_seconds.get(&person.id).copied().unwrap_or(0);
         let auto = auto_attendance(&facts, seen);
         sqlx::query(

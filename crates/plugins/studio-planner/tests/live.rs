@@ -78,20 +78,24 @@ async fn class(students: usize) -> Result<Class, Box<dyn Error>> {
         .execute(pool)
         .await?;
     let cohort = Uuid::new_v4();
-    sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Generated batch', 1)")
-        .bind(cohort)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Generated batch', 1)",
+    )
+    .bind(cohort)
+    .execute(pool)
+    .await?;
     let mentor = person(pool, "Generated mentor").await?;
     let co_mentor = person(pool, "Generated co-mentor").await?;
     let outsider = person(pool, "Generated other mentor").await?;
     teach(pool, mentor, cohort).await?;
     teach(pool, co_mentor, cohort).await?;
     let other = Uuid::new_v4();
-    sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Other batch', 1)")
-        .bind(other)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Other batch', 1)",
+    )
+    .bind(other)
+    .execute(pool)
+    .await?;
     teach(pool, outsider, other).await?;
     let mut people = Vec::new();
     for index in 0..students {
@@ -149,7 +153,13 @@ async fn class(students: usize) -> Result<Class, Box<dyn Error>> {
     })
 }
 
-async fn turn(class: &Class, user: Uuid, slot: i16, from: i64, to: i64) -> Result<Uuid, sqlx::Error> {
+async fn turn(
+    class: &Class,
+    user: Uuid,
+    slot: i16,
+    from: i64,
+    to: i64,
+) -> Result<Uuid, sqlx::Error> {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO planner_turns (id, reservation_id, user_id, share_id, slot, starts_at, ends_at) \
@@ -166,7 +176,10 @@ async fn turn(class: &Class, user: Uuid, slot: i16, from: i64, to: i64) -> Resul
     Ok(id)
 }
 
-async fn live_turns(pool: &PgPool, user: Uuid) -> Result<Vec<(i16, OffsetDateTime, OffsetDateTime)>, sqlx::Error> {
+async fn live_turns(
+    pool: &PgPool,
+    user: Uuid,
+) -> Result<Vec<(i16, OffsetDateTime, OffsetDateTime)>, sqlx::Error> {
     sqlx::query_as(
         "SELECT slot, starts_at, ends_at FROM planner_turns WHERE user_id = $1 AND state IN ('planned', 'notified', 'active') ORDER BY starts_at, slot",
     )
@@ -176,10 +189,12 @@ async fn live_turns(pool: &PgPool, user: Uuid) -> Result<Vec<(i16, OffsetDateTim
 }
 
 async fn actions(pool: &PgPool, reservation: Uuid) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT kind FROM planner_live_actions WHERE reservation_id = $1 ORDER BY at, kind")
-        .bind(reservation)
-        .fetch_all(pool)
-        .await
+    sqlx::query_scalar(
+        "SELECT kind FROM planner_live_actions WHERE reservation_id = $1 ORDER BY at, kind",
+    )
+    .bind(reservation)
+    .fetch_all(pool)
+    .await
 }
 
 fn status_of(class: &studio_planner::live::LiveClass, user: Uuid) -> Option<LiveStatus> {
@@ -220,13 +235,21 @@ async fn status_comes_from_presence_seats_and_notebook_activity() -> TestResult 
     .bind(at(10))
     .execute(pool)
     .await?;
-    let joined: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM planner_seat_presence WHERE turn_id = $1)")
-        .bind(gpu_turn)
-        .fetch_one(pool)
-        .await?;
+    let joined: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM planner_seat_presence WHERE turn_id = $1)",
+    )
+    .bind(gpu_turn)
+    .fetch_one(pool)
+    .await?;
     assert!(joined);
 
-    let seen = live::live(class.ctx(), Class::as_user(class.mentor), class.reservation, at(15)).await?;
+    let seen = live::live(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(15),
+    )
+    .await?;
     assert!(seen.running);
     assert_eq!(status_of(&seen, absent), Some(LiveStatus::NotJoined));
     assert_eq!(status_of(&seen, cpu), Some(LiveStatus::OnCpu));
@@ -237,7 +260,13 @@ async fn status_comes_from_presence_seats_and_notebook_activity() -> TestResult 
     assert_eq!(seen.students.len(), 5);
 
     seats::wait(pool, absent, class.lab, at(16)).await?;
-    let later = live::live(class.ctx(), Class::as_user(class.co_mentor), class.reservation, at(16)).await?;
+    let later = live::live(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        at(16),
+    )
+    .await?;
     assert_eq!(status_of(&later, absent), Some(LiveStatus::Waiting));
     Ok(())
 }
@@ -246,17 +275,57 @@ async fn status_comes_from_presence_seats_and_notebook_activity() -> TestResult 
 async fn only_mentors_of_the_batch_run_the_class() -> TestResult {
     let class = class(2).await?;
     let student = class.students[0];
-    let co = live::live(class.ctx(), Class::as_user(class.co_mentor), class.reservation, at(5)).await;
+    let co = live::live(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        at(5),
+    )
+    .await;
     assert!(co.is_ok());
     for refused in [class.outsider, student] {
-        let seen = live::live(class.ctx(), Class::as_user(refused), class.reservation, at(5)).await;
+        let seen = live::live(
+            class.ctx(),
+            Class::as_user(refused),
+            class.reservation,
+            at(5),
+        )
+        .await;
         assert!(matches!(seen, Err(PlannerError::Forbidden(_))), "{seen:?}");
-        let sent = live::send_message(class.ctx(), Class::as_user(refused), class.reservation, student, "Hi", at(5)).await;
+        let sent = live::send_message(
+            class.ctx(),
+            Class::as_user(refused),
+            class.reservation,
+            student,
+            "Hi",
+            at(5),
+        )
+        .await;
         assert!(matches!(sent, Err(PlannerError::Forbidden(_))), "{sent:?}");
-        let extended = live::extend(class.ctx(), Class::as_user(refused), class.reservation, student, 5, at(5)).await;
-        assert!(matches!(extended, Err(PlannerError::Forbidden(_))), "{extended:?}");
-        let attendance = live::attendance(class.ctx(), Class::as_user(refused), class.reservation, at(5)).await;
-        assert!(matches!(attendance, Err(PlannerError::Forbidden(_))), "{attendance:?}");
+        let extended = live::extend(
+            class.ctx(),
+            Class::as_user(refused),
+            class.reservation,
+            student,
+            5,
+            at(5),
+        )
+        .await;
+        assert!(
+            matches!(extended, Err(PlannerError::Forbidden(_))),
+            "{extended:?}"
+        );
+        let attendance = live::attendance(
+            class.ctx(),
+            Class::as_user(refused),
+            class.reservation,
+            at(5),
+        )
+        .await;
+        assert!(
+            matches!(attendance, Err(PlannerError::Forbidden(_))),
+            "{attendance:?}"
+        );
     }
     let classes = live::my_classes(class.ctx(), Class::as_user(class.co_mentor), at(5)).await?;
     assert_eq!(classes.len(), 1);
@@ -282,17 +351,45 @@ async fn messages_reach_the_student_and_are_audited() -> TestResult {
     let mine = live::messages_for(class.ctx(), student, Some(class.lab)).await?;
     assert_eq!(mine.len(), 1);
     assert_eq!(mine[0].sender_id, class.co_mentor);
-    assert_eq!(live::messages_for(class.ctx(), student, Some(Uuid::new_v4())).await?.len(), 0);
-    assert_eq!(live::messages_for(class.ctx(), class.students[0], None).await?.len(), 0);
-    let stranger = live::send_message(class.ctx(), Class::as_user(class.mentor), class.reservation, class.outsider, "Hi", at(5)).await;
+    assert_eq!(
+        live::messages_for(class.ctx(), student, Some(Uuid::new_v4()))
+            .await?
+            .len(),
+        0
+    );
+    assert_eq!(
+        live::messages_for(class.ctx(), class.students[0], None)
+            .await?
+            .len(),
+        0
+    );
+    let stranger = live::send_message(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        class.outsider,
+        "Hi",
+        at(5),
+    )
+    .await;
     assert!(matches!(stranger, Err(PlannerError::Invalid(_))));
-    let empty = live::send_message(class.ctx(), Class::as_user(class.mentor), class.reservation, student, "   ", at(5)).await;
+    let empty = live::send_message(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        student,
+        "   ",
+        at(5),
+    )
+    .await;
     assert!(matches!(empty, Err(PlannerError::Invalid(_))));
     assert_eq!(actions(class.pool(), class.reservation).await?, ["message"]);
-    let audited: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE actor_id = $1 AND plugin = 'planner'")
-        .bind(class.co_mentor)
-        .fetch_one(class.pool())
-        .await?;
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE actor_id = $1 AND plugin = 'planner'",
+    )
+    .bind(class.co_mentor)
+    .fetch_one(class.pool())
+    .await?;
     assert_eq!(audited, 1);
     Ok(())
 }
@@ -307,16 +404,43 @@ async fn extending_never_displaces_the_next_confirmed_turn() -> TestResult {
     turn(&class, free, 1, 0, 30).await?;
     seats::tick(pool, &PlannerDirectory, at(1)).await?;
 
-    let blocked = live::extend(class.ctx(), Class::as_user(class.mentor), class.reservation, first, 10, at(10)).await;
-    assert!(matches!(blocked, Err(PlannerError::Conflict(_))), "{blocked:?}");
+    let blocked = live::extend(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        first,
+        10,
+        at(10),
+    )
+    .await;
+    assert!(
+        matches!(blocked, Err(PlannerError::Conflict(_))),
+        "{blocked:?}"
+    );
     assert_eq!(live_turns(pool, first).await?, [(0, at(0), at(30))]);
     assert_eq!(live_turns(pool, next).await?, [(0, at(30), at(60))]);
 
-    let extended = live::extend(class.ctx(), Class::as_user(class.co_mentor), class.reservation, free, 15, at(10)).await?;
+    let extended = live::extend(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        free,
+        15,
+        at(10),
+    )
+    .await?;
     assert_eq!(extended, at(45));
     assert_eq!(live_turns(pool, free).await?, [(1, at(0), at(45))]);
 
-    let past_lab = live::extend(class.ctx(), Class::as_user(class.mentor), class.reservation, free, 90, at(10)).await;
+    let past_lab = live::extend(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        free,
+        90,
+        at(10),
+    )
+    .await;
     assert!(matches!(past_lab, Err(PlannerError::Conflict(_))));
 
     let raw = sqlx::query("UPDATE planner_turns SET ends_at = $2 WHERE user_id = $1")
@@ -346,19 +470,54 @@ async fn swapping_exchanges_turns_without_double_booking() -> TestResult {
     turn(&class, busy, 2, 30, 60).await?;
     turn(&class, busy, 3, 60, 90).await?;
 
-    live::swap(class.ctx(), Class::as_user(class.co_mentor), class.reservation, early, late, at(10)).await?;
+    live::swap(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        early,
+        late,
+        at(10),
+    )
+    .await?;
     assert_eq!(live_turns(pool, early).await?, [(1, at(60), at(90))]);
     assert_eq!(live_turns(pool, late).await?, [(0, at(30), at(60))]);
 
-    let twice = live::swap(class.ctx(), Class::as_user(class.mentor), class.reservation, early, busy, at(10)).await;
+    let twice = live::swap(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        early,
+        busy,
+        at(10),
+    )
+    .await;
     assert!(matches!(twice, Err(PlannerError::Conflict(_))), "{twice:?}");
     assert_eq!(live_turns(pool, early).await?, [(1, at(60), at(90))]);
-    assert_eq!(live_turns(pool, busy).await?, [(2, at(30), at(60)), (3, at(60), at(90))]);
+    assert_eq!(
+        live_turns(pool, busy).await?,
+        [(2, at(30), at(60)), (3, at(60), at(90))]
+    );
 
-    let same = live::swap(class.ctx(), Class::as_user(class.mentor), class.reservation, late, late, at(10)).await;
+    let same = live::swap(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        late,
+        late,
+        at(10),
+    )
+    .await;
     assert!(matches!(same, Err(PlannerError::Invalid(_))));
     seats::tick(pool, &PlannerDirectory, at(31)).await?;
-    let started = live::swap(class.ctx(), Class::as_user(class.mentor), class.reservation, late, early, at(31)).await;
+    let started = live::swap(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        late,
+        early,
+        at(31),
+    )
+    .await;
     assert!(matches!(started, Err(PlannerError::Conflict(_))));
     assert_eq!(actions(pool, class.reservation).await?, ["swap"]);
     Ok(())
@@ -375,29 +534,93 @@ async fn spare_minutes_take_only_a_free_seat() -> TestResult {
     let (waiting, second, third) = (class.students[3], class.students[4], class.students[5]);
     seats::wait(pool, waiting, class.lab, at(5)).await?;
 
-    let holding = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, class.students[0], 10, at(10)).await;
+    let holding = live::spare(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        class.students[0],
+        10,
+        at(10),
+    )
+    .await;
     assert!(matches!(holding, Err(PlannerError::Conflict(_))));
-    let ends = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, waiting, 200, at(10)).await;
+    let ends = live::spare(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        waiting,
+        200,
+        at(10),
+    )
+    .await;
     assert!(matches!(ends, Err(PlannerError::Invalid(_))));
-    let given = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, waiting, 20, at(10)).await?;
+    let given = live::spare(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        waiting,
+        20,
+        at(10),
+    )
+    .await?;
     assert_eq!(given, at(30));
     assert_eq!(live_turns(pool, waiting).await?, [(3, at(10), at(30))]);
-    let still_waiting: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM planner_seat_waiting WHERE user_id = $1)")
-        .bind(waiting)
-        .fetch_one(pool)
-        .await?;
+    let still_waiting: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM planner_seat_waiting WHERE user_id = $1)")
+            .bind(waiting)
+            .fetch_one(pool)
+            .await?;
     assert!(!still_waiting);
 
-    let full = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, second, 10, at(12)).await;
+    let full = live::spare(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        second,
+        10,
+        at(12),
+    )
+    .await;
     assert!(matches!(full, Err(PlannerError::Conflict(_))), "{full:?}");
-    let after = live::spare(class.ctx(), Class::as_user(class.co_mentor), class.reservation, third, 10, at(31)).await?;
+    let after = live::spare(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        third,
+        10,
+        at(31),
+    )
+    .await?;
     assert_eq!(after, at(41));
     assert_eq!(live_turns(pool, third).await?, [(3, at(31), at(41))]);
-    let seen = live::live(class.ctx(), Class::as_user(class.mentor), class.reservation, at(32)).await?;
-    assert_eq!(seen.students.iter().filter(|student| student.turn.is_some()).count(), 5);
-    assert_eq!(actions(pool, class.reservation).await?, ["spare_minutes", "spare_minutes"]);
+    let seen = live::live(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(32),
+    )
+    .await?;
+    assert_eq!(
+        seen.students
+            .iter()
+            .filter(|student| student.turn.is_some())
+            .count(),
+        5
+    );
+    assert_eq!(
+        actions(pool, class.reservation).await?,
+        ["spare_minutes", "spare_minutes"]
+    );
 
-    let ended = live::spare(class.ctx(), Class::as_user(class.mentor), class.reservation, second, 10, at(121)).await;
+    let ended = live::spare(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        second,
+        10,
+        at(121),
+    )
+    .await;
     assert!(matches!(ended, Err(PlannerError::Conflict(_))));
     Ok(())
 }
@@ -423,7 +646,13 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
     .execute(pool)
     .await?;
 
-    let auto = live::attendance(class.ctx(), Class::as_user(class.mentor), class.reservation, at(60)).await?;
+    let auto = live::attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(60),
+    )
+    .await?;
     let row = |user: Uuid| auto.rows.iter().find(|row| row.user_id == user).cloned();
     let here_row = row(here).ok_or("missing row")?;
     assert!(here_row.present && !here_row.completed);
@@ -451,15 +680,32 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
     )
     .await?;
     assert_eq!(saved.confirmed_by, Some(class.co_mentor));
-    let corrected = saved.rows.iter().find(|row| row.user_id == away).ok_or("missing row")?;
+    let corrected = saved
+        .rows
+        .iter()
+        .find(|row| row.user_id == away)
+        .ok_or("missing row")?;
     assert!(corrected.present && corrected.corrected && !corrected.auto_present);
 
     seats::seen(pool, &PlannerDirectory, away, class.lab, at(100)).await?;
-    let again = live::attendance(class.ctx(), Class::as_user(class.mentor), class.reservation, at(130)).await?;
-    let kept = again.rows.iter().find(|row| row.user_id == away).ok_or("missing row")?;
+    let again = live::attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(130),
+    )
+    .await?;
+    let kept = again
+        .rows
+        .iter()
+        .find(|row| row.user_id == away)
+        .ok_or("missing row")?;
     assert!(kept.present);
     assert_eq!(kept.note, "Worked on a lab PC without signing in");
-    assert_eq!(actions(pool, class.reservation).await?, ["attendance_confirmed"]);
+    assert_eq!(
+        actions(pool, class.reservation).await?,
+        ["attendance_confirmed"]
+    );
     let outsider = live::save_attendance(
         class.ctx(),
         Class::as_user(class.mentor),

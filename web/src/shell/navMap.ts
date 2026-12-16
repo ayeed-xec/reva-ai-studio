@@ -29,7 +29,7 @@ const myAccount: MenuItem = {
 
 const practiceRequests: MenuPage[] = [page('/planner/practice', 'Practice requests')];
 const timetableAndBooking: MenuPage[] = [page('/planner/booking', 'Timetable and booking')];
-const liveClass: MenuPage[] = [];
+const liveClass: MenuPage[] = [page('/planner/live', 'Live class')];
 const gpuCalendar: MenuPage[] = [page('/planner/calendar', 'GPU calendar')];
 
 const studentMenu: readonly MenuItem[] = [
