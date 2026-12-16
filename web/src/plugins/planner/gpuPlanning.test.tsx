@@ -109,7 +109,7 @@ describe('GPU and planning settings', () => {
     expect(changes[0]).toEqual({ inService: false, overrideReason: 'Card replaced' });
   });
 
-  it('marks_unconfirmed_defaults_and_refuses_out_of_range_values', async () => {
+  it('marks_confirmed_policy_defaults_and_refuses_out_of_range_values', async () => {
     const saved: PlannerSettings[] = [];
     server.use(
       serveApi('/api/planner/gpus', []),
@@ -123,8 +123,9 @@ describe('GPU and planning settings', () => {
     await user.click(await screen.findByRole('tab', { name: 'Planning settings' }));
     const borrow = await screen.findByLabelText('Labs may borrow the research GPU');
     expect(borrow).toHaveValue('no');
-    expect(screen.getAllByText('Awaiting confirmation')).toHaveLength(4);
-    expect(screen.getByText(/Awaiting confirmation\. Between 0 and 10080/)).toBeInTheDocument();
+    expect(screen.getAllByText('Confirmed default')).toHaveLength(4);
+    expect(screen.queryByText(/Awaiting confirmation/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Confirmed default\. Between 0 and 10080/)).toBeInTheDocument();
 
     const threshold = screen.getByLabelText('Default approval threshold');
     await user.clear(threshold);

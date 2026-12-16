@@ -317,7 +317,7 @@ interface NumberSpec {
   min: number;
   max: number;
   unit: string;
-  awaiting?: boolean;
+  policy?: boolean;
 }
 
 const numberSpecs: readonly NumberSpec[] = [
@@ -332,13 +332,13 @@ const numberSpecs: readonly NumberSpec[] = [
   { key: 'gpuNoticeMinutes', label: 'Notice before a GPU turn', min: 0, max: 600, unit: 'minutes' },
   { key: 'missedTurnMinutes', label: 'A turn counts as missed after', min: 0, max: 600, unit: 'minutes' },
   { key: 'disconnectHoldMinutes', label: 'Seat held after a disconnect', min: 0, max: 600, unit: 'minutes' },
-  { key: 'practiceMinutesPerWeek', label: 'Practice time per student', min: 0, max: 10080, unit: 'minutes a week', awaiting: true },
+  { key: 'practiceMinutesPerWeek', label: 'Practice time per student', min: 0, max: 10080, unit: 'minutes a week', policy: true },
   { key: 'requestHorizonDays', label: 'How far ahead people may ask', min: 1, max: 180, unit: 'days' },
   { key: 'maxOpenRequests', label: 'Open requests per person', min: 1, max: 50, unit: 'requests' },
   { key: 'approvalThresholdPercent', label: 'Default approval threshold', min: 1, max: 100, unit: 'percent' },
 ];
 
-const awaiting = 'Awaiting confirmation';
+const confirmed = 'Confirmed default';
 
 function rangeErrors(draft: PlannerSettings): Partial<Record<NumberKey, string>> {
   const errors: Partial<Record<NumberKey, string>> = {};
@@ -389,13 +389,13 @@ function SettingsForm({ settings }: { settings: PlannerSettings }) {
   }
   return (
     <form aria-label="Planning settings" onSubmit={submit} className="flex flex-col gap-4">
-      <Panel title="Choices awaiting confirmation">
+      <Panel title="Lab policy">
         <p className="mb-3 text-sm text-muted">
-          These four defaults have not been confirmed yet. They are in force until someone changes them.
+          These defaults were confirmed by the university. Change them here if the policy changes.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          {flag('labsBorrowResearchGpu', 'Labs may borrow the research GPU', awaiting)}
-          <Field label="AI help in labs" hint={awaiting}>
+          {flag('labsBorrowResearchGpu', 'Labs may borrow the research GPU', confirmed)}
+          <Field label="AI help in labs" hint={confirmed}>
             {(control) => (
               <Select
                 {...control}
@@ -410,8 +410,8 @@ function SettingsForm({ settings }: { settings: PlannerSettings }) {
               />
             )}
           </Field>
-          {flag('markAiCells', 'Mark cells written with AI help', awaiting)}
-          {flag('editableOnCpuUntilDue', 'Notebooks stay editable on CPU until the due date', awaiting)}
+          {flag('markAiCells', 'Mark cells written with AI help', confirmed)}
+          {flag('editableOnCpuUntilDue', 'Notebooks stay editable on CPU until the due date', confirmed)}
         </div>
       </Panel>
       <Panel title="GPUs, shares and turns">
@@ -420,7 +420,7 @@ function SettingsForm({ settings }: { settings: PlannerSettings }) {
             <Field
               key={spec.key}
               label={spec.label}
-              hint={`${spec.awaiting === true ? `${awaiting}. ` : ''}Between ${String(spec.min)} and ${String(spec.max)} ${spec.unit}.`}
+              hint={`${spec.policy === true ? `${confirmed}. ` : ''}Between ${String(spec.min)} and ${String(spec.max)} ${spec.unit}.`}
               error={errors[spec.key]}
             >
               {(control) => (
