@@ -414,6 +414,22 @@ fn changes(before: &FirstTurns, after: &FirstTurns) -> Vec<Moved> {
     moved
 }
 
+async fn still_unchanged(
+    connection: &mut PgConnection,
+    before: &Stored,
+    id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Stored, PlannerError> {
+    let current = stored_for_update(connection, id).await?;
+    refuse_state(current.reservation.state, now, &current.reservation)?;
+    if !unchanged(before, &current) {
+        return Err(PlannerError::Conflict(
+            "This lab changed while you were planning it. Open it again and retry.".to_owned(),
+        ));
+    }
+    Ok(current)
+}
+
 pub async fn save_plan(
     ctx: Ctx<'_>,
     actor: Actor,
@@ -429,16 +445,9 @@ pub async fn save_plan(
     )?;
     let (from, to) = Window::window(&loaded.request);
     let mut transaction = locked_transaction(ctx.pool).await?;
-    let current = stored_for_update(&mut transaction, id).await?;
-    let state = current.reservation.state;
     let now = clock.now();
-    refuse_state(state, now, &current.reservation)?;
-    if !unchanged(&loaded.current, &current) {
-        return Err(PlannerError::Conflict(
-            "This lab changed while you were planning it. Open it again and retry.".to_owned(),
-        ));
-    }
-    loaded.current = current;
+    loaded.current = still_unchanged(&mut transaction, &loaded.current, id, now).await?;
+    let state = loaded.current.reservation.state;
     refuse_running(
         &mut transaction,
         id,

@@ -385,9 +385,7 @@ async fn regenerating_keeps_a_retired_share_retired() -> TestResult {
         in_service: Some(false),
         override_reason: None,
     };
-    gpus::change_share(ctx(pool), admin, "lab-a-1", &off, now())
-        .await?
-        .gpu;
+    gpus::change_share(ctx(pool), admin, "lab-a-1", &off, now()).await?;
     let gpu = gpus::regenerate(ctx(pool), admin, "lab-a", &ShareChange::default(), now())
         .await?
         .gpu;

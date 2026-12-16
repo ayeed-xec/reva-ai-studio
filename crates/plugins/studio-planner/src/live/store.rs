@@ -6,9 +6,10 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    Attendance, AttendanceMarks, AttendanceRow, AttendanceStatus, AttendanceUpdate, ClassSummary,
-    GpuNow, LiveClass, LiveCounts, LiveMessage, LiveStudent, LiveTurnView, MAX_EXTRA_MINUTES,
-    MAX_MESSAGE_CHARS, Seat, StuckRule, StudentFacts, auto_attendance, free_slots, status,
+    Attendance, AttendanceEntry, AttendanceMarks, AttendanceRow, AttendanceStatus,
+    AttendanceUpdate, ClassSummary, GpuNow, LiveClass, LiveCounts, LiveMessage, LiveStudent,
+    LiveTurnView, MAX_EXTRA_MINUTES, MAX_MESSAGE_CHARS, Seat, StuckRule, StudentFacts,
+    auto_attendance, free_slots, status,
 };
 use crate::contract::{Kind, State, TurnState};
 use crate::directory::{Activity, Person, Window};
@@ -997,6 +998,84 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
     })
 }
 
+async fn save_entry(
+    work: &mut PgConnection,
+    actor: Actor,
+    current: &Stored,
+    entry: &AttendanceEntry,
+    now: OffsetDateTime,
+) -> Result<(), PlannerError> {
+    let id = current.reservation.id;
+    let before: Option<(bool, bool, bool, bool, bool)> = sqlx::query_as(
+        "SELECT auto_joined, auto_present, auto_completed, present, completed FROM planner_attendance
+         WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(entry.user_id)
+    .fetch_optional(&mut *work)
+    .await?;
+    let Some((joined, auto_present, auto_completed, present, completed)) = before else {
+        return Err(PlannerError::Invalid(
+            "That student is not in this lab's batch.".to_owned(),
+        ));
+    };
+    let seen = entry.auto_seen.unwrap_or(AttendanceMarks {
+        present: auto_present,
+        completed: auto_completed,
+    });
+    let correction =
+        entry.confirmed || (entry.present, entry.completed) != (seen.present, seen.completed);
+    let after = if correction {
+        (entry.present, entry.completed)
+    } else {
+        (auto_present, auto_completed)
+    };
+    if (present, completed) != after {
+        let was = AttendanceStatus::of(joined, present, completed);
+        let now_is = AttendanceStatus::of(joined, after.0, after.1);
+        correction_audit(
+            &mut *work,
+            actor.id,
+            entry.user_id,
+            &format!("/api/planner/reservations/{id}/attendance"),
+            &format!(
+                "Corrected attendance for {}: {} → {}",
+                current
+                    .reservation
+                    .title
+                    .chars()
+                    .take(200)
+                    .collect::<String>(),
+                was.label(),
+                now_is.label()
+            ),
+            now,
+        )
+        .await?;
+    }
+    let changed = sqlx::query(
+        "UPDATE planner_attendance SET present = $3, completed = $4, note = $5,
+            corrected_by = $6,
+            updated_at = $7
+         WHERE reservation_id = $1 AND user_id = $2",
+    )
+    .bind(id)
+    .bind(entry.user_id)
+    .bind(after.0)
+    .bind(after.1)
+    .bind(entry.note.trim())
+    .bind(correction.then_some(actor.id))
+    .bind(now)
+    .execute(&mut *work)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Err(PlannerError::Invalid(
+            "That student is not in this lab's batch.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 pub async fn save_attendance(
     ctx: Ctx<'_>,
     actor: Actor,
@@ -1024,73 +1103,7 @@ pub async fn save_attendance(
     let mut entries: Vec<_> = update.entries.iter().collect();
     entries.sort_by_key(|entry| entry.user_id);
     for entry in entries {
-        let before: Option<(bool, bool, bool, bool, bool)> = sqlx::query_as(
-            "SELECT auto_joined, auto_present, auto_completed, present, completed FROM planner_attendance
-             WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
-        )
-        .bind(id)
-        .bind(entry.user_id)
-        .fetch_optional(&mut *work)
-        .await?;
-        let Some((joined, auto_present, auto_completed, present, completed)) = before else {
-            return Err(PlannerError::Invalid(
-                "That student is not in this lab's batch.".to_owned(),
-            ));
-        };
-        let seen = entry.auto_seen.unwrap_or(AttendanceMarks {
-            present: auto_present,
-            completed: auto_completed,
-        });
-        let correction =
-            entry.confirmed || (entry.present, entry.completed) != (seen.present, seen.completed);
-        let after = if correction {
-            (entry.present, entry.completed)
-        } else {
-            (auto_present, auto_completed)
-        };
-        if (present, completed) != after {
-            let was = AttendanceStatus::of(joined, present, completed);
-            let now_is = AttendanceStatus::of(joined, after.0, after.1);
-            correction_audit(
-                &mut work,
-                actor.id,
-                entry.user_id,
-                &format!("/api/planner/reservations/{id}/attendance"),
-                &format!(
-                    "Corrected attendance for {}: {} → {}",
-                    current
-                        .reservation
-                        .title
-                        .chars()
-                        .take(200)
-                        .collect::<String>(),
-                    was.label(),
-                    now_is.label()
-                ),
-                now,
-            )
-            .await?;
-        }
-        let changed = sqlx::query(
-            "UPDATE planner_attendance SET present = $3, completed = $4, note = $5,
-                corrected_by = $6,
-                updated_at = $7
-             WHERE reservation_id = $1 AND user_id = $2",
-        )
-        .bind(id)
-        .bind(entry.user_id)
-        .bind(after.0)
-        .bind(after.1)
-        .bind(entry.note.trim())
-        .bind(correction.then_some(actor.id))
-        .bind(now)
-        .execute(&mut *work)
-        .await?;
-        if changed.rows_affected() == 0 {
-            return Err(PlannerError::Invalid(
-                "That student is not in this lab's batch.".to_owned(),
-            ));
-        }
+        save_entry(&mut work, actor, &current, entry, now).await?;
     }
     if update.confirm {
         sqlx::query(
