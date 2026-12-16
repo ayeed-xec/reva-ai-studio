@@ -1150,6 +1150,7 @@ async fn a_student_sees_only_their_own_next_turn() -> TestResult {
         assert_eq!(next.reservation_id, reservation);
         assert_eq!(next.lab_title, "Generated lab");
         assert_eq!(next.notice_minutes, 5);
+        assert_eq!(next.slots, 1);
         assert!(next.gpu_id.starts_with("lab-"));
         assert_eq!(
             i64::from(next.minutes),
@@ -1161,6 +1162,38 @@ async fn a_student_sees_only_their_own_next_turn() -> TestResult {
         next_turn(pool, &PlannerDirectory, outsider, now()).await?,
         None
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_two_slot_student_sees_one_turn_with_both_slots() -> TestResult {
+    use studio_planner::seats::store::next_turn;
+    let world = world().await?;
+    let pool = world.pool();
+    let roster = students(pool, 10).await?;
+    let cohort = batch(pool, &roster).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(8000)).await?;
+    service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 180),
+        now(),
+    )
+    .await?;
+    let student = roster[0];
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM planner_turns t WHERE t.user_id = $1 \
+         AND t.starts_at = (SELECT MIN(starts_at) FROM planner_turns WHERE user_id = $1)",
+    )
+    .bind(student)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(rows, 2);
+    let next = next_turn(pool, &PlannerDirectory, student, now())
+        .await?
+        .ok_or("no next turn")?;
+    assert_eq!(next.slots, 2);
+    assert_eq!(next.gpu_gb, 12);
     Ok(())
 }
 

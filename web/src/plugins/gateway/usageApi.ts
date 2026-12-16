@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { answerOf, completed, refusal, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
-import { formatDateTime } from '../../ui/formatDate';
+import { STUDIO_TIME_ZONE, formatDateTime } from '../../ui/formatDate';
 
 type Schemas = components['schemas'];
 export type UsageSource = Schemas['UsageSource'];
@@ -158,5 +158,5 @@ export function resetsAt(at: string): string {
 
 export function dayOffset(days: number, from: Date = new Date()): string {
   const shifted = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
-  return shifted.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  return shifted.toLocaleDateString('en-CA', { timeZone: STUDIO_TIME_ZONE });
 }

@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { answerOf, refusal, studioApi } from "../../api/client";
 import type { components } from "../../api/schema";
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
 
 type Schemas = components["schemas"];
 export type GpuUsageReport = Schemas["GpuUsageReport"];
@@ -24,7 +25,7 @@ export function dayOffset(days: number, from: Date = new Date()): string {
   return new Date(
     from.getTime() + days * 24 * 60 * 60 * 1000,
   ).toLocaleDateString("en-CA", {
-    timeZone: "Asia/Kolkata",
+    timeZone: STUDIO_TIME_ZONE,
   });
 }
 

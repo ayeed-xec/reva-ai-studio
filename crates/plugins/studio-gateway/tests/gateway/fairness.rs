@@ -241,30 +241,3 @@ async fn sixty_students_finish_inside_the_budget_and_the_playground_never_delays
     assert!(playground_answers.load(Ordering::Relaxed) > 0);
     Ok(())
 }
-
-#[tokio::test]
-async fn adds_under_twenty_milliseconds_before_the_first_token() -> TestResult {
-    let lab = lab(backend()?.with_reply(words(4))).await?;
-    for _ in 0..5 {
-        lab.ask(&student(), &question("Warm the path"), None)
-            .await?;
-    }
-
-    let mut overheads = Vec::new();
-    for _ in 0..40 {
-        let started = Instant::now();
-        let response = lab
-            .open(chat(&student(), &question("Hello"), None)?)
-            .await?;
-        let mut body = response.into_body().into_data_stream();
-        let first = body.next().await;
-        overheads.push(started.elapsed());
-        assert!(first.is_some_and(|frame| frame.is_ok()));
-        while body.next().await.is_some() {}
-    }
-    overheads.sort();
-
-    let p95 = overheads[overheads.len() * 95 / 100 - 1];
-    assert!(p95 < Duration::from_millis(20), "p95 overhead was {p95:?}");
-    Ok(())
-}

@@ -543,6 +543,7 @@ pub struct NextTurn {
     pub gpu_gb: u16,
     pub share_id: String,
     pub slot: u8,
+    pub slots: u8,
     pub group: Option<u32>,
     pub notice_minutes: u32,
 }
@@ -592,6 +593,7 @@ pub async fn next_turn(
         gpu_gb: u16::try_from(slots.max(1) * memory / 4).unwrap_or(u16::MAX),
         share_id: row.try_get("share_id")?,
         slot: u8::try_from(slot).unwrap_or(0),
+        slots: u8::try_from(slots.max(1)).unwrap_or(u8::MAX),
         group: group.and_then(|number| u32::try_from(number).ok()),
         notice_minutes: settings.gpu_notice_minutes,
     }))

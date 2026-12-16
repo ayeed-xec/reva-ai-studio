@@ -26,7 +26,7 @@ import {
   type UsageBucket,
   type UsagePeriod,
 } from "./usageApi";
-import { formatDateTime } from '../../ui/formatDate';
+import { STUDIO_TIME_ZONE, formatDateTime } from '../../ui/formatDate';
 
 type RangeChoice = "7" | "30" | "term" | "custom";
 
@@ -50,7 +50,7 @@ function instant(date: string): number {
 
 function dateLabel(at: number): string {
   return new Date(at).toLocaleDateString("en-IN", {
-    timeZone: "Asia/Kolkata",
+    timeZone: STUDIO_TIME_ZONE,
     day: "numeric",
     month: "short",
   });

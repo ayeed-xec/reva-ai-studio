@@ -1,11 +1,12 @@
 import { queryOptions } from '@tanstack/react-query';
 import { answerOf, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
 
 export type Schemas = components['schemas'];
 
 function indiaDay(offset: number) {
-  return new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  return new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', { timeZone: STUDIO_TIME_ZONE });
 }
 
 function homeQuery<T>(name: string, fetch: () => Promise<T>) {
