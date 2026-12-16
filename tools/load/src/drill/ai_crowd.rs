@@ -17,7 +17,6 @@ const CODE: &str = "import numpy as np\nx = np.arange(6).reshape(2, 3)\nprint(x 
 const ERROR: &str = "ValueError: matmul: Input operand 1 has a mismatch in its core dimension 0";
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct AiCrowd {
     #[serde(flatten)]
     pub common: Common,
@@ -133,7 +132,12 @@ async fn person(
         if let Some(experiment) = &drill.experiment_id {
             body["experiment_id"] = json!(experiment);
         }
-        ask(client, &agent, drill, &body, &mut tally, &mut positions).await;
+        let patience = Patience {
+            flow: "notebook_ai",
+            retry: drill.busy_retry_seconds.duration(),
+            limit: drill.max_queue_wait_seconds.duration(),
+        };
+        ask(client, &agent, &patience, &body, &mut tally, &mut positions).await;
         if let Some(model) = &model {
             match host.ask(&session, model).await {
                 Ok(answer) => {
@@ -163,10 +167,16 @@ async fn person(
     Person { tally, positions }
 }
 
-async fn ask(
+pub struct Patience {
+    pub flow: &'static str,
+    pub retry: Duration,
+    pub limit: Duration,
+}
+
+pub async fn ask(
     client: &Client,
     agent: &super::Agent,
-    drill: &AiCrowd,
+    patience: &Patience,
     body: &Value,
     tally: &mut Tally,
     positions: &mut Vec<u32>,
@@ -182,18 +192,16 @@ async fn ask(
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
             positions.push(u32::try_from(position).unwrap_or(u32::MAX));
-            if started.elapsed() + drill.busy_retry_seconds.duration()
-                > drill.max_queue_wait_seconds.duration()
-            {
+            if started.elapsed() + patience.retry > patience.limit {
                 tally.push(Record {
-                    flow: "notebook_ai",
+                    flow: patience.flow,
                     elapsed: started.elapsed(),
                     ok: false,
                     reason: Some("still queued at the wait limit".to_owned()),
                 });
                 return;
             }
-            tokio::time::sleep(drill.busy_retry_seconds.duration()).await;
+            tokio::time::sleep(patience.retry).await;
             continue;
         }
         let ok = outcome.ok() && state == Some("answered");
@@ -205,7 +213,7 @@ async fn ask(
             Some(outcome.reason())
         };
         tally.push(Record {
-            flow: "notebook_ai",
+            flow: patience.flow,
             elapsed: started.elapsed(),
             ok,
             reason,

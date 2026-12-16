@@ -6,7 +6,7 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::ai_crowd::ASK_PATH;
+use super::ai_crowd::{Patience, ask};
 use super::overlap::{self, Turn};
 use super::{Agent, Client, Common, DrillError, DrillReport, Tally, arrival};
 use crate::accounts::Account;
@@ -16,7 +16,6 @@ pub const BOOK_LAB_PATH: &str = "/api/planner/labs";
 const CODE: &str = "import numpy as np\nweights = np.ones((3, 3))\nprint(weights.sum())\n";
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct LabDay {
     #[serde(flatten)]
     pub common: Common,
@@ -24,6 +23,10 @@ pub struct LabDay {
     pub session_seconds: Seconds,
     pub autosave_every_seconds: Seconds,
     pub check_every_seconds: Seconds,
+    #[serde(default = "two")]
+    pub busy_retry_seconds: Seconds,
+    #[serde(default = "sixty")]
+    pub max_queue_wait_seconds: Seconds,
     #[serde(default = "yes")]
     pub book_turns: bool,
     #[serde(default = "yes")]
@@ -41,6 +44,14 @@ pub struct Lab {
     pub students: usize,
     pub starts_at: String,
     pub minutes: u32,
+}
+
+fn two() -> Seconds {
+    Seconds::from(std::time::Duration::from_secs(2))
+}
+
+fn sixty() -> Seconds {
+    Seconds::from(std::time::Duration::from_secs(60))
 }
 
 fn yes() -> bool {
@@ -270,20 +281,20 @@ async fn student(client: &Client, drill: &LabDay, lab: &str, account: &Account) 
             next_save += save_every;
         } else {
             let body = json!({ "action": "check", "code": CODE });
-            let outcome = client
-                .call(&agent, Method::POST, ASK_PATH, Some(&body))
-                .await;
-            let answered = outcome.body.get("state").and_then(Value::as_str);
-            if outcome.ok() && answered == Some("busy") {
-                tally.push(super::Record {
-                    flow: "check_my_work",
-                    elapsed: outcome.elapsed,
-                    ok: false,
-                    reason: Some("busy: AI queue full".to_owned()),
-                });
-            } else {
-                tally.outcome("check_my_work", &outcome);
-            }
+            let patience = Patience {
+                flow: "check_my_work",
+                retry: drill.busy_retry_seconds.duration(),
+                limit: drill.max_queue_wait_seconds.duration(),
+            };
+            ask(
+                client,
+                &agent,
+                &patience,
+                &body,
+                &mut tally,
+                &mut Vec::new(),
+            )
+            .await;
             next_check += check_every;
         }
     }

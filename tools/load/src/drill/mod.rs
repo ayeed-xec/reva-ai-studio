@@ -17,7 +17,6 @@ pub mod overlap;
 pub use client::{Agent, Client, Outcome};
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Common {
     pub host: Url,
     pub report: Option<PathBuf>,

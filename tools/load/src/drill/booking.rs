@@ -15,7 +15,6 @@ pub const PREVIEW_PATH: &str = "/api/planner/preview";
 pub const CALENDAR_PATH: &str = "/api/planner/calendar";
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct BookingStorm {
     #[serde(flatten)]
     pub common: Common,
