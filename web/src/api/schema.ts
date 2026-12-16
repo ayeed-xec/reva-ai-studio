@@ -9346,6 +9346,9 @@ export interface components {
             requestHorizonDays: number;
             maxOpenRequests: number;
             attendanceFinalAfterMinutes: number;
+            stuckIdleMinutes: number;
+            stuckFailedRuns: number;
+            stuckFailureWindowMinutes: number;
         };
         InsightsReportBatch: {
             id: string;
