@@ -4,6 +4,7 @@ import { useWorkspace } from '../../shell/workspace';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
+import { StudentNoBatch } from '../../shell/NoBatch';
 import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
 import {
   AlertsCard,
@@ -62,7 +63,12 @@ function blocksFor(open: (path: string) => boolean, audience: Audience): Block[]
   const learning: Block = {
     role: 'Student',
     title: 'Your learning',
-    guide: open('/labs') ? <StudentLabGuide key="guide" gradingOpen={open('/grading')} /> : null,
+    guide: open('/labs') ? (
+      <div key="guide" className="flex flex-col gap-4">
+        {audience === 'student' ? <StudentNoBatch /> : null}
+        <StudentLabGuide gradingOpen={open('/grading')} />
+      </div>
+    ) : null,
     cards: [
       open('/labs') ? <MyLabsCard key="labs" /> : null,
       open('/gpu-hours') && audience === 'student' ? <MyGpuTimeCard key="gpu-time" /> : null,

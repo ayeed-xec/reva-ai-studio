@@ -43,3 +43,22 @@ pub(crate) async fn planner_settings(pool: &PgPool) -> Result<Option<Value>, sql
         .fetch_optional(pool)
         .await
 }
+
+pub(crate) async fn in_notebook_of(
+    pool: &PgPool,
+    student: Uuid,
+    lab: Option<Uuid>,
+    experiment: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM notebooks_sections s \
+         JOIN notebooks_lab_notebooks n ON n.id = s.notebook_id \
+         WHERE n.user_id = $1 AND s.experiment_id = $2 \
+         AND ($3::uuid IS NULL OR n.lab_id = $3))",
+    )
+    .bind(student)
+    .bind(experiment)
+    .bind(lab)
+    .fetch_one(pool)
+    .await
+}

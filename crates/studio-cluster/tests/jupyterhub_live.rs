@@ -49,6 +49,7 @@ fn lab_spec(hub: &LiveHub) -> TestResult<ServerSpec> {
         memory_mib: 512.try_into()?,
         gpu_gb: None,
         datasets: Vec::new(),
+        execution_timeout_seconds: None,
     })
 }
 

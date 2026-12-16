@@ -95,3 +95,59 @@ async fn a_teacher_without_a_batch_asks_once_and_an_admin_closes_the_request() -
     assert_eq!(told[0].reference, id);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_student_in_no_batch_asks_to_join_and_one_in_a_batch_is_refused() -> TestResult {
+    let host = Host::start().await?;
+    let admin = host.sign_in(Admin, "Fixture Admin").await?;
+    let diya = host.sign_in(Student, "Diya Patel").await?;
+    let arjun = host.sign_in(Student, "Arjun Menon").await?;
+    sqlx::query("UPDATE users SET email = 'arjun.menon@example.edu' WHERE id = $1")
+        .bind(arjun.user_id)
+        .execute(host.pool())
+        .await?;
+    let batch = host.create_batch(&admin, "Year 3 Batch 1").await?;
+    host.send(
+        Some(&admin),
+        Method::POST,
+        &format!("/api/people/cohorts/{batch}/roster"),
+        Some(&crate::support::roster(&[(
+            "R23CS0102",
+            "Arjun Menon",
+            "arjun.menon@example.edu",
+        )])),
+    )
+    .await?;
+
+    let alone = host
+        .send(Some(&diya), Method::GET, "/api/people/me/batch", None)
+        .await?;
+    assert_eq!(alone.status, StatusCode::OK, "{}", alone.text);
+    assert_eq!(alone.json()?["in_batch"], json!(false));
+    let asked = host
+        .send(
+            Some(&diya),
+            Method::POST,
+            "/api/people/me/batch",
+            Some(&json!({ "note": "My batch is missing" })),
+        )
+        .await?;
+    assert_eq!(asked.status, StatusCode::CREATED, "{}", asked.text);
+    assert_eq!(asked.json()?["request"]["state"], "pending");
+
+    let placed = host
+        .send(Some(&arjun), Method::GET, "/api/people/me/batch", None)
+        .await?;
+    assert_eq!(placed.json()?["in_batch"], json!(true), "{}", placed.text);
+    let refused = host
+        .send(
+            Some(&arjun),
+            Method::POST,
+            "/api/people/me/batch",
+            Some(&json!({ "note": "again" })),
+        )
+        .await?;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+    assert_eq!(refused.json()?["code"], "already_in_batch");
+    Ok(())
+}

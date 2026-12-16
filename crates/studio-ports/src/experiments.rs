@@ -101,6 +101,15 @@ pub trait Experiments: Send + Sync {
 
     /// The platform defaults for the notebook AI.
     async fn notebook_ai_defaults(&self) -> Result<NotebookAiDefaults, ExperimentsError>;
+
+    /// Whether `experiment` is a section of a lab notebook `student` has opened,
+    /// limited to the notebook of `lab` when one is named.
+    async fn in_notebook_of(
+        &self,
+        student: Uuid,
+        lab: Option<Uuid>,
+        experiment: Uuid,
+    ) -> Result<bool, ExperimentsError>;
 }
 
 /// Experiments for a host with no labs: none exist and the defaults apply.
@@ -118,5 +127,14 @@ impl Experiments for NoExperiments {
 
     async fn notebook_ai_defaults(&self) -> Result<NotebookAiDefaults, ExperimentsError> {
         Ok(NotebookAiDefaults::default())
+    }
+
+    async fn in_notebook_of(
+        &self,
+        _student: Uuid,
+        _lab: Option<Uuid>,
+        _experiment: Uuid,
+    ) -> Result<bool, ExperimentsError> {
+        Ok(false)
     }
 }

@@ -124,3 +124,66 @@ export function NoBatchState() {
     </>
   );
 }
+
+export const myBatchQuery = queryOptions({
+  queryKey: ['people', 'me', 'batch'],
+  queryFn: () => answerOf(studioApi.GET('/api/people/me/batch')),
+  retry: false,
+});
+
+export function StudentNoBatch() {
+  const batch = useQuery(myBatchQuery);
+  const queryClient = useQueryClient();
+  const show = useToasts((state) => state.show);
+  const [note, setNote] = useState('Please add me to my batch. My batch and year: ');
+  const send = useMutation({
+    mutationFn: () => answerOf(studioApi.POST('/api/people/me/batch', { body: { note } })),
+    onSuccess: (data) => {
+      queryClient.setQueryData(myBatchQuery.queryKey, data);
+      show('Your request is with the AI Lab administrators. They add you to your batch.', 'ok');
+    },
+  });
+  if (batch.data === undefined || batch.data.in_batch) {
+    return null;
+  }
+  if (batch.data.request !== null) {
+    return (
+      <EmptyState
+        title="You are not in a batch yet"
+        detail="You asked to be added to your batch. Your labs appear here once the AI Lab administrators add you."
+      />
+    );
+  }
+  return (
+    <section aria-label="Not in a batch" className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4">
+      <EmptyState
+        title="You are not in a batch yet"
+        detail="Labs, GPU turns and grades come from your batch. Ask to be added and the AI Lab administrators will add you."
+      />
+      <Field label="Message to the AI Lab administrators" error={send.isError ? send.error.message : undefined}>
+        {(control) => (
+          <TextArea
+            {...control}
+            maxLength={500}
+            rows={3}
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <div>
+        <Button
+          variant="primary"
+          disabled={send.isPending}
+          onClick={() => {
+            send.mutate();
+          }}
+        >
+          {send.isPending ? 'Sending' : 'Ask to be added'}
+        </Button>
+      </div>
+    </section>
+  );
+}

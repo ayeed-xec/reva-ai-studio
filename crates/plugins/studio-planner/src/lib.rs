@@ -6,6 +6,8 @@ pub mod directory;
 pub mod error;
 mod http;
 pub mod plan;
+pub mod seat_jobs;
+pub mod seats;
 pub mod store;
 pub use store as service;
 pub mod settings;
@@ -14,7 +16,7 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::routing::{get, post};
-use studio_plugin::{NavEntry, Permission, Plugin, Routes};
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 
 use crate::directory::Directory;
 
@@ -93,6 +95,10 @@ impl Plugin for Planner {
                     .put(http::put_rules)
                     .layer(wired.clone()),
             )
+    }
+
+    fn jobs(&self) -> Vec<JobHandler> {
+        vec![seat_jobs::handler(Arc::clone(&self.directory))]
     }
 
     fn nav(&self) -> &'static [NavEntry] {

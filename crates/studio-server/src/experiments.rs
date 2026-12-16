@@ -76,4 +76,15 @@ impl Experiments for LabExperiments {
             _ => closed,
         })
     }
+
+    async fn in_notebook_of(
+        &self,
+        student: Uuid,
+        lab: Option<Uuid>,
+        experiment: Uuid,
+    ) -> Result<bool, ExperimentsError> {
+        store::in_notebook_of(&self.pool, student, lab, experiment)
+            .await
+            .map_err(|error| unread(&error))
+    }
 }

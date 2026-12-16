@@ -7,13 +7,16 @@ mod hub;
 mod lite;
 mod paths;
 mod proxy;
+mod reaper;
 mod runtime;
+mod seat;
+mod sections;
 mod shelf;
 mod versions;
 mod working;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::Extension;
 use axum::extract::DefaultBodyLimit;
@@ -26,6 +29,7 @@ use studio_plugin::{
 use studio_ports::blobs::BlobStore;
 use studio_ports::datasets::DatasetLibrary;
 use studio_ports::roster::Roster;
+use studio_ports::seats::{NoSeats, Seats};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -33,8 +37,11 @@ pub use folders::{LabFolderError, LabFolders, LabWork};
 pub use hub::HubConnection;
 pub use lite::BROWSER_DATASETS;
 pub use runtime::STUDENT_GPU_MINUTES;
+pub use seat::EXECUTION_TIMEOUT_MINUTES;
+pub use sections::Section;
 pub use shelf::{
-    ClassGpu, GpuShare, LabBrief, LabCode, LabNotebook, LabShelf, RunsOn, ShelfError, StockedShelf,
+    ClassGpu, GpuShare, LabBrief, LabCode, LabNotebook, LabPlan, LabShelf, PlannedSection, RunsOn,
+    ShelfError, StockedShelf,
 };
 
 use crate::error::NotebookError;
@@ -55,9 +62,20 @@ pub(crate) struct Shared {
     browser: PathBuf,
     hub: Option<Hub>,
     datasets: Arc<dyn DatasetLibrary>,
+    seated: OnceLock<Arc<dyn Seats>>,
 }
 
 impl Shared {
+    fn seats(&self) -> Arc<dyn Seats> {
+        self.seated
+            .get()
+            .map_or_else(|| Arc::new(NoSeats) as Arc<dyn Seats>, Arc::clone)
+    }
+
+    fn turns_required(&self) -> bool {
+        self.seated.get().is_some()
+    }
+
     async fn notebook(&self, lab: Uuid, now: OffsetDateTime) -> Result<LabNotebook, NotebookError> {
         self.shelf
             .open_lab(lab, now)
@@ -106,8 +124,17 @@ impl Notebooks {
                 browser: browser_assets,
                 hub: hub.map(Hub::new).transpose()?,
                 datasets,
+                seated: OnceLock::new(),
             }),
         })
+    }
+
+    #[must_use]
+    pub fn seating_with(self, seats: Arc<dyn Seats>) -> Self {
+        if self.shared.seated.set(seats).is_err() {
+            tracing::warn!("notebook seats were wired twice; the first wiring stays");
+        }
+        self
     }
 }
 
@@ -135,7 +162,11 @@ impl Plugin for Notebooks {
     }
 
     fn policies(&self) -> &[PolicyField] {
-        &[BROWSER_DATASETS, STUDENT_GPU_MINUTES]
+        &[
+            BROWSER_DATASETS,
+            STUDENT_GPU_MINUTES,
+            EXECUTION_TIMEOUT_MINUTES,
+        ]
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {
@@ -155,6 +186,21 @@ impl Plugin for Notebooks {
                 "/labs/{lab}/start",
                 OPEN,
                 post(http::start).layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/seat",
+                OPEN,
+                post(seat::seat).layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/seat/give-back",
+                OPEN,
+                post(seat::give_back).layer(shared.clone()),
+            )
+            .route(
+                "/labs/{lab}/seat/wait",
+                OPEN,
+                post(seat::wait).layer(shared.clone()),
             )
             .route(
                 "/labs/{lab}/stop",
@@ -231,12 +277,13 @@ impl Plugin for Notebooks {
 
     fn jobs(&self) -> Vec<JobHandler> {
         let shared = Arc::clone(&self.shared);
-        vec![JobHandler::new(
-            move |job: StopDisabled, state: PluginState| {
+        vec![
+            JobHandler::new(move |job: StopDisabled, state: PluginState| {
                 let shared = Arc::clone(&shared);
                 async move { http::stop_for_disabled(&shared, &state, job.0.user).await }
-            },
-        )]
+            }),
+            reaper::handler(Arc::clone(&self.shared)),
+        ]
     }
 
     fn subscriptions(&self) -> Vec<Subscription> {

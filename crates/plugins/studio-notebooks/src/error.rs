@@ -53,6 +53,12 @@ pub enum NotebookError {
     NoNotebookFile,
     #[error("{0}")]
     MachineClosed(String),
+    #[error(
+        "You have no GPU seat right now, so the notebook stays on CPU. Wait for your turn, or ask for a spare seat."
+    )]
+    NoSeat,
+    #[error(transparent)]
+    Seats(#[from] studio_ports::seats::SeatsError),
     #[error(transparent)]
     Shelf(#[from] ShelfError),
     #[error("the class lists could not be read: {0}")]
@@ -88,6 +94,7 @@ impl From<NotebookError> for Problem {
             NotebookError::WorkingFileMissing => (StatusCode::CONFLICT, "notebook_file_missing"),
             NotebookError::NoNotebookFile => (StatusCode::CONFLICT, "lab_has_no_notebook"),
             NotebookError::MachineClosed(_) => (StatusCode::CONFLICT, "machine_closed"),
+            NotebookError::NoSeat => (StatusCode::CONFLICT, "no_gpu_seat"),
             NotebookError::Hub(HubError::StartFailed(_)) => {
                 (StatusCode::BAD_GATEWAY, "notebook_did_not_start")
             }

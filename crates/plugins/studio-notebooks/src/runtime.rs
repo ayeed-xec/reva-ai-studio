@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 
 mod store;
 
-pub(crate) use store::{minutes_used_today, started, stopped};
+pub(crate) use store::{minutes_used_today, open_sessions, started, stopped};
 
 pub const STUDENT_GPU_MINUTES: PolicyField = PolicyField::number(
     "notebooks.student_gpu_minutes",

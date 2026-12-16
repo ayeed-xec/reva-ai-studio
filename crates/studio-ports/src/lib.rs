@@ -31,6 +31,7 @@ pub mod notebooks;
 pub mod notifier;
 pub mod planning;
 pub mod roster;
+pub mod seats;
 pub mod submissions;
 pub mod traces;
 pub mod value;
