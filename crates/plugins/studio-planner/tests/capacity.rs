@@ -142,3 +142,75 @@ fn out_of_range_settings_are_refused() {
     assert!(!settings.is_valid());
     assert!(PlannerSettings::default().is_valid());
 }
+
+mod shaped {
+    use studio_planner::capacity::{Shape, ShapeError, shaped_rotation};
+
+    fn two_hours(shape: Shape) -> Result<(u32, u32, u32), ShapeError> {
+        shaped_rotation(60, 120, 32, 5, shape)
+            .map(|plan| (plan.groups, plan.turn_minutes, plan.working_minutes))
+    }
+
+    #[test]
+    fn a_two_hour_lab_for_sixty_students_on_thirty_two_seats_defaults_to_two_hour_long_groups() {
+        assert_eq!(two_hours(Shape::default()), Ok((2, 60, 55)));
+    }
+
+    #[test]
+    fn four_groups_give_thirty_minute_turns_with_twenty_five_working() {
+        let shape = Shape {
+            groups: Some(4),
+            ..Shape::default()
+        };
+        assert_eq!(two_hours(shape), Ok((4, 30, 25)));
+    }
+
+    #[test]
+    fn a_forty_minute_turn_makes_three_groups() {
+        let shape = Shape {
+            turn_minutes: Some(40),
+            ..Shape::default()
+        };
+        assert_eq!(two_hours(shape), Ok((3, 40, 35)));
+    }
+
+    #[test]
+    fn changeover_and_seat_cap_follow_the_override() {
+        let shape = Shape {
+            changeover_minutes: Some(10),
+            seat_cap: Some(20),
+            ..Shape::default()
+        };
+        assert_eq!(two_hours(shape), Ok((3, 40, 30)));
+    }
+
+    #[test]
+    fn invalid_splits_are_refused() {
+        let refused = |shape| two_hours(shape).is_err();
+        assert!(refused(Shape {
+            groups: Some(1),
+            ..Shape::default()
+        }));
+        assert!(refused(Shape {
+            turn_minutes: Some(5),
+            ..Shape::default()
+        }));
+        assert!(refused(Shape {
+            groups: Some(3),
+            turn_minutes: Some(50),
+            ..Shape::default()
+        }));
+        assert!(refused(Shape {
+            groups: Some(30),
+            ..Shape::default()
+        }));
+        assert!(refused(Shape {
+            seat_cap: Some(0),
+            ..Shape::default()
+        }));
+        assert!(refused(Shape {
+            seat_cap: Some(33),
+            ..Shape::default()
+        }));
+    }
+}
