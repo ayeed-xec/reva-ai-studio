@@ -11,6 +11,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::{AssignmentId, CohortId, LabId, Rung, RuntimeKind};
+use crate::experiments::{self, ChangeNotice, StudentExperiment};
 use crate::http::{ClassSlotBody, Files, ManifestFields, download, file_name, version_of};
 use crate::progress::{self, LabStatus, Names, Progress};
 use crate::service::{self, Learner};
@@ -48,6 +49,8 @@ pub(crate) struct LabPage {
     summary: String,
     manifest: ManifestFields,
     files: Vec<String>,
+    experiments: Vec<StudentExperiment>,
+    changes: Option<ChangeNotice>,
 }
 
 struct Standing {
@@ -156,11 +159,20 @@ pub(crate) async fn page(
         std::slice::from_ref(row),
     )
     .await?;
+    let pool = state.db.pool();
+    let experiments = experiments::of_version(pool, row.lab_id, row.version)
+        .await?
+        .iter()
+        .map(experiments::ExperimentRow::for_students)
+        .collect::<Result<_, _>>()?;
+    let changes = experiments::change_notice(pool, row.lab_id, row.version).await?;
     Ok(Json(LabPage {
         lab: standing.assigned(row)?,
         summary: row.summary.clone(),
         manifest: ManifestFields::of(&manifest),
         files: open.files.iter().map(ToString::to_string).collect(),
+        experiments,
+        changes,
     }))
 }
 

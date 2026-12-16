@@ -155,13 +155,20 @@ fn status_of(error: &LabError) -> (StatusCode, &'static str) {
         }
         LabError::Roster(_) => (StatusCode::SERVICE_UNAVAILABLE, "class_lists_unavailable"),
         LabError::Submissions(_) => (StatusCode::SERVICE_UNAVAILABLE, "submissions_unavailable"),
+        LabError::ExperimentNotFound => (StatusCode::NOT_FOUND, "experiment_not_found"),
+        LabError::TrialRequired => (StatusCode::CONFLICT, "trial_required"),
+        LabError::NoDraft => (StatusCode::NOT_FOUND, "no_draft"),
+        LabError::DraftingOff => (StatusCode::UNPROCESSABLE_ENTITY, "drafting_off"),
+        LabError::DraftFailed(_) => (StatusCode::BAD_GATEWAY, "draft_failed"),
+        LabError::NothingToCorrect => (StatusCode::CONFLICT, "nothing_to_correct"),
         LabError::FileNotFound(_) => (StatusCode::NOT_FOUND, "file_not_found"),
         LabError::Files(_) | LabError::FileKey(_) => {
             (StatusCode::SERVICE_UNAVAILABLE, "lab_files_unavailable")
         }
-        LabError::Database(_) | LabError::StoredValue(_) | LabError::Users(_) => {
-            (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable")
-        }
+        LabError::Database(_)
+        | LabError::StoredValue(_)
+        | LabError::Users(_)
+        | LabError::Planning(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
     }
 }
 

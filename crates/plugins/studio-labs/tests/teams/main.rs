@@ -1,3 +1,4 @@
+mod builder;
 mod library;
 mod live;
 mod migration;
