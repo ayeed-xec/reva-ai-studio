@@ -272,6 +272,60 @@ pub(crate) async fn put_rules(
         .map(Json)
 }
 
+fn told_stranded(state: &PluginState, changed: gpus::Changed) -> Json<Gpu> {
+    let format = |at: OffsetDateTime| {
+        at.format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default()
+    };
+    let mut labs: Vec<(Uuid, Uuid, String, usize, OffsetDateTime)> = Vec::new();
+    for turn in &changed.stranded {
+        state.publish(
+            &Decision {
+                recipient: UserId::from_uuid(turn.student),
+                kind: DecisionKind::TurnStranded,
+                reference: turn.turn.to_string(),
+                what: turn.title.clone(),
+                detail: format!(
+                    "Your GPU turn in {} from {} to {} cannot run because its GPU was taken out of service. Your turn is kept; ask your mentor to re-plan the lab or book a catch-up turn.",
+                    turn.title,
+                    format(turn.starts_at),
+                    format(turn.ends_at)
+                ),
+            }
+            .notice(),
+        );
+        match labs.iter_mut().find(|lab| lab.0 == turn.reservation) {
+            Some(lab) => {
+                lab.3 += 1;
+                lab.4 = lab.4.min(turn.starts_at);
+            }
+            None => labs.push((
+                turn.reservation,
+                turn.mentor,
+                turn.title.clone(),
+                1,
+                turn.starts_at,
+            )),
+        }
+    }
+    for (reservation, mentor, title, count, first) in labs {
+        state.publish(
+            &Decision {
+                recipient: UserId::from_uuid(mentor),
+                kind: DecisionKind::TurnStranded,
+                reference: reservation.to_string(),
+                what: title.clone(),
+                detail: format!(
+                    "{count} confirmed GPU turns in {title}, the first from {}, lost their GPU when an administrator took it out of service. Re-plan the lab so the students get new turns.",
+                    format(first)
+                ),
+            }
+            .notice(),
+        );
+    }
+    Json(changed.gpu)
+}
+
 pub(crate) async fn list_gpus(
     State(state): State<PluginState>,
     Extension(wiring): Wired,
@@ -312,7 +366,7 @@ pub(crate) async fn edit_gpu(
         state.clock.now(),
     )
     .await
-    .map(Json)
+    .map(|changed| told_stranded(&state, changed))
 }
 
 pub(crate) async fn regenerate_shares(
@@ -330,7 +384,7 @@ pub(crate) async fn regenerate_shares(
         state.clock.now(),
     )
     .await
-    .map(Json)
+    .map(|changed| told_stranded(&state, changed))
 }
 
 pub(crate) async fn change_share(
@@ -348,7 +402,7 @@ pub(crate) async fn change_share(
         state.clock.now(),
     )
     .await
-    .map(Json)
+    .map(|changed| told_stranded(&state, changed))
 }
 
 pub(crate) async fn get_plan(

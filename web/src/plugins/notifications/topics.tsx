@@ -7,6 +7,7 @@ const topicNames: Readonly<Record<string, string>> = {
   'grading.released': 'Grade released',
   'decisions.mentor_message': 'Message from your mentor',
   'decisions.turn_moved': 'Your GPU turn moved',
+  'decisions.turn_stranded': 'Your GPU turn lost its GPU',
   'models.request_decided': 'Model request answered',
   'notifications.test': 'Test message',
   'people.request_decided': 'Access request answered',

@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::{
     Attendance, AttendanceMarks, AttendanceRow, AttendanceStatus, AttendanceUpdate, ClassSummary,
     GpuNow, LiveClass, LiveCounts, LiveMessage, LiveStudent, LiveTurnView, MAX_EXTRA_MINUTES,
-    MAX_MESSAGE_CHARS, STUCK_MINUTES, Seat, StudentFacts, auto_attendance, free_slots, status,
+    MAX_MESSAGE_CHARS, Seat, StuckRule, StudentFacts, auto_attendance, free_slots, status,
 };
 use crate::contract::{Kind, State, TurnState};
 use crate::directory::{Activity, Person, Window};
@@ -220,6 +220,7 @@ async fn gather(
     ctx: Ctx<'_>,
     current: &Stored,
     now: OffsetDateTime,
+    rule: StuckRule,
 ) -> Result<Gathered, PlannerError> {
     let id = current.reservation.id;
     let everyone = members(ctx, current).await?;
@@ -238,7 +239,8 @@ async fn gather(
                     Window {
                         since: current.reservation.starts_at,
                         until,
-                        recent_since: now - Duration::minutes(STUCK_MINUTES),
+                        recent_since: now
+                            - Duration::minutes(i64::from(rule.failure_window_minutes)),
                     },
                 )
                 .await?
@@ -317,7 +319,8 @@ pub async fn live(
     now: OffsetDateTime,
 ) -> Result<LiveClass, PlannerError> {
     let current = class_of(ctx, actor, id).await?;
-    let gathered = gather(ctx, &current, now).await?;
+    let rule = StuckRule::of(&crate::service::settings(ctx).await?);
+    let gathered = gather(ctx, &current, now, rule).await?;
     let students: Vec<LiveStudent> = gathered
         .people
         .iter()
@@ -327,7 +330,7 @@ pub async fn live(
                 user_id: person.id,
                 name: person.name.clone(),
                 roll_number: person.roll_number.clone(),
-                status: status(&facts, now),
+                status: status(&facts, now, rule),
                 waiting: facts.waiting,
                 turn: shown_turn(&gathered.turns, person.id, now),
                 last_active_at: facts.last_active_at(),
@@ -349,7 +352,7 @@ pub async fn live(
         starts_at: current.reservation.starts_at,
         ends_at: current.reservation.ends_at,
         running: running(&current, now),
-        stuck_minutes: u32::try_from(STUCK_MINUTES).unwrap_or(10),
+        stuck_minutes: rule.idle_minutes,
         counts: LiveCounts::of(&students),
         students,
         messages,
@@ -880,7 +883,7 @@ async fn refresh_attendance(
     current: &Stored,
     now: OffsetDateTime,
 ) -> Result<(), PlannerError> {
-    let gathered = gather(ctx, current, now).await?;
+    let gathered = gather(ctx, current, now, StuckRule::default()).await?;
     let mut work = ctx.pool.begin().await?;
     let mut people: Vec<&Person> = gathered.people.iter().collect();
     people.sort_by_key(|person| person.id);

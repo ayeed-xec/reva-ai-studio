@@ -37,10 +37,11 @@ pub enum DecisionKind {
     GradesReleased,
     MentorMessage,
     TurnMoved,
+    TurnStranded,
 }
 
 impl DecisionKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::ReservationApproved,
         Self::ReservationDeclined,
         Self::ReservationCancelled,
@@ -54,6 +55,7 @@ impl DecisionKind {
         Self::GradesReleased,
         Self::MentorMessage,
         Self::TurnMoved,
+        Self::TurnStranded,
     ];
 
     /// The notification template the decision is written with.
@@ -73,6 +75,7 @@ impl DecisionKind {
             Self::GradesReleased => "decisions.grades_released",
             Self::MentorMessage => "decisions.mentor_message",
             Self::TurnMoved => "decisions.turn_moved",
+            Self::TurnStranded => "decisions.turn_stranded",
         }
     }
 }

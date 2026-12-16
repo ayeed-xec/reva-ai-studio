@@ -799,3 +799,73 @@ async fn only_the_batch_mentor_or_an_admin_changes_a_lab_plan_and_students_hear_
     assert!(admin_packs.json()?["memoryWarning"].is_string());
     Ok(())
 }
+
+#[tokio::test]
+async fn taking_a_booked_share_out_of_service_tells_the_student_and_the_mentor() -> TestResult {
+    use studio_planner::{MANAGE, VIEW};
+    use studio_plugin::{Caller, UserId};
+
+    let (host, runner) = inbox_host().await?;
+    let (mentor, student, _, reservation) = seeded_lab(&host).await?;
+    let pool = host.pool();
+    let gpu = format!("lab-q-{}", &Uuid::now_v7().simple().to_string()[20..]);
+    let share = format!("{gpu}-0");
+    sqlx::query("INSERT INTO planner_gpus (id, node, gpu_index, memory_gb, role) VALUES ($1, $1, 0, 96, 'student_lab')")
+        .bind(&gpu)
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO planner_shares (id, gpu_id, share_index, memory_gb) VALUES ($1, $2, 0, 24)")
+        .bind(&share)
+        .bind(&gpu)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE planner_turns SET share_id = $2 WHERE reservation_id = $1")
+        .bind(reservation)
+        .bind(&share)
+        .execute(pool)
+        .await?;
+    let admin = Some(Caller::new(UserId::from_uuid(mentor), [VIEW, MANAGE]));
+    let path = format!("/api/planner/shares/{share}");
+
+    let refused = host
+        .send(
+            Method::PUT,
+            &path,
+            admin.clone(),
+            Some(&json!({ "inService": false })),
+        )
+        .await?;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+    let taken = host
+        .send(
+            Method::PUT,
+            &path,
+            admin,
+            Some(&json!({ "inService": false, "overrideReason": "Card failed" })),
+        )
+        .await?;
+    assert_eq!(taken.status, StatusCode::OK, "{}", taken.text);
+
+    let student_told = inbox_of(&host, &runner, student, "decisions.turn_stranded").await?;
+    assert_eq!(student_told.len(), 1, "{student_told:?}");
+    let body = student_told[0]["body"].as_str().unwrap_or_default();
+    assert!(body.contains("Generated lab"), "{body}");
+    assert!(body.contains("ask your mentor"), "{body}");
+    let mentor_told = inbox_of(&host, &runner, mentor, "decisions.turn_stranded").await?;
+    assert_eq!(mentor_told.len(), 1, "{mentor_told:?}");
+    assert!(
+        mentor_told[0]["body"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("1 confirmed GPU turns in Generated lab"),
+        "{mentor_told:?}"
+    );
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE path = $1 AND request_id LIKE '%Card failed%'",
+    )
+    .bind(&path)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(audited, 1);
+    Ok(())
+}

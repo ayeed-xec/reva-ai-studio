@@ -2,7 +2,10 @@ use sqlx::{PgConnection, Row};
 use time::OffsetDateTime;
 
 use crate::error::PlannerError;
-use crate::gpus::{Gpu, GpuForm, GpuRole, Share, ShareChange, plannable, planned_shares, share_id};
+use crate::gpus::{
+    Changed, Gpu, GpuForm, GpuRole, Share, ShareChange, Stranded, plannable, planned_shares,
+    share_id,
+};
 use crate::service::{self, Actor, Ctx};
 use crate::settings::PlannerSettings;
 
@@ -131,6 +134,37 @@ fn refuse_booked(booked: u32, what: &str) -> PlannerError {
     ))
 }
 
+async fn stranded_on(
+    connection: &mut PgConnection,
+    shares: &[String],
+    now: OffsetDateTime,
+) -> Result<Vec<Stranded>, PlannerError> {
+    let rows = sqlx::query(
+        "SELECT t.id, t.user_id, t.starts_at, t.ends_at, r.id AS reservation_id, r.title, r.requested_by
+         FROM planner_turns t JOIN planner_reservations r ON r.id = t.reservation_id
+         WHERE t.share_id = ANY($1) AND t.state IN ('planned', 'notified', 'active') AND t.ends_at > $2
+           AND t.user_id IS NOT NULL
+         ORDER BY t.starts_at, t.id",
+    )
+    .bind(shares)
+    .bind(now)
+    .fetch_all(&mut *connection)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(Stranded {
+                turn: row.try_get("id")?,
+                student: row.try_get("user_id")?,
+                mentor: row.try_get("requested_by")?,
+                reservation: row.try_get("reservation_id")?,
+                title: row.try_get("title")?,
+                starts_at: row.try_get("starts_at")?,
+                ends_at: row.try_get("ends_at")?,
+            })
+        })
+        .collect()
+}
+
 async fn place_taken(
     connection: &mut PgConnection,
     form: &GpuForm,
@@ -224,7 +258,7 @@ pub async fn edit(
     id: &str,
     form: &GpuForm,
     now: OffsetDateTime,
-) -> Result<Gpu, PlannerError> {
+) -> Result<Changed, PlannerError> {
     form.check()?;
     if form.id != id {
         return Err(PlannerError::Invalid("A GPU cannot be renamed.".to_owned()));
@@ -260,6 +294,12 @@ pub async fn edit(
     if leaving && booked > 0 && form.reason().is_none() {
         return Err(refuse_booked(booked, "This GPU"));
     }
+    let stranded = if leaving && booked > 0 {
+        let shares: Vec<String> = before.shares.iter().map(|share| share.id.clone()).collect();
+        stranded_on(&mut transaction, &shares, now).await?
+    } else {
+        Vec::new()
+    };
     sqlx::query(
         "UPDATE planner_gpus SET node = $2, gpu_index = $3, memory_gb = $4, role = $5::planner_gpu_role, in_service = $6, updated_at = $7 WHERE id = $1",
     )
@@ -307,7 +347,7 @@ pub async fn edit(
     }
     let gpu = gpu_on(&mut transaction, id, now).await?;
     transaction.commit().await?;
-    Ok(gpu)
+    Ok(Changed { gpu, stranded })
 }
 
 pub async fn regenerate(
@@ -316,26 +356,32 @@ pub async fn regenerate(
     id: &str,
     change: &ShareChange,
     now: OffsetDateTime,
-) -> Result<Gpu, PlannerError> {
+) -> Result<Changed, PlannerError> {
     let mut transaction = service::locked_transaction(ctx.pool).await?;
     let settings = settings_under_lock(ctx).await?;
     let gpu = gpu_on(&mut transaction, id, now).await?;
     let sizes = planned_shares(gpu.role, gpu.memory_gb, &settings)?;
-    let disturbed: u32 = gpu
+    let changing: Vec<&Share> = gpu
         .shares
         .iter()
         .filter(|share| {
             let index = usize::try_from(share.share_index).unwrap_or(usize::MAX);
             sizes.get(index).is_none_or(|size| *size != share.memory_gb)
         })
-        .map(|share| share.booked_turns)
-        .sum();
+        .collect();
+    let disturbed: u32 = changing.iter().map(|share| share.booked_turns).sum();
     if disturbed > 0 && change.reason().is_none() {
         return Err(refuse_booked(
             disturbed,
             "A share that would change or be removed",
         ));
     }
+    let stranded = if disturbed > 0 {
+        let shares: Vec<String> = changing.iter().map(|share| share.id.clone()).collect();
+        stranded_on(&mut transaction, &shares, now).await?
+    } else {
+        Vec::new()
+    };
     write_shares(&mut transaction, id, &sizes).await?;
     let note = match change.reason() {
         Some(reason) if disturbed > 0 => format!(
@@ -355,7 +401,7 @@ pub async fn regenerate(
     .await?;
     let gpu = gpu_on(&mut transaction, id, now).await?;
     transaction.commit().await?;
-    Ok(gpu)
+    Ok(Changed { gpu, stranded })
 }
 
 pub async fn change_share(
@@ -364,7 +410,7 @@ pub async fn change_share(
     share: &str,
     change: &ShareChange,
     now: OffsetDateTime,
-) -> Result<Gpu, PlannerError> {
+) -> Result<Changed, PlannerError> {
     let mut transaction = service::locked_transaction(ctx.pool).await?;
     let gpu: Option<String> = sqlx::query_scalar("SELECT gpu_id FROM planner_shares WHERE id = $1")
         .bind(share)
@@ -380,6 +426,11 @@ pub async fn change_share(
     if leaving && before.booked_turns > 0 && change.reason().is_none() {
         return Err(refuse_booked(before.booked_turns, "This share"));
     }
+    let stranded = if leaving && before.booked_turns > 0 {
+        stranded_on(&mut transaction, &[share.to_owned()], now).await?
+    } else {
+        Vec::new()
+    };
     sqlx::query("UPDATE planner_shares SET in_service = $2 WHERE id = $1")
         .bind(share)
         .bind(wanted)
@@ -405,5 +456,5 @@ pub async fn change_share(
     .await?;
     let gpu = gpu_on(&mut transaction, &gpu, now).await?;
     transaction.commit().await?;
-    Ok(gpu)
+    Ok(Changed { gpu, stranded })
 }

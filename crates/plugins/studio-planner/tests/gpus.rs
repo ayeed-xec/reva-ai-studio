@@ -176,7 +176,9 @@ async fn a_share_with_confirmed_turns_is_kept_unless_overridden_with_a_reason() 
         in_service: Some(false),
         override_reason: Some("Card replaced".to_owned()),
     };
-    let gpu = gpus::change_share(ctx(pool), admin, "lab-a-3", &overridden, now()).await?;
+    let changed = gpus::change_share(ctx(pool), admin, "lab-a-3", &overridden, now()).await?;
+    assert_eq!(changed.stranded.len(), 1);
+    let gpu = changed.gpu;
     let share = gpu.shares.iter().find(|share| share.id == "lab-a-3");
     assert_eq!(share.map(|share| share.in_service), Some(false));
     assert_eq!(share.map(|share| share.booked_turns), Some(1));
@@ -200,7 +202,8 @@ async fn a_share_with_confirmed_turns_is_kept_unless_overridden_with_a_reason() 
         },
         now(),
     )
-    .await?;
+    .await?
+    .gpu;
     assert_eq!(
         gpu.shares.iter().filter(|share| share.in_service).count(),
         3
@@ -229,7 +232,8 @@ async fn changing_a_gpu_role_is_audited() -> TestResult {
         &form("gpu-a", 0, GpuRole::Research),
         now(),
     )
-    .await?;
+    .await?
+    .gpu;
     assert_eq!(changed.role, GpuRole::Research);
     assert_eq!(
         audits_like(pool, admin.id, "%role: student_lab became research").await?,
@@ -299,7 +303,8 @@ async fn a_role_change_that_strands_booked_turns_needs_a_reason() -> TestResult 
         },
         now(),
     )
-    .await?;
+    .await?
+    .gpu;
     assert_eq!(overridden.role, GpuRole::Research);
     assert_eq!(
         audits_like(pool, admin.id, "%Research term starts").await?,
@@ -380,8 +385,12 @@ async fn regenerating_keeps_a_retired_share_retired() -> TestResult {
         in_service: Some(false),
         override_reason: None,
     };
-    gpus::change_share(ctx(pool), admin, "lab-a-1", &off, now()).await?;
-    let gpu = gpus::regenerate(ctx(pool), admin, "lab-a", &ShareChange::default(), now()).await?;
+    gpus::change_share(ctx(pool), admin, "lab-a-1", &off, now())
+        .await?
+        .gpu;
+    let gpu = gpus::regenerate(ctx(pool), admin, "lab-a", &ShareChange::default(), now())
+        .await?
+        .gpu;
     let share = gpu.shares.iter().find(|share| share.id == "lab-a-1");
     assert_eq!(share.map(|share| share.in_service), Some(false));
     Ok(())

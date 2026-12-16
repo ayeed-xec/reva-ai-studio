@@ -35,6 +35,23 @@ pub struct Gpu {
     pub shares: Vec<Share>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stranded {
+    pub turn: uuid::Uuid,
+    pub student: uuid::Uuid,
+    pub mentor: uuid::Uuid,
+    pub reservation: uuid::Uuid,
+    pub title: String,
+    pub starts_at: time::OffsetDateTime,
+    pub ends_at: time::OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub gpu: Gpu,
+    pub stranded: Vec<Stranded>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GpuForm {

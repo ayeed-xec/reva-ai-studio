@@ -172,6 +172,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "decisions.seat_given_away",
             "decisions.turn_moved",
             "decisions.turn_soon",
+            "decisions.turn_stranded",
             "finetune.run_finished",
             "gateway.budget_warning",
             "grading.released",
@@ -185,7 +186,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "teaching.new_lab",
         ]
     );
-    assert_eq!(list["templates"][18]["subject"], "{{lab}} is graded");
+    assert_eq!(list["templates"][19]["subject"], "{{lab}} is graded");
     Ok(())
 }
 

@@ -9,6 +9,33 @@ use crate::directory::Activity;
 
 pub const STUCK_MINUTES: i64 = 10;
 pub const REPEATED_ERRORS: u32 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StuckRule {
+    pub idle_minutes: u32,
+    pub failed_runs: u32,
+    pub failure_window_minutes: u32,
+}
+
+impl Default for StuckRule {
+    fn default() -> Self {
+        Self {
+            idle_minutes: u32::try_from(STUCK_MINUTES).unwrap_or(10),
+            failed_runs: REPEATED_ERRORS,
+            failure_window_minutes: u32::try_from(STUCK_MINUTES).unwrap_or(10),
+        }
+    }
+}
+
+impl StuckRule {
+    pub fn of(settings: &crate::settings::PlannerSettings) -> Self {
+        Self {
+            idle_minutes: settings.stuck_idle_minutes.max(1),
+            failed_runs: settings.stuck_failed_runs.max(1),
+            failure_window_minutes: settings.stuck_failure_window_minutes.max(1),
+        }
+    }
+}
 pub const MAX_EXTRA_MINUTES: u32 = 120;
 pub const MAX_MESSAGE_CHARS: usize = 2000;
 
@@ -76,7 +103,7 @@ impl StudentFacts {
     }
 }
 
-pub fn status(facts: &StudentFacts, now: OffsetDateTime) -> LiveStatus {
+pub fn status(facts: &StudentFacts, now: OffsetDateTime, rule: StuckRule) -> LiveStatus {
     if facts.submitted() {
         return LiveStatus::Finished;
     }
@@ -92,8 +119,8 @@ pub fn status(facts: &StudentFacts, now: OffsetDateTime) -> LiveStatus {
         .map_or(0, |activity| activity.failed_recently);
     let idle = facts
         .last_active_at()
-        .is_none_or(|seen| now - seen > Duration::minutes(STUCK_MINUTES));
-    if errors >= REPEATED_ERRORS || idle {
+        .is_none_or(|seen| now - seen > Duration::minutes(i64::from(rule.idle_minutes)));
+    if errors >= rule.failed_runs || idle {
         return LiveStatus::Stuck;
     }
     if facts.gpu_now.is_some_and(|gpu| gpu.joined_at.is_some()) {
@@ -386,14 +413,17 @@ mod tests {
     #[test]
     fn nobody_seen_is_not_joined_unless_waiting() {
         assert_eq!(
-            status(&StudentFacts::default(), at(0)),
+            status(&StudentFacts::default(), at(0), StuckRule::default()),
             LiveStatus::NotJoined
         );
         let waiting = StudentFacts {
             waiting: true,
             ..StudentFacts::default()
         };
-        assert_eq!(status(&waiting, at(0)), LiveStatus::Waiting);
+        assert_eq!(
+            status(&waiting, at(0), StuckRule::default()),
+            LiveStatus::Waiting
+        );
     }
 
     #[test]
@@ -403,7 +433,10 @@ mod tests {
             lab_last_seen_at: Some(at(9)),
             ..StudentFacts::default()
         };
-        assert_eq!(status(&cpu, at(10)), LiveStatus::OnCpu);
+        assert_eq!(
+            status(&cpu, at(10), StuckRule::default()),
+            LiveStatus::OnCpu
+        );
         let planned_only = StudentFacts {
             gpu_now: Some(GpuNow {
                 joined_at: None,
@@ -411,7 +444,10 @@ mod tests {
             }),
             ..cpu
         };
-        assert_eq!(status(&planned_only, at(10)), LiveStatus::OnCpu);
+        assert_eq!(
+            status(&planned_only, at(10), StuckRule::default()),
+            LiveStatus::OnCpu
+        );
         let gpu = StudentFacts {
             gpu_now: Some(GpuNow {
                 joined_at: Some(at(5)),
@@ -419,12 +455,18 @@ mod tests {
             }),
             ..cpu
         };
-        assert_eq!(status(&gpu, at(10)), LiveStatus::OnGpu);
+        assert_eq!(
+            status(&gpu, at(10), StuckRule::default()),
+            LiveStatus::OnGpu
+        );
         let waiting = StudentFacts {
             waiting: true,
             ..cpu
         };
-        assert_eq!(status(&waiting, at(10)), LiveStatus::Waiting);
+        assert_eq!(
+            status(&waiting, at(10), StuckRule::default()),
+            LiveStatus::Waiting
+        );
     }
 
     #[test]
@@ -434,19 +476,44 @@ mod tests {
             lab_last_seen_at: Some(at(5)),
             ..StudentFacts::default()
         };
-        assert_eq!(status(&quiet, at(15)), LiveStatus::OnCpu);
-        assert_eq!(status(&quiet, at(16)), LiveStatus::Stuck);
+        assert_eq!(
+            status(&quiet, at(15), StuckRule::default()),
+            LiveStatus::OnCpu
+        );
+        assert_eq!(
+            status(&quiet, at(16), StuckRule::default()),
+            LiveStatus::Stuck
+        );
         let failing = StudentFacts {
             lab_last_seen_at: Some(at(14)),
             activity: Some(activity(Some(14), REPEATED_ERRORS, false)),
             ..quiet
         };
-        assert_eq!(status(&failing, at(15)), LiveStatus::Stuck);
+        assert_eq!(
+            status(&failing, at(15), StuckRule::default()),
+            LiveStatus::Stuck
+        );
         let two_errors = StudentFacts {
             activity: Some(activity(None, REPEATED_ERRORS - 1, false)),
             ..failing
         };
-        assert_eq!(status(&two_errors, at(15)), LiveStatus::OnCpu);
+        assert_eq!(
+            status(&two_errors, at(15), StuckRule::default()),
+            LiveStatus::OnCpu
+        );
+        let patient = StuckRule {
+            idle_minutes: 30,
+            failed_runs: 5,
+            failure_window_minutes: 30,
+        };
+        assert_eq!(status(&quiet, at(16), patient), LiveStatus::OnCpu);
+        assert_eq!(status(&quiet, at(36), patient), LiveStatus::Stuck);
+        assert_eq!(status(&failing, at(15), patient), LiveStatus::OnCpu);
+        let eager = StuckRule {
+            failed_runs: 2,
+            ..StuckRule::default()
+        };
+        assert_eq!(status(&two_errors, at(15), eager), LiveStatus::Stuck);
     }
 
     #[test]
@@ -485,7 +552,10 @@ mod tests {
             activity: Some(activity(None, REPEATED_ERRORS, true)),
             ..StudentFacts::default()
         };
-        assert_eq!(status(&done, at(60)), LiveStatus::Finished);
+        assert_eq!(
+            status(&done, at(60), StuckRule::default()),
+            LiveStatus::Finished
+        );
         let auto = auto_attendance(&done, 600);
         assert!(auto.present && auto.completed && auto.submitted);
         assert_eq!(auto.cpu_minutes, 10);
