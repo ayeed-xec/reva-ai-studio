@@ -45,6 +45,7 @@ fn lab_spec() -> TestResult<ServerSpec> {
         memory_mib: 2048.try_into()?,
         gpu_gb: None,
         datasets: Vec::new(),
+        execution_timeout_seconds: None,
     })
 }
 
@@ -181,6 +182,7 @@ async fn start_sends_the_datasets_to_mount_as_user_options() -> TestResult {
             folder: "0193a1c4-5b6e-7c00-8d00-0000000000d1/v2".to_owned(),
             version: 2,
         }],
+        execution_timeout_seconds: None,
     };
     hub.client()?.start_server(&user()?, &spec).await?;
     assert_eq!(

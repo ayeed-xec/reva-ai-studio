@@ -5,7 +5,9 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use studio_compute::names::ResourceName;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId, BookingsError};
-use studio_notebooks::{ClassGpu, GpuShare, LabBrief, LabCode, LabNotebook, RunsOn, ShelfError};
+use studio_notebooks::{
+    ClassGpu, GpuShare, LabBrief, LabCode, LabNotebook, LabPlan, PlannedSection, RunsOn, ShelfError,
+};
 use studio_plugin::UserId;
 use studio_ports::blobs::BlobKey;
 use studio_ports::datasets::DatasetSlug;
@@ -263,4 +265,60 @@ fn decode(row: &PgRow) -> Result<Booking, Box<dyn Error>> {
             memory_gib: NonZeroU32::try_from(u32::try_from(row.try_get::<i32, _>("size_gb")?)?)?,
         },
     })
+}
+
+pub async fn lab_plan(
+    pool: &PgPool,
+    lab: Uuid,
+    batches: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<Option<LabPlan>, ShelfError> {
+    let unread = |error: sqlx::Error| ShelfError(error.to_string());
+    let assignment = sqlx::query(
+        "SELECT id, version, due_at FROM labs_assignments \
+         WHERE lab_id = $1 AND cohort_id = ANY($2) AND opens_at <= $3 \
+         ORDER BY opens_at DESC LIMIT 1",
+    )
+    .bind(lab)
+    .bind(batches)
+    .bind(now)
+    .fetch_optional(pool)
+    .await
+    .map_err(unread)?;
+    let Some(assignment) = assignment else {
+        return Ok(None);
+    };
+    let version: i32 = assignment.try_get("version").map_err(unread)?;
+    let rows = sqlx::query(
+        "SELECT id, position, title, aim, instructions, device::text AS device \
+         FROM labs_experiments WHERE lab_id = $1 AND lab_version = $2 ORDER BY position",
+    )
+    .bind(lab)
+    .bind(version)
+    .fetch_all(pool)
+    .await
+    .map_err(unread)?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let experiments = rows
+        .iter()
+        .map(|row| {
+            Ok(PlannedSection {
+                experiment: row.try_get("id")?,
+                position: row.try_get("position")?,
+                title: row.try_get("title")?,
+                aim: row.try_get("aim")?,
+                instructions: row.try_get("instructions")?,
+                gpu: row.try_get::<String, _>("device")? == "gpu",
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(unread)?;
+    Ok(Some(LabPlan {
+        version,
+        assignment: Some(assignment.try_get("id").map_err(unread)?),
+        due_at: Some(assignment.try_get("due_at").map_err(unread)?),
+        experiments,
+    }))
 }

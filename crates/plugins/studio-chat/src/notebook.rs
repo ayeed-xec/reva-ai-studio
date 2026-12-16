@@ -733,6 +733,13 @@ async fn opened(
         if !brief.batches.iter().any(|batch| mine.contains(batch)) {
             return Err(not_found());
         }
+        if !briefs
+            .in_notebook_of(caller.user().as_uuid(), id)
+            .await
+            .map_err(|_| unavailable())?
+        {
+            return Err(not_in_notebook());
+        }
     }
     Ok(Experiment {
         help: brief.help,
@@ -765,6 +772,14 @@ fn not_found() -> Problem {
         StatusCode::NOT_FOUND,
         "experiment_not_found",
         "This experiment is not open to you.",
+    )
+}
+
+fn not_in_notebook() -> Problem {
+    Problem::new(
+        StatusCode::FORBIDDEN,
+        "experiment_not_in_notebook",
+        "The notebook AI helps only with the experiments of the lab notebook you have open.",
     )
 }
 

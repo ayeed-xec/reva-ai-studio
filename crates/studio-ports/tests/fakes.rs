@@ -127,12 +127,14 @@ async fn running_server_keeps_the_spec_it_started_with() -> TestResult {
         memory_mib: 2048.try_into()?,
         gpu_gb: None,
         datasets: Vec::new(),
+        execution_timeout_seconds: None,
     };
     let other = ServerSpec {
         bundle: None,
         memory_mib: 512.try_into()?,
         gpu_gb: None,
         datasets: Vec::new(),
+        execution_timeout_seconds: None,
     };
     hub.ensure_user(&user).await?;
     hub.start_server(&user, &lab).await?;

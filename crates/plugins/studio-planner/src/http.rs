@@ -59,9 +59,9 @@ pub(crate) async fn labs(
     Json(request): Json<LabRequest>,
 ) -> Result<Json<PlanPreview>, PlannerError> {
     let now = state.clock.now();
-    service::book_lab(ctx(&state, &wiring), actor(&caller), &request, now)
-        .await
-        .map(Json)
+    let booked = service::book_lab(ctx(&state, &wiring), actor(&caller), &request, now).await?;
+    crate::seat_jobs::keep_ticking(state.db.pool(), now).await?;
+    Ok(Json(booked))
 }
 
 pub(crate) async fn requests(
@@ -71,9 +71,9 @@ pub(crate) async fn requests(
     Json(request): Json<PersonalRequest>,
 ) -> Result<Json<Reservation>, PlannerError> {
     let now = state.clock.now();
-    service::request(ctx(&state, &wiring), actor(&caller), &request, now)
-        .await
-        .map(Json)
+    let reservation = service::request(ctx(&state, &wiring), actor(&caller), &request, now).await?;
+    crate::seat_jobs::keep_ticking(state.db.pool(), now).await?;
+    Ok(Json(reservation))
 }
 
 pub(crate) async fn blocks(

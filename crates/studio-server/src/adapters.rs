@@ -628,7 +628,11 @@ fn notebooks(
         config.browser_assets,
         hub,
         library,
-    )?)
+    )?
+    .seating_with(Arc::new(crate::seats::PlannerSeats::new(
+        pool.clone(),
+        Arc::new(crate::planner::PlannerDirectory),
+    ))))
 }
 
 fn compute_provider(config: &ComputeConfig) -> Result<Arc<dyn ComputeProvider>, AdapterError> {

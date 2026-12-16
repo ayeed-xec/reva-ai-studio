@@ -18,6 +18,8 @@ use crate::error::NotebookError;
 use crate::hub::{Hub, hub_name};
 use crate::lite::{file_names, is_installed, is_notebook, served};
 use crate::runtime::{self, Choice, Facts, LabAllows, RuntimeOffer, STUDENT_GPU_MINUTES};
+use crate::seat;
+use crate::sections::{self, Section};
 use crate::shelf::{ClassGpu, LabNotebook, RunsOn};
 use crate::versions;
 use crate::{Shared, lab_folder};
@@ -50,6 +52,9 @@ pub struct NotebookPage {
     runtime: RuntimeOffer,
     objective: Option<String>,
     steps: Vec<String>,
+    sections: Vec<Section>,
+    starter_notebook: Option<serde_json::Value>,
+    gpu_follows_turns: bool,
 }
 
 #[derive(Deserialize)]
@@ -135,7 +140,15 @@ async fn open(
     let now = state.clock.now();
     let notebook = shared.notebook(lab, now).await?;
     let offer = offer(shared, state, caller, lab, &notebook).await?;
+    let sections = bind_sections(shared, state, caller, lab).await?;
+    if shared.turns_required && matches!(visit, Visit::Start(_)) {
+        seat::may_edit(shared, state, caller, lab, now).await?;
+    }
     let picked = match visit {
+        Visit::Start(Some((Choice::Gpu, _))) if shared.turns_required => Some((
+            Choice::Gpu,
+            Some(seat::may_run_gpu(shared, caller, lab, now).await?),
+        )),
         Visit::Start(Some((kind, gpu_gb))) => Some((
             kind,
             offer
@@ -206,6 +219,8 @@ async fn open(
         (Some(_), Some(hub)) => server_address(hub, caller, &notebook)?,
         _ => browser_address(shared, lab, &notebook).await?,
     };
+    let starter_notebook =
+        (!sections.is_empty()).then(|| sections::skeleton(&notebook.title, &sections));
     Ok(NotebookPage {
         title: notebook.title,
         runs_in: if server.is_some() {
@@ -224,12 +239,46 @@ async fn open(
         grading_assignment: notebook.grading_assignment,
         datasets_too_large,
         runtime: offer,
+        starter_notebook,
         objective: notebook.brief.objective,
         steps: notebook.brief.steps,
+        sections,
+        gpu_follows_turns: shared.turns_required,
     })
 }
 
-async fn start_server(
+async fn bind_sections(
+    shared: &Shared,
+    state: &PluginState,
+    caller: &Caller,
+    lab: Uuid,
+) -> Result<Vec<Section>, NotebookError> {
+    let person = PersonId::from_uuid(caller.user().as_uuid());
+    let batches: Vec<Uuid> = shared
+        .roster
+        .batches_of(person)
+        .await?
+        .iter()
+        .map(|batch| batch.as_uuid())
+        .collect();
+    let now = state.clock.now();
+    let Some(plan) = shared.shelf.lab_plan(lab, &batches, now).await? else {
+        return Ok(Vec::new());
+    };
+    let found = sections::sections_of(&plan);
+    sections::store::bind(
+        state.db.pool(),
+        caller.user().as_uuid(),
+        lab,
+        &plan,
+        &found,
+        now,
+    )
+    .await?;
+    Ok(found)
+}
+
+pub(crate) async fn start_server(
     shared: &Shared,
     state: &PluginState,
     caller: &Caller,
@@ -243,6 +292,7 @@ async fn start_server(
         memory_mib,
         gpu_gb,
         datasets: mounted_datasets(shared, caller).await,
+        execution_timeout_seconds: seat::timeout(state),
     };
     let started = hub.start(&hub_name(caller.user())?, &spec).await?;
     if gpu_gb.is_some()
