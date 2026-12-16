@@ -1,22 +1,16 @@
-import { useEffect } from "react";
-import { Icon } from "./Icon";
-import { useToasts, type Toast, type ToastTone } from "./toasts";
+import { useEffect } from 'react';
+import { Icon } from './Icon';
+import { useToasts, type Toast, type ToastTone } from './toasts';
 
 export const toastLifetimeMs = 6000;
 
 const toneBorders: Record<ToastTone, string> = {
-  ok: "border-l-ok",
-  err: "border-l-err",
-  info: "border-l-info",
+  ok: 'border-l-ok',
+  err: 'border-l-err',
+  info: 'border-l-info',
 };
 
-function ToastMessage({
-  toast,
-  onDismiss,
-}: {
-  toast: Toast;
-  onDismiss: (id: number) => void;
-}) {
+function ToastMessage({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       onDismiss(toast.id);
@@ -62,10 +56,7 @@ export function Toaster() {
   const toasts = useToasts((state) => state.toasts);
   const dismiss = useToasts((state) => state.dismiss);
   return (
-    <section
-      aria-label="Notifications"
-      className="fixed right-4 bottom-4 z-20 w-80 max-w-[calc(100vw-32px)]"
-    >
+    <section aria-label="Notifications" className="fixed right-4 bottom-4 z-20 w-80 max-w-[calc(100vw-32px)]">
       <ul role="status" className="flex flex-col gap-2">
         {toasts.map((toast) => (
           <ToastMessage key={toast.id} toast={toast} onDismiss={dismiss} />

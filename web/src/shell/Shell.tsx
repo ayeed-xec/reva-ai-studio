@@ -1,26 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  type MouseEvent,
-  type RefObject,
-} from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
-import { signOut } from "../api/client";
-import { Toaster } from "../ui/Toaster";
-import { ErrorState, HelpContactContext, PageSkeleton } from "../ui/states";
-import { describeNavFailure, isSignedOut } from "./failure";
-import { PageTrail } from "./PageTrail";
-import type { StudioPlugin } from "./plugin";
-import { Sidebar } from "./Sidebar";
-import { SignIn } from "./SignIn";
-import { useShellStore } from "./shellStore";
-import { TopBar } from "./TopBar";
-import { adminContactQuery } from "./useRights";
-import { useShellNav } from "./useShellNav";
-import { buildWorkspace, WorkspaceContext } from "./workspace";
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router';
+import { signOut } from '../api/client';
+import { Toaster } from '../ui/Toaster';
+import { ErrorState, HelpContactContext, PageSkeleton } from '../ui/states';
+import { describeNavFailure, isSignedOut } from './failure';
+import { PageTrail } from './PageTrail';
+import type { StudioPlugin } from './plugin';
+import { Sidebar } from './Sidebar';
+import { SignIn } from './SignIn';
+import { useShellStore } from './shellStore';
+import { TopBar } from './TopBar';
+import { adminContactQuery } from './useRights';
+import { useShellNav } from './useShellNav';
+import { buildWorkspace, WorkspaceContext } from './workspace';
 
 function useFocusMainOnNavigation(main: RefObject<HTMLElement>) {
   const { pathname } = useLocation();
@@ -41,14 +34,14 @@ function useCloseNavOnEscape(menuButton: RefObject<HTMLButtonElement>) {
       return undefined;
     }
     function closeOnEscape(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === 'Escape') {
         closeNav();
         menuButton.current?.focus();
       }
     }
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener('keydown', closeOnEscape);
     return () => {
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener('keydown', closeOnEscape);
     };
   }, [navOpen, closeNav, menuButton]);
 }
@@ -58,11 +51,7 @@ function AdminContact() {
   if (contact === undefined || contact === null) {
     return null;
   }
-  return (
-    <p className="mt-auto pt-6 text-xs text-muted">
-      To reach the AI Lab administrators: {contact}
-    </p>
-  );
+  return <p className="mt-auto pt-6 text-xs text-muted">To reach the AI Lab administrators: {contact}</p>;
 }
 
 export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
@@ -80,7 +69,7 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
   const leave = useMutation({
     mutationFn: signOut,
     onSuccess: async () => {
-      await navigate("/", { state: { signedOut: true } });
+      await navigate('/', { state: { signedOut: true } });
       await queryClient.resetQueries();
     },
   });
@@ -149,11 +138,7 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
       />
       <div className="relative flex min-h-0 flex-1">
         {navOpen ? (
-          <div
-            aria-hidden="true"
-            onClick={closeNav}
-            className="absolute inset-0 z-10 bg-ink/40 md:hidden"
-          />
+          <div aria-hidden="true" onClick={closeNav} className="absolute inset-0 z-10 bg-ink/40 md:hidden" />
         ) : null}
         {signedOut ? null : (
           <Sidebar

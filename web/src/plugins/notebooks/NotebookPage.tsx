@@ -525,9 +525,9 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           </div>
         ) : null}
         {showing && !onServer ? (
-          <div className="flex">
+          <div className="flex flex-col lg:flex-row">
             {sections.length > 0 ? (
-              <aside aria-label="Instructions" className="h-[75vh] w-72 shrink-0 overflow-y-auto border-r border-line p-3">
+              <aside aria-label="Instructions" className="max-h-[50vh] w-full shrink-0 overflow-y-auto border-b border-line p-3 lg:h-[75vh] lg:max-h-none lg:w-72 lg:border-r lg:border-b-0">
                 <div className="flex flex-col gap-4">
                   <Sections sections={sections} selected={experiment} onSelect={setPicked} />
                   {labPanel}
@@ -544,7 +544,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 onLoad={() => {
                   setLoaded(true);
                 }}
-                className="block h-[75vh] w-full bg-canvas"
+                className="block h-[70vh] w-full bg-canvas lg:h-[75vh]"
               />
               {pythonReady || waitedLong ? null : (
                 <p
@@ -556,7 +556,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
               )}
             </div>
             {panelOpen ? (
-              <aside aria-label={sections.length > 0 ? 'AI helper' : 'Lab tools'} className="h-[75vh] w-80 shrink-0 overflow-y-auto border-l border-line p-3">
+              <aside aria-label={sections.length > 0 ? 'AI helper' : 'Lab tools'} className="max-h-[70vh] w-full shrink-0 overflow-y-auto border-t border-line p-3 lg:h-[75vh] lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">
                 <Tabs
                   label="Lab tools"
                   selected={tab}

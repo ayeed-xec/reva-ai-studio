@@ -1,10 +1,4 @@
-import {
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 export interface TabItem {
   id: string;
@@ -20,22 +14,14 @@ interface TabsProps {
   onSelect?: ((id: string) => void) | undefined;
 }
 
-const keyOffsets: Partial<
-  Record<string, (current: number, count: number) => number>
-> = {
+const keyOffsets: Partial<Record<string, (current: number, count: number) => number>> = {
   ArrowRight: (current) => current + 1,
   ArrowLeft: (current) => current - 1,
   Home: () => 0,
   End: (_current, count) => count - 1,
 };
 
-export function Tabs({
-  label,
-  tabs,
-  initial,
-  selected: chosen,
-  onSelect,
-}: TabsProps) {
+export function Tabs({ label, tabs, initial, selected: chosen, onSelect }: TabsProps) {
   const baseId = useId();
   const [ownIndex, setOwnIndex] = useState(() =>
     Math.max(
@@ -66,8 +52,7 @@ export function Tabs({
       return;
     }
     event.preventDefault();
-    const next =
-      (offset(selectedIndex, tabs.length) + tabs.length) % tabs.length;
+    const next = (offset(selectedIndex, tabs.length) + tabs.length) % tabs.length;
     setSelectedIndex(next);
     tabButtons.current[next]?.focus();
   }
@@ -103,11 +88,7 @@ export function Tabs({
         ))}
       </div>
       {selected === undefined ? null : (
-        <div
-          role="tabpanel"
-          id={`${baseId}-panel-${selected.id}`}
-          aria-labelledby={`${baseId}-tab-${selected.id}`}
-        >
+        <div role="tabpanel" id={`${baseId}-panel-${selected.id}`} aria-labelledby={`${baseId}-tab-${selected.id}`}>
           {selected.panel}
         </div>
       )}

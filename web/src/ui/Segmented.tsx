@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId } from 'react';
 
 interface SegmentedProps<T extends string> {
   label: string;
@@ -7,12 +7,7 @@ interface SegmentedProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-export function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange }: SegmentedProps<T>) {
   const name = useId();
   return (
     <fieldset className="m-0 flex min-w-0 gap-0.5 rounded-box border border-line bg-side p-0.5">

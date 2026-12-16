@@ -1,13 +1,6 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import { Button } from "./Button";
-import { Field, TextArea } from "./Field";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Button } from './Button';
+import { Field, TextArea } from './Field';
 
 interface DialogProps {
   title: string;
@@ -20,13 +13,7 @@ interface DialogProps {
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Dialog({
-  title,
-  description,
-  onClose,
-  children,
-  wide = false,
-}: DialogProps) {
+export function Dialog({ title, description, onClose, children, wide = false }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -36,13 +23,8 @@ export function Dialog({
   }, [onClose]);
 
   useEffect(() => {
-    const opener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    box.current
-      ?.querySelector<HTMLElement>("input, textarea, select, button")
-      ?.focus();
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    box.current?.querySelector<HTMLElement>('input, textarea, select, button')?.focus();
     return () => {
       if (opener?.isConnected === true) {
         opener.focus();
@@ -52,11 +34,11 @@ export function Dialog({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === 'Escape') {
         closeRef.current();
         return;
       }
-      if (event.key !== "Tab" || box.current === null) {
+      if (event.key !== 'Tab' || box.current === null) {
         return;
       }
       const items = [...box.current.querySelectorAll<HTMLElement>(focusable)];
@@ -73,9 +55,9 @@ export function Dialog({
         first.focus();
       }
     };
-    document.addEventListener("keydown", onKey);
+    document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener('keydown', onKey);
     };
   }, []);
 
@@ -87,7 +69,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description === undefined ? undefined : descriptionId}
-        className={`flex max-h-[calc(100vh-32px)] w-full flex-col gap-4 overflow-y-auto rounded-lg border border-line bg-bg p-5 shadow-pop motion-safe:animate-pop-in ${wide ? "max-w-2xl" : "max-w-md"}`}
+        className={`flex max-h-[calc(100vh-32px)] w-full flex-col gap-4 overflow-y-auto rounded-lg border border-line bg-bg p-5 shadow-pop motion-safe:animate-pop-in ${wide ? 'max-w-2xl' : 'max-w-md'}`}
       >
         <div className="flex flex-col gap-1">
           <h2 id={titleId} className="text-md font-semibold text-ink">
@@ -106,11 +88,7 @@ export function Dialog({
 }
 
 export function DialogActions({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-      {children}
-    </div>
-  );
+  return <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">{children}</div>;
 }
 
 interface ConfirmDialogProps {
@@ -137,11 +115,7 @@ export function ConfirmDialog({
       <div className="text-sm text-text">{detail}</div>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant={danger ? "danger" : "primary"}
-          busy={busy}
-          onClick={onConfirm}
-        >
+        <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>
           {confirm}
         </Button>
       </DialogActions>
@@ -172,13 +146,13 @@ export function ReasonDialog({
   onConfirm,
   onClose,
 }: ReasonDialogProps) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const text = reason.trim();
-    if (required && text === "") {
-      setError("Write a short reason first.");
+    if (required && text === '') {
+      setError('Write a short reason first.');
       return;
     }
     onConfirm(text);
@@ -186,11 +160,7 @@ export function ReasonDialog({
   return (
     <Dialog title={title} description={detail} onClose={onClose}>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-        <Field
-          label={label}
-          {...(hint === undefined ? {} : { hint })}
-          error={error}
-        >
+        <Field label={label} {...(hint === undefined ? {} : { hint })} error={error}>
           {(control) => (
             <TextArea
               {...control}
@@ -222,8 +192,8 @@ interface ConfirmButtonProps {
   onConfirm: () => void;
   disabled?: boolean;
   danger?: boolean;
-  variant?: "primary" | "secondary";
-  "aria-label"?: string;
+  variant?: 'primary' | 'secondary';
+  'aria-label'?: string;
 }
 
 export function ConfirmButton({
@@ -234,8 +204,8 @@ export function ConfirmButton({
   onConfirm,
   disabled = false,
   danger = false,
-  variant = "secondary",
-  "aria-label": label,
+  variant = 'secondary',
+  'aria-label': label,
 }: ConfirmButtonProps) {
   const [open, setOpen] = useState(false);
   return (
@@ -243,7 +213,7 @@ export function ConfirmButton({
       <Button
         variant={variant}
         disabled={disabled}
-        {...(label === undefined ? {} : { "aria-label": label })}
+        {...(label === undefined ? {} : { 'aria-label': label })}
         onClick={() => {
           setOpen(true);
         }}

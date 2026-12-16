@@ -1,4 +1,4 @@
-import { useId, useState, type PointerEvent } from "react";
+import { useId, useState, type PointerEvent } from 'react';
 import {
   areaPath,
   nearestValue,
@@ -9,9 +9,9 @@ import {
   typicalStep,
   zeroBasedDomain,
   type Sample,
-} from "./chartGeometry";
+} from './chartGeometry';
 
-export type ChartTone = "brand" | "info" | "ok" | "warn" | "err";
+export type ChartTone = 'brand' | 'info' | 'ok' | 'warn' | 'err';
 
 export interface ChartLayer {
   name: string;
@@ -19,7 +19,7 @@ export interface ChartLayer {
   tone: ChartTone;
   format: (value: number) => string;
   domain?: readonly [number, number];
-  fit?: "zero" | "tight";
+  fit?: 'zero' | 'tight';
 }
 
 interface AreaChartProps {
@@ -40,43 +40,27 @@ interface Frame {
   bottom: number;
 }
 
-const roomy: Frame = {
-  width: 640,
-  height: 210,
-  left: 56,
-  right: 64,
-  top: 10,
-  bottom: 26,
-};
-const small: Frame = {
-  width: 240,
-  height: 48,
-  left: 2,
-  right: 2,
-  top: 4,
-  bottom: 4,
-};
+const roomy: Frame = { width: 640, height: 210, left: 56, right: 64, top: 10, bottom: 26 };
+const small: Frame = { width: 240, height: 48, left: 2, right: 2, top: 4, bottom: 4 };
 
 const toneClass: Record<ChartTone, string> = {
-  brand: "text-brand",
-  info: "text-info",
-  ok: "text-ok",
-  warn: "text-warn",
-  err: "text-err",
+  brand: 'text-brand',
+  info: 'text-info',
+  ok: 'text-ok',
+  warn: 'text-warn',
+  err: 'text-err',
 };
 
 const gridLines = 4;
 const labelWidth = 48;
 const edgeGap = 0.06;
-const noData = "no data";
+const noData = 'no data';
 
 function domainOf(layer: ChartLayer): readonly [number, number] {
   if (layer.domain !== undefined) {
     return layer.domain;
   }
-  return layer.fit === "tight"
-    ? tightDomain(layer.series)
-    : zeroBasedDomain(layer.series);
+  return layer.fit === 'tight' ? tightDomain(layer.series) : zeroBasedDomain(layer.series);
 }
 
 function describe(layer: ChartLayer): string {
@@ -85,10 +69,7 @@ function describe(layer: ChartLayer): string {
     return `${layer.name}: ${noData}`;
   }
   const gaps = runsOf(layer.series).length - 1;
-  const note =
-    gaps > 0
-      ? `, ${String(gaps)} ${gaps === 1 ? "gap" : "gaps"} with ${noData}`
-      : "";
+  const note = gaps > 0 ? `, ${String(gaps)} ${gaps === 1 ? 'gap' : 'gaps'} with ${noData}` : '';
   return `${layer.name}: minimum ${layer.format(summary.min)}, maximum ${layer.format(summary.max)}, latest ${layer.format(summary.latest)}${note}`;
 }
 
@@ -101,7 +82,7 @@ export function AreaChart({
   compact = false,
 }: AreaChartProps) {
   const frame = compact ? small : roomy;
-  const id = useId().replaceAll(":", "");
+  const id = useId().replaceAll(':', '');
   const [hovered, setHovered] = useState<number | null>(null);
   const plotWidth = frame.width - frame.left - frame.right;
   const plotHeight = frame.height - frame.top - frame.bottom;
@@ -113,8 +94,7 @@ export function AreaChart({
     const range = high - low || 1;
     return {
       layer,
-      y: (value: number) =>
-        frame.top + (1 - (value - low) / range) * plotHeight,
+      y: (value: number) => frame.top + (1 - (value - low) / range) * plotHeight,
       low,
       high,
       runs: runsOf(layer.series),
@@ -137,10 +117,7 @@ export function AreaChart({
       ? []
       : layers.map((layer) => {
           const step = typicalStep(layer.series) ?? span / 50;
-          return {
-            layer,
-            value: nearestValue(layer.series, hovered, step * 1.5),
-          };
+          return { layer, value: nearestValue(layer.series, hovered, step * 1.5) };
         });
   const tipLines =
     hovered === null
@@ -148,12 +125,10 @@ export function AreaChart({
       : [
           formatTime(hovered),
           ...readings.map(
-            ({ layer, value }) =>
-              `${layer.name} ${value === null ? noData : layer.format(value)}`,
+            ({ layer, value }) => `${layer.name} ${value === null ? noData : layer.format(value)}`,
           ),
         ];
-  const tipWidth =
-    Math.max(...tipLines.map((line) => line.length), 0) * 7.3 + 16;
+  const tipWidth = Math.max(...tipLines.map((line) => line.length), 0) * 7.3 + 16;
   const tipHeight = tipLines.length * 15 + 8;
   const tipX =
     hovered === null
@@ -165,7 +140,7 @@ export function AreaChart({
   return (
     <svg
       role="img"
-      aria-label={`${label}. ${layers.map(describe).join(". ")}`}
+      aria-label={`${label}. ${layers.map(describe).join('. ')}`}
       viewBox={`0 0 ${String(frame.width)} ${String(frame.height)}`}
       className="block h-auto w-full"
     >
@@ -179,11 +154,7 @@ export function AreaChart({
             x2="0"
             y2="1"
           >
-            <stop
-              offset="0%"
-              stopColor="currentColor"
-              stopOpacity={index === 0 && back ? 0.22 : 0.4}
-            />
+            <stop offset="0%" stopColor="currentColor" stopOpacity={index === 0 && back ? 0.22 : 0.4} />
             <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
           </linearGradient>
         ))}
@@ -194,14 +165,7 @@ export function AreaChart({
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(45)"
         >
-          <line
-            x1="0"
-            y1="0"
-            x2="0"
-            y2="6"
-            strokeWidth="2"
-            className="stroke-line"
-          />
+          <line x1="0" y1="0" x2="0" y2="6" strokeWidth="2" className="stroke-line" />
         </pattern>
       </defs>
 
@@ -217,19 +181,12 @@ export function AreaChart({
                   x2={frame.left + plotWidth}
                   y1={y}
                   y2={y}
-                  strokeDasharray={line === 0 ? undefined : "2 4"}
+                  strokeDasharray={line === 0 ? undefined : '2 4'}
                   className="stroke-line"
                 />
                 {front === undefined ? null : (
-                  <text
-                    x={frame.left - 8}
-                    y={y + 4}
-                    textAnchor="end"
-                    className="fill-text"
-                  >
-                    {front.layer.format(
-                      front.low + fraction * (front.high - front.low),
-                    )}
+                  <text x={frame.left - 8} y={y + 4} textAnchor="end" className="fill-text">
+                    {front.layer.format(front.low + fraction * (front.high - front.low))}
                   </text>
                 )}
                 {back === undefined ? null : (
@@ -239,9 +196,7 @@ export function AreaChart({
                     textAnchor="start"
                     className="fill-text"
                   >
-                    {back.layer.format(
-                      back.low + fraction * (back.high - back.low),
-                    )}
+                    {back.layer.format(back.low + fraction * (back.high - back.low))}
                   </text>
                 )}
               </g>
@@ -255,9 +210,7 @@ export function AreaChart({
               key={fraction}
               x={frame.left + fraction * plotWidth}
               y={frame.height - 5}
-              textAnchor={
-                fraction === 0 ? "start" : fraction === 1 ? "end" : "middle"
-              }
+              textAnchor={fraction === 0 ? 'start' : fraction === 1 ? 'end' : 'middle'}
               className="fill-text"
             >
               {formatTime(start + fraction * span)}
@@ -276,12 +229,10 @@ export function AreaChart({
                 ...(x(first[0]) - frame.left > edgeGap * plotWidth
                   ? [[start, first[0]] as [number, number]]
                   : []),
-                ...runs
-                  .slice(1)
-                  .map((run, position): [number, number] => [
-                    runs[position]?.at(-1)?.[0] ?? start,
-                    run[0]?.[0] ?? end,
-                  ]),
+                ...runs.slice(1).map((run, position): [number, number] => [
+                  runs[position]?.at(-1)?.[0] ?? start,
+                  run[0]?.[0] ?? end,
+                ]),
                 ...(frame.left + plotWidth - x(last[0]) > edgeGap * plotWidth
                   ? [[last[0], end] as [number, number]]
                   : []),
@@ -311,10 +262,7 @@ export function AreaChart({
               </g>
             ))}
             {runs.map((run) => {
-              const points = run.map(([at, value]): [number, number] => [
-                x(at),
-                y(value),
-              ]);
+              const points = run.map(([at, value]): [number, number] => [x(at), y(value)]);
               const [only] = points;
               return (
                 <g key={run[0]?.[0]}>
@@ -334,12 +282,7 @@ export function AreaChart({
                       strokeLinecap="round"
                     />
                   ) : (
-                    <circle
-                      cx={only[0]}
-                      cy={only[1]}
-                      r="2.5"
-                      fill="currentColor"
-                    />
+                    <circle cx={only[0]} cy={only[1]} r="2.5" fill="currentColor" />
                   )}
                 </g>
               );
@@ -382,9 +325,7 @@ export function AreaChart({
               />
             );
           })}
-          <g
-            transform={`translate(${tipX.toFixed(1)},${String(frame.top + 4)})`}
-          >
+          <g transform={`translate(${tipX.toFixed(1)},${String(frame.top + 4)})`}>
             <rect
               width={tipWidth}
               height={tipHeight}
@@ -396,7 +337,7 @@ export function AreaChart({
                 key={line}
                 x="8"
                 y={17 + index * 15}
-                className={`font-mono text-xs tabular-nums ${index === 0 ? "fill-muted" : "fill-ink"}`}
+                className={`font-mono text-xs tabular-nums ${index === 0 ? 'fill-muted' : 'fill-ink'}`}
               >
                 {line}
               </text>

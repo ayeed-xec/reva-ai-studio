@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Meter } from "./Meter";
+import type { ReactNode } from 'react';
+import { Meter } from './Meter';
 
 export function KpiRow({ children }: { children: ReactNode }) {
   return (
@@ -20,17 +20,13 @@ export function Kpi({ label, value, detail, progress }: KpiProps) {
   return (
     <div className="-mb-px border-r border-b border-line px-4 py-3.5 last:border-r-0">
       <dt className="text-xs font-medium text-muted">{label}</dt>
-      <dd className="mt-1 text-xl font-semibold tracking-tight text-ink tabular-nums">
-        {value}
-      </dd>
+      <dd className="mt-1 text-xl font-semibold tracking-tight text-ink tabular-nums">{value}</dd>
       {progress === undefined ? null : (
         <dd className="mt-2">
           <Meter label={label} value={progress.value} max={progress.max} />
         </dd>
       )}
-      {detail === undefined ? null : (
-        <dd className="mt-2 text-xs text-muted">{detail}</dd>
-      )}
+      {detail === undefined ? null : <dd className="mt-2 text-xs text-muted">{detail}</dd>}
     </div>
   );
 }

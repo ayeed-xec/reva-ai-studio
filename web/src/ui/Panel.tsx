@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode } from 'react';
 
 interface PanelProps {
   title: string;
@@ -9,14 +9,7 @@ interface PanelProps {
   children: ReactNode;
 }
 
-export function Panel({
-  title,
-  description,
-  actions,
-  flush = false,
-  id,
-  children,
-}: PanelProps) {
+export function Panel({ title, description, actions, flush = false, id, children }: PanelProps) {
   const titleId = useId();
   return (
     <section
@@ -29,15 +22,11 @@ export function Panel({
           <h2 id={titleId} className="text-base font-semibold text-ink">
             {title}
           </h2>
-          {description === undefined ? null : (
-            <p className="mt-0.5 text-xs text-muted">{description}</p>
-          )}
+          {description === undefined ? null : <p className="mt-0.5 text-xs text-muted">{description}</p>}
         </div>
-        {actions === undefined ? null : (
-          <div className="flex flex-wrap items-center gap-2">{actions}</div>
-        )}
+        {actions === undefined ? null : <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
-      <div className={flush ? undefined : "p-4"}>{children}</div>
+      <div className={flush ? undefined : 'p-4'}>{children}</div>
     </section>
   );
 }
