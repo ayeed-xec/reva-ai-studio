@@ -18,7 +18,7 @@ import {
   SummariesTab,
   TopUsersTab,
 } from "./tabs";
-import { formatDateTime } from '../../ui/formatDate';
+import { STUDIO_TIME_ZONE, formatDateTime } from '../../ui/formatDate';
 
 type Period = "7" | "30" | "90" | "custom";
 
@@ -39,7 +39,7 @@ const roleNames: Partial<Record<string, string>> = {
 
 export function indiaDay(offset: number, from: Date = new Date()): string {
   return new Date(from.getTime() + offset * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA", {
-    timeZone: "Asia/Kolkata",
+    timeZone: STUDIO_TIME_ZONE,
   });
 }
 
