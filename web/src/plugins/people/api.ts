@@ -167,9 +167,16 @@ export async function addPerson(person: Schemas['NewPerson']): Promise<string> {
   return (await answerOf(studioApi.POST('/api/people/users', { body: person }))).id;
 }
 
-export function setSignIn(user: string, disabled: boolean): Promise<void> {
+export async function setSignIn(user: string, disabled: boolean): Promise<void> {
+  const viaCluster = await studioApi.PUT('/api/clusterops/access/accounts/{user}/sign-in', {
+    params: { path: { user } },
+    body: { disabled },
+  });
+  if (viaCluster.response.status !== 404) {
+    return completed(Promise.resolve(viaCluster));
+  }
   return completed(
-    studioApi.PUT('/api/clusterops/access/accounts/{user}/sign-in', {
+    studioApi.PUT('/api/people/users/{user}/disabled', {
       params: { path: { user } },
       body: { disabled },
     }),
