@@ -4985,6 +4985,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/class-analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getInsightsClassAnalytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/inbox": {
         parameters: {
             query?: never;
@@ -5629,6 +5645,8 @@ export interface components {
             plugin: string | null;
             status: number | null;
             request_id: string;
+            target: components["schemas"]["AdminPerson"] | null;
+            detail: string | null;
         };
         AuditPage: {
             entries: components["schemas"]["AuditEntry"][];
@@ -9292,6 +9310,7 @@ export interface components {
             editableOnCpuUntilDue: boolean;
             requestHorizonDays: number;
             maxOpenRequests: number;
+            attendanceFinalAfterMinutes: number;
         };
         InsightsReportBatch: {
             id: string;
@@ -9435,6 +9454,10 @@ export interface components {
             submitted: boolean;
             note: string;
             correctedBy: string | null;
+            joined: boolean;
+            autoStatus: components["schemas"]["PlannerAttendanceStatus"];
+            status: components["schemas"]["PlannerAttendanceStatus"];
+            markedByMentor: boolean;
         };
         PlannerAttendance: {
             reservationId: string;
@@ -9442,6 +9465,7 @@ export interface components {
             confirmedAt: string | null;
             confirmedBy: string | null;
             rows: components["schemas"]["PlannerAttendanceRow"][];
+            finalisedAt: string | null;
         };
         PlannerAttendanceEntry: {
             userId: string;
@@ -9510,6 +9534,68 @@ export interface components {
             slot: number;
             group: number | null;
             noticeMinutes: number;
+        };
+        PlannerAttendanceStatus: "completed" | "present" | "joined" | "absent";
+        ClassAnalyticsGroup: {
+            id: string;
+            name: string;
+            batch_name: string;
+            sessions: number;
+            marks: number;
+            completed: number;
+            present: number;
+            joined: number;
+            absent: number;
+            corrected: number;
+            attendance_rate: number | null;
+            completion_rate: number | null;
+            average_mark_percent: number | null;
+            ai_written_percent: number | null;
+            gpu_minutes_used: number;
+            gpu_minutes_planned: number;
+        };
+        ClassAnalyticsWeek: {
+            week: string;
+            batch_id: string;
+            batch_name: string;
+            sessions: number;
+            attendance_rate: number | null;
+            completion_rate: number | null;
+        };
+        ClassAnalyticsStudent: {
+            user_id: string;
+            name: string;
+            roll_number: string | null;
+            batch_id: string;
+            batch_name: string;
+            sessions: number;
+            marks: number;
+            completed: number;
+            present: number;
+            joined: number;
+            absent: number;
+            corrected: number;
+            attendance_rate: number | null;
+            completion_rate: number | null;
+            average_mark_percent: number | null;
+            ai_written_percent: number | null;
+            failed_checks: number;
+            gpu_minutes: number;
+            at_risk: boolean;
+            reasons: string[];
+        };
+        ClassAnalytics: {
+            whole_studio: boolean;
+            choices: components["schemas"]["InsightsReportBatch"][];
+            batch: string | null;
+            weeks: string[];
+            from: string;
+            totals: components["schemas"]["ClassAnalyticsGroup"];
+            at_risk: number;
+            trend: components["schemas"]["ClassAnalyticsWeek"][];
+            batches: components["schemas"]["ClassAnalyticsGroup"][];
+            labs: components["schemas"]["ClassAnalyticsGroup"][];
+            students: components["schemas"]["ClassAnalyticsStudent"][];
         };
     };
     responses: never;
@@ -28190,6 +28276,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InsightsReportMail"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getInsightsClassAnalytics: {
+        parameters: {
+            query?: {
+                batch?: string;
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassAnalytics"];
                 };
             };
             401: {

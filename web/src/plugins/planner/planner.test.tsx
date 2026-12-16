@@ -428,12 +428,17 @@ const attendance: Attendance = {
   title: 'Image classification',
   confirmedAt: null,
   confirmedBy: null,
+  finalisedAt: null,
   rows: [
     {
       userId: ana,
       name: 'Ana Generated',
       rollNumber: 'R01',
       auto: { present: true, completed: false },
+      joined: true,
+      autoStatus: 'present',
+      status: 'present',
+      markedByMentor: false,
       present: true,
       completed: false,
       cpuMinutes: 20,
@@ -448,6 +453,10 @@ const attendance: Attendance = {
       name: 'Ben Generated',
       rollNumber: 'R02',
       auto: { present: false, completed: false },
+      joined: true,
+      autoStatus: 'joined',
+      status: 'joined',
+      markedByMentor: false,
       present: false,
       completed: false,
       cpuMinutes: 0,
@@ -536,7 +545,9 @@ describe('live class', () => {
           confirmedAt: '2027-01-04T12:05:00Z',
           confirmedBy: ana,
           rows: attendance.rows.map((row) =>
-            row.userId === ben ? { ...row, present: true, correctedBy: ana } : row,
+            row.userId === ben
+              ? { ...row, present: true, status: 'present' as const, markedByMentor: true, correctedBy: ana }
+              : row,
           ),
         });
       }),
@@ -549,6 +560,8 @@ describe('live class', () => {
 
     const present = await screen.findByRole('checkbox', { name: 'Ben Generated present' });
     expect(present).not.toBeChecked();
+    expect(screen.getByText('Joined only')).toBeInTheDocument();
+    expect(screen.getAllByText('Automatic')).toHaveLength(2);
     expect(screen.getByRole('checkbox', { name: 'Ana Generated present' })).toBeChecked();
     await user.click(present);
     await user.type(screen.getByRole('textbox', { name: 'Ben Generated note' }), 'Used a lab PC');
@@ -561,6 +574,7 @@ describe('live class', () => {
       },
     ]);
     expect(await screen.findByText(/^Confirmed /)).toBeInTheDocument();
+    expect(screen.getByText('Corrected by mentor (automatic: Joined only)')).toBeInTheDocument();
   });
 
   it('lists_the_labs_a_mentor_can_run', async () => {

@@ -2,9 +2,9 @@ use std::error::Error;
 
 use sqlx::PgPool;
 use studio_db::TestDb;
+use studio_planner::attendance_jobs;
 use studio_planner::error::PlannerError;
 use studio_planner::live::store as live;
-use studio_planner::attendance_jobs;
 use studio_planner::live::{AttendanceEntry, AttendanceStatus, AttendanceUpdate, LiveStatus};
 use studio_planner::seats::store as seats;
 use studio_planner::service::{Actor, Ctx};
@@ -988,7 +988,10 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
     save_version(pool, class.lab, worker, "manual", 20).await?;
     save_version(pool, class.lab, finisher, "submitted", 50).await?;
 
-    assert_eq!(attendance_jobs::run(pool, &PlannerDirectory, at(60)).await?, 0);
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(60)).await?,
+        0
+    );
     let first = [
         stored_marks(pool, class.reservation, worker).await?,
         stored_marks(pool, class.reservation, idle).await?,
@@ -1005,7 +1008,10 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
         ]
     );
     attendance_jobs::run(pool, &PlannerDirectory, at(60)).await?;
-    assert_eq!(stored_marks(pool, class.reservation, worker).await?, first[0]);
+    assert_eq!(
+        stored_marks(pool, class.reservation, worker).await?,
+        first[0]
+    );
 
     live::save_attendance(
         class.ctx(),
@@ -1032,10 +1038,17 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
     .await?;
     assert_eq!(audited.len(), 1);
     assert_eq!(audited[0].0, Some(nobody));
-    assert!(audited[0].1.contains("Absent → Present"), "{}", audited[0].1);
+    assert!(
+        audited[0].1.contains("Absent → Present"),
+        "{}",
+        audited[0].1
+    );
 
     save_version(pool, class.lab, idle, "manual", 130).await?;
-    assert_eq!(attendance_jobs::run(pool, &PlannerDirectory, at(140)).await?, 0);
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(140)).await?,
+        0
+    );
     let corrected = stored_marks(pool, class.reservation, nobody).await?;
     assert!(corrected.2 && !corrected.1);
     assert_eq!(corrected.4, Some(class.mentor));
@@ -1044,11 +1057,20 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
         AttendanceStatus::Joined
     );
 
-    assert_eq!(attendance_jobs::run(pool, &PlannerDirectory, at(150)).await?, 1);
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(150)).await?,
+        1
+    );
     let finalised = stored_marks(pool, class.reservation, worker).await?;
     assert_eq!(finalised.5, Some(at(150)));
-    assert_eq!(attendance_jobs::run(pool, &PlannerDirectory, at(160)).await?, 0);
-    assert_eq!(stored_marks(pool, class.reservation, worker).await?, finalised);
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(160)).await?,
+        0
+    );
+    assert_eq!(
+        stored_marks(pool, class.reservation, worker).await?,
+        finalised
+    );
     let shown = live::attendance(
         class.ctx(),
         Class::as_user(class.mentor),

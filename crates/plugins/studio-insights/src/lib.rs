@@ -110,6 +110,12 @@ impl Plugin for Insights {
                 path: "/reports/weekly",
                 permission: WEEKLY_REPORT,
             },
+            NavEntry {
+                section: "Insights",
+                label: "Class analytics",
+                path: "/reports/analytics",
+                permission: WEEKLY_REPORT,
+            },
         ]
     }
 

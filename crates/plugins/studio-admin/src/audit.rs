@@ -116,7 +116,10 @@ impl AuditEntry {
             id: event.id.as_uuid(),
             at: event.created_at,
             actor: event.actor.map(|actor| names.person(actor)),
-            summary: summary(&event.method, &event.path, event.plugin.as_deref()),
+            summary: event
+                .detail
+                .clone()
+                .unwrap_or_else(|| summary(&event.method, &event.path, event.plugin.as_deref())),
             method: event.method,
             path: event.path,
             plugin: event.plugin,

@@ -160,7 +160,9 @@ async fn an_admin_sees_every_batch_and_a_student_is_refused() -> TestResult {
     let studio = studio().await?;
     seeded(&studio).await?;
 
-    let all = studio.get(&admin(), "/api/insights/class-analytics").await?;
+    let all = studio
+        .get(&admin(), "/api/insights/class-analytics")
+        .await?;
     assert_eq!(all.status, StatusCode::OK);
     let body = json(&all.bytes)?;
     assert_eq!(body["totals"]["sessions"], 3);
@@ -212,11 +214,7 @@ async fn the_weekly_report_carries_lab_attendance_for_the_mentors_batch() -> Tes
     assert_eq!(batches[1][6], "1");
     assert_eq!(batches[1][7], "50");
     let students = rows(&reply.bytes, "Attendance by student")?;
-    let names: Vec<&str> = students
-        .iter()
-        .skip(1)
-        .map(|row| row[0].as_str())
-        .collect();
+    let names: Vec<&str> = students.iter().skip(1).map(|row| row[0].as_str()).collect();
     assert_eq!(names, ["Generated Student 1", "Generated Student 2"]);
 
     let pdf = studio
