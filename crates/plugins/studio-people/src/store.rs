@@ -551,7 +551,9 @@ pub(crate) async fn staff_details_for_update(
     user: Uuid,
 ) -> Result<Option<StaffRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT employee_id, department, phone FROM people_staff_details WHERE user_id = $1 FOR UPDATE",
+        "SELECT s.employee_id, s.department, s.phone
+         FROM users u LEFT JOIN people_staff_details s ON s.user_id = u.id
+         WHERE u.id = $1 FOR NO KEY UPDATE OF u",
     )
     .bind(user)
     .fetch_optional(executor)
