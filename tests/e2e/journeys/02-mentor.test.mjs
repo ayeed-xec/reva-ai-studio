@@ -10,7 +10,6 @@ import {
   mentor,
   menuOf,
   needState,
-  routeExists,
   saveState,
   students,
   withPage,
@@ -28,12 +27,11 @@ test('mentor signs in and sees the mentor menu', async (t) => {
   await withPage(mentor(), t, async (page) => {
     const menu = await menuOf(page);
     const api = await Api.signIn(mentor());
-    const liveClass = await routeExists(api, '/api/labs/live-class');
-    const expected = ['Home', 'My batches', 'My labs', 'Timetable and booking', 'Live class', 'Grading', 'Reports', 'My account'];
+      const expected = ['Home', 'My batches', 'My labs', 'Timetable and booking', 'Live class', 'Grading', 'Reports', 'My account'];
     if (menu.main.includes('Live class')) {
       assert.deepEqual(menu.main, expected);
     } else {
-      t.diagnostic(`Live class has no page on this base (package G); the menu holds the other seven entries${liveClass ? '' : ''}`);
+      t.diagnostic(`Live class has no page on this base (package G); the menu holds the other seven entries`);
       assert.deepEqual(menu.main, expected.filter((label) => label !== 'Live class'));
     }
     assert.deepEqual(menu.advanced, []);
@@ -168,6 +166,7 @@ test('mentor books a semester timetable that repeats every week', async () => {
   const preview = await api.expect(200, 'POST', '/api/planner/preview', request);
   assert.equal(preview.reservations.length, 2, 'one session this week and one the next');
   const booked = await api.expect(200, 'POST', '/api/planner/labs', request);
+  assert.equal(booked.decision.outcome, 'approved');
   assert.ok(booked.reservations.every((item) => item.state === 'confirmed'));
   const series = new Set(booked.reservations.map((item) => item.seriesId));
   assert.equal(series.size, 1, 'the weekly sessions belong to one series');
@@ -192,7 +191,7 @@ test('mentor cancels a session and its seats are free again', async (t) => {
   };
   const crowded = await api.expect(200, 'POST', '/api/planner/preview', request);
   t.diagnostic(`while booked: ${JSON.stringify(crowded.decision)}`);
-  assert.notEqual(crowded.decision.kind ?? crowded.decision.type, 'approved', 'a second class cannot take seats the first one holds');
+  assert.notEqual(crowded.decision.outcome, 'approved', 'a second class cannot take seats the first one holds');
   await api.expect(200, 'POST', `/api/planner/reservations/${first}/cancel`, { reason: 'Journey: class moved' });
   const start = new Date(request.startsAt);
   const calendar = await api.get(
@@ -215,6 +214,12 @@ test('mentor reviews the automatic marks and releases the grades', async (t) => 
     const list = answer.submissions ?? answer;
     return list.length > 0 && list.every((item) => !['queued', 'running'].includes(item.state ?? item.status));
   }, 'the fake grader marked the submission');
+  const graded = await api.get(`/api/grading/assignments/${assignmentId}/submissions`);
+  const submission = (graded.submissions ?? graded)[0];
+  await api.expect(200, 'POST', `/api/grading/submissions/${submission.id ?? submission.submission_id}/override`, {
+    points: 2,
+    reason: 'Journey: the answer was checked by hand',
+  });
   await withPage(mentor(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Grading' }).click();
     await page.getByRole('link', { name: new RegExp(labTitle) }).first().click();

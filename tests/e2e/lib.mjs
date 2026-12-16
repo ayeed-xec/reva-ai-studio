@@ -9,7 +9,10 @@ const { chromium } = require('playwright');
 export const host = process.env.E2E_HOST ?? 'http://127.0.0.1:8787';
 export const directory = process.env.E2E_DIR ?? assert.fail('E2E_DIR must name the directory tests/e2e/host.sh wrote');
 export const artifacts = process.env.E2E_ARTIFACTS ?? join(directory, 'artifacts');
-const tracing = process.env.E2E_TRACE === 'on';
+const tracing = process.env.E2E_TRACE ?? 'off';
+if (!['off', 'on', 'retain-on-failure'].includes(tracing)) {
+  throw new Error(`E2E_TRACE must be off, on or retain-on-failure, not ${tracing}`);
+}
 
 const accounts = JSON.parse(readFileSync(join(directory, 'accounts.json'), 'utf8'));
 
@@ -93,10 +96,14 @@ export class Api {
   }
 }
 
-export async function signInAs(person, test) {
+function fileName(test) {
+  return `${test.name}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+}
+
+export async function signInAs(person) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ acceptDownloads: true, timezoneId: 'Asia/Kolkata' });
-  if (tracing) {
+  if (tracing !== 'off') {
     await context.tracing.start({ screenshots: true, snapshots: true });
   }
   const page = await context.newPage();
@@ -106,28 +113,27 @@ export async function signInAs(person, test) {
   await page.getByLabel('Password').fill(person.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Sign out' }).waitFor();
-  const close = async () => {
-    const name = `${test.name}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-    if (tracing) {
-      mkdirSync(artifacts, { recursive: true });
-      await context.tracing.stop({ path: join(artifacts, `${name}.zip`) });
-    }
-    await browser.close();
-  };
-  return { page, context, close };
+  return { browser, context, page };
 }
 
 export async function withPage(person, test, body) {
-  const session = await signInAs(person, test);
+  const session = await signInAs(person);
+  let failed = false;
   try {
     await body(session.page, session.context);
   } catch (failure) {
+    failed = true;
     mkdirSync(artifacts, { recursive: true });
-    const name = `${test.name}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-    await session.page.screenshot({ path: join(artifacts, `${name}.png`), fullPage: true }).catch(() => {});
+    await session.page.screenshot({ path: join(artifacts, `${fileName(test)}.png`), fullPage: true }).catch(() => {});
     throw failure;
   } finally {
-    await session.close();
+    if (tracing === 'on' || (tracing === 'retain-on-failure' && failed)) {
+      mkdirSync(artifacts, { recursive: true });
+      await session.context.tracing.stop({ path: join(artifacts, `${fileName(test)}.zip`) }).catch(() => {});
+    } else if (tracing !== 'off') {
+      await session.context.tracing.stop().catch(() => {});
+    }
+    await session.browser.close();
   }
 }
 
@@ -151,9 +157,12 @@ export function daysAhead(days, hourIst, minute = 0) {
   return new Date(day.getTime() + (hourIst * 60 + minute - 330) * 60000);
 }
 
-export async function routeExists(api, path) {
-  const answer = await api.call('GET', path);
-  return answer.status !== 404;
+export async function routePresent(api, method, path) {
+  const answer = await api.call(method, path);
+  if (answer.status !== 404 && answer.status !== 405) {
+    return true;
+  }
+  return !/nothing at this address/i.test(JSON.stringify(answer.body ?? ''));
 }
 
 export async function findInWeeks(page, locator, weeks = 3) {
