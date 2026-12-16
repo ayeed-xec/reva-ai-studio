@@ -69,7 +69,16 @@ async fn an_admin_downloads_the_whole_studio_as_a_workbook_with_every_sheet() ->
     let book: Xlsx<_> = Xlsx::new(Cursor::new(reply.bytes.clone()))?;
     assert_eq!(
         book.sheet_names(),
-        vec!["Summary", "Attendance", "Labs", "Grades", "GPU", "AI usage"]
+        vec![
+            "Summary",
+            "Attendance",
+            "Labs",
+            "Grades",
+            "GPU",
+            "AI usage",
+            "Lab attendance",
+            "Attendance by student"
+        ]
     );
     let mut book = book;
     let gpu = book.worksheet_range("GPU")?;
