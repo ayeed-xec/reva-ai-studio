@@ -186,6 +186,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "grading.review",
                 "insights.view",
                 "insights.view_people",
+                "insights.weekly_report",
                 "kaggle.gpu",
                 "kaggle.use",
                 "labs.author",
@@ -252,6 +253,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "finetune.run",
                 "gateway.use",
                 "gateway.view_own_usage",
+                "insights.weekly_report",
                 "kaggle.gpu",
                 "kaggle.use",
                 "labs.browse_library",
@@ -284,7 +286,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
         (
             "management",
             RoleScope::Global,
-            &["insights.view", "shell.navigate"],
+            &["insights.view", "insights.weekly_report", "shell.navigate"],
         ),
         (
             "researcher",

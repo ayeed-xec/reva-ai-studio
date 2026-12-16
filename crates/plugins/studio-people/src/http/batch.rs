@@ -37,16 +37,16 @@ pub(crate) async fn decide(
     Path(id): Path<Uuid>,
     Json(decision): Json<BatchRequestDecision>,
 ) -> Result<Json<BatchRequestList>, Problem> {
-    Ok(Json(
-        service::decide(
-            state.db.pool(),
-            id,
-            caller.user(),
-            decision,
-            state.clock.now(),
-        )
-        .await?,
-    ))
+    let (list, decided) = service::decide(
+        state.db.pool(),
+        id,
+        caller.user(),
+        decision,
+        state.clock.now(),
+    )
+    .await?;
+    state.publish(&decided.notice());
+    Ok(Json(list))
 }
 
 pub(crate) async fn my_batch(

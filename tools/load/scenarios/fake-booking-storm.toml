@@ -1,0 +1,17 @@
+host = "http://127.0.0.1:8787"
+report = "target/load/fake-booking-storm.json"
+requesters = 15
+attempts_per_requester = 2
+ramp_seconds = 1
+starts_at = "+75h"
+minutes = 60
+window_from = "+48h"
+window_to = "+120h"
+cancel_after = true
+
+[thresholds]
+min_success_percent = 100
+
+[thresholds.max_p95_seconds]
+practice_request = 2
+calendar_read = 2

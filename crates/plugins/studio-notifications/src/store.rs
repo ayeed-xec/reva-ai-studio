@@ -1,6 +1,9 @@
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 use sqlx::PgExecutor;
 use studio_db::DbError;
+use studio_ports::notifier::Attachment;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -281,4 +284,140 @@ pub(crate) async fn due_soon(
     )
     .fetch_optional(executor)
     .await?)
+}
+
+pub(crate) struct Kept<'a> {
+    pub user: Uuid,
+    pub delivery: Option<DeliveryId>,
+    pub topic: &'a str,
+    pub subject: &'a str,
+    pub body: &'a str,
+    pub reason: Option<&'a str>,
+    pub now: OffsetDateTime,
+}
+
+#[derive(sqlx::FromRow, serde::Serialize)]
+pub(crate) struct Message {
+    id: Uuid,
+    topic: String,
+    subject: String,
+    body: String,
+    reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub(crate) read_at: Option<OffsetDateTime>,
+}
+
+pub(crate) async fn keep(
+    executor: impl PgExecutor<'_>,
+    kept: &Kept<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO notifications_inbox (id, user_id, delivery_id, topic, subject, body, reason, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(Uuid::now_v7())
+    .bind(kept.user)
+    .bind(kept.delivery.map(DeliveryId::as_uuid))
+    .bind(kept.topic)
+    .bind(kept.subject)
+    .bind(kept.body)
+    .bind(kept.reason)
+    .bind(kept.now)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn recipient_of(
+    executor: impl PgExecutor<'_>,
+    delivery: DeliveryId,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT recipient_id FROM notifications_deliveries WHERE id = $1")
+        .bind(delivery.as_uuid())
+        .fetch_optional(executor)
+        .await
+}
+
+pub(crate) async fn attach(
+    executor: impl PgExecutor<'_>,
+    delivery: DeliveryId,
+    files: &Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE notifications_deliveries SET attachments = $2 WHERE id = $1")
+        .bind(delivery.as_uuid())
+        .bind(files)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn attachments(
+    executor: impl PgExecutor<'_>,
+    delivery: DeliveryId,
+) -> Result<Vec<Attachment>, sqlx::Error> {
+    let stored: Option<Value> =
+        sqlx::query_scalar("SELECT attachments FROM notifications_deliveries WHERE id = $1")
+            .bind(delivery.as_uuid())
+            .fetch_optional(executor)
+            .await?
+            .flatten();
+    Ok(stored
+        .as_ref()
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|file| {
+            Some(Attachment {
+                file_name: file["file_name"].as_str()?.to_owned(),
+                content_type: file["content_type"].as_str()?.to_owned(),
+                bytes: STANDARD.decode(file["bytes"].as_str()?).ok()?,
+            })
+        })
+        .collect())
+}
+
+pub(crate) async fn inbox(
+    executor: impl PgExecutor<'_>,
+    user: Uuid,
+    limit: i64,
+) -> Result<Vec<Message>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, topic, subject, body, reason, created_at, read_at FROM notifications_inbox
+         WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+    )
+    .bind(user)
+    .bind(limit)
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn mark_read(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+    user: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE notifications_inbox SET read_at = COALESCE(read_at, $3) WHERE id = $1 AND user_id = $2",
+    )
+    .bind(id)
+    .bind(user)
+    .bind(now)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn clear_attachments(
+    executor: impl PgExecutor<'_>,
+    delivery: DeliveryId,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE notifications_deliveries SET attachments = NULL WHERE id = $1")
+        .bind(delivery.as_uuid())
+        .execute(executor)
+        .await?;
+    Ok(())
 }

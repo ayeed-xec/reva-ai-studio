@@ -3,15 +3,14 @@ use std::sync::Arc;
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use serde::Deserialize;
-use studio_plugin::{Caller, PluginState};
-use studio_ports::identity::EmailAddress;
-use studio_ports::notifier::{Notification, Notifier, Recipient};
+use studio_plugin::events::{Decision, DecisionKind};
+use studio_plugin::{Caller, PluginState, UserId};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::MANAGE;
 use crate::contract::{
-    ApprovalRule, BlockRequest, CancelRequest, DecideRequest, LabRequest, PersonalRequest,
+    ApprovalRule, BlockRequest, CancelRequest, DecideRequest, Kind, LabRequest, PersonalRequest,
     PlanPreview, Reservation, Turn,
 };
 use crate::directory::Directory;
@@ -21,7 +20,34 @@ use crate::settings::PlannerSettings;
 
 pub(crate) struct Wiring {
     pub(crate) directory: Arc<dyn Directory>,
-    pub(crate) courier: Option<Arc<dyn Notifier>>,
+}
+
+fn tell(
+    state: &PluginState,
+    people: &[Uuid],
+    kind: DecisionKind,
+    about: &Reservation,
+    detail: &str,
+) {
+    for person in people {
+        state.publish(
+            &Decision {
+                recipient: UserId::from_uuid(*person),
+                kind,
+                reference: about.id.to_string(),
+                what: about.title.clone(),
+                detail: detail.to_owned(),
+            }
+            .notice(),
+        );
+    }
+}
+
+fn when(reservation: &Reservation) -> String {
+    reservation
+        .starts_at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
 }
 
 pub(crate) type Wired = Extension<Arc<Wiring>>;
@@ -83,9 +109,26 @@ pub(crate) async fn blocks(
     Json(request): Json<BlockRequest>,
 ) -> Result<Json<Reservation>, PlannerError> {
     let now = state.clock.now();
-    service::block(ctx(&state, &wiring), actor(&caller), &request, now)
-        .await
-        .map(Json)
+    let block = service::block(ctx(&state, &wiring), actor(&caller), &request, now).await?;
+    let mut people =
+        service::booked_during(ctx(&state, &wiring), block.starts_at, block.ends_at).await?;
+    people.retain(|person| *person != caller.user().as_uuid());
+    tell(
+        &state,
+        &people,
+        DecisionKind::BlockCreated,
+        &block,
+        &format!(
+            "GPU time from {} to {} is blocked: {}. Your booking in that time may need to move.",
+            when(&block),
+            block
+                .ends_at
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default(),
+            block.reason
+        ),
+    );
+    Ok(Json(block))
 }
 
 #[derive(Deserialize)]
@@ -126,9 +169,32 @@ pub(crate) async fn decide(
     Json(request): Json<DecideRequest>,
 ) -> Result<Json<Reservation>, PlannerError> {
     let now = state.clock.now();
-    service::decide(ctx(&state, &wiring), actor(&caller), id, &request, now)
-        .await
-        .map(Json)
+    let reservation =
+        service::decide(ctx(&state, &wiring), actor(&caller), id, &request, now).await?;
+    let requester = service::requested_by(ctx(&state, &wiring), id).await?;
+    let practice = matches!(reservation.kind, Kind::Practice | Kind::Personal);
+    let kind = match (practice, request.approve) {
+        (true, true) => DecisionKind::PracticeApproved,
+        (true, false) => DecisionKind::PracticeDeclined,
+        (false, true) => DecisionKind::ReservationApproved,
+        (false, false) => DecisionKind::ReservationDeclined,
+    };
+    let detail = if request.approve {
+        format!(
+            "{} on {} is approved.",
+            reservation.title,
+            when(&reservation)
+        )
+    } else {
+        format!(
+            "{} on {} is declined. Reason: {}",
+            reservation.title,
+            when(&reservation),
+            reservation.reason
+        )
+    };
+    tell(&state, &[requester], kind, &reservation, &detail);
+    Ok(Json(reservation))
 }
 
 pub(crate) async fn cancel(
@@ -147,25 +213,21 @@ pub(crate) async fn cancel(
         now,
     )
     .await?;
-    if let Some(courier) = &wiring.courier {
-        let reservation = &cancelled.reservation;
-        for email in &cancelled.emails {
-            let Ok(address) = EmailAddress::new(email.as_str()) else {
-                continue;
-            };
-            let notification = Notification {
-                recipient: Recipient::Email(address),
-                subject: format!("Cancelled: {}", reservation.title),
-                body: format!(
-                    "{} on {} is cancelled and its GPU seats are free. Reason: {}",
-                    reservation.title, reservation.starts_at, reservation.reason
-                ),
-            };
-            if let Err(error) = courier.send(&notification).await {
-                tracing::warn!(%error, "planner could not send a cancellation notice");
-            }
-        }
-    }
+    let reservation = &cancelled.reservation;
+    let mut people = cancelled.people.clone();
+    people.retain(|person| *person != caller.user().as_uuid());
+    tell(
+        &state,
+        &people,
+        DecisionKind::ReservationCancelled,
+        reservation,
+        &format!(
+            "{} on {} is cancelled and its GPU seats are free. Reason: {}",
+            reservation.title,
+            when(reservation),
+            reservation.reason
+        ),
+    );
     Ok(Json(cancelled.reservation))
 }
 

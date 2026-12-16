@@ -8,7 +8,7 @@ use studio_ports::inference::{InferenceBackend, InferenceError};
 use time::{Duration, OffsetDateTime};
 
 use crate::filter::IST;
-use crate::{store, summary};
+use crate::{store, summary, weekly};
 
 const EVERY: Duration = Duration::minutes(15);
 const BACKFILL_DAYS: i64 = 400;
@@ -42,6 +42,15 @@ pub(crate) struct Summarise {
 
 impl Job for Summarise {
     const KIND: &'static str = "insights.summarise";
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct MailReports {
+    pub(crate) week: String,
+}
+
+impl Job for MailReports {
+    const KIND: &'static str = "insights.mail_weekly_reports";
 }
 
 fn slot(at: OffsetDateTime) -> OffsetDateTime {
@@ -95,6 +104,15 @@ pub(crate) async fn refresh(state: &PluginState) -> Result<(), InsightsError> {
     };
     store::refresh(pool, today.saturating_sub(Duration::days(back)), now).await?;
     let week = summary::last_full_week(today);
+    enqueue(
+        state,
+        &MailReports {
+            week: week.to_string(),
+        },
+        &week.to_string(),
+        now,
+    )
+    .await?;
     if !store::has_summary(pool, week).await? {
         enqueue(
             state,
@@ -116,6 +134,9 @@ pub(crate) fn handlers(inference: &Arc<dyn InferenceBackend>) -> Vec<JobHandler>
         JobHandler::new(move |job: Summarise, state: PluginState| {
             let inference = Arc::clone(&inference);
             async move { summary::write(&state, inference.as_ref(), &job.week).await }
+        }),
+        JobHandler::new(|job: MailReports, state: PluginState| async move {
+            weekly::mail(&state, &job.week).await
         }),
     ]
 }

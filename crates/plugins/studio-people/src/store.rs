@@ -570,3 +570,13 @@ pub(crate) async fn save_staff_details(
     .await?;
     Ok(())
 }
+
+pub(crate) async fn batch_request_person(
+    executor: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar("SELECT user_id FROM people_batch_requests WHERE id = $1")
+        .bind(id)
+        .fetch_one(executor)
+        .await
+}

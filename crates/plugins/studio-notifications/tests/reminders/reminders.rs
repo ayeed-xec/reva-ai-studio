@@ -140,6 +140,10 @@ async fn grades_released_reaches_each_student_once() -> TestResult {
         released[0].body,
         "Grades for the lab Intro to NumPy were released to your batch on 2026-12-01 09:00 UTC."
     );
+    assert_eq!(
+        studio.topics_sent().await?,
+        vec!["decisions.grades_released", "teaching.new_lab"]
+    );
     Ok(())
 }
 

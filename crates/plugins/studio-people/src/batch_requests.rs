@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use studio_auth::service as accounts;
 use studio_plugin::UserId;
+use studio_plugin::events::{Decision, DecisionKind};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -136,11 +137,35 @@ pub(crate) async fn decide(
     admin: UserId,
     decision: BatchRequestDecision,
     now: OffsetDateTime,
-) -> Result<BatchRequestList, PeopleError> {
+) -> Result<(BatchRequestList, Decision), PeopleError> {
     if !store::close_batch_request(pool, id, admin.as_uuid(), decision.added, now).await? {
         return Err(PeopleError::RequestNotFound);
     }
-    open(pool).await
+    let person = store::batch_request_person(pool, id).await?;
+    Ok((open(pool).await?, decided(person, id, decision.added)))
+}
+
+pub(crate) fn decided(person: Uuid, request: Uuid, added: bool) -> Decision {
+    let (kind, what, detail) = if added {
+        (
+            DecisionKind::BatchJoinAdded,
+            "Your request to join a batch was approved and you were added.",
+            "Your batch's labs and bookings now show in REVA AI Studio.",
+        )
+    } else {
+        (
+            DecisionKind::BatchJoinDeclined,
+            "Your request to join a batch was declined.",
+            "Talk to your teacher or the AI Lab administrators if you still need to join a batch.",
+        )
+    };
+    Decision {
+        recipient: UserId::from_uuid(person),
+        kind,
+        reference: request.to_string(),
+        what: what.to_owned(),
+        detail: detail.to_owned(),
+    }
 }
 
 #[cfg(test)]

@@ -31,6 +31,28 @@ use crate::value::{InvalidValue, text_value};
 pub trait Notifier: Send + Sync {
     /// Delivers `notification` to its recipient.
     async fn send(&self, notification: &Notification) -> Result<(), NotifyError>;
+
+    /// Sends the notification with files attached; channels that cannot carry files send it
+    /// without them.
+    async fn send_with_attachments(
+        &self,
+        notification: &Notification,
+        attachments: &[Attachment],
+    ) -> Result<(), NotifyError> {
+        let _ = attachments;
+        self.send(notification).await
+    }
+}
+
+/// A file sent with a notification, such as a weekly report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    /// The name the file is saved under, such as `weekly-report.xlsx`.
+    pub file_name: String,
+    /// The file's media type, such as `application/pdf`.
+    pub content_type: String,
+    /// The file's contents.
+    pub bytes: Vec<u8>,
 }
 
 /// One message to one recipient.

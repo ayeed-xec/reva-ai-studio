@@ -17,7 +17,6 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::routing::{get, post};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
-use studio_ports::notifier::Notifier;
 
 use crate::directory::Directory;
 
@@ -28,21 +27,11 @@ pub const MANAGE: Permission = Permission::new("planner.manage");
 
 pub struct Planner {
     directory: Arc<dyn Directory>,
-    courier: Option<Arc<dyn Notifier>>,
 }
 
 impl Planner {
     pub fn new(directory: Arc<dyn Directory>) -> Self {
-        Self {
-            directory,
-            courier: None,
-        }
-    }
-
-    #[must_use]
-    pub fn notifying(mut self, courier: Arc<dyn Notifier>) -> Self {
-        self.courier = Some(courier);
-        self
+        Self { directory }
     }
 }
 
@@ -66,7 +55,6 @@ impl Plugin for Planner {
     fn routes(&self) -> Routes {
         let wired = Extension(Arc::new(http::Wiring {
             directory: Arc::clone(&self.directory),
-            courier: self.courier.clone(),
         }));
         Routes::new()
             .route("/preview", BOOK, post(http::preview).layer(wired.clone()))

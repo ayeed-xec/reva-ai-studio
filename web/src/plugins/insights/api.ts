@@ -142,3 +142,22 @@ export const oneDecimal = (value: number) => value.toFixed(1);
 export function share(part: number, whole: number): string {
   return whole === 0 ? "—" : `${((100 * part) / whole).toFixed(0)}%`;
 }
+
+export type InsightsReportOptions = Schemas["InsightsReportOptions"];
+
+export const reportOptionsQuery = queryOptions({
+  queryKey: ["insights", "weekly-report", "options"],
+  queryFn: () => answerOf(studioApi.GET("/api/insights/weekly-report/options")),
+});
+
+export function setReportMail(subscribed: boolean): Promise<void> {
+  return completed(studioApi.PUT("/api/insights/weekly-report/mail", { body: { subscribed } }));
+}
+
+export function reportAddress(format: "xlsx" | "pdf", week: string, batch: string): string {
+  const query = new URLSearchParams({ format, week });
+  if (batch !== "") {
+    query.set("batch", batch);
+  }
+  return `/api/insights/weekly-report?${query.toString()}`;
+}

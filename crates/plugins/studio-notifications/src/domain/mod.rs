@@ -50,6 +50,10 @@ impl DeliveryId {
     pub(crate) fn generate() -> Self {
         Self(Uuid::now_v7())
     }
+
+    pub(crate) fn as_uuid(self) -> Uuid {
+        self.0
+    }
 }
 
 impl std::fmt::Display for DeliveryId {

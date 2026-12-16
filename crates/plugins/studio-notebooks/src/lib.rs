@@ -21,9 +21,9 @@ use axum::Extension;
 use axum::extract::DefaultBodyLimit;
 use axum::handler::Handler;
 use axum::routing::{get, on, post};
-use studio_plugin::events::NotebookSubmitted;
+use studio_plugin::events::{AccountDisabled, NotebookSubmitted};
 use studio_plugin::{
-    Clock, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
+    Clock, JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
 };
 use studio_ports::blobs::BlobStore;
 use studio_ports::datasets::DatasetLibrary;
@@ -267,14 +267,43 @@ impl Plugin for Notebooks {
         ]
     }
 
-    fn subscriptions(&self) -> Vec<Subscription> {
+    fn jobs(&self) -> Vec<JobHandler> {
         let shared = Arc::clone(&self.shared);
-        vec![Subscription::new(
-            "notebooks.keep_submitted_version",
-            move |submitted: NotebookSubmitted, state: PluginState| {
+        vec![JobHandler::new(
+            move |job: StopDisabled, state: PluginState| {
                 let shared = Arc::clone(&shared);
-                async move { versions::keep_submitted(&shared, &state, submitted).await }
+                async move { http::stop_for_disabled(&shared, &state, job.0.user).await }
             },
         )]
     }
+
+    fn subscriptions(&self) -> Vec<Subscription> {
+        let shared = Arc::clone(&self.shared);
+        let stopping = Arc::clone(&self.shared);
+        vec![
+            Subscription::new(
+                "notebooks.keep_submitted_version",
+                move |submitted: NotebookSubmitted, state: PluginState| {
+                    let shared = Arc::clone(&shared);
+                    async move { versions::keep_submitted(&shared, &state, submitted).await }
+                },
+            ),
+            Subscription::new(
+                "notebooks.stop_disabled_account",
+                move |disabled: AccountDisabled, state: PluginState| {
+                    let shared = Arc::clone(&stopping);
+                    async move { http::stop_for_disabled(&shared, &state, disabled.user).await }
+                },
+            ),
+        ]
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub(crate) struct StopDisabled(pub(crate) studio_plugin::events::DisabledAccountJob);
+
+impl studio_plugin::Job for StopDisabled {
+    const KIND: &'static str = studio_plugin::events::STOP_NOTEBOOKS_JOB;
+    const MAX_ATTEMPTS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN.saturating_add(19);
 }

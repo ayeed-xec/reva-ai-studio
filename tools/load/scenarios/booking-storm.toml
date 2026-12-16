@@ -1,0 +1,27 @@
+host = "https://aistudio.reva.edu.in"
+report = "target/load/booking-storm.json"
+requesters = 300
+attempts_per_requester = 2
+ramp_seconds = 5
+starts_at = "REPLACE-WITH-RFC3339-PRACTICE-START-IN-A-QUIET-WEEK"
+minutes = 60
+window_from = "REPLACE-WITH-RFC3339-DAY-START"
+window_to = "REPLACE-WITH-RFC3339-DAY-END"
+previews = 50
+max_confirmed_at_once = 4
+cancel_after = true
+
+[preview]
+cohort_id = "REPLACE-WITH-LOAD-COHORT-A-UUID"
+lab_id = "REPLACE-WITH-TEST-LAB-A-UUID"
+lab_version = 1
+starts_at = "REPLACE-WITH-THE-SAME-RFC3339-PRACTICE-START"
+minutes = 90
+
+[thresholds]
+min_success_percent = 100
+
+[thresholds.max_p95_seconds]
+practice_request = 5
+lab_preview = 10
+calendar_read = 5

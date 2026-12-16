@@ -105,3 +105,21 @@ target/release/studio-load tools/load/scenarios/fake-class-300.toml target/fake-
 ```
 
 `fake-host.sh` writes a `studio.toml` that fakes inference and metrics, enables the chat plugin, and creates that many student accounts with random passwords. It also writes the matching accounts file. The host listens on `127.0.0.1:8787`.
+
+## Drills
+
+Three more scenarios run as subcommands. Each reads a drill file, a students accounts file and, where named, a staff accounts file, prints a table with p50, p95 and p99 per flow, and exits 1 when any threshold fails:
+
+```bash
+studio-load lab-day <drill.toml> <students.toml> <staff.toml>
+studio-load ai-crowd <drill.toml> <students.toml>
+studio-load booking-storm <drill.toml> <students.toml> <staff.toml>
+```
+
+| Drill | File | What it proves |
+|---|---|---|
+| `lab-day` | `scenarios/lab-day-2x100.toml` | Two labs of 100: sign-in, lab open, CPU notebook start, autosave every minute, check-my-work, GPU turns booked through the planner with no double booking |
+| `ai-crowd` | `scenarios/ai-crowd-500.toml`, `scenarios/fake-ai-crowd-60.toml` | Notebook AI and chat under 500 users, with queue positions and latency percentiles |
+| `booking-storm` | `scenarios/booking-storm.toml`, `scenarios/fake-booking-storm.toml` | Concurrent practice requests and lab previews: no double booking, only `calendar_conflict` or `practice_limit` refusals, previews book nothing |
+
+`[thresholds] min_success_percent` applies to every flow, and `[thresholds.max_p95_seconds]` maps a flow name to its p95 limit. Times may be RFC 3339 or `+<hours>h` from the start of the current hour. `make-accounts.sh` generates test accounts, and `watch-host.sh` is a read-only `/readyz` watcher for the failure drills. The full operator procedure, with the cluster thresholds, is [docs/load-tests-on-cluster.md](../../docs/load-tests-on-cluster.md). `fake-host.sh` takes `FAKE_STAFF` (generated teachers, written to `staff-accounts.toml`) and `FAKE_PLUGINS` (default `chat`).

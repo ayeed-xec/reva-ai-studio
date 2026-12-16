@@ -53,6 +53,8 @@ const iconPaths = {
   plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   signin: 'M10 4h9v16h-9M3 12h11M10 8l4 4-4 4',
   grid: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
+  report: 'M6 3h9l3 3v15H6zM9 7h4M9 11h6M9 15h6',
+  mail: 'M3 6h18v12H3zM3 6l9 7 9-7',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

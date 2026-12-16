@@ -362,6 +362,12 @@ async fn grant(
             caps: personal.unwrap_or(settings.playground_caps),
         });
     };
+    if studio_auth::service::is_turned_off(pool, user.as_uuid())
+        .await
+        .map_err(|error| GatewayError::InvalidRequest(error.to_string()))?
+    {
+        return Err(GatewayError::InvalidLabToken);
+    }
     let found = store::token_grant(pool, &digest(secret), user, now)
         .await?
         .ok_or(GatewayError::InvalidLabToken)?;
@@ -491,6 +497,14 @@ pub async fn revoke_lab_tokens(
     }
     transaction.commit().await?;
     Ok(())
+}
+
+pub async fn revoke_everything(state: &PluginState, user: UserId) -> Result<u64, GatewayError> {
+    let at = state.clock.now();
+    let mut transaction = state.db.pool().begin().await?;
+    let revoked = store::revoke_all_of(&mut transaction, user, at).await?;
+    transaction.commit().await?;
+    Ok(revoked)
 }
 
 pub async fn save_settings(

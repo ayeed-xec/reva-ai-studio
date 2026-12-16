@@ -1,11 +1,10 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use studio_db::DbError;
 use studio_db::jobs::{JobId, NewJob};
-use studio_plugin::events::NotificationRequested;
+use studio_plugin::events::{Decision, DecisionKind};
 use studio_plugin::{Job, JobHandler, PluginState, UserId};
 use time::{Duration, OffsetDateTime};
 
@@ -13,8 +12,6 @@ use crate::directory::Directory;
 use crate::error::PlannerError;
 use crate::seats::Step;
 use crate::seats::store::{self, Moved};
-
-pub const TURN_SOON: &str = "planner.turn_soon";
 
 #[derive(Serialize, Deserialize)]
 pub struct AdvanceSeats {}
@@ -47,16 +44,32 @@ fn tell(state: &PluginState, change: &Moved) {
     let Some(user) = change.user else {
         return;
     };
-    let topic = match change.step {
-        Step::Notify => TURN_SOON,
+    let (kind, what, detail) = match change.step {
+        Step::Notify => (
+            DecisionKind::TurnSoon,
+            "Your GPU turn starts soon",
+            format!(
+                "Your GPU turn starts at {}. Save your work: the same notebook switches to GPU with your files kept and variables cleared.",
+                change.starts_at
+            ),
+        ),
+        Step::Miss => (
+            DecisionKind::SeatGivenAway,
+            "Your GPU seat went to another student",
+            "You did not join your GPU turn in time. Keep working on CPU, or ask for a spare seat from your notebook.".to_owned(),
+        ),
         _ => return,
     };
-    state.publish(&NotificationRequested {
-        recipient: UserId::from_uuid(user),
-        topic,
-        reference: change.turn.to_string(),
-        facts: BTreeMap::from([("starts_at", change.starts_at.to_string())]),
-    });
+    state.publish(
+        &Decision {
+            recipient: UserId::from_uuid(user),
+            kind,
+            reference: change.turn.to_string(),
+            what: what.to_owned(),
+            detail,
+        }
+        .notice(),
+    );
 }
 
 pub fn next_minute(now: OffsetDateTime) -> OffsetDateTime {
