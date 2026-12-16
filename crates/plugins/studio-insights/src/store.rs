@@ -906,6 +906,7 @@ pub(crate) struct PersonWeek {
     pub(crate) points_earned: i64,
     pub(crate) points_possible: i64,
     pub(crate) gpu_hours: f64,
+    pub(crate) named_here: bool,
 }
 
 #[derive(FromRow, Serialize)]
@@ -948,6 +949,7 @@ pub(crate) async fn batch_names(
 pub(crate) async fn people_week(
     pool: &PgPool,
     batches: Option<&[Uuid]>,
+    named_batches: &[Uuid],
     week: Date,
 ) -> Result<Vec<PersonWeek>, sqlx::Error> {
     sqlx::query_as(
@@ -965,7 +967,10 @@ pub(crate) async fn people_week(
                 COALESCE(sum(d.graded), 0)::bigint AS graded,
                 COALESCE(sum(d.points_earned), 0)::bigint AS points_earned,
                 COALESCE(sum(d.points_possible), 0)::bigint AS points_possible,
-                COALESCE(sum(d.gpu_hours), 0)::double precision AS gpu_hours
+                COALESCE(sum(d.gpu_hours), 0)::double precision AS gpu_hours,
+                EXISTS (SELECT 1 FROM insights_memberships n
+                        WHERE n.user_id = p.user_id AND n.relation = 'student'
+                          AND n.cohort_id = ANY($4)) AS named_here
          FROM insights_people p
          LEFT JOIN insights_daily d ON d.user_id = p.user_id AND d.day BETWEEN $2 AND $3
          WHERE $1::uuid[] IS NULL OR p.user_id IN (
@@ -977,6 +982,7 @@ pub(crate) async fn people_week(
     .bind(batches)
     .bind(week)
     .bind(week.saturating_add(time::Duration::days(6)))
+    .bind(named_batches)
     .fetch_all(pool)
     .await
 }

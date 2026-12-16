@@ -303,3 +303,35 @@ async fn a_revoked_mentor_loses_the_batch_at_once() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_studio_reader_who_mentors_a_batch_gets_names_only_for_that_batch() -> TestResult {
+    let studio = studio().await?;
+    let seeded = seeded(&studio).await?;
+    let reader = Caller::new(UserId::from_uuid(seeded.mentor_a), [VIEW, WEEKLY_REPORT]);
+
+    let reply = studio
+        .get(
+            &reader,
+            &format!("/api/insights/weekly-report?format=xlsx&week={WEEK}"),
+        )
+        .await?;
+    assert_eq!(reply.status, StatusCode::OK);
+    let batches = rows(&reply.bytes, "Lab attendance")?;
+    assert_eq!(batches.len(), 3, "{batches:?}");
+    let students = rows(&reply.bytes, "Attendance by student")?;
+    let names: Vec<&str> = students.iter().skip(1).map(|row| row[0].as_str()).collect();
+    assert_eq!(names, ["Generated Student 1", "Generated Student 2"]);
+
+    let analytics = studio.get(&reader, "/api/insights/class-analytics").await?;
+    let body = json(&analytics.bytes)?;
+    let mut shown: Vec<&str> = body["students"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|student| student["name"].as_str())
+        .collect();
+    shown.sort_unstable();
+    assert_eq!(shown, ["Generated Student 1", "Generated Student 2"]);
+    Ok(())
+}
