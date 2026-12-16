@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { formatDateTime } from '../../ui/formatDate';
 import { Pill } from '../../ui/Pill';
+import { ErrorState, LoadingState } from '../../ui/states';
 import { labGradingQuery, type MyAssignment } from './api';
 
 interface LabPanelProps {
@@ -38,10 +39,18 @@ export function LabPanel({ objective, steps, assignment }: LabPanelProps) {
 function Grading({ assignment }: { assignment: string }) {
   const grading = useQuery(labGradingQuery(assignment));
   if (grading.isPending) {
-    return <p className="text-muted">Loading the due date and your grade…</p>;
+    return <LoadingState label="Loading the due date and your grade" />;
   }
   if (grading.isError) {
-    return <p className="text-muted">The due date and your grade could not be loaded.</p>;
+    return (
+      <ErrorState
+        title="The due date and your grade could not be loaded"
+        detail="Your notebook still works. Try again in a moment."
+        onRetry={() => {
+          void grading.refetch();
+        }}
+      />
+    );
   }
   return <GradingFacts page={grading.data} />;
 }
