@@ -170,6 +170,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "decisions.reservation_cancelled",
             "decisions.reservation_declined",
             "decisions.seat_given_away",
+            "decisions.turn_moved",
             "decisions.turn_soon",
             "finetune.run_finished",
             "gateway.budget_warning",

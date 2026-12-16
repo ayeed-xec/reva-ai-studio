@@ -163,6 +163,80 @@ pub struct LabRequest {
     pub starts_at: OffsetDateTime,
     pub minutes: u32,
     pub repeat_weeks: u32,
+    #[serde(default)]
+    pub plan: PlanOverrides,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PlanOverrides {
+    pub students_per_share: Option<u32>,
+    pub groups: Option<u32>,
+    pub turn_minutes: Option<u32>,
+    pub changeover_minutes: Option<u32>,
+    pub seat_cap: Option<u32>,
+    pub reason: String,
+}
+
+impl PlanOverrides {
+    pub fn is_automatic(&self) -> bool {
+        self.students_per_share.is_none()
+            && self.groups.is_none()
+            && self.turn_minutes.is_none()
+            && self.changeover_minutes.is_none()
+            && self.seat_cap.is_none()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanRow {
+    pub group: u32,
+    #[serde(with = "time::serde::rfc3339")]
+    pub starts_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub ends_at: OffsetDateTime,
+    pub working_minutes: u32,
+    pub students: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomaticPlan {
+    pub students_per_share: u32,
+    pub groups: u32,
+    pub turn_minutes: u32,
+    pub changeover_minutes: u32,
+    pub seats: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LabPlanView {
+    pub reservation_id: Uuid,
+    pub title: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub starts_at: OffsetDateTime,
+    pub lab_minutes: u32,
+    pub students: u32,
+    pub started: bool,
+    pub overrides: PlanOverrides,
+    pub automatic: AutomaticPlan,
+    pub students_per_share: u32,
+    pub groups: u32,
+    pub turn_minutes: u32,
+    pub working_minutes: u32,
+    pub changeover_minutes: u32,
+    pub seats: u32,
+    pub gpu_minutes_per_student: u32,
+    pub gpu_minutes_needed: u32,
+    pub gpu_minutes_offered: u32,
+    pub rows: Vec<PlanRow>,
+    pub decision: Decision,
+    pub memory_warning: Option<String>,
+    pub needs_reason: bool,
+    pub may_pack: bool,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -219,6 +293,10 @@ pub struct PlanPreview {
     pub seats: u32,
     pub decision: Decision,
     pub warnings: Vec<String>,
+    #[serde(default)]
+    pub working_minutes: u32,
+    #[serde(default)]
+    pub rows: Vec<PlanRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

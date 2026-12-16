@@ -285,6 +285,7 @@ fn lab_request(cohort: Uuid, lab: (Uuid, i32)) -> LabRequest {
         starts_at: at("2027-01-04T09:00:00Z"),
         minutes: 60,
         repeat_weeks: 0,
+        plan: Default::default(),
     }
 }
 

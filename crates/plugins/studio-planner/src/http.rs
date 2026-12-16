@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::MANAGE;
 use crate::contract::{
-    ApprovalRule, BlockRequest, CancelRequest, DecideRequest, Kind, LabRequest, PersonalRequest,
-    PlanPreview, Reservation, Turn,
+    ApprovalRule, BlockRequest, CancelRequest, DecideRequest, Kind, LabPlanView, LabRequest,
+    PersonalRequest, PlanOverrides, PlanPreview, Reservation, Turn,
 };
 use crate::directory::Directory;
 use crate::error::PlannerError;
@@ -349,4 +349,66 @@ pub(crate) async fn change_share(
     )
     .await
     .map(Json)
+}
+
+pub(crate) async fn get_plan(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<LabPlanView>, PlannerError> {
+    crate::lab_plan::lab_plan(ctx(&state, &wiring), actor(&caller), id, state.clock.now())
+        .await
+        .map(Json)
+}
+
+pub(crate) async fn preview_plan(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+    Json(overrides): Json<PlanOverrides>,
+) -> Result<Json<LabPlanView>, PlannerError> {
+    crate::lab_plan::preview_plan(
+        ctx(&state, &wiring),
+        actor(&caller),
+        id,
+        &overrides,
+        state.clock.now(),
+    )
+    .await
+    .map(Json)
+}
+
+pub(crate) async fn put_plan(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+    Json(overrides): Json<PlanOverrides>,
+) -> Result<Json<LabPlanView>, PlannerError> {
+    let now = state.clock.now();
+    let saved =
+        crate::lab_plan::save_plan(ctx(&state, &wiring), actor(&caller), id, &overrides, now)
+            .await?;
+    let reservation = service::stored(ctx(&state, &wiring), id).await?.reservation;
+    for moved in &saved.moved {
+        let format = |at: OffsetDateTime| {
+            at.format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default()
+        };
+        tell(
+            &state,
+            &[moved.user],
+            DecisionKind::TurnMoved,
+            &reservation,
+            &format!(
+                "Your GPU turn in {} now runs from {} to {}.",
+                reservation.title,
+                format(moved.starts_at),
+                format(moved.ends_at)
+            ),
+        );
+    }
+    Ok(Json(saved.view))
 }
