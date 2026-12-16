@@ -5209,6 +5209,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planner/me/next-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyNextGpuTurn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/planner/practice": {
         parameters: {
             query?: never;
@@ -9476,6 +9492,24 @@ export interface components {
         PlannerShareChange: {
             inService?: boolean | null;
             overrideReason?: string | null;
+        };
+        PlannerMyNextTurn: {
+            turn: components["schemas"]["PlannerNextTurn"] | null;
+        };
+        PlannerNextTurn: {
+            state: "planned" | "notified" | "active" | "missed";
+            startsAt: string;
+            endsAt: string;
+            minutes: number;
+            reservationId: string;
+            labTitle: string;
+            labId: string | null;
+            gpuId: string;
+            gpuGb: number;
+            shareId: string;
+            slot: number;
+            group: number | null;
+            noticeMinutes: number;
         };
     };
     responses: never;
@@ -29008,6 +29042,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlannerMessages"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyNextGpuTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerMyNextTurn"];
                 };
             };
             401: {

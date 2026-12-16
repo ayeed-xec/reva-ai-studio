@@ -25249,6 +25249,43 @@
         }
       }
     },
+    "/api/planner/me/next-turn": {
+      "get": {
+        "operationId": "getMyNextGpuTurn",
+        "responses": {
+          "200": {
+            "description": "The signed-in student's next or current GPU turn, or null when none is booked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerMyNextTurn"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/planner/practice": {
       "get": {
         "operationId": "getMyPlannerPractice",
@@ -46949,6 +46986,105 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PlannerMyNextTurn": {
+        "type": "object",
+        "description": "The signed-in student's own next GPU turn across all labs.",
+        "required": [
+          "turn"
+        ],
+        "properties": {
+          "turn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlannerNextTurn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PlannerNextTurn": {
+        "type": "object",
+        "required": [
+          "state",
+          "startsAt",
+          "endsAt",
+          "minutes",
+          "reservationId",
+          "labTitle",
+          "labId",
+          "gpuId",
+          "gpuGb",
+          "shareId",
+          "slot",
+          "group",
+          "noticeMinutes"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "notified",
+              "active",
+              "missed"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reservationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "labTitle": {
+            "type": "string"
+          },
+          "labId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "gpuId": {
+            "type": "string"
+          },
+          "gpuGb": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "noticeMinutes": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
