@@ -9346,8 +9346,7 @@ export interface components {
             userId: string;
             name: string;
             rollNumber: string | null;
-            autoPresent: boolean;
-            autoCompleted: boolean;
+            auto: components["schemas"]["PlannerAttendanceMarks"];
             present: boolean;
             completed: boolean;
             cpuMinutes: number;
@@ -9355,7 +9354,7 @@ export interface components {
             checksRun: number;
             submitted: boolean;
             note: string;
-            corrected: boolean;
+            correctedBy: string | null;
         };
         PlannerAttendance: {
             reservationId: string;
@@ -9380,6 +9379,10 @@ export interface components {
             remainingMinutes: number;
             weekStartsAt: string;
             requests: components["schemas"]["Reservation"][];
+        };
+        PlannerAttendanceMarks: {
+            present: boolean;
+            completed: boolean;
         };
     };
     responses: never;

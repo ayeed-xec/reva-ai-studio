@@ -264,14 +264,20 @@ pub struct MinutesRequest {
     pub minutes: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttendanceMarks {
+    pub present: bool,
+    pub completed: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttendanceRow {
     pub user_id: Uuid,
     pub name: String,
     pub roll_number: Option<String>,
-    pub auto_present: bool,
-    pub auto_completed: bool,
+    pub auto: AttendanceMarks,
     pub present: bool,
     pub completed: bool,
     pub cpu_minutes: u32,
@@ -279,7 +285,7 @@ pub struct AttendanceRow {
     pub checks_run: u32,
     pub submitted: bool,
     pub note: String,
-    pub corrected: bool,
+    pub corrected_by: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

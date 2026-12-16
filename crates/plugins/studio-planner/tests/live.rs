@@ -685,7 +685,8 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
         .iter()
         .find(|row| row.user_id == away)
         .ok_or("missing row")?;
-    assert!(corrected.present && corrected.corrected && !corrected.auto_present);
+    assert!(corrected.present && !corrected.auto.present);
+    assert_eq!(corrected.corrected_by, Some(class.co_mentor));
 
     seats::seen(pool, &PlannerDirectory, away, class.lab, at(100)).await?;
     let again = live::attendance(

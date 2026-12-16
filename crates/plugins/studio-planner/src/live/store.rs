@@ -6,9 +6,9 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    Attendance, AttendanceRow, AttendanceUpdate, ClassSummary, GpuNow, LiveClass, LiveCounts,
-    LiveMessage, LiveStudent, LiveTurnView, MAX_EXTRA_MINUTES, MAX_MESSAGE_CHARS, STUCK_MINUTES,
-    Seat, StudentFacts, auto_attendance, free_slots, status,
+    Attendance, AttendanceMarks, AttendanceRow, AttendanceUpdate, ClassSummary, GpuNow, LiveClass,
+    LiveCounts, LiveMessage, LiveStudent, LiveTurnView, MAX_EXTRA_MINUTES, MAX_MESSAGE_CHARS,
+    STUCK_MINUTES, Seat, StudentFacts, auto_attendance, free_slots, status,
 };
 use crate::contract::{Kind, State, TurnState};
 use crate::directory::{Activity, Person, Window};
@@ -89,14 +89,15 @@ pub async fn my_classes(
         let cohort: Option<Uuid> = row.try_get("cohort_id")?;
         let requested_by: Uuid = row.try_get("requested_by")?;
         let teaches = match cohort {
-            Some(cohort) => match taught.get(&cohort) {
-                Some(known) => *known,
-                None => {
+            Some(cohort) => {
+                if let Some(known) = taught.get(&cohort) {
+                    *known
+                } else {
                     let found = ctx.directory.teaches(ctx.pool, actor.id, cohort).await?;
                     taught.insert(cohort, found);
                     found
                 }
-            },
+            }
             None => false,
         };
         if !teaches && requested_by != actor.id {
@@ -923,8 +924,10 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
             user_id: person.id,
             name: person.name.clone(),
             roll_number: person.roll_number.clone(),
-            auto_present: row.try_get("auto_present")?,
-            auto_completed: row.try_get("auto_completed")?,
+            auto: AttendanceMarks {
+                present: row.try_get("auto_present")?,
+                completed: row.try_get("auto_completed")?,
+            },
             present: row.try_get("present")?,
             completed: row.try_get("completed")?,
             cpu_minutes: unsigned(row.try_get("cpu_minutes")?),
@@ -932,7 +935,7 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
             checks_run: unsigned(row.try_get("checks_run")?),
             submitted: row.try_get("submitted")?,
             note: row.try_get("note")?,
-            corrected: corrected.is_some(),
+            corrected_by: corrected,
         });
     }
     Ok(Attendance {

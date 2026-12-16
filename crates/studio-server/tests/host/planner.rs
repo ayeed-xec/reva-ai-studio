@@ -340,40 +340,7 @@ async fn inbox_of(
     Ok(found)
 }
 
-#[tokio::test]
-async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> TestResult {
-    use studio_notifications::Notifications;
-    use studio_planner::{BOOK, VIEW};
-    use studio_plugin::{Caller, UserId};
-    use studio_ports::fakes::{CollectingNotifier, InMemoryRoster, InMemorySubmissions};
-    use studio_ports::identity::EmailAddress;
-    use studio_ports::notifier::{NotifyError, Recipient};
-    use studio_server::runner::JobRunner;
-
-    let notifier = Arc::new(CollectingNotifier::new());
-    notifier
-        .faults()
-        .fail_every_call(NotifyError::UnsupportedRecipient(Recipient::Email(
-            EmailAddress::new("nobody@example.org")?,
-        )));
-    let plugins: Vec<Box<dyn Plugin>> = vec![
-        Box::new(Planner::new(Arc::new(PlannerDirectory))),
-        Box::new(
-            Notifications::new(
-                notifier.clone(),
-                Vec::new(),
-                Arc::new(InMemoryRoster::new()),
-                Arc::new(InMemorySubmissions::new()),
-            )
-            .mail_ready(false),
-        ),
-    ];
-    let host = host(plugins).await?;
-    let runner = JobRunner::new(
-        host.state.clone(),
-        host.metrics.clone(),
-        host.registry.jobs(),
-    );
+async fn seeded_lab(host: &Host) -> Result<(Uuid, Uuid, Uuid, Uuid), Box<dyn std::error::Error>> {
     let pool = host.pool();
     let (mentor, student, other) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
     for (id, name) in [
@@ -442,6 +409,52 @@ async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> T
     .bind(now + Duration::days(2) + Duration::minutes(30))
     .execute(pool)
     .await?;
+    Ok((mentor, student, other, reservation))
+}
+
+async fn inbox_host() -> Result<(Host, studio_server::runner::JobRunner), Box<dyn std::error::Error>>
+{
+    use studio_notifications::Notifications;
+    use studio_ports::fakes::{CollectingNotifier, InMemoryRoster, InMemorySubmissions};
+    use studio_ports::identity::EmailAddress;
+    use studio_ports::notifier::{NotifyError, Recipient};
+    use studio_server::runner::JobRunner;
+
+    let notifier = Arc::new(CollectingNotifier::new());
+    notifier
+        .faults()
+        .fail_every_call(NotifyError::UnsupportedRecipient(Recipient::Email(
+            EmailAddress::new("nobody@example.org")?,
+        )));
+    let plugins: Vec<Box<dyn Plugin>> = vec![
+        Box::new(Planner::new(Arc::new(PlannerDirectory))),
+        Box::new(
+            Notifications::new(
+                notifier.clone(),
+                Vec::new(),
+                Arc::new(InMemoryRoster::new()),
+                Arc::new(InMemorySubmissions::new()),
+            )
+            .mail_ready(false),
+        ),
+    ];
+    let host = host(plugins).await?;
+    let runner = JobRunner::new(
+        host.state.clone(),
+        host.metrics.clone(),
+        host.registry.jobs(),
+    );
+    Ok((host, runner))
+}
+
+#[tokio::test]
+async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> TestResult {
+    use studio_planner::{BOOK, VIEW};
+    use studio_plugin::{Caller, UserId};
+
+    let (host, runner) = inbox_host().await?;
+    let pool = host.pool();
+    let (mentor, student, other, reservation) = seeded_lab(&host).await?;
     let as_mentor = || Some(Caller::new(UserId::from_uuid(mentor), [VIEW, BOOK]));
     let live_path = format!("/api/planner/reservations/{reservation}/live");
 

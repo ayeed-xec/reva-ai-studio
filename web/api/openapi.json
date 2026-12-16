@@ -46267,8 +46267,7 @@
           "userId",
           "name",
           "rollNumber",
-          "autoPresent",
-          "autoCompleted",
+          "auto",
           "present",
           "completed",
           "cpuMinutes",
@@ -46276,7 +46275,7 @@
           "checksRun",
           "submitted",
           "note",
-          "corrected"
+          "correctedBy"
         ],
         "properties": {
           "userId": {
@@ -46292,11 +46291,8 @@
               "null"
             ]
           },
-          "autoPresent": {
-            "type": "boolean"
-          },
-          "autoCompleted": {
-            "type": "boolean"
+          "auto": {
+            "$ref": "#/components/schemas/PlannerAttendanceMarks"
           },
           "present": {
             "type": "boolean"
@@ -46322,8 +46318,12 @@
           "note": {
             "type": "string"
           },
-          "corrected": {
-            "type": "boolean"
+          "correctedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -46442,6 +46442,22 @@
             "items": {
               "$ref": "#/components/schemas/Reservation"
             }
+          }
+        }
+      },
+      "PlannerAttendanceMarks": {
+        "type": "object",
+        "description": "Whether a student was present and completed the lab.",
+        "required": [
+          "present",
+          "completed"
+        ],
+        "properties": {
+          "present": {
+            "type": "boolean"
+          },
+          "completed": {
+            "type": "boolean"
           }
         }
       }
