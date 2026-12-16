@@ -251,6 +251,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio_e2e
+      E2E_STUDENTS: "60"
       SQLX_OFFLINE: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"

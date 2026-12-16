@@ -36,5 +36,12 @@ export const homeQueries = {
   ),
   mail: homeQuery('mail', () => answerOf(studioApi.GET('/api/notifications/preferences'))),
   signIn: homeQuery('sign-in', () => answerOf(studioApi.GET('/api/settings/sign-in'))),
+  nextTurn: queryOptions({
+    queryKey: ['home', 'next-turn'],
+    queryFn: () => answerOf(studioApi.GET('/api/planner/me/next-turn')),
+    retry: false,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  }),
   runOptions: homeQuery('run-options', () => answerOf(studioApi.GET('/api/finetune/run-options'))),
 };

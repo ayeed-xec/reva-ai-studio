@@ -14,6 +14,19 @@ fn a_hundred_students_in_three_hours_on_thirty_two_seats_make_four_groups_of_for
 }
 
 #[test]
+fn sixty_students_rotate_by_seat_count_and_lab_length() {
+    let shape = |students, minutes, seats| {
+        rotation(students, minutes, seats, 5)
+            .map(|plan| (plan.groups, plan.turn_minutes, plan.working_minutes))
+    };
+
+    assert_eq!(shape(60, 180, 32), Some((2, 90, 85)));
+    assert_eq!(shape(60, 180, 16), Some((4, 45, 40)));
+    assert_eq!(shape(60, 180, 8), Some((8, 22, 17)));
+    assert_eq!(shape(60, 120, 32), Some((2, 60, 55)));
+}
+
+#[test]
 fn eight_shares_seat_thirty_two_sixteen_or_eight_students() {
     let settings = PlannerSettings::default();
 

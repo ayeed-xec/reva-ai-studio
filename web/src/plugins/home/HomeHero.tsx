@@ -7,6 +7,7 @@ import { Icon } from '../../ui/Icon';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { plural, when } from './format';
 import { homeQueries } from './homeQueries';
+import { NextTurnCard } from './NextTurnCard';
 
 function useNow() {
   const [now, setNow] = useState(() => Date.now());
@@ -180,7 +181,12 @@ export function HomeHero({ roles, open }: { roles: readonly string[]; open: (pat
     return <FacultyHero gradingOpen={open('/grading/review')} />;
   }
   if (open('/labs') && !roles.includes('Faculty') && !roles.includes('Admin')) {
-    return <StudentHero />;
+    return (
+      <>
+        <StudentHero />
+        <NextTurnCard />
+      </>
+    );
   }
   return null;
 }

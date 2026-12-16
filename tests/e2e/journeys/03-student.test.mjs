@@ -31,8 +31,33 @@ test('student Home and My labs show the lab of their batch', async (t) => {
   });
 });
 
-test('student Home shows the next GPU turn', {
-  todo: 'Home has no next-turn card yet; the next GPU turn is shown and tested in the lab notebook seat panel below',
+test('student Home shows the next GPU turn', async (t) => {
+  const teacher = await Api.signIn(mentor());
+  const turns = await teacher.get(`/api/planner/reservations/${needState('labReservation')}/turns`);
+  const seated = new Set(turns.filter((turn) => turn.userId !== null).map((turn) => turn.userId));
+  let chosen = null;
+  for (const person of students()) {
+    const api = await Api.signIn(person);
+    const mine = await api.expect(200, 'GET', '/api/planner/me/next-turn');
+    if (mine.turn !== null && seated.size > 0) {
+      chosen = { person, next: mine.turn };
+      break;
+    }
+  }
+  assert.ok(chosen, 'a generated student with a booked lab has a next GPU turn');
+  const { person, next } = chosen;
+  assert.ok(['planned', 'notified', 'active', 'missed'].includes(next.state));
+  assert.equal(next.noticeMinutes, 5);
+  assert.ok(new Date(next.endsAt).getTime() > Date.now());
+  await withPage(person, t, async (page) => {
+    const card = page.getByRole('region', { name: 'Your next GPU turn' });
+    await card.waitFor();
+    await card.getByText(next.labTitle, { exact: true }).waitFor();
+    assert.match(await card.innerText(), /Coming up|Starting soon|On GPU now|Missed/);
+    if (next.labId !== null) {
+      assert.equal(await card.getByRole('link', { name: 'Open my lab' }).getAttribute('href'), `/notebooks/${next.labId}`);
+    }
+  });
 });
 
 test('student asks for practice time within the weekly quota and is refused over it', async (t) => {
