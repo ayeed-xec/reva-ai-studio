@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { StudioApiError } from '../../api/client';
 import { NotebookPanels } from '../../shell/Panels';
 import type { LabFile } from '../../shell/plugin';
@@ -26,8 +26,20 @@ import {
   type RestoredNotebookVersion,
 } from './api';
 import { DatasetsPanel } from './DatasetsPanel';
-import { byteSize, kernelStatus, putFiles, readNotebook, saveAll, toPython, writeNotebook } from './jupyter';
+import {
+  activeCellSource,
+  byteSize,
+  cellCount,
+  insertSuggestedCell,
+  kernelStatus,
+  putFiles,
+  readNotebook,
+  saveAll,
+  toPython,
+  writeNotebook,
+} from './jupyter';
 import { LabPanel } from './LabPanel';
+import { NotebookAiPanel } from './NotebookAiPanel';
 import { MachineDialog, machineName, minutesLine, remember, startingMachine } from './MachineDialog';
 import { CommandBar, ContentsPanel, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
 import { SaveVersionDialog } from './SaveVersionDialog';
@@ -95,6 +107,10 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const [panelOpen, setPanelOpen] = useState(true);
   const [tab, setTab] = useState('lab');
   const { reply, ask } = useAsk(notebook.title);
+  const [searchParams] = useSearchParams();
+  const experiment = searchParams.get('experiment');
+  const lastError =
+    reply === null ? null : [reply.request.error.ename, reply.request.error.evalue].filter((part) => part !== '').join(': ');
   const latest = useRef<string | null>(null);
   const onServer = notebook.runs_in === 'server';
   const file = notebook.notebook_file;
@@ -493,7 +509,22 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                     { id: 'lab', label: 'Lab', panel: labPanel },
                     { id: 'datasets', label: 'Datasets', panel: <DatasetsPanel lab={lab} /> },
                     { id: 'contents', label: 'Contents', panel: <ContentsPanel frame={frame} /> },
-                    { id: 'ask', label: 'Ask AI', panel: <AskPanel reply={reply} /> },
+                    {
+                      id: 'ask',
+                      label: 'Ask AI',
+                      panel: (
+                        <div className="flex flex-col gap-4">
+                          <NotebookAiPanel
+                            experiment={experiment}
+                            lastError={lastError}
+                            code={() => activeCellSource(frame.current) ?? ''}
+                            accept={(code, mark) => insertSuggestedCell(frame.current, code, mark)}
+                            count={() => cellCount(frame.current)}
+                          />
+                          <AskPanel reply={reply} />
+                        </div>
+                      ),
+                    },
                   ]}
                 />
               </aside>

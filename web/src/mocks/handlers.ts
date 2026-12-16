@@ -99,6 +99,8 @@ export const handlers = [
   serveApi("/api/labs/assigned", { labs: [] }),
   serveApi("/api/chat/models", { models: [{ id: studentModel, tier: 'student' }], tiers: [], embedding_models: [] }),
   serveApi("/api/chat/tutoring/batches/:batch", { strictness: "standard", can_set: true }),
+  serveApi("/api/chat/notebook-ai/batches/:batch/usage", { students: [] }),
+  serveApi("/api/chat/notebook-ai/help", { help: "full", actions: ["explain", "hint", "write_code", "check", "fix_error"], mark_ai_cells: true }),
   serveApi("/api/chat/teaching", { mode: "tutor", strictness: "standard" }),
   serveApi("/api/gateway/playground-limits", { caps: { prompt_tokens: 2048, completion_tokens: 512 }, personal: false }),
   serveApi("/api/booking/sizes", { sizes_gb: [24, 48] }),

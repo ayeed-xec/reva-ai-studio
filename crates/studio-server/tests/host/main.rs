@@ -16,6 +16,7 @@ mod live_class;
 mod live_settings;
 mod monitoring;
 mod nav;
+mod notebook_ai;
 mod notifications;
 mod r0;
 mod registry;

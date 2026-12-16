@@ -177,6 +177,14 @@ impl Scheduler {
         }
     }
 
+    pub fn place_for(&self, priority: Priority) -> Option<usize> {
+        let occupancy = self.lock();
+        if occupancy.queues.get(priority).is_empty() && occupancy.has_room(priority) {
+            return None;
+        }
+        Some(occupancy.waiting_ahead(priority).saturating_add(1))
+    }
+
     fn enter(self: &Arc<Self>, user: UserId, priority: Priority) -> Result<Entry, Refusal> {
         let mut occupancy = self.lock();
         let held = occupancy.outstanding.get(&user).copied().unwrap_or(0);
@@ -367,5 +375,55 @@ impl Drop for Permit {
     fn drop(&mut self) {
         self.scheduler
             .release(self.user, self.priority, self.admitted_at.elapsed());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use studio_plugin::UserId;
+    use uuid::Uuid;
+
+    use super::{Limits, Scheduler};
+    use crate::domain::{PerClass, Priority};
+
+    #[tokio::test]
+    async fn a_busy_tutor_class_reports_the_next_place_in_the_queue() {
+        let scheduler = Scheduler::new(Limits {
+            capacity: 1,
+            per_user: 4,
+            budget: Duration::from_secs(60),
+            slots: PerClass {
+                live_class: 1,
+                graded_work: 1,
+                tutor: 1,
+                playground: 1,
+            },
+        });
+        assert_eq!(scheduler.place_for(Priority::Tutor), None);
+        let first = scheduler
+            .admit(UserId::from_uuid(Uuid::now_v7()), Priority::Tutor)
+            .await;
+        assert!(first.is_ok());
+        assert_eq!(scheduler.place_for(Priority::Tutor), Some(1));
+        let waiting = {
+            let scheduler = scheduler.clone();
+            tokio::spawn(async move {
+                scheduler
+                    .admit(UserId::from_uuid(Uuid::now_v7()), Priority::Tutor)
+                    .await
+                    .is_ok()
+            })
+        };
+        for _ in 0..100 {
+            if scheduler.place_for(Priority::Tutor) == Some(2) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(scheduler.place_for(Priority::Tutor), Some(2));
+        drop(first);
+        assert!(waiting.await.unwrap_or(false));
     }
 }

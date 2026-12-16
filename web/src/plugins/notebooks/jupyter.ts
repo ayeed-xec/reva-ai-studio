@@ -3,7 +3,12 @@ interface ContentsModel {
 }
 
 interface CellWidget {
-  model: { type: string; sharedModel: { getSource: () => string } };
+  model: {
+    type: string;
+    sharedModel: { getSource: () => string; setSource?: (source: string) => void };
+    getMetadata?: (key: string) => unknown;
+    setMetadata?: (key: string, value: unknown) => void;
+  };
   node: HTMLElement;
 }
 
@@ -179,4 +184,49 @@ export async function putFiles(
 
 export function byteSize(text: string): number {
   return new TextEncoder().encode(text).length;
+}
+
+export const AI_METADATA_KEY = 'reva';
+
+export function activeCellSource(frame: HTMLIFrameElement | null): string | null {
+  const notebook = appIn(frame)?.shell?.currentWidget?.content;
+  const cell = notebook?.widgets[notebook.activeCellIndex];
+  return cell === undefined ? null : cell.model.sharedModel.getSource();
+}
+
+function isAiWritten(cell: CellWidget): boolean {
+  const meta = cell.model.getMetadata?.(AI_METADATA_KEY) as { ai_written?: unknown } | undefined;
+  return meta?.ai_written === true;
+}
+
+export interface CellCount {
+  aiWritten: number;
+  total: number;
+}
+
+export function cellCount(frame: HTMLIFrameElement | null): CellCount | null {
+  const cells = appIn(frame)?.shell?.currentWidget?.content?.widgets;
+  if (cells === undefined) {
+    return null;
+  }
+  const code = cells.filter((cell) => cell.model.type === 'code');
+  return { aiWritten: code.filter(isAiWritten).length, total: code.length };
+}
+
+export async function insertSuggestedCell(frame: HTMLIFrameElement | null, code: string, mark: boolean): Promise<boolean> {
+  const app = appIn(frame);
+  if (app === undefined) {
+    return false;
+  }
+  await app.commands.execute('notebook:insert-cell-below');
+  const notebook = app.shell?.currentWidget?.content;
+  const cell = notebook?.widgets[notebook.activeCellIndex];
+  if (cell?.model.sharedModel.setSource === undefined) {
+    return false;
+  }
+  cell.model.sharedModel.setSource(code);
+  if (mark) {
+    cell.model.setMetadata?.(AI_METADATA_KEY, { ai_written: true });
+  }
+  return true;
 }

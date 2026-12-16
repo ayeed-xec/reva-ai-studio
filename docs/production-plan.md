@@ -18,7 +18,7 @@ Each package is one PR against `production-v1`. The last PR goes from `productio
 | C. One calendar and planner | `pkg/c-planner` | | in progress | |
 | D. Lab builder: experiments, trial run, semester timetable | `pkg/d-lab-builder` | ayeed-xec/reva-ai-studio#149 | merged | CI green on 57575ee (all 9 jobs); 10 builder tests (tests/teams/builder.rs) incl. students never get solution/checks, non-author copy carries no solution/checks, correction keeps a graded submission; 7 web tests. Reviewer found a private-solution leak through copy; fixed with test. Real GPU memory in trial: needs cluster |
 | E. CPU and GPU notebooks | `pkg/e-notebooks` | | not started | |
-| F. AI in the notebook | `pkg/f-notebook-ai` | | in progress | |
+| F. AI in the notebook | `pkg/f-notebook-ai` | ayeed-xec/reva-ai-studio#146 | merged | CI green on e90ce99 (all 9 jobs); host tests in crates/studio-server/tests/host/notebook_ai.rs: marker planted in solution and checks never reaches the model, full/hints/off enforced, students without an experiment get off, accepted suggestions counted by the server, mentor-only usage, answer cap; 9 web tests. Reviewer found a help-level bypass (omitted experiment id); fixed with tests. Open: a student can name another full-help experiment of their own batch until notebooks carry their experiment (package E) |
 | G. Live class, attendance, practice requests | `pkg/g-live-class` | | not started | |
 | H. Reports and emails | `pkg/h-reports` | | in progress | |
 | I. Proof: journeys, planner properties, load scripts | `pkg/i-proof` | | not started | |
@@ -176,4 +176,6 @@ HTTP routes, under `/api/planner`, are added by package C with the OpenAPI entri
 | A person with several roles sees the menu of the highest role (Admin, Faculty or Management, Researcher, Student) | Package B; one menu of 7-8 entries per role as the brief asks |
 | The researcher-phase switch hides screens but leaves APIs served | Approvals still reads whole-GPU requests from the queue; no personal data exposed (reviewer of #148) |
 | Plugins reach planner arithmetic and experiments through ports (studio_ports::planning::SeatPlanner, studio_ports::experiments) implemented by the host | Structure test no_plugin_crate_depends_on_another_plugin_crate forbids plugin-to-plugin dependencies |
+| Notebook AI lives in studio-chat | It already holds the inference backend, gateway meter and roster (package F) |
+| AI-written share shown to mentors is counted by the server on accept; notebook cell marks are advisory | Cell metadata is editable by the student (reviewer of #146) |
 | Approval rule keys use the existing role keys `admin`, `faculty`, `student` | `0015_roles.up.sql` |
