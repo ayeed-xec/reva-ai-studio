@@ -104,9 +104,7 @@ impl Plugin for Planner {
             .route(
                 "/reservations/{id}/plan",
                 BOOK,
-                get(http::get_plan)
-                    .put(http::put_plan)
-                    .layer(wired.clone()),
+                get(http::get_plan).put(http::put_plan).layer(wired.clone()),
             )
             .route(
                 "/reservations/{id}/plan/preview",

@@ -84,10 +84,9 @@ impl std::fmt::Display for ShapeError {
                 f,
                 "A turn must be longer than the {changeover} minute changeover."
             ),
-            Self::TooLong { lab_minutes } => write!(
-                f,
-                "All groups must fit in the {lab_minutes} minute lab."
-            ),
+            Self::TooLong { lab_minutes } => {
+                write!(f, "All groups must fit in the {lab_minutes} minute lab.")
+            }
             Self::SeatCap { most } => write!(f, "The seat cap must be between 1 and {most}."),
         }
     }

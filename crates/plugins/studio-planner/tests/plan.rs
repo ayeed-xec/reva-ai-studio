@@ -57,7 +57,7 @@ proptest! {
             slots_per_student: slots,
             shares: &shares,
             ignore_blocks: false,
-            shape: Default::default(),
+            shape: studio_planner::capacity::Shape::default(),
         };
         let outcome = plan_lab(&input, &calendar, &settings, 85);
         if let Some(plan) = &outcome.plan {

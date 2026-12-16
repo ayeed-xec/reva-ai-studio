@@ -189,7 +189,7 @@ fn request(cohort: Uuid, lab: (Uuid, i32), starts_at: &str, minutes: u32) -> Lab
         starts_at: at(starts_at),
         minutes,
         repeat_weeks: 0,
-        plan: Default::default(),
+        plan: studio_planner::contract::PlanOverrides::default(),
     }
 }
 

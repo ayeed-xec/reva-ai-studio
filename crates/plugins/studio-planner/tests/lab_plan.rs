@@ -1,18 +1,16 @@
-
 use std::error::Error;
 
 use sqlx::PgPool;
 use studio_db::TestDb;
 use studio_planner::contract::{
-    ApprovalMode, ApprovalRule, DecideRequest, Decision, LabRequest, PlanOverrides,
-    State,
+    ApprovalMode, ApprovalRule, DecideRequest, Decision, LabRequest, PlanOverrides, State,
 };
 use studio_planner::error::PlannerError;
-use studio_planner::service::{self, Actor, Ctx};
 use studio_planner::lab_plan;
+use studio_planner::service::{self, Actor, Ctx};
 use studio_server::planner::PlannerDirectory;
-use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -189,7 +187,7 @@ fn request(cohort: Uuid, lab: (Uuid, i32), starts_at: &str, minutes: u32) -> Lab
         starts_at: at(starts_at),
         minutes,
         repeat_weeks: 0,
-        plan: Default::default(),
+        plan: PlanOverrides::default(),
     }
 }
 
@@ -275,19 +273,34 @@ async fn an_admin_splits_a_two_hour_lab_into_four_groups_and_students_hear_of_ne
     let (reservation, _) = booked(&world, 60, 20, 4000, "2027-01-04T09:00:00Z").await?;
 
     let before = lab_plan::lab_plan(ctx(pool), world.admin, reservation, now()).await?;
-    assert_eq!((before.groups, before.turn_minutes, before.working_minutes), (2, 60, 55));
+    assert_eq!(
+        (before.groups, before.turn_minutes, before.working_minutes),
+        (2, 60, 55)
+    );
     assert_eq!(before.automatic.groups, 2);
 
     let preview =
         lab_plan::preview_plan(ctx(pool), world.admin, reservation, &groups(4), now()).await?;
-    assert_eq!((preview.groups, preview.turn_minutes, preview.working_minutes), (4, 30, 25));
+    assert_eq!(
+        (
+            preview.groups,
+            preview.turn_minutes,
+            preview.working_minutes
+        ),
+        (4, 30, 25)
+    );
     assert_eq!(preview.decision, Decision::Approved);
     assert_eq!(seat_times(pool, reservation).await?.len(), 60);
 
     let saved = lab_plan::save_plan(ctx(pool), world.admin, reservation, &groups(4), now()).await?;
     assert_eq!(saved.view.rows.len(), 4);
     assert!(!saved.moved.is_empty());
-    assert!(saved.moved.iter().all(|moved| moved.ends_at > moved.starts_at));
+    assert!(
+        saved
+            .moved
+            .iter()
+            .all(|moved| moved.ends_at > moved.starts_at)
+    );
     let seats = seat_times(pool, reservation).await?;
     assert_eq!(seats.len(), 60);
     for (index, first) in seats.iter().enumerate() {
@@ -301,7 +314,10 @@ async fn an_admin_splits_a_two_hour_lab_into_four_groups_and_students_hear_of_ne
     assert_eq!(shown.overrides.groups, Some(4));
     assert_eq!(shown.rows.len(), 4);
     assert_eq!(shown.rows[0].working_minutes, 25);
-    assert_eq!(audited(pool, "planner lab plan changed%groups 4%").await?, 1);
+    assert_eq!(
+        audited(pool, "planner lab plan changed%groups 4%").await?,
+        1
+    );
 
     let turn = lab_plan::preview_plan(
         ctx(pool),
@@ -390,15 +406,18 @@ async fn packing_past_measured_memory_needs_an_admin_and_a_reason_and_is_audited
     assert!(saved.view.memory_warning.is_some());
     assert!(saved.view.needs_reason);
     assert_eq!(saved.view.students_per_share, 2);
-    let over: bool = sqlx::query_scalar(
-        "SELECT over_memory FROM planner_lab_plans WHERE reservation_id = $1",
-    )
-    .bind(reservation)
-    .fetch_one(pool)
-    .await?;
+    let over: bool =
+        sqlx::query_scalar("SELECT over_memory FROM planner_lab_plans WHERE reservation_id = $1")
+            .bind(reservation)
+            .fetch_one(pool)
+            .await?;
     assert!(over);
     assert_eq!(
-        audited(pool, "%over measured memory%Exam week, smaller batch size tested").await?,
+        audited(
+            pool,
+            "%over measured memory%Exam week, smaller batch size tested"
+        )
+        .await?,
         1
     );
 
@@ -489,6 +508,9 @@ async fn concurrent_replans_of_neighbouring_labs_never_double_book() -> TestResu
     .fetch_one(pool)
     .await?;
     assert_eq!(clashes, 0);
-    assert_eq!(live_turns(pool, first).await? + live_turns(pool, second).await?, 32);
+    assert_eq!(
+        live_turns(pool, first).await? + live_turns(pool, second).await?,
+        32
+    );
     Ok(())
 }

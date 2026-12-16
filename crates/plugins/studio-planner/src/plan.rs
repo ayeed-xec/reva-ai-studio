@@ -150,6 +150,26 @@ pub fn per_student_minutes(gpu_minutes: u32, settings: &PlannerSettings) -> u32 
     capacity::gpu_minutes_needed(1, gpu_minutes, settings)
 }
 
+fn nothing_to_plan(blocked: bool) -> Outcome {
+    Outcome {
+        plan: Some(LabPlan {
+            groups: Vec::new(),
+            turns: Vec::new(),
+            seats: 0,
+            turn_minutes: 0,
+            working_minutes: 0,
+        }),
+        fit: Fit::Fits,
+        blocked,
+        busy_students: false,
+        seats: 0,
+        needed: 0,
+        offered: 0,
+        per_student: 0,
+        shape_error: None,
+    }
+}
+
 pub fn plan_lab(
     input: &LabInput<'_>,
     calendar: &Calendar,
@@ -162,23 +182,7 @@ pub fn plan_lab(
     let per_student = per_student_minutes(input.gpu_minutes, settings);
     let needed = capacity::gpu_minutes_needed(students, input.gpu_minutes, settings);
     if input.gpu_minutes == 0 || students == 0 {
-        return Outcome {
-            plan: Some(LabPlan {
-                groups: Vec::new(),
-                turns: Vec::new(),
-                seats: 0,
-                turn_minutes: 0,
-                working_minutes: 0,
-            }),
-            fit: Fit::Fits,
-            blocked,
-            busy_students: false,
-            seats: 0,
-            needed: 0,
-            offered: 0,
-            per_student: 0,
-            shape_error: None,
-        };
+        return nothing_to_plan(blocked);
     }
     let seats = calendar.free_seats(
         input.shares,

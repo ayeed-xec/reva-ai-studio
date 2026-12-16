@@ -58,9 +58,9 @@ async fn load(
             "You can plan only labs for batches you teach.".to_owned(),
         ));
     }
-    let (lab_id, lab_version) = current
-        .lab
-        .ok_or_else(|| PlannerError::Conflict("This lab booking has no lab recorded.".to_owned()))?;
+    let (lab_id, lab_version) = current.lab.ok_or_else(|| {
+        PlannerError::Conflict("This lab booking has no lab recorded.".to_owned())
+    })?;
     let reservation = &current.reservation;
     let request = LabRequest {
         cohort_id: reservation.cohort_id.unwrap_or_default(),
@@ -96,7 +96,7 @@ struct Computed {
     shaped: Shaped,
 }
 
-fn input<'a>(loaded: &'a Loaded, slots: u32, shape: Shape) -> LabInput<'a> {
+fn input(loaded: &Loaded, slots: u32, shape: Shape) -> LabInput<'_> {
     LabInput {
         students: &loaded.shape.students,
         starts_at: loaded.request.starts_at,

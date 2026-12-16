@@ -741,9 +741,16 @@ async fn only_the_batch_mentor_or_an_admin_changes_a_lab_plan_and_students_hear_
     let mentor_packs = host
         .send(Method::PUT, &path, caller(mentor, false), Some(&packed))
         .await?;
-    assert_eq!(mentor_packs.status, StatusCode::FORBIDDEN, "{}", mentor_packs.text);
+    assert_eq!(
+        mentor_packs.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        mentor_packs.text
+    );
 
-    let shown = host.send(Method::GET, &path, caller(mentor, false), None).await?;
+    let shown = host
+        .send(Method::GET, &path, caller(mentor, false), None)
+        .await?;
     assert_eq!(shown.status, StatusCode::OK, "{}", shown.text);
     assert_eq!(shown.json()?["groups"], 1);
     let previewed = host
@@ -767,7 +774,12 @@ async fn only_the_batch_mentor_or_an_admin_changes_a_lab_plan_and_students_hear_
     let no_reason = host
         .send(Method::PUT, &path, caller(other, true), Some(&packed))
         .await?;
-    assert_eq!(no_reason.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", no_reason.text);
+    assert_eq!(
+        no_reason.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        no_reason.text
+    );
     let admin_packs = host
         .send(
             Method::PUT,

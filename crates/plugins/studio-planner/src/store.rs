@@ -277,7 +277,10 @@ pub async fn plannable_shares(ctx: Ctx<'_>) -> Result<Vec<String>, PlannerError>
     shares(ctx, &settings).await
 }
 
-pub(crate) async fn shares(ctx: Ctx<'_>, settings: &PlannerSettings) -> Result<Vec<String>, PlannerError> {
+pub(crate) async fn shares(
+    ctx: Ctx<'_>,
+    settings: &PlannerSettings,
+) -> Result<Vec<String>, PlannerError> {
     let pool = ctx.pool;
     Ok(sqlx::query_scalar(
         "SELECT planner_shares.id FROM planner_shares
@@ -322,7 +325,10 @@ pub(crate) fn shaped(
         })?,
         None => lab.slots,
     };
-    if overrides.changeover_minutes.is_some_and(|minutes| minutes > 60) {
+    if overrides
+        .changeover_minutes
+        .is_some_and(|minutes| minutes > 60)
+    {
         return Err(PlannerError::Invalid(
             "A changeover lasts at most 60 minutes.".to_owned(),
         ));
@@ -573,6 +579,13 @@ async fn lab_inputs(
     })
 }
 
+fn refuse_bad_shape(request: &LabRequest, outcome: Outcome) -> Result<Outcome, PlannerError> {
+    match &outcome.shape_error {
+        Some(error) if !request.plan.is_automatic() => Err(PlannerError::Invalid(error.clone())),
+        _ => Ok(outcome),
+    }
+}
+
 fn plan_request(
     request: &LabRequest,
     inputs: &LabInputs,
@@ -604,12 +617,10 @@ fn plan_request(
             ignore_blocks: false,
             shape: shaped.shape,
         };
-        let outcome = plan::plan_lab(&input, &calendar, settings, threshold);
-        if !request.plan.is_automatic()
-            && let Some(error) = &outcome.shape_error
-        {
-            return Err(PlannerError::Invalid(error.clone()));
-        }
+        let outcome = refuse_bad_shape(
+            request,
+            plan::plan_lab(&input, &calendar, settings, threshold),
+        )?;
         if !outcome.fits() && first_failure.is_none() {
             first_failure = Some(input.clone());
         }
@@ -1618,7 +1629,10 @@ pub(crate) async fn locked_transaction(
     }
 }
 
-pub(crate) async fn locked_state(connection: &mut PgConnection, id: Uuid) -> Result<State, PlannerError> {
+pub(crate) async fn locked_state(
+    connection: &mut PgConnection,
+    id: Uuid,
+) -> Result<State, PlannerError> {
     let state: Option<String> =
         sqlx::query_scalar("SELECT state::text FROM planner_reservations WHERE id = $1 FOR UPDATE")
             .bind(id)
