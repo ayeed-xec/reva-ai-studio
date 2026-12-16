@@ -47160,6 +47160,14 @@
           "note": {
             "type": "string",
             "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "The mentor confirms this mark even when it matches the automatic one, so later activity no longer changes it."
+          },
+          "autoSeen": {
+            "$ref": "#/components/schemas/PlannerAttendanceMarks",
+            "description": "The automatic marks the mentor saw. A row whose marks equal these is not a correction and keeps following activity."
           }
         }
       },

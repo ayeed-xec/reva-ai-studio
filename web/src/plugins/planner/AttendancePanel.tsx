@@ -31,6 +31,7 @@ function entryOf(row: AttendanceRow, edits: Edits): AttendanceEntry {
       present: row.present,
       completed: row.completed,
       note: row.note,
+      autoSeen: row.auto,
     }
   );
 }

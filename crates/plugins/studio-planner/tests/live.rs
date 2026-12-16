@@ -5,7 +5,9 @@ use studio_db::TestDb;
 use studio_planner::attendance_jobs;
 use studio_planner::error::PlannerError;
 use studio_planner::live::store as live;
-use studio_planner::live::{AttendanceEntry, AttendanceStatus, AttendanceUpdate, LiveStatus};
+use studio_planner::live::{
+    AttendanceEntry, AttendanceMarks, AttendanceStatus, AttendanceUpdate, LiveStatus,
+};
 use studio_planner::seats::store as seats;
 use studio_planner::service::{Actor, Ctx};
 use studio_server::planner::PlannerDirectory;
@@ -675,6 +677,8 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
                 present: true,
                 completed: false,
                 note: "Worked on a lab PC without signing in".to_owned(),
+                confirmed: false,
+                auto_seen: None,
             }],
             confirm: true,
         },
@@ -719,6 +723,8 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
                 present: true,
                 completed: true,
                 note: String::new(),
+                confirmed: false,
+                auto_seen: None,
             }],
             confirm: false,
         },
@@ -983,6 +989,8 @@ async fn correct_and_see_it_audited(class: &Class, nobody: Uuid) -> TestResult {
                 present: true,
                 completed: false,
                 note: "Worked on paper".to_owned(),
+                confirmed: false,
+                auto_seen: None,
             }],
             confirm: false,
         },
@@ -1097,13 +1105,14 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
 }
 
 #[tokio::test]
-async fn a_mentor_edit_racing_the_job_is_kept_even_when_it_matches_the_automatic_mark() -> TestResult
-{
+async fn a_mentor_edit_racing_the_job_keeps_explicit_confirmations_and_leaves_the_rest_automatic()
+-> TestResult {
     let class = class(6).await?;
     let pool = class.pool();
     attendance_jobs::run(pool, &PlannerDirectory, at(30)).await?;
     let mut students = class.students.clone();
     students.reverse();
+    let confirmed: Vec<Uuid> = students.iter().copied().step_by(2).collect();
     for round in 0..4 {
         let update = AttendanceUpdate {
             entries: students
@@ -1113,6 +1122,11 @@ async fn a_mentor_edit_racing_the_job_is_kept_even_when_it_matches_the_automatic
                     present: false,
                     completed: false,
                     note: format!("Checked in person, round {round}"),
+                    confirmed: confirmed.contains(student),
+                    auto_seen: Some(AttendanceMarks {
+                        present: false,
+                        completed: false,
+                    }),
                 })
                 .collect(),
             confirm: false,
@@ -1130,12 +1144,33 @@ async fn a_mentor_edit_racing_the_job_is_kept_even_when_it_matches_the_automatic
         job?;
         saved?;
     }
-    save_version(pool, class.lab, students[0], "manual", 60).await?;
+    for student in &students {
+        save_version(pool, class.lab, *student, "manual", 60).await?;
+    }
     attendance_jobs::run(pool, &PlannerDirectory, at(70)).await?;
     for student in &students {
         let marks = stored_marks(pool, class.reservation, *student).await?;
-        assert_eq!(marks.4, Some(class.mentor));
-        assert!(!marks.2);
+        if confirmed.contains(student) {
+            assert_eq!(marks.4, Some(class.mentor));
+            assert!(!marks.2);
+        } else {
+            assert_eq!(marks.4, None);
+            assert_eq!(marks.2, marks.1);
+            assert!(marks.2, "{marks:?}");
+        }
     }
+    let shown = live::attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(75),
+    )
+    .await?;
+    let corrected = shown
+        .rows
+        .iter()
+        .filter(|row| row.corrected_by.is_some())
+        .count();
+    assert_eq!(corrected, confirmed.len());
     Ok(())
 }

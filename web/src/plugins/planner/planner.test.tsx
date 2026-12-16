@@ -565,7 +565,15 @@ describe('live class', () => {
     expect(await screen.findByText('Attendance confirmed.')).toBeInTheDocument();
     expect(saved).toEqual([
       {
-        entries: [{ userId: ben, present: true, completed: false, note: 'Used a lab PC' }],
+        entries: [
+          {
+            userId: ben,
+            present: true,
+            completed: false,
+            note: 'Used a lab PC',
+            autoSeen: { present: false, completed: false },
+          },
+        ],
         confirm: true,
       },
     ]);

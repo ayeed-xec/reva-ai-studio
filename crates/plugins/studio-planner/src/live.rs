@@ -380,6 +380,10 @@ pub struct AttendanceEntry {
     pub completed: bool,
     #[serde(default)]
     pub note: String,
+    #[serde(default)]
+    pub confirmed: bool,
+    #[serde(default)]
+    pub auto_seen: Option<AttendanceMarks>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

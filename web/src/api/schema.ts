@@ -9508,6 +9508,8 @@ export interface components {
             present: boolean;
             completed: boolean;
             note?: string;
+            confirmed?: boolean;
+            autoSeen?: components["schemas"]["PlannerAttendanceMarks"];
         };
         PlannerAttendanceUpdate: {
             entries: components["schemas"]["PlannerAttendanceEntry"][];
