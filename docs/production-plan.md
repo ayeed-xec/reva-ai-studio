@@ -31,6 +31,10 @@ Each package is one PR against `production-v1`. The last PR goes from `productio
 | L. Confirm the four defaults | `pkg/l-confirm-defaults` | [161](https://github.com/ayeed-xec/reva-ai-studio/pull/161) | merged | 10/10 CI green on 8529c88; review: no blockers; user chose "Keep all four defaults" on 2026-12-16; the settings page shows them as confirmed lab policy |
 | M. Home next GPU turn card, 60-student labs | `pkg/m-next-turn` | [162](https://github.com/ayeed-xec/reva-ai-studio/pull/162) | merged | 10/10 CI green on 730debb; own-turn-only endpoint tests, 60-student capacity and DB tests, e2e journeys now with 60 students (25/25); review approve. Follow-ups: card uses Asia/Kolkata, multi-slot seat label shows first slot |
 | N. Per-lab plan overrides by admin (students per share, groups or turn length, changeover, seat cap) | `pkg/n-lab-plan` | | in progress | user asked admin to set these per lab on 2026-12-16 |
+| M2. Turn card: one studio time zone, multi-slot seat label | `pkg/m2-turn-card-fixes` | | in progress | review follow-ups of #162 |
+| O. Automatic attendance, attendance in weekly report, audit of staff-detail edits, mentor analytics dashboard | `pkg/o-attendance-analytics` | | in progress | user request 2026-12-16 |
+| P. Release clean-ups: shared error states on older pages, e2e runner PID safety, Cargo.lock, gateway timing test measurement | `pkg/p-cleanups` | | in progress | known gaps 18-20 |
+| Q. Notify students stranded by an admin override; live-class stuck thresholds as settings | `pkg/q-planner-followups` | | queued after N and O (same planner files) | known gaps 15, 17 |
 | Final: production-v1 into main | `production-v1` | [160](https://github.com/ayeed-xec/reva-ai-studio/pull/160) | open, left unmerged for the user | 10/10 CI jobs green on 169f6c6 (incl. End-to-end journeys); mergeable; release goes live in one step; the user merges |
 | aiDAPTIV+ | none | none | waits on the vendor | left out by instruction |
 | Memory limits per student, 2 labs of 100 at once, 500 AI users, GPU server failure, backup restore | none | none | needs cluster | no cluster access in the build session |
