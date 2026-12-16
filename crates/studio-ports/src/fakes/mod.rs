@@ -12,6 +12,7 @@ mod live_class;
 mod metrics;
 mod notebooks;
 mod notifier;
+mod planning;
 mod roster;
 mod submissions;
 
@@ -29,6 +30,7 @@ pub use self::live_class::{InMemoryModelUse, InMemoryWorkProgress};
 pub use self::metrics::RecordedMetrics;
 pub use self::notebooks::InMemoryNotebooks;
 pub use self::notifier::CollectingNotifier;
+pub use self::planning::FixedSeatPlanner;
 pub use self::roster::InMemoryRoster;
 pub use self::submissions::InMemorySubmissions;
 

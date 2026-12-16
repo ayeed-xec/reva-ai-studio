@@ -3127,6 +3127,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "futures",
  "hex",
  "miniz_oxide 0.8.9",
  "serde",
@@ -3445,6 +3446,7 @@ dependencies = [
  "studio-notifications",
  "studio-observability",
  "studio-people",
+ "studio-planner",
  "studio-plugin",
  "studio-ports",
  "studio-queue",

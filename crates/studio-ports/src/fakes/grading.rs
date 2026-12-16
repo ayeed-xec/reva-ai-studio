@@ -3,7 +3,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 
 use super::Faults;
-use crate::grading::{GradingError, GradingOutcome, GradingRun, GradingRunner};
+use crate::grading::{GradingError, GradingOutcome, GradingRun, GradingRunner, MeasuredRun};
 
 type Script = Box<dyn Fn(&GradingRun) -> ScriptedRun + Send + Sync>;
 
@@ -57,6 +57,7 @@ pub struct ScriptedRun {
 pub struct ScriptedGradingRunner {
     script: Script,
     faults: Faults<GradingError>,
+    peak_memory_mb: Option<u32>,
 }
 
 impl ScriptedGradingRunner {
@@ -66,7 +67,35 @@ impl ScriptedGradingRunner {
         Self {
             script: Box::new(script),
             faults: Faults::new(),
+            peak_memory_mb: None,
         }
+    }
+
+    /// The same runner, reporting `peak_memory_mb` of GPU memory for every
+    /// measured run and the scripted time as the measured time.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use studio_ports::fakes::{ScriptedGradingRunner, ScriptedRun};
+    /// use studio_ports::grading::{GradingOutcome, GradingRun, GradingRunner, TimeLimit};
+    ///
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let runner = ScriptedGradingRunner::new(|_: &GradingRun| ScriptedRun {
+    ///     takes: Duration::from_secs(30),
+    ///     outcome: GradingOutcome::TimedOut { executed: None },
+    /// })
+    /// .reporting_peak_memory_mb(7_000);
+    /// let run = GradingRun { notebook: Vec::new(), checks: Vec::new(), time_limit: TimeLimit::from_seconds(60)? };
+    /// let measured = runner.grade_measured(&run).await?;
+    /// assert_eq!((measured.seconds, measured.peak_memory_mb), (30, Some(7_000)));
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn reporting_peak_memory_mb(mut self, peak_memory_mb: u32) -> Self {
+        self.peak_memory_mb = Some(peak_memory_mb);
+        self
     }
 
     /// The latency and failures applied to each call.
@@ -86,5 +115,21 @@ impl GradingRunner for ScriptedGradingRunner {
         } else {
             Ok(scripted.outcome)
         }
+    }
+
+    async fn grade_measured(&self, run: &GradingRun) -> Result<MeasuredRun, GradingError> {
+        self.faults.admit().await?;
+        let scripted = (self.script)(run);
+        let seconds = u32::try_from(scripted.takes.as_secs()).unwrap_or(u32::MAX);
+        let outcome = if scripted.takes > run.time_limit.duration() {
+            GradingOutcome::TimedOut { executed: None }
+        } else {
+            scripted.outcome
+        };
+        Ok(MeasuredRun {
+            outcome,
+            seconds,
+            peak_memory_mb: self.peak_memory_mb,
+        })
     }
 }
