@@ -107,7 +107,6 @@ pub fn status(facts: &StudentFacts, now: OffsetDateTime) -> LiveStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AutoAttendance {
-    pub joined: bool,
     pub present: bool,
     pub completed: bool,
     pub cpu_minutes: u32,
@@ -119,10 +118,8 @@ pub struct AutoAttendance {
 pub fn auto_attendance(facts: &StudentFacts, seen_seconds: u32) -> AutoAttendance {
     let gpu_minutes = facts.activity.map_or(0, |activity| activity.gpu_minutes);
     let seen_minutes = seen_seconds / 60;
-    let joined = facts.joined_lab();
     AutoAttendance {
-        joined,
-        present: joined && facts.worked(),
+        present: facts.joined_lab() && facts.worked(),
         completed: facts.submitted(),
         cpu_minutes: seen_minutes.saturating_sub(gpu_minutes),
         gpu_minutes,
@@ -326,10 +323,8 @@ pub struct AttendanceRow {
     pub name: String,
     pub roll_number: Option<String>,
     pub auto: AttendanceMarks,
-    pub joined: bool,
     pub auto_status: AttendanceStatus,
     pub status: AttendanceStatus,
-    pub marked_by_mentor: bool,
     pub present: bool,
     pub completed: bool,
     pub cpu_minutes: u32,
@@ -465,9 +460,9 @@ mod tests {
             ..StudentFacts::default()
         };
         let marks = auto_attendance(&worked, 600);
-        assert!(marks.joined && marks.present && !marks.completed);
+        assert!(worked.joined_lab() && marks.present && !marks.completed);
         assert_eq!(
-            AttendanceStatus::of(marks.joined, marks.present, marks.completed),
+            AttendanceStatus::of(worked.joined_lab(), marks.present, marks.completed),
             AttendanceStatus::Present
         );
         let idle = StudentFacts {
@@ -475,14 +470,14 @@ mod tests {
             ..StudentFacts::default()
         };
         let marks = auto_attendance(&idle, 600);
-        assert!(marks.joined && !marks.present);
+        assert!(idle.joined_lab() && !marks.present);
         assert_eq!(
-            AttendanceStatus::of(marks.joined, marks.present, marks.completed),
+            AttendanceStatus::of(idle.joined_lab(), marks.present, marks.completed),
             AttendanceStatus::Joined
         );
         let marks = auto_attendance(&StudentFacts::default(), 0);
         assert_eq!(
-            AttendanceStatus::of(marks.joined, marks.present, marks.completed),
+            AttendanceStatus::of(false, marks.present, marks.completed),
             AttendanceStatus::Absent
         );
     }

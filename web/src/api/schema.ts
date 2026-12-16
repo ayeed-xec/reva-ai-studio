@@ -9454,10 +9454,8 @@ export interface components {
             submitted: boolean;
             note: string;
             correctedBy: string | null;
-            joined: boolean;
             autoStatus: components["schemas"]["PlannerAttendanceStatus"];
             status: components["schemas"]["PlannerAttendanceStatus"];
-            markedByMentor: boolean;
         };
         PlannerAttendance: {
             reservationId: string;

@@ -18,7 +18,7 @@ impl HostClassRecords {
     }
 }
 
-fn failed(error: sqlx::Error) -> ClassRecordsError {
+fn failed(error: impl std::fmt::Display) -> ClassRecordsError {
     ClassRecordsError(error.to_string())
 }
 

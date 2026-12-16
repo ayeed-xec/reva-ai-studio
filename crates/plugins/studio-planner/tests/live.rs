@@ -656,7 +656,7 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
     .await?;
     let row = |user: Uuid| auto.rows.iter().find(|row| row.user_id == user).cloned();
     let here_row = row(here).ok_or("missing row")?;
-    assert!(here_row.joined && !here_row.present && !here_row.completed);
+    assert!(!here_row.present && !here_row.completed);
     assert_eq!(here_row.status, AttendanceStatus::Joined);
     assert_eq!(here_row.cpu_minutes, 10);
     let away_row = row(away).ok_or("missing row")?;
@@ -971,6 +971,41 @@ fn status(marks: &Stored) -> AttendanceStatus {
     AttendanceStatus::of(marks.0, marks.2, marks.3)
 }
 
+async fn correct_and_see_it_audited(class: &Class, nobody: Uuid) -> TestResult {
+    let pool = class.pool();
+    live::save_attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        &AttendanceUpdate {
+            entries: vec![AttendanceEntry {
+                user_id: nobody,
+                present: true,
+                completed: false,
+                note: "Worked on paper".to_owned(),
+            }],
+            confirm: false,
+        },
+        at(70),
+    )
+    .await?;
+    let audited: Vec<(Option<Uuid>, String)> = sqlx::query_as(
+        "SELECT d.target_user, d.detail FROM audit_events e JOIN audit_details d ON d.audit_id = e.id
+         WHERE e.actor_id = $1 AND e.method = 'ATTENDANCE'",
+    )
+    .bind(class.mentor)
+    .fetch_all(pool)
+    .await?;
+    assert_eq!(audited.len(), 1);
+    assert_eq!(audited[0].0, Some(nobody));
+    assert!(
+        audited[0].1.contains("Absent → Present"),
+        "{}",
+        audited[0].1
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab() -> TestResult {
     let class = class(4).await?;
@@ -1013,36 +1048,7 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
         first[0]
     );
 
-    live::save_attendance(
-        class.ctx(),
-        Class::as_user(class.mentor),
-        class.reservation,
-        &AttendanceUpdate {
-            entries: vec![AttendanceEntry {
-                user_id: nobody,
-                present: true,
-                completed: false,
-                note: "Worked on paper".to_owned(),
-            }],
-            confirm: false,
-        },
-        at(70),
-    )
-    .await?;
-    let audited: Vec<(Option<Uuid>, String)> = sqlx::query_as(
-        "SELECT d.target_user, d.detail FROM audit_events e JOIN audit_details d ON d.audit_id = e.id
-         WHERE e.actor_id = $1 AND e.method = 'ATTENDANCE'",
-    )
-    .bind(class.mentor)
-    .fetch_all(pool)
-    .await?;
-    assert_eq!(audited.len(), 1);
-    assert_eq!(audited[0].0, Some(nobody));
-    assert!(
-        audited[0].1.contains("Absent → Present"),
-        "{}",
-        audited[0].1
-    );
+    correct_and_see_it_audited(&class, nobody).await?;
 
     save_version(pool, class.lab, idle, "manual", 130).await?;
     assert_eq!(
@@ -1084,7 +1090,7 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
         .iter()
         .find(|row| row.user_id == nobody)
         .ok_or("missing row")?;
-    assert!(row.marked_by_mentor);
+    assert_eq!(row.corrected_by, Some(class.mentor));
     assert_eq!(row.auto_status, AttendanceStatus::Absent);
     assert_eq!(row.status, AttendanceStatus::Present);
     Ok(())

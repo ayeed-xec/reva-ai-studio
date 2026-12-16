@@ -201,14 +201,106 @@ fn finish_group(mut figures: GroupFigures, work: &Work) -> GroupFigures {
     figures
 }
 
+type StudentKey = (Uuid, Uuid);
+
+#[derive(Default)]
+struct Tally {
+    students: BTreeMap<StudentKey, StudentFigures>,
+    student_labs: BTreeMap<StudentKey, Vec<Uuid>>,
+}
+
+impl Tally {
+    fn take(&mut self, session: &LabSession, week: &mut Counts) {
+        for student in &session.students {
+            week.add(student.mark, student.corrected);
+            let key = (session.batch_id, student.user_id);
+            let figures = self.students.entry(key).or_insert_with(|| StudentFigures {
+                user_id: student.user_id,
+                name: student.name.clone(),
+                roll_number: student.roll_number.clone(),
+                batch_id: session.batch_id,
+                batch_name: session.batch_name.clone(),
+                counts: Counts::default(),
+                average_mark_percent: None,
+                ai_written_percent: None,
+                failed_checks: 0,
+                gpu_minutes: 0,
+                at_risk: false,
+                reasons: Vec::new(),
+            });
+            figures.counts.sessions = figures.counts.sessions.saturating_add(1);
+            figures.counts.add(student.mark, student.corrected);
+            figures.gpu_minutes = figures.gpu_minutes.saturating_add(student.gpu_minutes);
+            if let Some(lab) = session.lab_id {
+                let known = self.student_labs.entry(key).or_default();
+                if !known.contains(&lab) {
+                    known.push(lab);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct WorkTotals {
+    total: Work,
+    labs: BTreeMap<Uuid, Work>,
+    batches: BTreeMap<Uuid, Work>,
+    students: BTreeMap<StudentKey, Work>,
+}
+
+fn work_totals(student_labs: &BTreeMap<StudentKey, Vec<Uuid>>, work: &[StudentWork]) -> WorkTotals {
+    let mut totals = WorkTotals::default();
+    for (key, taken) in student_labs {
+        for done in work
+            .iter()
+            .filter(|done| done.user_id == key.1 && taken.contains(&done.lab_id))
+        {
+            totals.total.add(done);
+            totals.labs.entry(done.lab_id).or_default().add(done);
+            totals.batches.entry(key.0).or_default().add(done);
+            totals.students.entry(*key).or_default().add(done);
+        }
+    }
+    totals
+}
+
+fn judged(mut figures: StudentFigures, done: &Work) -> StudentFigures {
+    figures.counts = figures.counts.finish();
+    figures.average_mark_percent = done.average_mark_percent();
+    figures.ai_written_percent = done.ai_written_percent();
+    figures.failed_checks = done.failed_checks;
+    if figures.counts.absent >= ABSENT_AT_RISK {
+        figures
+            .reasons
+            .push(format!("Absent from {} labs", figures.counts.absent));
+    }
+    if figures.counts.marks >= 2
+        && figures
+            .counts
+            .completion_rate
+            .is_some_and(|share| share < 0.5)
+    {
+        figures
+            .reasons
+            .push("Completed fewer than half of the labs".to_owned());
+    }
+    if figures.failed_checks >= FAILED_CHECKS_AT_RISK {
+        figures.reasons.push(format!(
+            "Stuck often: {} failed check runs",
+            figures.failed_checks
+        ));
+    }
+    figures.at_risk = !figures.reasons.is_empty();
+    figures
+}
+
 pub(crate) fn analyse(sessions: &[LabSession], work: &[StudentWork]) -> Figures {
     let mut totals = group(Uuid::nil(), "All batches", "");
     let mut batches: BTreeMap<Uuid, GroupFigures> = BTreeMap::new();
     let mut labs: BTreeMap<Uuid, GroupFigures> = BTreeMap::new();
     let mut weeks: BTreeMap<(Date, Uuid), (String, Counts)> = BTreeMap::new();
-    let mut students: BTreeMap<(Uuid, Uuid), StudentFigures> = BTreeMap::new();
-    let mut batch_labs: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
-    let mut student_labs: BTreeMap<(Uuid, Uuid), Vec<Uuid>> = BTreeMap::new();
+    let mut tally = Tally::default();
     for session in sessions {
         take_session(&mut totals, session);
         take_session(
@@ -223,114 +315,34 @@ pub(crate) fn analyse(sessions: &[LabSession], work: &[StudentWork]) -> Figures 
                 .or_insert_with(|| group(lab_key, &session.title, &session.batch_name)),
             session,
         );
-        if let Some(lab) = session.lab_id {
-            let known = batch_labs.entry(session.batch_id).or_default();
-            if !known.contains(&lab) {
-                known.push(lab);
-            }
-        }
         let week = weeks
             .entry((week_start(session.starts_at), session.batch_id))
             .or_insert_with(|| (session.batch_name.clone(), Counts::default()));
         week.1.sessions = week.1.sessions.saturating_add(1);
-        for student in &session.students {
-            week.1.add(student.mark, student.corrected);
-            let figures = students
-                .entry((session.batch_id, student.user_id))
-                .or_insert_with(|| StudentFigures {
-                    user_id: student.user_id,
-                    name: student.name.clone(),
-                    roll_number: student.roll_number.clone(),
-                    batch_id: session.batch_id,
-                    batch_name: session.batch_name.clone(),
-                    counts: Counts::default(),
-                    average_mark_percent: None,
-                    ai_written_percent: None,
-                    failed_checks: 0,
-                    gpu_minutes: 0,
-                    at_risk: false,
-                    reasons: Vec::new(),
-                });
-            figures.counts.sessions = figures.counts.sessions.saturating_add(1);
-            figures.counts.add(student.mark, student.corrected);
-            figures.gpu_minutes = figures.gpu_minutes.saturating_add(student.gpu_minutes);
-            if let Some(lab) = session.lab_id {
-                let known = student_labs
-                    .entry((session.batch_id, student.user_id))
-                    .or_default();
-                if !known.contains(&lab) {
-                    known.push(lab);
-                }
-            }
-        }
+        tally.take(session, &mut week.1);
     }
-    let mut total_work = Work::default();
-    let mut lab_work: BTreeMap<Uuid, Work> = BTreeMap::new();
-    let mut batch_work: BTreeMap<Uuid, Work> = BTreeMap::new();
-    let mut student_work: BTreeMap<(Uuid, Uuid), Work> = BTreeMap::new();
-    for (key, taken) in &student_labs {
-        for lab in taken {
-            for done in work
-                .iter()
-                .filter(|done| done.user_id == key.1 && done.lab_id == *lab)
-            {
-                total_work.add(done);
-                lab_work.entry(*lab).or_default().add(done);
-                batch_work.entry(key.0).or_default().add(done);
-                student_work.entry(*key).or_default().add(done);
-            }
-        }
-    }
+    let done = work_totals(&tally.student_labs, work);
     let empty = Work::default();
-    let mut shown_students: Vec<StudentFigures> = students
+    let mut students: Vec<StudentFigures> = tally
+        .students
         .into_iter()
-        .map(|(key, mut figures)| {
-            let done = student_work.get(&key).unwrap_or(&empty);
-            figures.counts = figures.counts.finish();
-            figures.average_mark_percent = done.average_mark_percent();
-            figures.ai_written_percent = done.ai_written_percent();
-            figures.failed_checks = done.failed_checks;
-            if figures.counts.absent >= ABSENT_AT_RISK {
-                figures
-                    .reasons
-                    .push(format!("Absent from {} labs", figures.counts.absent));
-            }
-            if figures.counts.marks >= 2
-                && figures
-                    .counts
-                    .completion_rate
-                    .is_some_and(|share| share < 0.5)
-            {
-                figures
-                    .reasons
-                    .push("Completed fewer than half of the labs".to_owned());
-            }
-            if figures.failed_checks >= FAILED_CHECKS_AT_RISK {
-                figures.reasons.push(format!(
-                    "Stuck often: {} failed check runs",
-                    figures.failed_checks
-                ));
-            }
-            figures.at_risk = !figures.reasons.is_empty();
-            figures
-        })
+        .map(|(key, figures)| judged(figures, done.students.get(&key).unwrap_or(&empty)))
         .collect();
-    shown_students.sort_by(|a, b| {
+    students.sort_by(|a, b| {
         b.at_risk
             .cmp(&a.at_risk)
             .then_with(|| a.batch_name.cmp(&b.batch_name))
             .then_with(|| a.roll_number.cmp(&b.roll_number))
             .then_with(|| a.name.cmp(&b.name))
     });
-    let at_risk = u32::try_from(
-        shown_students
-            .iter()
-            .filter(|student| student.at_risk)
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
+    let at_risk = u32::try_from(students.iter().filter(|student| student.at_risk).count())
+        .unwrap_or(u32::MAX);
+    let finished = |figures: GroupFigures, from: &BTreeMap<Uuid, Work>| {
+        let id = figures.id;
+        finish_group(figures, from.get(&id).unwrap_or(&empty))
+    };
     Figures {
-        totals: finish_group(totals, &total_work),
+        totals: finish_group(totals, &done.total),
         at_risk,
         trend: weeks
             .into_iter()
@@ -348,19 +360,13 @@ pub(crate) fn analyse(sessions: &[LabSession], work: &[StudentWork]) -> Figures 
             .collect(),
         batches: batches
             .into_values()
-            .map(|figures| {
-                let done = batch_work.get(&figures.id).unwrap_or(&empty).clone();
-                finish_group(figures, &done)
-            })
+            .map(|figures| finished(figures, &done.batches))
             .collect(),
         labs: labs
             .into_values()
-            .map(|figures| {
-                let done = lab_work.get(&figures.id).unwrap_or(&empty).clone();
-                finish_group(figures, &done)
-            })
+            .map(|figures| finished(figures, &done.labs))
             .collect(),
-        students: shown_students,
+        students,
     }
 }
 

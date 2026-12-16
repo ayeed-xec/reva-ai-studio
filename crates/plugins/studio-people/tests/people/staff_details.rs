@@ -133,6 +133,14 @@ async fn staff_details_are_checked_and_kept_for_mentors_only() -> TestResult {
     Ok(())
 }
 
+type AuditRow = (
+    Option<uuid::Uuid>,
+    Option<uuid::Uuid>,
+    String,
+    String,
+    String,
+);
+
 #[tokio::test]
 async fn every_staff_details_change_is_audited_with_old_and_new_values() -> TestResult {
     let host = Host::start().await?;
@@ -160,13 +168,7 @@ async fn every_staff_details_change_is_audited_with_old_and_new_values() -> Test
         .await?;
     assert_eq!(again.status, StatusCode::OK, "{}", again.text);
 
-    let rows: Vec<(
-        Option<uuid::Uuid>,
-        Option<uuid::Uuid>,
-        String,
-        String,
-        String,
-    )> = sqlx::query_as(
+    let rows: Vec<AuditRow> = sqlx::query_as(
         "SELECT e.actor_id, d.target_user, d.detail, e.request_id, e.path
          FROM audit_events e JOIN audit_details d ON d.audit_id = e.id
          WHERE e.method = 'STAFF_DETAILS' ORDER BY e.created_at, d.detail",

@@ -46764,10 +46764,8 @@
           "submitted",
           "note",
           "correctedBy",
-          "joined",
           "autoStatus",
-          "status",
-          "markedByMentor"
+          "status"
         ],
         "properties": {
           "userId": {
@@ -46817,18 +46815,11 @@
             ],
             "format": "uuid"
           },
-          "joined": {
-            "type": "boolean"
-          },
           "autoStatus": {
             "$ref": "#/components/schemas/PlannerAttendanceStatus"
           },
           "status": {
             "$ref": "#/components/schemas/PlannerAttendanceStatus"
-          },
-          "markedByMentor": {
-            "type": "boolean",
-            "description": "A mentor changed the automatic mark."
           }
         }
       },

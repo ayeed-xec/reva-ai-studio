@@ -435,10 +435,8 @@ const attendance: Attendance = {
       name: 'Ana Generated',
       rollNumber: 'R01',
       auto: { present: true, completed: false },
-      joined: true,
       autoStatus: 'present',
       status: 'present',
-      markedByMentor: false,
       present: true,
       completed: false,
       cpuMinutes: 20,
@@ -453,10 +451,8 @@ const attendance: Attendance = {
       name: 'Ben Generated',
       rollNumber: 'R02',
       auto: { present: false, completed: false },
-      joined: true,
       autoStatus: 'joined',
       status: 'joined',
-      markedByMentor: false,
       present: false,
       completed: false,
       cpuMinutes: 0,
@@ -546,7 +542,7 @@ describe('live class', () => {
           confirmedBy: ana,
           rows: attendance.rows.map((row) =>
             row.userId === ben
-              ? { ...row, present: true, status: 'present' as const, markedByMentor: true, correctedBy: ana }
+              ? { ...row, present: true, status: 'present' as const, correctedBy: ana }
               : row,
           ),
         });

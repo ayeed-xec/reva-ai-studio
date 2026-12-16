@@ -115,7 +115,7 @@ export function AttendancePanel({ reservationId }: { reservationId: string }) {
               <span className="flex flex-col items-start gap-1">
                 <Pill tone={statusWords[row.status].tone}>{statusWords[row.status].label}</Pill>
                 <span className="text-xs text-muted">
-                  {row.markedByMentor
+                  {row.correctedBy !== null
                     ? `Corrected by mentor (automatic: ${statusWords[row.autoStatus].label})`
                     : 'Automatic'}
                 </span>

@@ -911,7 +911,7 @@ async fn refresh_attendance(
         .bind(signed(auto.checks_run))
         .bind(auto.submitted)
         .bind(now)
-        .bind(auto.joined)
+        .bind(facts.joined_lab())
         .execute(&mut *work)
         .await?;
     }
@@ -970,10 +970,8 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
                 present: auto_present,
                 completed: auto_completed,
             },
-            joined,
             auto_status: AttendanceStatus::of(auto_joined, auto_present, auto_completed),
             status: AttendanceStatus::of(joined, present, completed),
-            marked_by_mentor: corrected.is_some(),
             present,
             completed,
             cpu_minutes: unsigned(row.try_get("cpu_minutes")?),
