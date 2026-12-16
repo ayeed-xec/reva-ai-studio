@@ -547,16 +547,20 @@ pub(crate) async fn staff_details(
 }
 
 pub(crate) async fn staff_details_for_update(
-    executor: impl PgExecutor<'_>,
+    connection: &mut sqlx::PgConnection,
     user: Uuid,
 ) -> Result<Option<StaffRow>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT s.employee_id, s.department, s.phone
-         FROM users u LEFT JOIN people_staff_details s ON s.user_id = u.id
-         WHERE u.id = $1 FOR NO KEY UPDATE OF u",
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('people_staff_details:' || $1::text, 0))",
     )
     .bind(user)
-    .fetch_optional(executor)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query_as(
+        "SELECT employee_id, department, phone FROM people_staff_details WHERE user_id = $1 FOR UPDATE",
+    )
+    .bind(user)
+    .fetch_optional(&mut *connection)
     .await
 }
 
