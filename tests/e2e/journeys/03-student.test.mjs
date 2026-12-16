@@ -222,6 +222,7 @@ test('lab notebook: notice five minutes before the GPU turn, then the student gi
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
+  assert.ok(notified, 'the seat endpoint was polled before the turn started');
   assert.equal(notified.phase, 'notified', `the first-group student is told about the turn ahead: ${JSON.stringify(notified)}`);
   assert.equal(new Date(notified.starts_at).getTime(), startsAt.getTime());
   saveState({ liveReservation: reservation.id, liveStudent: person.username });
