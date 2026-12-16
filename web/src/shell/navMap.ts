@@ -23,10 +23,10 @@ const myAccount: MenuItem = {
   pages: [page(accountPath, 'My account'), page('/settings/notifications', 'My notifications')],
 };
 
-const practiceRequests: MenuPage[] = [];
-const timetableAndBooking: MenuPage[] = [];
+const practiceRequests: MenuPage[] = [page('/planner/practice', 'Practice requests')];
+const timetableAndBooking: MenuPage[] = [page('/planner/booking', 'Timetable and booking')];
 const liveClass: MenuPage[] = [];
-const gpuCalendar: MenuPage[] = [];
+const gpuCalendar: MenuPage[] = [page('/planner/calendar', 'GPU calendar')];
 
 const studentMenu: readonly MenuItem[] = [
   { label: 'Home', pages: [home] },

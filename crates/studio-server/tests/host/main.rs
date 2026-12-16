@@ -18,6 +18,7 @@ mod monitoring;
 mod nav;
 mod notebook_ai;
 mod notifications;
+mod planner;
 mod r0;
 mod registry;
 mod rights;

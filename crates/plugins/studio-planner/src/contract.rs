@@ -220,3 +220,27 @@ pub struct PlanPreview {
     pub decision: Decision,
     pub warnings: Vec<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalRule {
+    pub role_key: String,
+    pub mode: ApprovalMode,
+    pub threshold_percent: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecideRequest {
+    pub approve: bool,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub override_blocks: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelRequest {
+    pub reason: String,
+}
