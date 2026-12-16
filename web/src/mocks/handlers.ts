@@ -155,6 +155,13 @@ export const handlers = [
   serveApi("/api/queue/waiting", { free_shares: null, booked_shares: null, jobs: [] }),
   serveApi("/api/labs/labs", { labs: [] }),
   serveApi("/api/labs/class-slots", { class_slots: [] }),
+  http.get("*/api/labs/labs/:lab/versions/:version/experiments", () =>
+    HttpResponse.json({
+      experiments: [],
+      readiness: { trial_passed: false, seats: null, warnings: [] },
+      changes: null,
+    }),
+  ),
   serveApi("/api/grading/assignments", { assignments: [] }),
   serveApi("/api/grading/my/assignments", { assignments: [] }),
   serveApi("/api/finetune/runs", { runs: [], cluster_reachable: true }),

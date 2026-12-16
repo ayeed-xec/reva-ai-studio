@@ -30,6 +30,7 @@ studio-grading = { path = "../plugins/studio-grading" }
 studio-insights = { path = "../plugins/studio-insights" }
 studio-kaggle = { path = "../plugins/studio-kaggle" }
 studio-labs = { path = "../plugins/studio-labs" }
+studio-planner = { path = "../plugins/studio-planner" }
 studio-messaging = { path = "../studio-messaging" }
 studio-models = { path = "../plugins/studio-models" }
 studio-monitoring = { path = "../plugins/studio-monitoring" }

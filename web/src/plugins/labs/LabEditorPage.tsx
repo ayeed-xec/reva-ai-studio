@@ -9,6 +9,7 @@ import { Table } from '../../ui/Table';
 import { labQuery, type LabAssignment, type LabDetail } from './api';
 import { batchName, formatMoment, formatPeriod } from './labels';
 import { libraryComparePath, libraryLabPath } from './libraryLabels';
+import { ExperimentsPanel } from './ExperimentsPanel';
 import { PublishPanel } from './PublishPanel';
 import { Steps } from './Steps';
 import { TeamPanel } from './TeamPanel';
@@ -116,6 +117,9 @@ function LabEditor({ detail }: { detail: LabDetail }) {
       <TeamPanel lab={detail} canManage={canManage} />
       {latest === undefined ? null : (
         <VersionPanel key={latest.number} lab={detail.id} version={latest} canEdit={canEdit} />
+      )}
+      {latest === undefined ? null : (
+        <ExperimentsPanel key={`experiments-${String(latest.number)}`} lab={detail} version={latest} canEdit={canEdit} />
       )}
       {publishable === undefined ? (
         <Panel title="Publish to a batch">
