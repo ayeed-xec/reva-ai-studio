@@ -51,7 +51,9 @@ pub async fn run(
     let mut finalised = 0_u32;
     for id in live::labs_to_mark(pool, now, LABS_PER_RUN, after).await? {
         let marked = live::mark(ctx, id, now, after).await;
-        live::record_attempt(pool, id, now, marked.is_err()).await?;
+        if let Err(error) = live::record_attempt(pool, id, now, marked.is_err()).await {
+            tracing::error!(%error, reservation = %id, "the attendance attempt could not be recorded for one lab");
+        }
         match marked {
             Ok(true) => finalised = finalised.saturating_add(1),
             Ok(false) => {}

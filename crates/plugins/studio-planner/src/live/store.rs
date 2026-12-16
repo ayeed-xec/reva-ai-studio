@@ -1006,15 +1006,16 @@ async fn save_entry(
     now: OffsetDateTime,
 ) -> Result<(), PlannerError> {
     let id = current.reservation.id;
-    let before: Option<(bool, bool, bool, bool, bool)> = sqlx::query_as(
-        "SELECT auto_joined, auto_present, auto_completed, present, completed FROM planner_attendance
+    let before: Option<(bool, bool, bool, bool, bool, Option<Uuid>)> = sqlx::query_as(
+        "SELECT auto_joined, auto_present, auto_completed, present, completed, corrected_by FROM planner_attendance
          WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
     )
     .bind(id)
     .bind(entry.user_id)
     .fetch_optional(&mut *work)
     .await?;
-    let Some((joined, auto_present, auto_completed, present, completed)) = before else {
+    let Some((joined, auto_present, auto_completed, present, completed, corrected_by)) = before
+    else {
         return Err(PlannerError::Invalid(
             "That student is not in this lab's batch.".to_owned(),
         ));
@@ -1027,6 +1028,8 @@ async fn save_entry(
         entry.confirmed || (entry.present, entry.completed) != (seen.present, seen.completed);
     let after = if correction {
         (entry.present, entry.completed)
+    } else if corrected_by.is_some() {
+        (present, completed)
     } else {
         (auto_present, auto_completed)
     };
@@ -1064,7 +1067,11 @@ async fn save_entry(
     .bind(after.0)
     .bind(after.1)
     .bind(entry.note.trim())
-    .bind(correction.then_some(actor.id))
+    .bind(if correction {
+        Some(actor.id)
+    } else {
+        corrected_by
+    })
     .bind(now)
     .execute(&mut *work)
     .await?;

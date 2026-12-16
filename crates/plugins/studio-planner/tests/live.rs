@@ -1269,3 +1269,106 @@ async fn a_lab_finalised_too_early_by_the_release_backfill_is_marked_until_its_t
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn an_untouched_save_never_reverts_a_correction_made_meanwhile() -> TestResult {
+    let class = class(2).await?;
+    let pool = class.pool();
+    attendance_jobs::run(pool, &PlannerDirectory, at(30)).await?;
+    let student = class.students[0];
+    let loaded = live::attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(31),
+    )
+    .await?;
+    let seen = loaded
+        .rows
+        .iter()
+        .find(|row| row.user_id == student)
+        .ok_or("missing row")?
+        .clone();
+    let entry = |present: bool, note: &str| AttendanceEntry {
+        user_id: student,
+        present,
+        completed: false,
+        note: note.to_owned(),
+        confirmed: false,
+        auto_seen: Some(seen.auto),
+    };
+    live::save_attendance(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        &AttendanceUpdate {
+            entries: vec![entry(!seen.auto.present, "Seen in the room")],
+            confirm: false,
+        },
+        at(32),
+    )
+    .await?;
+    live::save_attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        &AttendanceUpdate {
+            entries: vec![entry(seen.auto.present, "Only a note")],
+            confirm: false,
+        },
+        at(33),
+    )
+    .await?;
+    let marks = stored_marks(pool, class.reservation, student).await?;
+    assert_eq!(marks.2, !seen.auto.present);
+    assert_eq!(marks.4, Some(class.co_mentor));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lab_whose_attempt_cannot_be_recorded_does_not_stop_the_others() -> TestResult {
+    let class = class(1).await?;
+    let pool = class.pool();
+    let other = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, requested_by, lab_id, lab_version)
+         SELECT $2, kind, state, cohort_id, 'Generated second lab', starts_at, ends_at, requested_by, lab_id, lab_version
+         FROM planner_reservations WHERE id = $1",
+    )
+    .bind(class.reservation)
+    .bind(other)
+    .execute(pool)
+    .await?;
+    let first = live::labs_to_mark(pool, at(150), 1, Duration::minutes(30)).await?;
+    let broken = first.first().copied().ok_or("no lab")?;
+    let healthy = if broken == other {
+        class.reservation
+    } else {
+        other
+    };
+    sqlx::query(&format!(
+        "CREATE FUNCTION refuse_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN IF NEW.reservation_id = '{broken}' THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$"
+    ))
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "CREATE TRIGGER refuse_attempt BEFORE INSERT ON planner_attendance_attempts
+         FOR EACH ROW EXECUTE FUNCTION refuse_attempt()",
+    )
+    .execute(pool)
+    .await?;
+
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(150)).await?,
+        2
+    );
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM planner_attendance_attempts WHERE reservation_id = $1",
+    )
+    .bind(healthy)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(recorded, 1);
+    Ok(())
+}
