@@ -131,12 +131,12 @@ export function PlanFields({
         `${autoHint(automatic?.groups)} Turn length follows.`,
       )}
       {number(
-        "Turn minutes",
+        "Turn length (min)",
         "turnMinutes",
         `${autoHint(automatic?.turnMinutes, " min")} Groups follow.`,
       )}
       {number(
-        "Changeover minutes",
+        "Changeover (min)",
         "changeoverMinutes",
         autoHint(automatic?.changeoverMinutes, " min"),
       )}
