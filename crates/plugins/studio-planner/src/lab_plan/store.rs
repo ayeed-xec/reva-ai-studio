@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use sqlx::{PgConnection, Row};
+use studio_plugin::Clock;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
@@ -8,7 +9,7 @@ use uuid::Uuid;
 use crate::capacity::{self, Fit, Shape};
 use crate::contract::{
     Alternative, AutomaticPlan, Decision, Kind, LabPlanView, LabRequest, PlanOverrides, PlanRow,
-    State,
+    Reservation, State,
 };
 use crate::error::PlannerError;
 use crate::plan::{self, Calendar, LabInput, Outcome};
@@ -20,8 +21,16 @@ use crate::store::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    Moved,
+    Added,
+    Removed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Moved {
     pub user: Uuid,
+    pub change: Change,
     pub starts_at: OffsetDateTime,
     pub ends_at: OffsetDateTime,
 }
@@ -30,6 +39,7 @@ pub struct Moved {
 pub struct Saved {
     pub view: LabPlanView,
     pub moved: Vec<Moved>,
+    pub reservation: Reservation,
 }
 
 struct Loaded {
@@ -75,7 +85,7 @@ async fn load(
     let settings = store::settings(ctx).await?;
     let shape = lab_shape(ctx, &request, &settings).await?;
     let shares = store::shares(ctx, &settings).await?;
-    let (_, threshold) = store::rule_for(ctx, actor.id, now).await?;
+    let (_, threshold) = store::rule_for(ctx, current.requested_by, now).await?;
     Ok(Loaded {
         current,
         request,
@@ -318,27 +328,87 @@ async fn first_turns(
         .collect()
 }
 
-pub async fn save_plan(
-    ctx: Ctx<'_>,
-    actor: Actor,
+async fn refuse_running(
+    connection: &mut PgConnection,
     id: Uuid,
-    overrides: &PlanOverrides,
+    state: State,
     now: OffsetDateTime,
-) -> Result<Saved, PlannerError> {
-    let loaded = load(ctx, actor, id, now).await?;
-    let (from, to) = Window::window(&loaded.request);
-    let mut transaction = locked_transaction(ctx.pool).await?;
-    let state = locked_state(&mut transaction, id).await?;
+    reservation: &Reservation,
+) -> Result<(), PlannerError> {
+    let states: Vec<String> = sqlx::query_scalar(
+        "SELECT state::text FROM planner_turns WHERE reservation_id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_all(&mut *connection)
+    .await?;
+    if states.iter().any(|state| state != "planned") {
+        return Err(PlannerError::Conflict(
+            "Students are already being called for this lab. Use the live class tools to change turns.".to_owned(),
+        ));
+    }
     if !matches!(state, State::Requested | State::Confirmed) {
         return Err(PlannerError::Conflict(
             "Only a requested or confirmed lab can be re-planned.".to_owned(),
         ));
     }
-    if now >= loaded.current.reservation.starts_at {
+    if now >= reservation.starts_at {
         return Err(PlannerError::Conflict(
             "This lab has started. Use the live class tools to change turns.".to_owned(),
         ));
     }
+    Ok(())
+}
+
+type FirstTurns = BTreeMap<Uuid, (OffsetDateTime, OffsetDateTime)>;
+
+fn changes(before: &FirstTurns, after: &FirstTurns) -> Vec<Moved> {
+    let mut moved = Vec::new();
+    for (user, turn) in after {
+        let change = match before.get(user) {
+            Some(old) if old == turn => continue,
+            Some(_) => Change::Moved,
+            None => Change::Added,
+        };
+        moved.push(Moved {
+            user: *user,
+            change,
+            starts_at: turn.0,
+            ends_at: turn.1,
+        });
+    }
+    for (user, turn) in before {
+        if !after.contains_key(user) {
+            moved.push(Moved {
+                user: *user,
+                change: Change::Removed,
+                starts_at: turn.0,
+                ends_at: turn.1,
+            });
+        }
+    }
+    moved
+}
+
+pub async fn save_plan(
+    ctx: Ctx<'_>,
+    actor: Actor,
+    id: Uuid,
+    overrides: &PlanOverrides,
+    clock: &dyn Clock,
+) -> Result<Saved, PlannerError> {
+    let mut transaction = locked_transaction(ctx.pool).await?;
+    let state = locked_state(&mut transaction, id).await?;
+    let now = clock.now();
+    let loaded = load(ctx, actor, id, now).await?;
+    let (from, to) = Window::window(&loaded.request);
+    refuse_running(
+        &mut transaction,
+        id,
+        state,
+        now,
+        &loaded.current.reservation,
+    )
+    .await?;
     let calendar = load_calendar_without(&mut transaction, from, to, Some(id)).await?;
     let computed = compute(&loaded, overrides, actor, &calendar, true, now)?;
     let mut moved = Vec::new();
@@ -371,15 +441,7 @@ pub async fn save_plan(
         )
         .await?;
         let after = first_turns(&mut transaction, id).await?;
-        for (user, turn) in &after {
-            if before.get(user) != Some(turn) {
-                moved.push(Moved {
-                    user: *user,
-                    starts_at: turn.0,
-                    ends_at: turn.1,
-                });
-            }
-        }
+        moved = changes(&before, &after);
     }
     sqlx::query(
         "UPDATE planner_reservations SET gpu_minutes_needed = $2, gpu_minutes_offered = $3,
@@ -421,5 +483,6 @@ pub async fn save_plan(
     Ok(Saved {
         view: computed.view,
         moved,
+        reservation: loaded.current.reservation,
     })
 }

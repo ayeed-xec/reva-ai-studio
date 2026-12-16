@@ -8,6 +8,7 @@ use studio_planner::contract::{
 use studio_planner::error::PlannerError;
 use studio_planner::lab_plan;
 use studio_planner::service::{self, Actor, Ctx};
+use studio_plugin::ManualClock;
 use studio_server::planner::PlannerDirectory;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -292,7 +293,14 @@ async fn an_admin_splits_a_two_hour_lab_into_four_groups_and_students_hear_of_ne
     assert_eq!(preview.decision, Decision::Approved);
     assert_eq!(seat_times(pool, reservation).await?.len(), 60);
 
-    let saved = lab_plan::save_plan(ctx(pool), world.admin, reservation, &groups(4), now()).await?;
+    let saved = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &groups(4),
+        &ManualClock::starting_at(now()),
+    )
+    .await?;
     assert_eq!(saved.view.rows.len(), 4);
     assert!(saved.moved.len() > 1, "{:?}", saved.moved);
     assert!(
@@ -341,7 +349,14 @@ async fn invalid_splits_and_plans_that_do_not_fit_are_refused_and_keep_turns() -
     let (reservation, _) = booked(&world, 60, 40, 4000, "2027-01-04T09:00:00Z").await?;
     let kept = seat_times(pool, reservation).await?;
 
-    let one = lab_plan::save_plan(ctx(pool), world.admin, reservation, &groups(1), now()).await;
+    let one = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &groups(1),
+        &ManualClock::starting_at(now()),
+    )
+    .await;
     assert!(matches!(one, Err(PlannerError::Invalid(_))));
     let short = lab_plan::save_plan(
         ctx(pool),
@@ -352,11 +367,18 @@ async fn invalid_splits_and_plans_that_do_not_fit_are_refused_and_keep_turns() -
             turn_minutes: Some(50),
             ..PlanOverrides::default()
         },
-        now(),
+        &ManualClock::starting_at(now()),
     )
     .await;
     assert!(matches!(short, Err(PlannerError::Invalid(_))));
-    let crowded = lab_plan::save_plan(ctx(pool), world.admin, reservation, &groups(4), now()).await;
+    let crowded = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &groups(4),
+        &ManualClock::starting_at(now()),
+    )
+    .await;
     assert!(matches!(crowded, Err(PlannerError::Conflict(text)) if text.contains("does not fit")));
     let preview =
         lab_plan::preview_plan(ctx(pool), world.admin, reservation, &groups(4), now()).await?;
@@ -373,12 +395,26 @@ async fn replanning_leaves_other_labs_alone_and_a_started_lab_is_refused() -> Te
     let (second, _) = booked(&world, 16, 20, 4000, "2027-01-04T09:00:00Z").await?;
     let other = seat_times(pool, second).await?;
 
-    lab_plan::save_plan(ctx(pool), world.admin, first, &groups(2), now()).await?;
+    lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        first,
+        &groups(2),
+        &ManualClock::starting_at(now()),
+    )
+    .await?;
     assert_eq!(seat_times(pool, second).await?, other);
     assert_eq!(live_turns(pool, first).await?, 16);
 
     let started = at("2027-01-04T09:01:00Z");
-    let late = lab_plan::save_plan(ctx(pool), world.admin, first, &groups(1), started).await;
+    let late = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        first,
+        &groups(1),
+        &ManualClock::starting_at(started),
+    )
+    .await;
     assert!(matches!(late, Err(PlannerError::Conflict(text)) if text.contains("started")));
     Ok(())
 }
@@ -393,16 +429,37 @@ async fn packing_past_measured_memory_needs_an_admin_and_a_reason_and_is_audited
         ..PlanOverrides::default()
     };
 
-    let mentor = lab_plan::save_plan(ctx(pool), world.mentor, reservation, &packed, now()).await;
+    let mentor = lab_plan::save_plan(
+        ctx(pool),
+        world.mentor,
+        reservation,
+        &packed,
+        &ManualClock::starting_at(now()),
+    )
+    .await;
     assert!(matches!(mentor, Err(PlannerError::Forbidden(_))));
-    let silent = lab_plan::save_plan(ctx(pool), world.admin, reservation, &packed, now()).await;
+    let silent = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &packed,
+        &ManualClock::starting_at(now()),
+    )
+    .await;
     assert!(matches!(silent, Err(PlannerError::Invalid(_))));
 
     let reasoned = PlanOverrides {
         reason: "Exam week, smaller batch size tested".to_owned(),
         ..packed
     };
-    let saved = lab_plan::save_plan(ctx(pool), world.admin, reservation, &reasoned, now()).await?;
+    let saved = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &reasoned,
+        &ManualClock::starting_at(now()),
+    )
+    .await?;
     assert!(saved.view.memory_warning.is_some());
     assert!(saved.view.needs_reason);
     assert_eq!(saved.view.students_per_share, 2);
@@ -421,8 +478,14 @@ async fn packing_past_measured_memory_needs_an_admin_and_a_reason_and_is_audited
         1
     );
 
-    let mentor_fine =
-        lab_plan::save_plan(ctx(pool), world.mentor, reservation, &groups(2), now()).await?;
+    let mentor_fine = lab_plan::save_plan(
+        ctx(pool),
+        world.mentor,
+        reservation,
+        &groups(2),
+        &ManualClock::starting_at(now()),
+    )
+    .await?;
     assert_eq!(mentor_fine.view.groups, 2);
     Ok(())
 }
@@ -453,7 +516,14 @@ async fn mentors_shape_a_booking_within_the_automatic_limits() -> TestResult {
         id: person(pool, "faculty").await?,
         manager: false,
     };
-    let foreign = lab_plan::save_plan(ctx(pool), outsider, reservation, &groups(2), now()).await;
+    let foreign = lab_plan::save_plan(
+        ctx(pool),
+        outsider,
+        reservation,
+        &groups(2),
+        &ManualClock::starting_at(now()),
+    )
+    .await;
     assert!(matches!(foreign, Err(PlannerError::Forbidden(_))));
     Ok(())
 }
@@ -466,7 +536,14 @@ async fn a_requested_lab_keeps_its_plan_until_approval() -> TestResult {
     let (reservation, _) = booked(&world, 60, 20, 4000, "2027-01-04T09:00:00Z").await?;
     assert_eq!(live_turns(pool, reservation).await?, 0);
 
-    lab_plan::save_plan(ctx(pool), world.admin, reservation, &groups(4), now()).await?;
+    lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &groups(4),
+        &ManualClock::starting_at(now()),
+    )
+    .await?;
     let approved = service::decide(
         ctx(pool),
         world.admin,
@@ -492,10 +569,11 @@ async fn concurrent_replans_of_neighbouring_labs_never_double_book() -> TestResu
     let pool = world.pool();
     let (first, _) = booked(&world, 16, 20, 4000, "2027-01-04T09:00:00Z").await?;
     let (second, _) = booked(&world, 16, 20, 4000, "2027-01-04T09:00:00Z").await?;
+    let clock = ManualClock::starting_at(now());
     let (three, two) = (groups(3), groups(2));
     let (one, two) = tokio::join!(
-        lab_plan::save_plan(ctx(pool), world.admin, first, &three, now()),
-        lab_plan::save_plan(ctx(pool), world.admin, second, &two, now()),
+        lab_plan::save_plan(ctx(pool), world.admin, first, &three, &clock),
+        lab_plan::save_plan(ctx(pool), world.admin, second, &two, &clock),
     );
     one?;
     two?;
@@ -512,5 +590,151 @@ async fn concurrent_replans_of_neighbouring_labs_never_double_book() -> TestResu
         live_turns(pool, first).await? + live_turns(pool, second).await?,
         32
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lab_whose_students_are_being_called_is_not_replanned() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    for state in ["notified", "active"] {
+        let (reservation, _) = booked(&world, 16, 20, 4000, "2027-01-04T09:00:00Z").await?;
+        let turn: Uuid = sqlx::query_scalar(
+            "UPDATE planner_turns SET state = $2::planner_turn_state
+             WHERE id = (SELECT id FROM planner_turns WHERE reservation_id = $1 ORDER BY starts_at, share_id, slot LIMIT 1)
+             RETURNING id",
+        )
+        .bind(reservation)
+        .bind(state)
+        .fetch_one(pool)
+        .await?;
+        sqlx::query(
+            "INSERT INTO planner_seat_events (id, turn_id, kind) VALUES ($1, $2, 'joined')",
+        )
+        .bind(Uuid::new_v4())
+        .bind(turn)
+        .execute(pool)
+        .await?;
+        let kept = seat_times(pool, reservation).await?;
+
+        let refused = lab_plan::save_plan(
+            ctx(pool),
+            world.admin,
+            reservation,
+            &groups(2),
+            &ManualClock::starting_at(now()),
+        )
+        .await;
+
+        assert!(
+            matches!(refused, Err(PlannerError::Conflict(text)) if text.contains("live class")),
+            "{state}"
+        );
+        assert_eq!(seat_times(pool, reservation).await?, kept);
+        let events: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM planner_seat_events WHERE turn_id = $1")
+                .bind(turn)
+                .fetch_one(pool)
+                .await?;
+        assert_eq!(events, 1);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_started_check_reads_the_clock_after_the_calendar_lock() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let (reservation, _) = booked(&world, 16, 20, 4000, "2027-01-04T09:00:00Z").await?;
+    let kept = seat_times(pool, reservation).await?;
+    let clock = ManualClock::starting_at(at("2027-01-04T08:59:00Z"));
+    let mut holder = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('planner_calendar'))")
+        .execute(&mut *holder)
+        .await?;
+    let plan = groups(2);
+    let (saved, released) = tokio::join!(
+        lab_plan::save_plan(ctx(pool), world.admin, reservation, &plan, &clock),
+        async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            clock.advance(time::Duration::minutes(2));
+            holder.commit().await
+        },
+    );
+    released?;
+    assert!(matches!(saved, Err(PlannerError::Conflict(text)) if text.contains("started")));
+    assert_eq!(seat_times(pool, reservation).await?, kept);
+    Ok(())
+}
+
+#[tokio::test]
+async fn students_who_join_or_leave_the_batch_hear_they_gained_or_lost_a_turn() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let (reservation, roster) = booked(&world, 8, 20, 4000, "2027-01-04T09:00:00Z").await?;
+    let cohort: Uuid =
+        sqlx::query_scalar("SELECT cohort_id FROM planner_reservations WHERE id = $1")
+            .bind(reservation)
+            .fetch_one(pool)
+            .await?;
+    let leaver = roster[0];
+    sqlx::query("UPDATE users SET disabled_at = now() WHERE id = $1")
+        .bind(leaver)
+        .execute(pool)
+        .await?;
+    let joiner = person(pool, "student").await?;
+    sqlx::query(
+        "INSERT INTO people_enrolments (id, cohort_id, roll_number, display_name, email)
+         SELECT $1, $2, 'R9999', 'Generated student', email FROM users WHERE id = $3",
+    )
+    .bind(Uuid::new_v4())
+    .bind(cohort)
+    .bind(joiner)
+    .execute(pool)
+    .await?;
+
+    let saved = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &groups(2),
+        &ManualClock::starting_at(now()),
+    )
+    .await?;
+
+    let change_of = |user: Uuid| {
+        saved
+            .moved
+            .iter()
+            .find(|moved| moved.user == user)
+            .map(|moved| moved.change.clone())
+    };
+    assert_eq!(change_of(leaver), Some(lab_plan::Change::Removed));
+    assert_eq!(change_of(joiner), Some(lab_plan::Change::Added));
+    assert_eq!(saved.reservation.id, reservation);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_admin_replan_is_judged_by_the_lab_owners_approval_rule() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let (reservation, _) = booked(&world, 60, 20, 4000, "2027-01-04T09:00:00Z").await?;
+    service::save_approval_rules(
+        ctx(pool),
+        world.admin,
+        &[ApprovalRule {
+            role_key: "faculty".to_owned(),
+            mode: ApprovalMode::Automatic,
+            threshold_percent: 30,
+        }],
+        now(),
+    )
+    .await?;
+
+    let preview =
+        lab_plan::preview_plan(ctx(pool), world.admin, reservation, &groups(2), now()).await?;
+
+    assert!(matches!(preview.decision, Decision::Alternatives { .. }));
     Ok(())
 }

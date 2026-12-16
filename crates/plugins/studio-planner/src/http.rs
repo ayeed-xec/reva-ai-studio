@@ -387,27 +387,46 @@ pub(crate) async fn put_plan(
     Path(id): Path<Uuid>,
     Json(overrides): Json<PlanOverrides>,
 ) -> Result<Json<LabPlanView>, PlannerError> {
-    let now = state.clock.now();
-    let saved =
-        crate::lab_plan::save_plan(ctx(&state, &wiring), actor(&caller), id, &overrides, now)
-            .await?;
-    let reservation = service::stored(ctx(&state, &wiring), id).await?.reservation;
+    let saved = crate::lab_plan::save_plan(
+        ctx(&state, &wiring),
+        actor(&caller),
+        id,
+        &overrides,
+        state.clock.as_ref(),
+    )
+    .await?;
+    let reservation = &saved.reservation;
+    let format = |at: OffsetDateTime| {
+        at.format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default()
+    };
     for moved in &saved.moved {
-        let format = |at: OffsetDateTime| {
-            at.format(&time::format_description::well_known::Rfc3339)
-                .unwrap_or_default()
-        };
-        tell(
-            &state,
-            &[moved.user],
-            DecisionKind::TurnMoved,
-            &reservation,
-            &format!(
+        let detail = match moved.change {
+            crate::lab_plan::Change::Moved => format!(
                 "Your GPU turn in {} now runs from {} to {}.",
                 reservation.title,
                 format(moved.starts_at),
                 format(moved.ends_at)
             ),
+            crate::lab_plan::Change::Added => format!(
+                "You now have a GPU turn in {} from {} to {}.",
+                reservation.title,
+                format(moved.starts_at),
+                format(moved.ends_at)
+            ),
+            crate::lab_plan::Change::Removed => format!(
+                "Your GPU turn in {} from {} to {} was removed when the lab was re-planned.",
+                reservation.title,
+                format(moved.starts_at),
+                format(moved.ends_at)
+            ),
+        };
+        tell(
+            &state,
+            &[moved.user],
+            DecisionKind::TurnMoved,
+            reservation,
+            &detail,
         );
     }
     Ok(Json(saved.view))

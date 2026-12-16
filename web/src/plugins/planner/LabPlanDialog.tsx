@@ -199,7 +199,7 @@ export function LabPlanDialog({
     <Dialog
       wide
       title={`Plan ${title}`}
-      description="Choose how many students share a GPU, how many groups rotate and how long each turn lasts. Empty fields keep the automatic value. Students whose turn moves are told."
+      description="This changes this session only; other weeks of a timetable keep their own plan. Choose how many students share a GPU, how many groups rotate and how long each turn lasts. Empty fields keep the automatic value. Students whose turn moves are told."
       onClose={onClose}
     >
       <QueryStatus

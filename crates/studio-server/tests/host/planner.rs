@@ -770,6 +770,13 @@ async fn only_the_batch_mentor_or_an_admin_changes_a_lab_plan_and_students_hear_
     assert_eq!(saved.json()?["workingMinutes"], 55);
     let told = inbox_of(&host, &runner, student, "decisions.turn_moved").await?;
     assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0]["body"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("now runs from"),
+        "{told:?}"
+    );
 
     let no_reason = host
         .send(Method::PUT, &path, caller(other, true), Some(&packed))
