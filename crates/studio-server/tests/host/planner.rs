@@ -360,3 +360,317 @@ async fn only_admins_manage_gpus_and_shares() -> TestResult {
     );
     Ok(())
 }
+
+async fn inbox_of(
+    host: &Host,
+    runner: &studio_server::runner::JobRunner,
+    user: Uuid,
+    topic: &str,
+) -> Result<Vec<serde_json::Value>, Box<dyn std::error::Error>> {
+    use studio_notifications::SET_PREFERENCES;
+    use studio_plugin::{Caller, UserId};
+    let mut found = Vec::new();
+    for _ in 0..100 {
+        runner.tick().await?;
+        let inbox = host
+            .send(
+                Method::GET,
+                "/api/notifications/inbox",
+                Some(Caller::new(UserId::from_uuid(user), [SET_PREFERENCES])),
+                None,
+            )
+            .await?;
+        found = inbox.json()?["messages"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|message| message["topic"] == topic)
+            .collect();
+        if !found.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    Ok(found)
+}
+
+async fn seeded_lab(host: &Host) -> Result<(Uuid, Uuid, Uuid, Uuid), Box<dyn std::error::Error>> {
+    let pool = host.pool();
+    let (mentor, student, other) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    for (id, name) in [
+        (mentor, "Mentor One"),
+        (student, "Student One"),
+        (other, "Mentor Two"),
+    ] {
+        sqlx::query("INSERT INTO users (id, display_name, email) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(name)
+            .bind(format!("{}@example.org", id.simple()))
+            .execute(pool)
+            .await?;
+    }
+    let cohort = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, 'Generated batch', 1)",
+    )
+    .bind(cohort)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, scope_id, source)
+         SELECT gen_random_uuid(), $1, roles.id, 'batch', $2, 'admin' FROM roles WHERE roles.key = 'batch_teacher'",
+    )
+    .bind(mentor)
+    .bind(cohort)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO people_enrolments (id, cohort_id, roll_number, display_name, email)
+         SELECT gen_random_uuid(), $1, 'R01', 'Student One', email FROM users WHERE id = $2",
+    )
+    .bind(cohort)
+    .bind(student)
+    .execute(pool)
+    .await?;
+    sqlx::query("INSERT INTO planner_gpus (id, node, gpu_index, memory_gb, role) VALUES ('lab-a', 'node-1', 0, 96, 'student_lab') ON CONFLICT DO NOTHING")
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO planner_shares (id, gpu_id, share_index, memory_gb) VALUES ('lab-a-0', 'lab-a', 0, 24) ON CONFLICT DO NOTHING")
+        .execute(pool)
+        .await?;
+    let now = host.clock.now();
+    let reservation = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, requested_by, lab_id, lab_version)
+         VALUES ($1, 'lab', 'confirmed', $2, 'Generated lab', $3, $4, $5, $6, 1)",
+    )
+    .bind(reservation)
+    .bind(cohort)
+    .bind(now + Duration::days(2))
+    .bind(now + Duration::days(2) + Duration::hours(2))
+    .bind(mentor)
+    .bind(Uuid::now_v7())
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO planner_turns (id, reservation_id, user_id, share_id, slot, starts_at, ends_at)
+         VALUES ($1, $2, $3, 'lab-a-0', 0, $4, $5)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(reservation)
+    .bind(student)
+    .bind(now + Duration::days(2))
+    .bind(now + Duration::days(2) + Duration::minutes(30))
+    .execute(pool)
+    .await?;
+    Ok((mentor, student, other, reservation))
+}
+
+async fn inbox_host() -> Result<(Host, studio_server::runner::JobRunner), Box<dyn std::error::Error>>
+{
+    use studio_notifications::Notifications;
+    use studio_ports::fakes::{CollectingNotifier, InMemoryRoster, InMemorySubmissions};
+    use studio_ports::identity::EmailAddress;
+    use studio_ports::notifier::{NotifyError, Recipient};
+    use studio_server::runner::JobRunner;
+
+    let notifier = Arc::new(CollectingNotifier::new());
+    notifier
+        .faults()
+        .fail_every_call(NotifyError::UnsupportedRecipient(Recipient::Email(
+            EmailAddress::new("nobody@example.org")?,
+        )));
+    let plugins: Vec<Box<dyn Plugin>> = vec![
+        Box::new(Planner::new(Arc::new(PlannerDirectory))),
+        Box::new(
+            Notifications::new(
+                notifier.clone(),
+                Vec::new(),
+                Arc::new(InMemoryRoster::new()),
+                Arc::new(InMemorySubmissions::new()),
+            )
+            .mail_ready(false),
+        ),
+    ];
+    let host = host(plugins).await?;
+    let runner = JobRunner::new(
+        host.state.clone(),
+        host.metrics.clone(),
+        host.registry.jobs(),
+    );
+    Ok((host, runner))
+}
+
+async fn outsiders_are_refused(
+    host: &Host,
+    reservation: Uuid,
+    student: Uuid,
+    other: Uuid,
+) -> TestResult {
+    use studio_planner::{BOOK, VIEW};
+    use studio_plugin::{Caller, UserId};
+    for path in [
+        format!("/api/planner/reservations/{reservation}/attendance"),
+        "/api/planner/live".to_owned(),
+    ] {
+        let refused = host
+            .send(
+                Method::GET,
+                &path,
+                Some(Caller::new(UserId::from_uuid(student), [VIEW])),
+                None,
+            )
+            .await?;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let other_attendance = host
+        .send(
+            Method::GET,
+            &format!("/api/planner/reservations/{reservation}/attendance"),
+            Some(Caller::new(UserId::from_uuid(other), [VIEW, BOOK])),
+            None,
+        )
+        .await?;
+    assert_eq!(other_attendance.status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancelling_a_lab_frees_seats_and_mentor_messages_reach_the_inbox() -> TestResult {
+    use studio_planner::{BOOK, VIEW};
+    use studio_plugin::{Caller, UserId};
+
+    let (host, runner) = inbox_host().await?;
+    let pool = host.pool();
+    let (mentor, student, other, reservation) = seeded_lab(&host).await?;
+    let as_mentor = || Some(Caller::new(UserId::from_uuid(mentor), [VIEW, BOOK]));
+    let live_path = format!("/api/planner/reservations/{reservation}/live");
+
+    let seen = host
+        .send(Method::GET, &live_path, as_mentor(), None)
+        .await?;
+    assert_eq!(seen.status, StatusCode::OK, "{}", seen.text);
+    assert_eq!(seen.json()?["students"][0]["status"], "not_joined");
+    let by_student = host
+        .send(
+            Method::GET,
+            &live_path,
+            Some(Caller::new(UserId::from_uuid(student), [VIEW])),
+            None,
+        )
+        .await?;
+    assert_eq!(by_student.status, StatusCode::FORBIDDEN);
+    outsiders_are_refused(&host, reservation, student, other).await?;
+    let by_other = host
+        .send(
+            Method::GET,
+            &live_path,
+            Some(Caller::new(UserId::from_uuid(other), [VIEW, BOOK])),
+            None,
+        )
+        .await?;
+    assert_eq!(by_other.status, StatusCode::FORBIDDEN, "{}", by_other.text);
+
+    let sent = host
+        .send(
+            Method::POST,
+            &format!("{live_path}/messages"),
+            as_mentor(),
+            Some(&json!({ "studentId": student, "body": "Bring your dataset notes." })),
+        )
+        .await?;
+    assert_eq!(sent.status, StatusCode::OK, "{}", sent.text);
+    let mine = host
+        .send(
+            Method::GET,
+            "/api/planner/messages",
+            Some(Caller::new(UserId::from_uuid(student), [VIEW])),
+            None,
+        )
+        .await?;
+    assert_eq!(
+        mine.json()?["messages"][0]["body"],
+        "Bring your dataset notes."
+    );
+    let told = inbox_of(&host, &runner, student, "decisions.mentor_message").await?;
+    assert_eq!(told.len(), 1, "{told:?}");
+
+    let cancelled = host
+        .send(
+            Method::POST,
+            &format!("/api/planner/reservations/{reservation}/cancel"),
+            as_mentor(),
+            Some(&json!({ "reason": "The lab moves to next week" })),
+        )
+        .await?;
+    assert_eq!(cancelled.status, StatusCode::OK, "{}", cancelled.text);
+    let held: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM planner_turns WHERE reservation_id = $1 AND state IN ('planned', 'notified', 'active')",
+    )
+    .bind(reservation)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(held, 0);
+    let notice = inbox_of(&host, &runner, student, "decisions.reservation_cancelled").await?;
+    assert_eq!(notice.len(), 1, "{notice:?}");
+    assert!(
+        notice[0]["body"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("The lab moves to next week"),
+        "{notice:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn students_see_their_practice_quota_and_requests() -> TestResult {
+    use studio_planner::REQUEST;
+    use studio_plugin::{Caller, UserId};
+
+    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Planner::new(Arc::new(PlannerDirectory)))];
+    let host = host(plugins).await?;
+    let student = Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, display_name, email) VALUES ($1, 'Student One', 'quota.one@example.org')")
+        .bind(student)
+        .execute(host.pool())
+        .await?;
+    let caller = || Some(Caller::new(UserId::from_uuid(student), [REQUEST]));
+    let empty = host
+        .send(Method::GET, "/api/planner/practice", caller(), None)
+        .await?;
+    assert_eq!(empty.status, StatusCode::OK, "{}", empty.text);
+    assert_eq!(empty.json()?["remainingMinutes"], 60);
+    let now = host.clock.now();
+    let starts = now + Duration::hours(2);
+    let asked = host
+        .send(
+            Method::POST,
+            "/api/planner/requests",
+            caller(),
+            Some(&json!({
+                "kind": "practice",
+                "startsAt": starts.format(&Rfc3339)?,
+                "minutes": 20,
+                "reason": "Revision",
+            })),
+        )
+        .await?;
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.text);
+    let summary = host
+        .send(Method::GET, "/api/planner/practice", caller(), None)
+        .await?
+        .json()?;
+    let monday = |at: time::OffsetDateTime| {
+        at.date() - Duration::days(i64::from(at.weekday().number_days_from_monday()))
+    };
+    let same_week = monday(now) == monday(starts);
+    if same_week {
+        assert_eq!(summary["usedMinutes"], 20);
+        assert_eq!(summary["remainingMinutes"], 40);
+    }
+    assert_eq!(summary["requests"].as_array().map(Vec::len), Some(1));
+    assert_eq!(summary["requests"][0]["kind"], "practice");
+    Ok(())
+}

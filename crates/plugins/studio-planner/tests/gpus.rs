@@ -186,6 +186,27 @@ async fn a_share_with_confirmed_turns_is_kept_unless_overridden_with_a_reason() 
             .await?;
     assert_eq!(turns, 1);
     assert_eq!(audits_like(pool, admin.id, "%Card replaced").await?, 1);
+    let plannable = service::plannable_shares(ctx(pool)).await?;
+    assert!(!plannable.contains(&"lab-a-3".to_owned()));
+    assert!(plannable.contains(&"lab-a-0".to_owned()));
+
+    let gpu = gpus::regenerate(
+        ctx(pool),
+        admin,
+        "lab-a",
+        &ShareChange {
+            in_service: None,
+            override_reason: Some("Keep three".to_owned()),
+        },
+        now(),
+    )
+    .await?;
+    assert_eq!(
+        gpu.shares.iter().filter(|share| share.in_service).count(),
+        3
+    );
+    let back = gpus::regenerate(ctx(pool), admin, "lab-a", &ShareChange::default(), now()).await;
+    assert!(matches!(back, Err(PlannerError::Conflict(_))));
     Ok(())
 }
 
@@ -234,5 +255,134 @@ async fn settings_round_trip_and_refuse_out_of_range_values() -> TestResult {
     let refused = service::save_settings(ctx(pool), admin, &wrong, now()).await;
     assert!(matches!(refused, Err(PlannerError::Invalid(_))));
     assert_eq!(service::settings(ctx(pool)).await?, settings);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_role_change_that_strands_booked_turns_needs_a_reason() -> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let admin = admin(pool).await?;
+    gpus::add(
+        ctx(pool),
+        admin,
+        &form("lab-a", 0, GpuRole::StudentLab),
+        now(),
+    )
+    .await?;
+    confirmed_turn(pool, admin.id, "lab-a-0").await?;
+    let refused = gpus::edit(
+        ctx(pool),
+        admin,
+        "lab-a",
+        &form("lab-a", 0, GpuRole::Research),
+        now(),
+    )
+    .await;
+    assert!(matches!(refused, Err(PlannerError::Conflict(_))));
+    let to_answers = gpus::edit(
+        ctx(pool),
+        admin,
+        "lab-a",
+        &form("lab-a", 0, GpuRole::AiAnswers),
+        now(),
+    )
+    .await;
+    assert!(matches!(to_answers, Err(PlannerError::Conflict(_))));
+    let overridden = gpus::edit(
+        ctx(pool),
+        admin,
+        "lab-a",
+        &GpuForm {
+            override_reason: Some("Research term starts".to_owned()),
+            ..form("lab-a", 0, GpuRole::Research)
+        },
+        now(),
+    )
+    .await?;
+    assert_eq!(overridden.role, GpuRole::Research);
+    assert_eq!(
+        audits_like(pool, admin.id, "%Research term starts").await?,
+        1
+    );
+    let turns: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM planner_turns WHERE state = 'planned'")
+            .fetch_one(pool)
+            .await?;
+    assert_eq!(turns, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn memory_below_the_shares_and_duplicate_places_are_refused() -> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let admin = admin(pool).await?;
+    gpus::add(
+        ctx(pool),
+        admin,
+        &form("lab-a", 0, GpuRole::StudentLab),
+        now(),
+    )
+    .await?;
+    gpus::add(
+        ctx(pool),
+        admin,
+        &form("lab-b", 1, GpuRole::StudentLab),
+        now(),
+    )
+    .await?;
+    let smaller = gpus::edit(
+        ctx(pool),
+        admin,
+        "lab-a",
+        &GpuForm {
+            memory_gb: 80,
+            ..form("lab-a", 0, GpuRole::StudentLab)
+        },
+        now(),
+    )
+    .await;
+    assert!(matches!(smaller, Err(PlannerError::Invalid(_))));
+    let clash = gpus::edit(
+        ctx(pool),
+        admin,
+        "lab-b",
+        &form("lab-b", 0, GpuRole::StudentLab),
+        now(),
+    )
+    .await;
+    assert!(matches!(clash, Err(PlannerError::Conflict(_))));
+    let high = gpus::add(
+        ctx(pool),
+        admin,
+        &form("lab-c", 256, GpuRole::StudentLab),
+        now(),
+    )
+    .await;
+    assert!(matches!(high, Err(PlannerError::Invalid(_))));
+    Ok(())
+}
+
+#[tokio::test]
+async fn regenerating_keeps_a_retired_share_retired() -> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let admin = admin(pool).await?;
+    gpus::add(
+        ctx(pool),
+        admin,
+        &form("lab-a", 0, GpuRole::StudentLab),
+        now(),
+    )
+    .await?;
+    let off = ShareChange {
+        in_service: Some(false),
+        override_reason: None,
+    };
+    gpus::change_share(ctx(pool), admin, "lab-a-1", &off, now()).await?;
+    let gpu = gpus::regenerate(ctx(pool), admin, "lab-a", &ShareChange::default(), now()).await?;
+    let share = gpu.shares.iter().find(|share| share.id == "lab-a-1");
+    assert_eq!(share.map(|share| share.in_service), Some(false));
     Ok(())
 }

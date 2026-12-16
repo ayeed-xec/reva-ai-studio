@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { answerOf, studioApi } from '../../api/client';
+import { answerOf, completed, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
 
 type Schemas = components['schemas'];
@@ -172,3 +172,138 @@ export function changeShare(id: string, change: PlannerShareChange): Promise<Pla
     studioApi.PUT('/api/planner/shares/{id}', { params: { path: { id } }, body: change }),
   );
 }
+export type LiveClass = Schemas['PlannerLiveClass'];
+export type LiveStudent = Schemas['PlannerLiveStudent'];
+export type LiveMessage = Schemas['PlannerLiveMessage'];
+export type ClassSummary = Schemas['PlannerClassSummary'];
+export type Attendance = Schemas['PlannerAttendance'];
+export type AttendanceRow = Schemas['PlannerAttendanceRow'];
+export type AttendanceEntry = Schemas['PlannerAttendanceEntry'];
+export type PracticeSummary = Schemas['PlannerPracticeSummary'];
+
+export const LIVE_EVERY_MS = 15_000;
+
+export const liveClassesQuery = queryOptions({
+  queryKey: ['planner', 'live'],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET('/api/planner/live'))).classes,
+});
+
+export function liveClassQuery(id: string) {
+  return queryOptions({
+    queryKey: ['planner', 'live', id],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET('/api/planner/reservations/{id}/live', {
+          params: { path: { id } },
+        }),
+      ),
+    refetchInterval: LIVE_EVERY_MS,
+  });
+}
+
+export function attendanceQuery(id: string) {
+  return queryOptions({
+    queryKey: ['planner', 'attendance', id],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET('/api/planner/reservations/{id}/attendance', {
+          params: { path: { id } },
+        }),
+      ),
+  });
+}
+
+export const practiceQuery = queryOptions({
+  queryKey: ['planner', 'practice'],
+  queryFn: () => answerOf(studioApi.GET('/api/planner/practice')),
+});
+
+export function myMessagesQuery(labId: string) {
+  return queryOptions({
+    queryKey: ['planner', 'messages', labId],
+    queryFn: async () =>
+      (
+        await answerOf(
+          studioApi.GET('/api/planner/messages', {
+            params: { query: { labId } },
+          }),
+        )
+      ).messages,
+    refetchInterval: 30_000,
+  });
+}
+
+export function sendMessage(
+  id: string,
+  studentId: string,
+  body: string,
+): Promise<LiveMessage> {
+  return answerOf(
+    studioApi.POST('/api/planner/reservations/{id}/live/messages', {
+      params: { path: { id } },
+      body: { studentId, body },
+    }),
+  );
+}
+
+export function swapTurns(
+  id: string,
+  firstStudentId: string,
+  secondStudentId: string,
+): Promise<void> {
+  return completed(
+    studioApi.POST('/api/planner/reservations/{id}/live/swap', {
+      params: { path: { id } },
+      body: { firstStudentId, secondStudentId },
+    }),
+  );
+}
+
+export function extendTurn(
+  id: string,
+  studentId: string,
+  minutes: number,
+): Promise<{ endsAt: string }> {
+  return answerOf(
+    studioApi.POST('/api/planner/reservations/{id}/live/extend', {
+      params: { path: { id } },
+      body: { studentId, minutes },
+    }),
+  );
+}
+
+export function giveSpareMinutes(
+  id: string,
+  studentId: string,
+  minutes: number,
+): Promise<{ endsAt: string }> {
+  return answerOf(
+    studioApi.POST('/api/planner/reservations/{id}/live/spare', {
+      params: { path: { id } },
+      body: { studentId, minutes },
+    }),
+  );
+}
+
+export function saveAttendance(
+  id: string,
+  entries: AttendanceEntry[],
+  confirm: boolean,
+): Promise<Attendance> {
+  return answerOf(
+    studioApi.PUT('/api/planner/reservations/{id}/attendance', {
+      params: { path: { id } },
+      body: { entries, confirm },
+    }),
+  );
+}
+
+export const liveStatusLabels: Record<LiveStudent['status'], string> = {
+  not_joined: 'Not joined',
+  on_cpu: 'On CPU',
+  on_gpu: 'On GPU',
+  waiting: 'Waiting',
+  stuck: 'Stuck',
+  finished: 'Finished',
+};

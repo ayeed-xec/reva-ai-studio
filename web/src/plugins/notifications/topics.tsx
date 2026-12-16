@@ -5,6 +5,7 @@ const topicNames: Readonly<Record<string, string>> = {
   'finetune.run_finished': 'Fine-tune run finished',
   'gateway.budget_warning': 'Class model allowance running low',
   'grading.released': 'Grade released',
+  'decisions.mentor_message': 'Message from your mentor',
   'models.request_decided': 'Model request answered',
   'notifications.test': 'Test message',
   'people.request_decided': 'Access request answered',

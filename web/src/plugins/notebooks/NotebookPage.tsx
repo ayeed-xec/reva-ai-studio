@@ -43,6 +43,7 @@ import { NotebookAiPanel } from './NotebookAiPanel';
 import { MachineDialog, machineName, minutesLine, remember, startingMachine } from './MachineDialog';
 import { CommandBar, ContentsPanel, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
 import { SaveVersionDialog } from './SaveVersionDialog';
+import { MentorMessages } from './MentorMessages';
 import { Sections, SeatPanel } from './SeatPanel';
 import { SolutionButton } from './SolutionButton';
 import { VersionsPanel } from './VersionsPanel';
@@ -435,6 +436,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           </>
         }
       />
+      <MentorMessages lab={lab} />
       {notebook.gpu_follows_turns === true ? <SeatPanel lab={lab} /> : null}
       {!onServer && notebook.datasets_too_large ? (
         <p role="status" className="rounded-box bg-warn-bg px-3 py-2 text-sm text-warn">

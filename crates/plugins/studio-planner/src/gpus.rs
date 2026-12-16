@@ -81,6 +81,11 @@ impl GpuForm {
                 "Say which node the GPU is in.".to_owned(),
             ));
         }
+        if self.gpu_index > 255 {
+            return Err(PlannerError::Invalid(
+                "The GPU number on the node must be between 0 and 255.".to_owned(),
+            ));
+        }
         if self.memory_gb == 0 || self.memory_gb > 4096 {
             return Err(PlannerError::Invalid(
                 "GPU memory must be between 1 and 4096 GB.".to_owned(),
@@ -121,6 +126,14 @@ pub fn planned_shares(
             }
             Ok(vec![settings.share_gb; usize::try_from(count).unwrap_or(0)])
         }
+    }
+}
+
+pub fn plannable(role: GpuRole, settings: &PlannerSettings) -> bool {
+    match role {
+        GpuRole::StudentLab => true,
+        GpuRole::Research => settings.labs_borrow_research_gpu,
+        GpuRole::AiAnswers => false,
     }
 }
 

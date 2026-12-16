@@ -58,10 +58,10 @@ fn signed(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
-struct Stored {
-    reservation: Reservation,
-    requested_by: Uuid,
-    lab: Option<(Uuid, i32)>,
+pub(crate) struct Stored {
+    pub(crate) reservation: Reservation,
+    pub(crate) requested_by: Uuid,
+    pub(crate) lab: Option<(Uuid, i32)>,
 }
 
 fn reservation_of(row: &PgRow) -> Result<Stored, PlannerError> {
@@ -256,6 +256,11 @@ async fn load_calendar(
             .push((row.try_get("starts_at")?, row.try_get("ends_at")?));
     }
     Ok(calendar)
+}
+
+pub async fn plannable_shares(ctx: Ctx<'_>) -> Result<Vec<String>, PlannerError> {
+    let settings = settings(ctx).await?;
+    shares(ctx, &settings).await
 }
 
 async fn shares(ctx: Ctx<'_>, settings: &PlannerSettings) -> Result<Vec<String>, PlannerError> {
@@ -1029,7 +1034,7 @@ pub async fn calendar(
     Ok(shown)
 }
 
-async fn stored(ctx: Ctx<'_>, id: Uuid) -> Result<Stored, PlannerError> {
+pub(crate) async fn stored(ctx: Ctx<'_>, id: Uuid) -> Result<Stored, PlannerError> {
     let pool = ctx.pool;
     let row = sqlx::query(&format!(
         "SELECT {RESERVATION_COLUMNS} FROM planner_reservations WHERE id = $1"
@@ -1402,7 +1407,7 @@ async fn locked_state(connection: &mut PgConnection, id: Uuid) -> Result<State, 
     )
 }
 
-async fn may_see_batch(
+pub(crate) async fn may_see_batch(
     ctx: Ctx<'_>,
     actor: Actor,
     cohort: Option<Uuid>,
@@ -1440,4 +1445,59 @@ pub(crate) async fn audit(
     .await?;
     studio_db::store::finish_audit(&mut *connection, id, 200, now).await?;
     Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PracticeSummary {
+    pub week_minutes: u32,
+    pub used_minutes: u32,
+    pub remaining_minutes: u32,
+    #[serde(with = "time::serde::rfc3339")]
+    pub week_starts_at: OffsetDateTime,
+    pub requests: Vec<Reservation>,
+}
+
+pub async fn practice(
+    ctx: Ctx<'_>,
+    actor: Actor,
+    now: OffsetDateTime,
+) -> Result<PracticeSummary, PlannerError> {
+    let settings = settings(ctx).await?;
+    let week = week_start(now);
+    let windows: Vec<(OffsetDateTime, OffsetDateTime)> = sqlx::query_as(
+        "SELECT starts_at, ends_at FROM planner_reservations
+         WHERE user_id = $1 AND kind = 'practice' AND state IN ('requested', 'confirmed', 'finished')
+           AND starts_at >= $2 AND starts_at < $3",
+    )
+    .bind(actor.id)
+    .bind(week)
+    .bind(week + Duration::weeks(1))
+    .fetch_all(ctx.pool)
+    .await?;
+    let used: i64 = windows
+        .iter()
+        .map(|(from, to)| (*to - *from).whole_minutes())
+        .sum();
+    let used = u32::try_from(used).unwrap_or(u32::MAX);
+    let rows = sqlx::query(&format!(
+        "SELECT {RESERVATION_COLUMNS} FROM planner_reservations
+         WHERE requested_by = $1 AND kind IN ('practice', 'personal', 'catch_up') AND ends_at > $2
+         ORDER BY starts_at DESC, created_at DESC LIMIT 50"
+    ))
+    .bind(actor.id)
+    .bind(now - Duration::days(30))
+    .fetch_all(ctx.pool)
+    .await?;
+    let requests = rows
+        .iter()
+        .map(|row| reservation_of(row).map(|stored| stored.reservation))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(PracticeSummary {
+        week_minutes: settings.practice_minutes_per_week,
+        used_minutes: used,
+        remaining_minutes: settings.practice_minutes_per_week.saturating_sub(used),
+        week_starts_at: week,
+        requests,
+    })
 }

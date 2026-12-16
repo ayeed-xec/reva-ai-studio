@@ -2,8 +2,9 @@ use sqlx::{PgConnection, Row};
 use time::OffsetDateTime;
 
 use crate::error::PlannerError;
-use crate::gpus::{Gpu, GpuForm, GpuRole, Share, ShareChange, planned_shares, share_id};
+use crate::gpus::{Gpu, GpuForm, GpuRole, Share, ShareChange, plannable, planned_shares, share_id};
 use crate::service::{self, Actor, Ctx};
+use crate::settings::PlannerSettings;
 
 const BOOKED: &str = "state IN ('planned', 'notified', 'active') AND ends_at > $2";
 
@@ -36,18 +37,32 @@ fn clip(text: &str) -> String {
     text.chars().take(300).collect()
 }
 
+fn missing() -> PlannerError {
+    PlannerError::NotFound("There is no such GPU.".to_owned())
+}
+
 pub async fn list(ctx: Ctx<'_>, now: OffsetDateTime) -> Result<Vec<Gpu>, PlannerError> {
     let mut connection = ctx.pool.acquire().await?;
+    gpus_on(&mut connection, None, now).await
+}
+
+async fn gpus_on(
+    connection: &mut PgConnection,
+    only: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<Vec<Gpu>, PlannerError> {
     let rows = sqlx::query(
-        "SELECT id, node, gpu_index, memory_gb, role::text AS role, in_service FROM planner_gpus ORDER BY node, gpu_index",
+        "SELECT id, node, gpu_index, memory_gb, role::text AS role, in_service FROM planner_gpus
+         WHERE $1::text IS NULL OR id = $1 ORDER BY node, gpu_index",
     )
+    .bind(only)
     .fetch_all(&mut *connection)
     .await?;
     let mut gpus = Vec::with_capacity(rows.len());
     for row in rows {
         let id: String = row.try_get("id")?;
         let role: String = row.try_get("role")?;
-        let shares = shares_of(&mut connection, &id, now).await?;
+        let shares = shares_of(connection, &id, now).await?;
         gpus.push(Gpu {
             node: row.try_get("node")?,
             gpu_index: unsigned(row.try_get("gpu_index")?),
@@ -59,6 +74,18 @@ pub async fn list(ctx: Ctx<'_>, now: OffsetDateTime) -> Result<Vec<Gpu>, Planner
         });
     }
     Ok(gpus)
+}
+
+async fn gpu_on(
+    connection: &mut PgConnection,
+    id: &str,
+    now: OffsetDateTime,
+) -> Result<Gpu, PlannerError> {
+    gpus_on(connection, Some(id), now)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(missing)
 }
 
 async fn shares_of(
@@ -90,17 +117,35 @@ async fn shares_of(
 }
 
 pub async fn one(ctx: Ctx<'_>, id: &str, now: OffsetDateTime) -> Result<Gpu, PlannerError> {
-    list(ctx, now)
-        .await?
-        .into_iter()
-        .find(|gpu| gpu.id == id)
-        .ok_or_else(|| PlannerError::NotFound("There is no such GPU.".to_owned()))
+    let mut connection = ctx.pool.acquire().await?;
+    gpu_on(&mut connection, id, now).await
+}
+
+async fn settings_under_lock(ctx: Ctx<'_>) -> Result<PlannerSettings, PlannerError> {
+    service::settings(ctx).await
 }
 
 fn refuse_booked(booked: u32, what: &str) -> PlannerError {
     PlannerError::Conflict(format!(
         "{what} has {booked} confirmed turns now or later. Move or cancel them first, or give a reason to override; the turns are kept and the override is recorded."
     ))
+}
+
+async fn place_taken(
+    connection: &mut PgConnection,
+    form: &GpuForm,
+    except: Option<&str>,
+) -> Result<bool, PlannerError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM planner_gpus
+         WHERE (id = $1 AND $4::text IS NULL) OR (node = $2 AND gpu_index = $3 AND ($4::text IS NULL OR id <> $4)))",
+    )
+    .bind(&form.id)
+    .bind(form.node.trim())
+    .bind(signed(form.gpu_index))
+    .bind(except)
+    .fetch_one(&mut *connection)
+    .await?)
 }
 
 pub async fn add(
@@ -110,17 +155,10 @@ pub async fn add(
     now: OffsetDateTime,
 ) -> Result<Gpu, PlannerError> {
     form.check()?;
-    let settings = service::settings(ctx).await?;
-    let sizes = planned_shares(form.role, form.memory_gb, &settings)?;
     let mut transaction = service::locked_transaction(ctx.pool).await?;
-    let taken: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM planner_gpus WHERE id = $1 OR (node = $2 AND gpu_index = $3))")
-            .bind(&form.id)
-            .bind(form.node.trim())
-            .bind(signed(form.gpu_index))
-            .fetch_one(&mut *transaction)
-            .await?;
-    if taken {
+    let settings = settings_under_lock(ctx).await?;
+    let sizes = planned_shares(form.role, form.memory_gb, &settings)?;
+    if place_taken(&mut transaction, form, None).await? {
         return Err(PlannerError::Conflict(
             "A GPU with this name, or this node and index, already exists.".to_owned(),
         ));
@@ -147,8 +185,9 @@ pub async fn add(
         now,
     )
     .await?;
+    let gpu = gpu_on(&mut transaction, &form.id, now).await?;
     transaction.commit().await?;
-    one(ctx, &form.id, now).await
+    Ok(gpu)
 }
 
 async fn write_shares(
@@ -160,7 +199,7 @@ async fn write_shares(
         sqlx::query(
             "INSERT INTO planner_shares (id, gpu_id, share_index, memory_gb, in_service)
              VALUES ($1, $2, $3, $4, true)
-             ON CONFLICT (gpu_id, share_index) DO UPDATE SET memory_gb = EXCLUDED.memory_gb, in_service = true",
+             ON CONFLICT (gpu_id, share_index) DO UPDATE SET memory_gb = EXCLUDED.memory_gb",
         )
         .bind(share_id(gpu, index))
         .bind(gpu)
@@ -190,13 +229,37 @@ pub async fn edit(
     if form.id != id {
         return Err(PlannerError::Invalid("A GPU cannot be renamed.".to_owned()));
     }
-    let before = one(ctx, id, now).await?;
+    let mut transaction = service::locked_transaction(ctx.pool).await?;
+    let settings = settings_under_lock(ctx).await?;
+    let before = gpu_on(&mut transaction, id, now).await?;
+    if place_taken(&mut transaction, form, Some(id)).await? {
+        return Err(PlannerError::Conflict(
+            "Another GPU already uses this node and GPU number.".to_owned(),
+        ));
+    }
+    let memory_changed = before.memory_gb != form.memory_gb;
+    if memory_changed {
+        let in_use: u32 = before
+            .shares
+            .iter()
+            .filter(|share| share.in_service)
+            .map(|share| share.memory_gb)
+            .sum();
+        if in_use > form.memory_gb {
+            return Err(PlannerError::Invalid(format!(
+                "The shares in service use {in_use} GB, more than {} GB. Lower the share size in the settings and make the shares again first.",
+                form.memory_gb
+            )));
+        }
+        planned_shares(form.role, form.memory_gb, &settings)?;
+    }
     let booked: u32 = before.shares.iter().map(|share| share.booked_turns).sum();
-    let leaving = before.in_service && !form.in_service;
+    let out_of_service = before.in_service && !form.in_service;
+    let out_of_pool = plannable(before.role, &settings) && !plannable(form.role, &settings);
+    let leaving = out_of_service || out_of_pool || memory_changed;
     if leaving && booked > 0 && form.reason().is_none() {
         return Err(refuse_booked(booked, "This GPU"));
     }
-    let mut transaction = service::locked_transaction(ctx.pool).await?;
     sqlx::query(
         "UPDATE planner_gpus SET node = $2, gpu_index = $3, memory_gb = $4, role = $5::planner_gpu_role, in_service = $6, updated_at = $7 WHERE id = $1",
     )
@@ -209,7 +272,6 @@ pub async fn edit(
     .bind(now)
     .execute(&mut *transaction)
     .await?;
-    let path = format!("/api/planner/gpus/{id}");
     let mut notes = Vec::new();
     if before.role != form.role {
         notes.push(format!(
@@ -218,23 +280,34 @@ pub async fn edit(
             role_text(form.role)
         ));
     }
-    if leaving {
-        notes.push(match form.reason() {
-            Some(reason) if booked > 0 => format!(
-                "took GPU {id} out of service over {booked} confirmed turns: {}",
-                clip(reason)
-            ),
-            _ => format!("took GPU {id} out of service"),
-        });
+    if memory_changed {
+        notes.push(format!(
+            "changed GPU {id} memory: {} GB became {} GB",
+            before.memory_gb, form.memory_gb
+        ));
+    }
+    if out_of_service {
+        notes.push(format!("took GPU {id} out of service"));
     }
     if notes.is_empty() {
         notes.push(format!("edited GPU {id}"));
     }
+    if leaving
+        && booked > 0
+        && let Some(reason) = form.reason()
+    {
+        notes.push(format!(
+            "override on GPU {id} over {booked} confirmed turns: {}",
+            clip(reason)
+        ));
+    }
+    let path = format!("/api/planner/gpus/{id}");
     for note in notes {
         service::audit(&mut transaction, actor.id, &path, &note, now).await?;
     }
+    let gpu = gpu_on(&mut transaction, id, now).await?;
     transaction.commit().await?;
-    one(ctx, id, now).await
+    Ok(gpu)
 }
 
 pub async fn regenerate(
@@ -244,15 +317,16 @@ pub async fn regenerate(
     change: &ShareChange,
     now: OffsetDateTime,
 ) -> Result<Gpu, PlannerError> {
-    let gpu = one(ctx, id, now).await?;
-    let settings = service::settings(ctx).await?;
+    let mut transaction = service::locked_transaction(ctx.pool).await?;
+    let settings = settings_under_lock(ctx).await?;
+    let gpu = gpu_on(&mut transaction, id, now).await?;
     let sizes = planned_shares(gpu.role, gpu.memory_gb, &settings)?;
     let disturbed: u32 = gpu
         .shares
         .iter()
         .filter(|share| {
             let index = usize::try_from(share.share_index).unwrap_or(usize::MAX);
-            share.in_service && sizes.get(index).is_none_or(|size| *size != share.memory_gb)
+            sizes.get(index).is_none_or(|size| *size != share.memory_gb)
         })
         .map(|share| share.booked_turns)
         .sum();
@@ -262,7 +336,6 @@ pub async fn regenerate(
             "A share that would change or be removed",
         ));
     }
-    let mut transaction = service::locked_transaction(ctx.pool).await?;
     write_shares(&mut transaction, id, &sizes).await?;
     let note = match change.reason() {
         Some(reason) if disturbed > 0 => format!(
@@ -280,8 +353,9 @@ pub async fn regenerate(
         now,
     )
     .await?;
+    let gpu = gpu_on(&mut transaction, id, now).await?;
     transaction.commit().await?;
-    one(ctx, id, now).await
+    Ok(gpu)
 }
 
 pub async fn change_share(
@@ -291,12 +365,13 @@ pub async fn change_share(
     change: &ShareChange,
     now: OffsetDateTime,
 ) -> Result<Gpu, PlannerError> {
+    let mut transaction = service::locked_transaction(ctx.pool).await?;
     let gpu: Option<String> = sqlx::query_scalar("SELECT gpu_id FROM planner_shares WHERE id = $1")
         .bind(share)
-        .fetch_optional(ctx.pool)
+        .fetch_optional(&mut *transaction)
         .await?;
     let gpu = gpu.ok_or_else(|| PlannerError::NotFound("There is no such share.".to_owned()))?;
-    let current = one(ctx, &gpu, now).await?;
+    let current = gpu_on(&mut transaction, &gpu, now).await?;
     let Some(before) = current.shares.iter().find(|item| item.id == share) else {
         return Err(PlannerError::NotFound("There is no such share.".to_owned()));
     };
@@ -305,7 +380,6 @@ pub async fn change_share(
     if leaving && before.booked_turns > 0 && change.reason().is_none() {
         return Err(refuse_booked(before.booked_turns, "This share"));
     }
-    let mut transaction = service::locked_transaction(ctx.pool).await?;
     sqlx::query("UPDATE planner_shares SET in_service = $2 WHERE id = $1")
         .bind(share)
         .bind(wanted)
@@ -329,6 +403,7 @@ pub async fn change_share(
         now,
     )
     .await?;
+    let gpu = gpu_on(&mut transaction, &gpu, now).await?;
     transaction.commit().await?;
-    one(ctx, &gpu, now).await
+    Ok(gpu)
 }

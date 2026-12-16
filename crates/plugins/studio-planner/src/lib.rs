@@ -6,6 +6,8 @@ pub mod directory;
 pub mod error;
 pub mod gpus;
 mod http;
+pub mod live;
+mod live_http;
 pub mod plan;
 pub mod seat_jobs;
 pub mod seats;
@@ -36,6 +38,32 @@ impl Planner {
     }
 }
 
+fn gpu_routes(routes: Routes, wired: &http::Wired) -> Routes {
+    routes
+        .route(
+            "/gpus",
+            MANAGE,
+            get(http::list_gpus)
+                .post(http::add_gpu)
+                .layer(wired.clone()),
+        )
+        .route(
+            "/gpus/{id}",
+            MANAGE,
+            put(http::edit_gpu).layer(wired.clone()),
+        )
+        .route(
+            "/gpus/{id}/shares",
+            MANAGE,
+            post(http::regenerate_shares).layer(wired.clone()),
+        )
+        .route(
+            "/shares/{id}",
+            MANAGE,
+            put(http::change_share).layer(wired.clone()),
+        )
+}
+
 impl Plugin for Planner {
     fn id(&self) -> &'static str {
         "planner"
@@ -57,7 +85,7 @@ impl Plugin for Planner {
         let wired = Extension(Arc::new(http::Wiring {
             directory: Arc::clone(&self.directory),
         }));
-        Routes::new()
+        gpu_routes(Routes::new(), &wired)
             .route("/preview", BOOK, post(http::preview).layer(wired.clone()))
             .route("/labs", BOOK, post(http::labs).layer(wired.clone()))
             .route(
@@ -96,27 +124,48 @@ impl Plugin for Planner {
                     .put(http::put_rules)
                     .layer(wired.clone()),
             )
+            .route("/live", BOOK, get(live_http::classes).layer(wired.clone()))
             .route(
-                "/gpus",
-                MANAGE,
-                get(http::list_gpus)
-                    .post(http::add_gpu)
+                "/reservations/{id}/live",
+                BOOK,
+                get(live_http::live).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/messages",
+                BOOK,
+                post(live_http::message).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/swap",
+                BOOK,
+                post(live_http::swap).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/extend",
+                BOOK,
+                post(live_http::extend).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/spare",
+                BOOK,
+                post(live_http::spare).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/attendance",
+                BOOK,
+                get(live_http::attendance)
+                    .put(live_http::save_attendance)
                     .layer(wired.clone()),
             )
             .route(
-                "/gpus/{id}",
-                MANAGE,
-                put(http::edit_gpu).layer(wired.clone()),
+                "/messages",
+                VIEW,
+                get(live_http::my_messages).layer(wired.clone()),
             )
             .route(
-                "/gpus/{id}/shares",
-                MANAGE,
-                post(http::regenerate_shares).layer(wired.clone()),
-            )
-            .route(
-                "/shares/{id}",
-                MANAGE,
-                put(http::change_share).layer(wired.clone()),
+                "/practice",
+                REQUEST,
+                get(live_http::practice).layer(wired.clone()),
             )
     }
 
@@ -130,6 +179,12 @@ impl Plugin for Planner {
                 section: "Teaching",
                 label: "Timetable and booking",
                 path: "/planner/booking",
+                permission: BOOK,
+            },
+            NavEntry {
+                section: "Teaching",
+                label: "Live class",
+                path: "/planner/live",
                 permission: BOOK,
             },
             NavEntry {
