@@ -231,20 +231,30 @@ test('admin sees who did what and why in the audit log', async (t) => {
   await withPage(admin(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Audit log' }).click();
     await page.getByRole('heading', { name: 'Audit log', level: 1 }).waitFor();
-    const filter = page.getByRole('form', { name: 'Filter the audit log' });
-    await filter.getByLabel('Who', { exact: true }).selectOption({ label: admin().display_name });
-    const submit = filter.getByRole('button').first();
-    if (await submit.isVisible()) {
-      await submit.click();
-    }
-    const table = page.getByRole('table').first();
-    await table.getByText(admin().display_name).first().waitFor();
     for (const { what, entry } of expected) {
+      const filter = page.getByRole('form', { name: 'Filter the audit log' });
+      await filter.getByLabel('Who', { exact: true }).selectOption({ label: admin().display_name });
+      await filter.getByLabel('Action', { exact: true }).fill(`${entry.method} ${entry.path}`);
+      await filter.getByRole('button').first().click();
+      const table = page.getByRole('table').first();
       const row = table
         .getByRole('row')
         .filter({ hasText: admin().display_name })
         .filter({ has: page.getByRole('cell', { name: entry.summary, exact: true }) });
-      assert.ok((await row.count()) >= 1, `the audit log shows ${what} as "${entry.summary}" by ${admin().display_name}`);
+      const detail = table.getByText(`${entry.method} ${entry.path} · request ${entry.request_id}`);
+      const older = page.getByRole('button', { name: 'Show older entries' });
+      let shown = false;
+      for (let pageNumber = 0; !shown && pageNumber < 10; pageNumber += 1) {
+        shown = await detail
+          .waitFor({ timeout: 5000 })
+          .then(() => true)
+          .catch(() => false);
+        if (!shown && (await older.isVisible())) {
+          await older.click();
+        }
+      }
+      assert.ok(shown, `the audit log lists the entry of ${what} (request ${entry.request_id})`);
+      await row.first().waitFor();
     }
   });
   const reasoned = await api.get('/api/planner/calendar?from=' + encodeURIComponent(daysAhead(8, 0).toISOString()) + '&to=' + encodeURIComponent(daysAhead(11, 0).toISOString()));

@@ -189,7 +189,14 @@ test('lab notebook: notice five minutes before the GPU turn, then the student gi
   const person = students().find((item) => item.display_name === named.name);
   assert.ok(person, `${named.name} is a generated student account`);
   const first = { person, api: await Api.signIn(person) };
-  const notified = await first.api.expect(200, 'POST', `/api/notebooks/labs/${lab}/seat`);
+  let notified = null;
+  while (Date.now() < startsAt.getTime() - 30000) {
+    notified = await first.api.expect(200, 'POST', `/api/notebooks/labs/${lab}/seat`);
+    if (notified.phase === 'notified') {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
   assert.equal(notified.phase, 'notified', `the first-group student is told about the turn ahead: ${JSON.stringify(notified)}`);
   assert.equal(new Date(notified.starts_at).getTime(), startsAt.getTime());
   saveState({ liveReservation: reservation.id, liveStudent: person.username });
