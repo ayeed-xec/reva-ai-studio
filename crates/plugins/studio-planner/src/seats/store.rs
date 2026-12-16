@@ -98,6 +98,12 @@ fn live_turn(row: &PgRow) -> Result<LiveTurn, PlannerError> {
 }
 
 async fn lock_seats(connection: &mut PgConnection) -> Result<(), PlannerError> {
+    sqlx::query("SET LOCAL lock_timeout = '4s'")
+        .execute(&mut *connection)
+        .await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('planner_calendar'))")
+        .execute(&mut *connection)
+        .await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('planner_seats'))")
         .execute(&mut *connection)
         .await?;
