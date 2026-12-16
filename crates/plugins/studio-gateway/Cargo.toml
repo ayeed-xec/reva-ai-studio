@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+studio-auth = { path = "../../studio-auth" }
 async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -26,7 +27,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 reqwest.workspace = true
-studio-auth = { path = "../../studio-auth" }
 studio-cluster = { path = "../../studio-cluster" }
 studio-db = { path = "../../studio-db" }
 studio-observability = { path = "../../studio-observability" }

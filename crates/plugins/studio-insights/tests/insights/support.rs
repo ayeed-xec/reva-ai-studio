@@ -100,6 +100,31 @@ impl Studio {
         Ok(id)
     }
 
+    pub async fn grant(&self, user: Uuid, role: &str) -> TestResult {
+        sqlx::query(
+            "INSERT INTO role_assignments (id, user_id, role_id, scope, source)
+             SELECT $1, $2, id, 'global', 'admin' FROM roles WHERE key = $3",
+        )
+        .bind(Uuid::now_v7())
+        .bind(user)
+        .bind(role)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
+    pub async fn revoke(&self, user: Uuid, role: &str) -> TestResult {
+        sqlx::query(
+            "UPDATE role_assignments SET expires_at = '2000-01-01T00:00:00Z'
+             WHERE user_id = $1 AND role_id = (SELECT id FROM roles WHERE key = $2)",
+        )
+        .bind(user)
+        .bind(role)
+        .execute(self.pool())
+        .await?;
+        Ok(())
+    }
+
     pub async fn person(
         &self,
         name: &str,

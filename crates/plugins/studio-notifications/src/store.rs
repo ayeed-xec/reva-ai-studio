@@ -410,3 +410,14 @@ pub(crate) async fn mark_read(
     .await?;
     Ok(())
 }
+
+pub(crate) async fn clear_attachments(
+    executor: impl PgExecutor<'_>,
+    delivery: DeliveryId,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE notifications_deliveries SET attachments = NULL WHERE id = $1")
+        .bind(delivery.as_uuid())
+        .execute(executor)
+        .await?;
+    Ok(())
+}

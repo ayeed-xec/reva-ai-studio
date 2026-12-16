@@ -132,5 +132,36 @@ async fn files_travel_with_the_mail() -> TestResult {
     assert_eq!(attached.len(), 1);
     assert_eq!(attached[0].1[0].file_name, "weekly-report.pdf");
     assert_eq!(attached[0].1[0].bytes, b"%PDF-1.5".to_vec());
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notifications_deliveries WHERE attachments IS NOT NULL",
+    )
+    .fetch_one(studio.state.db.pool())
+    .await?;
+    assert_eq!(kept, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn files_over_the_limit_are_left_off_and_the_message_still_goes() -> TestResult {
+    let studio = studio().await?;
+    let person = studio
+        .student(studio.batch, "r5", "Fixture Student", true)
+        .await?
+        .ok_or("no account")?;
+    let mut request = approved(UserId::from_uuid(person.as_uuid()));
+    request.reference = "too-big".to_owned();
+
+    studio.state.publish(&NotificationWithFiles {
+        request,
+        files: vec![AttachedFile {
+            file_name: "huge.pdf".to_owned(),
+            content_type: "application/pdf".to_owned(),
+            bytes: vec![0; 10 * 1024 * 1024 + 1],
+        }],
+    });
+    let sent = studio.settle().await?;
+
+    assert_eq!(sent.len(), 1);
+    assert_eq!(studio.notifier.sent_with_attachments().len(), 0);
     Ok(())
 }

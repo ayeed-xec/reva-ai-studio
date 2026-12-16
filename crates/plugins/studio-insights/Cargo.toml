@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+studio-auth = { path = "../../studio-auth" }
 axum.workspace = true
 futures.workspace = true
 lopdf.workspace = true
@@ -23,7 +24,6 @@ zip.workspace = true
 
 [dev-dependencies]
 calamine.workspace = true
-studio-auth = { path = "../../studio-auth" }
 tower.workspace = true
 studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes"] }

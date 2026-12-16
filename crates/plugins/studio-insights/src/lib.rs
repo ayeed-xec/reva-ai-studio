@@ -100,6 +100,21 @@ impl Plugin for Insights {
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
-        refresh::handlers(&self.inference)
+        let mut handlers = refresh::handlers(&self.inference);
+        handlers.push(JobHandler::new(
+            |job: ForgetDisabled, state: PluginState| async move {
+                weekly::forget(&state, job.0.user).await
+            },
+        ));
+        handlers
     }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub(crate) struct ForgetDisabled(pub(crate) studio_plugin::events::DisabledAccountJob);
+
+impl studio_plugin::Job for ForgetDisabled {
+    const KIND: &'static str = studio_plugin::events::STOP_REPORT_MAIL_JOB;
+    const MAX_ATTEMPTS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN.saturating_add(19);
 }

@@ -21,6 +21,7 @@ use crate::store::Kept;
 use crate::store::{self, DeliveryRow, NewDelivery, PreferencesRow, Settlement, TemplateRow};
 
 const DELIVERY_LOG_LENGTH: i64 = 200;
+pub(crate) const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 const TEST_TOPIC: &str = "notifications.test";
 
 struct Destination {
@@ -52,8 +53,15 @@ pub(crate) async fn request_delivery_with_files(
     state: &PluginState,
     request: NotificationWithFiles,
 ) -> Result<(), NotificationsError> {
-    let files = inbox::encode_files(&request.files);
-    queue(state, request.request, false, Some(files)).await
+    let size: usize = request.files.iter().map(|file| file.bytes.len()).sum();
+    let files = (size <= MAX_ATTACHMENT_BYTES).then(|| inbox::encode_files(&request.files));
+    if files.is_none() {
+        tracing::warn!(
+            size,
+            "attachments over the size limit were left off a notification"
+        );
+    }
+    queue(state, request.request, false, files).await
 }
 
 pub(crate) async fn send_test(
@@ -221,6 +229,7 @@ pub(crate) async fn deliver(
                 now,
             };
             store::settle_delivery(pool, id, &settlement).await?;
+            store::clear_attachments(pool, id).await?;
             Ok(())
         }
         Attempt::Failed {
@@ -260,6 +269,9 @@ pub(crate) async fn deliver(
                 now,
             };
             store::settle_delivery(pool, id, &settlement).await?;
+            if next != DeliveryState::Retrying {
+                store::clear_attachments(pool, id).await?;
+            }
             if next == DeliveryState::Retrying {
                 Err(NotificationsError::Retrying(reason))
             } else {

@@ -259,11 +259,15 @@ pub(crate) async fn stop_for_disabled(
     state: &PluginState,
     user: UserId,
 ) -> Result<(), NotebookError> {
-    if let Some(hub) = shared.hub.as_ref() {
-        hub.stop(&hub_name(user)?).await?;
-        gpu_stopped(state, user).await;
-    }
-    Ok(())
+    let stopped = match shared.hub.as_ref() {
+        Some(hub) => hub
+            .stop(&hub_name(user)?)
+            .await
+            .map_err(NotebookError::from),
+        None => Ok(()),
+    };
+    gpu_stopped(state, user).await;
+    stopped
 }
 
 async fn gpu_stopped(state: &PluginState, user: UserId) {

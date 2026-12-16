@@ -4,14 +4,14 @@ use std::time::Duration;
 use axum::Extension;
 use axum::body::Body;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{FromRequestParts, Request};
+use axum::extract::{FromRequestParts, Request, State};
 use axum::http::header::{AUTHORIZATION, HOST, SEC_WEBSOCKET_PROTOCOL, UPGRADE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use axum::routing::MethodFilter;
 use futures::{SinkExt, StreamExt};
-use studio_plugin::{Caller, Problem};
+use studio_plugin::{Caller, PluginState, Problem};
 use studio_ports::value::SecretText;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -48,9 +48,14 @@ type ServerSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 pub(crate) async fn forward(
     Extension(shared): Extension<Arc<Shared>>,
+    State(state): State<PluginState>,
     caller: Caller,
     request: Request,
 ) -> Response {
+    match studio_auth::service::is_turned_off(state.db.pool(), caller.user().as_uuid()).await {
+        Ok(false) => {}
+        Ok(true) | Err(_) => return Problem::from(NotebookError::NotYours).into_response(),
+    }
     match open(&shared, &caller, request).await {
         Ok(response) => response,
         Err(error) => Problem::from(error).into_response(),

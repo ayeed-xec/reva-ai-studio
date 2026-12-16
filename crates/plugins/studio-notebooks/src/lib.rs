@@ -21,7 +21,7 @@ use axum::handler::Handler;
 use axum::routing::{get, on, post};
 use studio_plugin::events::{AccountDisabled, NotebookSubmitted};
 use studio_plugin::{
-    Clock, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
+    Clock, JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
 };
 use studio_ports::blobs::BlobStore;
 use studio_ports::datasets::DatasetLibrary;
@@ -229,6 +229,16 @@ impl Plugin for Notebooks {
         ]
     }
 
+    fn jobs(&self) -> Vec<JobHandler> {
+        let shared = Arc::clone(&self.shared);
+        vec![JobHandler::new(
+            move |job: StopDisabled, state: PluginState| {
+                let shared = Arc::clone(&shared);
+                async move { http::stop_for_disabled(&shared, &state, job.0.user).await }
+            },
+        )]
+    }
+
     fn subscriptions(&self) -> Vec<Subscription> {
         let shared = Arc::clone(&self.shared);
         let stopping = Arc::clone(&self.shared);
@@ -249,4 +259,13 @@ impl Plugin for Notebooks {
             ),
         ]
     }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub(crate) struct StopDisabled(pub(crate) studio_plugin::events::DisabledAccountJob);
+
+impl studio_plugin::Job for StopDisabled {
+    const KIND: &'static str = studio_plugin::events::STOP_NOTEBOOKS_JOB;
+    const MAX_ATTEMPTS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN.saturating_add(19);
 }

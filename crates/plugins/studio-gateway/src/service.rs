@@ -362,6 +362,12 @@ async fn grant(
             caps: personal.unwrap_or(settings.playground_caps),
         });
     };
+    if studio_auth::service::is_turned_off(pool, user.as_uuid())
+        .await
+        .map_err(|error| GatewayError::InvalidRequest(error.to_string()))?
+    {
+        return Err(GatewayError::InvalidLabToken);
+    }
     let found = store::token_grant(pool, &digest(secret), user, now)
         .await?
         .ok_or(GatewayError::InvalidLabToken)?;

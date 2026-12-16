@@ -20,7 +20,7 @@ use crate::refresh::InsightsError;
 use crate::report::unavailable;
 use crate::store::{self, BatchChoice, PersonWeek};
 use crate::summary::last_full_week;
-use crate::{VIEW, VIEW_PEOPLE};
+use crate::{VIEW, VIEW_PEOPLE, WEEKLY_REPORT};
 
 const TOPIC: &str = "insights.weekly_report";
 pub(crate) const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -358,14 +358,7 @@ pub(crate) async fn set_mail(
 ) -> Result<Json<ReportMail>, Problem> {
     let user = caller.user().as_uuid();
     let saved = if choice.subscribed {
-        store::subscribe_report(
-            state.db.pool(),
-            user,
-            caller.holds(VIEW),
-            caller.holds(VIEW_PEOPLE),
-            state.clock.now(),
-        )
-        .await
+        store::subscribe_report(state.db.pool(), user, state.clock.now()).await
     } else {
         store::unsubscribe_report(state.db.pool(), user).await
     };
@@ -379,10 +372,14 @@ pub(crate) async fn mail(state: &PluginState, week: &str) -> Result<(), Insights
     let pool = state.db.pool();
     let subscribers = store::report_subscribers(pool).await?;
     for subscriber in subscribers {
+        let Some(live) = live_rights(pool, subscriber.user_id, state.clock.now()).await? else {
+            store::unsubscribe_report(pool, subscriber.user_id).await?;
+            continue;
+        };
         let Ok(audience) = audience_of(
             pool,
-            subscriber.whole_studio,
-            subscriber.named,
+            live.whole_studio,
+            live.named,
             subscriber.user_id,
             None,
         )
@@ -422,4 +419,39 @@ pub(crate) async fn mail(state: &PluginState, week: &str) -> Result<(), Insights
 pub(crate) async fn forget(state: &PluginState, user: UserId) -> Result<(), InsightsError> {
     store::unsubscribe_report(state.db.pool(), user.as_uuid()).await?;
     Ok(())
+}
+
+struct LiveRights {
+    whole_studio: bool,
+    named: bool,
+}
+
+async fn live_rights(
+    pool: &PgPool,
+    user: Uuid,
+    now: time::OffsetDateTime,
+) -> Result<Option<LiveRights>, InsightsError> {
+    let principal = studio_auth::service::principal_of_user(
+        pool,
+        studio_auth::user::UserId::from_uuid(user),
+        now,
+    )
+    .await
+    .map_err(|error| InsightsError::Invalid(error.to_string()))?;
+    let Some(principal) = principal else {
+        return Ok(None);
+    };
+    let global = |permission: studio_plugin::Permission| {
+        principal
+            .grants
+            .iter()
+            .any(|grant| grant.permission == permission.name() && grant.scope.is_none())
+    };
+    if !global(WEEKLY_REPORT) {
+        return Ok(None);
+    }
+    Ok(Some(LiveRights {
+        whole_studio: global(VIEW),
+        named: global(VIEW_PEOPLE),
+    }))
 }

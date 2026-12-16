@@ -917,8 +917,6 @@ pub(crate) struct BatchChoice {
 #[derive(FromRow)]
 pub(crate) struct ReportSubscriber {
     pub(crate) user_id: Uuid,
-    pub(crate) whole_studio: bool,
-    pub(crate) named: bool,
 }
 
 pub(crate) async fn taught_batches(
@@ -960,7 +958,11 @@ pub(crate) async fn people_week(
     week: Date,
 ) -> Result<Vec<PersonWeek>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT p.pseudonym, p.display_name, p.role, p.cohorts,
+        "SELECT p.pseudonym, p.display_name, p.role,
+                CASE WHEN $1::uuid[] IS NULL THEN p.cohorts
+                     ELSE (SELECT string_agg(DISTINCT m.cohort, ', ' ORDER BY m.cohort)
+                           FROM insights_memberships m
+                           WHERE m.user_id = p.user_id AND m.cohort_id = ANY($1)) END AS cohorts,
                 COALESCE(sum(d.signins), 0)::bigint AS signins,
                 count(DISTINCT d.day) FILTER (WHERE d.signins + d.requests + d.chat_turns + d.lab_starts > 0)::bigint AS active_days,
                 COALESCE(sum(d.requests), 0)::bigint AS requests,
@@ -998,19 +1000,13 @@ pub(crate) async fn report_subscribed(pool: &PgPool, user: Uuid) -> Result<bool,
 pub(crate) async fn subscribe_report(
     pool: &PgPool,
     user: Uuid,
-    whole_studio: bool,
-    named: bool,
     now: OffsetDateTime,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO insights_report_subscribers (user_id, whole_studio, named, subscribed_at)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (user_id) DO UPDATE SET whole_studio = EXCLUDED.whole_studio,
-             named = EXCLUDED.named",
+        "INSERT INTO insights_report_subscribers (user_id, subscribed_at) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO NOTHING",
     )
     .bind(user)
-    .bind(whole_studio)
-    .bind(named)
     .bind(now)
     .execute(pool)
     .await?;
@@ -1028,9 +1024,7 @@ pub(crate) async fn unsubscribe_report(pool: &PgPool, user: Uuid) -> Result<(), 
 pub(crate) async fn report_subscribers(
     pool: &PgPool,
 ) -> Result<Vec<ReportSubscriber>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT user_id, whole_studio, named FROM insights_report_subscribers ORDER BY user_id",
-    )
-    .fetch_all(pool)
-    .await
+    sqlx::query_as("SELECT user_id FROM insights_report_subscribers ORDER BY user_id")
+        .fetch_all(pool)
+        .await
 }

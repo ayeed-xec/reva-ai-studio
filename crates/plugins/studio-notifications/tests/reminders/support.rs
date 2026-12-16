@@ -134,6 +134,14 @@ impl Studio {
         .await?)
     }
 
+    pub async fn topics_sent(&self) -> Result<Vec<String>, Box<dyn Error>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT topic FROM notifications_deliveries WHERE state = 'delivered' ORDER BY topic",
+        )
+        .fetch_all(self.database.db().pool())
+        .await?)
+    }
+
     pub async fn settle(&self) -> Result<Vec<Notification>, Box<dyn Error>> {
         let mut idle = 0;
         while idle < 4 {

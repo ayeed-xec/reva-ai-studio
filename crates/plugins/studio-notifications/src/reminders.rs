@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use studio_db::jobs::{JobId, NewJob};
-use studio_plugin::events::NotificationRequested;
 use studio_plugin::events::teaching::{GradesReleased, LabPublished};
+use studio_plugin::events::{Decision, DecisionKind, NotificationRequested};
 use studio_plugin::{Job, PluginState, UserId};
 use studio_ports::roster::{BatchId, PersonId, Roster};
 use studio_ports::submissions::{StudentProgress, Submissions};
@@ -125,7 +125,7 @@ pub(crate) async fn send(
             due_soon(state, classes, &job, row, due_at).await?,
         ),
         (Reminder::GradesReleased, _) => (
-            "teaching.grades_released",
+            DecisionKind::GradesReleased.topic(),
             at_one_time(students(classes.roster, job.batch).await?, now),
         ),
         (Reminder::NewLab | Reminder::DueSoon { .. }, None) => return Ok(()),
@@ -140,8 +140,17 @@ pub(crate) async fn send(
     for (person, time) in recipients {
         let recipient = UserId::from_uuid(person.as_uuid());
         let offset = service::preferences(state, recipient).await?.utc_offset;
-        service::request_delivery(
-            state,
+        let time = clock_text(time, offset);
+        let request = if matches!(job.reminder, Reminder::GradesReleased) {
+            Decision {
+                recipient,
+                kind: DecisionKind::GradesReleased,
+                reference: job.assignment.to_string(),
+                what: lab.clone(),
+                detail: format!("Grades for the lab {lab} were released to your batch on {time}."),
+            }
+            .notice()
+        } else {
             NotificationRequested {
                 recipient,
                 topic,
@@ -149,11 +158,11 @@ pub(crate) async fn send(
                 facts: BTreeMap::from([
                     ("lab", lab.clone()),
                     ("batch", batch_name.clone()),
-                    ("time", clock_text(time, offset)),
+                    ("time", time),
                 ]),
-            },
-        )
-        .await?;
+            }
+        };
+        service::request_delivery(state, request).await?;
     }
     Ok(())
 }

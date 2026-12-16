@@ -17,8 +17,6 @@ ALTER TABLE notifications_deliveries ADD COLUMN attachments jsonb;
 
 CREATE TABLE insights_report_subscribers (
     user_id uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    whole_studio boolean NOT NULL,
-    named boolean NOT NULL,
     subscribed_at timestamptz NOT NULL
 );
 
@@ -47,6 +45,6 @@ FROM (VALUES
     ('decisions.seat_given_away', 'Your seat was given to someone else: {{what}}', E'{{what}} was given to the next person waiting.\n\n{{detail}}'),
     ('decisions.batch_join_added', 'You were added to a batch', E'{{what}}\n\n{{detail}}'),
     ('decisions.batch_join_declined', 'Your batch request was declined', E'{{what}}\n\n{{detail}}'),
-    ('decisions.grades_released', 'Grades released: {{what}}', E'Grades for {{what}} are released.\n\n{{detail}}')
+    ('decisions.grades_released', 'Grades released: {{what}}', '{{detail}}')
 ) AS templates (topic, subject, body)
 ON CONFLICT (topic) DO NOTHING;

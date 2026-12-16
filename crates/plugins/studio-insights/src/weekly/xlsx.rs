@@ -132,7 +132,9 @@ fn column_name(mut index: usize) -> String {
 
 fn escape(text: &str) -> String {
     text.chars()
-        .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+        .filter(|c| {
+            (!c.is_control() || *c == '\n' || *c == '\t') && !matches!(c, '\u{FFFE}' | '\u{FFFF}')
+        })
         .fold(String::with_capacity(text.len()), |mut out, c| {
             match c {
                 '&' => out.push_str("&amp;"),
@@ -159,6 +161,6 @@ mod tests {
 
     #[test]
     fn text_is_escaped_for_xml() {
-        assert_eq!(escape("A & <B>\u{7}"), "A &amp; &lt;B&gt;");
+        assert_eq!(escape("A & <B>\u{7}\u{FFFE}\u{FFFF}"), "A &amp; &lt;B&gt;");
     }
 }

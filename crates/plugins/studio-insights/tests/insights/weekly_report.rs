@@ -169,33 +169,10 @@ async fn someone_who_mentors_no_batch_gets_no_report() -> TestResult {
 async fn the_weekly_job_mails_both_files_to_subscribers() -> TestResult {
     let studio = studio().await?;
     let classes = classes(&studio).await?;
-    sqlx::query(
-        "INSERT INTO insights_report_subscribers (user_id, whole_studio, named, subscribed_at)
-         VALUES ($1, false, true, now())",
-    )
-    .bind(classes.mentor_a)
-    .execute(studio.pool())
-    .await?;
+    studio.grant(classes.mentor_a, "faculty").await?;
+    subscribe(&studio, classes.mentor_a).await?;
 
-    studio_db::store::enqueue_job(
-        studio.pool(),
-        &NewJob {
-            id: JobId::generate(),
-            kind: "insights.mail_weekly_reports",
-            idempotency_key: WEEK,
-            payload: &json!({ "week": WEEK }),
-            max_attempts: NonZeroU32::MIN,
-            run_at: studio.state.clock.now(),
-        },
-    )
-    .await?;
-    studio.settle().await?;
-
-    let mailed = studio
-        .mailed
-        .lock()
-        .map_err(|error| error.to_string())?
-        .clone();
+    let mailed = run_weekly_mail(&studio).await?;
     assert_eq!(mailed.len(), 1);
     let request = &mailed[0].request;
     let files = &mailed[0].files;
@@ -215,5 +192,173 @@ async fn the_weekly_job_mails_both_files_to_subscribers() -> TestResult {
         vec!["Fixture Student One"]
     );
     lopdf::Document::load_mem(&files[1].bytes)?;
+    Ok(())
+}
+
+async fn subscribe(studio: &Studio, user: Uuid) -> TestResult {
+    sqlx::query(
+        "INSERT INTO insights_report_subscribers (user_id, subscribed_at) VALUES ($1, now())",
+    )
+    .bind(user)
+    .execute(studio.pool())
+    .await?;
+    Ok(())
+}
+
+async fn run_weekly_mail(
+    studio: &Studio,
+) -> Result<Vec<studio_plugin::events::NotificationWithFiles>, Box<dyn std::error::Error>> {
+    studio_db::store::enqueue_job(
+        studio.pool(),
+        &NewJob {
+            id: JobId::generate(),
+            kind: "insights.mail_weekly_reports",
+            idempotency_key: &Uuid::now_v7().to_string(),
+            payload: &json!({ "week": WEEK }),
+            max_attempts: NonZeroU32::MIN,
+            run_at: studio.state.clock.now(),
+        },
+    )
+    .await?;
+    studio.settle().await?;
+    Ok(studio
+        .mailed
+        .lock()
+        .map_err(|error| error.to_string())?
+        .clone())
+}
+
+async fn subscribed(studio: &Studio, user: Uuid) -> Result<bool, Box<dyn std::error::Error>> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM insights_report_subscribers WHERE user_id = $1)",
+    )
+    .bind(user)
+    .fetch_one(studio.pool())
+    .await?)
+}
+
+#[tokio::test]
+async fn an_admin_gets_the_whole_studio_with_names() -> TestResult {
+    let studio = studio().await?;
+    classes(&studio).await?;
+    let admin = studio.user("Fixture Admin").await?;
+    studio.grant(admin, "admin").await?;
+    subscribe(&studio, admin).await?;
+
+    let mailed = run_weekly_mail(&studio).await?;
+
+    assert_eq!(mailed.len(), 1);
+    assert_eq!(mailed[0].request.facts["scope"], "the whole studio");
+    assert_eq!(
+        names(&mailed[0].files[0].bytes, "Labs")?,
+        vec![
+            "Fixture Mentor",
+            "Fixture Student One",
+            "Fixture Student Two"
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_demoted_admin_no_longer_gets_the_whole_studio() -> TestResult {
+    let studio = studio().await?;
+    let classes = classes(&studio).await?;
+    studio.grant(classes.mentor_a, "admin").await?;
+    studio.grant(classes.mentor_a, "faculty").await?;
+    subscribe(&studio, classes.mentor_a).await?;
+    studio.revoke(classes.mentor_a, "admin").await?;
+
+    let mailed = run_weekly_mail(&studio).await?;
+
+    assert_eq!(mailed.len(), 1);
+    assert_eq!(mailed[0].request.facts["scope"], "your batches");
+    assert_eq!(
+        names(&mailed[0].files[0].bytes, "Labs")?,
+        vec!["Fixture Student One"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_reader_without_names_gets_pseudonyms() -> TestResult {
+    let studio = studio().await?;
+    classes(&studio).await?;
+    let reader = studio.user("Fixture Manager").await?;
+    studio.grant(reader, "management").await?;
+    subscribe(&studio, reader).await?;
+
+    let mailed = run_weekly_mail(&studio).await?;
+
+    assert_eq!(mailed.len(), 1);
+    let shown = names(&mailed[0].files[0].bytes, "Labs")?;
+    assert_eq!(shown.len(), 3);
+    assert!(shown.iter().all(|name| name.starts_with("P-")), "{shown:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_disabled_or_unentitled_subscriber_gets_nothing_and_is_dropped() -> TestResult {
+    let studio = studio().await?;
+    let classes = classes(&studio).await?;
+    let admin = studio.user("Fixture Admin").await?;
+    studio.grant(admin, "admin").await?;
+    subscribe(&studio, admin).await?;
+    sqlx::query("UPDATE users SET disabled_at = now() WHERE id = $1")
+        .bind(admin)
+        .execute(studio.pool())
+        .await?;
+    subscribe(&studio, classes.mentor_a).await?;
+
+    let mailed = run_weekly_mail(&studio).await?;
+
+    assert_eq!(mailed, Vec::new());
+    assert!(!subscribed(&studio, admin).await?);
+    assert!(!subscribed(&studio, classes.mentor_a).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_mentor_sees_only_their_own_batch_in_the_batch_column() -> TestResult {
+    let studio = studio().await?;
+    let classes = classes(&studio).await?;
+    let both = studio
+        .person(
+            "Fixture Student Both",
+            "student",
+            (classes.a, "Batch A"),
+            "student",
+        )
+        .await?;
+    sqlx::query(
+        "INSERT INTO insights_memberships (user_id, cohort_id, cohort, relation) VALUES ($1, $2, 'Batch B', 'student')",
+    )
+    .bind(both)
+    .bind(classes.b)
+    .execute(studio.pool())
+    .await?;
+    sqlx::query("UPDATE insights_people SET cohorts = 'Batch A, Batch B' WHERE user_id = $1")
+        .bind(both)
+        .execute(studio.pool())
+        .await?;
+
+    let reply = studio
+        .get(
+            &mentor(classes.mentor_a),
+            &format!("/api/insights/weekly-report?format=xlsx&week={WEEK}"),
+        )
+        .await?;
+
+    let mut book: Xlsx<_> = Xlsx::new(Cursor::new(reply.bytes))?;
+    let range = book.worksheet_range("Attendance")?;
+    let batches: Vec<String> = range
+        .rows()
+        .skip(1)
+        .filter_map(|row| match row.get(1) {
+            Some(Data::String(batch)) => Some(batch.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(batches, vec!["Batch A", "Batch A"]);
     Ok(())
 }

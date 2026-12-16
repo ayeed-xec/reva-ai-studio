@@ -14,7 +14,9 @@ use studio_notebooks::{
     StockedShelf,
 };
 use studio_observability::Metrics;
-use studio_plugin::{Caller, EventBus, Permission, Plugin, PluginState, SystemClock, UserId};
+use studio_plugin::{
+    Caller, EventBus, JobHandler, Permission, Plugin, PluginState, SystemClock, UserId,
+};
 use studio_ports::blobs::{BlobKey, BlobStore};
 use studio_ports::datasets::DatasetSlug;
 use studio_ports::fakes::{
@@ -54,6 +56,8 @@ pub struct Studio {
     pub files: Arc<InMemoryBlobStore>,
     pub student: Caller,
     pub browser: PathBuf,
+    pub state: PluginState,
+    pub jobs: Vec<JobHandler>,
     pub database: TestDb,
 }
 
@@ -264,7 +268,7 @@ pub async fn studio_with(
     );
     let app = router::build(
         &registry,
-        HostState::new(state, Arc::new(Metrics::new()?), &registry),
+        HostState::new(state.clone(), Arc::new(Metrics::new()?), &registry),
         AuthState::new(database.db().pool().clone(), SignInMethod::Local),
         None,
     );
@@ -276,6 +280,8 @@ pub async fn studio_with(
         files,
         student,
         browser,
+        state,
+        jobs: registry.jobs(),
         database,
     })
 }

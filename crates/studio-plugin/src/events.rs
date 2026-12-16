@@ -15,7 +15,10 @@ mod notebook;
 mod notification;
 pub mod teaching;
 
-pub use self::decision::{AccountDisabled, Decision, DecisionKind};
+pub use self::decision::{
+    AccountDisabled, DISABLED_ACCOUNT_JOBS, Decision, DecisionKind, DisabledAccountJob,
+    REVOKE_GATEWAY_ACCESS_JOB, STOP_NOTEBOOKS_JOB, STOP_REPORT_MAIL_JOB,
+};
 pub use self::notebook::{NotebookStopped, NotebookSubmitted};
 pub use self::notification::{AttachedFile, NotificationRequested, NotificationWithFiles};
 

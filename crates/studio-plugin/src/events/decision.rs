@@ -115,3 +115,27 @@ pub struct AccountDisabled {
 impl Event for AccountDisabled {
     const NAME: &'static str = "accounts.disabled";
 }
+
+/// The background jobs queued in the same transaction that turns an account off, one per
+/// plugin that must clean up after it. Each carries a [`DisabledAccountJob`] payload and is
+/// retried by the job runner until it succeeds, so the clean-up happens even if the
+/// [`AccountDisabled`] event is lost.
+pub const DISABLED_ACCOUNT_JOBS: [&str; 3] = [
+    REVOKE_GATEWAY_ACCESS_JOB,
+    STOP_NOTEBOOKS_JOB,
+    STOP_REPORT_MAIL_JOB,
+];
+
+/// Revokes the person's gateway access keys and lab tokens.
+pub const REVOKE_GATEWAY_ACCESS_JOB: &str = "gateway.revoke_disabled_account";
+/// Stops the person's notebook server and records the end of their GPU use.
+pub const STOP_NOTEBOOKS_JOB: &str = "notebooks.stop_disabled_account";
+/// Stops mailing the person the weekly report.
+pub const STOP_REPORT_MAIL_JOB: &str = "insights.forget_disabled_account";
+
+/// The payload of each job in [`DISABLED_ACCOUNT_JOBS`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DisabledAccountJob {
+    /// Whose account was turned off.
+    pub user: UserId,
+}

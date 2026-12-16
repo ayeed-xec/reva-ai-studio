@@ -263,7 +263,15 @@ impl Plugin for Gateway {
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
-        jobs::handlers(&self.shared)
+        let mut handlers = jobs::handlers(&self.shared);
+        handlers.push(JobHandler::new(
+            |job: RevokeDisabled, state: PluginState| async move {
+                service::revoke_everything(&state, job.0.user)
+                    .await
+                    .map(drop)
+            },
+        ));
+        handlers
     }
 
     fn subscriptions(&self) -> Vec<Subscription> {
@@ -284,4 +292,13 @@ impl Plugin for Gateway {
             ),
         ]
     }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub(crate) struct RevokeDisabled(pub(crate) studio_plugin::events::DisabledAccountJob);
+
+impl studio_plugin::Job for RevokeDisabled {
+    const KIND: &'static str = studio_plugin::events::REVOKE_GATEWAY_ACCESS_JOB;
+    const MAX_ATTEMPTS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN.saturating_add(19);
 }
