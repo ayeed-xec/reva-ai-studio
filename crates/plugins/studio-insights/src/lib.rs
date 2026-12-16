@@ -82,12 +82,12 @@ impl Plugin for Insights {
             .route(
                 "/class-analytics",
                 WEEKLY_REPORT,
-                get(analytics::page).layer(records),
+                get(analytics::page).layer(records.clone()),
             )
             .route(
                 "/weekly-report/options",
                 WEEKLY_REPORT,
-                get(weekly::options),
+                get(weekly::options).layer(records),
             )
             .route(
                 "/weekly-report/mail",

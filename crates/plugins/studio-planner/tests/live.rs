@@ -1095,3 +1095,47 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
     assert_eq!(row.status, AttendanceStatus::Present);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_mentor_edit_racing_the_job_is_kept_even_when_it_matches_the_automatic_mark() -> TestResult
+{
+    let class = class(6).await?;
+    let pool = class.pool();
+    attendance_jobs::run(pool, &PlannerDirectory, at(30)).await?;
+    let mut students = class.students.clone();
+    students.reverse();
+    for round in 0..4 {
+        let update = AttendanceUpdate {
+            entries: students
+                .iter()
+                .map(|student| AttendanceEntry {
+                    user_id: *student,
+                    present: false,
+                    completed: false,
+                    note: format!("Checked in person, round {round}"),
+                })
+                .collect(),
+            confirm: false,
+        };
+        let (job, saved) = tokio::join!(
+            attendance_jobs::run(pool, &PlannerDirectory, at(40 + round)),
+            live::save_attendance(
+                class.ctx(),
+                Class::as_user(class.mentor),
+                class.reservation,
+                &update,
+                at(40 + round),
+            )
+        );
+        job?;
+        saved?;
+    }
+    save_version(pool, class.lab, students[0], "manual", 60).await?;
+    attendance_jobs::run(pool, &PlannerDirectory, at(70)).await?;
+    for student in &students {
+        let marks = stored_marks(pool, class.reservation, *student).await?;
+        assert_eq!(marks.4, Some(class.mentor));
+        assert!(!marks.2);
+    }
+    Ok(())
+}

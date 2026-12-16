@@ -156,7 +156,7 @@ async fn write(
 ) -> Result<StaffDetails, PeopleError> {
     let details = details.checked()?;
     let mut work = pool.begin().await?;
-    let before = store::staff_details(&mut *work, edit.user)
+    let before = store::staff_details_for_update(&mut *work, edit.user)
         .await?
         .map(|(employee_id, department, phone)| StaffDetails {
             employee_id,

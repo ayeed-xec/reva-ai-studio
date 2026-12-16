@@ -26,18 +26,6 @@ fn unsigned(value: i32) -> u32 {
     u32::try_from(value).unwrap_or(0)
 }
 
-fn mark_of(joined: bool, present: bool, completed: bool) -> Mark {
-    if completed {
-        Mark::Completed
-    } else if present {
-        Mark::Present
-    } else if joined {
-        Mark::Joined
-    } else {
-        Mark::Absent
-    }
-}
-
 #[async_trait]
 impl ClassRecords for HostClassRecords {
     async fn batches(&self, mentor: Option<Uuid>) -> Result<Vec<BatchName>, ClassRecordsError> {
@@ -134,7 +122,7 @@ impl ClassRecords for HostClassRecords {
                     user_id: row.try_get("user_id").map_err(failed)?,
                     name: row.try_get("name").map_err(failed)?,
                     roll_number: row.try_get("roll_number").map_err(failed)?,
-                    mark: mark_of(joined, present, completed),
+                    mark: Mark::of(joined, present, completed),
                     corrected: row.try_get("corrected").map_err(failed)?,
                     gpu_minutes: unsigned(row.try_get("gpu_minutes").map_err(failed)?),
                 });
@@ -147,11 +135,9 @@ impl ClassRecords for HostClassRecords {
         Ok(sessions)
     }
 
-    async fn work(
-        &self,
-        students: &[Uuid],
-        labs: &[Uuid],
-    ) -> Result<Vec<StudentWork>, ClassRecordsError> {
+    async fn work(&self, pairs: &[(Uuid, Uuid)]) -> Result<Vec<StudentWork>, ClassRecordsError> {
+        let students: Vec<Uuid> = pairs.iter().map(|pair| pair.0).collect();
+        let labs: Vec<Uuid> = pairs.iter().map(|pair| pair.1).collect();
         let rows = sqlx::query(
             "SELECT person.id AS user_id, lab.id AS lab_id,
                 COALESCE(best.points_earned, 0) AS points_earned, COALESCE(best.points_possible, 0) AS points_possible,
@@ -163,7 +149,9 @@ impl ClassRecords for HostClassRecords {
                  WHERE c.student_id = person.id AND x.lab_id = lab.id)::integer AS ai_written,
                 (SELECT COALESCE(SUM(c.total), 0) FROM chat_notebook_ai_cells c JOIN labs_experiments x ON x.id = c.experiment_id
                  WHERE c.student_id = person.id AND x.lab_id = lab.id)::integer AS total_cells
-             FROM unnest($1::uuid[]) AS person(id) CROSS JOIN unnest($2::uuid[]) AS lab(id)
+             FROM unnest($1::uuid[], $2::uuid[]) AS pair(person_id, lab_id)
+             CROSS JOIN LATERAL (SELECT pair.person_id AS id) person
+             CROSS JOIN LATERAL (SELECT pair.lab_id AS id) lab
              LEFT JOIN LATERAL (
                  SELECT s.points_earned, s.points_possible FROM grading_submissions s
                  JOIN grading_assignments a ON a.assignment_id = s.assignment_id
@@ -172,8 +160,8 @@ impl ClassRecords for HostClassRecords {
                  ORDER BY s.points_earned::float8 / s.points_possible DESC, s.created_at DESC LIMIT 1
              ) best ON true",
         )
-        .bind(students)
-        .bind(labs)
+        .bind(&students)
+        .bind(&labs)
         .fetch_all(&self.pool)
         .await
         .map_err(failed)?;

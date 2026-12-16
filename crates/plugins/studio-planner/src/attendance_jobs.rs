@@ -13,6 +13,7 @@ use crate::live::store as live;
 use crate::service::{self, Ctx};
 
 pub const EVERY_MINUTES: i64 = 5;
+pub const LABS_PER_RUN: i64 = 50;
 
 #[derive(Serialize, Deserialize)]
 pub struct MarkAttendance {}
@@ -26,10 +27,10 @@ pub fn handler(directory: Arc<dyn Directory>) -> JobHandler {
         let directory = Arc::clone(&directory);
         async move {
             let now = state.clock.now();
-            run(state.db.pool(), directory.as_ref(), now).await?;
             if live::any_unmarked(state.db.pool()).await? {
                 keep_marking(state.db.pool(), next_slot(now)).await?;
             }
+            run(state.db.pool(), directory.as_ref(), now).await?;
             Ok::<(), PlannerError>(())
         }
     })
@@ -44,9 +45,13 @@ pub async fn run(
     let settings = service::settings(ctx).await?;
     let after = Duration::minutes(i64::from(settings.attendance_final_after_minutes));
     let mut finalised = 0_u32;
-    for id in live::labs_to_mark(pool, now).await? {
-        if live::mark(ctx, id, now, after).await? {
-            finalised = finalised.saturating_add(1);
+    for id in live::labs_to_mark(pool, now, LABS_PER_RUN).await? {
+        match live::mark(ctx, id, now, after).await {
+            Ok(true) => finalised = finalised.saturating_add(1),
+            Ok(false) => {}
+            Err(error) => {
+                tracing::error!(%error, reservation = %id, "attendance could not be marked for one lab");
+            }
         }
     }
     Ok(finalised)

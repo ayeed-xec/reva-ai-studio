@@ -30,6 +30,19 @@ pub enum Mark {
 }
 
 impl Mark {
+    /// The mark that counts: completed over present over joined over absent.
+    pub fn of(joined: bool, present: bool, completed: bool) -> Self {
+        if completed {
+            Self::Completed
+        } else if present {
+            Self::Present
+        } else if joined {
+            Self::Joined
+        } else {
+            Self::Absent
+        }
+    }
+
     /// Whether the mark counts as attending: present or completed.
     pub fn attended(self) -> bool {
         matches!(self, Self::Completed | Self::Present)
@@ -136,12 +149,8 @@ pub trait ClassRecords: Send + Sync {
         to: OffsetDateTime,
     ) -> Result<Vec<LabSession>, ClassRecordsError>;
 
-    /// The work of `students` in `labs`.
-    async fn work(
-        &self,
-        students: &[Uuid],
-        labs: &[Uuid],
-    ) -> Result<Vec<StudentWork>, ClassRecordsError>;
+    /// The work of each `(student, lab)` pair.
+    async fn work(&self, pairs: &[(Uuid, Uuid)]) -> Result<Vec<StudentWork>, ClassRecordsError>;
 }
 
 /// Records for a host that keeps none.
@@ -162,11 +171,7 @@ impl ClassRecords for NoClassRecords {
         Ok(Vec::new())
     }
 
-    async fn work(
-        &self,
-        _students: &[Uuid],
-        _labs: &[Uuid],
-    ) -> Result<Vec<StudentWork>, ClassRecordsError> {
+    async fn work(&self, _pairs: &[(Uuid, Uuid)]) -> Result<Vec<StudentWork>, ClassRecordsError> {
         Ok(Vec::new())
     }
 }

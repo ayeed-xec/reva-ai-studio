@@ -297,14 +297,11 @@ impl AttendanceStatus {
     }
 
     pub fn of(joined: bool, present: bool, completed: bool) -> Self {
-        if completed {
-            Self::Completed
-        } else if present {
-            Self::Present
-        } else if joined {
-            Self::Joined
-        } else {
-            Self::Absent
+        match studio_ports::class_records::Mark::of(joined, present, completed) {
+            studio_ports::class_records::Mark::Completed => Self::Completed,
+            studio_ports::class_records::Mark::Present => Self::Present,
+            studio_ports::class_records::Mark::Joined => Self::Joined,
+            studio_ports::class_records::Mark::Absent => Self::Absent,
         }
     }
 }

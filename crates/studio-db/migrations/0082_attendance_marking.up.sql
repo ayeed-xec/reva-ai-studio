@@ -8,6 +8,11 @@ CREATE TABLE planner_attendance_runs (
     finalised_at timestamptz
 );
 
+INSERT INTO planner_attendance_runs (reservation_id, marked_at, finalised_at)
+SELECT id, now(), now() FROM planner_reservations
+WHERE kind = 'lab' AND ends_at < now()
+ON CONFLICT (reservation_id) DO NOTHING;
+
 CREATE TABLE audit_details (
     audit_id uuid PRIMARY KEY REFERENCES audit_events (id) ON DELETE CASCADE,
     target_user uuid,

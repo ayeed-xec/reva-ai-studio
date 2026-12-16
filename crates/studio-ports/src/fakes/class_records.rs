@@ -16,7 +16,7 @@ use crate::class_records::{BatchName, ClassRecords, ClassRecordsError, LabSessio
 /// # #[tokio::main(flavor = "current_thread")]
 /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let records = InMemoryClassRecords::new();
-/// assert!(records.work(&[], &[]).await?.is_empty());
+/// assert_eq!(records.work(&[]).await?, Vec::new());
 /// # Ok(())
 /// # }
 /// ```
@@ -35,13 +35,25 @@ impl InMemoryClassRecords {
 
     /// Adds a batch and the mentors who teach it.
     pub fn batch(&self, id: Uuid, name: &str, mentors: &[Uuid]) {
-        lock(&self.batches).push((
-            BatchName {
-                id,
-                name: name.to_owned(),
-            },
-            mentors.to_vec(),
-        ));
+        let mut batches = lock(&self.batches);
+        if let Some((_, known)) = batches.iter_mut().find(|(batch, _)| batch.id == id) {
+            known.extend_from_slice(mentors);
+        } else {
+            batches.push((
+                BatchName {
+                    id,
+                    name: name.to_owned(),
+                },
+                mentors.to_vec(),
+            ));
+        }
+    }
+
+    /// Stops `mentor` teaching every batch.
+    pub fn revoke(&self, mentor: Uuid) {
+        for (_, mentors) in lock(&self.batches).iter_mut() {
+            mentors.retain(|known| *known != mentor);
+        }
     }
 
     /// Adds a session with its marks.
@@ -79,14 +91,10 @@ impl ClassRecords for InMemoryClassRecords {
             .collect())
     }
 
-    async fn work(
-        &self,
-        students: &[Uuid],
-        labs: &[Uuid],
-    ) -> Result<Vec<StudentWork>, ClassRecordsError> {
+    async fn work(&self, pairs: &[(Uuid, Uuid)]) -> Result<Vec<StudentWork>, ClassRecordsError> {
         Ok(lock(&self.work)
             .iter()
-            .filter(|work| students.contains(&work.user_id) && labs.contains(&work.lab_id))
+            .filter(|work| pairs.contains(&(work.user_id, work.lab_id)))
             .cloned()
             .collect())
     }

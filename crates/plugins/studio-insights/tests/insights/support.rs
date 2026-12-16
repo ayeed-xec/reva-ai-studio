@@ -157,6 +157,11 @@ impl Studio {
         .bind(relation)
         .execute(self.pool())
         .await?;
+        if relation == "faculty" {
+            self.records.batch(batch.0, batch.1, &[id]);
+        } else {
+            self.records.batch(batch.0, batch.1, &[]);
+        }
         Ok(id)
     }
 

@@ -204,6 +204,19 @@ async fn the_weekly_job_mails_both_files_to_subscribers() -> TestResult {
     Ok(())
 }
 
+#[tokio::test]
+async fn a_mentor_whose_batch_was_revoked_is_not_mailed_its_report() -> TestResult {
+    let studio = studio().await?;
+    let classes = classes(&studio).await?;
+    studio.grant(classes.mentor_a, "faculty").await?;
+    subscribe(&studio, classes.mentor_a).await?;
+    studio.records.revoke(classes.mentor_a);
+
+    let mailed = run_weekly_mail(&studio).await?;
+    assert_eq!(mailed.len(), 0);
+    Ok(())
+}
+
 async fn subscribe(studio: &Studio, user: Uuid) -> TestResult {
     sqlx::query(
         "INSERT INTO insights_report_subscribers (user_id, subscribed_at) VALUES ($1, now())",

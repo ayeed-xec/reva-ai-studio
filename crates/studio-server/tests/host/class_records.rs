@@ -139,7 +139,7 @@ async fn sessions_carry_marks_only_for_the_batches_asked() -> TestResult {
     let everyone = records.sessions(None, at(-60), at(60 * 24)).await?;
     assert_eq!(everyone.len(), 2);
     let work = records
-        .work(&[first], &[session.lab_id.ok_or("lab")?])
+        .work(&[(first, session.lab_id.ok_or("lab")?)])
         .await?;
     assert_eq!(work.len(), 1);
     assert_eq!(work[0].points_possible, 0);

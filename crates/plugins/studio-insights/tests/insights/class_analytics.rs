@@ -8,6 +8,8 @@ use studio_ports::class_records::{LabSession, Mark, StudentMark, StudentWork};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use studio_insights::{VIEW, WEEKLY_REPORT};
+
 use crate::support::{Studio, TestResult, admin, mentor, studio};
 
 const WEEK: &str = "2026-11-30";
@@ -245,5 +247,59 @@ async fn the_weekly_report_carries_lab_attendance_for_the_mentors_batch() -> Tes
     let text = document.extract_text(&pages)?;
     assert!(text.contains("Lab attendance"), "{text}");
     assert!(!text.contains("Batch B"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn management_without_people_rights_gets_figures_but_no_names() -> TestResult {
+    let studio = studio().await?;
+    seeded(&studio).await?;
+    let management = Caller::new(UserId::from_uuid(Uuid::now_v7()), [VIEW, WEEKLY_REPORT]);
+    let reply = studio
+        .get(&management, "/api/insights/class-analytics")
+        .await?;
+    assert_eq!(reply.status, StatusCode::OK);
+    let body = json(&reply.bytes)?;
+    assert_eq!(body["totals"]["sessions"], 3);
+    assert_eq!(body["students"].as_array().map(Vec::len), Some(0));
+    assert!(!String::from_utf8_lossy(&reply.bytes).contains("Generated Student"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_revoked_mentor_loses_the_batch_at_once() -> TestResult {
+    let studio = studio().await?;
+    let seeded = seeded(&studio).await?;
+    let caller = mentor(seeded.mentor_a);
+    let before = studio
+        .get(
+            &caller,
+            &format!("/api/insights/weekly-report?format=xlsx&week={WEEK}"),
+        )
+        .await?;
+    assert_eq!(before.status, StatusCode::OK);
+    studio.records.revoke(seeded.mentor_a);
+    let after = studio
+        .get(
+            &caller,
+            &format!("/api/insights/weekly-report?format=xlsx&week={WEEK}"),
+        )
+        .await?;
+    assert_eq!(after.status, StatusCode::FORBIDDEN);
+    let chosen = studio
+        .get(
+            &caller,
+            &format!(
+                "/api/insights/weekly-report?format=pdf&week={WEEK}&batch={}",
+                seeded.a
+            ),
+        )
+        .await?;
+    assert_eq!(chosen.status, StatusCode::FORBIDDEN);
+    let analytics = studio.get(&caller, "/api/insights/class-analytics").await?;
+    assert_eq!(
+        json(&analytics.bytes)?["students"].as_array().map(Vec::len),
+        Some(0)
+    );
     Ok(())
 }

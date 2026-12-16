@@ -95,7 +95,7 @@ fn invalid(message: String) -> Problem {
 }
 
 pub(crate) async fn audience_of(
-    pool: &PgPool,
+    records: &Records,
     whole_studio: bool,
     named: bool,
     user: Uuid,
@@ -107,7 +107,8 @@ pub(crate) async fn audience_of(
             named,
         });
     }
-    let taught: Vec<Uuid> = store::taught_batches(pool, user)
+    let taught: Vec<Uuid> = records
+        .batches(Some(user))
         .await
         .map_err(|error| unavailable(&error))?
         .into_iter()
@@ -389,7 +390,7 @@ pub(crate) async fn download(
     let week = week_of(&state, query.week.as_deref())?;
     let pool = state.db.pool();
     let audience = audience_of(
-        pool,
+        &records,
         caller.holds(VIEW),
         caller.holds(VIEW_PEOPLE),
         caller.user().as_uuid(),
@@ -428,17 +429,25 @@ pub(crate) async fn download(
 
 pub(crate) async fn options(
     State(state): State<PluginState>,
+    Extension(records): Extension<Records>,
     caller: Caller,
 ) -> Result<Json<ReportOptions>, Problem> {
     let pool = state.db.pool();
     let whole_studio = caller.holds(VIEW);
     let user = caller.user().as_uuid();
     let batches = if whole_studio {
-        store::all_batches(pool).await
+        store::all_batches(pool)
+            .await
+            .map_err(|error| unavailable(&error))?
     } else {
-        store::taught_batches(pool, user).await
-    }
-    .map_err(|error| unavailable(&error))?;
+        records
+            .batches(Some(user))
+            .await
+            .map_err(|error| unavailable(&error))?
+            .into_iter()
+            .map(|batch| BatchChoice::new(batch.id, batch.name))
+            .collect()
+    };
     let subscribed = store::report_subscribed(pool, user)
         .await
         .map_err(|error| unavailable(&error))?;
@@ -475,12 +484,21 @@ pub(crate) async fn mail(
     let pool = state.db.pool();
     let subscribers = store::report_subscribers(pool).await?;
     for subscriber in subscribers {
-        let Some(live) = live_rights(pool, subscriber.user_id, state.clock.now()).await? else {
-            store::unsubscribe_report(pool, subscriber.user_id).await?;
+        let live = match live_rights(pool, subscriber.user_id, state.clock.now()).await {
+            Ok(live) => live,
+            Err(error) => {
+                tracing::error!(%error, user = %subscriber.user_id, "the rights of one report subscriber could not be read");
+                continue;
+            }
+        };
+        let Some(live) = live else {
+            if let Err(error) = store::unsubscribe_report(pool, subscriber.user_id).await {
+                tracing::error!(%error, user = %subscriber.user_id, "a report subscriber could not be dropped");
+            }
             continue;
         };
         let Ok(audience) = audience_of(
-            pool,
+            records,
             live.whole_studio,
             live.named,
             subscriber.user_id,
@@ -490,7 +508,13 @@ pub(crate) async fn mail(
         else {
             continue;
         };
-        let built = build(pool, records, &audience, week).await?;
+        let built = match build(pool, records, &audience, week).await {
+            Ok(built) => built,
+            Err(error) => {
+                tracing::error!(%error, user = %subscriber.user_id, "the weekly report could not be built for one subscriber");
+                continue;
+            }
+        };
         let scope = match &audience.reach {
             Reach::Studio => "the whole studio".to_owned(),
             Reach::Batches(_) => "your batches".to_owned(),

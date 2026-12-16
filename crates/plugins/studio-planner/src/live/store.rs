@@ -882,7 +882,9 @@ async fn refresh_attendance(
 ) -> Result<(), PlannerError> {
     let gathered = gather(ctx, current, now).await?;
     let mut work = ctx.pool.begin().await?;
-    for person in &gathered.people {
+    let mut people: Vec<&Person> = gathered.people.iter().collect();
+    people.sort_by_key(|person| person.id);
+    for person in people {
         let facts = gathered.facts.get(&person.id).copied().unwrap_or_default();
         let seen = gathered.seen_seconds.get(&person.id).copied().unwrap_or(0);
         let auto = auto_attendance(&facts, seen);
@@ -1016,7 +1018,9 @@ pub async fn save_attendance(
     }
     refresh_attendance(ctx, &current, now).await?;
     let mut work = ctx.pool.begin().await?;
-    for entry in &update.entries {
+    let mut entries: Vec<_> = update.entries.iter().collect();
+    entries.sort_by_key(|entry| entry.user_id);
+    for entry in entries {
         let before: Option<(bool, bool, bool)> = sqlx::query_as(
             "SELECT auto_joined, present, completed FROM planner_attendance
              WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
@@ -1037,7 +1041,12 @@ pub async fn save_attendance(
                 &format!("/api/planner/reservations/{id}/attendance"),
                 &format!(
                     "Corrected attendance for {}: {} → {}",
-                    current.reservation.title,
+                    current
+                        .reservation
+                        .title
+                        .chars()
+                        .take(200)
+                        .collect::<String>(),
                     was.label(),
                     now_is.label()
                 ),
@@ -1047,7 +1056,7 @@ pub async fn save_attendance(
         }
         let changed = sqlx::query(
             "UPDATE planner_attendance SET present = $3, completed = $4, note = $5,
-                corrected_by = CASE WHEN $3 <> auto_present OR $4 <> auto_completed THEN $6 ELSE corrected_by END,
+                corrected_by = $6,
                 updated_at = $7
              WHERE reservation_id = $1 AND user_id = $2",
         )
@@ -1107,7 +1116,9 @@ pub async fn mark(
     let mut work = ctx.pool.begin().await?;
     if finalise {
         sqlx::query(
-            "UPDATE planner_attendance SET finalised_at = $2 WHERE reservation_id = $1 AND finalised_at IS NULL",
+            "UPDATE planner_attendance SET finalised_at = $2 WHERE reservation_id = $1 AND user_id IN (
+                 SELECT user_id FROM planner_attendance WHERE reservation_id = $1 AND finalised_at IS NULL
+                 ORDER BY user_id FOR UPDATE)",
         )
         .bind(id)
         .bind(now)
@@ -1131,15 +1142,17 @@ pub async fn mark(
 pub async fn labs_to_mark(
     pool: &sqlx::PgPool,
     now: OffsetDateTime,
+    limit: i64,
 ) -> Result<Vec<Uuid>, PlannerError> {
     Ok(sqlx::query_scalar(
         "SELECT r.id FROM planner_reservations r
          WHERE r.kind = 'lab' AND r.state = 'confirmed' AND r.starts_at <= $1
            AND NOT EXISTS (SELECT 1 FROM planner_attendance_runs a
                            WHERE a.reservation_id = r.id AND a.finalised_at IS NOT NULL)
-         ORDER BY r.starts_at, r.id",
+         ORDER BY r.starts_at, r.id LIMIT $2",
     )
     .bind(now)
+    .bind(limit)
     .fetch_all(pool)
     .await?)
 }

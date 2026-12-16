@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::extract::{Query, State};
@@ -10,10 +10,10 @@ use studio_ports::class_records::{ClassRecords, LabSession, Mark, StudentWork};
 use time::{Date, Duration, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use crate::VIEW;
 use crate::filter::IST;
 use crate::report::unavailable;
 use crate::weekly::Reach;
+use crate::{VIEW, VIEW_PEOPLE};
 
 pub(crate) const ABSENT_AT_RISK: u32 = 2;
 pub(crate) const FAILED_CHECKS_AT_RISK: u32 = 5;
@@ -256,16 +256,22 @@ struct WorkTotals {
 }
 
 fn work_totals(student_labs: &BTreeMap<StudentKey, Vec<Uuid>>, work: &[StudentWork]) -> WorkTotals {
+    let mut by_pair: HashMap<(Uuid, Uuid), Vec<&StudentWork>> = HashMap::new();
+    for done in work {
+        by_pair
+            .entry((done.user_id, done.lab_id))
+            .or_default()
+            .push(done);
+    }
     let mut totals = WorkTotals::default();
     for (key, taken) in student_labs {
-        for done in work
-            .iter()
-            .filter(|done| done.user_id == key.1 && taken.contains(&done.lab_id))
-        {
-            totals.total.add(done);
-            totals.labs.entry(done.lab_id).or_default().add(done);
-            totals.batches.entry(key.0).or_default().add(done);
-            totals.students.entry(*key).or_default().add(done);
+        for lab in taken {
+            for done in by_pair.get(&(key.1, *lab)).into_iter().flatten() {
+                totals.total.add(done);
+                totals.labs.entry(done.lab_id).or_default().add(done);
+                totals.batches.entry(key.0).or_default().add(done);
+                totals.students.entry(*key).or_default().add(done);
+            }
         }
     }
     totals
@@ -387,24 +393,22 @@ pub(crate) async fn gather(
         Reach::Batches(batches) if batches.is_empty() => Vec::new(),
         Reach::Batches(batches) => records.sessions(Some(batches), from, to).await?,
     };
-    let mut students: Vec<Uuid> = Vec::new();
-    let mut labs: Vec<Uuid> = Vec::new();
+    let mut pairs: Vec<(Uuid, Uuid)> = Vec::new();
+    let mut seen: HashSet<(Uuid, Uuid)> = HashSet::new();
     for session in &sessions {
-        if let Some(lab) = session.lab_id
-            && !labs.contains(&lab)
-        {
-            labs.push(lab);
-        }
+        let Some(lab) = session.lab_id else {
+            continue;
+        };
         for student in &session.students {
-            if !students.contains(&student.user_id) {
-                students.push(student.user_id);
+            if seen.insert((student.user_id, lab)) {
+                pairs.push((student.user_id, lab));
             }
         }
     }
-    let work = if students.is_empty() || labs.is_empty() {
+    let work = if pairs.is_empty() {
         Vec::new()
     } else {
-        records.work(&students, &labs).await?
+        records.work(&pairs).await?
     };
     Ok((sessions, work))
 }
@@ -455,13 +459,30 @@ pub(crate) async fn page(
     let (sessions, work) = gather(records.as_ref(), &reach, instant(first), now)
         .await
         .map_err(|error| unavailable(&error))?;
+    let mut figures = analyse(&sessions, &work);
+    if !caller.holds(VIEW_PEOPLE) {
+        let taught: Vec<Uuid> = if whole_studio {
+            records
+                .batches(Some(user))
+                .await
+                .map_err(|error| unavailable(&error))?
+                .into_iter()
+                .map(|batch| batch.id)
+                .collect()
+        } else {
+            choices.iter().map(|choice| choice.id).collect()
+        };
+        figures
+            .students
+            .retain(|student| taught.contains(&student.batch_id));
+    }
     Ok(Json(ClassAnalytics {
         whole_studio,
         choices,
         batch: query.batch,
         weeks,
         from: first.to_string(),
-        figures: analyse(&sessions, &work),
+        figures,
     }))
 }
 
