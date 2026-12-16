@@ -75,7 +75,7 @@ async fn without_mail_the_decision_is_kept_in_the_app() -> TestResult {
         .publish(&approved(UserId::from_uuid(person.as_uuid())));
     let sent = studio.settle().await?;
 
-    assert!(sent.is_empty());
+    assert_eq!(sent, Vec::new());
     assert_eq!(
         studio.inbox(person.as_uuid()).await?,
         vec!["Approved: GPU reservation for Monday 10:00".to_owned()]
@@ -100,7 +100,7 @@ async fn a_person_without_an_address_finds_the_decision_in_the_app() -> TestResu
         .publish(&approved(UserId::from_uuid(person.as_uuid())));
     let sent = studio.settle().await?;
 
-    assert!(sent.is_empty());
+    assert_eq!(sent, Vec::new());
     assert_eq!(
         studio.inbox(person.as_uuid()).await?,
         vec!["Approved: GPU reservation for Monday 10:00".to_owned()]
