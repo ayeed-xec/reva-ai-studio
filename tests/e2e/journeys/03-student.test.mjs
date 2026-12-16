@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Api, daysAhead, localInput, loner, mentor, menuOf, needState, routePresent, students, withPage } from '../lib.mjs';
+import { Api, daysAhead, localInput, loner, mentor, menuOf, needState, saveState, students, withPage } from '../lib.mjs';
 
 const labTitle = 'Journey regression lab';
 const student = () => students()[0];
@@ -31,20 +31,8 @@ test('student Home and My labs show the lab of their batch', async (t) => {
   });
 });
 
-test('student Home shows the next GPU turn', async (t) => {
-  await withPage(student(), t, async (page) => {
-    await page.getByRole('region', { name: 'My labs' }).waitFor();
-    const turn = page.getByRole('region', { name: /turn/i }).first();
-    const shown = await turn
-      .waitFor({ timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
-    if (!shown) {
-      t.skip('Home has no next-turn card on this base; the turn shows in the lab notebook (tested below) until package G adds it to Home');
-      return;
-    }
-    assert.match(await turn.innerText(), /GPU/);
-  });
+test('student Home shows the next GPU turn', {
+  todo: 'Home has no next-turn card yet; the next GPU turn is shown and tested in the lab notebook seat panel below',
 });
 
 test('student asks for practice time within the weekly quota and is refused over it', async (t) => {
@@ -82,10 +70,6 @@ test('student asks for practice time within the weekly quota and is refused over
 
 test('a student in no batch sees that on Home and asks to be added', async (t) => {
   const api = await Api.signIn(loner());
-  if (!(await routePresent(api, 'GET', '/api/people/me/batch'))) {
-    t.skip('needs GET /api/people/me/batch, which package E (notebooks) adds; not on this base');
-    return;
-  }
   const before = await api.get('/api/people/me/batch');
   assert.equal(before.in_batch, false);
   await withPage(loner(), t, async (page) => {
@@ -147,12 +131,6 @@ test('student sees the released marks under My grades', async (t) => {
 });
 
 test('lab notebook: instructions, notebook and AI side by side, with the next GPU turn', async (t) => {
-  const api = await Api.signIn(student());
-  const lab = needState('labId');
-  if (!(await routePresent(api, 'POST', `/api/notebooks/labs/${lab}/seat`))) {
-    t.skip('needs the GPU seat routes of package E (POST /api/notebooks/labs/{lab}/seat); not on this base');
-    return;
-  }
   await withPage(student(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'My labs' }).click();
     await page.getByRole('link', { name: `Open notebook for ${labTitle}` }).click();
@@ -179,10 +157,6 @@ test('lab notebook: instructions, notebook and AI side by side, with the next GP
 test('lab notebook: the seat tells the student about the GPU turn ahead', async (t) => {
   const api = await Api.signIn(student());
   const lab = needState('labId');
-  if (!(await routePresent(api, 'POST', `/api/notebooks/labs/${lab}/seat`))) {
-    t.skip('needs the GPU seat routes of package E (POST /api/notebooks/labs/{lab}/seat); not on this base');
-    return;
-  }
   const seat = await api.expect(200, 'POST', `/api/notebooks/labs/${lab}/seat`);
   assert.ok(['planned', 'notified', 'active', 'waiting', 'none'].includes(seat.phase));
   assert.equal(seat.notice_minutes, 5);
@@ -192,14 +166,9 @@ test('lab notebook: the seat tells the student about the GPU turn ahead', async 
 });
 
 test('lab notebook: notice five minutes before the GPU turn, then the student gives the seat back', async (t) => {
-  const probe = await Api.signIn(student());
   const lab = needState('labId');
-  if (!(await routePresent(probe, 'POST', `/api/notebooks/labs/${lab}/seat/give-back`))) {
-    t.skip('needs the GPU seat routes of package E (POST /api/notebooks/labs/{lab}/seat/give-back); not on this base');
-    return;
-  }
   const teacher = await Api.signIn(mentor());
-  const startsAt = new Date(Math.ceil((Date.now() + 90000) / 60000) * 60000);
+  const startsAt = new Date(Math.ceil((Date.now() + 180000) / 60000) * 60000);
   const booked = await teacher.expect(200, 'POST', '/api/planner/labs', {
     cohortId: needState('cohortId'),
     assignmentId: null,
@@ -209,24 +178,35 @@ test('lab notebook: notice five minutes before the GPU turn, then the student gi
     minutes: 60,
     repeatWeeks: 0,
   });
-  assert.equal(booked.reservations[0].state, 'confirmed');
-  let first = null;
-  for (const person of students()) {
-    const api = await Api.signIn(person);
-    const seat = await api.expect(200, 'POST', `/api/notebooks/labs/${lab}/seat`);
-    if (seat.phase === 'notified' && new Date(seat.starts_at).getTime() === startsAt.getTime()) {
-      first = { person, api };
+  const reservation = booked.reservations[0];
+  assert.equal(reservation.state, 'confirmed');
+  const turns = await teacher.get(`/api/planner/reservations/${reservation.id}/turns`);
+  const opening = turns.filter((turn) => turn.userId !== null && new Date(turn.startsAt).getTime() === startsAt.getTime());
+  assert.ok(opening.length > 0, 'the first group has GPU turns at the start of the lab');
+  const live = await teacher.get(`/api/planner/reservations/${reservation.id}/live`);
+  const named = live.students.find((item) => item.userId === opening[0].userId);
+  assert.ok(named, 'the live class lists the student of the first turn');
+  const person = students().find((item) => item.display_name === named.name);
+  assert.ok(person, `${named.name} is a generated student account`);
+  const first = { person, api: await Api.signIn(person) };
+  let notified = null;
+  while (Date.now() < startsAt.getTime() - 30000) {
+    notified = await first.api.expect(200, 'POST', `/api/notebooks/labs/${lab}/seat`);
+    if (notified.phase === 'notified') {
       break;
     }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-  assert.ok(first, 'a student of the first group is told about the turn that starts within five minutes');
+  assert.equal(notified.phase, 'notified', `the first-group student is told about the turn ahead: ${JSON.stringify(notified)}`);
+  assert.equal(new Date(notified.starts_at).getTime(), startsAt.getTime());
+  saveState({ liveReservation: reservation.id, liveStudent: person.username });
   await withPage(first.person, t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'My labs' }).click();
     await page.getByRole('link', { name: `Open notebook for ${labTitle}` }).click();
     const seat = page.getByRole('region', { name: 'GPU seat' });
     await seat.getByText(/Your GPU turn starts at .*, in 5 minutes or less/).waitFor();
     const giveBack = seat.getByRole('button', { name: 'Give my seat back' });
-    await giveBack.waitFor({ timeout: 240000 });
+    await giveBack.waitFor({ timeout: 300000 });
     await giveBack.click();
     await seat.getByText(/no GPU turn left|waiting for a spare GPU seat|runs on CPU/).waitFor({ timeout: 30000 });
   });

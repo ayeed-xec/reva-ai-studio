@@ -241,7 +241,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: studio
+          POSTGRES_DB: studio_e2e
         ports:
           - 5432:5432
         options: >-
@@ -250,7 +250,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio_e2e
       SQLX_OFFLINE: "true"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -281,7 +281,7 @@ jobs:
         run: |
           npm ci --prefix tests/e2e
           npm --prefix tests/e2e audit --audit-level=high
-          npx --prefix tests/e2e playwright install --with-deps chromium
+          npm --prefix tests/e2e exec -- playwright install --with-deps chromium
 
       - name: Admin, mentor and student journeys against the real host
         run: tests/e2e/run.sh target/debug/studio-server web/dist "$RUNNER_TEMP/journeys"

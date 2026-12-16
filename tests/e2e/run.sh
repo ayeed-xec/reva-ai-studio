@@ -7,9 +7,9 @@ web_dir="${2:?$usage}"
 directory="${3:?$usage}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
+directory="$(realpath -m "$directory")"
+trap 'kill "$(cat "$directory/server.pid" 2> /dev/null)" 2> /dev/null || true' EXIT
 "$here/host.sh" "$server" "$web_dir" "$directory"
-directory="$(cd "$directory" && pwd)"
-trap 'kill "$(cat "$directory/server.pid")" 2> /dev/null || true' EXIT
 
 status=0
 E2E_DIR="$directory" E2E_ARTIFACTS="${E2E_ARTIFACTS:-$directory/artifacts}" npm --prefix "$here" test || status=$?
