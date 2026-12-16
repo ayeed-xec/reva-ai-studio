@@ -48,68 +48,9 @@ impl Chat {
         }
     }
 
-    #[must_use]
-    pub fn reading_experiments(mut self, experiments: Arc<dyn Experiments>) -> Self {
-        self.experiments = experiments;
-        self
-    }
-}
-
-impl Plugin for Chat {
-    fn id(&self) -> &'static str {
-        "chat"
-    }
-
-    fn title(&self) -> &'static str {
-        "Chat"
-    }
-
-    fn summary(&self) -> &'static str {
-        "Students and staff chat with the class model."
-    }
-
-    fn permissions(&self) -> &'static [Permission] {
-        &[USE]
-    }
-
-    fn routes(&self) -> Routes {
-        let inference = Extension(Arc::clone(&self.inference));
-        let meter = Extension(Arc::clone(&self.meter));
+    fn notebook_routes(&self, routes: Routes) -> Routes {
         let experiments = Extension(Arc::clone(&self.experiments));
-        Routes::new()
-            .route(
-                "/models",
-                USE,
-                get(http::models)
-                    .layer::<_, Infallible>(inference.clone())
-                    .layer::<_, Infallible>(meter.clone()),
-            )
-            .route(
-                "/completions",
-                USE,
-                post(http::complete)
-                    .layer::<_, Infallible>(inference)
-                    .layer::<_, Infallible>(meter)
-                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster)))
-                    .layer::<_, Infallible>(Extension(Arc::clone(&self.blobs))),
-            )
-            .route(
-                "/attachments",
-                USE,
-                post(attachments::upload)
-                    .layer::<_, Infallible>(Extension(Arc::clone(&self.blobs)))
-                    .layer::<_, Infallible>(DefaultBodyLimit::max(extract::MAX_FILE_BYTES + 1)),
-            )
-            .route(
-                "/tutoring/batches/{batch}",
-                USE,
-                get(teaching::batch).put(teaching::set_batch),
-            )
-            .route(
-                "/teaching",
-                USE,
-                get(teaching::mode).layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
-            )
+        routes
             .route(
                 "/notebook-ai/help",
                 USE,
@@ -163,6 +104,69 @@ impl Plugin for Chat {
                     .layer::<_, Infallible>(Extension(Arc::clone(&self.roster)))
                     .layer::<_, Infallible>(experiments.clone()),
             )
+    }
+
+    #[must_use]
+    pub fn reading_experiments(mut self, experiments: Arc<dyn Experiments>) -> Self {
+        self.experiments = experiments;
+        self
+    }
+}
+
+impl Plugin for Chat {
+    fn id(&self) -> &'static str {
+        "chat"
+    }
+
+    fn title(&self) -> &'static str {
+        "Chat"
+    }
+
+    fn summary(&self) -> &'static str {
+        "Students and staff chat with the class model."
+    }
+
+    fn permissions(&self) -> &'static [Permission] {
+        &[USE]
+    }
+
+    fn routes(&self) -> Routes {
+        let inference = Extension(Arc::clone(&self.inference));
+        let meter = Extension(Arc::clone(&self.meter));
+        let routes = Routes::new()
+            .route(
+                "/models",
+                USE,
+                get(http::models)
+                    .layer::<_, Infallible>(inference.clone())
+                    .layer::<_, Infallible>(meter.clone()),
+            )
+            .route(
+                "/completions",
+                USE,
+                post(http::complete)
+                    .layer::<_, Infallible>(inference)
+                    .layer::<_, Infallible>(meter)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.roster)))
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.blobs))),
+            )
+            .route(
+                "/attachments",
+                USE,
+                post(attachments::upload)
+                    .layer::<_, Infallible>(Extension(Arc::clone(&self.blobs)))
+                    .layer::<_, Infallible>(DefaultBodyLimit::max(extract::MAX_FILE_BYTES + 1)),
+            )
+            .route(
+                "/tutoring/batches/{batch}",
+                USE,
+                get(teaching::batch).put(teaching::set_batch),
+            )
+            .route(
+                "/teaching",
+                USE,
+                get(teaching::mode).layer::<_, Infallible>(Extension(Arc::clone(&self.roster))),
+            )
             .route(
                 "/conversations",
                 USE,
@@ -174,7 +178,8 @@ impl Plugin for Chat {
                 get(conversations::one)
                     .put(conversations::save)
                     .delete(conversations::forget),
-            )
+            );
+        self.notebook_routes(routes)
     }
 
     fn nav(&self) -> &'static [NavEntry] {
