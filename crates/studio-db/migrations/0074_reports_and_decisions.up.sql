@@ -17,6 +17,8 @@ ALTER TABLE notifications_deliveries ADD COLUMN attachments jsonb;
 
 CREATE TABLE insights_report_subscribers (
     user_id uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    whole_studio boolean NOT NULL,
+    named boolean NOT NULL,
     subscribed_at timestamptz NOT NULL
 );
 

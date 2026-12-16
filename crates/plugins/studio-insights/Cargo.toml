@@ -28,7 +28,6 @@ tower.workspace = true
 studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes"] }
 studio-server = { path = "../../studio-server" }
-studio-notifications = { path = "../studio-notifications" }
 tokio.workspace = true
 
 [lints]

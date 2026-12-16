@@ -78,11 +78,13 @@ async fn an_admin_downloads_the_whole_studio_as_a_workbook_with_every_sheet() ->
         .skip(1)
         .filter_map(|row| match row.get(2) {
             Some(Data::Float(value)) => Some(*value),
-            Some(Data::Int(value)) => Some(*value as f64),
             _ => None,
         })
         .collect();
-    assert_eq!(minutes.iter().sum::<f64>(), 120.0);
+    assert!(
+        (minutes.iter().sum::<f64>() - 120.0).abs() < 1e-9,
+        "{minutes:?}"
+    );
     assert_eq!(names(&reply.bytes, "Labs")?.len(), 3);
     Ok(())
 }
@@ -168,7 +170,8 @@ async fn the_weekly_job_mails_both_files_to_subscribers() -> TestResult {
     let studio = studio().await?;
     let classes = classes(&studio).await?;
     sqlx::query(
-        "INSERT INTO insights_report_subscribers (user_id, subscribed_at) VALUES ($1, now())",
+        "INSERT INTO insights_report_subscribers (user_id, whole_studio, named, subscribed_at)
+         VALUES ($1, false, true, now())",
     )
     .bind(classes.mentor_a)
     .execute(studio.pool())
@@ -188,14 +191,17 @@ async fn the_weekly_job_mails_both_files_to_subscribers() -> TestResult {
     .await?;
     studio.settle().await?;
 
-    let mailed = studio.notifier.sent_with_attachments();
+    let mailed = studio
+        .mailed
+        .lock()
+        .map_err(|error| error.to_string())?
+        .clone();
     assert_eq!(mailed.len(), 1);
-    let (notification, files) = &mailed[0];
-    assert!(
-        notification.subject.contains(WEEK),
-        "{}",
-        notification.subject
-    );
+    let request = &mailed[0].request;
+    let files = &mailed[0].files;
+    assert_eq!(request.recipient.as_uuid(), classes.mentor_a);
+    assert_eq!(request.topic, "insights.weekly_report");
+    assert_eq!(request.facts["week"], WEEK);
     let file_names: Vec<&str> = files.iter().map(|file| file.file_name.as_str()).collect();
     assert_eq!(
         file_names,

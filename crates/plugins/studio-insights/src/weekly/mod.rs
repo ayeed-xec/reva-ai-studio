@@ -8,7 +8,7 @@ use axum::extract::{Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgPool};
+use sqlx::PgPool;
 use studio_plugin::events::{AttachedFile, NotificationRequested, NotificationWithFiles};
 use studio_plugin::{Caller, PluginState, Problem, UserId};
 use time::format_description::well_known::Iso8601;
@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::filter::IST;
 use crate::refresh::InsightsError;
 use crate::report::unavailable;
+use crate::store::{self, BatchChoice, PersonWeek};
 use crate::summary::last_full_week;
 use crate::{VIEW, VIEW_PEOPLE};
 
@@ -59,30 +60,6 @@ pub(crate) struct Audience {
     pub(crate) named: bool,
 }
 
-#[derive(FromRow)]
-struct PersonWeek {
-    pseudonym: String,
-    display_name: String,
-    role: String,
-    cohorts: Option<String>,
-    signins: i64,
-    active_days: i64,
-    requests: i64,
-    chat_turns: i64,
-    lab_starts: i64,
-    lab_completions: i64,
-    graded: i64,
-    points_earned: i64,
-    points_possible: i64,
-    gpu_hours: f64,
-}
-
-#[derive(FromRow, Serialize)]
-pub(crate) struct BatchChoice {
-    id: Uuid,
-    name: String,
-}
-
 #[derive(Deserialize)]
 pub(crate) struct ReportQuery {
     format: Option<String>,
@@ -116,27 +93,6 @@ fn invalid(message: String) -> Problem {
     Problem::new(StatusCode::BAD_REQUEST, "invalid_report_request", message)
 }
 
-pub(crate) async fn taught_batches(
-    pool: &PgPool,
-    user: Uuid,
-) -> Result<Vec<BatchChoice>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT DISTINCT cohort_id AS id, cohort AS name FROM insights_memberships
-         WHERE user_id = $1 AND relation = 'faculty' ORDER BY name",
-    )
-    .bind(user)
-    .fetch_all(pool)
-    .await
-}
-
-async fn all_batches(pool: &PgPool) -> Result<Vec<BatchChoice>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT DISTINCT cohort_id AS id, cohort AS name FROM insights_memberships ORDER BY name",
-    )
-    .fetch_all(pool)
-    .await
-}
-
 pub(crate) async fn audience_of(
     pool: &PgPool,
     whole_studio: bool,
@@ -150,7 +106,7 @@ pub(crate) async fn audience_of(
             named,
         });
     }
-    let taught: Vec<Uuid> = taught_batches(pool, user)
+    let taught: Vec<Uuid> = store::taught_batches(pool, user)
         .await
         .map_err(|error| unavailable(&error))?
         .into_iter()
@@ -174,42 +130,6 @@ pub(crate) async fn audience_of(
         reach: Reach::Batches(reach),
         named: true,
     })
-}
-
-async fn people_week(
-    pool: &PgPool,
-    reach: &Reach,
-    week: Date,
-) -> Result<Vec<PersonWeek>, sqlx::Error> {
-    let batches: Option<Vec<Uuid>> = match reach {
-        Reach::Studio => None,
-        Reach::Batches(batches) => Some(batches.clone()),
-    };
-    sqlx::query_as(
-        "SELECT p.pseudonym, p.display_name, p.role, p.cohorts,
-                COALESCE(sum(d.signins), 0)::bigint AS signins,
-                count(DISTINCT d.day) FILTER (WHERE d.signins + d.requests + d.chat_turns + d.lab_starts > 0)::bigint AS active_days,
-                COALESCE(sum(d.requests), 0)::bigint AS requests,
-                COALESCE(sum(d.chat_turns), 0)::bigint AS chat_turns,
-                COALESCE(sum(d.lab_starts), 0)::bigint AS lab_starts,
-                COALESCE(sum(d.lab_completions), 0)::bigint AS lab_completions,
-                COALESCE(sum(d.graded), 0)::bigint AS graded,
-                COALESCE(sum(d.points_earned), 0)::bigint AS points_earned,
-                COALESCE(sum(d.points_possible), 0)::bigint AS points_possible,
-                COALESCE(sum(d.gpu_hours), 0)::double precision AS gpu_hours
-         FROM insights_people p
-         LEFT JOIN insights_daily d ON d.user_id = p.user_id AND d.day BETWEEN $2 AND $3
-         WHERE $1::uuid[] IS NULL OR p.user_id IN (
-             SELECT m.user_id FROM insights_memberships m
-             WHERE m.relation = 'student' AND m.cohort_id = ANY($1))
-         GROUP BY p.user_id, p.pseudonym, p.display_name, p.role, p.cohorts
-         ORDER BY p.display_name, p.user_id",
-    )
-    .bind(batches)
-    .bind(week)
-    .bind(week.saturating_add(Duration::days(6)))
-    .fetch_all(pool)
-    .await
 }
 
 fn text(value: impl Into<String>) -> Cell {
@@ -320,16 +240,15 @@ pub(crate) async fn build(
     audience: &Audience,
     week: Date,
 ) -> Result<Built, InsightsError> {
-    let people = people_week(pool, &audience.reach, week).await?;
+    let batches = match &audience.reach {
+        Reach::Studio => None,
+        Reach::Batches(batches) => Some(batches.as_slice()),
+    };
+    let people = store::people_week(pool, batches, week).await?;
     let scope = match &audience.reach {
         Reach::Studio => "the whole studio".to_owned(),
         Reach::Batches(batches) => {
-            let names: Vec<String> = sqlx::query_scalar(
-                "SELECT DISTINCT cohort FROM insights_memberships WHERE cohort_id = ANY($1) ORDER BY cohort",
-            )
-            .bind(batches)
-            .fetch_all(pool)
-            .await?;
+            let names = store::batch_names(pool, batches).await?;
             if names.is_empty() {
                 "your batches".to_owned()
             } else {
@@ -416,12 +335,12 @@ pub(crate) async fn options(
     let whole_studio = caller.holds(VIEW);
     let user = caller.user().as_uuid();
     let batches = if whole_studio {
-        all_batches(pool).await
+        store::all_batches(pool).await
     } else {
-        taught_batches(pool, user).await
+        store::taught_batches(pool, user).await
     }
     .map_err(|error| unavailable(&error))?;
-    let subscribed = subscribed(pool, user)
+    let subscribed = store::report_subscribed(pool, user)
         .await
         .map_err(|error| unavailable(&error))?;
     Ok(Json(ReportOptions {
@@ -432,15 +351,6 @@ pub(crate) async fn options(
     }))
 }
 
-async fn subscribed(pool: &PgPool, user: Uuid) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM insights_report_subscribers WHERE user_id = $1)",
-    )
-    .bind(user)
-    .fetch_one(pool)
-    .await
-}
-
 pub(crate) async fn set_mail(
     State(state): State<PluginState>,
     caller: Caller,
@@ -448,49 +358,26 @@ pub(crate) async fn set_mail(
 ) -> Result<Json<ReportMail>, Problem> {
     let user = caller.user().as_uuid();
     let saved = if choice.subscribed {
-        sqlx::query(
-            "INSERT INTO insights_report_subscribers (user_id, subscribed_at) VALUES ($1, $2)
-             ON CONFLICT (user_id) DO NOTHING",
+        store::subscribe_report(
+            state.db.pool(),
+            user,
+            caller.holds(VIEW),
+            caller.holds(VIEW_PEOPLE),
+            state.clock.now(),
         )
-        .bind(user)
-        .bind(state.clock.now())
-        .execute(state.db.pool())
         .await
     } else {
-        sqlx::query("DELETE FROM insights_report_subscribers WHERE user_id = $1")
-            .bind(user)
-            .execute(state.db.pool())
-            .await
+        store::unsubscribe_report(state.db.pool(), user).await
     };
     saved.map_err(|error| unavailable(&error))?;
     Ok(Json(choice))
-}
-
-#[derive(FromRow)]
-struct Subscriber {
-    user_id: Uuid,
-    whole_studio: bool,
-    named: bool,
 }
 
 pub(crate) async fn mail(state: &PluginState, week: &str) -> Result<(), InsightsError> {
     let week = Date::parse(week, &Iso8601::DATE)
         .map_err(|error| InsightsError::Invalid(error.to_string()))?;
     let pool = state.db.pool();
-    let subscribers: Vec<Subscriber> = sqlx::query_as(
-        "SELECT s.user_id,
-                EXISTS (SELECT 1 FROM role_assignments a JOIN role_permissions p ON p.role_id = a.role_id
-                        WHERE a.user_id = s.user_id AND a.scope = 'global' AND p.permission = $1) AS whole_studio,
-                EXISTS (SELECT 1 FROM role_assignments a JOIN role_permissions p ON p.role_id = a.role_id
-                        WHERE a.user_id = s.user_id AND a.scope = 'global' AND p.permission = $2) AS named
-         FROM insights_report_subscribers s JOIN users u ON u.id = s.user_id
-         WHERE u.disabled_at IS NULL
-         ORDER BY s.user_id",
-    )
-    .bind(VIEW.name())
-    .bind(VIEW_PEOPLE.name())
-    .fetch_all(pool)
-    .await?;
+    let subscribers = store::report_subscribers(pool).await?;
     for subscriber in subscribers {
         let Ok(audience) = audience_of(
             pool,
@@ -529,5 +416,10 @@ pub(crate) async fn mail(state: &PluginState, week: &str) -> Result<(), Insights
             ],
         });
     }
+    Ok(())
+}
+
+pub(crate) async fn forget(state: &PluginState, user: UserId) -> Result<(), InsightsError> {
+    store::unsubscribe_report(state.db.pool(), user.as_uuid()).await?;
     Ok(())
 }

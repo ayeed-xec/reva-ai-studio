@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
@@ -8,12 +8,10 @@ use axum::http::{Method, Request, StatusCode};
 use studio_auth::http::{AuthState, SignInMethod};
 use studio_db::TestDb;
 use studio_insights::{Insights, VIEW, VIEW_PEOPLE, WEEKLY_REPORT};
-use studio_notifications::Notifications;
 use studio_observability::Metrics;
-use studio_plugin::{Caller, Clock, EventBus, ManualClock, PluginState, UserId};
-use studio_ports::fakes::{
-    CollectingNotifier, InMemoryRoster, InMemorySubmissions, ScriptedInference,
-};
+use studio_plugin::events::NotificationWithFiles;
+use studio_plugin::{Caller, Clock, EventBus, ManualClock, PluginState, Subscription, UserId};
+use studio_ports::fakes::ScriptedInference;
 use studio_server::registry::Registry;
 use studio_server::runner::JobRunner;
 use studio_server::{HostState, router};
@@ -28,7 +26,7 @@ const WEDNESDAY_NOON: i64 = 1_796_731_200;
 pub struct Studio {
     pub app: Router,
     pub state: PluginState,
-    pub notifier: Arc<CollectingNotifier>,
+    pub mailed: Arc<Mutex<Vec<NotificationWithFiles>>>,
     jobs: JobRunner,
     database: TestDb,
 }
@@ -41,23 +39,22 @@ pub struct Reply {
 
 pub async fn studio() -> Result<Studio, Box<dyn Error>> {
     let database = TestDb::new().await?;
-    let notifier = Arc::new(CollectingNotifier::new());
-    let registry = Registry::new(vec![
-        Box::new(Insights::new(Arc::new(ScriptedInference::new()))),
-        Box::new(Notifications::new(
-            notifier.clone(),
-            Vec::new(),
-            Arc::new(InMemoryRoster::new()),
-            Arc::new(InMemorySubmissions::new()),
-        )),
-    ])?;
+    let registry = Registry::new(vec![Box::new(Insights::new(Arc::new(
+        ScriptedInference::new(),
+    )))])?;
+    let mailed: Arc<Mutex<Vec<NotificationWithFiles>>> = Arc::default();
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(WEDNESDAY_NOON)?,
     ));
     let shared_clock: Arc<dyn Clock> = clock;
     let state = PluginState::new(
         database.db().clone(),
-        EventBus::new(registry.subscriptions()),
+        EventBus::new(
+            registry
+                .subscriptions()
+                .into_iter()
+                .chain([recording(Arc::clone(&mailed))]),
+        ),
         shared_clock,
     );
     let jobs = JobRunner::new(state.clone(), Arc::new(Metrics::new()?), registry.jobs());
@@ -70,7 +67,7 @@ pub async fn studio() -> Result<Studio, Box<dyn Error>> {
     Ok(Studio {
         app,
         state,
-        notifier,
+        mailed,
         jobs,
         database,
     })
@@ -195,4 +192,17 @@ impl Studio {
         }
         Ok(())
     }
+}
+
+fn recording(log: Arc<Mutex<Vec<NotificationWithFiles>>>) -> Subscription {
+    Subscription::new(
+        "tests.record_mail_with_files",
+        move |event: NotificationWithFiles, _state: PluginState| {
+            let log = Arc::clone(&log);
+            async move {
+                log.lock().map_err(|error| error.to_string())?.push(event);
+                Ok::<(), String>(())
+            }
+        },
+    )
 }

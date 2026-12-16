@@ -496,26 +496,9 @@ pub async fn revoke_lab_tokens(
 pub async fn revoke_everything(state: &PluginState, user: UserId) -> Result<u64, GatewayError> {
     let at = state.clock.now();
     let mut transaction = state.db.pool().begin().await?;
-    let tokens = sqlx::query(
-        "UPDATE gateway_lab_tokens SET revoked_at = $2, updated_at = $2
-         WHERE user_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(user.as_uuid())
-    .bind(at)
-    .execute(&mut *transaction)
-    .await?
-    .rows_affected();
-    let keys = sqlx::query(
-        "UPDATE gateway_access_keys SET revoked_at = $2, updated_at = $2
-         WHERE user_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(user.as_uuid())
-    .bind(at)
-    .execute(&mut *transaction)
-    .await?
-    .rows_affected();
+    let revoked = store::revoke_all_of(&mut transaction, user, at).await?;
     transaction.commit().await?;
-    Ok(tokens + keys)
+    Ok(revoked)
 }
 
 pub async fn save_settings(

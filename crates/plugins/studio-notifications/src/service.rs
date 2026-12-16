@@ -15,8 +15,9 @@ use crate::domain::{
     TemplateText, Topic, utc_offset,
 };
 use crate::error::NotificationsError;
-use crate::inbox::{self, Kept};
+use crate::inbox;
 use crate::jobs::Deliver;
+use crate::store::Kept;
 use crate::store::{self, DeliveryRow, NewDelivery, PreferencesRow, Settlement, TemplateRow};
 
 const DELIVERY_LOG_LENGTH: i64 = 200;
@@ -146,7 +147,7 @@ async fn queue(
     )
     .await?;
     if inserted && let Some(files) = &files {
-        inbox::attach(&mut *transaction, id, files).await?;
+        store::attach(&mut *transaction, id, files).await?;
     }
     if inserted && destination.unreachable.is_none() {
         enqueue(&mut *transaction, id, deliver_after).await?;
@@ -154,7 +155,7 @@ async fn queue(
     if inserted && let Some(reason) = destination.unreachable.as_deref() {
         let (subject, body) =
             written(&mut *transaction, topic.as_str(), &facts_of(&request_facts)).await?;
-        inbox::keep(
+        store::keep(
             &mut *transaction,
             &Kept {
                 user: recipient,
@@ -234,10 +235,10 @@ pub(crate) async fn deliver(
                 && let (Some(subject), Some(body), Some(user)) = (
                     subject.as_deref(),
                     body.as_deref(),
-                    inbox::recipient_of(pool, id).await?,
+                    store::recipient_of(pool, id).await?,
                 )
             {
-                inbox::keep(
+                store::keep(
                     pool,
                     &Kept {
                         user,
@@ -306,7 +307,7 @@ async fn attempt(
         subject: rendered.subject,
         body: rendered.body,
     };
-    let files = inbox::attachments(pool, id).await?;
+    let files = store::attachments(pool, id).await?;
     let sent = if files.is_empty() {
         notifier.send(&notification).await
     } else {

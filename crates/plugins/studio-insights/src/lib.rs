@@ -10,7 +10,8 @@ mod weekly;
 use std::sync::Arc;
 
 use axum::routing::get;
-use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
+use studio_plugin::events::AccountDisabled;
+use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
 use studio_ports::inference::InferenceBackend;
 
 pub const VIEW: Permission = Permission::new("insights.view");
@@ -87,6 +88,15 @@ impl Plugin for Insights {
                 permission: WEEKLY_REPORT,
             },
         ]
+    }
+
+    fn subscriptions(&self) -> Vec<Subscription> {
+        vec![Subscription::new(
+            "insights.stop_mailing_disabled_account",
+            |disabled: AccountDisabled, state: PluginState| async move {
+                weekly::forget(&state, disabled.user).await
+            },
+        )]
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
