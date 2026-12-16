@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::people::{Names, Person};
 use crate::summary::summary;
 
-const CSV_HEADER: &str = "time,actor,actor_id,method,path,plugin,status,request_id,detail";
+const CSV_HEADER: &str = "time,actor,actor_id,method,path,plugin,status,detail,request_id";
 const HOST_AREA: &str = "host";
 const FORMULA_STARTS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
@@ -147,8 +147,8 @@ impl AuditEntry {
             self.status
                 .map(|status| status.to_string())
                 .unwrap_or_default(),
-            self.request_id.clone(),
             self.detail.clone().unwrap_or_default(),
+            self.request_id.clone(),
         ])
     }
 }
@@ -222,7 +222,7 @@ mod tests {
 
         assert_eq!(
             document,
-            "time,actor,actor_id,method,path,plugin,status,request_id,detail\r\n2026-12-01T09:00:00Z,Lakshmi Anand,00000000-0000-0000-0000-000000000000,PUT,/api/admin/settings,admin,200,fixture-request,\r\n"
+            "time,actor,actor_id,method,path,plugin,status,detail,request_id\r\n2026-12-01T09:00:00Z,Lakshmi Anand,00000000-0000-0000-0000-000000000000,PUT,/api/admin/settings,admin,200,,fixture-request\r\n"
         );
         Ok(())
     }
