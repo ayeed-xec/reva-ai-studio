@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use studio_notebooks::{LabPlan, PlannedSection};
+use studio_plugin::{Clock, SystemClock};
 use studio_ports::notebooks::StopReason;
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use studio_ports::seats::{SeatEvent, SeatState, SeatTurn, SeatView, Seats, SeatsError};
@@ -61,10 +62,14 @@ impl Seats for FakeSeats {
     }
 }
 
+fn now() -> OffsetDateTime {
+    SystemClock.now()
+}
+
 const TURN: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0041);
 
 fn active() -> SeatView {
-    let now = OffsetDateTime::now_utc();
+    let now = now();
     SeatView {
         turn: Some(SeatTurn {
             id: TURN,
@@ -173,7 +178,7 @@ async fn the_same_notebook_switches_to_gpu_for_the_turn_and_back_to_cpu_after() 
     let spec = studio.hub.running_spec(&user).ok_or("no server")?;
     assert_eq!(spec.gpu_gb, Some(6));
     assert_eq!(
-        spec.execution_timeout_seconds.map(|limit| limit.get()),
+        spec.execution_timeout_seconds.map(std::num::NonZero::get),
         Some(1800)
     );
     assert!(spec.bundle.is_some());
@@ -240,7 +245,7 @@ async fn too_much_gpu_memory_stops_only_this_student_with_a_clear_message() -> T
 #[tokio::test]
 async fn after_the_lab_work_stays_editable_on_cpu_until_the_due_date_only() -> TestResult {
     let ended = SeatView {
-        lab_ends_at: Some(OffsetDateTime::now_utc() - Duration::hours(1)),
+        lab_ends_at: Some(now() - Duration::hours(1)),
         editable_on_cpu_until_due: true,
         ..SeatView::default()
     };
@@ -250,11 +255,7 @@ async fn after_the_lab_work_stays_editable_on_cpu_until_the_due_date_only() -> T
         due_at: Some(at),
         experiments: Vec::new(),
     };
-    let (late, _) = seated(
-        ended.clone(),
-        Some(due(OffsetDateTime::now_utc() - Duration::minutes(1))),
-    )
-    .await?;
+    let (late, _) = seated(ended.clone(), Some(due(now() - Duration::minutes(1)))).await?;
     let opened = late
         .call(Method::GET, &format!("/api/notebooks/labs/{CHOICE}"), None)
         .await?;
@@ -270,11 +271,7 @@ async fn after_the_lab_work_stays_editable_on_cpu_until_the_due_date_only() -> T
     assert_eq!(refused, StatusCode::CONFLICT, "{body}");
     drop(late);
 
-    let (studio, _) = seated(
-        ended,
-        Some(due(OffsetDateTime::now_utc() + Duration::days(3))),
-    )
-    .await?;
+    let (studio, _) = seated(ended, Some(due(now() + Duration::days(3)))).await?;
     let opened = studio
         .call(Method::GET, &format!("/api/notebooks/labs/{CHOICE}"), None)
         .await?;

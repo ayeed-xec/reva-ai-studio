@@ -17,13 +17,13 @@ fn at(minute: i64) -> OffsetDateTime {
     start() + Duration::minutes(minute)
 }
 
-struct Lab {
+struct World {
     database: TestDb,
     lab: Uuid,
     reservation: Uuid,
 }
 
-impl Lab {
+impl World {
     fn pool(&self) -> &PgPool {
         self.database.db().pool()
     }
@@ -39,7 +39,7 @@ async fn person(pool: &PgPool) -> Result<Uuid, sqlx::Error> {
     Ok(id)
 }
 
-async fn lab(ends: i64) -> Result<Lab, Box<dyn Error>> {
+async fn lab(ends: i64) -> Result<World, Box<dyn Error>> {
     let database = TestDb::new().await?;
     let pool = database.db().pool();
     sqlx::query("INSERT INTO planner_gpus (id, node, gpu_index, memory_gb, role) VALUES ('lab-a', 'node-1', 0, 96, 'student_lab')")
@@ -69,14 +69,20 @@ async fn lab(ends: i64) -> Result<Lab, Box<dyn Error>> {
     .bind(lab)
     .execute(pool)
     .await?;
-    Ok(Lab {
+    Ok(World {
         database,
         lab,
         reservation,
     })
 }
 
-async fn turn(world: &Lab, user: Uuid, slot: i16, from: i64, to: i64) -> Result<Uuid, sqlx::Error> {
+async fn turn(
+    world: &World,
+    user: Uuid,
+    slot: i16,
+    from: i64,
+    to: i64,
+) -> Result<Uuid, sqlx::Error> {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO planner_turns (id, reservation_id, user_id, share_id, slot, starts_at, ends_at) \
@@ -107,7 +113,7 @@ async fn events(pool: &PgPool, turn: Uuid) -> Result<Vec<String>, sqlx::Error> {
         .await
 }
 
-async fn tick(world: &Lab, minute: i64) -> Result<(), Box<dyn Error>> {
+async fn tick(world: &World, minute: i64) -> Result<(), Box<dyn Error>> {
     store::tick(world.pool(), &PlannerDirectory, at(minute)).await?;
     Ok(())
 }

@@ -75,8 +75,7 @@ const LIVE_TURNS: &str = "SELECT t.id, t.reservation_id, t.user_id, t.share_id, 
      JOIN planner_reservations r ON r.id = t.reservation_id \
      LEFT JOIN planner_seat_presence p ON p.turn_id = t.id \
      WHERE t.state IN ('planned', 'notified', 'active') AND t.starts_at <= $1 \
-     ORDER BY t.starts_at, t.id \
-     FOR UPDATE OF t";
+     ORDER BY t.starts_at, t.id";
 
 fn live_turn(row: &PgRow) -> Result<LiveTurn, PlannerError> {
     let state: String = row.try_get("state")?;

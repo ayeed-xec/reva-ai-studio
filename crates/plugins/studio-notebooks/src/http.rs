@@ -141,22 +141,7 @@ async fn open(
     let notebook = shared.notebook(lab, now).await?;
     let offer = offer(shared, state, caller, lab, &notebook).await?;
     let sections = bind_sections(shared, state, caller, lab).await?;
-    if shared.turns_required && matches!(visit, Visit::Start(_)) {
-        seat::may_edit(shared, state, caller, lab, now).await?;
-    }
-    let picked = match visit {
-        Visit::Start(Some((Choice::Gpu, _))) if shared.turns_required => Some((
-            Choice::Gpu,
-            Some(seat::may_run_gpu(shared, caller, lab, now).await?),
-        )),
-        Visit::Start(Some((kind, gpu_gb))) => Some((
-            kind,
-            offer
-                .pick(kind, gpu_gb)
-                .map_err(NotebookError::MachineClosed)?,
-        )),
-        _ => None,
-    };
+    let picked = pick(shared, state, caller, lab, &offer, visit).await?;
     let server = match (notebook.runs_on, shared.hub.as_ref()) {
         (RunsOn::Server { memory_mib }, Some(hub)) => Some(match visit {
             Visit::Start(_) => {
@@ -244,6 +229,33 @@ async fn open(
         steps: notebook.brief.steps,
         sections,
         gpu_follows_turns: shared.turns_required,
+    })
+}
+
+async fn pick(
+    shared: &Shared,
+    state: &PluginState,
+    caller: &Caller,
+    lab: Uuid,
+    offer: &RuntimeOffer,
+    visit: Visit,
+) -> Result<Option<(Choice, Option<u16>)>, NotebookError> {
+    let now = state.clock.now();
+    if shared.turns_required && matches!(visit, Visit::Start(_)) {
+        seat::may_edit(shared, state, caller, lab, now).await?;
+    }
+    Ok(match visit {
+        Visit::Start(Some((Choice::Gpu, _))) if shared.turns_required => Some((
+            Choice::Gpu,
+            Some(seat::may_run_gpu(shared, caller, lab, now).await?),
+        )),
+        Visit::Start(Some((kind, gpu_gb))) => Some((
+            kind,
+            offer
+                .pick(kind, gpu_gb)
+                .map_err(NotebookError::MachineClosed)?,
+        )),
+        _ => None,
     })
 }
 

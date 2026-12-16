@@ -99,7 +99,7 @@ impl Plugin for People {
                 put(http::set_disabled),
             )
         };
-        routes
+        batch_routes(routes)
             .route(
                 "/me/staff-details",
                 VIEW_OWN_COHORTS,
@@ -151,19 +151,6 @@ impl Plugin for People {
                 "/teaching/cohorts/{cohort}/roster",
                 VIEW_OWN_COHORTS,
                 post(cohorts::import),
-            )
-            .route("/batch-requests/mine", VIEW_OWN_COHORTS, get(batch::mine))
-            .route(
-                "/me/batch",
-                REQUEST_BATCH,
-                get(batch::my_batch).post(batch::ask_to_join),
-            )
-            .route("/batch-requests", VIEW_OWN_COHORTS, post(batch::submit))
-            .route("/batch-requests/open", MANAGE_COHORTS, get(batch::open))
-            .route(
-                "/batch-requests/{request}/decide",
-                MANAGE_COHORTS,
-                post(batch::decide),
             )
             .route("/grants/mine", REQUEST_COMPUTE, get(compute::mine))
             .route("/grants/requests", REQUEST_COMPUTE, post(compute::submit))
@@ -222,4 +209,21 @@ impl Plugin for People {
             },
         ]
     }
+}
+
+fn batch_routes(routes: Routes) -> Routes {
+    routes
+        .route("/batch-requests/mine", VIEW_OWN_COHORTS, get(batch::mine))
+        .route(
+            "/me/batch",
+            REQUEST_BATCH,
+            get(batch::my_batch).post(batch::ask_to_join),
+        )
+        .route("/batch-requests", VIEW_OWN_COHORTS, post(batch::submit))
+        .route("/batch-requests/open", MANAGE_COHORTS, get(batch::open))
+        .route(
+            "/batch-requests/{request}/decide",
+            MANAGE_COHORTS,
+            post(batch::decide),
+        )
 }
