@@ -214,3 +214,23 @@ pub(crate) async fn practice(
         .await
         .map(Json)
 }
+
+#[derive(Serialize)]
+pub(crate) struct MyNextTurn {
+    turn: Option<crate::seats::store::NextTurn>,
+}
+
+pub(crate) async fn next_turn(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+) -> Result<Json<MyNextTurn>, PlannerError> {
+    let turn = crate::seats::store::next_turn(
+        state.db.pool(),
+        wiring.directory.as_ref(),
+        caller.user().as_uuid(),
+        state.clock.now(),
+    )
+    .await?;
+    Ok(Json(MyNextTurn { turn }))
+}

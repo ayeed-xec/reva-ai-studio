@@ -163,6 +163,11 @@ impl Plugin for Planner {
                 get(live_http::my_messages).layer(wired.clone()),
             )
             .route(
+                "/me/next-turn",
+                VIEW,
+                get(live_http::next_turn).layer(wired.clone()),
+            )
+            .route(
                 "/practice",
                 REQUEST,
                 get(live_http::practice).layer(wired.clone()),

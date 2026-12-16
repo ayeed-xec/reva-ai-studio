@@ -1062,3 +1062,162 @@ async fn concurrent_requests_respect_the_weekly_limit_and_one_seat_per_student()
     assert_eq!(live, 1);
     Ok(())
 }
+
+#[tokio::test]
+async fn sixty_students_in_three_hours_on_thirty_two_seats_get_one_turn_each() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let roster = students(pool, 60).await?;
+    let cohort = batch(pool, &roster).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+
+    let booked = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 180),
+        now(),
+    )
+    .await?;
+
+    assert_eq!(booked.decision, Decision::Approved);
+    assert_eq!(booked.seats, 32);
+    assert_eq!(booked.groups, 2);
+    assert_eq!(booked.turn_minutes, 90);
+    let reservation = &booked.reservations[0];
+    assert_eq!(reservation.state, State::Confirmed);
+    let turns = service::turns(ctx(pool), world.admin, reservation.id).await?;
+    let mut per_student: BTreeMap<Uuid, usize> = BTreeMap::new();
+    let mut seats = std::collections::BTreeSet::new();
+    for turn in &turns {
+        if let Some(user) = turn.user_id {
+            *per_student.entry(user).or_default() += 1;
+        }
+        assert!(seats.insert((turn.share_id.clone(), turn.slot, turn.starts_at)));
+    }
+    assert_eq!(per_student.len(), 60);
+    assert!(per_student.values().all(|count| *count == 1));
+    for (index, first) in turns.iter().enumerate() {
+        for second in &turns[index + 1..] {
+            if first.share_id == second.share_id && first.slot == second.slot {
+                assert!(first.ends_at <= second.starts_at || second.ends_at <= first.starts_at);
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn booked_for_next_turn(
+    world: &World,
+    count: usize,
+) -> Result<(Vec<Uuid>, Uuid, Uuid), Box<dyn Error>> {
+    let pool = world.pool();
+    let roster = students(pool, count).await?;
+    let cohort = batch(pool, &roster).await?;
+    let lab = lab(pool, world.mentor.id, 30, Some(4000)).await?;
+    let booked = service::book_lab(
+        ctx(pool),
+        world.mentor,
+        &request(cohort, lab, "2027-01-04T09:00:00Z", 180),
+        now(),
+    )
+    .await?;
+    Ok((roster, booked.reservations[0].id, lab.0))
+}
+
+#[tokio::test]
+async fn a_student_sees_only_their_own_next_turn() -> TestResult {
+    use studio_planner::seats::store::next_turn;
+    let world = world().await?;
+    let pool = world.pool();
+    let (roster, reservation, lab) = booked_for_next_turn(&world, 40).await?;
+    let turns = service::turns(ctx(pool), world.admin, reservation).await?;
+
+    for student in [roster[0], roster[39]] {
+        let mine = turns
+            .iter()
+            .find(|turn| turn.user_id == Some(student))
+            .ok_or("no turn")?;
+        let next = next_turn(pool, &PlannerDirectory, student, now())
+            .await?
+            .ok_or("no next turn")?;
+        assert_eq!(next.state, TurnState::Planned);
+        assert_eq!(next.starts_at, mine.starts_at);
+        assert_eq!(next.ends_at, mine.ends_at);
+        assert_eq!(next.share_id, mine.share_id);
+        assert_eq!(next.group, mine.group);
+        assert_eq!(next.lab_id, Some(lab));
+        assert_eq!(next.reservation_id, reservation);
+        assert_eq!(next.lab_title, "Generated lab");
+        assert_eq!(next.notice_minutes, 5);
+        assert!(next.gpu_id.starts_with("lab-"));
+        assert_eq!(
+            i64::from(next.minutes),
+            (mine.ends_at - mine.starts_at).whole_minutes()
+        );
+    }
+    let outsider = person(pool, "student").await?;
+    assert_eq!(
+        next_turn(pool, &PlannerDirectory, outsider, now()).await?,
+        None
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_active_turn_shows_and_finished_or_cancelled_turns_do_not() -> TestResult {
+    use studio_planner::seats::store::next_turn;
+    let world = world().await?;
+    let pool = world.pool();
+    let (roster, reservation, _) = booked_for_next_turn(&world, 40).await?;
+    let student = roster[0];
+    let turns = service::turns(ctx(pool), world.admin, reservation).await?;
+    let mine = turns
+        .iter()
+        .find(|turn| turn.user_id == Some(student))
+        .ok_or("no turn")?;
+    let during = mine.starts_at + Duration::minutes(1);
+
+    sqlx::query("UPDATE planner_turns SET state = 'active' WHERE user_id = $1")
+        .bind(student)
+        .execute(pool)
+        .await?;
+    let active = next_turn(pool, &PlannerDirectory, student, during)
+        .await?
+        .ok_or("no active turn")?;
+    assert_eq!(active.state, TurnState::Active);
+
+    sqlx::query("UPDATE planner_turns SET state = 'missed' WHERE user_id = $1")
+        .bind(student)
+        .execute(pool)
+        .await?;
+    let missed = next_turn(pool, &PlannerDirectory, student, during)
+        .await?
+        .ok_or("no missed turn")?;
+    assert_eq!(missed.state, TurnState::Missed);
+    assert_eq!(
+        next_turn(pool, &PlannerDirectory, student, mine.ends_at).await?,
+        None
+    );
+
+    sqlx::query("UPDATE planner_turns SET state = 'finished' WHERE user_id = $1")
+        .bind(student)
+        .execute(pool)
+        .await?;
+    assert_eq!(
+        next_turn(pool, &PlannerDirectory, student, now()).await?,
+        None
+    );
+
+    let other = roster[1];
+    assert!(
+        next_turn(pool, &PlannerDirectory, other, now())
+            .await?
+            .is_some()
+    );
+    service::cancel(ctx(pool), world.mentor, reservation, "Mentor unwell", now()).await?;
+    assert_eq!(
+        next_turn(pool, &PlannerDirectory, other, now()).await?,
+        None
+    );
+    Ok(())
+}

@@ -526,3 +526,73 @@ pub async fn holds_active(
     .fetch_one(pool)
     .await?)
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextTurn {
+    pub state: TurnState,
+    #[serde(with = "time::serde::rfc3339")]
+    pub starts_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub ends_at: OffsetDateTime,
+    pub minutes: u32,
+    pub reservation_id: Uuid,
+    pub lab_title: String,
+    pub lab_id: Option<Uuid>,
+    pub gpu_id: String,
+    pub gpu_gb: u16,
+    pub share_id: String,
+    pub slot: u8,
+    pub group: Option<u32>,
+    pub notice_minutes: u32,
+}
+
+const NEXT_TURN: &str = "SELECT t.reservation_id, t.state::text AS state, t.starts_at, t.ends_at, t.share_id, t.slot, \
+     r.title, r.lab_id, s.gpu_id, s.memory_gb, g.number AS group_number, \
+     (SELECT COUNT(*) FROM planner_turns o WHERE o.reservation_id = t.reservation_id AND o.user_id = t.user_id \
+        AND o.starts_at = t.starts_at AND o.state = t.state)::integer AS slots \
+     FROM planner_turns t \
+     JOIN planner_reservations r ON r.id = t.reservation_id \
+     JOIN planner_shares s ON s.id = t.share_id \
+     LEFT JOIN planner_groups g ON g.id = t.group_id \
+     WHERE t.user_id = $1 AND r.state = 'confirmed' \
+       AND t.state IN ('planned', 'notified', 'active', 'missed') AND t.ends_at > $2 \
+     ORDER BY (t.state = 'missed'), t.starts_at, t.share_id, t.slot LIMIT 1";
+
+pub async fn next_turn(
+    pool: &PgPool,
+    directory: &dyn Directory,
+    student: Uuid,
+    now: OffsetDateTime,
+) -> Result<Option<NextTurn>, PlannerError> {
+    let settings = settings(pool, directory).await?;
+    let Some(row) = sqlx::query(NEXT_TURN)
+        .bind(student)
+        .bind(now)
+        .fetch_optional(pool)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let starts_at: OffsetDateTime = row.try_get("starts_at")?;
+    let ends_at: OffsetDateTime = row.try_get("ends_at")?;
+    let slots: i32 = row.try_get("slots")?;
+    let memory: i32 = row.try_get("memory_gb")?;
+    let slot: i16 = row.try_get("slot")?;
+    let group: Option<i32> = row.try_get("group_number")?;
+    Ok(Some(NextTurn {
+        state: state_of(&row.try_get::<String, _>("state")?)?,
+        starts_at,
+        ends_at,
+        minutes: u32::try_from((ends_at - starts_at).whole_minutes()).unwrap_or(0),
+        reservation_id: row.try_get("reservation_id")?,
+        lab_title: row.try_get("title")?,
+        lab_id: row.try_get("lab_id")?,
+        gpu_id: row.try_get("gpu_id")?,
+        gpu_gb: u16::try_from(slots.max(1) * memory / 4).unwrap_or(u16::MAX),
+        share_id: row.try_get("share_id")?,
+        slot: u8::try_from(slot).unwrap_or(0),
+        group: group.and_then(|number| u32::try_from(number).ok()),
+        notice_minutes: settings.gpu_notice_minutes,
+    }))
+}
