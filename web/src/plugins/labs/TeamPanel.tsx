@@ -6,6 +6,7 @@ import { ConfirmButton } from '../../ui/Dialog';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
+import { ErrorState, LoadingState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
   facultyChoicesQuery,
@@ -131,16 +132,24 @@ function AddForm({ candidates, pending, error, onAdd }: AddFormProps) {
 function Candidates({ lab, pending, error, onAdd }: Omit<AddFormProps, 'candidates'> & { lab: LabDetail }) {
   const faculty = useQuery({ ...facultyChoicesQuery, retry: false });
   if (faculty.isPending) {
-    return <p className="text-sm text-muted">Loading the faculty list</p>;
+    return <LoadingState label="Loading the faculty list" />;
   }
   if (faculty.isError) {
-    const refused = faculty.error instanceof StudioApiError && faculty.error.status === 403;
+    if (faculty.error instanceof StudioApiError && faculty.error.status === 403) {
+      return (
+        <p className="text-sm text-muted">
+          You cannot look up faculty for this lab. Ask its lead or the AI Lab administrators to add the teacher.
+        </p>
+      );
+    }
     return (
-      <p role={refused ? undefined : 'alert'} className="text-sm text-muted">
-        {refused
-          ? 'You cannot look up faculty for this lab. Ask its lead or the AI Lab administrators to add the teacher.'
-          : 'The faculty list could not be loaded. Try again in a minute.'}
-      </p>
+      <ErrorState
+        title="The faculty list could not be loaded"
+        detail="Check your network connection, then try again."
+        onRetry={() => {
+          void faculty.refetch();
+        }}
+      />
     );
   }
   const candidates = faculty.data.filter((member) => !lab.team.some((teammate) => teammate.id === member.id));

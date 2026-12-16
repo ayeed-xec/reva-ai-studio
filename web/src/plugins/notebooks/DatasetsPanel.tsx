@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '../../ui/Button';
+import { ErrorState, LoadingState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { datasetFilesQuery, previewCsv, type DatasetFile } from './api';
 
@@ -17,10 +18,18 @@ function sizeText(size: number | null): string {
 export function DatasetsPanel({ lab }: { lab: string }) {
   const files = useQuery(datasetFilesQuery(lab));
   if (files.isPending) {
-    return <p className="text-sm text-muted">Looking for your datasets…</p>;
+    return <LoadingState label="Looking for your datasets…" />;
   }
   if (files.isError) {
-    return <p className="text-sm text-muted">Your datasets could not be listed.</p>;
+    return (
+      <ErrorState
+        title="Your datasets could not be listed"
+        detail="Check your network connection, then try again."
+        onRetry={() => {
+          void files.refetch();
+        }}
+      />
+    );
   }
   if (files.data.length === 0) {
     return (
