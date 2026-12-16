@@ -4,6 +4,7 @@ pub mod capacity;
 pub mod contract;
 pub mod directory;
 pub mod error;
+pub mod gpus;
 mod http;
 pub mod live;
 mod live_http;
@@ -17,7 +18,7 @@ pub mod settings;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 
 use crate::directory::Directory;
@@ -35,6 +36,32 @@ impl Planner {
     pub fn new(directory: Arc<dyn Directory>) -> Self {
         Self { directory }
     }
+}
+
+fn gpu_routes(routes: Routes, wired: &http::Wired) -> Routes {
+    routes
+        .route(
+            "/gpus",
+            MANAGE,
+            get(http::list_gpus)
+                .post(http::add_gpu)
+                .layer(wired.clone()),
+        )
+        .route(
+            "/gpus/{id}",
+            MANAGE,
+            put(http::edit_gpu).layer(wired.clone()),
+        )
+        .route(
+            "/gpus/{id}/shares",
+            MANAGE,
+            post(http::regenerate_shares).layer(wired.clone()),
+        )
+        .route(
+            "/shares/{id}",
+            MANAGE,
+            put(http::change_share).layer(wired.clone()),
+        )
 }
 
 impl Plugin for Planner {
@@ -58,7 +85,7 @@ impl Plugin for Planner {
         let wired = Extension(Arc::new(http::Wiring {
             directory: Arc::clone(&self.directory),
         }));
-        Routes::new()
+        gpu_routes(Routes::new(), &wired)
             .route("/preview", BOOK, post(http::preview).layer(wired.clone()))
             .route("/labs", BOOK, post(http::labs).layer(wired.clone()))
             .route(
@@ -164,6 +191,12 @@ impl Plugin for Planner {
                 section: "Administration",
                 label: "GPU calendar",
                 path: "/planner/calendar",
+                permission: MANAGE,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "GPU and planning",
+                path: "/admin/settings/gpu",
                 permission: MANAGE,
             },
             NavEntry {

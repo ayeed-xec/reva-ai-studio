@@ -122,6 +122,56 @@ export function toIso(local: string): string {
   return new Date(local).toISOString();
 }
 
+export type PlannerSettings = Schemas['PlannerSettings'];
+export type ApprovalRule = Schemas['ApprovalRule'];
+export type PlannerGpu = Schemas['PlannerGpu'];
+export type PlannerGpuForm = Schemas['PlannerGpuForm'];
+export type PlannerShareChange = Schemas['PlannerShareChange'];
+
+export const plannerSettingsQuery = queryOptions({
+  queryKey: ['planner', 'settings'],
+  queryFn: () => answerOf(studioApi.GET('/api/planner/settings')),
+});
+
+export const approvalRulesQuery = queryOptions({
+  queryKey: ['planner', 'approval-rules'],
+  queryFn: () => answerOf(studioApi.GET('/api/planner/approval-rules')),
+});
+
+export const gpusQuery = queryOptions({
+  queryKey: ['planner', 'gpus'],
+  queryFn: () => answerOf(studioApi.GET('/api/planner/gpus')),
+});
+
+export function savePlannerSettings(settings: PlannerSettings): Promise<PlannerSettings> {
+  return answerOf(studioApi.PUT('/api/planner/settings', { body: settings }));
+}
+
+export function saveApprovalRules(rules: ApprovalRule[]): Promise<ApprovalRule[]> {
+  return answerOf(studioApi.PUT('/api/planner/approval-rules', { body: rules }));
+}
+
+export function addGpu(form: PlannerGpuForm): Promise<PlannerGpu> {
+  return answerOf(studioApi.POST('/api/planner/gpus', { body: form }));
+}
+
+export function editGpu(form: PlannerGpuForm): Promise<PlannerGpu> {
+  return answerOf(
+    studioApi.PUT('/api/planner/gpus/{id}', { params: { path: { id: form.id } }, body: form }),
+  );
+}
+
+export function regenerateShares(id: string, change: PlannerShareChange): Promise<PlannerGpu> {
+  return answerOf(
+    studioApi.POST('/api/planner/gpus/{id}/shares', { params: { path: { id } }, body: change }),
+  );
+}
+
+export function changeShare(id: string, change: PlannerShareChange): Promise<PlannerGpu> {
+  return answerOf(
+    studioApi.PUT('/api/planner/shares/{id}', { params: { path: { id } }, body: change }),
+  );
+}
 export type LiveClass = Schemas['PlannerLiveClass'];
 export type LiveStudent = Schemas['PlannerLiveStudent'];
 export type LiveMessage = Schemas['PlannerLiveMessage'];

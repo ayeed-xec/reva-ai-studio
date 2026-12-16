@@ -5,6 +5,7 @@ const iconPaths = {
   chat: 'M4 5h16v11H9l-5 4z',
   model: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9',
   gpu: 'M5 7h14v10H5zM9 7V4M15 7V4M9 20v-3M15 20v-3M9 11h6v2H9z',
+  slices: 'M4 5h16v14H4zM8 5v14M12 5v14M16 5v14',
   person: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 21v-1a7 7 0 0 1 14 0v1',
   users: 'M15 20v-2a3 3 0 0 0-6 0v2M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 20v-2a3 3 0 0 0-2-2.8M16 6.2a3 3 0 0 1 0 5.6',
   collapse: 'M11 17l-5-5 5-5M18 17l-5-5 5-5',
