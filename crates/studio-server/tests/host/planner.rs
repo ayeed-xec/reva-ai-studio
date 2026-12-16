@@ -200,3 +200,108 @@ async fn refusals(
     assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_declined_practice_request_reaches_the_inbox_without_smtp() -> TestResult {
+    use studio_notifications::{Notifications, SET_PREFERENCES};
+    use studio_planner::{MANAGE, REQUEST};
+    use studio_plugin::{Caller, UserId};
+    use studio_ports::fakes::{CollectingNotifier, InMemoryRoster, InMemorySubmissions};
+    use studio_ports::identity::EmailAddress;
+    use studio_ports::notifier::{NotifyError, Recipient};
+    use studio_server::runner::JobRunner;
+
+    let notifier = Arc::new(CollectingNotifier::new());
+    notifier
+        .faults()
+        .fail_every_call(NotifyError::UnsupportedRecipient(Recipient::Email(
+            EmailAddress::new("student.one@example.org")?,
+        )));
+    let plugins: Vec<Box<dyn Plugin>> = vec![
+        Box::new(Planner::new(Arc::new(PlannerDirectory))),
+        Box::new(
+            Notifications::new(
+                notifier.clone(),
+                Vec::new(),
+                Arc::new(InMemoryRoster::new()),
+                Arc::new(InMemorySubmissions::new()),
+            )
+            .mail_ready(false),
+        ),
+    ];
+    let host = host(plugins).await?;
+    let runner = JobRunner::new(
+        host.state.clone(),
+        host.metrics.clone(),
+        host.registry.jobs(),
+    );
+    let student = Uuid::now_v7();
+    let admin = Uuid::now_v7();
+    for (id, name, email) in [
+        (student, "Student One", "student.one@example.org"),
+        (admin, "Admin One", "admin.one@example.org"),
+    ] {
+        sqlx::query("INSERT INTO users (id, display_name, email) VALUES ($1, $2, $3)")
+            .bind(id)
+            .bind(name)
+            .bind(email)
+            .execute(host.pool())
+            .await?;
+    }
+    let starts = (host.clock.now() + Duration::days(5)).format(&Rfc3339)?;
+    let asked = host
+        .send(
+            Method::POST,
+            "/api/planner/requests",
+            Some(Caller::new(UserId::from_uuid(student), [REQUEST])),
+            Some(&json!({
+                "kind": "practice",
+                "startsAt": starts,
+                "minutes": 30,
+                "reason": "Revision",
+            })),
+        )
+        .await?;
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.text);
+    let id = asked.json()?["id"].as_str().unwrap_or_default().to_owned();
+    let declined = host
+        .send(
+            Method::POST,
+            &format!("/api/planner/reservations/{id}/decide"),
+            Some(Caller::new(UserId::from_uuid(admin), [MANAGE])),
+            Some(&json!({ "approve": false, "reason": "The lab is full that day" })),
+        )
+        .await?;
+    assert_eq!(declined.status, StatusCode::OK, "{}", declined.text);
+
+    let mut messages = Vec::new();
+    for _ in 0..100 {
+        runner.tick().await?;
+        let inbox = host
+            .send(
+                Method::GET,
+                "/api/notifications/inbox",
+                Some(Caller::new(UserId::from_uuid(student), [SET_PREFERENCES])),
+                None,
+            )
+            .await?;
+        messages = inbox.json()?["messages"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        if !messages.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert_eq!(messages[0]["topic"], "decisions.practice_declined");
+    assert!(
+        messages[0]["body"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("The lab is full that day"),
+        "{messages:?}"
+    );
+    Ok(())
+}
