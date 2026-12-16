@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Field, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
@@ -367,16 +368,18 @@ function OwnerPanel({ dataset }: { dataset: Dataset }) {
             >
               Edit the details
             </Button>
-            <Button
+            <ConfirmButton
+              danger
               disabled={remove.isPending}
-              onClick={() => {
-                if (window.confirm(`Delete ${dataset.name} and all its versions? This cannot be undone.`)) {
-                  remove.mutate();
-                }
+              title={`Delete ${dataset.name}?`}
+              detail="Its versions are deleted too. This cannot be undone."
+              confirm="Delete"
+              onConfirm={() => {
+                remove.mutate();
               }}
             >
               Delete
-            </Button>
+            </ConfirmButton>
           </div>
         )
       }

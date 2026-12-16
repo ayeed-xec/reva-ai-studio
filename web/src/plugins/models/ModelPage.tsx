@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { useRights } from '../../shell/useRights';
 import { Button, ButtonLink } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Field, Select, TextArea, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
@@ -507,16 +508,18 @@ function Detail({ model }: { model: ModelDetail }) {
         title={model.name}
         subtitle={`${model.repository ?? 'Uploaded from a computer'} · ${size(model.bytes)} · call it as ${model.served_name}`}
         actions={
-          <Button
+          <ConfirmButton
+            danger
             disabled={remove.isPending}
-            onClick={() => {
-              if (window.confirm(`Delete ${model.name} and its files?`)) {
-                remove.mutate();
-              }
+            title={`Delete ${model.name}?`}
+            detail="Its files are deleted too. This cannot be undone."
+            confirm="Delete"
+            onConfirm={() => {
+              remove.mutate();
             }}
           >
             Delete
-          </Button>
+          </ConfirmButton>
         }
       />
       <div className="flex flex-col gap-4">

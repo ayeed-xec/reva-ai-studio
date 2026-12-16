@@ -1,29 +1,86 @@
-import type { ButtonHTMLAttributes } from 'react';
-import { Link, type LinkProps } from 'react-router';
+import type { ButtonHTMLAttributes } from "react";
+import { Link, type LinkProps } from "react-router";
 
-type ButtonVariant = 'primary' | 'secondary';
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonSize = "sm" | "md";
 
 const shape =
-  'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-box border px-3 text-sm font-medium no-underline disabled:cursor-not-allowed disabled:opacity-60';
+  "relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-box border font-medium no-underline select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0 aria-busy:cursor-progress";
 
-const variants: Record<ButtonVariant, string> = {
-  primary: 'border-action bg-action text-bg hover:border-action-hover hover:bg-action-hover',
-  secondary: 'border-line-strong bg-bg text-ink hover:bg-hover',
+const sizes: Record<ButtonSize, string> = {
+  sm: "h-7 px-2.5 text-xs",
+  md: "h-8 px-3 text-sm",
 };
 
-interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'style' | 'type'> {
+const variants: Record<ButtonVariant, string> = {
+  primary:
+    "border-action bg-action text-bg shadow-card hover:border-action-hover hover:bg-action-hover disabled:hover:border-action disabled:hover:bg-action",
+  secondary:
+    "border-line-strong bg-bg text-ink shadow-card hover:border-muted/40 hover:bg-hover disabled:hover:border-line-strong disabled:hover:bg-bg",
+  ghost:
+    "border-transparent bg-transparent text-ink hover:bg-hover disabled:hover:bg-transparent",
+  danger:
+    "border-err bg-err text-bg shadow-card hover:border-err-hover hover:bg-err-hover disabled:hover:border-err disabled:hover:bg-err",
+};
+
+export function buttonClass(
+  variant: ButtonVariant = "secondary",
+  size: ButtonSize = "md",
+) {
+  return `${shape} ${sizes[size]} ${variants[variant]}`;
+}
+
+export function Spinner({ className = "size-3.5" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block shrink-0 animate-spin rounded-pill border-2 border-current border-r-transparent ${className}`}
+    />
+  );
+}
+
+interface ButtonProps extends Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "className" | "style" | "type"
+> {
   variant?: ButtonVariant;
-  type?: 'button' | 'submit';
+  size?: ButtonSize;
+  busy?: boolean;
+  type?: "button" | "submit";
 }
 
-export function Button({ variant = 'secondary', type = 'button', ...props }: ButtonProps) {
-  return <button type={type} className={`${shape} ${variants[variant]}`} {...props} />;
+export function Button({
+  variant = "secondary",
+  size = "md",
+  busy = false,
+  type = "button",
+  disabled,
+  children,
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      className={buttonClass(variant, size)}
+      disabled={disabled === true || busy}
+      aria-busy={busy ? true : undefined}
+      {...props}
+    >
+      {busy ? <Spinner /> : null}
+      {children}
+    </button>
+  );
 }
 
-interface ButtonLinkProps extends Omit<LinkProps, 'className' | 'style'> {
+interface ButtonLinkProps extends Omit<LinkProps, "className" | "style"> {
   variant?: ButtonVariant;
+  size?: ButtonSize;
 }
 
-export function ButtonLink({ variant = 'secondary', ...props }: ButtonLinkProps) {
-  return <Link className={`${shape} ${variants[variant]}`} {...props} />;
+export function ButtonLink({
+  variant = "secondary",
+  size = "md",
+  ...props
+}: ButtonLinkProps) {
+  return <Link className={buttonClass(variant, size)} {...props} />;
 }
