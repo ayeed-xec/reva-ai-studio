@@ -914,22 +914,15 @@ pub(crate) struct BatchChoice {
     name: String,
 }
 
+impl BatchChoice {
+    pub(crate) fn new(id: Uuid, name: String) -> Self {
+        Self { id, name }
+    }
+}
+
 #[derive(FromRow)]
 pub(crate) struct ReportSubscriber {
     pub(crate) user_id: Uuid,
-}
-
-pub(crate) async fn taught_batches(
-    pool: &PgPool,
-    user: Uuid,
-) -> Result<Vec<BatchChoice>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT DISTINCT cohort_id AS id, cohort AS name FROM insights_memberships
-         WHERE user_id = $1 AND relation = 'faculty' ORDER BY name",
-    )
-    .bind(user)
-    .fetch_all(pool)
-    .await
 }
 
 pub(crate) async fn all_batches(pool: &PgPool) -> Result<Vec<BatchChoice>, sqlx::Error> {

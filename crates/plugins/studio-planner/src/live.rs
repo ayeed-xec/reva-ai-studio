@@ -58,6 +58,19 @@ impl StudentFacts {
             || self.activity.is_some_and(|activity| activity.submitted)
     }
 
+    pub fn worked(&self) -> bool {
+        self.activity.is_some_and(|activity| {
+            activity.last_saved_at.is_some() || activity.checks_run > 0 || activity.submitted
+        })
+    }
+
+    pub fn joined_lab(&self) -> bool {
+        self.joined()
+            || self
+                .activity
+                .is_some_and(|activity| activity.gpu_minutes > 0)
+    }
+
     pub fn submitted(&self) -> bool {
         self.activity.is_some_and(|activity| activity.submitted)
     }
@@ -106,7 +119,7 @@ pub fn auto_attendance(facts: &StudentFacts, seen_seconds: u32) -> AutoAttendanc
     let gpu_minutes = facts.activity.map_or(0, |activity| activity.gpu_minutes);
     let seen_minutes = seen_seconds / 60;
     AutoAttendance {
-        present: facts.joined(),
+        present: facts.joined_lab() && facts.worked(),
         completed: facts.submitted(),
         cpu_minutes: seen_minutes.saturating_sub(gpu_minutes),
         gpu_minutes,
@@ -264,6 +277,35 @@ pub struct MinutesRequest {
     pub minutes: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttendanceStatus {
+    Completed,
+    Present,
+    Joined,
+    Absent,
+}
+
+impl AttendanceStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Completed => "Completed",
+            Self::Present => "Present",
+            Self::Joined => "Joined only",
+            Self::Absent => "Absent",
+        }
+    }
+
+    pub fn of(joined: bool, present: bool, completed: bool) -> Self {
+        match studio_ports::class_records::Mark::of(joined, present, completed) {
+            studio_ports::class_records::Mark::Completed => Self::Completed,
+            studio_ports::class_records::Mark::Present => Self::Present,
+            studio_ports::class_records::Mark::Joined => Self::Joined,
+            studio_ports::class_records::Mark::Absent => Self::Absent,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttendanceMarks {
@@ -278,6 +320,8 @@ pub struct AttendanceRow {
     pub name: String,
     pub roll_number: Option<String>,
     pub auto: AttendanceMarks,
+    pub auto_status: AttendanceStatus,
+    pub status: AttendanceStatus,
     pub present: bool,
     pub completed: bool,
     pub cpu_minutes: u32,
@@ -296,6 +340,8 @@ pub struct Attendance {
     #[serde(with = "time::serde::rfc3339::option")]
     pub confirmed_at: Option<OffsetDateTime>,
     pub confirmed_by: Option<Uuid>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub finalised_at: Option<OffsetDateTime>,
     pub rows: Vec<AttendanceRow>,
 }
 
@@ -401,6 +447,36 @@ mod tests {
             ..failing
         };
         assert_eq!(status(&two_errors, at(15)), LiveStatus::OnCpu);
+    }
+
+    #[test]
+    fn joining_and_working_is_present_joining_alone_is_only_joined() {
+        let worked = StudentFacts {
+            lab_joined_at: Some(at(1)),
+            activity: Some(activity(Some(10), 0, false)),
+            ..StudentFacts::default()
+        };
+        let marks = auto_attendance(&worked, 600);
+        assert!(worked.joined_lab() && marks.present && !marks.completed);
+        assert_eq!(
+            AttendanceStatus::of(worked.joined_lab(), marks.present, marks.completed),
+            AttendanceStatus::Present
+        );
+        let idle = StudentFacts {
+            lab_joined_at: Some(at(1)),
+            ..StudentFacts::default()
+        };
+        let marks = auto_attendance(&idle, 600);
+        assert!(idle.joined_lab() && !marks.present);
+        assert_eq!(
+            AttendanceStatus::of(idle.joined_lab(), marks.present, marks.completed),
+            AttendanceStatus::Joined
+        );
+        let marks = auto_attendance(&StudentFacts::default(), 0);
+        assert_eq!(
+            AttendanceStatus::of(false, marks.present, marks.completed),
+            AttendanceStatus::Absent
+        );
     }
 
     #[test]

@@ -109,9 +109,10 @@ pub async fn keep_ticking(pool: &PgPool, at: OffsetDateTime) -> Result<(), Plann
     )
     .await
     {
-        Ok(_) | Err(DbError::EnqueueRace { .. }) => Ok(()),
+        Ok(_) | Err(DbError::EnqueueRace { .. }) => Ok::<(), PlannerError>(()),
         Err(error) => Err(error.into()),
-    }
+    }?;
+    crate::attendance_jobs::keep_marking(pool, crate::attendance_jobs::next_slot(at)).await
 }
 
 #[cfg(test)]

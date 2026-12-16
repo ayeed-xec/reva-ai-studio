@@ -57,6 +57,7 @@ const iconPaths = {
   grid: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
   report: 'M6 3h9l3 3v15H6zM9 7h4M9 11h6M9 15h6',
   mail: 'M3 6h18v12H3zM3 6l9 7 9-7',
+  bars: 'M3 20h18M6 17v-6M10 17V7M14 17v-9M18 17V4',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

@@ -26,6 +26,7 @@ pub struct PlannerSettings {
     pub ai_help_default: AiHelp,
     pub mark_ai_cells: bool,
     pub editable_on_cpu_until_due: bool,
+    pub attendance_final_after_minutes: u32,
 }
 
 impl Default for PlannerSettings {
@@ -50,6 +51,7 @@ impl Default for PlannerSettings {
             ai_help_default: AiHelp::Full,
             mark_ai_cells: true,
             editable_on_cpu_until_due: true,
+            attendance_final_after_minutes: 30,
         }
     }
 }
@@ -64,6 +66,7 @@ impl PlannerSettings {
             && self.changeover_minutes <= 60
             && (1..=180).contains(&self.request_horizon_days)
             && (1..=50).contains(&self.max_open_requests)
+            && self.attendance_final_after_minutes <= 24 * 60
     }
 
     pub fn lab_shares(&self) -> u32 {

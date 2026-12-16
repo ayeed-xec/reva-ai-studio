@@ -66,6 +66,21 @@ pub async fn name_audit_actor(
     Ok(())
 }
 
+pub async fn describe_audit(
+    executor: impl PgExecutor<'_>,
+    id: AuditId,
+    target: Option<Uuid>,
+    detail: &str,
+) -> Result<(), DbError> {
+    sqlx::query("INSERT INTO audit_details (audit_id, target_user, detail) VALUES ($1, $2, $3)")
+        .bind(id.as_uuid())
+        .bind(target)
+        .bind(detail)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
 pub async fn audit_by_request(
     executor: impl PgExecutor<'_>,
     request_id: &str,
@@ -93,6 +108,8 @@ pub async fn audit_by_request(
                 plugin: row.plugin,
                 status,
                 created_at: row.created_at,
+                target: None,
+                detail: None,
             })
         })
         .collect()
@@ -108,6 +125,8 @@ struct AuditRow {
     plugin: Option<String>,
     status: Option<i16>,
     created_at: OffsetDateTime,
+    target_user: Option<Uuid>,
+    detail: Option<String>,
 }
 
 impl TryFrom<AuditRow> for AuditEvent {
@@ -127,6 +146,8 @@ impl TryFrom<AuditRow> for AuditEvent {
                 .transpose()
                 .map_err(|_| DbError::OutOfRange { column: "status" })?,
             created_at: row.created_at,
+            target: row.target_user,
+            detail: row.detail,
         })
     }
 }
@@ -138,16 +159,17 @@ pub async fn audit_events(
     limit: NonZeroU32,
 ) -> Result<Vec<AuditEvent>, DbError> {
     let rows: Vec<AuditRow> = sqlx::query_as(
-        "SELECT id, request_id, actor_id, method, path, plugin, status, created_at
-           FROM audit_events
+        "SELECT e.id, e.request_id, e.actor_id, e.method, e.path, e.plugin, e.status, e.created_at,
+                d.target_user, d.detail
+           FROM audit_events e LEFT JOIN audit_details d ON d.audit_id = e.id
            WHERE ($1::uuid IS NULL OR actor_id = $1)
              AND ($2::text IS NULL OR (method || ' ' || path) ILIKE $2)
              AND ($3::timestamptz IS NULL OR created_at >= $3)
              AND ($4::timestamptz IS NULL OR created_at < $4)
-             AND ($5::timestamptz IS NULL OR (created_at, id) < ($5, $6::uuid))
+             AND ($5::timestamptz IS NULL OR (e.created_at, e.id) < ($5, $6::uuid))
              AND ($8::text IS NULL OR COALESCE(plugin, '') = $8)
              AND (NOT $9 OR actor_id IS NOT NULL OR status IS NULL OR status < 400)
-           ORDER BY created_at DESC, id DESC
+           ORDER BY e.created_at DESC, e.id DESC
            LIMIT $7",
     )
     .bind(filter.actor)

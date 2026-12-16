@@ -59,6 +59,7 @@ const mentorMenu: readonly MenuItem[] = [
     label: 'Reports',
     pages: [
       page('/reports/weekly', 'Weekly report'),
+      page('/reports/analytics', 'Class analytics'),
       page('/teaching/usage', 'Batch usage'),
       page('/insights', 'Insights'),
     ],
@@ -89,6 +90,7 @@ const adminMenu: readonly MenuItem[] = [
     label: 'Reports',
     pages: [
       page('/reports/weekly', 'Weekly report'),
+      page('/reports/analytics', 'Class analytics'),
       page('/admin/usage', 'Token usage'),
       page('/teaching/usage', 'Batch usage'),
       page('/insights', 'Insights'),

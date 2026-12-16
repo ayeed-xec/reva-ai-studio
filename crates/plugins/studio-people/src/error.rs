@@ -49,6 +49,8 @@ pub(crate) enum PeopleError {
     InvalidRequest(#[from] InvalidRequest),
     #[error("the database could not complete the request: {0}")]
     Database(#[from] sqlx::Error),
+    #[error("the audit log could not be written: {0}")]
+    Audit(#[from] studio_db::DbError),
     #[error("the user list could not be read: {0}")]
     Users(#[from] AuthError),
     #[error(transparent)]
@@ -146,7 +148,7 @@ impl From<PeopleError> for Problem {
                 "invalid_request",
                 invalid.to_string(),
             ),
-            PeopleError::Database(_) | PeopleError::Users(_) => {
+            PeopleError::Database(_) | PeopleError::Users(_) | PeopleError::Audit(_) => {
                 tracing::error!(%error, "a people request failed");
                 Self::new(
                     StatusCode::SERVICE_UNAVAILABLE,

@@ -93,6 +93,8 @@ export const auditEntries: AuditEntry[] = [
     plugin: 'admin',
     status: 403,
     request_id: 'request-2',
+    target: null,
+    detail: null,
   },
   {
     id: '0190c4a2-6666-7000-8000-000000000006',
@@ -104,6 +106,8 @@ export const auditEntries: AuditEntry[] = [
     plugin: 'admin',
     status: 200,
     request_id: 'request-1',
+    target: null,
+    detail: null,
   },
   {
     id: '0190c4a2-7777-7000-8000-000000000007',
@@ -115,6 +119,8 @@ export const auditEntries: AuditEntry[] = [
     plugin: null,
     status: 204,
     request_id: 'request-0',
+    target: null,
+    detail: null,
   },
 ];
 

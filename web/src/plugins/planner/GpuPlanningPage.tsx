@@ -335,6 +335,7 @@ const numberSpecs: readonly NumberSpec[] = [
   { key: 'practiceMinutesPerWeek', label: 'Practice time per student', min: 0, max: 10080, unit: 'minutes a week', policy: true },
   { key: 'requestHorizonDays', label: 'How far ahead people may ask', min: 1, max: 180, unit: 'days' },
   { key: 'maxOpenRequests', label: 'Open requests per person', min: 1, max: 50, unit: 'requests' },
+  { key: 'attendanceFinalAfterMinutes', label: 'Attendance becomes final after a lab ends', min: 0, max: 1440, unit: 'minutes' },
   { key: 'approvalThresholdPercent', label: 'Default approval threshold', min: 1, max: 100, unit: 'percent' },
 ];
 

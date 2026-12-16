@@ -24183,6 +24183,74 @@
         }
       }
     },
+    "/api/insights/class-analytics": {
+      "get": {
+        "operationId": "getInsightsClassAnalytics",
+        "responses": {
+          "200": {
+            "description": "Figures for the batches the caller mentors, or every batch for an administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassAnalytics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, or asked for a batch they do not mentor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The insights figures could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "batch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "weeks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 26
+            }
+          }
+        ]
+      }
+    },
     "/api/notifications/inbox": {
       "get": {
         "operationId": "getNotificationInbox",
@@ -27490,7 +27558,9 @@
           "path",
           "plugin",
           "status",
-          "request_id"
+          "request_id",
+          "target",
+          "detail"
         ],
         "additionalProperties": false,
         "properties": {
@@ -27536,6 +27606,24 @@
           },
           "request_id": {
             "type": "string"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdminPerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person the change was made to, when the change names one."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What changed, with old and new values for non-secret fields."
           }
         }
       },
@@ -46137,7 +46225,8 @@
           "markAiCells",
           "editableOnCpuUntilDue",
           "requestHorizonDays",
-          "maxOpenRequests"
+          "maxOpenRequests",
+          "attendanceFinalAfterMinutes"
         ],
         "properties": {
           "shareGb": {
@@ -46216,6 +46305,12 @@
           "maxOpenRequests": {
             "type": "integer",
             "minimum": 0
+          },
+          "attendanceFinalAfterMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440,
+            "description": "Minutes after a lab ends when its automatic attendance becomes final."
           }
         }
       },
@@ -46913,7 +47008,9 @@
           "checksRun",
           "submitted",
           "note",
-          "correctedBy"
+          "correctedBy",
+          "autoStatus",
+          "status"
         ],
         "properties": {
           "userId": {
@@ -46962,6 +47059,12 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "autoStatus": {
+            "$ref": "#/components/schemas/PlannerAttendanceStatus"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlannerAttendanceStatus"
           }
         }
       },
@@ -46973,7 +47076,8 @@
           "title",
           "confirmedAt",
           "confirmedBy",
-          "rows"
+          "rows",
+          "finalisedAt"
         ],
         "properties": {
           "reservationId": {
@@ -47002,6 +47106,14 @@
             "items": {
               "$ref": "#/components/schemas/PlannerAttendanceRow"
             }
+          },
+          "finalisedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the automatic marking stopped; mentors can still correct after this."
           }
         }
       },
@@ -47572,6 +47684,366 @@
             }
           }
         }
+      },
+      "ClassAnalytics": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Attendance, completion, marks, GPU and AI figures for the batches the caller may see.",
+        "required": [
+          "whole_studio",
+          "choices",
+          "batch",
+          "weeks",
+          "from",
+          "totals",
+          "at_risk",
+          "trend",
+          "batches",
+          "labs",
+          "students"
+        ],
+        "properties": {
+          "whole_studio": {
+            "type": "boolean"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InsightsReportBatch"
+            }
+          },
+          "batch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ClassAnalyticsGroup"
+          },
+          "at_risk": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassAnalyticsWeek"
+            }
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassAnalyticsGroup"
+            }
+          },
+          "labs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassAnalyticsGroup"
+            }
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassAnalyticsStudent"
+            }
+          }
+        }
+      },
+      "ClassAnalyticsGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "batch_name",
+          "sessions",
+          "marks",
+          "completed",
+          "present",
+          "joined",
+          "absent",
+          "corrected",
+          "attendance_rate",
+          "completion_rate",
+          "average_mark_percent",
+          "ai_written_percent",
+          "gpu_minutes_used",
+          "gpu_minutes_planned"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "batch_name": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "marks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "present": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "joined": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "absent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "corrected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attendance_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "completion_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "average_mark_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "ai_written_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "gpu_minutes_used": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpu_minutes_planned": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ClassAnalyticsWeek": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "week",
+          "batch_id",
+          "batch_name",
+          "sessions",
+          "attendance_rate",
+          "completion_rate"
+        ],
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_name": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attendance_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "completion_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "ClassAnalyticsStudent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user_id",
+          "name",
+          "roll_number",
+          "batch_id",
+          "batch_name",
+          "sessions",
+          "marks",
+          "completed",
+          "present",
+          "joined",
+          "absent",
+          "corrected",
+          "attendance_rate",
+          "completion_rate",
+          "average_mark_percent",
+          "ai_written_percent",
+          "failed_checks",
+          "gpu_minutes",
+          "at_risk",
+          "reasons"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roll_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_name": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "marks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "present": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "joined": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "absent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "corrected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attendance_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "completion_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "average_mark_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "ai_written_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "failed_checks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gpu_minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at_risk": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PlannerAttendanceStatus": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "present",
+          "joined",
+          "absent"
+        ],
+        "description": "Completed: submitted. Present: joined and worked. Joined: joined but did no work. Absent: neither."
       }
     }
   }

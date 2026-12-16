@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod analytics;
 mod filter;
 mod refresh;
 mod report;
@@ -9,9 +10,11 @@ mod weekly;
 
 use std::sync::Arc;
 
+use axum::Extension;
 use axum::routing::get;
 use studio_plugin::events::AccountDisabled;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, PluginState, Routes, Subscription};
+use studio_ports::class_records::{ClassRecords, NoClassRecords};
 use studio_ports::inference::InferenceBackend;
 
 pub const VIEW: Permission = Permission::new("insights.view");
@@ -20,11 +23,21 @@ pub const WEEKLY_REPORT: Permission = Permission::new("insights.weekly_report");
 
 pub struct Insights {
     inference: Arc<dyn InferenceBackend>,
+    records: Arc<dyn ClassRecords>,
 }
 
 impl Insights {
     pub fn new(inference: Arc<dyn InferenceBackend>) -> Self {
-        Self { inference }
+        Self {
+            inference,
+            records: Arc::new(NoClassRecords),
+        }
+    }
+
+    #[must_use]
+    pub fn with_class_records(mut self, records: Arc<dyn ClassRecords>) -> Self {
+        self.records = records;
+        self
     }
 }
 
@@ -46,6 +59,7 @@ impl Plugin for Insights {
     }
 
     fn routes(&self) -> Routes {
+        let records = Extension(Arc::clone(&self.records));
         Routes::new()
             .route("/filters", VIEW, get(report::filters))
             .route("/overview", VIEW, get(report::overview))
@@ -60,11 +74,20 @@ impl Plugin for Insights {
                 VIEW,
                 get(report::summary_mail).put(report::set_summary_mail),
             )
-            .route("/weekly-report", WEEKLY_REPORT, get(weekly::download))
+            .route(
+                "/weekly-report",
+                WEEKLY_REPORT,
+                get(weekly::download).layer(records.clone()),
+            )
+            .route(
+                "/class-analytics",
+                WEEKLY_REPORT,
+                get(analytics::page).layer(records.clone()),
+            )
             .route(
                 "/weekly-report/options",
                 WEEKLY_REPORT,
-                get(weekly::options),
+                get(weekly::options).layer(records),
             )
             .route(
                 "/weekly-report/mail",
@@ -87,6 +110,12 @@ impl Plugin for Insights {
                 path: "/reports/weekly",
                 permission: WEEKLY_REPORT,
             },
+            NavEntry {
+                section: "Insights",
+                label: "Class analytics",
+                path: "/reports/analytics",
+                permission: WEEKLY_REPORT,
+            },
         ]
     }
 
@@ -100,7 +129,7 @@ impl Plugin for Insights {
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
-        let mut handlers = refresh::handlers(&self.inference);
+        let mut handlers = refresh::handlers(&self.inference, &self.records);
         handlers.push(JobHandler::new(
             |job: ForgetDisabled, state: PluginState| async move {
                 weekly::forget(&state, job.0.user).await

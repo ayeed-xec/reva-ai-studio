@@ -546,6 +546,18 @@ pub(crate) async fn staff_details(
     .await
 }
 
+pub(crate) async fn staff_details_for_update(
+    executor: impl PgExecutor<'_>,
+    user: Uuid,
+) -> Result<Option<StaffRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT employee_id, department, phone FROM people_staff_details WHERE user_id = $1 FOR UPDATE",
+    )
+    .bind(user)
+    .fetch_optional(executor)
+    .await
+}
+
 pub(crate) async fn save_staff_details(
     executor: impl PgExecutor<'_>,
     user: Uuid,

@@ -161,3 +161,70 @@ export function reportAddress(format: "xlsx" | "pdf", week: string, batch: strin
   }
   return `/api/insights/weekly-report?${query.toString()}`;
 }
+
+export type ClassAnalytics = Schemas["ClassAnalytics"];
+export type ClassAnalyticsGroup = Schemas["ClassAnalyticsGroup"];
+export type ClassAnalyticsStudent = Schemas["ClassAnalyticsStudent"];
+
+export function classAnalyticsQuery(batch: string, weeks: number) {
+  return queryOptions({
+    queryKey: ["insights", "class-analytics", batch, weeks],
+    queryFn: () =>
+      answerOf(
+        studioApi.GET("/api/insights/class-analytics", {
+          params: { query: batch === "" ? { weeks } : { batch, weeks } },
+        }),
+      ),
+  });
+}
+
+export function percentOf(rate: number | null): string {
+  return rate === null ? "—" : `${String(Math.round(rate * 100))}%`;
+}
+
+export function shownPercent(value: number | null): string {
+  return value === null ? "—" : `${value.toFixed(0)}%`;
+}
+
+function csvCell(value: string): string {
+  const inert = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(inert) ? `"${inert.replaceAll('"', '""')}"` : inert;
+}
+
+export function studentsCsv(students: readonly ClassAnalyticsStudent[]): string {
+  const header = [
+    "Student",
+    "Roll number",
+    "Batch",
+    "Lab sessions",
+    "Completed",
+    "Present",
+    "Joined only",
+    "Absent",
+    "Attendance rate",
+    "Completion rate",
+    "Average mark",
+    "AI-written cells",
+    "Failed check runs",
+    "GPU minutes",
+    "At risk",
+  ];
+  const rows = students.map((student) => [
+    student.name,
+    student.roll_number ?? "",
+    student.batch_name,
+    String(student.sessions),
+    String(student.completed),
+    String(student.present),
+    String(student.joined),
+    String(student.absent),
+    percentOf(student.attendance_rate),
+    percentOf(student.completion_rate),
+    shownPercent(student.average_mark_percent),
+    shownPercent(student.ai_written_percent),
+    String(student.failed_checks),
+    String(student.gpu_minutes),
+    student.reasons.join("; "),
+  ]);
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}

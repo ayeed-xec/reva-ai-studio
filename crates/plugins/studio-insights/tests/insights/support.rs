@@ -11,7 +11,7 @@ use studio_insights::{Insights, VIEW, VIEW_PEOPLE, WEEKLY_REPORT};
 use studio_observability::Metrics;
 use studio_plugin::events::NotificationWithFiles;
 use studio_plugin::{Caller, Clock, EventBus, ManualClock, PluginState, Subscription, UserId};
-use studio_ports::fakes::ScriptedInference;
+use studio_ports::fakes::{InMemoryClassRecords, ScriptedInference};
 use studio_server::registry::Registry;
 use studio_server::runner::JobRunner;
 use studio_server::{HostState, router};
@@ -27,6 +27,7 @@ pub struct Studio {
     pub app: Router,
     pub state: PluginState,
     pub mailed: Arc<Mutex<Vec<NotificationWithFiles>>>,
+    pub records: Arc<InMemoryClassRecords>,
     jobs: JobRunner,
     database: TestDb,
 }
@@ -39,9 +40,10 @@ pub struct Reply {
 
 pub async fn studio() -> Result<Studio, Box<dyn Error>> {
     let database = TestDb::new().await?;
-    let registry = Registry::new(vec![Box::new(Insights::new(Arc::new(
-        ScriptedInference::new(),
-    )))])?;
+    let records = Arc::new(InMemoryClassRecords::new());
+    let registry = Registry::new(vec![Box::new(
+        Insights::new(Arc::new(ScriptedInference::new())).with_class_records(records.clone()),
+    )])?;
     let mailed: Arc<Mutex<Vec<NotificationWithFiles>>> = Arc::default();
     let clock = Arc::new(ManualClock::starting_at(
         OffsetDateTime::from_unix_timestamp(WEDNESDAY_NOON)?,
@@ -68,6 +70,7 @@ pub async fn studio() -> Result<Studio, Box<dyn Error>> {
         app,
         state,
         mailed,
+        records,
         jobs,
         database,
     })
@@ -154,6 +157,11 @@ impl Studio {
         .bind(relation)
         .execute(self.pool())
         .await?;
+        if relation == "faculty" {
+            self.records.batch(batch.0, batch.1, &[id]);
+        } else {
+            self.records.batch(batch.0, batch.1, &[]);
+        }
         Ok(id)
     }
 

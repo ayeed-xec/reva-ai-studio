@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod attendance_jobs;
 pub mod capacity;
 pub mod contract;
 pub mod directory;
@@ -186,7 +187,10 @@ impl Plugin for Planner {
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
-        vec![seat_jobs::handler(Arc::clone(&self.directory))]
+        vec![
+            seat_jobs::handler(Arc::clone(&self.directory)),
+            attendance_jobs::handler(Arc::clone(&self.directory)),
+        ]
     }
 
     fn nav(&self) -> &'static [NavEntry] {

@@ -69,7 +69,16 @@ async fn an_admin_downloads_the_whole_studio_as_a_workbook_with_every_sheet() ->
     let book: Xlsx<_> = Xlsx::new(Cursor::new(reply.bytes.clone()))?;
     assert_eq!(
         book.sheet_names(),
-        vec!["Summary", "Attendance", "Labs", "Grades", "GPU", "AI usage"]
+        vec![
+            "Summary",
+            "Attendance",
+            "Labs",
+            "Grades",
+            "GPU",
+            "AI usage",
+            "Lab attendance",
+            "Attendance by student"
+        ]
     );
     let mut book = book;
     let gpu = book.worksheet_range("GPU")?;
@@ -192,6 +201,19 @@ async fn the_weekly_job_mails_both_files_to_subscribers() -> TestResult {
         vec!["Fixture Student One"]
     );
     lopdf::Document::load_mem(&files[1].bytes)?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_mentor_whose_batch_was_revoked_is_not_mailed_its_report() -> TestResult {
+    let studio = studio().await?;
+    let classes = classes(&studio).await?;
+    studio.grant(classes.mentor_a, "faculty").await?;
+    subscribe(&studio, classes.mentor_a).await?;
+    studio.records.revoke(classes.mentor_a);
+
+    let mailed = run_weekly_mail(&studio).await?;
+    assert_eq!(mailed.len(), 0);
     Ok(())
 }
 

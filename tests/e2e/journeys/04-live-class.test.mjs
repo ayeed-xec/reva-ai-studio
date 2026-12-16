@@ -46,9 +46,17 @@ test('mentor runs the live class: sees every student with a status, messages one
     await messages.getByText(body).waitFor({ timeout: 45000 });
   });
 
+  const marked = await api.get(`/api/planner/reservations/${reservation}/attendance`);
+  const mark = marked.rows.find((row) => row.name === student.display_name);
+  assert.ok(mark, 'the seat-journey student has an attendance row');
+  assert.notEqual(mark.autoStatus, 'absent', 'joining the lab is marked automatically');
+  assert.equal(mark.correctedBy, null, 'the mark is automatic');
+
   await withPage(mentor(), t, async (page) => {
     await page.goto(new URL(`/planner/live/${reservation}`, page.url()).toString());
-    await page.getByRole('table', { name: 'Attendance' }).waitFor();
+    const sheet = page.getByRole('table', { name: 'Attendance' });
+    await sheet.waitFor();
+    await sheet.getByRole('row').filter({ hasText: student.display_name }).getByText('Automatic').waitFor();
     await page.getByRole('button', { name: 'Confirm attendance' }).click();
     await page.getByText('Attendance confirmed.').waitFor();
     await page.getByText(/^Confirmed /).waitFor();
@@ -57,4 +65,17 @@ test('mentor runs the live class: sees every student with a status, messages one
   const attendance = await api.get(`/api/planner/reservations/${reservation}/attendance`);
   assert.ok(attendance.confirmedAt, 'attendance is stored as confirmed');
   assert.equal(attendance.rows.length, live.students.length, 'attendance lists every student of the batch');
+});
+
+test('mentor opens class analytics for their batches', async (t) => {
+  await withPage(mentor(), t, async (page) => {
+    await page.goto(new URL('/reports/analytics', page.url()).toString());
+    await page.getByRole('heading', { name: 'Class analytics', level: 1 }).waitFor();
+    await page.getByText('Students at risk').waitFor();
+    await page.getByRole('tab', { name: /^Students \(/ }).click();
+    await page.getByRole('button', { name: 'Download CSV' }).waitFor();
+  });
+  const api = await Api.signIn(mentor());
+  const figures = await api.get('/api/insights/class-analytics');
+  assert.ok(figures.totals.sessions >= 1, 'the live lab is counted');
 });

@@ -36,6 +36,7 @@ const settings: PlannerSettings = {
   aiHelpDefault: 'full',
   markAiCells: true,
   editableOnCpuUntilDue: true,
+  attendanceFinalAfterMinutes: 30,
 };
 
 const gpu: PlannerGpu = {
