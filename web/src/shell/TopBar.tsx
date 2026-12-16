@@ -65,11 +65,6 @@ export function TopBar({
                   {initials(person.display_name)}
                 </span>
                 <span className="hidden max-w-48 truncate text-sm font-medium sm:inline">{person.display_name}</span>
-                {person.roles.slice(0, 1).map((role) => (
-                  <span key={role} className="hidden lg:inline-flex">
-                    <Pill>{role}</Pill>
-                  </span>
-                ))}
               </>
             }
             header={

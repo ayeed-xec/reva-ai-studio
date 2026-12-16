@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { Link, type LinkProps } from 'react-router';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerOutline';
 export type ButtonSize = 'sm' | 'md';
 
 const shape =
@@ -20,6 +20,8 @@ const variants: Record<ButtonVariant, string> = {
   secondary:
     'border-line-strong bg-bg text-ink shadow-card hover:border-muted/40 hover:bg-hover disabled:bg-canvas disabled:text-muted disabled:shadow-none disabled:hover:border-line-strong disabled:hover:bg-canvas',
   ghost: 'border-transparent bg-transparent text-ink hover:bg-hover disabled:text-muted disabled:hover:bg-transparent',
+  dangerOutline:
+    'border-err/40 bg-bg text-err shadow-card hover:border-err hover:bg-err-bg disabled:border-line-strong disabled:bg-canvas disabled:text-muted disabled:shadow-none disabled:hover:bg-canvas',
   danger: `border-err bg-err text-bg shadow-card hover:border-err-hover hover:bg-err-hover ${mutedDisabled}`,
 };
 

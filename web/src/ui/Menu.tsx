@@ -93,7 +93,7 @@ export function MenuButton({
       event.stopPropagation();
       close(true);
     } else if (event.key === 'Tab') {
-      close(false);
+      close(true);
     }
   }
 

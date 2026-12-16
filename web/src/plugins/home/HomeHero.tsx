@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { WorkspaceLink } from '../../shell/workspace';
 import { ButtonLink } from '../../ui/Button';
@@ -8,7 +8,21 @@ import { Kpi, KpiRow } from '../../ui/Kpi';
 import { plural, when } from './format';
 import { homeQueries } from './homeQueries';
 
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      setNow(Date.now());
+    }, 60_000);
+    return () => {
+      window.clearInterval(tick);
+    };
+  }, []);
+  return now;
+}
+
 interface HeroProps {
+  label: string;
   eyebrow: string;
   title: string;
   detail: string;
@@ -16,10 +30,10 @@ interface HeroProps {
   children?: ReactNode;
 }
 
-function Hero({ eyebrow, title, detail, action, children }: HeroProps) {
+function Hero({ label, eyebrow, title, detail, action, children }: HeroProps) {
   return (
     <section
-      aria-label="Next up"
+      aria-label={label}
       className="flex flex-col gap-4 rounded-lg border border-line bg-bg p-5 shadow-card motion-safe:animate-fade-in"
     >
       <div className="flex flex-wrap items-center justify-between gap-4 border-l-3 border-brand pl-4">
@@ -45,40 +59,44 @@ function shown(value: number | undefined) {
 
 function StudentHero() {
   const labs = useQuery(homeQueries.assignedLabs);
-  const grades = useQuery(homeQueries.myGrades);
   const all = labs.data?.labs;
-  const todo = all
+  const next = all
     ?.filter((lab) => lab.status === 'not_started')
-    .sort((left, right) => Date.parse(left.due_at) - Date.parse(right.due_at));
-  const next = todo?.[0];
-  const graded = grades.data?.assignments.filter((row) => row.released_at !== null).length;
-  const hero =
-    all === undefined
-      ? { title: 'Loading your labs…', detail: 'Your next lab appears here.' }
-      : next === undefined
-        ? all.length === 0
-          ? { title: 'No labs yet', detail: 'When your faculty publishes a lab to your batch, it shows up here.' }
-          : { title: 'You are all caught up', detail: 'Every lab is handed in. Open My labs to look back at your work.' }
-        : {
-            title: next.title,
-            detail: `Due ${when(next.due_at)} · ${next.batch_name}`,
-            action: { label: 'Open this lab', to: `/labs/${next.assignment_id}` },
-          };
+    .sort((left, right) => Date.parse(left.due_at) - Date.parse(right.due_at))[0];
+  const handedIn = all?.filter((lab) => lab.status === 'submitted' || lab.status === 'graded').length ?? 0;
+  if (all === undefined) {
+    return <Hero label="Your next lab" eyebrow="Your next lab" title="Loading your labs…" detail="Your next lab appears here." />;
+  }
+  if (next === undefined) {
+    return (
+      <Hero
+        label="Your next lab"
+        eyebrow="Your next lab"
+        title={all.length === 0 ? 'No labs yet' : 'You are all caught up'}
+        detail={
+          all.length === 0
+            ? 'When your faculty publishes a lab to your batch, it shows up here.'
+            : `All ${plural(handedIn, 'lab is', 'labs are')} handed in. Open My labs to look back at your work.`
+        }
+        action={{ label: 'Open my labs', to: '/labs' }}
+      />
+    );
+  }
   return (
-    <Hero eyebrow="Your next lab" {...hero} action={'action' in hero ? hero.action : { label: 'Open my labs', to: '/labs' }}>
-      <KpiRow>
-        <Kpi label="Labs to do" value={shown(todo?.length)} />
-        <Kpi label="Labs handed in" value={shown(all === undefined || todo === undefined ? undefined : all.length - todo.length)} />
-        <Kpi label="Grades released" value={shown(graded)} />
-      </KpiRow>
-    </Hero>
+    <Hero
+      label="Your next lab"
+      eyebrow="Your next lab"
+      title={next.title}
+      detail={`Due ${when(next.due_at)} · ${next.batch_name}`}
+      action={{ label: 'Open this lab', to: `/labs/${next.assignment_id}` }}
+    />
   );
 }
 
 function FacultyHero({ gradingOpen }: { gradingOpen: boolean }) {
   const slots = useQuery(homeQueries.classSlots);
   const grading = useQuery({ ...homeQueries.gradingQueue, enabled: gradingOpen });
-  const [now] = useState(() => Date.now());
+  const now = useNow();
   const coming = slots.data?.class_slots
     .filter((slot) => Date.parse(slot.ends_at) > now)
     .sort((left, right) => Date.parse(left.starts_at) - Date.parse(right.starts_at));
@@ -88,6 +106,7 @@ function FacultyHero({ gradingOpen }: { gradingOpen: boolean }) {
   const live = next !== undefined && Date.parse(next.starts_at) <= now;
   return (
     <Hero
+      label="Your next class"
       eyebrow={live ? 'On now' : 'Your next class'}
       title={next === undefined ? (coming === undefined ? 'Loading your classes…' : 'No class booked') : next.name}
       detail={
@@ -122,6 +141,7 @@ function AdminHero({ requestsOpen }: { requestsOpen: boolean }) {
   const noBatch = batches.data?.cohorts.length === 0;
   return (
     <Hero
+      label="Today in the studio"
       eyebrow="Today"
       title={
         waiting !== undefined && waiting > 0

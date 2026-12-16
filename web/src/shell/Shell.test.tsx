@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -21,7 +22,8 @@ describe('shell', () => {
 
     const banner = await screen.findByRole('banner');
     expect(await within(banner).findByText('Lakshmi Anand')).toBeInTheDocument();
-    expect(within(banner).getByText('Admin')).toBeInTheDocument();
+    await userEvent.setup().click(within(banner).getByRole('button', { name: /Account menu/ }));
+    expect(within(screen.getByRole('menu')).getByText('Admin')).toBeInTheDocument();
   });
 
   it('groups_advanced_admin_links_under_their_own_title', async () => {

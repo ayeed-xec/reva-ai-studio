@@ -141,7 +141,6 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingChange | null>(null);
   const booked = gpu.shares.reduce((sum, share) => sum + share.bookedTurns, 0);
-  const busiest = Math.max(1, ...gpu.shares.map((share) => share.bookedTurns));
   const run = useMutation({
     mutationFn: (action: () => Promise<PlannerGpu>) => action(),
     onSuccess: async () => {
@@ -187,7 +186,7 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
           </Field>
         </div>
         <Button
-          variant={gpu.inService ? 'danger' : 'secondary'}
+          variant={gpu.inService ? 'dangerOutline' : 'secondary'}
           disabled={run.isPending}
           onClick={() => {
             if (gpu.inService) {
@@ -228,9 +227,9 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
             <span className="font-mono text-xs text-muted tabular-nums max-sm:order-3">{`${String(share.memoryGb)} GB`}</span>
             <span className="flex items-center gap-2 text-muted max-sm:order-4">
               <span className="flex w-16 shrink-0">
-                <Meter label={`Confirmed turns ahead on ${share.id}`} value={share.bookedTurns} max={busiest} />
+                <Meter label={`Share of the confirmed turns ahead on ${gpu.id} held by ${share.id}`} value={share.bookedTurns} max={Math.max(1, booked)} />
               </span>
-              {`${String(share.bookedTurns)} confirmed turns ahead`}
+              {`${String(share.bookedTurns)} of ${String(booked)} confirmed turns ahead`}
             </span>
             <span className="max-sm:order-2 max-sm:justify-self-end">
               <Pill tone={share.inService ? 'ok' : 'warn'}>{share.inService ? 'In service' : 'Out of service'}</Pill>
@@ -238,7 +237,6 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
             <span className="max-sm:order-5 max-sm:col-span-2 sm:justify-self-end">
               <Button
                 size="sm"
-                variant="ghost"
                 disabled={run.isPending}
                 aria-label={share.inService ? `Take ${share.id} out of service` : `Put ${share.id} in service`}
                 onClick={() => {

@@ -68,6 +68,15 @@ describe('MenuButton', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('closes_on_tab_and_moves_on_to_the_element_after_the_trigger', async () => {
+    const { user } = renderMenu();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitem', { name: 'Save' })).toHaveFocus();
+    await user.tab();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Outside' })).toHaveFocus();
+  });
+
   it('opens_on_arrow_up_with_the_last_item_focused', async () => {
     const { user } = renderMenu();
     screen.getByRole('button', { name: 'More' }).focus();
