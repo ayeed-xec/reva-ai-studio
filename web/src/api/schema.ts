@@ -9346,6 +9346,9 @@ export interface components {
             requestHorizonDays: number;
             maxOpenRequests: number;
             attendanceFinalAfterMinutes: number;
+            stuckIdleMinutes: number;
+            stuckFailedRuns: number;
+            stuckFailureWindowMinutes: number;
         };
         InsightsReportBatch: {
             id: string;
@@ -9505,6 +9508,8 @@ export interface components {
             present: boolean;
             completed: boolean;
             note?: string;
+            confirmed?: boolean;
+            autoSeen?: components["schemas"]["PlannerAttendanceMarks"];
         };
         PlannerAttendanceUpdate: {
             entries: components["schemas"]["PlannerAttendanceEntry"][];

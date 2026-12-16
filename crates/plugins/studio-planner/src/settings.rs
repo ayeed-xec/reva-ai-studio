@@ -27,6 +27,9 @@ pub struct PlannerSettings {
     pub mark_ai_cells: bool,
     pub editable_on_cpu_until_due: bool,
     pub attendance_final_after_minutes: u32,
+    pub stuck_idle_minutes: u32,
+    pub stuck_failed_runs: u32,
+    pub stuck_failure_window_minutes: u32,
 }
 
 impl Default for PlannerSettings {
@@ -52,6 +55,9 @@ impl Default for PlannerSettings {
             mark_ai_cells: true,
             editable_on_cpu_until_due: true,
             attendance_final_after_minutes: 30,
+            stuck_idle_minutes: 10,
+            stuck_failed_runs: 3,
+            stuck_failure_window_minutes: 10,
         }
     }
 }
@@ -67,9 +73,46 @@ impl PlannerSettings {
             && (1..=180).contains(&self.request_horizon_days)
             && (1..=50).contains(&self.max_open_requests)
             && self.attendance_final_after_minutes <= 24 * 60
+            && (1..=120).contains(&self.stuck_idle_minutes)
+            && (1..=50).contains(&self.stuck_failed_runs)
+            && (1..=120).contains(&self.stuck_failure_window_minutes)
     }
 
     pub fn lab_shares(&self) -> u32 {
         self.lab_gpus.saturating_mul(self.shares_per_lab_gpu)
+    }
+}
+
+#[cfg(test)]
+mod stuck_tests {
+    use super::PlannerSettings;
+
+    #[test]
+    fn stuck_thresholds_must_be_in_range() {
+        assert!(PlannerSettings::default().is_valid());
+        for broken in [
+            PlannerSettings {
+                stuck_idle_minutes: 0,
+                ..PlannerSettings::default()
+            },
+            PlannerSettings {
+                stuck_idle_minutes: 121,
+                ..PlannerSettings::default()
+            },
+            PlannerSettings {
+                stuck_failed_runs: 0,
+                ..PlannerSettings::default()
+            },
+            PlannerSettings {
+                stuck_failed_runs: 51,
+                ..PlannerSettings::default()
+            },
+            PlannerSettings {
+                stuck_failure_window_minutes: 0,
+                ..PlannerSettings::default()
+            },
+        ] {
+            assert!(!broken.is_valid(), "{broken:?}");
+        }
     }
 }

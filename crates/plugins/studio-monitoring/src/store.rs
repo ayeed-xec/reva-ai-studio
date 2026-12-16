@@ -165,9 +165,14 @@ pub(crate) async fn last_check(
     )
 }
 
-const SPANS: &str = "WITH period AS (
-        SELECT ($1::date)::timestamp AT TIME ZONE 'Asia/Kolkata' AS opens,
-               least(($2::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata', $3) AS closes
+const SPANS: &str = concat!(
+    "WITH period AS (
+        SELECT ($1::date)::timestamp AT TIME ZONE '",
+    studio_plugin::studio_time_zone!(),
+    "' AS opens,
+               least(($2::date + 1)::timestamp AT TIME ZONE '",
+    studio_plugin::studio_time_zone!(),
+    "', $3) AS closes
     ),
     monitoring_spans AS (
         SELECT s.user_id, s.gpu,
@@ -176,7 +181,8 @@ const SPANS: &str = "WITH period AS (
         FROM monitoring_gpu_spans s, period p
         WHERE s.started_at < p.closes AND coalesce(s.ended_at, $3) > p.opens
           AND least(coalesce(s.ended_at, $3), p.closes) > greatest(s.started_at, p.opens)
-    )";
+    )"
+);
 
 #[derive(FromRow)]
 pub(crate) struct UseRow {
@@ -223,11 +229,11 @@ pub(crate) async fn usage_series(
     bucket: &str,
 ) -> Result<Vec<UsePoint>, sqlx::Error> {
     let sql = format!(
-        "{SPANS},
+        concat!("{SPANS},
         monitoring_buckets AS (
             SELECT local::date AS day,
-                   local AT TIME ZONE 'Asia/Kolkata' AS opens,
-                   (local + ('1 ' || $4)::interval) AT TIME ZONE 'Asia/Kolkata' AS closes
+                   local AT TIME ZONE '", studio_plugin::studio_time_zone!(), "' AS opens,
+                   (local + ('1 ' || $4)::interval) AT TIME ZONE '", studio_plugin::studio_time_zone!(), "' AS closes
             FROM generate_series(date_trunc($4, $1::date::timestamp), $2::date::timestamp,
                                  ('1 ' || $4)::interval) AS local
         )
@@ -237,7 +243,8 @@ pub(crate) async fn usage_series(
                count(DISTINCT s.user_id) AS people
         FROM monitoring_buckets b
         LEFT JOIN monitoring_spans s ON s.starts < b.closes AND s.ends > b.opens
-        GROUP BY b.day ORDER BY b.day"
+        GROUP BY b.day ORDER BY b.day"),
+        SPANS = SPANS
     );
     sqlx::query_as::<_, UsePoint>(&sql)
         .bind(from)

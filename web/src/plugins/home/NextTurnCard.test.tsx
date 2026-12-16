@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
+import { STUDIO_TIME_ZONE, clearZoneLabel } from '../../ui/formatDate';
 import { NextTurnView, countdown, phaseOf, seatLabel, turnTime, type NextTurn } from './NextTurnCard';
 
 const now = Date.parse('2027-01-04T04:00:00Z');
@@ -133,5 +133,17 @@ describe('next GPU turn card', () => {
     expect(seatLabel(turn({ slots: 4, gpuGb: 24, group: null }))).toBe('GPU lab-a · share lab-a-0 · whole share (24 GB)');
     const card = show(turn({ slots: 2, gpuGb: 12 }));
     expect(within(card).getByText(/seats 1–2 \(12 GB\)/)).toBeInTheDocument();
+  });
+  it('decides_the_zone_label_by_the_offset_at_the_turns_own_start', () => {
+    const now2005 = Date.parse('2005-06-01T04:00:00Z');
+    const old = turn({ startsAt: '2005-06-01T05:15:00Z', endsAt: '2005-06-01T06:00:00Z' });
+    expect(turnTime(old, now2005, 'Asia/Colombo')).toMatch(/^Today 10:45–11:30 \S/);
+    expect(turnTime(turn(), now, 'Asia/Colombo')).toBe('Today 10:45–11:30');
+  });
+
+  it('keeps_a_clear_label_when_the_runtime_names_the_zone_by_offset', () => {
+    expect(clearZoneLabel('IST')).toBe('IST');
+    expect(clearZoneLabel('GMT+5:30')).toBe('Kolkata time (GMT+5:30)');
+    expect(clearZoneLabel(undefined)).toBe('Kolkata time');
   });
 });

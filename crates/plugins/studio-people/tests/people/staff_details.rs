@@ -196,3 +196,47 @@ async fn every_staff_details_change_is_audited_with_old_and_new_values() -> Test
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn first_time_saves_racing_each_other_log_the_value_the_other_wrote() -> TestResult {
+    let host = Host::start().await?;
+    let admin = host.sign_in(Admin, "Fixture Admin").await?;
+    let mentor = host.sign_in(Faculty, "Fixture Mentor").await?;
+    let theirs = format!("/api/people/users/{}/staff-details", mentor.user_id);
+    let mine = json!({ "employee_id": "EMP-0001", "department": "Physics", "phone": null });
+    let admins = json!({ "employee_id": "EMP-0002", "department": "Chemistry", "phone": null });
+
+    let (by_mentor, by_admin) = tokio::join!(
+        host.send(
+            Some(&mentor),
+            Method::PUT,
+            "/api/people/me/staff-details",
+            Some(&mine),
+        ),
+        host.send(Some(&admin), Method::PUT, &theirs, Some(&admins)),
+    );
+    assert_eq!(by_mentor?.status, StatusCode::OK);
+    assert_eq!(by_admin?.status, StatusCode::OK);
+
+    let details: Vec<String> = sqlx::query_scalar(
+        "SELECT d.detail FROM audit_events e JOIN audit_details d ON d.audit_id = e.id
+         WHERE e.method = 'STAFF_DETAILS' AND d.target_user = $1",
+    )
+    .bind(mentor.user_id)
+    .fetch_all(host.pool())
+    .await?;
+    assert_eq!(details.len(), 2, "{details:?}");
+    let from_blank = details
+        .iter()
+        .filter(|detail| detail.contains("Employee ID: (blank)"))
+        .count();
+    assert_eq!(from_blank, 1, "{details:?}");
+    assert!(
+        details
+            .iter()
+            .any(|detail| detail.contains("EMP-0001 → EMP-0002")
+                || detail.contains("EMP-0002 → EMP-0001")),
+        "{details:?}"
+    );
+    Ok(())
+}

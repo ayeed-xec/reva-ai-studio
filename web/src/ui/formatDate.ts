@@ -51,9 +51,20 @@ export function browserTimeZone(): string {
   return new Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
+export function clearZoneLabel(raw: string | undefined, zone: string = STUDIO_TIME_ZONE): string {
+  const place = (zone.split('/').at(-1) ?? zone).replaceAll('_', ' ');
+  if (raw === undefined || raw === '') {
+    return `${place} time`;
+  }
+  if (/^(GMT|UTC)([+-]|$)/.test(raw)) {
+    return `${place} time (${raw})`;
+  }
+  return raw;
+}
+
 export function studioZoneLabel(at: Moment): string {
   const zone = new Intl.DateTimeFormat('en-IN', { timeZone: STUDIO_TIME_ZONE, timeZoneName: 'short' })
     .formatToParts(new Date(at))
     .find((part) => part.type === 'timeZoneName');
-  return zone?.value ?? STUDIO_TIME_ZONE;
+  return clearZoneLabel(zone?.value);
 }

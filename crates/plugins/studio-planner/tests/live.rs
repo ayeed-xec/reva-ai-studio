@@ -5,7 +5,9 @@ use studio_db::TestDb;
 use studio_planner::attendance_jobs;
 use studio_planner::error::PlannerError;
 use studio_planner::live::store as live;
-use studio_planner::live::{AttendanceEntry, AttendanceStatus, AttendanceUpdate, LiveStatus};
+use studio_planner::live::{
+    AttendanceEntry, AttendanceMarks, AttendanceStatus, AttendanceUpdate, LiveStatus,
+};
 use studio_planner::seats::store as seats;
 use studio_planner::service::{Actor, Ctx};
 use studio_server::planner::PlannerDirectory;
@@ -675,6 +677,8 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
                 present: true,
                 completed: false,
                 note: "Worked on a lab PC without signing in".to_owned(),
+                confirmed: false,
+                auto_seen: None,
             }],
             confirm: true,
         },
@@ -719,6 +723,8 @@ async fn attendance_fills_from_activity_and_the_mentor_corrects_and_confirms() -
                 present: true,
                 completed: true,
                 note: String::new(),
+                confirmed: false,
+                auto_seen: None,
             }],
             confirm: false,
         },
@@ -983,6 +989,8 @@ async fn correct_and_see_it_audited(class: &Class, nobody: Uuid) -> TestResult {
                 present: true,
                 completed: false,
                 note: "Worked on paper".to_owned(),
+                confirmed: false,
+                auto_seen: None,
             }],
             confirm: false,
         },
@@ -1097,13 +1105,14 @@ async fn the_job_marks_attendance_without_the_mentor_and_finalises_after_the_lab
 }
 
 #[tokio::test]
-async fn a_mentor_edit_racing_the_job_is_kept_even_when_it_matches_the_automatic_mark() -> TestResult
-{
+async fn a_mentor_edit_racing_the_job_keeps_explicit_confirmations_and_leaves_the_rest_automatic()
+-> TestResult {
     let class = class(6).await?;
     let pool = class.pool();
     attendance_jobs::run(pool, &PlannerDirectory, at(30)).await?;
     let mut students = class.students.clone();
     students.reverse();
+    let confirmed: Vec<Uuid> = students.iter().copied().step_by(2).collect();
     for round in 0..4 {
         let update = AttendanceUpdate {
             entries: students
@@ -1113,6 +1122,11 @@ async fn a_mentor_edit_racing_the_job_is_kept_even_when_it_matches_the_automatic
                     present: false,
                     completed: false,
                     note: format!("Checked in person, round {round}"),
+                    confirmed: confirmed.contains(student),
+                    auto_seen: Some(AttendanceMarks {
+                        present: false,
+                        completed: false,
+                    }),
                 })
                 .collect(),
             confirm: false,
@@ -1130,12 +1144,231 @@ async fn a_mentor_edit_racing_the_job_is_kept_even_when_it_matches_the_automatic
         job?;
         saved?;
     }
-    save_version(pool, class.lab, students[0], "manual", 60).await?;
+    for student in &students {
+        save_version(pool, class.lab, *student, "manual", 60).await?;
+    }
     attendance_jobs::run(pool, &PlannerDirectory, at(70)).await?;
     for student in &students {
         let marks = stored_marks(pool, class.reservation, *student).await?;
-        assert_eq!(marks.4, Some(class.mentor));
-        assert!(!marks.2);
+        if confirmed.contains(student) {
+            assert_eq!(marks.4, Some(class.mentor));
+            assert!(!marks.2);
+        } else {
+            assert_eq!(marks.4, None);
+            assert_eq!(marks.2, marks.1);
+            assert!(marks.2, "{marks:?}");
+        }
     }
+    let shown = live::attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(75),
+    )
+    .await?;
+    let corrected = shown
+        .rows
+        .iter()
+        .filter(|row| row.corrected_by.is_some())
+        .count();
+    assert_eq!(corrected, confirmed.len());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failing_lab_backs_off_so_later_labs_are_still_marked() -> TestResult {
+    let class = class(1).await?;
+    let pool = class.pool();
+    let other = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, requested_by, lab_id, lab_version)
+         SELECT $2, kind, state, cohort_id, 'Generated second lab', starts_at, ends_at, requested_by, lab_id, lab_version
+         FROM planner_reservations WHERE id = $1",
+    )
+    .bind(class.reservation)
+    .bind(other)
+    .execute(pool)
+    .await?;
+    let after = Duration::minutes(30);
+    let first = live::labs_to_mark(pool, at(30), 1, after).await?;
+    assert_eq!(first.len(), 1);
+    let failing = first[0];
+    let healthy = if failing == other {
+        class.reservation
+    } else {
+        other
+    };
+    live::record_attempt(pool, failing, at(30), true).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(31), 1, after).await?,
+        vec![healthy]
+    );
+    live::record_attempt(pool, healthy, at(31), false).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(32), 50, after).await?,
+        vec![healthy]
+    );
+    live::record_attempt(pool, failing, at(36), true).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(40), 50, after).await?,
+        vec![healthy]
+    );
+    assert_eq!(
+        live::labs_to_mark(pool, at(47), 50, after).await?,
+        vec![healthy, failing]
+    );
+    live::record_attempt(pool, failing, at(47), false).await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(48), 1, after).await?,
+        vec![healthy]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lab_finalised_too_early_by_the_release_backfill_is_marked_until_its_time() -> TestResult
+{
+    let class = class(2).await?;
+    let pool = class.pool();
+    sqlx::query(
+        "INSERT INTO planner_attendance_runs (reservation_id, marked_at, finalised_at) VALUES ($1, $2, $2)",
+    )
+    .bind(class.reservation)
+    .bind(at(125))
+    .execute(pool)
+    .await?;
+    assert_eq!(
+        live::labs_to_mark(pool, at(130), 50, Duration::minutes(30)).await?,
+        vec![class.reservation]
+    );
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(130)).await?,
+        0
+    );
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM planner_attendance WHERE reservation_id = $1 AND finalised_at IS NULL",
+    )
+    .bind(class.reservation)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(rows, 2);
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(150)).await?,
+        1
+    );
+    let finalised: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT finalised_at FROM planner_attendance_runs WHERE reservation_id = $1",
+    )
+    .bind(class.reservation)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(finalised, Some(at(150)));
+    assert_eq!(
+        live::labs_to_mark(pool, at(160), 50, Duration::minutes(30)).await?,
+        Vec::<Uuid>::new()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_untouched_save_never_reverts_a_correction_made_meanwhile() -> TestResult {
+    let class = class(2).await?;
+    let pool = class.pool();
+    attendance_jobs::run(pool, &PlannerDirectory, at(30)).await?;
+    let student = class.students[0];
+    let loaded = live::attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        at(31),
+    )
+    .await?;
+    let seen = loaded
+        .rows
+        .iter()
+        .find(|row| row.user_id == student)
+        .ok_or("missing row")?
+        .clone();
+    let entry = |present: bool, note: &str| AttendanceEntry {
+        user_id: student,
+        present,
+        completed: false,
+        note: note.to_owned(),
+        confirmed: false,
+        auto_seen: Some(seen.auto),
+    };
+    live::save_attendance(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        &AttendanceUpdate {
+            entries: vec![entry(!seen.auto.present, "Seen in the room")],
+            confirm: false,
+        },
+        at(32),
+    )
+    .await?;
+    live::save_attendance(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        &AttendanceUpdate {
+            entries: vec![entry(seen.auto.present, "Only a note")],
+            confirm: false,
+        },
+        at(33),
+    )
+    .await?;
+    let marks = stored_marks(pool, class.reservation, student).await?;
+    assert_eq!(marks.2, !seen.auto.present);
+    assert_eq!(marks.4, Some(class.co_mentor));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lab_whose_attempt_cannot_be_recorded_does_not_stop_the_others() -> TestResult {
+    let class = class(1).await?;
+    let pool = class.pool();
+    let other = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, requested_by, lab_id, lab_version)
+         SELECT $2, kind, state, cohort_id, 'Generated second lab', starts_at, ends_at, requested_by, lab_id, lab_version
+         FROM planner_reservations WHERE id = $1",
+    )
+    .bind(class.reservation)
+    .bind(other)
+    .execute(pool)
+    .await?;
+    let first = live::labs_to_mark(pool, at(150), 1, Duration::minutes(30)).await?;
+    let broken = first.first().copied().ok_or("no lab")?;
+    let healthy = if broken == other {
+        class.reservation
+    } else {
+        other
+    };
+    sqlx::query(&format!(
+        "CREATE FUNCTION refuse_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN IF NEW.reservation_id = '{broken}' THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$"
+    ))
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "CREATE TRIGGER refuse_attempt BEFORE INSERT ON planner_attendance_attempts
+         FOR EACH ROW EXECUTE FUNCTION refuse_attempt()",
+    )
+    .execute(pool)
+    .await?;
+
+    assert_eq!(
+        attendance_jobs::run(pool, &PlannerDirectory, at(150)).await?,
+        2
+    );
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM planner_attendance_attempts WHERE reservation_id = $1",
+    )
+    .bind(healthy)
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(recorded, 1);
     Ok(())
 }

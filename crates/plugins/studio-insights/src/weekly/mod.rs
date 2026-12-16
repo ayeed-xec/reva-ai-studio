@@ -59,6 +59,7 @@ pub(crate) enum Reach {
 pub(crate) struct Audience {
     pub(crate) reach: Reach,
     pub(crate) named: bool,
+    pub(crate) named_batches: Vec<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -101,19 +102,24 @@ pub(crate) async fn audience_of(
     user: Uuid,
     batch: Option<Uuid>,
 ) -> Result<Audience, Problem> {
+    let taught: Vec<Uuid> = if whole_studio && named {
+        Vec::new()
+    } else {
+        records
+            .batches(Some(user))
+            .await
+            .map_err(|error| unavailable(&error))?
+            .into_iter()
+            .map(|choice| choice.id)
+            .collect()
+    };
     if whole_studio {
         return Ok(Audience {
             reach: batch.map_or(Reach::Studio, |batch| Reach::Batches(vec![batch])),
             named,
+            named_batches: taught,
         });
     }
-    let taught: Vec<Uuid> = records
-        .batches(Some(user))
-        .await
-        .map_err(|error| unavailable(&error))?
-        .into_iter()
-        .map(|choice| choice.id)
-        .collect();
     let reach = match batch {
         Some(batch) if taught.contains(&batch) => vec![batch],
         Some(_) => {
@@ -129,6 +135,7 @@ pub(crate) async fn audience_of(
         None => taught,
     };
     Ok(Audience {
+        named_batches: reach.clone(),
         reach: Reach::Batches(reach),
         named: true,
     })
@@ -145,7 +152,7 @@ fn count(value: i64) -> Cell {
 
 fn sheets(people: &[PersonWeek], named: bool, scope: &str, week: Date) -> Vec<Sheet> {
     let who = |person: &PersonWeek| {
-        text(if named {
+        text(if named || person.named_here {
             person.display_name.clone()
         } else {
             person.pseudonym.clone()
@@ -248,7 +255,11 @@ fn number(value: u32) -> Cell {
     Cell::Number(f64::from(value))
 }
 
-pub(crate) fn attendance_sheets(figures: &analytics::Figures, named: bool) -> Vec<Sheet> {
+pub(crate) fn attendance_sheets(
+    figures: &analytics::Figures,
+    named: bool,
+    named_batches: &[Uuid],
+) -> Vec<Sheet> {
     let mut sheets = vec![Sheet {
         name: "Lab attendance".to_owned(),
         columns: vec![
@@ -282,7 +293,7 @@ pub(crate) fn attendance_sheets(figures: &analytics::Figures, named: bool) -> Ve
             })
             .collect(),
     }];
-    if named {
+    if named || !named_batches.is_empty() {
         sheets.push(Sheet {
             name: "Attendance by student".to_owned(),
             columns: vec![
@@ -300,6 +311,7 @@ pub(crate) fn attendance_sheets(figures: &analytics::Figures, named: bool) -> Ve
             rows: figures
                 .students
                 .iter()
+                .filter(|student| named || named_batches.contains(&student.batch_id))
                 .map(|student| {
                     vec![
                         text(student.name.clone()),
@@ -330,7 +342,7 @@ pub(crate) async fn build(
         Reach::Studio => None,
         Reach::Batches(batches) => Some(batches.as_slice()),
     };
-    let people = store::people_week(pool, batches, week).await?;
+    let people = store::people_week(pool, batches, &audience.named_batches, week).await?;
     let scope = match &audience.reach {
         Reach::Studio => "the whole studio".to_owned(),
         Reach::Batches(batches) => {
@@ -355,6 +367,7 @@ pub(crate) async fn build(
     sheets.extend(attendance_sheets(
         &analytics::analyse(&sessions, &work),
         audience.named,
+        &audience.named_batches,
     ));
     let title = format!("REVA AI Studio weekly report, week of {week}, {scope}");
     Ok(Built {

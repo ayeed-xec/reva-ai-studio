@@ -738,3 +738,34 @@ async fn an_admin_replan_is_judged_by_the_lab_owners_approval_rule() -> TestResu
     assert!(matches!(preview.decision, Decision::Alternatives { .. }));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_cancelled_lab_is_refused_as_cancelled_even_with_called_students() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let (reservation, _) = booked(&world, 8, 20, 4000, "2027-01-04T09:00:00Z").await?;
+    sqlx::query("UPDATE planner_turns SET state = 'notified' WHERE reservation_id = $1")
+        .bind(reservation)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE planner_reservations SET state = 'cancelled', decided_by = $2, reason = 'Generated cancellation', decided_at = now() WHERE id = $1")
+        .bind(reservation)
+        .bind(world.admin.id)
+        .execute(pool)
+        .await?;
+
+    let refused = lab_plan::save_plan(
+        ctx(pool),
+        world.admin,
+        reservation,
+        &groups(2),
+        &ManualClock::starting_at(now()),
+    )
+    .await;
+
+    assert!(
+        matches!(&refused, Err(PlannerError::Conflict(text)) if text.contains("cancelled")),
+        "{refused:?}"
+    );
+    Ok(())
+}

@@ -64,7 +64,7 @@ export function TaskCard<T>({ title, query, summarize }: TaskCardProps<T>) {
       </Frame>
     );
   }
-  if (query.isError) {
+  if (query.data === undefined) {
     if (query.error instanceof StudioApiError && (query.error.status === 403 || query.error.status === 404)) {
       return null;
     }

@@ -37,6 +37,9 @@ const settings: PlannerSettings = {
   markAiCells: true,
   editableOnCpuUntilDue: true,
   attendanceFinalAfterMinutes: 30,
+  stuckIdleMinutes: 10,
+  stuckFailedRuns: 3,
+  stuckFailureWindowMinutes: 10,
 };
 
 const gpu: PlannerGpu = {
@@ -138,6 +141,33 @@ describe('GPU and planning settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save planning settings' }));
     await vi.waitFor(() => { expect(saved).toHaveLength(1); });
     expect(saved[0]).toMatchObject({ approvalThresholdPercent: 90, labsBorrowResearchGpu: true });
+  });
+
+  it('edits_the_live_class_stuck_thresholds_within_range', async () => {
+    const saved: PlannerSettings[] = [];
+    server.use(
+      serveApi('/api/planner/gpus', []),
+      serveApi('/api/planner/settings', settings),
+      http.put('*/api/planner/settings', async ({ request }) => {
+        saved.push((await request.json()) as PlannerSettings);
+        return HttpResponse.json(saved[saved.length - 1]);
+      }),
+    );
+    const { user } = open();
+    await user.click(await screen.findByRole('tab', { name: 'Planning settings' }));
+    const idle = await screen.findByLabelText('Live class: stuck after no activity for');
+    expect(idle).toHaveValue(10);
+    await user.clear(idle);
+    await user.type(idle, '0');
+    expect(screen.getByRole('button', { name: 'Save planning settings' })).toBeDisabled();
+    await user.clear(idle);
+    await user.type(idle, '20');
+    const runs = screen.getByLabelText('Live class: stuck after failing runs');
+    await user.clear(runs);
+    await user.type(runs, '5');
+    await user.click(screen.getByRole('button', { name: 'Save planning settings' }));
+    await vi.waitFor(() => { expect(saved).toHaveLength(1); });
+    expect(saved[0]).toMatchObject({ stuckIdleMinutes: 20, stuckFailedRuns: 5, stuckFailureWindowMinutes: 10 });
   });
 
   it('switches_a_role_between_automatic_and_manual_approval', async () => {
