@@ -16,7 +16,7 @@ Each package is one PR against `production-v1`. The last PR goes from `productio
 | A. Shared design: schema and contracts | `pkg/a-shared-design` | ayeed-xec/reva-ai-studio#145 | merged | CI green on cfe3d7d (all 9 jobs); 13 capacity and property tests, 6 database tests; reviewer found 2 blocking gaps (confirmed lab removable by decline, delete or kind change; block confirmable over booked turns), both fixed with tests |
 | B. Clean-up: menus, removals, wording, mentor details | `pkg/b-cleanup` | ayeed-xec/reva-ai-studio#148 | merged | CI green on 52c7494 (all 9 jobs); menus.test.tsx per-role menus, staff_details.rs permissions, researcher-phase host test, ships_no_retired_page; reviewer: nothing blocking. Follow-ups noted: audit-log admin edits of mentor details, single-user lookup |
 | C. One calendar and planner | `pkg/c-planner` | | in progress | |
-| D. Lab builder: experiments, trial run, semester timetable | `pkg/d-lab-builder` | | in progress | |
+| D. Lab builder: experiments, trial run, semester timetable | `pkg/d-lab-builder` | ayeed-xec/reva-ai-studio#149 | merged | CI green on 57575ee (all 9 jobs); 10 builder tests (tests/teams/builder.rs) incl. students never get solution/checks, non-author copy carries no solution/checks, correction keeps a graded submission; 7 web tests. Reviewer found a private-solution leak through copy; fixed with test. Real GPU memory in trial: needs cluster |
 | E. CPU and GPU notebooks | `pkg/e-notebooks` | | not started | |
 | F. AI in the notebook | `pkg/f-notebook-ai` | | in progress | |
 | G. Live class, attendance, practice requests | `pkg/g-live-class` | | not started | |
@@ -175,4 +175,5 @@ HTTP routes, under `/api/planner`, are added by package C with the OpenAPI entri
 | Turn slot alignment and one live turn per student are enforced by the planner service (package C), not the schema | A 2-slot student holds two rows, so a per-user exclusion would refuse valid plans; noted by the package A reviewer |
 | A person with several roles sees the menu of the highest role (Admin, Faculty or Management, Researcher, Student) | Package B; one menu of 7-8 entries per role as the brief asks |
 | The researcher-phase switch hides screens but leaves APIs served | Approvals still reads whole-GPU requests from the queue; no personal data exposed (reviewer of #148) |
+| Plugins reach planner arithmetic and experiments through ports (studio_ports::planning::SeatPlanner, studio_ports::experiments) implemented by the host | Structure test no_plugin_crate_depends_on_another_plugin_crate forbids plugin-to-plugin dependencies |
 | Approval rule keys use the existing role keys `admin`, `faculty`, `student` | `0015_roles.up.sql` |
