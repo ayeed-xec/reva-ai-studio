@@ -16,7 +16,7 @@ import { adminContactQuery } from './useRights';
 import { useShellNav } from './useShellNav';
 import { buildWorkspace, WorkspaceContext } from './workspace';
 
-function useFocusMainOnNavigation(main: RefObject<HTMLElement | null>) {
+function useFocusMainOnNavigation(main: RefObject<HTMLElement>) {
   const { pathname } = useLocation();
   const shownPath = useRef(pathname);
   useEffect(() => {

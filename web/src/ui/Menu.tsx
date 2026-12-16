@@ -124,6 +124,7 @@ export function MenuButton({
           ref={box}
           id={menuId}
           role="menu"
+          tabIndex={-1}
           aria-label={accessibleName ?? (typeof label === 'string' ? label : undefined)}
           onKeyDown={onMenuKey}
           className={`absolute top-full z-40 mt-1 flex min-w-48 flex-col gap-px rounded-lg border border-line bg-bg p-1 shadow-pop motion-safe:animate-pop-in ${align === 'end' ? 'right-0' : 'left-0'}`}

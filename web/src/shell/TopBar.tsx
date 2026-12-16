@@ -12,7 +12,7 @@ interface TopBarProps {
   navId: string;
   navOpen: boolean;
   onToggleNav: () => void;
-  menuButton: RefObject<HTMLButtonElement | null>;
+  menuButton: RefObject<HTMLButtonElement>;
   onSignOut: () => void;
   showNavToggle?: boolean;
 }

@@ -6,6 +6,7 @@ import { ReasonDialog } from '../../ui/Dialog';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
+import { Meter } from '../../ui/Meter';
 import { Pill } from '../../ui/Pill';
 import { Tabs } from '../../ui/Tabs';
 import { EmptyState } from '../../ui/states';
@@ -140,6 +141,7 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingChange | null>(null);
   const booked = gpu.shares.reduce((sum, share) => sum + share.bookedTurns, 0);
+  const busiest = Math.max(1, ...gpu.shares.map((share) => share.bookedTurns));
   const run = useMutation({
     mutationFn: (action: () => Promise<PlannerGpu>) => action(),
     onSuccess: async () => {
@@ -185,6 +187,7 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
           </Field>
         </div>
         <Button
+          variant={gpu.inService ? 'danger' : 'secondary'}
           disabled={run.isPending}
           onClick={() => {
             if (gpu.inService) {
@@ -201,6 +204,7 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
           {gpu.inService ? 'Take out of service' : 'Put in service'}
         </Button>
         <Button
+          variant="ghost"
           disabled={run.isPending}
           onClick={() => {
             guarded({
@@ -222,13 +226,19 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
           >
             <span className="font-medium text-ink">{share.id}</span>
             <span className="font-mono text-xs text-muted tabular-nums max-sm:order-3">{`${String(share.memoryGb)} GB`}</span>
-            <span className="text-muted max-sm:order-4">{`${String(share.bookedTurns)} confirmed turns ahead`}</span>
+            <span className="flex items-center gap-2 text-muted max-sm:order-4">
+              <span className="flex w-16 shrink-0">
+                <Meter label={`Confirmed turns ahead on ${share.id}`} value={share.bookedTurns} max={busiest} />
+              </span>
+              {`${String(share.bookedTurns)} confirmed turns ahead`}
+            </span>
             <span className="max-sm:order-2 max-sm:justify-self-end">
               <Pill tone={share.inService ? 'ok' : 'warn'}>{share.inService ? 'In service' : 'Out of service'}</Pill>
             </span>
             <span className="max-sm:order-5 max-sm:col-span-2 sm:justify-self-end">
               <Button
                 size="sm"
+                variant="ghost"
                 disabled={run.isPending}
                 aria-label={share.inService ? `Take ${share.id} out of service` : `Put ${share.id} in service`}
                 onClick={() => {
@@ -245,7 +255,7 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
                   }
                 }}
               >
-                {share.inService ? 'Take out of service' : 'Put in service'}
+                {share.inService ? 'Take out' : 'Put back'}
               </Button>
             </span>
           </li>

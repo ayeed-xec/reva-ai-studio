@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { useShellStore } from './shellStore';
 
-export function useCloseNavOnEscape(menuButton: RefObject<HTMLButtonElement | null> | null) {
+export function useCloseNavOnEscape(menuButton: RefObject<HTMLButtonElement> | null) {
   const navOpen = useShellStore((state) => state.navOpen);
   const closeNav = useShellStore((state) => state.closeNav);
   useEffect(() => {

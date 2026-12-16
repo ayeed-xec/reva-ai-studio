@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { WorkspaceLink } from '../../shell/workspace';
 import { ButtonLink } from '../../ui/Button';
@@ -78,7 +78,7 @@ function StudentHero() {
 function FacultyHero({ gradingOpen }: { gradingOpen: boolean }) {
   const slots = useQuery(homeQueries.classSlots);
   const grading = useQuery({ ...homeQueries.gradingQueue, enabled: gradingOpen });
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
   const coming = slots.data?.class_slots
     .filter((slot) => Date.parse(slot.ends_at) > now)
     .sort((left, right) => Date.parse(left.starts_at) - Date.parse(right.starts_at));
