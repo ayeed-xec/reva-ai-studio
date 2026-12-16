@@ -15,6 +15,7 @@ use crate::contract::{
 };
 use crate::directory::Directory;
 use crate::error::PlannerError;
+use crate::gpus::{self, Gpu, GpuForm, ShareChange};
 use crate::service::{self, Actor, Ctx};
 use crate::settings::PlannerSettings;
 
@@ -269,4 +270,83 @@ pub(crate) async fn put_rules(
     service::save_approval_rules(ctx(&state, &wiring), actor(&caller), &rules, now)
         .await
         .map(Json)
+}
+
+pub(crate) async fn list_gpus(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+) -> Result<Json<Vec<Gpu>>, PlannerError> {
+    gpus::store::list(ctx(&state, &wiring), state.clock.now())
+        .await
+        .map(Json)
+}
+
+pub(crate) async fn add_gpu(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Json(form): Json<GpuForm>,
+) -> Result<Json<Gpu>, PlannerError> {
+    gpus::store::add(
+        ctx(&state, &wiring),
+        actor(&caller),
+        &form,
+        state.clock.now(),
+    )
+    .await
+    .map(Json)
+}
+
+pub(crate) async fn edit_gpu(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Path(id): Path<String>,
+    Json(form): Json<GpuForm>,
+) -> Result<Json<Gpu>, PlannerError> {
+    gpus::store::edit(
+        ctx(&state, &wiring),
+        actor(&caller),
+        &id,
+        &form,
+        state.clock.now(),
+    )
+    .await
+    .map(Json)
+}
+
+pub(crate) async fn regenerate_shares(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Path(id): Path<String>,
+    Json(change): Json<ShareChange>,
+) -> Result<Json<Gpu>, PlannerError> {
+    gpus::store::regenerate(
+        ctx(&state, &wiring),
+        actor(&caller),
+        &id,
+        &change,
+        state.clock.now(),
+    )
+    .await
+    .map(Json)
+}
+
+pub(crate) async fn change_share(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Path(id): Path<String>,
+    Json(change): Json<ShareChange>,
+) -> Result<Json<Gpu>, PlannerError> {
+    gpus::store::change_share(
+        ctx(&state, &wiring),
+        actor(&caller),
+        &id,
+        &change,
+        state.clock.now(),
+    )
+    .await
+    .map(Json)
 }

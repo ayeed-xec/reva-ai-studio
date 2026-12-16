@@ -305,3 +305,58 @@ async fn a_declined_practice_request_reaches_the_inbox_without_smtp() -> TestRes
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn only_admins_manage_gpus_and_shares() -> TestResult {
+    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(Planner::new(Arc::new(PlannerDirectory)))];
+    let host = host(plugins).await?;
+    let admin = host.sign_in(Persona::Admin).await?;
+    let mentor = host.sign_in(Persona::Faculty).await?;
+    let student = host.sign_in(Persona::Student).await?;
+    let gpu = json!({
+        "id": "lab-z",
+        "node": "node-9",
+        "gpuIndex": 0,
+        "memoryGb": 96,
+        "role": "student_lab",
+        "inService": true,
+    });
+
+    let mentor_lists = host
+        .send_as(&mentor, Method::GET, "/api/planner/gpus", None)
+        .await?;
+    let student_adds = host
+        .send_as(&student, Method::POST, "/api/planner/gpus", Some(&gpu))
+        .await?;
+    let mentor_retires = host
+        .send_as(
+            &mentor,
+            Method::PUT,
+            "/api/planner/shares/lab-z-0",
+            Some(&json!({ "inService": false })),
+        )
+        .await?;
+    let admin_adds = host
+        .send_as(&admin, Method::POST, "/api/planner/gpus", Some(&gpu))
+        .await?;
+    let admin_lists = host
+        .send_as(&admin, Method::GET, "/api/planner/gpus", None)
+        .await?;
+
+    assert_eq!(mentor_lists.status, StatusCode::FORBIDDEN);
+    assert_eq!(student_adds.status, StatusCode::FORBIDDEN);
+    assert_eq!(mentor_retires.status, StatusCode::FORBIDDEN);
+    assert_eq!(admin_adds.status, StatusCode::OK, "{}", admin_adds.text);
+    assert_eq!(
+        admin_adds.json()?["shares"].as_array().map(Vec::len),
+        Some(4)
+    );
+    assert_eq!(admin_lists.status, StatusCode::OK, "{}", admin_lists.text);
+    let listed = admin_lists.json()?;
+    assert!(
+        listed
+            .as_array()
+            .is_some_and(|gpus| gpus.iter().any(|gpu| gpu["id"] == "lab-z"))
+    );
+    Ok(())
+}

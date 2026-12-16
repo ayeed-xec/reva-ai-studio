@@ -4,6 +4,7 @@ pub mod capacity;
 pub mod contract;
 pub mod directory;
 pub mod error;
+pub mod gpus;
 mod http;
 pub mod plan;
 pub mod seat_jobs;
@@ -15,7 +16,7 @@ pub mod settings;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 
 use crate::directory::Directory;
@@ -95,6 +96,28 @@ impl Plugin for Planner {
                     .put(http::put_rules)
                     .layer(wired.clone()),
             )
+            .route(
+                "/gpus",
+                MANAGE,
+                get(http::list_gpus)
+                    .post(http::add_gpu)
+                    .layer(wired.clone()),
+            )
+            .route(
+                "/gpus/{id}",
+                MANAGE,
+                put(http::edit_gpu).layer(wired.clone()),
+            )
+            .route(
+                "/gpus/{id}/shares",
+                MANAGE,
+                post(http::regenerate_shares).layer(wired.clone()),
+            )
+            .route(
+                "/shares/{id}",
+                MANAGE,
+                put(http::change_share).layer(wired.clone()),
+            )
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
@@ -113,6 +136,12 @@ impl Plugin for Planner {
                 section: "Administration",
                 label: "GPU calendar",
                 path: "/planner/calendar",
+                permission: MANAGE,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "GPU and planning",
+                path: "/admin/settings/gpu",
                 permission: MANAGE,
             },
             NavEntry {

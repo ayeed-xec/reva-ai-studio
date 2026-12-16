@@ -264,6 +264,7 @@ async fn shares(ctx: Ctx<'_>, settings: &PlannerSettings) -> Result<Vec<String>,
         "SELECT planner_shares.id FROM planner_shares
          JOIN planner_gpus ON planner_gpus.id = planner_shares.gpu_id
          WHERE planner_gpus.in_service
+           AND planner_shares.in_service
            AND (planner_gpus.role = 'student_lab' OR (planner_gpus.role = 'research' AND $1))
          ORDER BY planner_gpus.role, planner_shares.id",
     )
@@ -1366,7 +1367,7 @@ pub async fn booked_during(
 
 const LOCK_ATTEMPTS: u32 = 3;
 
-async fn locked_transaction(
+pub(crate) async fn locked_transaction(
     pool: &PgPool,
 ) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, PlannerError> {
     let mut attempt = 1;
@@ -1415,7 +1416,7 @@ async fn may_see_batch(
     }
 }
 
-async fn audit(
+pub(crate) async fn audit(
     connection: &mut PgConnection,
     actor: Uuid,
     path: &str,
