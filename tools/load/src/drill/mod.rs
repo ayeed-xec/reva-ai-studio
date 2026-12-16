@@ -298,6 +298,36 @@ pub async fn sign_in(
     }
 }
 
+pub fn when(value: &str) -> Result<String, DrillError> {
+    when_from(value, time::OffsetDateTime::now_utc())
+}
+
+pub fn when_from(value: &str, now: time::OffsetDateTime) -> Result<String, DrillError> {
+    let format = time::format_description::well_known::Rfc3339;
+    let Some(hours) = value
+        .strip_prefix('+')
+        .and_then(|rest| rest.strip_suffix('h'))
+    else {
+        return time::OffsetDateTime::parse(value, &format)
+            .map(|_| value.to_owned())
+            .map_err(|e| {
+                DrillError::Setup(format!("{value} is not an RFC 3339 time or +<hours>h: {e}"))
+            });
+    };
+    let hours: i64 = hours
+        .parse()
+        .map_err(|_| DrillError::Setup(format!("{value} is not +<hours>h")))?;
+    let hour = now
+        .to_offset(time::UtcOffset::UTC)
+        .replace_minute(0)
+        .and_then(|t| t.replace_second(0))
+        .and_then(|t| t.replace_nanosecond(0))
+        .map_err(|e| DrillError::Setup(e.to_string()))?;
+    (hour + time::Duration::hours(hours))
+        .format(&format)
+        .map_err(|e| DrillError::Setup(e.to_string()))
+}
+
 pub fn arrival(ramp: Option<Seconds>, index: usize, count: usize) -> Duration {
     let Some(ramp) = ramp else {
         return Duration::ZERO;
@@ -314,7 +344,7 @@ pub fn arrival(ramp: Option<Seconds>, index: usize, count: usize) -> Duration {
 mod tests {
     use std::time::Duration;
 
-    use super::{Outcome, Tally, percentile};
+    use super::{Outcome, Tally, percentile, when_from};
     use serde_json::Value;
 
     fn outcome(status: u16, millis: u64) -> Outcome {
@@ -324,6 +354,24 @@ mod tests {
             body: Value::Null,
             elapsed: Duration::from_millis(millis),
         }
+    }
+
+    #[test]
+    fn resolves_hours_from_now_to_the_start_of_an_hour() -> Result<(), Box<dyn std::error::Error>> {
+        let now = time::OffsetDateTime::parse(
+            "2027-01-11T15:11:07.5+05:30",
+            &time::format_description::well_known::Rfc3339,
+        )?;
+
+        assert_eq!(when_from("+72h", now)?, "2027-01-14T09:00:00Z");
+        assert_eq!(when_from("+0h", now)?, "2027-01-11T09:00:00Z");
+        assert_eq!(
+            when_from("2027-02-01T10:00:00Z", now)?,
+            "2027-02-01T10:00:00Z"
+        );
+        assert!(when_from("next tuesday", now).is_err());
+        assert!(when_from("+xh", now).is_err());
+        Ok(())
     }
 
     #[test]

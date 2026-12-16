@@ -46,6 +46,18 @@ pub struct Preview {
     pub minutes: u32,
 }
 
+impl BookingStorm {
+    fn resolve_times(&mut self) -> Result<(), DrillError> {
+        self.starts_at = super::when(&self.starts_at)?;
+        self.window_from = super::when(&self.window_from)?;
+        self.window_to = super::when(&self.window_to)?;
+        if let Some(preview) = self.preview.as_mut() {
+            preview.starts_at = super::when(&preview.starts_at)?;
+        }
+        Ok(())
+    }
+}
+
 fn refusals() -> Vec<String> {
     vec!["calendar_conflict".to_owned(), "practice_limit".to_owned()]
 }
@@ -63,10 +75,11 @@ struct Attempts {
 }
 
 pub async fn run(
-    drill: BookingStorm,
+    mut drill: BookingStorm,
     students: Vec<Account>,
     staff: Vec<Account>,
 ) -> Result<DrillReport, DrillError> {
+    drill.resolve_times()?;
     let requesters = usize::try_from(drill.requesters.get()).unwrap_or(usize::MAX);
     if students.len() < requesters {
         return Err(DrillError::Setup(format!(

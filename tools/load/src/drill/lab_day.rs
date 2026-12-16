@@ -41,6 +41,8 @@ pub struct Lab {
     pub lab_id: String,
     pub lab_version: i32,
     pub cohort_id: String,
+    #[serde(default)]
+    pub experiment_id: Option<String>,
     pub students: usize,
     pub starts_at: String,
     pub minutes: u32,
@@ -64,10 +66,13 @@ struct Booking {
 }
 
 pub async fn run(
-    drill: LabDay,
+    mut drill: LabDay,
     students: Vec<Account>,
     staff: Vec<Account>,
 ) -> Result<DrillReport, DrillError> {
+    for lab in &mut drill.labs {
+        lab.starts_at = super::when(&lab.starts_at)?;
+    }
     let needed: usize = drill.labs.iter().map(|lab| lab.students).sum();
     if drill.labs.is_empty() {
         return Err(DrillError::Setup("the drill names no [[lab]]".to_owned()));
@@ -105,12 +110,11 @@ pub async fn run(
             let Some(account) = accounts.next() else {
                 break;
             };
-            let (client, drill, lab_id) =
-                (Arc::clone(&client), Arc::clone(&drill), lab.lab_id.clone());
+            let (client, drill, lab) = (Arc::clone(&client), Arc::clone(&drill), lab.clone());
             let count = lab.students;
             handles.push(tokio::spawn(async move {
                 tokio::time::sleep(arrival(drill.common.ramp_seconds, index, count)).await;
-                student(&client, &drill, &lab_id, &account).await
+                student(&client, &drill, &lab, &account).await
             }));
         }
     }
@@ -240,12 +244,12 @@ async fn read_turns(client: &Client, booking: &Booking, tally: &mut Tally) -> Ve
     turns
 }
 
-async fn student(client: &Client, drill: &LabDay, lab: &str, account: &Account) -> Tally {
+async fn student(client: &Client, drill: &LabDay, lab: &Lab, account: &Account) -> Tally {
     let mut tally = Tally::default();
     let Some(agent) = super::sign_in(client, account, &mut tally).await else {
         return tally;
     };
-    let page = format!("/api/notebooks/labs/{lab}");
+    let page = format!("/api/notebooks/labs/{}", lab.lab_id);
     let outcome = client.call(&agent, Method::GET, &page, None).await;
     tally.outcome("lab_open", &outcome);
     let start = json!({ "runtime": drill.runtime });
@@ -280,7 +284,10 @@ async fn student(client: &Client, drill: &LabDay, lab: &str, account: &Account) 
             tally.outcome("autosave", &outcome);
             next_save += save_every;
         } else {
-            let body = json!({ "action": "check", "code": CODE });
+            let mut body = json!({ "action": "check", "code": CODE });
+            if let Some(experiment) = &lab.experiment_id {
+                body["experiment_id"] = json!(experiment);
+            }
             let patience = Patience {
                 flow: "check_my_work",
                 retry: drill.busy_retry_seconds.duration(),

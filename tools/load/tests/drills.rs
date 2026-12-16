@@ -34,6 +34,7 @@ struct Book {
     autosaves: usize,
     checks: usize,
     one_share: bool,
+    broken: bool,
 }
 
 impl Fake {
@@ -88,6 +89,9 @@ async fn practice(
         return problem(StatusCode::UNAUTHORIZED, "sign_in_required");
     };
     fake.with(|book| {
+        if book.broken {
+            return problem(StatusCode::INTERNAL_SERVER_ERROR, "planner_failed");
+        }
         let taken = book
             .reservations
             .iter()
@@ -382,5 +386,22 @@ async fn lab_day_books_turns_autosaves_and_checks_work() -> TestResult {
         .ok_or("no check_my_work flow")?;
     assert_eq!((checked.requests, checked.succeeded), (6, 6));
     assert_eq!(cancelled, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn booking_storm_counts_a_server_error_as_a_wrong_refusal() -> TestResult {
+    let fake = Fake::default();
+    fake.with(|book| book.broken = true);
+    let host = serve(fake).await?;
+
+    let report =
+        drill::booking::run(storm(&host, 3)?, generated("s", 20)?, generated("t", 1)?).await?;
+
+    assert!(!report.passed, "{report}");
+    assert_eq!(
+        measure(&report, "practice_refused_unexpectedly"),
+        Some(40.0)
+    );
     Ok(())
 }
