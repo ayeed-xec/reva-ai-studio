@@ -474,3 +474,59 @@ async fn deciding_a_cancelled_request_is_a_conflict() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_replans_on_a_small_pool_never_starve_the_lock_holder() -> TestResult {
+    let world = lab_world().await?;
+    let pool = world.database.db().pool();
+    let mut labs = Vec::new();
+    for day in ["04", "05", "06", "07"] {
+        let request = LabRequest {
+            starts_at: at(&format!("2027-01-{day}T09:00:00Z")),
+            ..lab_request(world.cohort, world.lab)
+        };
+        let booked = service::book_lab(ctx(pool), world.mentor, &request, now()).await?;
+        labs.push(
+            booked
+                .reservations
+                .first()
+                .map(|reservation| reservation.id)
+                .unwrap_or_default(),
+        );
+    }
+    let small = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(3)
+        .acquire_timeout(std::time::Duration::from_secs(3))
+        .connect_with((*pool.connect_options()).clone())
+        .await?;
+    let mut tasks = Vec::new();
+    for round in 0..16u32 {
+        let small = small.clone();
+        let reservation = labs[usize::try_from(round).unwrap_or(0) % labs.len()];
+        let mentor = world.mentor;
+        tasks.push(tokio::spawn(async move {
+            let overrides = studio_planner::contract::PlanOverrides {
+                groups: Some(1),
+                ..studio_planner::contract::PlanOverrides::default()
+            };
+            studio_planner::lab_plan::save_plan(
+                ctx(&small),
+                mentor,
+                reservation,
+                &overrides,
+                &studio_plugin::ManualClock::starting_at(now()),
+            )
+            .await
+        }));
+    }
+    let mut failed = Vec::new();
+    for task in tasks {
+        if let Err(error) = task.await? {
+            failed.push(error.to_string());
+        }
+    }
+    assert_eq!(failed, Vec::<String>::new());
+    assert_eq!(double_booked(pool).await?, 0);
+    small.close().await;
+    Ok(())
+}

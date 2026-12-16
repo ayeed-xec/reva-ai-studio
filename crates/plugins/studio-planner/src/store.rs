@@ -1272,6 +1272,20 @@ pub(crate) async fn stored(ctx: Ctx<'_>, id: Uuid) -> Result<Stored, PlannerErro
     reservation_of(&row)
 }
 
+pub(crate) async fn stored_for_update(
+    connection: &mut PgConnection,
+    id: Uuid,
+) -> Result<Stored, PlannerError> {
+    let row = sqlx::query(&format!(
+        "SELECT {RESERVATION_COLUMNS} FROM planner_reservations WHERE id = $1 FOR UPDATE"
+    ))
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await?
+    .ok_or_else(|| PlannerError::NotFound("There is no such reservation.".to_owned()))?;
+    reservation_of(&row)
+}
+
 pub async fn turns(ctx: Ctx<'_>, actor: Actor, id: Uuid) -> Result<Vec<Turn>, PlannerError> {
     let pool = ctx.pool;
     let current = stored(ctx, id).await?;

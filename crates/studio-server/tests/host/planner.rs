@@ -814,11 +814,13 @@ async fn taking_a_booked_share_out_of_service_tells_the_student_and_the_mentor()
         .bind(&gpu)
         .execute(pool)
         .await?;
-    sqlx::query("INSERT INTO planner_shares (id, gpu_id, share_index, memory_gb) VALUES ($1, $2, 0, 24)")
-        .bind(&share)
-        .bind(&gpu)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO planner_shares (id, gpu_id, share_index, memory_gb) VALUES ($1, $2, 0, 24)",
+    )
+    .bind(&share)
+    .bind(&gpu)
+    .execute(pool)
+    .await?;
     sqlx::query("UPDATE planner_turns SET share_id = $2 WHERE reservation_id = $1")
         .bind(reservation)
         .bind(&share)

@@ -16,8 +16,8 @@ use crate::plan::{self, Calendar, LabInput, Outcome};
 use crate::settings::PlannerSettings;
 use crate::store::{
     self, Actor, Ctx, LabShape, Shaped, Stored, Window, alternatives, audit, describe_overrides,
-    insert_turns, lab_shape, load_calendar_without, locked_state, locked_transaction,
-    may_see_batch, save_overrides, signed, stored, stored_overrides,
+    insert_turns, lab_shape, load_calendar_without, locked_transaction, may_see_batch,
+    save_overrides, signed, stored, stored_for_update, stored_overrides,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -328,22 +328,14 @@ async fn first_turns(
         .collect()
 }
 
-async fn refuse_running(
-    connection: &mut PgConnection,
-    id: Uuid,
+fn refuse_state(
     state: State,
     now: OffsetDateTime,
     reservation: &Reservation,
 ) -> Result<(), PlannerError> {
-    let states: Vec<String> = sqlx::query_scalar(
-        "SELECT state::text FROM planner_turns WHERE reservation_id = $1 FOR UPDATE",
-    )
-    .bind(id)
-    .fetch_all(&mut *connection)
-    .await?;
-    if states.iter().any(|state| state != "planned") {
+    if state == State::Cancelled {
         return Err(PlannerError::Conflict(
-            "Students are already being called for this lab. Use the live class tools to change turns.".to_owned(),
+            "This lab was cancelled, so it has no plan to change.".to_owned(),
         ));
     }
     if !matches!(state, State::Requested | State::Confirmed) {
@@ -357,6 +349,39 @@ async fn refuse_running(
         ));
     }
     Ok(())
+}
+
+async fn refuse_running(
+    connection: &mut PgConnection,
+    id: Uuid,
+    state: State,
+    now: OffsetDateTime,
+    reservation: &Reservation,
+) -> Result<(), PlannerError> {
+    refuse_state(state, now, reservation)?;
+    let states: Vec<String> = sqlx::query_scalar(
+        "SELECT state::text FROM planner_turns WHERE reservation_id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_all(&mut *connection)
+    .await?;
+    if states.iter().any(|state| state != "planned") {
+        return Err(PlannerError::Conflict(
+            "Students are already being called for this lab. Use the live class tools to change turns.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn unchanged(before: &Stored, now: &Stored) -> bool {
+    let (a, b) = (&before.reservation, &now.reservation);
+    a.starts_at == b.starts_at
+        && a.ends_at == b.ends_at
+        && a.cohort_id == b.cohort_id
+        && a.assignment_id == b.assignment_id
+        && before.lab == now.lab
+        && before.overridden == now.overridden
+        && before.requested_by == now.requested_by
 }
 
 type FirstTurns = BTreeMap<Uuid, (OffsetDateTime, OffsetDateTime)>;
@@ -396,11 +421,24 @@ pub async fn save_plan(
     overrides: &PlanOverrides,
     clock: &dyn Clock,
 ) -> Result<Saved, PlannerError> {
-    let mut transaction = locked_transaction(ctx.pool).await?;
-    let state = locked_state(&mut transaction, id).await?;
-    let now = clock.now();
-    let loaded = load(ctx, actor, id, now).await?;
+    let mut loaded = load(ctx, actor, id, clock.now()).await?;
+    refuse_state(
+        loaded.current.reservation.state,
+        clock.now(),
+        &loaded.current.reservation,
+    )?;
     let (from, to) = Window::window(&loaded.request);
+    let mut transaction = locked_transaction(ctx.pool).await?;
+    let current = stored_for_update(&mut transaction, id).await?;
+    let state = current.reservation.state;
+    let now = clock.now();
+    refuse_state(state, now, &current.reservation)?;
+    if !unchanged(&loaded.current, &current) {
+        return Err(PlannerError::Conflict(
+            "This lab changed while you were planning it. Open it again and retry.".to_owned(),
+        ));
+    }
+    loaded.current = current;
     refuse_running(
         &mut transaction,
         id,
