@@ -8,7 +8,9 @@ directory="${3:?$usage}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 directory="$(realpath -m "$directory")"
-trap 'kill "$(cat "$directory/server.pid" 2> /dev/null)" 2> /dev/null || true' EXIT
+if [ ! -e "$directory/server.pid" ]; then
+  trap 'kill "$(cat "$directory/server.pid" 2> /dev/null)" 2> /dev/null || true' EXIT
+fi
 "$here/host.sh" "$server" "$web_dir" "$directory"
 
 status=0
