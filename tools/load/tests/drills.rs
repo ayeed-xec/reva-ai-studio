@@ -35,6 +35,7 @@ struct Book {
     checks: usize,
     one_share: bool,
     broken: bool,
+    labs_allowed: Option<usize>,
 }
 
 impl Fake {
@@ -119,6 +120,14 @@ async fn practice(
 
 async fn book_lab(State(fake): State<Fake>, Json(body): Json<Value>) -> Response {
     fake.with(|book| {
+        let labs = book
+            .reservations
+            .iter()
+            .filter(|r| r["kind"] == "lab")
+            .count();
+        if book.labs_allowed.is_some_and(|allowed| labs >= allowed) {
+            return problem(StatusCode::CONFLICT, "calendar_conflict");
+        }
         let reservation = json!({
             "id": format!("lab-{}", book.reservations.len()),
             "kind": "lab", "state": "confirmed", "userId": null,
@@ -331,10 +340,7 @@ async fn booking_storm_fails_when_more_are_confirmed_than_allowed() -> TestResul
     Ok(())
 }
 
-#[tokio::test]
-async fn lab_day_books_turns_autosaves_and_checks_work() -> TestResult {
-    let fake = Fake::default();
-    let host = serve(fake.clone()).await?;
+fn lab_day(host: &str) -> Result<drill::lab_day::LabDay, Box<dyn Error>> {
     let config: drill::lab_day::LabDay = drill::parse(
         &format!(
             r#"
@@ -370,6 +376,14 @@ async fn lab_day_books_turns_autosaves_and_checks_work() -> TestResult {
         ),
         Path::new("lab-day.toml"),
     )?;
+    Ok(config)
+}
+
+#[tokio::test]
+async fn lab_day_books_turns_autosaves_and_checks_work() -> TestResult {
+    let fake = Fake::default();
+    let host = serve(fake.clone()).await?;
+    let config = lab_day(&host)?;
 
     let report = drill::lab_day::run(config, generated("s", 6)?, generated("t", 2)?).await?;
 
@@ -403,5 +417,28 @@ async fn booking_storm_counts_a_server_error_as_a_wrong_refusal() -> TestResult 
         measure(&report, "practice_refused_unexpectedly"),
         Some(40.0)
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn lab_day_cancels_the_first_lab_when_the_second_is_refused() -> TestResult {
+    let fake = Fake::default();
+    fake.with(|book| book.labs_allowed = Some(1));
+    let host = serve(fake.clone()).await?;
+
+    let refused =
+        drill::lab_day::run(lab_day(&host)?, generated("s", 6)?, generated("t", 2)?).await;
+
+    assert!(refused.is_err());
+    let (cancelled, states) = fake.with(|book| {
+        let states: Vec<Value> = book
+            .reservations
+            .iter()
+            .map(|r| r["state"].clone())
+            .collect();
+        (book.cancelled, states)
+    });
+    assert_eq!(cancelled, 1);
+    assert_eq!(states, [json!("cancelled")]);
     Ok(())
 }

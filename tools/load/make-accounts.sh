@@ -21,6 +21,10 @@ if [[ "$persona" != "student" && "$persona" != "faculty" ]]; then
   exit 64
 fi
 
+if [ -e "$directory" ] && [ -n "$(ls -A "$directory" 2>/dev/null)" ]; then
+  echo "$directory already exists and is not empty; give a new directory of its own, because the script makes it private (mode 0700)" >&2
+  exit 73
+fi
 mkdir -p "$directory/passwords"
 directory="$(cd "$directory" && pwd)"
 chmod 700 "$directory" "$directory/passwords"

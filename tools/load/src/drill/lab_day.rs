@@ -92,17 +92,64 @@ pub async fn run(
         Arc::new(Client::new(&drill.common.host).map_err(|e| DrillError::Setup(e.to_string()))?);
     let mut tally = Tally::default();
     let mut bookings = Vec::new();
+    let drill = Arc::new(drill);
+    let result = lesson(&client, &drill, students, &staff, &mut bookings, &mut tally).await;
+    let leaked = cleanup(
+        &client,
+        &bookings,
+        drill.cancel_after || result.is_err(),
+        &mut tally,
+    )
+    .await;
+    if !leaked.is_empty() {
+        eprintln!(
+            "These reservations could not be cancelled; cancel them by hand on the planner page: {}",
+            leaked.join(", ")
+        );
+    }
+    let (turns_before, turns_after) = result?;
+
+    let mut report = DrillReport::new("lab-day", &drill.common, &tally);
+    if drill.book_turns {
+        judge_turns(&mut report, &turns_before, &turns_after);
+    }
+    if drill.cancel_after {
+        report.check(
+            format!(
+                "{} reservations were left uncancelled (must be 0)",
+                leaked.len()
+            ),
+            leaked.is_empty(),
+        );
+    }
+    Ok(report)
+}
+
+async fn lesson(
+    client: &Arc<Client>,
+    drill: &Arc<LabDay>,
+    students: Vec<Account>,
+    staff: &[Account],
+    bookings: &mut Vec<Booking>,
+    tally: &mut Tally,
+) -> Result<(Vec<Turn>, Vec<Turn>), DrillError> {
     let mut turns_before = Vec::new();
     if drill.book_turns {
         for (index, lab) in drill.labs.iter().enumerate() {
             let teacher = &staff[index % staff.len()];
-            let booking = book(&client, teacher, lab, &mut tally).await?;
-            turns_before.extend(read_turns(&client, &booking, &mut tally).await);
+            let booking = book(client, teacher, lab, tally).await?;
+            turns_before.extend(read_turns(client, &booking, tally).await);
+            let empty = booking.reservations.is_empty();
             bookings.push(booking);
+            if empty {
+                return Err(DrillError::Setup(format!(
+                    "{BOOK_LAB_PATH} accepted the lab {} without a reservation id",
+                    lab.lab_id
+                )));
+            }
         }
     }
 
-    let drill = Arc::new(drill);
     let mut handles = Vec::new();
     let mut accounts = students.into_iter();
     for lab in &drill.labs {
@@ -110,7 +157,7 @@ pub async fn run(
             let Some(account) = accounts.next() else {
                 break;
             };
-            let (client, drill, lab) = (Arc::clone(&client), Arc::clone(&drill), lab.clone());
+            let (client, drill, lab) = (Arc::clone(client), Arc::clone(drill), lab.clone());
             let count = lab.students;
             handles.push(tokio::spawn(async move {
                 tokio::time::sleep(arrival(drill.common.ramp_seconds, index, count)).await;
@@ -119,31 +166,48 @@ pub async fn run(
         }
     }
     for handle in handles {
-        tally.absorb(handle.await.map_err(|e| DrillError::Setup(e.to_string()))?);
-    }
-
-    let mut turns_after = Vec::new();
-    for booking in &bookings {
-        turns_after.extend(read_turns(&client, booking, &mut tally).await);
-    }
-    if drill.cancel_after {
-        for booking in &bookings {
-            for id in &booking.reservations {
-                let path = format!("/api/planner/reservations/{id}/cancel");
-                let body = json!({ "reason": "load test cleanup" });
-                let outcome = client
-                    .call(&booking.staff, Method::POST, &path, Some(&body))
-                    .await;
-                tally.outcome("planner_cancel", &outcome);
-            }
+        match handle.await {
+            Ok(student) => tally.absorb(student),
+            Err(error) => tally.push(super::Record {
+                flow: "student_task",
+                elapsed: std::time::Duration::ZERO,
+                ok: false,
+                reason: Some(format!("a simulated student stopped: {error}")),
+            }),
         }
     }
 
-    let mut report = DrillReport::new("lab-day", &drill.common, &tally);
-    if drill.book_turns {
-        judge_turns(&mut report, &turns_before, &turns_after);
+    let mut turns_after = Vec::new();
+    for booking in bookings.iter() {
+        turns_after.extend(read_turns(client, booking, tally).await);
     }
-    Ok(report)
+    Ok((turns_before, turns_after))
+}
+
+async fn cleanup(
+    client: &Client,
+    bookings: &[Booking],
+    cancel: bool,
+    tally: &mut Tally,
+) -> Vec<String> {
+    let mut leaked = Vec::new();
+    for booking in bookings {
+        for id in &booking.reservations {
+            if !cancel {
+                continue;
+            }
+            let path = format!("/api/planner/reservations/{id}/cancel");
+            let body = json!({ "reason": "load test cleanup" });
+            let outcome = client
+                .call(&booking.staff, Method::POST, &path, Some(&body))
+                .await;
+            tally.outcome("planner_cancel", &outcome);
+            if !outcome.ok() {
+                leaked.push(id.clone());
+            }
+        }
+    }
+    leaked
 }
 
 fn judge_turns(report: &mut DrillReport, turns_before: &[Turn], turns_after: &[Turn]) {
@@ -172,6 +236,13 @@ fn judge_turns(report: &mut DrillReport, turns_before: &[Turn], turns_after: &[T
             clashes.len()
         ),
         clashes.is_empty(),
+    );
+    report.check(
+        format!(
+            "{} GPU turns were read back at the end (must be above 0)",
+            turns_after.len()
+        ),
+        !turns_after.is_empty(),
     );
     let late = overlap::double_booked_shares(turns_after);
     report.check(
@@ -215,16 +286,24 @@ async fn book(
             outcome.reason()
         )));
     }
-    let reservations = outcome
+    let listed = outcome
         .body
         .get("reservations")
         .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .filter_map(|r| r.get("id").and_then(Value::as_str).map(str::to_owned))
-                .collect()
-        })
+        .cloned()
         .unwrap_or_default();
+    let reservations: Vec<String> = listed
+        .iter()
+        .filter_map(|r| r.get("id").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    if reservations.len() < listed.len() || listed.is_empty() {
+        tally.push(super::Record {
+            flow: "planner_book_lab",
+            elapsed: outcome.elapsed,
+            ok: false,
+            reason: Some("accepted without a reservation id".to_owned()),
+        });
+    }
     Ok(Booking {
         staff,
         reservations,
@@ -236,9 +315,21 @@ async fn read_turns(client: &Client, booking: &Booking, tally: &mut Tally) -> Ve
     for id in &booking.reservations {
         let path = format!("/api/planner/reservations/{id}/turns");
         let outcome = client.call(&booking.staff, Method::GET, &path, None).await;
-        tally.outcome("planner_turns_read", &outcome);
-        if let Ok(read) = serde_json::from_value::<Vec<Turn>>(outcome.body) {
-            turns.extend(read);
+        match serde_json::from_value::<Vec<Turn>>(outcome.body.clone()) {
+            Ok(read) if outcome.ok() => {
+                tally.outcome("planner_turns_read", &outcome);
+                turns.extend(read);
+            }
+            _ => tally.push(super::Record {
+                flow: "planner_turns_read",
+                elapsed: outcome.elapsed,
+                ok: false,
+                reason: Some(if outcome.ok() {
+                    "turns the tool cannot read".to_owned()
+                } else {
+                    outcome.reason()
+                }),
+            }),
         }
     }
     turns

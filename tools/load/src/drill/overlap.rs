@@ -53,9 +53,7 @@ pub fn double_booked_shares(turns: &[Turn]) -> Vec<(String, String)> {
     for (index, first) in held.iter().enumerate() {
         for second in &held[index + 1..] {
             let same_share = first.share_id == second.share_id;
-            let same_person = first.user_id.is_some()
-                && first.user_id == second.user_id
-                && first.reservation_id != second.reservation_id;
+            let same_person = first.user_id.is_some() && first.user_id == second.user_id;
             if (same_share || same_person)
                 && overlaps(
                     (first.starts_at, first.ends_at),
@@ -175,6 +173,16 @@ mod tests {
         let turns = [
             turn("t1", "r1", "u1", "gpu-0/0", (NINE, TEN), "planned")?,
             turn("t2", "r2", "u1", "gpu-0/1", (NINE, TEN), "planned")?,
+        ];
+        assert_eq!(double_booked_shares(&turns).len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn finds_one_person_on_two_shares_within_one_booking() -> Made<()> {
+        let turns = [
+            turn("t1", "r1", "u1", "gpu-0/0", (NINE, TEN), "planned")?,
+            turn("t2", "r1", "u1", "gpu-0/1", (NINE_THIRTY, TEN), "planned")?,
         ];
         assert_eq!(double_booked_shares(&turns).len(), 1);
         Ok(())

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use reqwest::Method;
 use serde::Deserialize;
@@ -47,6 +47,20 @@ pub struct Preview {
 }
 
 impl BookingStorm {
+    fn check_inputs(&self, students: usize, requesters: usize) -> Result<(), DrillError> {
+        if students < requesters {
+            return Err(DrillError::Setup(format!(
+                "the drill needs {requesters} requester accounts but the accounts file holds {students}"
+            )));
+        }
+        if self.previews > 0 && self.preview.is_none() {
+            return Err(DrillError::Setup(
+                "previews is above zero, so the drill needs a [preview] table".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     fn resolve_times(&mut self) -> Result<(), DrillError> {
         self.starts_at = super::when(&self.starts_at)?;
         self.window_from = super::when(&self.window_from)?;
@@ -81,17 +95,7 @@ pub async fn run(
 ) -> Result<DrillReport, DrillError> {
     drill.resolve_times()?;
     let requesters = usize::try_from(drill.requesters.get()).unwrap_or(usize::MAX);
-    if students.len() < requesters {
-        return Err(DrillError::Setup(format!(
-            "the drill needs {requesters} requester accounts but the accounts file holds {}",
-            students.len()
-        )));
-    }
-    if drill.previews > 0 && drill.preview.is_none() {
-        return Err(DrillError::Setup(
-            "previews is above zero, so the drill needs a [preview] table".to_owned(),
-        ));
-    }
+    drill.check_inputs(students.len(), requesters)?;
     let client =
         Arc::new(Client::new(&drill.common.host).map_err(|e| DrillError::Setup(e.to_string()))?);
     let mut tally = Tally::default();
@@ -108,12 +112,14 @@ pub async fn run(
     };
     let before = calendar(&client, &reader, &drill, &mut tally).await?;
     let drill = Arc::new(drill);
+    let ledger: Ledger = Arc::new(Mutex::new(Vec::new()));
     let mut handles = Vec::new();
     for (index, account) in students.into_iter().take(requesters).enumerate() {
-        let (client, drill) = (Arc::clone(&client), Arc::clone(&drill));
+        let (client, drill, ledger) =
+            (Arc::clone(&client), Arc::clone(&drill), Arc::clone(&ledger));
         handles.push(tokio::spawn(async move {
             tokio::time::sleep(arrival(drill.common.ramp_seconds, index, requesters)).await;
-            requester(&client, &drill, &account).await
+            requester(&client, &drill, &account, &ledger).await
         }));
     }
     let mut previewers = Vec::new();
@@ -132,34 +138,28 @@ pub async fn run(
             }));
         }
     }
-    let mut attempts = Vec::new();
-    for handle in handles {
-        attempts.push(handle.await.map_err(|e| DrillError::Setup(e.to_string()))?);
+    let result = settle(&client, &reader, &drill, handles, previewers, &mut tally).await;
+    let created: Vec<(Agent, String)> = ledger
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let leaked = cleanup(
+        &client,
+        &created,
+        drill.cancel_after || result.is_err(),
+        &mut tally,
+    )
+    .await;
+    if !leaked.is_empty() {
+        eprintln!(
+            "These reservations could not be cancelled; cancel them by hand on the planner page: {}",
+            leaked.join(", ")
+        );
     }
-    for handle in previewers {
-        tally.absorb(handle.await.map_err(|e| DrillError::Setup(e.to_string()))?);
-    }
-    let accepted: BTreeSet<String> = attempts
-        .iter()
-        .flat_map(|attempt| attempt.accepted.iter().cloned())
-        .collect();
+    let (attempts, after, turns) = result?;
+    let accepted: BTreeSet<String> = created.into_iter().map(|(_, id)| id).collect();
     let refused: usize = attempts.iter().map(|attempt| attempt.refused).sum();
     let unexpected: usize = attempts.iter().map(|attempt| attempt.unexpected).sum();
-
-    let after = calendar(&client, &reader, &drill, &mut tally).await?;
-    let turns = read_turns(&client, &reader, &after, &mut tally).await?;
-    if drill.cancel_after {
-        for attempt in &attempts {
-            if let Some(agent) = &attempt.agent {
-                for id in &attempt.accepted {
-                    let path = format!("/api/planner/reservations/{id}/cancel");
-                    let body = json!({ "reason": "load test cleanup" });
-                    let outcome = client.call(agent, Method::POST, &path, Some(&body)).await;
-                    tally.outcome("cancel", &outcome);
-                }
-            }
-        }
-    }
     for attempt in attempts {
         tally.absorb(attempt.tally);
     }
@@ -174,6 +174,15 @@ pub async fn run(
         turns: &turns,
     };
     judge(&mut report, &drill, &found);
+    if drill.cancel_after {
+        report.check(
+            format!(
+                "{} reservations were left uncancelled (must be 0)",
+                leaked.len()
+            ),
+            leaked.is_empty(),
+        );
+    }
     Ok(report)
 }
 
@@ -245,26 +254,93 @@ fn judge(report: &mut DrillReport, drill: &BookingStorm, found: &Found<'_>) {
     }
 }
 
+type Ledger = Arc<Mutex<Vec<(Agent, String)>>>;
+
+async fn settle(
+    client: &Client,
+    reader: &Agent,
+    drill: &BookingStorm,
+    handles: Vec<tokio::task::JoinHandle<Attempts>>,
+    previewers: Vec<tokio::task::JoinHandle<Tally>>,
+    tally: &mut Tally,
+) -> Result<(Vec<Attempts>, Vec<Reservation>, Vec<Turn>), DrillError> {
+    let mut attempts = Vec::new();
+    for handle in handles {
+        match handle.await {
+            Ok(attempt) => attempts.push(attempt),
+            Err(error) => tally.push(stopped(&error)),
+        }
+    }
+    for handle in previewers {
+        match handle.await {
+            Ok(previews) => tally.absorb(previews),
+            Err(error) => tally.push(stopped(&error)),
+        }
+    }
+    let after = calendar(client, reader, drill, tally).await?;
+    let turns = read_turns(client, reader, &after, tally).await;
+    Ok((attempts, after, turns))
+}
+
+fn stopped(error: &tokio::task::JoinError) -> Record {
+    Record {
+        flow: "task",
+        elapsed: std::time::Duration::ZERO,
+        ok: false,
+        reason: Some(format!("a simulated user stopped: {error}")),
+    }
+}
+
+async fn cleanup(
+    client: &Client,
+    created: &[(Agent, String)],
+    cancel: bool,
+    tally: &mut Tally,
+) -> Vec<String> {
+    let mut leaked = Vec::new();
+    if !cancel {
+        return leaked;
+    }
+    for (agent, id) in created {
+        let path = format!("/api/planner/reservations/{id}/cancel");
+        let body = json!({ "reason": "load test cleanup" });
+        let outcome = client.call(agent, Method::POST, &path, Some(&body)).await;
+        tally.outcome("cancel", &outcome);
+        if !outcome.ok() {
+            leaked.push(id.clone());
+        }
+    }
+    leaked
+}
+
 async fn read_turns(
     client: &Client,
     reader: &Agent,
     after: &[Reservation],
     tally: &mut Tally,
-) -> Result<Vec<Turn>, DrillError> {
+) -> Vec<Turn> {
     let mut turns: Vec<Turn> = Vec::new();
     for reservation in after.iter().filter(|r| r.live()) {
         let path = format!("/api/planner/reservations/{}/turns", reservation.id);
         let outcome = client.call(reader, Method::GET, &path, None).await;
-        tally.outcome("turns_read", &outcome);
-        if outcome.ok() {
-            let read: Vec<Turn> = serde_json::from_value(outcome.body).map_err(|e| {
-                DrillError::Setup(format!("{path} sent turns the tool cannot read: {e}"))
-            })?;
-            turns.extend(read);
+        match serde_json::from_value::<Vec<Turn>>(outcome.body.clone()) {
+            Ok(read) if outcome.ok() => {
+                tally.outcome("turns_read", &outcome);
+                turns.extend(read);
+            }
+            _ => tally.push(Record {
+                flow: "turns_read",
+                elapsed: outcome.elapsed,
+                ok: false,
+                reason: Some(if outcome.ok() {
+                    "turns the tool cannot read".to_owned()
+                } else {
+                    outcome.reason()
+                }),
+            }),
         }
     }
-
-    Ok(turns)
+    turns
 }
 
 async fn calendar(
@@ -297,7 +373,12 @@ fn encode(value: &str) -> String {
     value.replace('+', "%2B").replace(':', "%3A")
 }
 
-async fn requester(client: &Client, drill: &BookingStorm, account: &Account) -> Attempts {
+async fn requester(
+    client: &Client,
+    drill: &BookingStorm,
+    account: &Account,
+    ledger: &Ledger,
+) -> Attempts {
     let mut attempts = Attempts {
         tally: Tally::default(),
         accepted: Vec::new(),
@@ -323,10 +404,15 @@ async fn requester(client: &Client, drill: &BookingStorm, account: &Account) -> 
                 .code
                 .as_ref()
                 .is_some_and(|code| drill.allowed_refusals.contains(code));
-        if outcome.ok() {
-            if let Some(id) = outcome.body.get("id").and_then(Value::as_str) {
-                attempts.accepted.push(id.to_owned());
-            }
+        let id = outcome.body.get("id").and_then(Value::as_str);
+        if let (true, Some(id)) = (outcome.ok(), id) {
+            attempts.accepted.push(id.to_owned());
+            ledger
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((agent.clone(), id.to_owned()));
+        } else if outcome.ok() {
+            attempts.unexpected += 1;
         } else if expected_refusal {
             attempts.refused += 1;
         } else {
@@ -335,8 +421,12 @@ async fn requester(client: &Client, drill: &BookingStorm, account: &Account) -> 
         attempts.tally.push(Record {
             flow: "practice_request",
             elapsed: outcome.elapsed,
-            ok: outcome.ok() || expected_refusal,
-            reason: (!outcome.ok() && !expected_refusal).then(|| outcome.reason()),
+            ok: (outcome.ok() && id.is_some()) || expected_refusal,
+            reason: if outcome.ok() && id.is_none() {
+                Some("accepted without a reservation id".to_owned())
+            } else {
+                (!outcome.ok() && !expected_refusal).then(|| outcome.reason())
+            },
         });
     }
     attempts.agent = Some(agent);

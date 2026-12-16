@@ -8,7 +8,9 @@ The tool is `studio-load` in [tools/load](../tools/load/README.md). Earlier clas
 
 - Use generated accounts only (`*@loadtest.invalid`). Never real students, never real class lists.
 - No secret goes in the repository or on a command line. Passwords live in files under a directory with mode 0700 outside the repository; the tool reads them from the file path you pass.
-- Book drills in a quiet window, tell the lab staff, and run the booking drills against test cohorts and test labs only. Every drill that books cancels its own bookings at the end (`cancel_after = true`); check the calendar afterwards.
+- Run in a quiet window: no class in session and no real booking on the planner calendar for the whole window, including the hours the drills book (check `GET /api/planner/calendar` for the window first, and pick another window if anything real is there). Tell the lab staff, and run the booking drills against test cohorts and test labs only. Every drill that books cancels its own bookings at the end (`cancel_after = true`); check the calendar afterwards. If cleanup fails, the tool prints the reservation ids it could not cancel; cancel those by hand on the planner page.
+- Every patch and config change below restarts `studio-server` (a short outage for everyone), so make them inside the quiet window, never during a class.
+- Give `make-accounts.sh` a new directory of its own each time. It makes the directory private (mode 0700) and refuses a directory that already has files, so never point it at a shared folder.
 - A failed threshold is a finding, not a broken run. Record it with the JSON report.
 
 ## 0. Prepare
@@ -58,11 +60,49 @@ Each directory gets:
 
    Check that container 0 is `studio-server` first (`kubectl -n reva-studio get deployment studio-server -o jsonpath='{.spec.template.spec.containers[*].name}'`).
 
-3. Append both `identity-accounts.toml` files to a copy of `deploy/k8s/studio.toml`, apply it as the `studio-config` ConfigMap, and restart `studio-server`. The host creates missing accounts at start.
+   This patch restarts `studio-server`.
+
+3. Build the new configuration from the live ConfigMap, not from the repository file (the live one may hold settings the repository does not), and keep a backup of it:
+
+   ```bash
+   kubectl -n reva-studio get configmap studio-config -o yaml > "$LOAD/studio-config.backup.yaml"
+   kubectl -n reva-studio get configmap studio-config -o jsonpath='{.data.studio\.toml}' > "$LOAD/studio.toml"
+   cat "$LOAD/students/identity-accounts.toml" "$LOAD/staff/identity-accounts.toml" >> "$LOAD/studio.toml"
+   kubectl -n reva-studio create configmap studio-config --from-file=studio.toml="$LOAD/studio.toml" --dry-run=client -o yaml | kubectl -n reva-studio apply -f -
+   kubectl -n reva-studio rollout restart deployment studio-server
+   kubectl -n reva-studio rollout status deployment studio-server
+   ```
+
+   This restarts `studio-server`. The host creates missing accounts at start.
 4. As an admin, create two test cohorts (`Load test A`, `Load test B`) on the People page and import the first 100 and the next 100 rows of `$LOAD/students/roster.csv` into them (the page calls `POST /api/people/cohorts/{cohort}/roster`). Make the generated teachers faculty of those cohorts.
 5. Publish one small test lab per cohort (CPU notebook, one GPU experiment) and note the lab id, version and cohort id. Do not use a real course lab.
 
-Undo after the tests: remove the appended accounts from `studio.toml`, re-apply, reverse the patch (or re-apply `deploy/k8s/studio-server.yaml`), `kubectl -n reva-studio delete secret studio-load-accounts`, disable the test accounts on the People page, and `shred -u` the files in `$LOAD`.
+Undo after the tests, inside the same quiet window (each step restarts `studio-server`):
+
+1. Disable the test accounts on the People page.
+2. Put the saved ConfigMap back and restart:
+
+   ```bash
+   kubectl -n reva-studio replace -f "$LOAD/studio-config.backup.yaml"
+   ```
+
+3. Remove exactly what the patch added. Find the two entries by name, and let the `test` operations refuse the patch if the index does not point at them:
+
+   ```bash
+   v=$(kubectl -n reva-studio get deployment studio-server -o json | jq '.spec.template.spec.volumes | map(.name) | index("load-accounts")')
+   m=$(kubectl -n reva-studio get deployment studio-server -o json | jq '.spec.template.spec.containers[0].volumeMounts | map(.name) | index("load-accounts")')
+   echo "volume index $v, mount index $m"   # both must be numbers, not null
+   kubectl -n reva-studio patch deployment studio-server --type json -p "[
+     {\"op\":\"test\",\"path\":\"/spec/template/spec/containers/0/volumeMounts/$m/name\",\"value\":\"load-accounts\"},
+     {\"op\":\"remove\",\"path\":\"/spec/template/spec/containers/0/volumeMounts/$m\"},
+     {\"op\":\"test\",\"path\":\"/spec/template/spec/volumes/$v/name\",\"value\":\"load-accounts\"},
+     {\"op\":\"remove\",\"path\":\"/spec/template/spec/volumes/$v\"}]"
+   kubectl -n reva-studio rollout status deployment studio-server
+   ```
+
+   If nothing else changed the deployment since the patch, `kubectl -n reva-studio rollout undo deployment studio-server` does the same; check `kubectl -n reva-studio rollout history deployment studio-server` first.
+4. `kubectl -n reva-studio delete secret studio-load-accounts`.
+5. `shred -u` the files in `$LOAD`, including the ConfigMap backup.
 
 ### 0.4 Fill in the drill files
 
@@ -101,7 +141,9 @@ Pass when:
 | p95 check-my-work (including queue) | 30 s |
 | p95 planner lab booking | 10 s |
 | GPU turns planned | above 0 |
-| Turns that double-book a share or a person, at the start and at the end | 0 |
+| GPU turns read back at the end | above 0 (a turn list the tool cannot read fails the read flow) |
+| Turns that double-book a share or a person (including one person on two shares in the same booking), at the start and at the end | 0 |
+| Reservations left uncancelled | 0 |
 
 While it runs, watch CPU and memory of the notebook nodes and the queue depth on the admin monitoring page; note them with the report.
 
@@ -154,10 +196,11 @@ Needs the cluster and an agreed maintenance window. It takes `worker-2` (the stu
    tools/load/watch-host.sh https://aistudio.reva.edu.in 1800 "$LOAD/gpu-drill.csv" reva-studio
    ```
 
-2. Start a short AI crowd (`users = 50`, `rounds = 10`) so there is traffic.
-3. `kubectl cordon worker-2`, then `kubectl drain worker-2 --ignore-daemonsets --delete-emptydir-data --timeout=300s`. Note the time.
-4. Observe for 10 minutes, then `kubectl uncordon worker-2`. Note the time.
-5. After: wait for the router pods in `reva-inference` to be `Running` and repeat the before checks.
+2. Confirm no real work is on the node: the pod list from step 1 must show only the model routers, system daemons and drill pods, no student notebook, GPU booking session or fine-tune run of a real person, and the planner calendar must have no real booking for the next hour. If there is any, stop and pick another window.
+3. Start a short AI crowd (`users = 50`, `rounds = 10`) so there is traffic.
+4. `kubectl cordon worker-2`, then `kubectl drain worker-2 --ignore-daemonsets --delete-emptydir-data --timeout=300s`. Note the time. `--delete-emptydir-data` deletes every `emptyDir` volume of the evicted pods for good: anything a pod kept only there is lost. That is why step 2 must find no real work.
+5. Observe for 10 minutes, then `kubectl uncordon worker-2`. Note the time.
+6. After: wait for the router pods in `reva-inference` to be `Running` and repeat the before checks.
 
 | Check | Pass |
 |---|---|
@@ -183,7 +226,15 @@ Needs the cluster. Follows the steps in `deploy/k8s/README.md` ("Move from the o
 
 2. Take one now: `kubectl -n reva-studio create job --from=cronjob/studio-backup studio-backup-drill`, and wait for it to complete. Note the archive name from its log (`kubectl -n reva-studio logs job/studio-backup-drill`).
 3. Create an empty scratch database `reva_studio_drill` on the cluster Postgres.
-4. Start a pod labelled `app: studio-restore` from the studio image with `studio-data` mounted read-only and an empty scratch directory, and run `studio-backup restore` with `--database-url` pointing at `reva_studio_drill` and `--blobs` at the scratch directory, then `studio-backup verify`. Time both.
+4. Start a pod labelled `app: studio-restore` from the studio image with `studio-data` mounted read-only and an empty scratch directory. In the pod, write the drill database URL into a variable, print the database name it points at, and go on only if it says `reva_studio_drill`:
+
+   ```bash
+   DRILL_URL="$(sed 's#/[^/?]*\([?].*\)\{0,1\}$#/reva_studio_drill\1#' /var/run/reva-studio/database_url)"
+   echo "$DRILL_URL" | sed 's#.*/\([^/?]*\).*#target database: \1#'
+   read -r -p "Type reva_studio_drill to continue: " answer && [ "$answer" = reva_studio_drill ]
+   ```
+
+   `studio-backup restore` also refuses a database that has tables, but never point it at the live database name. Then run `studio-backup restore` with `--database-url "$DRILL_URL"` and `--blobs` at the scratch directory, then `studio-backup verify`. Time both.
 5. Start a second `studio-server` against the scratch copy, as RUNBOOK section 5 does with `restore-rehearsal.sh` (other ports, no `[notifications]`), port-forward to it, sign in with a generated teacher account, and open a lab and the calendar.
 6. Drop `reva_studio_drill`, delete the scratch pod and directory.
 
