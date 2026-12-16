@@ -294,7 +294,7 @@ async fn an_admin_splits_a_two_hour_lab_into_four_groups_and_students_hear_of_ne
 
     let saved = lab_plan::save_plan(ctx(pool), world.admin, reservation, &groups(4), now()).await?;
     assert_eq!(saved.view.rows.len(), 4);
-    assert!(!saved.moved.is_empty());
+    assert!(saved.moved.len() > 1, "{:?}", saved.moved);
     assert!(
         saved
             .moved
