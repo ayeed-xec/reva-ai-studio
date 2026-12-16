@@ -28,21 +28,26 @@ proptest! {
         gpu_minutes in 5_u32..60,
         slots in prop::sample::select(vec![1_u32, 2, 4]),
         share_count in 1_usize..9,
-        existing in prop::collection::vec((0_usize..8, 0_u8..4, 0_i64..240, 10_i64..120), 0..12),
+        existing in prop::collection::vec((0_usize..8, 0_u8..4, 0_i64..240, 10_i64..120, prop::option::of(0_usize..200)), 0..12),
+        blocks in prop::collection::vec((0_i64..300, 5_i64..60), 0..2),
     ) {
         let settings = PlannerSettings::default();
         let shares = shares(share_count);
         let people: Vec<Uuid> = (0..students).map(|_| Uuid::new_v4()).collect();
         let mut calendar = Calendar::default();
-        for (share, slot, offset, length) in existing {
+        for (share, slot, offset, length, owner) in existing {
             let starts_at = start() + Duration::minutes(offset);
             calendar.turns.push(BusyTurn {
                 share_id: format!("share-{}", share % share_count),
                 slot,
-                user_id: None,
+                user_id: owner.and_then(|index| people.get(index).copied()),
                 starts_at,
                 ends_at: starts_at + Duration::minutes(length),
             });
+        }
+        for (offset, length) in blocks {
+            let starts_at = start() + Duration::minutes(offset);
+            calendar.blocks.push((starts_at, starts_at + Duration::minutes(length)));
         }
         let input = LabInput {
             students: &people,
@@ -72,8 +77,15 @@ proptest! {
                     if a.share_id == b.share_id && a.slot == b.slot {
                         prop_assert!(!overlaps(a, b), "seat {} {} double booked", a.share_id, a.slot);
                     }
-                    if a.user_id.is_some() && a.user_id == b.user_id && a.starts_at != b.starts_at {
-                        prop_assert!(!overlaps(a, b), "student in two places");
+                }
+                if outcome.fits() {
+                    for other in &calendar.turns {
+                        if other.user_id == a.user_id {
+                            prop_assert!(!overlaps(a, other), "student in two places");
+                        }
+                    }
+                    for (from, to) in &calendar.blocks {
+                        prop_assert!(!(a.starts_at < *to && *from < a.ends_at), "turn inside a block");
                     }
                 }
             }

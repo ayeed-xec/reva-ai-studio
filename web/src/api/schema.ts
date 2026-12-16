@@ -8513,6 +8513,8 @@ export interface components {
             aiHelpDefault: "full" | "hints" | "off";
             markAiCells: boolean;
             editableOnCpuUntilDue: boolean;
+            requestHorizonDays: number;
+            maxOpenRequests: number;
         };
     };
     responses: never;

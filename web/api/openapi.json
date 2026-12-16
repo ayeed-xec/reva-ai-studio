@@ -41496,7 +41496,9 @@
           "labsBorrowResearchGpu",
           "aiHelpDefault",
           "markAiCells",
-          "editableOnCpuUntilDue"
+          "editableOnCpuUntilDue",
+          "requestHorizonDays",
+          "maxOpenRequests"
         ],
         "properties": {
           "shareGb": {
@@ -41567,6 +41569,14 @@
           },
           "editableOnCpuUntilDue": {
             "type": "boolean"
+          },
+          "requestHorizonDays": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxOpenRequests": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }

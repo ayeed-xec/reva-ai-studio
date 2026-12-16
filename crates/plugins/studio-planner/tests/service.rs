@@ -109,9 +109,11 @@ async fn batch(pool: &PgPool, students: &[Uuid]) -> Result<Uuid, sqlx::Error> {
         .execute(pool)
         .await?;
     sqlx::query(
-        "INSERT INTO people_cohort_faculty (cohort_id, faculty_id)
-         SELECT $1, role_assignments.user_id FROM role_assignments
-         JOIN roles ON roles.id = role_assignments.role_id WHERE roles.key = 'faculty'",
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, scope_id, source)
+         SELECT gen_random_uuid(), role_assignments.user_id, teacher.id, 'batch', $1, 'admin'
+         FROM role_assignments
+         JOIN roles ON roles.id = role_assignments.role_id AND roles.key = 'faculty'
+         JOIN roles teacher ON teacher.key = 'batch_teacher'",
     )
     .bind(cohort)
     .execute(pool)
@@ -421,7 +423,8 @@ async fn a_confirmed_lab_is_never_displaced() -> TestResult {
     assert!(matches!(rival.decision, Decision::Alternatives { .. }));
     assert!(matches!(block, Err(PlannerError::Conflict(_))), "{block:?}");
     assert_eq!(live_turns(pool, confirmed.id).await?, 32);
-    let calendar = service::calendar(ctx(pool), world.admin, at(when), at("2027-01-04T10:00:00Z")).await?;
+    let calendar =
+        service::calendar(ctx(pool), world.admin, at(when), at("2027-01-04T10:00:00Z")).await?;
     let kept = calendar
         .iter()
         .find(|reservation| reservation.id == confirmed.id)

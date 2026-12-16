@@ -407,13 +407,11 @@ fn alternatives(
     options
 }
 
-async fn plan_request(
+async fn check_lab_access(
     ctx: Ctx<'_>,
     actor: Actor,
     request: &LabRequest,
-    now: OffsetDateTime,
-) -> Result<Planned, PlannerError> {
-    validate_lab(request)?;
+) -> Result<(), PlannerError> {
     if !may_see_batch(ctx, actor, Some(request.cohort_id)).await? {
         return Err(PlannerError::Forbidden(
             "You can book labs only for batches you teach.".to_owned(),
@@ -430,6 +428,17 @@ async fn plan_request(
             "That lab assignment belongs to another batch.".to_owned(),
         ));
     }
+    Ok(())
+}
+
+async fn plan_request(
+    ctx: Ctx<'_>,
+    actor: Actor,
+    request: &LabRequest,
+    now: OffsetDateTime,
+) -> Result<Planned, PlannerError> {
+    validate_lab(request)?;
+    check_lab_access(ctx, actor, request).await?;
     let settings = settings(ctx).await?;
     let shape = lab_shape(ctx, request, &settings).await?;
     let shares = shares(ctx, &settings).await?;
@@ -741,6 +750,33 @@ async fn practice_limit(
     Ok(())
 }
 
+async fn check_request(
+    ctx: Ctx<'_>,
+    actor: Actor,
+    request: &PersonalRequest,
+    settings: &PlannerSettings,
+    now: OffsetDateTime,
+) -> Result<(), PlannerError> {
+    let pool = ctx.pool;
+    if request.starts_at < now
+        || request.starts_at > now + Duration::days(i64::from(settings.request_horizon_days))
+    {
+        return Err(PlannerError::Invalid(format!(
+            "Ask for a time between now and {} days ahead.",
+            settings.request_horizon_days
+        )));
+    }
+    let keys = ctx.directory.role_keys(pool, actor.id, now).await?;
+    let staff = actor.manager || keys.iter().any(|key| key != "student");
+    if request.kind == Kind::Personal && !staff {
+        return Err(PlannerError::Forbidden(
+            "Students ask for practice time; a catch-up session is arranged with an administrator."
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 pub async fn request(
     ctx: Ctx<'_>,
     actor: Actor,
@@ -763,22 +799,7 @@ pub async fn request(
     }
     let settings = settings(ctx).await?;
     let ends_at = plan::ends(request.starts_at, request.minutes);
-    if request.starts_at < now
-        || request.starts_at > now + Duration::days(i64::from(settings.request_horizon_days))
-    {
-        return Err(PlannerError::Invalid(format!(
-            "Ask for a time between now and {} days ahead.",
-            settings.request_horizon_days
-        )));
-    }
-    let keys = ctx.directory.role_keys(pool, actor.id, now).await?;
-    let staff = actor.manager || keys.iter().any(|key| key != "student");
-    if request.kind == Kind::Personal && !staff {
-        return Err(PlannerError::Forbidden(
-            "Students ask for practice time; a catch-up session is arranged with an administrator."
-                .to_owned(),
-        ));
-    }
+    check_request(ctx, actor, request, &settings, now).await?;
     let mut transaction = pool.begin().await?;
     lock_calendar(&mut transaction).await?;
     let open: i64 = sqlx::query_scalar(
@@ -964,7 +985,7 @@ pub async fn calendar(
                 reservation.kind,
                 Kind::Practice | Kind::Personal | Kind::CatchUp
             ) {
-                reservation.title = "Busy".to_owned();
+                "Busy".clone_into(&mut reservation.title);
             }
         }
         shown.push(reservation);

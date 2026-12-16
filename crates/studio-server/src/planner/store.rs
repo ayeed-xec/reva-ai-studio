@@ -99,8 +99,7 @@ impl Directory for PlannerDirectory {
 
     async fn teaches(&self, pool: &PgPool, user: Uuid, cohort: Uuid) -> Result<bool, sqlx::Error> {
         sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM people_cohort_faculty WHERE cohort_id = $2 AND faculty_id = $1)
-                 OR EXISTS (SELECT 1 FROM role_assignments WHERE user_id = $1 AND scope = 'batch' AND scope_id = $2
+            "SELECT EXISTS (SELECT 1 FROM role_assignments WHERE user_id = $1 AND scope = 'batch' AND scope_id = $2
                             AND (expires_at IS NULL OR expires_at > now()))",
         )
         .bind(user)
