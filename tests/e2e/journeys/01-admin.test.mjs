@@ -215,6 +215,19 @@ test('admin disables an account: access ends at once and the work stays', async 
 });
 
 test('admin sees who did what and why in the audit log', async (t) => {
+  const api = await Api.signIn(admin());
+  const log = await api.get('/api/admin/audit?limit=200');
+  const entries = log.entries;
+  const expected = [
+    { what: 'the holiday block', match: (entry) => entry.method === 'POST' && entry.path === '/api/planner/blocks' },
+    { what: 'the new batch', match: (entry) => entry.method === 'POST' && entry.path === '/api/people/cohorts' },
+    { what: 'the disabled account', match: (entry) => entry.path.endsWith('/disabled') },
+  ].map(({ what, match }) => {
+    const entry = entries.find((item) => match(item) && item.status !== null && item.status < 400);
+    assert.ok(entry, `${what} is audited: ${JSON.stringify(entries.map((item) => `${item.method} ${item.path}`))}`);
+    assert.equal(entry.actor?.display_name, admin().display_name, `${what} is audited as the admin`);
+    return { what, entry };
+  });
   await withPage(admin(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Audit log' }).click();
     await page.getByRole('heading', { name: 'Audit log', level: 1 }).waitFor();
@@ -226,28 +239,17 @@ test('admin sees who did what and why in the audit log', async (t) => {
     }
     const table = page.getByRole('table').first();
     await table.getByText(admin().display_name).first().waitFor();
-    const text = await table.innerText();
-    for (const path of ['/api/planner/blocks', '/api/people/cohorts', '/disabled']) {
-      assert.ok(text.includes(path) || text.toLowerCase().includes(describe(path)), `the audit log shows ${path}: ${text.slice(0, 2000)}`);
+    for (const { what, entry } of expected) {
+      const row = table
+        .getByRole('row')
+        .filter({ hasText: admin().display_name })
+        .filter({ has: page.getByRole('cell', { name: entry.summary, exact: true }) });
+      assert.ok((await row.count()) >= 1, `the audit log shows ${what} as "${entry.summary}" by ${admin().display_name}`);
     }
   });
-  const api = await Api.signIn(admin());
-  const log = await api.get('/api/admin/audit?limit=200');
-  const entries = log.entries ?? log.items ?? log;
-  const block = entries.find((entry) => JSON.stringify(entry).includes('/api/planner/blocks'));
-  assert.ok(block, 'the holiday block is audited');
-  assert.equal(block.actor?.display_name ?? block.actor_name ?? block.who, admin().display_name);
   const reasoned = await api.get('/api/planner/calendar?from=' + encodeURIComponent(daysAhead(8, 0).toISOString()) + '&to=' + encodeURIComponent(daysAhead(11, 0).toISOString()));
   assert.ok(JSON.stringify(reasoned).includes(holidayReason), 'the reason for the block is kept');
 });
-
-function describe(path) {
-  return { '/api/planner/blocks': 'block', '/api/people/cohorts': 'batch', '/disabled': 'disable' }[path];
-}
-
-function escape(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 async function assertEnabled(locator) {
   for (let attempt = 0; attempt < 50; attempt += 1) {

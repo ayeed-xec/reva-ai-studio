@@ -100,40 +100,54 @@ function fileName(test) {
   return `${test.name}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 }
 
-export async function signInAs(person) {
-  const browser = await chromium.launch();
-  const context = await browser.newContext({ acceptDownloads: true, timezoneId: 'Asia/Kolkata' });
-  if (tracing !== 'off') {
-    await context.tracing.start({ screenshots: true, snapshots: true });
+async function finish(session, test, failed) {
+  try {
+    if (failed) {
+      mkdirSync(artifacts, { recursive: true });
+      await session.page?.screenshot({ path: join(artifacts, `${fileName(test)}.png`), fullPage: true }).catch(() => {});
+    }
+    if (tracing === 'on' || (tracing === 'retain-on-failure' && failed)) {
+      mkdirSync(artifacts, { recursive: true });
+      await session.context?.tracing.stop({ path: join(artifacts, `${fileName(test)}.zip`) }).catch(() => {});
+    } else if (tracing !== 'off') {
+      await session.context?.tracing.stop().catch(() => {});
+    }
+  } finally {
+    await session.browser.close();
   }
-  const page = await context.newPage();
-  page.setDefaultTimeout(15000);
-  await page.goto(`${host}/`);
-  await page.getByLabel('Username').fill(person.username);
-  await page.getByLabel('Password').fill(person.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'Sign out' }).waitFor();
-  return { browser, context, page };
+}
+
+export async function signInAs(person, test = { name: `sign-in-${person.username}` }) {
+  const session = { browser: await chromium.launch() };
+  try {
+    session.context = await session.browser.newContext({ acceptDownloads: true, timezoneId: 'Asia/Kolkata' });
+    if (tracing !== 'off') {
+      await session.context.tracing.start({ screenshots: true, snapshots: true });
+    }
+    session.page = await session.context.newPage();
+    session.page.setDefaultTimeout(15000);
+    await session.page.goto(`${host}/`);
+    await session.page.getByLabel('Username').fill(person.username);
+    await session.page.getByLabel('Password').fill(person.password);
+    await session.page.getByRole('button', { name: 'Sign in' }).click();
+    await session.page.getByRole('button', { name: 'Sign out' }).waitFor();
+  } catch (failure) {
+    await finish(session, test, true);
+    throw failure;
+  }
+  return session;
 }
 
 export async function withPage(person, test, body) {
-  const session = await signInAs(person);
+  const session = await signInAs(person, test);
   let failed = false;
   try {
     await body(session.page, session.context);
   } catch (failure) {
     failed = true;
-    mkdirSync(artifacts, { recursive: true });
-    await session.page.screenshot({ path: join(artifacts, `${fileName(test)}.png`), fullPage: true }).catch(() => {});
     throw failure;
   } finally {
-    if (tracing === 'on' || (tracing === 'retain-on-failure' && failed)) {
-      mkdirSync(artifacts, { recursive: true });
-      await session.context.tracing.stop({ path: join(artifacts, `${fileName(test)}.zip`) }).catch(() => {});
-    } else if (tracing !== 'off') {
-      await session.context.tracing.stop().catch(() => {});
-    }
-    await session.browser.close();
+    await finish(session, test, failed);
   }
 }
 
@@ -155,14 +169,6 @@ export function daysAhead(days, hourIst, minute = 0) {
   const now = new Date();
   const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days));
   return new Date(day.getTime() + (hourIst * 60 + minute - 330) * 60000);
-}
-
-export async function routePresent(api, method, path) {
-  const answer = await api.call(method, path);
-  if (answer.status !== 404 && answer.status !== 405) {
-    return true;
-  }
-  return !/nothing at this address/i.test(JSON.stringify(answer.body ?? ''));
 }
 
 export async function findInWeeks(page, locator, weeks = 3) {

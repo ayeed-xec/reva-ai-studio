@@ -8,6 +8,12 @@ directory="${3:?$usage}"
 database_url="${DATABASE_URL:?$usage}"
 students="${E2E_STUDENTS:-40}"
 host="http://127.0.0.1:8787"
+database_name="${database_url##*/}"
+database_name="${database_name%%\?*}"
+if [[ "$database_name" != *e2e* ]] && [ "${E2E_ALLOW_DB:-}" != 1 ]; then
+  echo "refusing to run the journeys against database '$database_name': its name must contain e2e, or set E2E_ALLOW_DB=1" >&2
+  exit 64
+fi
 plugins='["access", "admin", "chat", "gateway", "grading", "insights", "labs", "monitoring", "notebooks", "notifications", "people", "planner"]'
 
 if [ -e "$directory" ] && [ -n "$(ls -A "$directory" 2>/dev/null)" ]; then

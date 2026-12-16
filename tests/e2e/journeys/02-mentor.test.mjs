@@ -26,14 +26,16 @@ const experiments = [
 test('mentor signs in and sees the mentor menu', async (t) => {
   await withPage(mentor(), t, async (page) => {
     const menu = await menuOf(page);
-    const api = await Api.signIn(mentor());
-      const expected = ['Home', 'My batches', 'My labs', 'Timetable and booking', 'Live class', 'Grading', 'Reports', 'My account'];
-    if (menu.main.includes('Live class')) {
-      assert.deepEqual(menu.main, expected);
-    } else {
-      t.diagnostic(`Live class has no page on this base (package G); the menu holds the other seven entries`);
-      assert.deepEqual(menu.main, expected.filter((label) => label !== 'Live class'));
-    }
+    assert.deepEqual(menu.main, [
+      'Home',
+      'My batches',
+      'My labs',
+      'Timetable and booking',
+      'Live class',
+      'Grading',
+      'Reports',
+      'My account',
+    ]);
     assert.deepEqual(menu.advanced, []);
   });
 });
@@ -132,7 +134,9 @@ test('mentor previews the booking for the batch: groups, turns and GPU minutes p
     const facts = await definitions(preview);
     t.diagnostic(`preview: ${JSON.stringify(facts)}`);
     assert.equal(facts['GPU seats'], '32', 'eight 24 GB shares at four students a share give 32 seats');
-    assert.equal(facts['Groups'], '2', `${students().length} students in groups of at most 32`);
+    const seats = Number.parseInt(facts['GPU seats'], 10);
+    const groups = String(Math.ceil(students().length / seats));
+    assert.equal(facts['Groups'], groups, `${students().length} students in groups of at most ${seats}`);
     assert.match(facts['Turn length'], /\d+ min/);
     assert.match(facts['GPU minutes per student'], /^\d+/);
     assert.ok(Number.parseInt(facts['GPU minutes per student'], 10) >= 20, 'each student gets the GPU experiment minutes');
