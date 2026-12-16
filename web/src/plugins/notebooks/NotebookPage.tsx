@@ -43,6 +43,7 @@ import { NotebookAiPanel } from './NotebookAiPanel';
 import { MachineDialog, machineName, minutesLine, remember, startingMachine } from './MachineDialog';
 import { CommandBar, ContentsPanel, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
 import { SaveVersionDialog } from './SaveVersionDialog';
+import { Sections, SeatPanel } from './SeatPanel';
 import { SolutionButton } from './SolutionButton';
 import { VersionsPanel } from './VersionsPanel';
 
@@ -54,6 +55,7 @@ const KERNEL_PATIENCE_MS = 90_000;
 const READY = new Set(['idle', 'busy']);
 const COULD_NOT_START = 'Your notebook could not start. Try again; if it keeps failing, tell your faculty.';
 const COPY_EVERY_MS = 60_000;
+const AUTOSAVE_EVERY_MS = 60_000;
 const BEACON_LIMIT = 60_000;
 
 function Drawer({ label, title, wide = false, children }: { label: string; title: string; wide?: boolean; children: ReactNode }) {
@@ -105,10 +107,13 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const [choosingMachine, setChoosingMachine] = useState(false);
   const [showingShortcuts, setShowingShortcuts] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
-  const [tab, setTab] = useState('lab');
+  const sections = notebook.sections ?? [];
+  const [tab, setTab] = useState(sections.length > 0 ? 'ask' : 'lab');
   const { reply, ask } = useAsk(notebook.title);
   const [searchParams] = useSearchParams();
-  const experiment = searchParams.get('experiment');
+  const [picked, setPicked] = useState<string | null>(null);
+  const experiment =
+    sections.length > 0 ? (picked ?? sections[0]?.experiment ?? null) : searchParams.get('experiment');
   const lastError =
     reply === null ? null : [reply.request.error.ename, reply.request.error.evalue].filter((part) => part !== '').join(': ');
   const latest = useRef<string | null>(null);
@@ -177,6 +182,41 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
       window.clearInterval(copy);
     };
   }, [showing, onServer, file]);
+
+  useEffect(() => {
+    if (!showing || onServer || !loaded) {
+      return undefined;
+    }
+    const autosave = window.setInterval(() => {
+      saveAll(frame.current).catch(() => false);
+    }, AUTOSAVE_EVERY_MS);
+    return () => {
+      window.clearInterval(autosave);
+    };
+  }, [showing, onServer, loaded]);
+
+  const starter = notebook.starter_notebook ?? null;
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!showing || onServer || !loaded || file === null || starter === null || seeded.current) {
+      return;
+    }
+    seeded.current = true;
+    readNotebook(frame.current, file, false).then(
+      (text) => {
+        if (text === null || text.includes('"studio"')) {
+          return;
+        }
+        void writeNotebook(frame.current, file, JSON.stringify(starter)).then((written) => {
+          if (written) {
+            setLoaded(false);
+            setFrameKey((key) => key + 1);
+          }
+        });
+      },
+      () => undefined,
+    );
+  }, [showing, onServer, loaded, file, starter]);
 
   useEffect(() => {
     if (!showing || onServer || !loaded) {
@@ -395,6 +435,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           </>
         }
       />
+      {notebook.gpu_follows_turns === true ? <SeatPanel lab={lab} /> : null}
       {!onServer && notebook.datasets_too_large ? (
         <p role="status" className="rounded-box bg-warn-bg px-3 py-2 text-sm text-warn">
           This lab&apos;s datasets are larger than a notebook in your browser can hold, so they are not in your datasets
@@ -478,6 +519,14 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
         ) : null}
         {showing && !onServer ? (
           <div className="flex">
+            {sections.length > 0 ? (
+              <aside aria-label="Instructions" className="h-[75vh] w-72 shrink-0 overflow-y-auto border-r border-line p-3">
+                <div className="flex flex-col gap-4">
+                  <Sections sections={sections} selected={experiment} onSelect={setPicked} />
+                  {labPanel}
+                </div>
+              </aside>
+            ) : null}
             <div className="relative min-w-0 flex-1">
               <iframe
                 key={frameKey}
@@ -500,7 +549,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
               )}
             </div>
             {panelOpen ? (
-              <aside aria-label="Lab tools" className="h-[75vh] w-80 shrink-0 overflow-y-auto border-l border-line p-3">
+              <aside aria-label={sections.length > 0 ? 'AI helper' : 'Lab tools'} className="h-[75vh] w-80 shrink-0 overflow-y-auto border-l border-line p-3">
                 <Tabs
                   label="Lab tools"
                   selected={tab}

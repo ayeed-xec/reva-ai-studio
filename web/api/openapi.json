@@ -23973,6 +23973,352 @@
           }
         }
       }
+    },
+    "/api/notebooks/labs/{lab}/seat": {
+      "post": {
+        "operationId": "seeNotebookSeat",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's GPU seat for the lab, after the notebook follows it: on GPU during an active turn, on CPU otherwise. Calling it also tells the seat the student is still here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookSeat"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Seats or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/seat/give-back": {
+      "post": {
+        "operationId": "giveBackNotebookSeat",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The seat is given back to the next waiting student; the notebook returns to CPU.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookSeat"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Seats or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The caller has no active seat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notebooks/labs/{lab}/seat/wait": {
+      "post": {
+        "operationId": "waitForNotebookSeat",
+        "parameters": [
+          {
+            "name": "lab",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller is waiting for a spare seat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookSeat"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The lab has no open assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Seats or the notebook service could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no lab running now in which the caller has no turn.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/me/batch": {
+      "get": {
+        "operationId": "getMyBatch",
+        "responses": {
+          "200": {
+            "description": "Whether the caller is in a batch, and their open request to be added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "askToJoinBatch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequestDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The request is with the administrators.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The caller already has an open request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The note is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -33493,6 +33839,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "sections": {
+            "description": "One section per experiment of the lab, each bound to its experiment on the server.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotebookSection"
+            }
+          },
+          "starter_notebook": {
+            "description": "The empty starting notebook with one headed section per experiment; null for labs without experiments.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "gpu_follows_turns": {
+            "description": "Whether GPU use follows the planner's turns.",
+            "type": "boolean"
           }
         }
       },
@@ -44241,6 +44605,158 @@
           "maxOpenRequests": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "MyBatch": {
+        "type": "object",
+        "required": [
+          "in_batch",
+          "request"
+        ],
+        "properties": {
+          "in_batch": {
+            "description": "Whether the caller is on the class list of any batch.",
+            "type": "boolean"
+          },
+          "request": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BatchRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NotebookSeat": {
+        "type": "object",
+        "required": [
+          "phase",
+          "starts_at",
+          "ends_at",
+          "lab_ends_at",
+          "gpu_gb",
+          "notice_minutes",
+          "editable",
+          "switched",
+          "stopped",
+          "message",
+          "practice_requests"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "none",
+              "planned",
+              "notified",
+              "active",
+              "waiting",
+              "ended"
+            ]
+          },
+          "starts_at": {
+            "description": "When the caller's turn starts.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ends_at": {
+            "description": "When the caller's turn ends.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lab_ends_at": {
+            "description": "When GPU access for the lab ends.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "gpu_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "notice_minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "editable": {
+            "description": "Whether the notebook may still run on CPU.",
+            "type": "boolean"
+          },
+          "switched": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "to_gpu",
+              "to_cpu",
+              null
+            ]
+          },
+          "stopped": {
+            "description": "Why the hub stopped only this student's notebook.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "memory_exceeded",
+              "timed_out",
+              null
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "practice_requests": {
+            "description": "Where to ask for more GPU time.",
+            "type": "string"
+          }
+        }
+      },
+      "NotebookSection": {
+        "type": "object",
+        "required": [
+          "experiment",
+          "heading",
+          "aim",
+          "instructions",
+          "gpu"
+        ],
+        "properties": {
+          "experiment": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "heading": {
+            "type": "string"
+          },
+          "aim": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "gpu": {
+            "type": "boolean"
           }
         }
       }

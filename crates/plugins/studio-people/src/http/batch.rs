@@ -5,7 +5,8 @@ use studio_plugin::{Caller, PluginState, Problem};
 use uuid::Uuid;
 
 use crate::batch_requests::{
-    self as service, BatchRequestDecision, BatchRequestDraft, BatchRequestList, MyBatchRequest,
+    self as service, BatchRequestDecision, BatchRequestDraft, BatchRequestList, MyBatch,
+    MyBatchRequest,
 };
 
 pub(crate) async fn mine(
@@ -45,5 +46,24 @@ pub(crate) async fn decide(
             state.clock.now(),
         )
         .await?,
+    ))
+}
+
+pub(crate) async fn my_batch(
+    State(state): State<PluginState>,
+    caller: Caller,
+) -> Result<Json<MyBatch>, Problem> {
+    Ok(Json(service::my_batch(state.db.pool(), caller.user()).await?))
+}
+
+pub(crate) async fn ask_to_join(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Json(draft): Json<BatchRequestDraft>,
+) -> Result<(StatusCode, Json<MyBatch>), Problem> {
+    service::submit(state.db.pool(), caller.user(), draft, state.clock.now()).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(service::my_batch(state.db.pool(), caller.user()).await?),
     ))
 }
