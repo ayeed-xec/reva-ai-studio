@@ -35,7 +35,7 @@ impl From<sqlx::Error> for PlannerError {
                 Some("23000") => {
                     return Self::Conflict(database.message().to_owned());
                 }
-                Some("55P03" | "40P01" | "40001" | "57014") => {
+                Some("55P03" | "40P01" | "40001") => {
                     return Self::busy();
                 }
                 _ => {}

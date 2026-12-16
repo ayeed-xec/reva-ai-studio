@@ -114,10 +114,10 @@ pub async fn save_settings(
     }
     let value =
         serde_json::to_value(settings).map_err(|error| PlannerError::Invalid(error.to_string()))?;
+    let mut transaction = locked_transaction(pool).await?;
     ctx.directory
         .save_setting(pool, SETTINGS_NAME, value, actor.id, now)
         .await?;
-    let mut transaction = pool.begin().await?;
     audit(
         &mut transaction,
         actor.id,
@@ -164,7 +164,7 @@ pub async fn save_approval_rules(
             "Each rule needs a role and a threshold between 1 and 100 percent.".to_owned(),
         ));
     }
-    let mut transaction = pool.begin().await?;
+    let mut transaction = locked_transaction(pool).await?;
     for rule in rules {
         sqlx::query(
             "INSERT INTO planner_approval_rules (role_key, mode, threshold_percent, updated_at)
@@ -973,7 +973,7 @@ pub async fn block(
         series_id: None,
         reason: reason.to_owned(),
     };
-    let mut transaction = pool.begin().await?;
+    let mut transaction = locked_transaction(pool).await?;
     insert_reservation(&mut transaction, &reservation, actor.id, None, Some(now)).await?;
     audit(
         &mut transaction,
