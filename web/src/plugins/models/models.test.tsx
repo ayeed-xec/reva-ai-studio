@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -128,6 +128,34 @@ describe('my models', () => {
 
     expect(await screen.findByText(/The model is starting/)).toBeInTheDocument();
     expect(started).toEqual({ booking: bookingId });
+  });
+
+  it('asks_before_deleting_a_model_and_deletes_only_on_confirm', async () => {
+    let deleted = 0;
+    server.use(
+      researcher(),
+      serveApi('/api/models/models', list()),
+      serveApi(`/api/models/models/${modelId}`, model),
+      http.delete(`*/api/models/models/${modelId}`, () => {
+        deleted += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user, router } = renderStudio({ plugins, nav, path: `/my-models/${modelId}` });
+
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Delete qwen-tutor?' });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(deleted).toBe(0);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    dialog = await screen.findByRole('dialog', { name: 'Delete qwen-tutor?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/my-models');
+    });
+    expect(deleted).toBe(1);
   });
 
   it('asks_the_running_private_model_through_the_gateway', async () => {

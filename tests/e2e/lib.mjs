@@ -130,7 +130,7 @@ export async function signInAs(person, test = { name: `sign-in-${person.username
     await session.page.getByLabel('Username').fill(person.username);
     await session.page.getByLabel('Password').fill(person.password);
     await session.page.getByRole('button', { name: 'Sign in' }).click();
-    await session.page.getByRole('button', { name: 'Sign out' }).waitFor();
+    await session.page.getByRole('button', { name: /^Account menu for / }).waitFor();
   } catch (failure) {
     await finish(session, test, true);
     throw failure;

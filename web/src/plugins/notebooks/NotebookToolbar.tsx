@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
+import { MenuButton } from '../../ui/Menu';
 import { goToCell, headings, run, saveState, type Heading, type SaveState } from './jupyter';
 
 const WATCH_MS = 1000;
@@ -73,26 +74,28 @@ export function CommandBar({ frame, disabled, onSave, onDownload, onShortcuts }:
         </Button>
       ))}
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
-      <Button disabled={disabled} onClick={onSave}>
-        Save
-      </Button>
-      <Button
+      <MenuButton
+        label="More"
+        accessibleName="More notebook actions"
         disabled={disabled}
-        onClick={() => {
-          onDownload('ipynb');
-        }}
-      >
-        Download .ipynb
-      </Button>
-      <Button
-        disabled={disabled}
-        onClick={() => {
-          onDownload('py');
-        }}
-      >
-        Download .py
-      </Button>
-      <Button onClick={onShortcuts} aria-label="Keyboard shortcuts">
+        align="start"
+        items={[
+          { label: 'Save', onSelect: onSave },
+          {
+            label: 'Download .ipynb',
+            onSelect: () => {
+              onDownload('ipynb');
+            },
+          },
+          {
+            label: 'Download .py',
+            onSelect: () => {
+              onDownload('py');
+            },
+          },
+        ]}
+      />
+      <Button variant="ghost" onClick={onShortcuts} aria-label="Keyboard shortcuts">
         Shortcuts
       </Button>
     </div>

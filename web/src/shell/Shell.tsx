@@ -9,6 +9,7 @@ import { PageTrail } from './PageTrail';
 import type { StudioPlugin } from './plugin';
 import { Sidebar } from './Sidebar';
 import { SignIn } from './SignIn';
+import { useCloseNavOnEscape } from './useCloseNavOnEscape';
 import { useShellStore } from './shellStore';
 import { TopBar } from './TopBar';
 import { adminContactQuery } from './useRights';
@@ -24,26 +25,6 @@ function useFocusMainOnNavigation(main: RefObject<HTMLElement>) {
       main.current?.focus();
     }
   }, [pathname, main]);
-}
-
-function useCloseNavOnEscape(menuButton: RefObject<HTMLButtonElement>) {
-  const navOpen = useShellStore((state) => state.navOpen);
-  const closeNav = useShellStore((state) => state.closeNav);
-  useEffect(() => {
-    if (!navOpen) {
-      return undefined;
-    }
-    function closeOnEscape(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') {
-        closeNav();
-        menuButton.current?.focus();
-      }
-    }
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [navOpen, closeNav, menuButton]);
 }
 
 function AdminContact() {

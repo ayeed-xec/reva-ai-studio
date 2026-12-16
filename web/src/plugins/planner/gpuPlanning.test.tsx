@@ -68,7 +68,10 @@ describe('GPU and planning settings', () => {
     const { user } = open();
     expect(await screen.findByText('lab-a on node-1, GPU 0')).toBeInTheDocument();
     const shares = screen.getByRole('list', { name: 'Shares of lab-a' });
-    expect(within(shares).getByText('2 confirmed turns ahead')).toBeInTheDocument();
+    expect(within(shares).getByText('2 of 2 confirmed turns ahead')).toBeInTheDocument();
+    const meter = within(shares).getByRole('meter', { name: /held by lab-a-0/ });
+    expect(meter).toHaveAttribute('value', '2');
+    expect(meter).toHaveAttribute('max', '2');
 
     await user.type(screen.getByLabelText('GPU name'), 'lab-b');
     await user.type(screen.getByLabelText('Node'), 'node-1');

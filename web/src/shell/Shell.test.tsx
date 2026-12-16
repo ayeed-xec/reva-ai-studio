@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -21,7 +22,8 @@ describe('shell', () => {
 
     const banner = await screen.findByRole('banner');
     expect(await within(banner).findByText('Lakshmi Anand')).toBeInTheDocument();
-    expect(within(banner).getByText('Admin')).toBeInTheDocument();
+    await userEvent.setup().click(within(banner).getByRole('button', { name: /Account menu/ }));
+    expect(within(screen.getByRole('menu')).getByText('Admin')).toBeInTheDocument();
   });
 
   it('groups_advanced_admin_links_under_their_own_title', async () => {
@@ -56,13 +58,14 @@ describe('shell', () => {
     const form = await screen.findByRole('form', { name: 'Sign in' });
     expect(within(form).getByLabelText('Username')).toBeInTheDocument();
     expect(within(form).getByLabelText('Password')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Account menu/ })).not.toBeInTheDocument();
   });
 
   it('says_a_person_who_signs_out_is_signed_out_and_returns_them_home', async () => {
     const { user, router } = renderStudio({ plugins: [homePlugin], path: '/models' });
 
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await user.click(await screen.findByRole('button', { name: /Account menu/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'You are signed out' })).toBeInTheDocument();
     expect(document.title).toBe('Sign in · REVA AI Studio');
@@ -81,7 +84,8 @@ describe('shell', () => {
     const { user } = renderStudio({ plugins: [homePlugin] });
 
     await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' });
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await user.click(screen.getByRole('button', { name: /Account menu/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     const form = await screen.findByRole('form', { name: 'Sign in' });
     await user.type(within(form).getByLabelText('Username'), 'aarav.sharma');
     await user.type(within(form).getByLabelText('Password'), 'correct horse battery');
@@ -104,7 +108,22 @@ describe('shell', () => {
     await user.type(within(form).getByLabelText('Password'), 'not the password');
     await user.click(within(form).getByRole('button', { name: 'Sign in' }));
 
-    expect(await within(form).findByText('The username or password is wrong.')).toBeInTheDocument();
+    expect(await within(form).findByRole('alert')).toHaveTextContent('The username or password is wrong.');
+    expect(within(form).getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows_and_hides_the_password', async () => {
+    server.use(failShellNav(401, 'no session'));
+    const { user } = renderStudio({ plugins: [homePlugin] });
+
+    const form = await screen.findByRole('form', { name: 'Sign in' });
+    const password = within(form).getByLabelText('Password');
+    expect(password).toHaveAttribute('type', 'password');
+    await user.click(within(form).getByRole('button', { name: 'Show' }));
+    expect(password).toHaveAttribute('type', 'text');
+    expect(within(form).getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(form).getByRole('button', { name: 'Hide' }));
+    expect(password).toHaveAttribute('type', 'password');
   });
 
   it('sends_reva_accounts_to_the_university_sign_in', async () => {
