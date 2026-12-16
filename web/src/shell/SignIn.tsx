@@ -16,7 +16,7 @@ const signInMethodQuery = queryOptions({
 
 function ProviderSignIn() {
   return (
-    <div className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4">
+    <div className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-5 shadow-raised">
       <p className="text-sm text-text">Use the Microsoft account REVA University gave you.</p>
       <ButtonLink to="/api/auth/oidc/start" reloadDocument variant="primary">
         Sign in with your REVA account
@@ -40,7 +40,7 @@ function LocalSignIn() {
   }
 
   return (
-    <form aria-label="Sign in" onSubmit={submit} className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4">
+    <form aria-label="Sign in" onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line bg-bg p-5 shadow-raised">
       <Field label="Username">
         {(control) => (
           <TextInput
@@ -68,7 +68,7 @@ function LocalSignIn() {
           />
         )}
       </Field>
-      <Button type="submit" variant="primary" disabled={signIn.isPending}>
+      <Button type="submit" variant="primary" busy={signIn.isPending}>
         {signIn.isPending ? 'Signing in' : 'Sign in'}
       </Button>
     </form>
@@ -86,7 +86,7 @@ export function SignIn() {
     document.title = 'Sign in · REVA AI Studio';
   }, []);
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-4 pt-8">
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-5 pt-6 sm:pt-16">
       {signedOut ? (
         <PageHead title="You are signed out" subtitle="Sign in again whenever you want to carry on." />
       ) : (

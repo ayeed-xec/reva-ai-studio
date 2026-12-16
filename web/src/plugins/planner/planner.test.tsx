@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
@@ -255,6 +255,49 @@ describe('gpu calendar', () => {
     await screen.findByText('Image classification');
     expect(blocks).toHaveLength(1);
     expect(blocks[0]?.reason).toBe('Republic Day');
+  });
+
+  it('asks_why_in_a_dialog_before_declining_a_request', async () => {
+    const decisions: unknown[] = [];
+    const waiting: Reservation = {
+      ...reservation,
+      id: '55555555-5555-4555-8555-555555555555',
+      kind: 'practice',
+      state: 'requested',
+      title: 'Practice',
+    };
+    server.use(
+      serveApi('/api/planner/calendar', [waiting]),
+      http.post('*/api/planner/reservations/:id/decide', async ({ request }) => {
+        decisions.push(await request.json());
+        return HttpResponse.json({ ...waiting, state: 'declined' });
+      }),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: navFor('Admin', '/planner/calendar', 'GPU calendar'),
+      path: '/planner/calendar',
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Decline Practice' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Decline Practice?' });
+    expect(decisions).toEqual([]);
+    await user.type(within(dialog).getByLabelText('Why is this declined?'), 'The lab runs then');
+    await user.click(within(dialog).getByRole('button', { name: 'Decline' }));
+    await vi.waitFor(() => {
+      expect(decisions).toEqual([{ approve: false, reason: 'The lab runs then', overrideBlocks: false }]);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says_so_when_the_week_is_empty', async () => {
+    server.use(serveApi('/api/planner/calendar', []));
+    renderStudio({
+      plugins,
+      nav: navFor('Admin', '/planner/calendar', 'GPU calendar'),
+      path: '/planner/calendar',
+    });
+    expect(await screen.findByRole('heading', { name: 'Nothing on the calendar this week' })).toBeInTheDocument();
   });
 });
 

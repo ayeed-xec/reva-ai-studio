@@ -23,8 +23,19 @@ const keyOffsets: Partial<Record<string, (current: number, count: number) => num
 
 export function Tabs({ label, tabs, initial, selected: chosen, onSelect }: TabsProps) {
   const baseId = useId();
-  const [ownIndex, setOwnIndex] = useState(() => Math.max(tabs.findIndex((tab) => tab.id === initial), 0));
-  const selectedIndex = chosen === undefined ? ownIndex : Math.max(tabs.findIndex((tab) => tab.id === chosen), 0);
+  const [ownIndex, setOwnIndex] = useState(() =>
+    Math.max(
+      tabs.findIndex((tab) => tab.id === initial),
+      0,
+    ),
+  );
+  const selectedIndex =
+    chosen === undefined
+      ? ownIndex
+      : Math.max(
+          tabs.findIndex((tab) => tab.id === chosen),
+          0,
+        );
   const setSelectedIndex = (index: number) => {
     setOwnIndex(index);
     const tab = tabs[index];
@@ -70,18 +81,14 @@ export function Tabs({ label, tabs, initial, selected: chosen, onSelect }: TabsP
             onClick={() => {
               setSelectedIndex(index);
             }}
-            className="-mb-px whitespace-nowrap border-b-2 border-transparent py-2.5 text-sm font-medium text-muted hover:text-ink aria-selected:border-brand aria-selected:text-ink"
+            className="-mb-px whitespace-nowrap border-b-2 border-transparent py-2.5 text-sm font-medium text-muted hover:border-line-strong hover:text-ink aria-selected:border-brand aria-selected:text-ink aria-selected:hover:border-brand focus-visible:rounded-sm"
           >
             {tab.label}
           </button>
         ))}
       </div>
       {selected === undefined ? null : (
-        <div
-          role="tabpanel"
-          id={`${baseId}-panel-${selected.id}`}
-          aria-labelledby={`${baseId}-tab-${selected.id}`}
-        >
+        <div role="tabpanel" id={`${baseId}-panel-${selected.id}`} aria-labelledby={`${baseId}-tab-${selected.id}`}>
           {selected.panel}
         </div>
       )}

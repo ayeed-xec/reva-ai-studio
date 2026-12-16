@@ -7,7 +7,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Field, TextArea } from '../../ui/Field';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
-import { NothingWaiting, RequestSection } from './RequestSection';
+import { NothingWaiting, notServedHere, RequestSection } from './RequestSection';
 import {
   approveModel,
   declineModel,
@@ -176,6 +176,9 @@ export function ModelRequests() {
     return null;
   }
 
+  if (notServedHere(requests.error)) {
+    return null;
+  }
   return (
     <RequestSection
       id="model-requests"

@@ -23,7 +23,7 @@ function ToastMessage({ toast, onDismiss }: { toast: Toast; onDismiss: (id: numb
 
   return (
     <li
-      className={`flex items-start gap-3 rounded-box border border-l-4 border-line bg-bg px-3 py-2.5 text-sm text-ink ${toneBorders[toast.tone]}`}
+      className={`flex items-start gap-3 rounded-box border border-l-4 border-line bg-bg px-3 py-2.5 text-sm text-ink shadow-raised motion-safe:animate-slide-in ${toneBorders[toast.tone]}`}
     >
       <p className="flex-1">{toast.message}</p>
       {action === undefined ? null : (

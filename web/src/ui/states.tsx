@@ -23,7 +23,7 @@ function StateFrame({ title, detail, role, help = false, children }: StateFrameP
   return (
     <div
       role={role}
-      className="flex flex-col items-center gap-2 rounded-box border border-dashed border-line-strong bg-side px-6 py-10 text-center"
+      className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-canvas px-6 py-10 text-center motion-safe:animate-fade-in"
     >
       <h2 className="text-md font-semibold text-ink">{title}</h2>
       <p className="max-w-prose text-sm text-muted">{detail}</p>

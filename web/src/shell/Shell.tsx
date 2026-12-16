@@ -78,6 +78,7 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
     () => (nav.data === undefined ? null : buildWorkspace(nav.data, plugins)),
     [nav.data, plugins],
   );
+  const signedOut = nav.isError && isSignedOut(nav.error);
   useFocusMainOnNavigation(main);
   useCloseNavOnEscape(menuButton);
 
@@ -130,6 +131,7 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
         navOpen={navOpen}
         onToggleNav={toggleNav}
         menuButton={menuButton}
+        showNavToggle={!signedOut}
         onSignOut={() => {
           leave.mutate();
         }}
@@ -138,14 +140,16 @@ export function Shell({ plugins }: { plugins: readonly StudioPlugin[] }) {
         {navOpen ? (
           <div aria-hidden="true" onClick={closeNav} className="absolute inset-0 z-10 bg-ink/40 md:hidden" />
         ) : null}
-        <Sidebar
-          id={navId}
-          sections={workspace?.sections ?? []}
-          open={navOpen}
-          collapsed={navCollapsed}
-          onNavigate={closeNav}
-          onToggleCollapsed={toggleNavCollapsed}
-        />
+        {signedOut ? null : (
+          <Sidebar
+            id={navId}
+            sections={workspace?.sections ?? []}
+            open={navOpen}
+            collapsed={navCollapsed}
+            onNavigate={closeNav}
+            onToggleCollapsed={toggleNavCollapsed}
+          />
+        )}
         <main
           id="main"
           ref={main}

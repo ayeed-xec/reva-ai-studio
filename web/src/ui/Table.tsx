@@ -28,7 +28,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProp
   const stacked = columns.length > stackAfter;
   return (
     <div
-      className="overflow-x-auto rounded-box border border-line bg-bg"
+      className="overflow-x-auto rounded-lg border border-line bg-bg shadow-card"
       data-stacked={stacked ? 'small-screens' : undefined}
     >
       <table className={`w-full border-collapse text-sm ${stacked ? 'max-sm:block' : ''}`}>
@@ -39,7 +39,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProp
               <th
                 key={column.header}
                 scope="col"
-                className={`${cellPadding} ${alignment(column.numeric)} whitespace-nowrap border-b border-line bg-side text-xs font-semibold text-muted`}
+                className={`${cellPadding} ${alignment(column.numeric)} whitespace-nowrap border-b border-line bg-side text-xs font-semibold tracking-wide text-muted uppercase`}
               >
                 {column.header}
               </th>
@@ -53,7 +53,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProp
             return (
               <Fragment key={rowKey(row)}>
                 <tr
-                  className={`${split ? '' : 'border-b border-line last:border-b-0'} hover:bg-hover ${stacked ? stackedRow : ''}`}
+                  className={`${split ? '' : 'border-b border-line last:border-b-0'} hover:bg-canvas ${stacked ? stackedRow : ''}`}
                 >
                   {columns.map((column) => (
                     <td

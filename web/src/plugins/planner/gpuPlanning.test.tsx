@@ -88,16 +88,22 @@ describe('GPU and planning settings', () => {
         return HttpResponse.json(gpu);
       }),
     );
-    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce(null).mockReturnValueOnce('Card replaced');
     const { user } = open();
     const button = await screen.findByRole('button', { name: 'Take lab-a-0 out of service' });
     await user.click(button);
+    let dialog = await screen.findByRole('dialog', { name: 'Give a reason to go ahead' });
+    expect(dialog).toHaveTextContent('This share has 2 confirmed turns now or later.');
+    await user.click(within(dialog).getByRole('button', { name: 'Go ahead' }));
+    expect(within(dialog).getByText('Write a short reason first.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(changes).toHaveLength(0);
     await user.click(button);
+    dialog = await screen.findByRole('dialog', { name: 'Give a reason to go ahead' });
+    await user.type(within(dialog).getByLabelText('Reason'), 'Card replaced');
+    await user.click(within(dialog).getByRole('button', { name: 'Go ahead' }));
     await vi.waitFor(() => { expect(changes).toHaveLength(1); });
     expect(changes[0]).toEqual({ inService: false, overrideReason: 'Card replaced' });
-    expect(prompt).toHaveBeenCalledTimes(2);
-    prompt.mockRestore();
   });
 
   it('marks_unconfirmed_defaults_and_refuses_out_of_range_values', async () => {

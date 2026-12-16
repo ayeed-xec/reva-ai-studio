@@ -6,6 +6,7 @@ import { Table } from '../../ui/Table';
 import { formatDateTime } from '../../ui/formatDate';
 import { ErrorState, LoadingState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
+import { controlShape } from '../../ui/Field';
 import {
   attendanceQuery,
   saveAttendance,
@@ -135,7 +136,7 @@ export function AttendancePanel({ reservationId }: { reservationId: string }) {
             cell: (row) => (
               <input
                 aria-label={`${row.name} note`}
-                className="h-8 w-full rounded-box border border-line-strong bg-bg px-2 text-sm"
+                className={controlShape}
                 maxLength={500}
                 value={entryOf(row, edits).note ?? ''}
                 onChange={(event) => {

@@ -4,7 +4,7 @@ import { Button } from '../../ui/Button';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import { decideStorage, storageRequestsKey, storageRequestsQuery, type StorageRequest } from './api';
-import { NothingWaiting, RequestSection } from './RequestSection';
+import { NothingWaiting, notServedHere, RequestSection } from './RequestSection';
 
 const GIB = 1024 ** 3;
 
@@ -37,6 +37,9 @@ export function StorageRequests() {
     },
   });
 
+  if (notServedHere(requests.error)) {
+    return null;
+  }
   return (
     <RequestSection
       id="storage-requests"

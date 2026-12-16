@@ -27,6 +27,7 @@
   --color-warn: #8a4b00;
   --color-warn-bg: #fff3dc;
   --color-err: #b42318;
+  --color-err-hover: #912018;
   --color-err-bg: #fdeceb;
   --color-info: #1e4f9c;
   --color-info-bg: #e8effb;
@@ -50,17 +51,50 @@
   --text-xl--line-height: 32px;
 
   --radius-*: initial;
+  --radius-sm: 6px;
   --radius-box: 8px;
+  --radius-lg: 12px;
   --radius-pill: 999px;
 
   --shadow-*: initial;
   --shadow-card: 0 1px 2px 0 rgb(22 25 34 / 0.05), 0 1px 3px 0 rgb(22 25 34 / 0.04);
+  --shadow-raised: 0 2px 4px -1px rgb(22 25 34 / 0.06), 0 4px 12px -2px rgb(22 25 34 / 0.08);
+  --shadow-pop: 0 12px 32px -8px rgb(22 25 34 / 0.24), 0 4px 8px -4px rgb(22 25 34 / 0.08);
+  --shadow-focus: 0 0 0 3px rgb(194 65 12 / 0.22);
   --inset-shadow-*: initial;
   --drop-shadow-*: initial;
   --text-shadow-*: initial;
   --blur-*: initial;
 
   --spacing: 4px;
+
+  --ease-*: initial;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --animate-fade-in: fade-in 160ms var(--ease-out);
+  --animate-pop-in: pop-in 180ms var(--ease-out);
+  --animate-slide-in: slide-in 200ms var(--ease-out);
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+  }
+
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
 }
 
 @layer base {
@@ -75,6 +109,35 @@
     line-height: var(--text-base--line-height);
     color: var(--color-text);
     background-color: var(--color-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--color-tint);
+    color: var(--color-ink);
+  }
+
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :where(button, a, input, select, textarea, summary) {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 120ms;
+    transition-timing-function: var(--ease-out);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -90,6 +153,12 @@
   :focus-visible {
     outline: 2px solid var(--color-action);
     outline-offset: 2px;
+  }
+
+  :where(input, select, textarea):focus-visible {
+    outline: none;
+    border-color: var(--color-action);
+    box-shadow: var(--shadow-focus);
   }
 
   meter {

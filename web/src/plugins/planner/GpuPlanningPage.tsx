@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
+import { ReasonDialog } from '../../ui/Dialog';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Tabs } from '../../ui/Tabs';
+import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
   addGpu,
@@ -126,20 +128,17 @@ function AddGpu() {
   );
 }
 
-function askReason(booked: number, what: string): string | null {
-  if (booked === 0) {
-    return '';
-  }
-  const reason = window.prompt(
-    `${what} has ${String(booked)} confirmed turns now or later. They are kept, not cancelled. Give a reason to go ahead; it is recorded in the audit log.`,
-  );
-  return reason === null || reason.trim() === '' ? null : reason.trim();
+interface PendingChange {
+  booked: number;
+  what: string;
+  apply: (overrideReason: string | null) => void;
 }
 
 function GpuCard({ gpu }: { gpu: PlannerGpu }) {
   const refresh = useRefresh();
   const showToast = useToasts((state) => state.show);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingChange | null>(null);
   const booked = gpu.shares.reduce((sum, share) => sum + share.bookedTurns, 0);
   const run = useMutation({
     mutationFn: (action: () => Promise<PlannerGpu>) => action(),
@@ -150,6 +149,13 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
     },
     onError: (failure) => { setError(messageOf(failure)); },
   });
+  const guarded = (change: PendingChange) => {
+    if (change.booked === 0) {
+      change.apply(null);
+    } else {
+      setPending(change);
+    }
+  };
   const base: PlannerGpuForm = {
     id: gpu.id,
     node: gpu.node,
@@ -161,69 +167,109 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
   return (
     <Panel
       title={`${gpu.id} on ${gpu.node}, GPU ${String(gpu.gpuIndex)}`}
+      description={`${String(gpu.memoryGb)} GB, used for ${roleLabel(gpu.role).toLowerCase()}.`}
       actions={<Pill tone={gpu.inService ? 'ok' : 'warn'}>{gpu.inService ? 'In service' : 'Out of service'}</Pill>}
     >
       <div className="flex flex-wrap items-end gap-3">
-        <Field label={`Role of ${gpu.id}`}>
-          {(control) => (
-            <Select
-              {...control}
-              options={roleChoices}
-              value={gpu.role}
-              onChange={(event) => { run.mutate(() => editGpu({ ...base, role: event.target.value as Role })); }}
-            />
-          )}
-        </Field>
+        <div className="w-48">
+          <Field label={`Role of ${gpu.id}`}>
+            {(control) => (
+              <Select
+                {...control}
+                options={roleChoices}
+                value={gpu.role}
+                disabled={run.isPending}
+                onChange={(event) => { run.mutate(() => editGpu({ ...base, role: event.target.value as Role })); }}
+              />
+            )}
+          </Field>
+        </div>
         <Button
+          disabled={run.isPending}
           onClick={() => {
-            const reason = gpu.inService ? askReason(booked, 'This GPU') : '';
-            if (reason !== null) {
-              run.mutate(() => editGpu({ ...base, inService: !gpu.inService, overrideReason: reason || null }));
+            if (gpu.inService) {
+              guarded({
+                booked,
+                what: 'This GPU',
+                apply: (reason) => { run.mutate(() => editGpu({ ...base, inService: false, overrideReason: reason })); },
+              });
+            } else {
+              run.mutate(() => editGpu({ ...base, inService: true, overrideReason: null }));
             }
           }}
         >
           {gpu.inService ? 'Take out of service' : 'Put in service'}
         </Button>
         <Button
+          disabled={run.isPending}
           onClick={() => {
-            const reason = askReason(booked, 'A share that would change');
-            if (reason !== null) {
-              run.mutate(() => regenerateShares(gpu.id, { overrideReason: reason || null }));
-            }
+            guarded({
+              booked,
+              what: 'A share that would change',
+              apply: (reason) => { run.mutate(() => regenerateShares(gpu.id, { overrideReason: reason })); },
+            });
           }}
         >
           Make shares from settings
         </Button>
       </div>
-      <p className="mt-2 text-sm text-muted">
-        {`${String(gpu.memoryGb)} GB, used for ${roleLabel(gpu.role).toLowerCase()}.`}
-      </p>
-      <ul aria-label={`Shares of ${gpu.id}`} className="mt-3 flex flex-col gap-2">
+      <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Shares</h3>
+      <ul aria-label={`Shares of ${gpu.id}`} className="divide-y divide-line overflow-hidden rounded-box border border-line">
         {gpu.shares.map((share) => (
-          <li key={share.id} className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="font-medium">{share.id}</span>
-            <span>{`${String(share.memoryGb)} GB`}</span>
-            <span>{`${String(share.bookedTurns)} confirmed turns ahead`}</span>
-            <Pill tone={share.inService ? 'ok' : 'warn'}>{share.inService ? 'In service' : 'Out of service'}</Pill>
-            <Button
-              onClick={() => {
-                const reason = share.inService ? askReason(share.bookedTurns, 'This share') : '';
-                if (reason !== null) {
-                  run.mutate(() =>
-                    changeShare(share.id, { inService: !share.inService, overrideReason: reason || null }),
-                  );
-                }
-              }}
-            >
-              {share.inService ? `Take ${share.id} out of service` : `Put ${share.id} in service`}
-            </Button>
+          <li
+            key={share.id}
+            className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-2 text-sm sm:grid-cols-[minmax(8rem,1fr)_5rem_minmax(10rem,1.4fr)_7.5rem_auto]"
+          >
+            <span className="font-medium text-ink">{share.id}</span>
+            <span className="font-mono text-xs text-muted tabular-nums max-sm:order-3">{`${String(share.memoryGb)} GB`}</span>
+            <span className="text-muted max-sm:order-4">{`${String(share.bookedTurns)} confirmed turns ahead`}</span>
+            <span className="max-sm:order-2 max-sm:justify-self-end">
+              <Pill tone={share.inService ? 'ok' : 'warn'}>{share.inService ? 'In service' : 'Out of service'}</Pill>
+            </span>
+            <span className="max-sm:order-5 max-sm:col-span-2 sm:justify-self-end">
+              <Button
+                size="sm"
+                disabled={run.isPending}
+                aria-label={share.inService ? `Take ${share.id} out of service` : `Put ${share.id} in service`}
+                onClick={() => {
+                  if (share.inService) {
+                    guarded({
+                      booked: share.bookedTurns,
+                      what: 'This share',
+                      apply: (reason) => {
+                        run.mutate(() => changeShare(share.id, { inService: false, overrideReason: reason }));
+                      },
+                    });
+                  } else {
+                    run.mutate(() => changeShare(share.id, { inService: true, overrideReason: null }));
+                  }
+                }}
+              >
+                {share.inService ? 'Take out of service' : 'Put in service'}
+              </Button>
+            </span>
           </li>
         ))}
       </ul>
       {error === null ? null : (
-        <p role="alert" className="mt-2 text-sm text-err">
+        <p role="alert" className="mt-3 text-sm text-err">
           {error}
         </p>
+      )}
+      {pending === null ? null : (
+        <ReasonDialog
+          title="Give a reason to go ahead"
+          detail={`${pending.what} has ${String(pending.booked)} confirmed turns now or later. They are kept, not cancelled.`}
+          label="Reason"
+          hint="Recorded in the audit log with your name."
+          confirm="Go ahead"
+          onClose={() => { setPending(null); }}
+          onConfirm={(reason) => {
+            const change = pending;
+            setPending(null);
+            change.apply(reason);
+          }}
+        />
       )}
     </Panel>
   );
@@ -236,7 +282,7 @@ function GpusTab() {
       <QueryStatus query={gpus} loading="Loading the GPUs" failure="The GPUs could not be loaded">
         {(list) =>
           list.length === 0 ? (
-            <p className="text-sm text-muted">No GPUs yet. Add the first one below.</p>
+            <EmptyState title="No GPUs yet" detail="Add the first GPU below. Its shares are made from the planning settings." />
           ) : (
             <div className="flex flex-col gap-4">
               {list.map((gpu) => (
