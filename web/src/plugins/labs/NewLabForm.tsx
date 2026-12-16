@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { currentUserQuery } from '../../shell/useRights';
 import { Button } from '../../ui/Button';
 import { Field, TextArea, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
@@ -19,6 +20,7 @@ export function NewLabForm() {
     mutationFn: () => createLab({ slug: slug.trim(), title: title.trim(), summary: summary.trim(), manifest }),
     onSuccess: async ({ id }) => {
       await queryClient.invalidateQueries({ queryKey: ['labs'] });
+      await queryClient.invalidateQueries({ queryKey: currentUserQuery.queryKey });
       await navigate(`/teaching/labs/${id}`);
     },
   });

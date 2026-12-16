@@ -231,6 +231,74 @@ jobs:
             ${{ runner.temp }}/fake-host/server.log
           if-no-files-found: ignore
 
+  journeys:
+    name: End-to-end journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/studio
+      SQLX_OFFLINE: "true"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: journeys
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            tests/e2e/package-lock.json
+
+      - name: Build the host
+        run: cargo build --bin studio-server
+
+      - name: Build the web app
+        run: |
+          npm ci --prefix web
+          npm --prefix web run build
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm ci --prefix tests/e2e
+          npm --prefix tests/e2e audit --audit-level=high
+          npx --prefix tests/e2e playwright install --with-deps chromium
+
+      - name: Admin, mentor and student journeys against the real host
+        run: tests/e2e/run.sh target/debug/studio-server web/dist "$RUNNER_TEMP/journeys"
+        env:
+          E2E_TRACE: retain-on-failure
+          E2E_ARTIFACTS: ${{ runner.temp }}/journeys-artifacts
+
+      - name: Keep the traces, screenshots and host log
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: journey-traces
+          path: |
+            ${{ runner.temp }}/journeys-artifacts/
+            ${{ runner.temp }}/journeys/server.log
+          if-no-files-found: ignore
+
   web:
     name: Web gate
     runs-on: ubuntu-24.04
@@ -435,7 +503,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
             deploy/rivo/build-release.sh deploy/rivo/install.sh deploy/rivo/postgres-setup.sh deploy/rivo/restore-rehearsal.sh deploy/cluster/migrate-homes.sh \
-            deploy/rivo/smoke-test.sh tools/load/fake-host.sh
+            deploy/rivo/smoke-test.sh tools/load/fake-host.sh tests/e2e/host.sh tests/e2e/run.sh
 
       - name: Nginx accepts the reference site
         run: |

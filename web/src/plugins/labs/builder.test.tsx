@@ -231,6 +231,39 @@ describe('labs list', () => {
     expect(screen.getByText(/No one teaches this lab yet/)).toBeInTheDocument();
   });
 
+  it('reads_the_rights_again_after_creating_a_lab_so_the_new_lead_can_edit_it', async () => {
+    const { user } = renderAs(facultyNav, '/teaching/labs');
+    let rightsRead = 0;
+    server.use(
+      serveApi('/api/labs/labs', { labs: [] }),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+      http.post('*/api/labs/labs', () => HttpResponse.json({ id: labId }, { status: 201 })),
+      serveApi(`/api/labs/labs/${labId}`, trainingLab(null)),
+      http.get('*/api/auth/me', () => {
+        rightsRead += 1;
+        return HttpResponse.json({
+          id: '00000000-0000-7000-8000-0000000000aa',
+          display_name: priya.display_name,
+          roles: ['Faculty'],
+          permissions: ['labs.create', ...leadRights],
+          everywhere: ['labs.create'],
+          labs: [{ id: labId, permissions: leadRights }],
+          batches: [],
+        });
+      }),
+    );
+
+    const form = await screen.findByRole('form', { name: 'New lab' });
+    const before = rightsRead;
+    await user.type(within(form).getByRole('textbox', { name: 'Lab code' }), 'G21');
+    await user.type(within(form).getByRole('textbox', { name: 'Title' }), 'LoRA on regional text');
+    await user.click(within(form).getByRole('button', { name: 'Create lab and continue' }));
+
+    expect(await screen.findByRole('heading', { name: 'LoRA on regional text · G21' })).toBeInTheDocument();
+    expect(rightsRead).toBeGreaterThan(before);
+  });
+
   it('shows_why_a_lab_could_not_be_created_in_one_sentence', async () => {
     server.use(
       serveApi('/api/labs/labs', { labs: [] }),
