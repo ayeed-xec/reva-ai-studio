@@ -5,6 +5,8 @@ pub mod contract;
 pub mod directory;
 pub mod error;
 mod http;
+pub mod live;
+mod live_http;
 pub mod plan;
 pub mod seat_jobs;
 pub mod seats;
@@ -95,6 +97,49 @@ impl Plugin for Planner {
                     .put(http::put_rules)
                     .layer(wired.clone()),
             )
+            .route("/live", BOOK, get(live_http::classes).layer(wired.clone()))
+            .route(
+                "/reservations/{id}/live",
+                BOOK,
+                get(live_http::live).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/messages",
+                BOOK,
+                post(live_http::message).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/swap",
+                BOOK,
+                post(live_http::swap).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/extend",
+                BOOK,
+                post(live_http::extend).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/live/spare",
+                BOOK,
+                post(live_http::spare).layer(wired.clone()),
+            )
+            .route(
+                "/reservations/{id}/attendance",
+                BOOK,
+                get(live_http::attendance)
+                    .put(live_http::save_attendance)
+                    .layer(wired.clone()),
+            )
+            .route(
+                "/messages",
+                VIEW,
+                get(live_http::my_messages).layer(wired.clone()),
+            )
+            .route(
+                "/practice",
+                REQUEST,
+                get(live_http::practice).layer(wired.clone()),
+            )
     }
 
     fn jobs(&self) -> Vec<JobHandler> {
@@ -107,6 +152,12 @@ impl Plugin for Planner {
                 section: "Teaching",
                 label: "Timetable and booking",
                 path: "/planner/booking",
+                permission: BOOK,
+            },
+            NavEntry {
+                section: "Teaching",
+                label: "Live class",
+                path: "/planner/live",
                 permission: BOOK,
             },
             NavEntry {

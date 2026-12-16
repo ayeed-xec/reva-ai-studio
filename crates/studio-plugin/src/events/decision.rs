@@ -35,10 +35,11 @@ pub enum DecisionKind {
     BatchJoinAdded,
     BatchJoinDeclined,
     GradesReleased,
+    MentorMessage,
 }
 
 impl DecisionKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::ReservationApproved,
         Self::ReservationDeclined,
         Self::ReservationCancelled,
@@ -50,6 +51,7 @@ impl DecisionKind {
         Self::BatchJoinAdded,
         Self::BatchJoinDeclined,
         Self::GradesReleased,
+        Self::MentorMessage,
     ];
 
     /// The notification template the decision is written with.
@@ -67,6 +69,7 @@ impl DecisionKind {
             Self::BatchJoinAdded => "decisions.batch_join_added",
             Self::BatchJoinDeclined => "decisions.batch_join_declined",
             Self::GradesReleased => "decisions.grades_released",
+            Self::MentorMessage => "decisions.mentor_message",
         }
     }
 }

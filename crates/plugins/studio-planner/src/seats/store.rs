@@ -97,7 +97,7 @@ fn live_turn(row: &PgRow) -> Result<LiveTurn, PlannerError> {
     })
 }
 
-async fn lock_seats(connection: &mut PgConnection) -> Result<(), PlannerError> {
+pub(crate) async fn lock_seats(connection: &mut PgConnection) -> Result<(), PlannerError> {
     sqlx::query("SET LOCAL lock_timeout = '4s'")
         .execute(&mut *connection)
         .await?;
@@ -385,6 +385,23 @@ pub async fn seen(
     .bind(lab)
     .bind(student)
     .fetch_one(&mut *work)
+    .await?;
+    sqlx::query(
+        "INSERT INTO planner_lab_presence (reservation_id, user_id, joined_at, last_seen_at) \
+         SELECT r.id, $2, $3, $3 FROM planner_reservations r \
+         WHERE r.lab_id = $1 AND r.kind = 'lab' AND r.state = 'confirmed' AND r.starts_at <= $3 AND r.ends_at > $3 \
+           AND (EXISTS (SELECT 1 FROM planner_turns t WHERE t.reservation_id = r.id AND t.user_id = $2) \
+             OR EXISTS (SELECT 1 FROM planner_group_members m WHERE m.reservation_id = r.id AND m.user_id = $2)) \
+         ON CONFLICT (reservation_id, user_id) DO UPDATE SET \
+           seen_seconds = planner_lab_presence.seen_seconds + CASE \
+             WHEN $3 > planner_lab_presence.last_seen_at AND $3 - planner_lab_presence.last_seen_at <= interval '2 minutes' \
+             THEN EXTRACT(EPOCH FROM ($3 - planner_lab_presence.last_seen_at))::integer ELSE 0 END, \
+           last_seen_at = GREATEST(planner_lab_presence.last_seen_at, $3)",
+    )
+    .bind(lab)
+    .bind(student)
+    .bind(now)
+    .execute(&mut *work)
     .await?;
     let waiting: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM planner_seat_waiting w JOIN planner_reservations r ON r.id = w.reservation_id \

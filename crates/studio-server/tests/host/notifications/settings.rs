@@ -163,6 +163,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "decisions.batch_join_declined",
             "decisions.block_created",
             "decisions.grades_released",
+            "decisions.mentor_message",
             "decisions.practice_approved",
             "decisions.practice_declined",
             "decisions.reservation_approved",
