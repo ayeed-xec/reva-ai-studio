@@ -9508,6 +9508,7 @@ export interface components {
             gpuGb: number;
             shareId: string;
             slot: number;
+            slots: number;
             group: number | null;
             noticeMinutes: number;
         };
