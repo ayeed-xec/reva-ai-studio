@@ -213,7 +213,7 @@ pub async fn edit(
     let mut notes = Vec::new();
     if before.role != form.role {
         notes.push(format!(
-            "changed GPU {id} role from {} to {}",
+            "changed GPU {id} role: {} became {}",
             role_text(before.role),
             role_text(form.role)
         ));

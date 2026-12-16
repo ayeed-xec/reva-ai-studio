@@ -42,6 +42,7 @@ const everyEntry = [
   ['clusterops', '/clusterops'],
   ['insights', '/insights'],
   ['admin', '/admin/settings'],
+  ['planner', '/admin/settings/gpu'],
   ['settings', '/admin/settings/features'],
   ['settings', '/admin/settings/sign-in'],
   ['settings', '/admin/settings/connections'],
@@ -96,6 +97,7 @@ describe('role menus', () => {
     expect(tabs('Reports')).toEqual(['Token usage', 'Batch usage', 'Insights', 'GPU overview']);
     expect(tabs('Settings')).toEqual([
       'Limits',
+      'GPU and planning',
       'Token budgets',
       'Class model limits',
       'Notification messages',

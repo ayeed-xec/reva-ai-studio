@@ -151,8 +151,10 @@ async fn a_share_with_confirmed_turns_is_kept_unless_overridden_with_a_reason() 
     let refused = gpus::change_share(ctx(pool), admin, "lab-a-3", &plain, now()).await;
     assert!(matches!(refused, Err(PlannerError::Conflict(_))));
 
-    let mut settings = PlannerSettings::default();
-    settings.shares_per_lab_gpu = 3;
+    let settings = PlannerSettings {
+        shares_per_lab_gpu: 3,
+        ..PlannerSettings::default()
+    };
     service::save_settings(ctx(pool), admin, &settings, now()).await?;
     let shrink = gpus::regenerate(ctx(pool), admin, "lab-a", &ShareChange::default(), now()).await;
     assert!(matches!(shrink, Err(PlannerError::Conflict(_))));
@@ -209,7 +211,7 @@ async fn changing_a_gpu_role_is_audited() -> TestResult {
     .await?;
     assert_eq!(changed.role, GpuRole::Research);
     assert_eq!(
-        audits_like(pool, admin.id, "%role from student_lab to research").await?,
+        audits_like(pool, admin.id, "%role: student_lab became research").await?,
         1
     );
     Ok(())
@@ -220,9 +222,11 @@ async fn settings_round_trip_and_refuse_out_of_range_values() -> TestResult {
     let database = TestDb::new().await?;
     let pool = database.db().pool();
     let admin = admin(pool).await?;
-    let mut settings = PlannerSettings::default();
-    settings.labs_borrow_research_gpu = true;
-    settings.practice_minutes_per_week = 90;
+    let settings = PlannerSettings {
+        labs_borrow_research_gpu: true,
+        practice_minutes_per_week: 90,
+        ..PlannerSettings::default()
+    };
     service::save_settings(ctx(pool), admin, &settings, now()).await?;
     assert_eq!(service::settings(ctx(pool)).await?, settings);
     let mut wrong = settings.clone();

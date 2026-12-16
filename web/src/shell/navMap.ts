@@ -99,6 +99,7 @@ const adminMenu: readonly MenuItem[] = [
     label: 'Settings',
     pages: [
       page('/admin/settings', 'Limits'),
+      page('/admin/settings/gpu', 'GPU and planning'),
       page('/admin/budgets', 'Token budgets'),
       page('/admin/gateway', 'Class model limits'),
       page('/admin/notifications/templates', 'Notification messages'),
