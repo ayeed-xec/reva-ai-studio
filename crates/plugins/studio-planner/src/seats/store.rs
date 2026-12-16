@@ -395,7 +395,7 @@ pub async fn seen(
          ON CONFLICT (reservation_id, user_id) DO UPDATE SET \
            seen_seconds = planner_lab_presence.seen_seconds + CASE \
              WHEN $3 > planner_lab_presence.last_seen_at AND $3 - planner_lab_presence.last_seen_at <= interval '2 minutes' \
-             THEN EXTRACT(EPOCH FROM ($3 - planner_lab_presence.last_seen_at))::integer ELSE 0 END, \
+             THEN date_part('epoch', $3 - planner_lab_presence.last_seen_at)::integer ELSE 0 END, \
            last_seen_at = GREATEST(planner_lab_presence.last_seen_at, $3)",
     )
     .bind(lab)
