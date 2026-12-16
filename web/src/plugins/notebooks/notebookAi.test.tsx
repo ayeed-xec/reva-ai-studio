@@ -9,6 +9,7 @@ import { server } from '../../mocks/server';
 import { NotebookAiPanel } from './NotebookAiPanel';
 
 const experiment = '0190d1a0-0000-7000-8000-0000000000e1';
+const lab = '0190d1a0-0000-7000-8000-0000000000a1';
 const all = ['explain', 'hint', 'write_code', 'check', 'fix_error'];
 
 interface Options {
@@ -23,6 +24,7 @@ function renderPanel({ lastError = 'TypeError: bad', accept = () => Promise.reso
     <QueryClientProvider client={queryClient}>
       <NotebookAiPanel
         experiment={experiment}
+        lab={lab}
         code={() => 'def mean(xs):\n    pass'}
         lastError={lastError}
         accept={accept}
@@ -54,6 +56,7 @@ describe('notebook AI panel', () => {
     expect(asked).toEqual({
       action: 'explain',
       experiment_id: experiment,
+      lab_id: lab,
       code: 'def mean(xs):\n    pass',
       error: 'TypeError: bad',
     });

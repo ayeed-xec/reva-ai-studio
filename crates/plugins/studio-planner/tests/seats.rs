@@ -149,6 +149,8 @@ async fn a_missed_turn_goes_to_the_student_waiting_after_five_minutes() -> TestR
     tick(&world, 5).await?;
     assert_eq!(state(pool, gone).await?, "missed");
     assert_eq!(state(pool, here).await?, "active");
+    assert!(!store::holds_active(pool, absent, world.lab, at(5)).await?);
+    assert!(store::holds_active(pool, present, world.lab, at(5)).await?);
     assert_eq!(events(pool, gone).await?, ["missed", "reassigned"]);
     let given = store::seen(pool, &PlannerDirectory, late, world.lab, at(6)).await?;
     let given = given.turn.ok_or("the waiting student got no seat")?;
@@ -192,7 +194,9 @@ async fn giving_the_seat_back_frees_it_for_the_next_student() -> TestResult {
     assert!(store::wait(pool, waiting, world.lab, at(2)).await?);
     assert!(!store::give_back(pool, waiting, world.lab, at(3)).await?);
 
+    assert!(store::holds_active(pool, done, world.lab, at(9)).await?);
     assert!(store::give_back(pool, done, world.lab, at(10)).await?);
+    assert!(!store::holds_active(pool, done, world.lab, at(10)).await?);
     assert_eq!(state(pool, seat).await?, "released");
     assert_eq!(
         events(pool, seat).await?,
@@ -218,7 +222,109 @@ async fn gpu_access_ends_with_the_lab_even_inside_a_turn() -> TestResult {
     assert_eq!(state(pool, seat).await?, "active");
     tick(&world, 20).await?;
     assert_eq!(state(pool, seat).await?, "finished");
+    assert!(!store::holds_active(pool, student, world.lab, at(20)).await?);
     assert!(!store::any_live(pool, at(31)).await?);
     assert!(!store::wait(pool, student, world.lab, at(21)).await?);
+    Ok(())
+}
+
+async fn live_turns(pool: &PgPool, user: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM planner_turns WHERE user_id = $1 AND state IN ('notified', 'active')",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await
+}
+
+async fn earlier(world: &World, user: Uuid) -> Result<(), sqlx::Error> {
+    let old = turn(world, user, 3, -10, -1).await?;
+    sqlx::query("UPDATE planner_turns SET state = 'finished' WHERE id = $1")
+        .bind(old)
+        .execute(world.pool())
+        .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_present_student_on_a_two_slot_seat_keeps_both_slots() -> TestResult {
+    let world = lab(120).await?;
+    let pool = world.pool();
+    let student = person(pool).await?;
+    let first = turn(&world, student, 0, 0, 30).await?;
+    let second = turn(&world, student, 1, 0, 30).await?;
+    tick(&world, 0).await?;
+    let seen = store::seen(pool, &PlannerDirectory, student, world.lab, at(1)).await?;
+    assert_eq!(seen.turn.map(|turn| turn.gpu_gb), Some(12));
+    tick(&world, 5).await?;
+    tick(&world, 6).await?;
+    assert_eq!(state(pool, first).await?, "active");
+    assert_eq!(state(pool, second).await?, "active");
+    let mut both = events(pool, first).await?;
+    both.extend(events(pool, second).await?);
+    assert_eq!(both, ["joined"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_missed_two_slot_seat_goes_whole_to_the_next_student() -> TestResult {
+    let world = lab(120).await?;
+    let pool = world.pool();
+    let (absent, waiting) = (person(pool).await?, person(pool).await?);
+    let first = turn(&world, absent, 0, 0, 30).await?;
+    let second = turn(&world, absent, 1, 0, 30).await?;
+    earlier(&world, waiting).await?;
+    tick(&world, 0).await?;
+    assert!(store::wait(pool, waiting, world.lab, at(1)).await?);
+    tick(&world, 5).await?;
+    assert_eq!(state(pool, first).await?, "missed");
+    assert_eq!(state(pool, second).await?, "missed");
+    assert_eq!(events(pool, first).await?, ["missed", "reassigned"]);
+    assert_eq!(events(pool, second).await?, ["missed", "reassigned"]);
+    assert_eq!(live_turns(pool, waiting).await?, 2);
+    let given = store::seen(pool, &PlannerDirectory, waiting, world.lab, at(6)).await?;
+    assert_eq!(given.turn.map(|turn| turn.gpu_gb), Some(12));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_student_who_missed_or_gave_back_cannot_wait_for_the_same_window() -> TestResult {
+    let world = lab(120).await?;
+    let pool = world.pool();
+    let (absent, done) = (person(pool).await?, person(pool).await?);
+    turn(&world, absent, 0, 0, 30).await?;
+    turn(&world, done, 1, 0, 30).await?;
+    tick(&world, 0).await?;
+    store::seen(pool, &PlannerDirectory, done, world.lab, at(1)).await?;
+    tick(&world, 5).await?;
+    assert!(!store::wait(pool, absent, world.lab, at(6)).await?);
+    assert!(store::give_back(pool, done, world.lab, at(7)).await?);
+    assert!(!store::wait(pool, done, world.lab, at(8)).await?);
+    assert!(store::wait(pool, absent, world.lab, at(31)).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_waiter_already_holding_a_turn_is_skipped_when_a_seat_frees() -> TestResult {
+    let world = lab(120).await?;
+    let pool = world.pool();
+    let (absent, holder, next) = (
+        person(pool).await?,
+        person(pool).await?,
+        person(pool).await?,
+    );
+    let gone = turn(&world, absent, 0, 0, 30).await?;
+    earlier(&world, holder).await?;
+    earlier(&world, next).await?;
+    tick(&world, 0).await?;
+    assert!(store::wait(pool, holder, world.lab, at(1)).await?);
+    assert!(store::wait(pool, next, world.lab, at(2)).await?);
+    turn(&world, holder, 1, 3, 30).await?;
+    tick(&world, 3).await?;
+    store::seen(pool, &PlannerDirectory, holder, world.lab, at(3)).await?;
+    tick(&world, 5).await?;
+    assert_eq!(state(pool, gone).await?, "missed");
+    assert_eq!(live_turns(pool, holder).await?, 1);
+    assert_eq!(live_turns(pool, next).await?, 1);
     Ok(())
 }

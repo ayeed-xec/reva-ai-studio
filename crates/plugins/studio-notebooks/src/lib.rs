@@ -7,6 +7,7 @@ mod hub;
 mod lite;
 mod paths;
 mod proxy;
+mod reaper;
 mod runtime;
 mod seat;
 mod sections;
@@ -15,7 +16,7 @@ mod versions;
 mod working;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::Extension;
 use axum::extract::DefaultBodyLimit;
@@ -61,11 +62,20 @@ pub(crate) struct Shared {
     browser: PathBuf,
     hub: Option<Hub>,
     datasets: Arc<dyn DatasetLibrary>,
-    seats: Arc<dyn Seats>,
-    turns_required: bool,
+    seated: OnceLock<Arc<dyn Seats>>,
 }
 
 impl Shared {
+    fn seats(&self) -> Arc<dyn Seats> {
+        self.seated
+            .get()
+            .map_or_else(|| Arc::new(NoSeats) as Arc<dyn Seats>, Arc::clone)
+    }
+
+    fn turns_required(&self) -> bool {
+        self.seated.get().is_some()
+    }
+
     async fn notebook(&self, lab: Uuid, now: OffsetDateTime) -> Result<LabNotebook, NotebookError> {
         self.shelf
             .open_lab(lab, now)
@@ -114,17 +124,15 @@ impl Notebooks {
                 browser: browser_assets,
                 hub: hub.map(Hub::new).transpose()?,
                 datasets,
-                seats: Arc::new(NoSeats),
-                turns_required: false,
+                seated: OnceLock::new(),
             }),
         })
     }
 
     #[must_use]
-    pub fn seating_with(mut self, seats: Arc<dyn Seats>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.seats = seats;
-            shared.turns_required = true;
+    pub fn seating_with(self, seats: Arc<dyn Seats>) -> Self {
+        if self.shared.seated.set(seats).is_err() {
+            tracing::warn!("notebook seats were wired twice; the first wiring stays");
         }
         self
     }
@@ -269,12 +277,13 @@ impl Plugin for Notebooks {
 
     fn jobs(&self) -> Vec<JobHandler> {
         let shared = Arc::clone(&self.shared);
-        vec![JobHandler::new(
-            move |job: StopDisabled, state: PluginState| {
+        vec![
+            JobHandler::new(move |job: StopDisabled, state: PluginState| {
                 let shared = Arc::clone(&shared);
                 async move { http::stop_for_disabled(&shared, &state, job.0.user).await }
-            },
-        )]
+            }),
+            reaper::handler(Arc::clone(&self.shared)),
+        ]
     }
 
     fn subscriptions(&self) -> Vec<Subscription> {

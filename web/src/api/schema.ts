@@ -8906,6 +8906,7 @@ export interface components {
         NotebookAiAsk: {
             action: components["schemas"]["NotebookAiAction"];
             experiment_id?: string | null;
+            lab_id?: string | null;
             code: string;
             error?: string | null;
         };
@@ -26655,6 +26656,7 @@ export interface operations {
         parameters: {
             query?: {
                 experiment?: string;
+                lab?: string;
             };
             header?: never;
             path?: never;

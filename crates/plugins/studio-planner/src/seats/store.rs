@@ -143,10 +143,18 @@ pub(crate) async fn event(
     Ok(())
 }
 
-async fn waiting(connection: &mut PgConnection) -> Result<Vec<Waiter>, PlannerError> {
-    let rows = sqlx::query("SELECT reservation_id, user_id, since FROM planner_seat_waiting")
-        .fetch_all(&mut *connection)
-        .await?;
+async fn waiting(
+    connection: &mut PgConnection,
+    now: OffsetDateTime,
+) -> Result<Vec<Waiter>, PlannerError> {
+    let rows = sqlx::query(
+        "SELECT w.reservation_id, w.user_id, w.since FROM planner_seat_waiting w \
+         WHERE NOT EXISTS (SELECT 1 FROM planner_turns t WHERE t.reservation_id = w.reservation_id \
+           AND t.user_id = w.user_id AND t.state IN ('planned', 'notified', 'active') AND t.ends_at > $1)",
+    )
+    .bind(now)
+    .fetch_all(&mut *connection)
+    .await?;
     rows.iter()
         .map(|row| {
             Ok(Waiter {
@@ -158,6 +166,23 @@ async fn waiting(connection: &mut PgConnection) -> Result<Vec<Waiter>, PlannerEr
         .collect()
 }
 
+pub fn seat_groups(freed: &[LiveTurn]) -> Vec<Vec<&LiveTurn>> {
+    let mut groups: Vec<Vec<&LiveTurn>> = Vec::new();
+    for turn in freed {
+        match groups.iter_mut().find(|group| {
+            group.first().is_some_and(|first| {
+                first.reservation == turn.reservation
+                    && first.user == turn.user
+                    && first.facts.starts_at == turn.facts.starts_at
+            })
+        }) {
+            Some(group) => group.push(turn),
+            None => groups.push(vec![turn]),
+        }
+    }
+    groups
+}
+
 async fn give_freed(
     connection: &mut PgConnection,
     freed: &[LiveTurn],
@@ -166,53 +191,61 @@ async fn give_freed(
     if freed.is_empty() {
         return Ok(Vec::new());
     }
-    let seats: Vec<FreedSeat> = freed
+    let groups = seat_groups(freed);
+    let seats: Vec<FreedSeat> = groups
         .iter()
+        .filter_map(|group| group.first())
         .map(|turn| FreedSeat {
             reservation: turn.reservation,
             ends_at: turn.facts.ends_at.min(turn.facts.lab_ends_at),
         })
         .collect();
     let mut given = Vec::new();
-    for (index, user) in reassign(&seats, &waiting(connection).await?, now) {
-        let Some(from) = freed.get(index) else {
+    for (index, user) in reassign(&seats, &waiting(connection, now).await?, now) {
+        let (Some(group), Some(seat)) = (groups.get(index), seats.get(index)) else {
             continue;
         };
-        let id = Uuid::now_v7();
-        sqlx::query(
-            "INSERT INTO planner_turns (id, reservation_id, experiment_id, user_id, share_id, slot, starts_at, ends_at, state) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')",
-        )
-        .bind(id)
-        .bind(from.reservation)
-        .bind(from.experiment)
-        .bind(user)
-        .bind(&from.share)
-        .bind(from.slot)
-        .bind(now)
-        .bind(seats[index].ends_at)
-        .execute(&mut *connection)
-        .await?;
-        sqlx::query("DELETE FROM planner_seat_waiting WHERE reservation_id = $1 AND user_id = $2")
+        let mut first = None;
+        for from in group {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO planner_turns (id, reservation_id, experiment_id, user_id, share_id, slot, starts_at, ends_at, state) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')",
+            )
+            .bind(id)
             .bind(from.reservation)
+            .bind(from.experiment)
+            .bind(user)
+            .bind(&from.share)
+            .bind(from.slot)
+            .bind(now)
+            .bind(seat.ends_at)
+            .execute(&mut *connection)
+            .await?;
+            event(
+                connection,
+                from.id,
+                "reassigned",
+                None,
+                json!({ "to": user, "turn": id }),
+                now,
+            )
+            .await?;
+            first.get_or_insert(id);
+        }
+        sqlx::query("DELETE FROM planner_seat_waiting WHERE reservation_id = $1 AND user_id = $2")
+            .bind(seat.reservation)
             .bind(user)
             .execute(&mut *connection)
             .await?;
-        event(
-            connection,
-            from.id,
-            "reassigned",
-            None,
-            json!({ "to": user, "turn": id }),
-            now,
-        )
-        .await?;
-        given.push(Moved {
-            turn: id,
-            user: Some(user),
-            step: Step::Activate,
-            starts_at: now,
-        });
+        if let Some(id) = first {
+            given.push(Moved {
+                turn: id,
+                user: Some(user),
+                step: Step::Activate,
+                starts_at: now,
+            });
+        }
     }
     Ok(given)
 }
@@ -294,6 +327,7 @@ pub async fn seen(
 ) -> Result<SeatNow, PlannerError> {
     let settings = settings(pool, directory).await?;
     let mut work = pool.begin().await?;
+    lock_seats(&mut work).await?;
     let row = sqlx::query(STUDENT_TURN)
         .bind(student)
         .bind(lab)
@@ -305,16 +339,22 @@ pub async fn seen(
             let state = state_of(&row.try_get::<String, _>("state")?)?;
             let id: Uuid = row.try_get("id")?;
             if state == TurnState::Active {
-                let joined: bool = sqlx::query_scalar(
-                    "INSERT INTO planner_seat_presence (turn_id, joined_at, last_seen_at) VALUES ($1, $2, $2) \
-                     ON CONFLICT (turn_id) DO UPDATE SET last_seen_at = GREATEST(planner_seat_presence.last_seen_at, $2) \
+                let reservation: Uuid = row.try_get("reservation_id")?;
+                let starts_at: OffsetDateTime = row.try_get("starts_at")?;
+                let joined: Vec<bool> = sqlx::query_scalar(
+                    "INSERT INTO planner_seat_presence (turn_id, joined_at, last_seen_at) \
+                     SELECT t.id, $4, $4 FROM planner_turns t \
+                     WHERE t.reservation_id = $1 AND t.user_id = $2 AND t.starts_at = $3 AND t.state = 'active' \
+                     ON CONFLICT (turn_id) DO UPDATE SET last_seen_at = GREATEST(planner_seat_presence.last_seen_at, $4) \
                      RETURNING (xmax = 0)",
                 )
-                .bind(id)
+                .bind(reservation)
+                .bind(student)
+                .bind(starts_at)
                 .bind(now)
-                .fetch_one(&mut *work)
+                .fetch_all(&mut *work)
                 .await?;
-                if joined {
+                if joined.iter().any(|fresh| *fresh) {
                     event(&mut work, id, "joined", Some(student), json!({}), now).await?;
                 }
             }
@@ -414,7 +454,7 @@ pub async fn wait(
            AND (EXISTS (SELECT 1 FROM planner_turns t WHERE t.reservation_id = r.id AND t.user_id = $2) \
              OR EXISTS (SELECT 1 FROM planner_group_members m WHERE m.reservation_id = r.id AND m.user_id = $2)) \
            AND NOT EXISTS (SELECT 1 FROM planner_turns t WHERE t.reservation_id = r.id AND t.user_id = $2 \
-             AND t.state IN ('planned', 'notified', 'active') AND t.ends_at > $3) \
+             AND t.state IN ('planned', 'notified', 'active', 'missed', 'released') AND t.ends_at > $3) \
          ORDER BY r.starts_at LIMIT 1",
     )
     .bind(lab)
@@ -444,4 +484,22 @@ pub async fn record(
 ) -> Result<(), PlannerError> {
     let mut connection = pool.acquire().await?;
     event(&mut connection, turn, kind, None, json!({}), now).await
+}
+
+pub async fn holds_active(
+    pool: &PgPool,
+    student: Uuid,
+    lab: Uuid,
+    now: OffsetDateTime,
+) -> Result<bool, PlannerError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM planner_turns t JOIN planner_reservations r ON r.id = t.reservation_id \
+         WHERE t.user_id = $1 AND r.lab_id = $2 AND r.state = 'confirmed' AND t.state = 'active' \
+           AND t.starts_at <= $3 AND t.ends_at > $3 AND r.ends_at > $3)",
+    )
+    .bind(student)
+    .bind(lab)
+    .bind(now)
+    .fetch_one(pool)
+    .await?)
 }

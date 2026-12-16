@@ -23,7 +23,7 @@ use uuid::Uuid;
 use studio_db::TestDb;
 use studio_server::experiments::LabExperiments;
 
-use crate::support::{Host, STUDENT_MODEL, TestResult, host_over};
+use crate::support::{Answer, Host, STUDENT_MODEL, TestResult, host_over};
 
 const MARKER: &str = "SECRET-MARKER-7f3a9c";
 const PROPOSAL: &str = "Here you go:\n```python\ndef mean(xs):\n    return sum(xs) / len(xs)\n```\nIt divides the sum by the count.";
@@ -628,5 +628,57 @@ async fn a_student_cannot_cite_a_full_help_experiment_outside_the_open_notebook(
     assert_eq!(help.status, StatusCode::FORBIDDEN);
     let (status, _) = ask(&ai, &open, "write_code").await?;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+async fn ask_in(ai: &NotebookAi, setup: &Setup, lab: Uuid) -> Result<Answer, Box<dyn Error>> {
+    let body = json!({
+        "action": "write_code",
+        "experiment_id": setup.experiment,
+        "lab_id": lab,
+        "code": "def mean(xs):\n    pass",
+    });
+    ai.host
+        .send_as(
+            &setup.student,
+            Method::POST,
+            "/api/chat/notebook-ai/ask",
+            Some(&body),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn the_notebook_ai_only_takes_experiments_of_the_lab_named_in_the_request() -> TestResult {
+    let ai = notebook_ai(false).await?;
+    let open = experiment_for_student(&ai, "off").await?;
+    let elsewhere = experiment_for(&ai, open.student.clone(), "full").await?;
+    let lab_of = |experiment: Uuid| {
+        sqlx::query_scalar::<_, Uuid>("SELECT lab_id FROM labs_experiments WHERE id = $1")
+            .bind(experiment)
+            .fetch_one(ai.host.pool())
+    };
+    let (open_lab, other_lab) = (
+        lab_of(open.experiment).await?,
+        lab_of(elsewhere.experiment).await?,
+    );
+    let refused = ask_in(&ai, &elsewhere, open_lab).await?;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+    assert_eq!(refused.json()?["code"], "experiment_not_in_notebook");
+    let help = ai
+        .host
+        .send_as(
+            &elsewhere.student,
+            Method::GET,
+            &format!(
+                "/api/chat/notebook-ai/help?experiment={}&lab={open_lab}",
+                elsewhere.experiment
+            ),
+            None,
+        )
+        .await?;
+    assert_eq!(help.status, StatusCode::FORBIDDEN);
+    let allowed = ask_in(&ai, &elsewhere, other_lab).await?;
+    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.text);
     Ok(())
 }

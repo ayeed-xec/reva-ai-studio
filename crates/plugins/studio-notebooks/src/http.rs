@@ -228,7 +228,7 @@ async fn open(
         objective: notebook.brief.objective,
         steps: notebook.brief.steps,
         sections,
-        gpu_follows_turns: shared.turns_required,
+        gpu_follows_turns: shared.turns_required(),
     })
 }
 
@@ -241,11 +241,11 @@ async fn pick(
     visit: Visit,
 ) -> Result<Option<(Choice, Option<u16>)>, NotebookError> {
     let now = state.clock.now();
-    if shared.turns_required && matches!(visit, Visit::Start(_)) {
+    if shared.turns_required() && matches!(visit, Visit::Start(_)) {
         seat::may_edit(shared, state, caller, lab, now).await?;
     }
     Ok(match visit {
-        Visit::Start(Some((Choice::Gpu, _))) if shared.turns_required => Some((
+        Visit::Start(Some((Choice::Gpu, _))) if shared.turns_required() => Some((
             Choice::Gpu,
             Some(seat::may_run_gpu(shared, caller, lab, now).await?),
         )),
@@ -275,6 +275,7 @@ async fn bind_sections(
         .collect();
     let now = state.clock.now();
     let Some(plan) = shared.shelf.lab_plan(lab, &batches, now).await? else {
+        sections::store::unbind(state.db.pool(), caller.user().as_uuid(), lab).await?;
         return Ok(Vec::new());
     };
     let found = sections::sections_of(&plan);
@@ -307,6 +308,15 @@ pub(crate) async fn start_server(
         execution_timeout_seconds: seat::timeout(state),
     };
     let started = hub.start(&hub_name(caller.user())?, &spec).await?;
+    if gpu_gb.is_some()
+        && let Err(error) = crate::reaper::keep_reaping(
+            state.db.pool(),
+            crate::reaper::next_minute(state.clock.now()),
+        )
+        .await
+    {
+        tracing::warn!(%error, "the GPU reaper could not be scheduled");
+    }
     if gpu_gb.is_some()
         && let Err(error) =
             runtime::started(state.db.pool(), caller.user(), lab, state.clock.now()).await

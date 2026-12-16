@@ -71,6 +71,14 @@ pub trait Seats: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<SeatView, SeatsError>;
 
+    /// Whether the student holds an active GPU seat for `lab` now, without recording a visit.
+    async fn holds_active(
+        &self,
+        student: Uuid,
+        lab: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<bool, SeatsError>;
+
     /// Gives the active seat back early. Returns whether there was one.
     async fn give_back(
         &self,
@@ -108,6 +116,15 @@ impl Seats for NoSeats {
             editable_on_cpu_until_due: true,
             ..SeatView::default()
         })
+    }
+
+    async fn holds_active(
+        &self,
+        _student: Uuid,
+        _lab: Uuid,
+        _now: OffsetDateTime,
+    ) -> Result<bool, SeatsError> {
+        Ok(false)
     }
 
     async fn give_back(

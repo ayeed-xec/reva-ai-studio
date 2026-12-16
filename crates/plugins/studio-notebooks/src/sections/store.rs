@@ -50,6 +50,18 @@ pub(crate) async fn bind(
     work.commit().await
 }
 
+pub(crate) async fn unbind(pool: &PgPool, student: Uuid, lab: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM notebooks_sections WHERE notebook_id IN \
+         (SELECT id FROM notebooks_lab_notebooks WHERE user_id = $1 AND lab_id = $2)",
+    )
+    .bind(student)
+    .bind(lab)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn due_at(
     pool: &PgPool,
     student: Uuid,

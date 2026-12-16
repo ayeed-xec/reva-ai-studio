@@ -36,6 +36,15 @@ impl Seats for FakeSeats {
         Ok(self.with(|seat| seat.view.clone()))
     }
 
+    async fn holds_active(&self, _: Uuid, _: Uuid, _: OffsetDateTime) -> Result<bool, SeatsError> {
+        Ok(self.with(|seat| {
+            seat.view
+                .turn
+                .as_ref()
+                .is_some_and(|turn| turn.state == SeatState::Active)
+        }))
+    }
+
     async fn give_back(&self, _: Uuid, _: Uuid, _: OffsetDateTime) -> Result<bool, SeatsError> {
         Ok(self.with(|seat| {
             let had = seat.view.turn.take().is_some();
@@ -362,5 +371,86 @@ async fn opening_the_lab_binds_one_headed_section_per_experiment_on_the_server()
     .fetch_all(studio.database.db().pool())
     .await?;
     assert_eq!(bound, [load, train]);
+    Ok(())
+}
+
+async fn reap(studio: &Studio) -> Result<(), Failure> {
+    let job = studio
+        .jobs
+        .iter()
+        .find(|job| job.kind() == "notebooks.reap_gpu")
+        .ok_or("no GPU reaper job")?;
+    job.run(json!({}), studio.state.clone())
+        .await
+        .map_err(|error| format!("{error:?}"))?;
+    Ok(())
+}
+
+async fn open_gpu(studio: &Studio) -> Result<i64, Failure> {
+    Ok(
+        sqlx::query_scalar("SELECT count(*) FROM notebooks_gpu_sessions WHERE stopped_at IS NULL")
+            .fetch_one(studio.database.db().pool())
+            .await?,
+    )
+}
+
+async fn on_gpu(studio: &Studio) -> Result<(), Failure> {
+    let (started, _) = post(
+        studio,
+        &format!("/api/notebooks/labs/{CHOICE}/start"),
+        Some(&json!({ "runtime": "cpu_server" })),
+    )
+    .await?;
+    assert_eq!(started, StatusCode::OK);
+    let (status, seat) = post(studio, &format!("/api/notebooks/labs/{CHOICE}/seat"), None).await?;
+    assert_eq!(status, StatusCode::OK, "{seat}");
+    assert_eq!(seat["switched"], "to_gpu");
+    assert_eq!(open_gpu(studio).await?, 1);
+    reap(studio).await?;
+    assert_eq!(open_gpu(studio).await?, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_student_who_stops_polling_loses_the_gpu_when_the_turn_ends() -> TestResult {
+    let (studio, seats) = seated(active(), None).await?;
+    on_gpu(&studio).await?;
+    seats.with(|seat| {
+        if let Some(turn) = seat.view.turn.as_mut() {
+            turn.state = SeatState::Planned;
+            turn.starts_at = now() + Duration::hours(1);
+            turn.ends_at = now() + Duration::hours(2);
+        }
+    });
+    reap(&studio).await?;
+    assert_eq!(open_gpu(&studio).await?, 0);
+    assert!(studio.hub.running_spec(&studio.hub_user()?).is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_student_who_stops_polling_loses_the_gpu_when_the_seat_is_given_away() -> TestResult {
+    let (studio, seats) = seated(active(), None).await?;
+    on_gpu(&studio).await?;
+    seats.with(|seat| seat.view.turn = None);
+    reap(&studio).await?;
+    assert_eq!(open_gpu(&studio).await?, 0);
+    assert!(studio.hub.running_spec(&studio.hub_user()?).is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_two_slot_turn_starts_the_gpu_with_both_slots() -> TestResult {
+    let mut view = active();
+    if let Some(turn) = view.turn.as_mut() {
+        turn.gpu_gb = 12;
+    }
+    let (studio, _) = seated(view, None).await?;
+    on_gpu(&studio).await?;
+    let spec = studio
+        .hub
+        .running_spec(&studio.hub_user()?)
+        .ok_or("no server")?;
+    assert_eq!(spec.gpu_gb, Some(12));
     Ok(())
 }

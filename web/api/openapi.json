@@ -22696,6 +22696,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "lab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -44118,6 +44127,13 @@
             "$ref": "#/components/schemas/NotebookAiAction"
           },
           "experiment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "lab_id": {
             "type": [
               "string",
               "null"

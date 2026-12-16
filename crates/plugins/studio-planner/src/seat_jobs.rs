@@ -30,14 +30,27 @@ pub fn handler(directory: Arc<dyn Directory>) -> JobHandler {
 async fn run(state: &PluginState, directory: &dyn Directory) -> Result<(), PlannerError> {
     let now = state.clock.now();
     let pool = state.db.pool();
-    let moved = store::tick(pool, directory, now).await?;
-    for change in &moved {
-        tell(state, change);
-    }
     if store::any_live(pool, now).await? {
         keep_ticking(pool, next_minute(now)).await?;
     }
+    let moved = store::tick(pool, directory, now).await?;
+    for change in once_per_student(&moved) {
+        tell(state, change);
+    }
     Ok(())
+}
+
+pub fn once_per_student(moved: &[Moved]) -> Vec<&Moved> {
+    let mut seen = Vec::new();
+    let mut told = Vec::new();
+    for change in moved {
+        let key = (change.user, change.step, change.starts_at);
+        if !seen.contains(&key) {
+            seen.push(key);
+            told.push(change);
+        }
+    }
+    told
 }
 
 fn tell(state: &PluginState, change: &Moved) {
@@ -98,5 +111,45 @@ pub async fn keep_ticking(pool: &PgPool, at: OffsetDateTime) -> Result<(), Plann
     {
         Ok(_) | Err(DbError::EnqueueRace { .. }) => Ok(()),
         Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::OffsetDateTime;
+    use uuid::Uuid;
+
+    use super::once_per_student;
+    use crate::seats::Step;
+    use crate::seats::store::Moved;
+
+    #[test]
+    fn a_two_slot_turn_gets_one_notice() {
+        let (student, other) = (Some(Uuid::new_v4()), Some(Uuid::new_v4()));
+        let at = OffsetDateTime::UNIX_EPOCH;
+        let change = |user, step| Moved {
+            turn: Uuid::new_v4(),
+            user,
+            step,
+            starts_at: at,
+        };
+        let moved = [
+            change(student, Step::Notify),
+            change(student, Step::Notify),
+            change(other, Step::Notify),
+            change(student, Step::Miss),
+        ];
+        let told: Vec<_> = once_per_student(&moved)
+            .into_iter()
+            .map(|change| (change.user, change.step))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (student, Step::Notify),
+                (other, Step::Notify),
+                (student, Step::Miss)
+            ]
+        );
     }
 }

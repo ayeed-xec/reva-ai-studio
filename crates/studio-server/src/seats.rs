@@ -64,6 +64,17 @@ impl Seats for PlannerSeats {
         })
     }
 
+    async fn holds_active(
+        &self,
+        student: Uuid,
+        lab: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<bool, SeatsError> {
+        store::holds_active(&self.pool, student, lab, now)
+            .await
+            .map_err(failed)
+    }
+
     async fn give_back(
         &self,
         student: Uuid,

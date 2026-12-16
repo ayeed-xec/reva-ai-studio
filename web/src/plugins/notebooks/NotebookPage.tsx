@@ -565,6 +565,7 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                         <div className="flex flex-col gap-4">
                           <NotebookAiPanel
                             experiment={experiment}
+                            lab={lab}
                             lastError={lastError}
                             code={() => activeCellSource(frame.current) ?? ''}
                             accept={(code, mark) => insertSuggestedCell(frame.current, code, mark)}

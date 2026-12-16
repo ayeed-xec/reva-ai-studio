@@ -46,7 +46,7 @@ pub(crate) struct MyBatchRequest {
 
 #[derive(Serialize)]
 pub(crate) struct MyBatch {
-    in_batch: bool,
+    pub(crate) in_batch: bool,
     request: Option<BatchRequestView>,
 }
 

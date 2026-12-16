@@ -120,7 +120,10 @@ pub(crate) async fn may_run_gpu(
     lab: Uuid,
     now: OffsetDateTime,
 ) -> Result<u16, NotebookError> {
-    let view = shared.seats.seen(caller.user().as_uuid(), lab, now).await?;
+    let view = shared
+        .seats()
+        .seen(caller.user().as_uuid(), lab, now)
+        .await?;
     match view.turn {
         Some(turn)
             if turn.state == SeatState::Active
@@ -139,7 +142,10 @@ pub(crate) async fn may_edit(
     lab: Uuid,
     now: OffsetDateTime,
 ) -> Result<(), NotebookError> {
-    let view = shared.seats.seen(caller.user().as_uuid(), lab, now).await?;
+    let view = shared
+        .seats()
+        .seen(caller.user().as_uuid(), lab, now)
+        .await?;
     let due = sections::due_at(state.db.pool(), caller.user().as_uuid(), lab).await?;
     if editable(&view, due, now) {
         Ok(())
@@ -168,7 +174,7 @@ pub(crate) async fn give_back(
 ) -> Result<Json<SeatStatus>, Problem> {
     let now = state.clock.now();
     if !shared
-        .seats
+        .seats()
         .give_back(caller.user().as_uuid(), lab, now)
         .await
         .map_err(NotebookError::from)?
@@ -190,7 +196,7 @@ pub(crate) async fn wait(
 ) -> Result<Json<SeatStatus>, Problem> {
     let now = state.clock.now();
     if !shared
-        .seats
+        .seats()
         .wait(caller.user().as_uuid(), lab, now)
         .await
         .map_err(NotebookError::from)?
@@ -211,7 +217,10 @@ async fn status(
     lab: Uuid,
 ) -> Result<SeatStatus, NotebookError> {
     let now = state.clock.now();
-    let view = shared.seats.seen(caller.user().as_uuid(), lab, now).await?;
+    let view = shared
+        .seats()
+        .seen(caller.user().as_uuid(), lab, now)
+        .await?;
     let due = sections::due_at(state.db.pool(), caller.user().as_uuid(), lab).await?;
     let phase = phase(&view, now);
     let (switched, stopped) = follow_turn(shared, state, caller, lab, &view).await?;
@@ -267,7 +276,7 @@ async fn follow_turn(
                 Stopped::MemoryExceeded => SeatEvent::MemoryExceeded,
                 Stopped::TimedOut => SeatEvent::Stopped,
             };
-            shared.seats.record(turn.id, event, now).await?;
+            shared.seats().record(turn.id, event, now).await?;
         }
         return Ok((None, stopped));
     }

@@ -63,6 +63,16 @@ pub(crate) async fn ask_to_join(
     caller: Caller,
     Json(draft): Json<BatchRequestDraft>,
 ) -> Result<(StatusCode, Json<MyBatch>), Problem> {
+    if service::my_batch(state.db.pool(), caller.user())
+        .await?
+        .in_batch
+    {
+        return Err(Problem::new(
+            StatusCode::CONFLICT,
+            "already_in_batch",
+            "You are already in a batch, so there is nothing to ask for.",
+        ));
+    }
     service::submit(state.db.pool(), caller.user(), draft, state.clock.now()).await?;
     Ok((
         StatusCode::CREATED,
