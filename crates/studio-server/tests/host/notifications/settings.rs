@@ -185,7 +185,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "teaching.new_lab",
         ]
     );
-    assert_eq!(list["templates"][17]["subject"], "{{lab}} is graded");
+    assert_eq!(list["templates"][18]["subject"], "{{lab}} is graded");
     Ok(())
 }
 
