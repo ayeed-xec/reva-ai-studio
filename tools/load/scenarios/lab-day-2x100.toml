@@ -1,0 +1,40 @@
+host = "https://aistudio.reva.edu.in"
+report = "target/load/lab-day-2x100.json"
+ramp_seconds = 120
+runtime = "cpu_server"
+session_seconds = 1800
+autosave_every_seconds = 60
+check_every_seconds = 300
+busy_retry_seconds = 2
+max_queue_wait_seconds = 120
+book_turns = true
+cancel_after = true
+
+[[lab]]
+lab_id = "REPLACE-WITH-TEST-LAB-A-UUID"
+lab_version = 1
+cohort_id = "REPLACE-WITH-LOAD-COHORT-A-UUID"
+experiment_id = "REPLACE-WITH-AN-EXPERIMENT-OF-LAB-A"
+students = 100
+starts_at = "REPLACE-WITH-RFC3339-START-AT-LEAST-15-MINUTES-AHEAD"
+minutes = 90
+
+[[lab]]
+lab_id = "REPLACE-WITH-TEST-LAB-B-UUID"
+lab_version = 1
+cohort_id = "REPLACE-WITH-LOAD-COHORT-B-UUID"
+experiment_id = "REPLACE-WITH-AN-EXPERIMENT-OF-LAB-B"
+students = 100
+starts_at = "REPLACE-WITH-THE-SAME-RFC3339-START"
+minutes = 90
+
+[thresholds]
+min_success_percent = 99
+
+[thresholds.max_p95_seconds]
+sign_in = 5
+lab_open = 5
+notebook_start = 60
+autosave = 3
+check_my_work = 30
+planner_book_lab = 10

@@ -69,11 +69,32 @@ pub fn load(path: &Path, class_size: NonZeroU32) -> Result<Vec<Account>, Account
     parse(&text, path, class_size)
 }
 
+pub fn load_all(path: &Path) -> Result<Vec<Account>, AccountsError> {
+    let text = std::fs::read_to_string(path).map_err(|source| AccountsError::Read {
+        path: path.to_owned(),
+        source,
+    })?;
+    parse_all(&text, path)
+}
+
 pub fn parse(
     text: &str,
     path: &Path,
     class_size: NonZeroU32,
 ) -> Result<Vec<Account>, AccountsError> {
+    let accounts = parse_all(text, path)?;
+    let needed = usize::try_from(class_size.get()).unwrap_or(usize::MAX);
+    if accounts.len() < needed {
+        return Err(AccountsError::TooFew {
+            path: path.to_owned(),
+            found: accounts.len(),
+            needed: class_size,
+        });
+    }
+    Ok(accounts.into_iter().take(needed).collect())
+}
+
+pub fn parse_all(text: &str, path: &Path) -> Result<Vec<Account>, AccountsError> {
     let file: AccountsFile = toml::from_str(text).map_err(|source| AccountsError::Parse {
         path: path.to_owned(),
         source,
@@ -89,15 +110,7 @@ pub fn parse(
             username: repeated.username.clone(),
         });
     }
-    let needed = usize::try_from(class_size.get()).unwrap_or(usize::MAX);
-    if file.account.len() < needed {
-        return Err(AccountsError::TooFew {
-            path: path.to_owned(),
-            found: file.account.len(),
-            needed: class_size,
-        });
-    }
-    Ok(file.account.into_iter().take(needed).collect())
+    Ok(file.account)
 }
 
 #[cfg(test)]
