@@ -521,7 +521,11 @@ mod tests {
 
     #[test]
     fn refuses_notebook_servers_on_another_address() {
-        for origin in ["https://notebooks.example.org", "https://rivo.example.edu", "https://studio.example.org.evil.test"] {
+        for origin in [
+            "https://notebooks.example.org",
+            "https://rivo.example.edu",
+            "https://studio.example.org.evil.test",
+        ] {
             let text = format!(
                 r#"{MINIMAL}
                 [notebooks]

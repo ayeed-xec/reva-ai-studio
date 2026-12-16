@@ -53,7 +53,9 @@ pub(crate) async fn my_batch(
     State(state): State<PluginState>,
     caller: Caller,
 ) -> Result<Json<MyBatch>, Problem> {
-    Ok(Json(service::my_batch(state.db.pool(), caller.user()).await?))
+    Ok(Json(
+        service::my_batch(state.db.pool(), caller.user()).await?,
+    ))
 }
 
 pub(crate) async fn ask_to_join(

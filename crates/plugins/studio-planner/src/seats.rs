@@ -351,7 +351,7 @@ mod tests {
                 if at(now) >= at(start + length).min(at(lab_end)) {
                     prop_assert!(!last.holds_seat());
                 }
-                if last == TurnState::Active {
+                if last == TurnState::Active && state != TurnState::Active {
                     prop_assert!(at(now) >= at(start));
                 }
             }

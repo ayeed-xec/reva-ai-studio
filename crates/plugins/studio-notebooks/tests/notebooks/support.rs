@@ -10,8 +10,8 @@ use serde_json::Value;
 use studio_auth::http::{AuthState, SignInMethod};
 use studio_db::TestDb;
 use studio_notebooks::{
-    ClassGpu, GpuShare, HubConnection, LabBrief, LabCode, LabNotebook, Notebooks, OPEN, RunsOn,
-    StockedShelf,
+    ClassGpu, GpuShare, HubConnection, LabBrief, LabCode, LabNotebook, LabPlan, Notebooks, OPEN,
+    RunsOn, StockedShelf,
 };
 use studio_observability::Metrics;
 use studio_plugin::{Caller, EventBus, Permission, Plugin, PluginState, SystemClock, UserId};
@@ -23,6 +23,7 @@ use studio_ports::fakes::{
 };
 use studio_ports::inference::{ModelId, Tier};
 use studio_ports::notebooks::HubUserName;
+use studio_ports::seats::Seats;
 use studio_server::adapters::Ports;
 use studio_server::live::Clients;
 use studio_server::registry::{Registry, compiled_in};
@@ -196,6 +197,16 @@ pub async fn studio_with(
     installed: bool,
     extra: Vec<Box<dyn Plugin>>,
 ) -> Result<Studio, Failure> {
+    studio_seated(hub_url, installed, extra, None, None).await
+}
+
+pub async fn studio_seated(
+    hub_url: Option<Url>,
+    installed: bool,
+    extra: Vec<Box<dyn Plugin>>,
+    seats: Option<Arc<dyn Seats>>,
+    plan: Option<(Uuid, LabPlan)>,
+) -> Result<Studio, Failure> {
     let database = TestDb::new().await?;
     let files = Arc::new(InMemoryBlobStore::new());
     seed_files(&files).await?;
@@ -212,8 +223,12 @@ pub async fn studio_with(
     let datasets = Arc::new(InMemoryDatasets::new());
     let origin = Url::parse(&format!("http://{NOTEBOOK_HOST}/"))?;
     let roster = Arc::new(InMemoryRoster::new());
+    let mut stocked = shelf()?;
+    if let Some((lab, plan)) = plan {
+        stocked = stocked.planned(lab, plan);
+    }
     let notebooks = Notebooks::new(
-        Arc::new(shelf()?),
+        Arc::new(stocked),
         files.clone(),
         roster.clone(),
         browser.clone(),
@@ -224,6 +239,10 @@ pub async fn studio_with(
         }),
         datasets.clone(),
     )?;
+    let notebooks = match seats {
+        Some(seats) => notebooks.seating_with(seats),
+        None => notebooks,
+    };
     let student = Caller::new(
         UserId::from_uuid(Uuid::now_v7()),
         [OPEN, Permission::new("gateway.use")],
