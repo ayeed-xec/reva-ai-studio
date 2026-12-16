@@ -92,6 +92,10 @@ describe('role homes', () => {
     expect(await within(gpus).findByText('3 of 6 in use (2 serving models) · 3 free')).toBeInTheDocument();
     expect(await card('Connections')).toBeInTheDocument();
     expect(await card('Training queue')).toBeInTheDocument();
+    const hero = await card('Next up');
+    expect(await within(hero).findByText('1 request is waiting for you')).toBeInTheDocument();
+    expect(within(hero).getByRole('link', { name: 'Review requests' })).toHaveAttribute('href', '/admin/requests');
+    expect(within(hero).getByText('Requests waiting')).toBeInTheDocument();
   });
 
   it('counts_a_missing_router_but_not_an_unset_hugging_face_token_as_a_connection_to_fix', async () => {
@@ -243,6 +247,14 @@ describe('role homes', () => {
     const guide = await card('Run a lab with your class');
     expect(await within(guide).findByText('1 of 3 done')).toBeInTheDocument();
     expect(within(guide).getByRole('link', { name: 'Publish a lab' })).toHaveAttribute('href', '/teaching/labs/l2');
+    const hero = await card('Next up');
+    expect(within(hero).getByText('CSE 3A lab hour')).toBeInTheDocument();
+    expect(within(hero).getByRole('link', { name: 'Open the class page' })).toHaveAttribute(
+      'href',
+      '/teaching/class-sessions/c1/live',
+    );
+    expect(await within(hero).findByText('12')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Quick links' })).toBeInTheDocument();
   });
 
   it('shows_a_student_their_labs_with_due_dates_but_no_gpu_time_request', async () => {
@@ -283,6 +295,9 @@ describe('role homes', () => {
     expect(within(guide).getByRole('link', { name: 'Submit your work' })).toHaveAttribute('href', '/grading/assignments/a1');
     expect(screen.queryByRole('region', { name: 'Work to grade' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Requests to approve' })).not.toBeInTheDocument();
+    const hero = await card('Next up');
+    expect(within(hero).getByText('Linear regression')).toBeInTheDocument();
+    expect(within(hero).getByRole('link', { name: 'Open this lab' })).toHaveAttribute('href', '/labs/a1');
   });
 
   it('shows_a_researcher_their_bookings_and_runs', async () => {

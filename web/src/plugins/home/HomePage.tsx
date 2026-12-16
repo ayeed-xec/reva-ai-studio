@@ -5,6 +5,7 @@ import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
 import { StudentNoBatch } from '../../shell/NoBatch';
+import { HomeHero, QuickLinks } from './HomeHero';
 import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
 import {
   AlertsCard,
@@ -140,6 +141,7 @@ export default function HomePage() {
           {openPaths.has('/admin/notifications/deliveries') ? <EmailWarning /> : null}
         </div>
       ) : null}
+      <HomeHero roles={person.roles} open={(path) => openPaths.has(path)} />
       {blocks.length > 0 ? (
         blocks.map((block) => <HomeBlock key={block.title} title={block.title} guide={block.guide} cards={block.cards} />)
       ) : firstLink === undefined ? (
@@ -162,6 +164,7 @@ export default function HomePage() {
           }
         />
       )}
+      {blocks.length > 0 ? <QuickLinks links={links} /> : null}
     </>
   );
 }
