@@ -422,6 +422,37 @@ describe('role homes', () => {
     expect(asked[0]).toMatch(/from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
   });
 
+  it('offers_a_retry_when_the_studio_figures_fail_and_shows_them_after_it', async () => {
+    let calls = 0;
+    server.use(
+      http.get('*/api/insights/overview', () => {
+        calls += 1;
+        if (calls === 1) {
+          return HttpResponse.json({ code: 'internal', message: 'Down.' }, { status: 500 });
+        }
+        return HttpResponse.json({
+          from: '2026-11-29',
+          to: '2026-12-05',
+          totals: { active_users: 42, new_users: 3, sessions: 118, gpu_hours: 12.25, chat_turns: 300, requests: 940 },
+          series: [],
+          retention: [],
+        });
+      }),
+    );
+    const nav: ShellNav = {
+      person: { display_name: 'Meera Iyer', roles: ['Management'] },
+      sections: [home, { title: 'Insights', entries: [{ plugin: 'insights', path: '/insights', label: 'Insights' }] }],
+    };
+    const { user } = renderStudio({ plugins, nav });
+
+    const failure = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(failure).toHaveTextContent('The figures could not be loaded');
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('42')).toBeInTheDocument();
+    expect(screen.queryByText('The figures could not be loaded')).not.toBeInTheDocument();
+  });
+
   it('hides_a_card_the_server_refuses_and_offers_a_retry_when_one_fails', async () => {
     server.use(
       failApi('/api/labs/class-slots', 403, 'Not yours'),

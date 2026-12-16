@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -631,6 +631,32 @@ describe('teaching team', () => {
     renderAs(facultyNav, editorPath);
 
     expect(await screen.findByText(/You cannot look up faculty for this lab/)).toBeInTheDocument();
+  });
+
+  it('offers_a_retry_when_the_faculty_list_fails_and_loads_it_on_retry', async () => {
+    let calls = 0;
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, trainingLab('2027-01-11T03:30:00Z', [priya])),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+      http.get('*/api/people/faculty', () => {
+        calls += 1;
+        if (calls === 1) {
+          return HttpResponse.json({ code: 'internal', message: 'Down.' }, { status: 500 });
+        }
+        return HttpResponse.json({ faculty: [] });
+      }),
+    );
+    const { user } = renderAs(facultyNav, editorPath);
+
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent('The faculty list could not be loaded');
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('The faculty list could not be loaded')).not.toBeInTheDocument();
+    });
+    expect(calls).toBe(2);
   });
 });
 

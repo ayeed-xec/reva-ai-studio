@@ -1,7 +1,9 @@
+export const STUDIO_TIME_ZONE = 'Asia/Kolkata';
+
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 const india = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kolkata',
+  timeZone: STUDIO_TIME_ZONE,
   year: 'numeric',
   month: 'numeric',
   day: 'numeric',
@@ -32,4 +34,26 @@ export function formatDate(at: Moment): string {
 export function formatDateTime(at: Moment): string {
   const { day, month, year, hour, minute } = partsOf(at);
   return `${day} ${month} ${year}, ${hour}:${minute}`;
+}
+
+const studioDay = new Intl.DateTimeFormat('en-CA', { timeZone: STUDIO_TIME_ZONE });
+
+export function studioDate(at: Moment): string {
+  return studioDay.format(new Date(at));
+}
+
+export function studioDayAfter(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days)).toISOString().slice(0, 10);
+}
+
+export function browserTimeZone(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+export function studioZoneLabel(at: Moment): string {
+  const zone = new Intl.DateTimeFormat('en-IN', { timeZone: STUDIO_TIME_ZONE, timeZoneName: 'short' })
+    .formatToParts(new Date(at))
+    .find((part) => part.type === 'timeZoneName');
+  return zone?.value ?? STUDIO_TIME_ZONE;
 }

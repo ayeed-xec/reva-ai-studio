@@ -3,7 +3,14 @@ import { useEffect, useState } from 'react';
 import type { components } from '../../api/schema';
 import { ButtonLink } from '../../ui/Button';
 import { Pill, type PillTone } from '../../ui/Pill';
-import { formatDate } from '../../ui/formatDate';
+import {
+  STUDIO_TIME_ZONE,
+  browserTimeZone,
+  formatDate,
+  studioDate,
+  studioDayAfter,
+  studioZoneLabel,
+} from '../../ui/formatDate';
 import { homeQueries } from './homeQueries';
 
 export type NextTurn = components['schemas']['PlannerNextTurn'];
@@ -32,21 +39,27 @@ export function phaseOf(turn: NextTurn, now: number): TurnPhase {
 }
 
 const clock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kolkata',
+  timeZone: STUDIO_TIME_ZONE,
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
 });
 
-const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+function sameZone(zone: string): boolean {
+  const probe = new Date('2027-01-01T00:00:00Z');
+  const offset = (timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).format(probe);
+  return zone === STUDIO_TIME_ZONE || offset(zone) === offset(STUDIO_TIME_ZONE);
+}
 
-export function turnTime(turn: NextTurn, now: number): string {
-  const span = `${clock.format(new Date(turn.startsAt))}–${clock.format(new Date(turn.endsAt))}`;
-  const on = day.format(new Date(turn.startsAt));
-  if (on === day.format(new Date(now))) {
+export function turnTime(turn: NextTurn, now: number, zone: string = browserTimeZone()): string {
+  const label = sameZone(zone) ? '' : ` ${studioZoneLabel(turn.startsAt)}`;
+  const span = `${clock.format(new Date(turn.startsAt))}–${clock.format(new Date(turn.endsAt))}${label}`;
+  const on = studioDate(turn.startsAt);
+  const today = studioDate(now);
+  if (on === today) {
     return `Today ${span}`;
   }
-  if (on === day.format(new Date(now + 24 * 60 * 60 * 1000))) {
+  if (on === studioDayAfter(today, 1)) {
     return `Tomorrow ${span}`;
   }
   return `${formatDate(turn.startsAt)}, ${span}`;
@@ -78,9 +91,16 @@ function useSecond() {
   return now;
 }
 
-function seatLabel(turn: NextTurn) {
+export function seatLabel(turn: NextTurn): string {
   const group = turn.group === null ? '' : `Group ${String(turn.group)} · `;
-  return `${group}${String(turn.gpuGb)} GB on ${turn.gpuId} · seat ${turn.shareId}/${String(turn.slot + 1)}`;
+  const first = turn.slot + 1;
+  const seats =
+    turn.slots >= 4
+      ? 'whole share'
+      : turn.slots > 1
+        ? `seats ${String(first)}–${String(first + turn.slots - 1)}`
+        : `seat ${String(first)}`;
+  return `${group}GPU ${turn.gpuId} · share ${turn.shareId} · ${seats} (${String(turn.gpuGb)} GB)`;
 }
 
 export function NextTurnView({ turn, now }: { turn: NextTurn | null; now: number }) {

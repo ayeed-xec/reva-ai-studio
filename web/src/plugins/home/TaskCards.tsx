@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import type { PillTone } from '../../ui/Pill';
+import { ErrorState, LoadingState } from '../../ui/states';
 import { WarningLine } from '../../ui/WarningLine';
 import { hoursAndMinutes, plural, urgencyOf, when } from './format';
 import { homeQueries, type Schemas } from './homeQueries';
@@ -657,8 +658,16 @@ export function StudioAtAGlance() {
   const query = useQuery(homeQueries.insights);
   return (
     <div className="flex flex-col gap-2">
-      {query.data === undefined ? (
-        <p className="text-sm text-muted">{query.isError ? 'The figures could not be loaded.' : 'Loading the figures…'}</p>
+      {query.isError ? (
+        <ErrorState
+          title="The figures could not be loaded"
+          detail="Check your network connection, then try again."
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      ) : query.data === undefined ? (
+        <LoadingState label="Loading the figures…" />
       ) : (
         <KpiRow>
           <Kpi label="Active people" value={count(query.data.totals.active_users)} />

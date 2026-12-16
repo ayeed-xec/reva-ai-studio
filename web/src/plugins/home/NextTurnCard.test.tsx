@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
-import { NextTurnView, countdown, phaseOf, turnTime, type NextTurn } from './NextTurnCard';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
+import { NextTurnView, countdown, phaseOf, seatLabel, turnTime, type NextTurn } from './NextTurnCard';
 
 const now = Date.parse('2027-01-04T04:00:00Z');
 
@@ -18,6 +19,7 @@ function turn(change: Partial<NextTurn> = {}): NextTurn {
     gpuGb: 6,
     shareId: 'lab-a-0',
     slot: 0,
+    slots: 1,
     group: 2,
     noticeMinutes: 5,
     ...change,
@@ -33,7 +35,26 @@ function show(value: NextTurn | null, at = now) {
   return screen.getByRole('region', { name: 'Your next GPU turn' });
 }
 
+let browserZone = STUDIO_TIME_ZONE;
+const resolved = Intl.DateTimeFormat.prototype.resolvedOptions.bind(new Intl.DateTimeFormat());
+
+function browserIn(zone: string) {
+  browserZone = zone;
+}
+
 describe('next GPU turn card', () => {
+  beforeEach(() => {
+    browserIn(STUDIO_TIME_ZONE);
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(() => ({
+      ...resolved(),
+      timeZone: browserZone,
+    }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('shows_a_coming_turn_with_time_countdown_and_lab_link', () => {
     const card = show(turn());
     expect(within(card).getByText('Coming up')).toBeInTheDocument();
@@ -86,5 +107,31 @@ describe('next GPU turn card', () => {
       '9 Jan 2027, 10:45–11:30',
     );
     expect(countdown(2 * 24 * 3600 * 1000 + 3 * 3600 * 1000)).toBe('2 days 3 h');
+  });
+
+  it('calls_a_turn_just_after_midnight_tomorrow_by_calendar_date', () => {
+    const lateEvening = Date.parse('2027-01-04T17:30:00Z');
+    const early = turn({ startsAt: '2027-01-04T18:45:00Z', endsAt: '2027-01-04T19:30:00Z' });
+    expect(turnTime(early, lateEvening)).toBe('Tomorrow 00:15–01:00');
+    const dayAfter = turn({ startsAt: '2027-01-05T19:00:00Z', endsAt: '2027-01-05T19:45:00Z' });
+    expect(turnTime(dayAfter, lateEvening)).toBe('6 Jan 2027, 00:30–01:15');
+  });
+
+  it('labels_the_studio_zone_when_the_browser_is_elsewhere', () => {
+    browserIn('Europe/London');
+    expect(turnTime(turn(), now)).toBe('Today 10:45–11:30 IST');
+    const card = show(turn());
+    expect(within(card).getByText('Today 10:45–11:30 IST · 45 min')).toBeInTheDocument();
+    expect(turnTime(turn(), now, 'Asia/Calcutta')).toBe('Today 10:45–11:30');
+  });
+
+  it('shows_one_two_and_four_slot_seats', () => {
+    expect(seatLabel(turn())).toBe('Group 2 · GPU lab-a · share lab-a-0 · seat 1 (6 GB)');
+    expect(seatLabel(turn({ slots: 2, gpuGb: 12, slot: 2, group: null }))).toBe(
+      'GPU lab-a · share lab-a-0 · seats 3–4 (12 GB)',
+    );
+    expect(seatLabel(turn({ slots: 4, gpuGb: 24, group: null }))).toBe('GPU lab-a · share lab-a-0 · whole share (24 GB)');
+    const card = show(turn({ slots: 2, gpuGb: 12 }));
+    expect(within(card).getByText(/seats 1–2 \(12 GB\)/)).toBeInTheDocument();
   });
 });
