@@ -5,21 +5,22 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md';
 
 const shape =
-  'relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-box border font-medium no-underline select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0 aria-busy:cursor-progress';
+  'relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-box border font-medium no-underline select-none motion-safe:active:translate-y-px disabled:cursor-not-allowed disabled:active:translate-y-0 aria-busy:cursor-progress';
 
 const sizes: Record<ButtonSize, string> = {
   sm: 'h-7 px-2.5 text-xs',
   md: 'h-8 px-3 text-sm',
 };
 
+const mutedDisabled =
+  'disabled:border-line-strong disabled:bg-hover disabled:text-muted disabled:shadow-none disabled:hover:border-line-strong disabled:hover:bg-hover';
+
 const variants: Record<ButtonVariant, string> = {
-  primary:
-    'border-action bg-action text-bg shadow-card hover:border-action-hover hover:bg-action-hover disabled:hover:border-action disabled:hover:bg-action',
+  primary: `border-action bg-action text-bg shadow-card hover:border-action-hover hover:bg-action-hover ${mutedDisabled}`,
   secondary:
-    'border-line-strong bg-bg text-ink shadow-card hover:border-muted/40 hover:bg-hover disabled:hover:border-line-strong disabled:hover:bg-bg',
-  ghost: 'border-transparent bg-transparent text-ink hover:bg-hover disabled:hover:bg-transparent',
-  danger:
-    'border-err bg-err text-bg shadow-card hover:border-err-hover hover:bg-err-hover disabled:hover:border-err disabled:hover:bg-err',
+    'border-line-strong bg-bg text-ink shadow-card hover:border-muted/40 hover:bg-hover disabled:bg-canvas disabled:text-muted disabled:shadow-none disabled:hover:border-line-strong disabled:hover:bg-canvas',
+  ghost: 'border-transparent bg-transparent text-ink hover:bg-hover disabled:text-muted disabled:hover:bg-transparent',
+  danger: `border-err bg-err text-bg shadow-card hover:border-err-hover hover:bg-err-hover ${mutedDisabled}`,
 };
 
 export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md') {

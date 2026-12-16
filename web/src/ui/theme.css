@@ -134,10 +134,12 @@
     text-wrap: pretty;
   }
 
-  :where(button, a, input, select, textarea, summary) {
-    transition-property: color, background-color, border-color, box-shadow, opacity;
-    transition-duration: 120ms;
-    transition-timing-function: var(--ease-out);
+  @media (prefers-reduced-motion: no-preference) {
+    :where(button, a, input, select, textarea, summary) {
+      transition-property: color, background-color, border-color, box-shadow, opacity;
+      transition-duration: 120ms;
+      transition-timing-function: var(--ease-out);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
