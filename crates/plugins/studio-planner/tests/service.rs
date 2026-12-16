@@ -990,7 +990,7 @@ async fn others_see_busy_time_but_not_who_or_why() -> TestResult {
     assert_eq!(practice.reason, "");
     assert_eq!(my_turns.len(), 1);
     assert_eq!(my_turns[0].user_id, Some(roster[0]));
-    assert!(stranger_turns.is_empty());
+    assert_eq!(stranger_turns.len(), 0);
     assert_eq!(mentor_turns.len(), 4);
     Ok(())
 }
