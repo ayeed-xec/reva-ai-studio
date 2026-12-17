@@ -1200,6 +1200,13 @@ type RowNow = (
     Option<OffsetDateTime>,
 );
 
+fn final_row() -> PlannerError {
+    PlannerError::Conflict(
+        "Attendance is final, so a row cannot go back to automatic; confirm or mark it instead."
+            .to_owned(),
+    )
+}
+
 async fn mark_row(
     work: &mut PgConnection,
     actor: Actor,
@@ -1236,10 +1243,7 @@ async fn mark_row(
         ));
     };
     if action == RowAction::Automatic && finalised_at.is_some() {
-        return Err(PlannerError::Conflict(
-            "Attendance is final, so a row cannot go back to automatic; confirm or mark it instead."
-                .to_owned(),
-        ));
+        return Err(final_row());
     }
     let moved = corrected_by != row.corrected_by
         || (present, completed) != (row.present, row.completed)
