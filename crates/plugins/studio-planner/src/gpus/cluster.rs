@@ -200,7 +200,8 @@ fn read_token(path: &Path) -> Result<String, ClusterProblem> {
 fn client(ca_file: Option<&Path>) -> Result<reqwest::Client, ClusterProblem> {
     let mut builder = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
-        .connect_timeout(CONNECT_TIMEOUT);
+        .connect_timeout(CONNECT_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none());
     if let Some(path) = ca_file {
         let pem = std::fs::read(path).map_err(|error| {
             ClusterProblem::NotConfigured(format!(
@@ -250,6 +251,13 @@ pub async fn read_nodes(source: &ClusterSource) -> Result<Vec<ClusterNode>, Clus
         match response.status() {
             StatusCode::UNAUTHORIZED => return Err(ClusterProblem::Unauthorized),
             StatusCode::FORBIDDEN => return Err(ClusterProblem::Forbidden),
+            status if status.is_redirection() => {
+                return Err(ClusterProblem::Unexpected(format!(
+                    "the Kubernetes API at {} answered with a redirect (HTTP {}); the studio does not follow redirects with its token. Set gpu_import.api_url to the cluster API address itself, such as https://<rancher>/k8s/clusters/<cluster-id>",
+                    endpoint.root,
+                    status.as_u16()
+                )));
+            }
             status if !status.is_success() => {
                 return Err(ClusterProblem::Unreachable(format!(
                     "The Kubernetes API at {} answered HTTP {} to the node list.",

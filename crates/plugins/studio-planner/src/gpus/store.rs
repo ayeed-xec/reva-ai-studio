@@ -254,6 +254,17 @@ async fn write_shares(
     Ok(())
 }
 
+fn assigned_shares(
+    before: &Gpu,
+    form: &GpuForm,
+    settings: &PlannerSettings,
+) -> Result<Option<Vec<u32>>, PlannerError> {
+    if before.role != GpuRole::Unassigned || form.role == GpuRole::Unassigned {
+        return Ok(None);
+    }
+    planned_shares(form.role, form.memory_gb, settings).map(Some)
+}
+
 pub async fn edit(
     ctx: Ctx<'_>,
     actor: Actor,
@@ -273,6 +284,7 @@ pub async fn edit(
             "Another GPU already uses this node and GPU number.".to_owned(),
         ));
     }
+    let assigned = assigned_shares(&before, form, &settings)?;
     let memory_changed = before.memory_gb != form.memory_gb;
     if memory_changed {
         let in_use: u32 = before
@@ -315,6 +327,13 @@ pub async fn edit(
     .execute(&mut *transaction)
     .await?;
     let mut notes = Vec::new();
+    if let Some(sizes) = &assigned {
+        write_shares(&mut transaction, id, sizes).await?;
+        notes.push(format!(
+            "made {} shares on GPU {id} from the settings",
+            sizes.len()
+        ));
+    }
     if before.role != form.role {
         notes.push(format!(
             "changed GPU {id} role: {} became {}",

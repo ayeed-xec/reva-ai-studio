@@ -305,6 +305,9 @@ pub(crate) async fn apply_import(
     for changed in &applied.changed {
         notify_stranded(&state, &changed.stranded);
     }
+    if let Some(failure) = applied.failure {
+        return Err(failure);
+    }
     Ok(Json(applied.result))
 }
 

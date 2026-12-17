@@ -430,6 +430,24 @@ async fn an_unassigned_gpu_can_be_made_a_lab_gpu_later() -> TestResult {
         now(),
     )
     .await?;
+    let assigned = gpus::one(ctx(pool), "gpu-b-g0", now()).await?;
+    assert_eq!(assigned.role, GpuRole::StudentLab);
+    assert_eq!(assigned.shares.len(), 4);
+    assert!(
+        assigned
+            .shares
+            .iter()
+            .all(|share| share.in_service && share.memory_gb == 24)
+    );
+    assert_eq!(
+        audits_like(
+            pool,
+            admin.id,
+            "%made 4 shares on GPU gpu-b-g0 from the settings"
+        )
+        .await?,
+        1
+    );
     let lab = gpus::regenerate(
         ctx(pool),
         admin,
@@ -545,5 +563,171 @@ async fn memory_changes_and_missing_gpus_keep_the_booking_rules() -> TestResult 
             .fetch_one(pool)
             .await?;
     assert_eq!((kept, turns), (2, 2));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unassigned_gpu_that_cannot_hold_the_shares_keeps_its_role() -> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let admin = admin(pool).await?;
+    let served = fake_api(StatusCode::OK, vec![fixture_nodes()], TOKEN).await?;
+    let nodes = read_nodes(&served.source).await?;
+    import::apply(
+        ctx(pool),
+        admin,
+        "in_cluster",
+        nodes,
+        &ImportRequest {
+            add: vec!["gpu-a-g0".to_owned()],
+            ..ImportRequest::default()
+        },
+        now(),
+    )
+    .await?;
+    let refused = gpus::edit(
+        ctx(pool),
+        admin,
+        "gpu-a-g0",
+        &lab_gpu("gpu-a-g0", "gpu-a", 0, 45),
+        now(),
+    )
+    .await;
+    assert!(matches!(refused, Err(PlannerError::Invalid(_))));
+    let kept = gpus::one(ctx(pool), "gpu-a-g0", now()).await?;
+    assert_eq!((kept.role, kept.shares.len()), (GpuRole::Unassigned, 0));
+    let answers = gpus::edit(
+        ctx(pool),
+        admin,
+        "gpu-a-g0",
+        &GpuForm {
+            role: GpuRole::AiAnswers,
+            ..lab_gpu("gpu-a-g0", "gpu-a", 0, 45)
+        },
+        now(),
+    )
+    .await?;
+    assert_eq!(
+        answers
+            .gpu
+            .shares
+            .iter()
+            .map(|share| share.memory_gb)
+            .collect::<Vec<_>>(),
+        vec![45]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn redirects_are_not_followed_with_the_token() -> TestResult {
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let counted = Arc::clone(&hits);
+    let app = Router::new()
+        .route(
+            "/api/v1/nodes",
+            get(move || async move {
+                (
+                    StatusCode::FOUND,
+                    [("location", format!("http://{address}/elsewhere"))],
+                )
+            }),
+        )
+        .route(
+            "/elsewhere",
+            get(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { axum::Json(json!({"items": []})) }
+            }),
+        );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let token = token_file(TOKEN)?;
+    let problem = read_nodes(&ClusterSource::Api {
+        url: format!("http://{address}"),
+        token_file: token.0.clone(),
+        ca_file: None,
+    })
+    .await
+    .err();
+    assert_eq!(
+        problem.as_ref().map(ClusterProblem::code),
+        Some("cluster_unexpected")
+    );
+    assert!(problem.is_some_and(|problem| problem.to_string().contains("redirect")));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failure_part_way_keeps_notices_and_audits_what_was_applied() -> TestResult {
+    let database = TestDb::new().await?;
+    let pool = database.db().pool();
+    let admin = admin(pool).await?;
+    gpus::add(
+        ctx(pool),
+        admin,
+        &lab_gpu("lab-gone", "old-node", 0, 96),
+        now(),
+    )
+    .await?;
+    gpus::add(
+        ctx(pool),
+        admin,
+        &lab_gpu("lab-broken", "old-node", 1, 96),
+        now(),
+    )
+    .await?;
+    confirmed_turn(pool, admin.id, "lab-gone-0").await?;
+    sqlx::query(
+        "CREATE FUNCTION planner_test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN RAISE EXCEPTION 'generated failure'; END $$",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "CREATE TRIGGER planner_test_refuse BEFORE UPDATE ON planner_gpus
+         FOR EACH ROW WHEN (OLD.id = 'lab-broken') EXECUTE FUNCTION planner_test_refuse()",
+    )
+    .execute(pool)
+    .await?;
+    let served = fake_api(StatusCode::OK, vec![fixture_nodes()], TOKEN).await?;
+    let nodes = read_nodes(&served.source).await?;
+    let applied = import::apply(
+        ctx(pool),
+        admin,
+        "rancher",
+        nodes,
+        &ImportRequest {
+            add: vec!["gpu-a-g0".to_owned()],
+            retire: vec!["lab-gone".to_owned(), "lab-broken".to_owned()],
+            override_reason: Some("Old node removed".to_owned()),
+            ..ImportRequest::default()
+        },
+        now(),
+    )
+    .await?;
+    assert!(applied.failure.is_some());
+    assert_eq!(applied.result.added, vec!["gpu-a-g0"]);
+    assert_eq!(applied.result.retired, vec!["lab-gone"]);
+    let stranded: usize = applied
+        .changed
+        .iter()
+        .map(|changed| changed.stranded.len())
+        .sum();
+    assert_eq!(stranded, 1);
+    assert!(gpus::one(ctx(pool), "lab-broken", now()).await?.in_service);
+    assert_eq!(
+        audits_like(
+            pool,
+            admin.id,
+            "%imported GPUs from the cluster (rancher): added gpu-a-g0; took lab-gone out of service; stopped at lab-broken:%"
+        )
+        .await?,
+        1
+    );
     Ok(())
 }

@@ -76,10 +76,11 @@ pub struct ImportResult {
     pub retired: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Applied {
     pub result: ImportResult,
     pub changed: Vec<Changed>,
+    pub failure: Option<PlannerError>,
 }
 
 pub fn gpu_id(node: &str, index: u32) -> String {
@@ -326,18 +327,31 @@ async fn record(
 ) -> Result<Applied, PlannerError> {
     let mut result = ImportResult::default();
     let mut changed = Vec::new();
+    let mut failure = None;
     for form in adds {
-        store::add(ctx, actor, form, now).await?;
+        if let Err(error) = store::add(ctx, actor, form, now).await {
+            failure = Some((form.id.clone(), error));
+            break;
+        }
         result.added.push(form.id.clone());
     }
-    for form in edits {
-        let outcome = store::edit(ctx, actor, &form.id, form, now).await?;
-        if form.in_service {
-            result.updated.push(form.id.clone());
-        } else {
-            result.retired.push(form.id.clone());
+    if failure.is_none() {
+        for form in edits {
+            match store::edit(ctx, actor, &form.id, form, now).await {
+                Ok(outcome) => {
+                    if form.in_service {
+                        result.updated.push(form.id.clone());
+                    } else {
+                        result.retired.push(form.id.clone());
+                    }
+                    changed.push(outcome);
+                }
+                Err(error) => {
+                    failure = Some((form.id.clone(), error));
+                    break;
+                }
+            }
         }
-        changed.push(outcome);
     }
     let mut parts = Vec::new();
     if !result.added.is_empty() {
@@ -349,19 +363,34 @@ async fn record(
     if !result.retired.is_empty() {
         parts.push(format!("took {} out of service", result.retired.join(", ")));
     }
-    let mut connection = ctx.pool.acquire().await?;
-    service::audit(
-        &mut connection,
-        actor.id,
-        "/api/planner/gpus/import",
-        &format!(
-            "imported GPUs from the cluster ({source}): {}",
-            parts.join("; ")
-        ),
-        now,
-    )
-    .await?;
-    Ok(Applied { result, changed })
+    if let Some((id, error)) = &failure {
+        parts.push(format!(
+            "stopped at {id}: {}",
+            error.to_string().chars().take(300).collect::<String>()
+        ));
+    }
+    let note = format!(
+        "imported GPUs from the cluster ({source}): {}",
+        parts.join("; ")
+    );
+    let audited = match ctx.pool.acquire().await {
+        Ok(mut connection) => {
+            service::audit(
+                &mut connection,
+                actor.id,
+                "/api/planner/gpus/import",
+                &note,
+                now,
+            )
+            .await
+        }
+        Err(error) => Err(error.into()),
+    };
+    Ok(Applied {
+        result,
+        changed,
+        failure: failure.map(|(_, error)| error).or(audited.err()),
+    })
 }
 
 #[cfg(test)]
