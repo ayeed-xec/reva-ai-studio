@@ -201,6 +201,7 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
         serde_json::json!([
             "booking.see_sizes",
             "chat.use",
+            "compute.research",
             "datasets.publish",
             "datasets.store_more",
             "datasets.use",
@@ -218,6 +219,7 @@ async fn reports_the_signed_in_role_and_its_permissions(pool: PgPool) -> TestRes
             "notebooks.open",
             "notifications.set_preferences",
             "people.endorse_request",
+            "people.teach",
             "people.view_own_cohorts",
             "planner.book",
             "planner.view",

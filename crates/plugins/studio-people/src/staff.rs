@@ -3,7 +3,6 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use studio_auth::persona::Persona;
 use studio_auth::service as accounts;
 use studio_db::audit::{AuditId, NewAuditEvent};
 use studio_plugin::{Caller, PluginState, Problem};
@@ -11,7 +10,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::error::PeopleError;
-use crate::store;
+use crate::{TEACH, store};
 
 #[derive(Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -102,7 +101,7 @@ async fn faculty_member(pool: &PgPool, user: Uuid) -> Result<(), PeopleError> {
         .into_iter()
         .find(|person| person.id.as_uuid() == user)
         .ok_or(PeopleError::PersonNotFound(user))?;
-    if person.holds(Persona::Faculty) {
+    if person.holds_any(&accounts::roles_granting(pool, TEACH).await?) {
         Ok(())
     } else {
         Err(PeopleError::NoStaffDetails(person.display_name))
