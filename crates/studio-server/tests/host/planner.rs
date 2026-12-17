@@ -4,6 +4,7 @@ use axum::http::{Method, StatusCode};
 use serde_json::json;
 use studio_auth::persona::Persona;
 use studio_planner::Planner;
+use studio_planner::gpus::cluster::ClusterSource;
 use studio_plugin::{Clock, Plugin};
 use studio_server::planner::PlannerDirectory;
 use time::Duration;
@@ -469,6 +470,12 @@ async fn seeded_lab(host: &Host) -> Result<(Uuid, Uuid, Uuid, Uuid), Box<dyn std
 
 async fn inbox_host() -> Result<(Host, studio_server::runner::JobRunner), Box<dyn std::error::Error>>
 {
+    inbox_host_with(Planner::new(Arc::new(PlannerDirectory))).await
+}
+
+async fn inbox_host_with(
+    planner: Planner,
+) -> Result<(Host, studio_server::runner::JobRunner), Box<dyn std::error::Error>> {
     use studio_notifications::Notifications;
     use studio_ports::fakes::{CollectingNotifier, InMemoryRoster, InMemorySubmissions};
     use studio_ports::identity::EmailAddress;
@@ -482,7 +489,7 @@ async fn inbox_host() -> Result<(Host, studio_server::runner::JobRunner), Box<dy
             EmailAddress::new("nobody@example.org")?,
         )));
     let plugins: Vec<Box<dyn Plugin>> = vec![
-        Box::new(Planner::new(Arc::new(PlannerDirectory))),
+        Box::new(planner),
         Box::new(
             Notifications::new(
                 notifier.clone(),
@@ -869,5 +876,178 @@ async fn taking_a_booked_share_out_of_service_tells_the_student_and_the_mentor()
     .fetch_one(pool)
     .await?;
     assert_eq!(audited, 1);
+    Ok(())
+}
+
+const CLUSTER_TOKEN: &str = "generated-cluster-token";
+
+async fn fake_cluster(
+    nodes: serde_json::Value,
+) -> Result<(ClusterSource, std::path::PathBuf), Box<dyn std::error::Error>> {
+    use axum::http::HeaderMap;
+    use axum::response::IntoResponse;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let app = axum::Router::new().route(
+        "/api/v1/nodes",
+        axum::routing::get(move |headers: HeaderMap| {
+            let nodes = nodes.clone();
+            async move {
+                let wanted = format!("Bearer {CLUSTER_TOKEN}");
+                if headers
+                    .get("authorization")
+                    .and_then(|value| value.to_str().ok())
+                    != Some(wanted.as_str())
+                {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                axum::Json(json!({ "kind": "NodeList", "metadata": {}, "items": nodes }))
+                    .into_response()
+            }
+        }),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let token = std::env::temp_dir().join(format!("host-import-{}", Uuid::now_v7().simple()));
+    std::fs::write(&token, CLUSTER_TOKEN)?;
+    Ok((
+        ClusterSource::Api {
+            url: format!("http://{address}"),
+            token_file: token.clone(),
+            ca_file: None,
+        },
+        token,
+    ))
+}
+
+fn gpu_node(name: &str, count: u32) -> serde_json::Value {
+    json!({
+        "metadata": {"name": name, "labels": {
+            "nvidia.com/gpu.product": "NVIDIA-H100-NVL",
+            "nvidia.com/gpu.memory": "97871",
+            "nvidia.com/gpu.count": count.to_string()
+        }},
+        "spec": {},
+        "status": {
+            "capacity": {"nvidia.com/gpu": count.to_string()},
+            "allocatable": {"nvidia.com/gpu": count.to_string()},
+            "conditions": [{"type": "Ready", "status": "True"}]
+        }
+    })
+}
+
+#[tokio::test]
+async fn only_admins_import_gpus_and_errors_name_the_fix() -> TestResult {
+    let outside = ClusterSource::InCluster {
+        account: std::path::PathBuf::from("/nonexistent"),
+        host: None,
+        port: None,
+    };
+    let plugins: Vec<Box<dyn Plugin>> = vec![Box::new(
+        Planner::new(Arc::new(PlannerDirectory)).importing_from(outside),
+    )];
+    let host = host(plugins).await?;
+    let admin = host.sign_in(Persona::Admin).await?;
+    let mentor = host.sign_in(Persona::Faculty).await?;
+    let student = host.sign_in(Persona::Student).await?;
+    let apply = json!({ "add": ["node-2-g0"] });
+
+    let mentor_previews = host
+        .send_as(&mentor, Method::GET, "/api/planner/gpus/import", None)
+        .await?;
+    let student_applies = host
+        .send_as(
+            &student,
+            Method::POST,
+            "/api/planner/gpus/import",
+            Some(&apply),
+        )
+        .await?;
+    let mentor_applies = host
+        .send_as(
+            &mentor,
+            Method::POST,
+            "/api/planner/gpus/import",
+            Some(&apply),
+        )
+        .await?;
+    let admin_previews = host
+        .send_as(&admin, Method::GET, "/api/planner/gpus/import", None)
+        .await?;
+
+    assert_eq!(mentor_previews.status, StatusCode::FORBIDDEN);
+    assert_eq!(student_applies.status, StatusCode::FORBIDDEN);
+    assert_eq!(mentor_applies.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        admin_previews.status,
+        StatusCode::BAD_GATEWAY,
+        "{}",
+        admin_previews.text
+    );
+    let problem = admin_previews.json()?;
+    assert_eq!(problem["code"], "cluster_not_configured");
+    assert!(
+        problem["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("gpu_import.api_url"))
+    );
+    let gpus: i64 = sqlx::query_scalar("SELECT count(*) FROM planner_gpus")
+        .fetch_one(host.pool())
+        .await?;
+    assert_eq!(gpus, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn admin_imports_from_the_cluster_and_stranded_turns_are_told() -> TestResult {
+    let (source, token) = fake_cluster(json!([gpu_node("node-2", 1)])).await?;
+    let (host, runner) =
+        inbox_host_with(Planner::new(Arc::new(PlannerDirectory)).importing_from(source)).await?;
+    let (mentor, student, _, _) = seeded_lab(&host).await?;
+    let admin = host.sign_in(Persona::Admin).await?;
+
+    let preview = host
+        .send_as(&admin, Method::GET, "/api/planner/gpus/import", None)
+        .await?;
+    assert_eq!(preview.status, StatusCode::OK, "{}", preview.text);
+    let view = preview.json()?;
+    assert_eq!(view["source"], "rancher");
+    assert_eq!(view["added"][0]["id"], "node-2-g0");
+    assert_eq!(view["added"][0]["memoryGb"], 96);
+    assert_eq!(view["missing"][0]["id"], "lab-a");
+    assert_eq!(view["missing"][0]["bookedTurns"], 1);
+
+    let request = json!({ "add": ["node-2-g0"], "retire": ["lab-a"] });
+    let refused = host
+        .send_as(
+            &admin,
+            Method::POST,
+            "/api/planner/gpus/import",
+            Some(&request),
+        )
+        .await?;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+    let applied = host
+        .send_as(
+            &admin,
+            Method::POST,
+            "/api/planner/gpus/import",
+            Some(&json!({
+                "add": ["node-2-g0"],
+                "retire": ["lab-a"],
+                "overrideReason": "Node moved to another rack",
+            })),
+        )
+        .await?;
+    assert_eq!(applied.status, StatusCode::OK, "{}", applied.text);
+    let result = applied.json()?;
+    assert_eq!(result["added"], json!(["node-2-g0"]));
+    assert_eq!(result["retired"], json!(["lab-a"]));
+    let student_told = inbox_of(&host, &runner, student, "decisions.turn_stranded").await?;
+    let mentor_told = inbox_of(&host, &runner, mentor, "decisions.turn_stranded").await?;
+    assert_eq!(student_told.len(), 1);
+    assert_eq!(mentor_told.len(), 1);
+    let _ = std::fs::remove_file(token);
     Ok(())
 }

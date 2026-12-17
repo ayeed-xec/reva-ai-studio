@@ -98,9 +98,10 @@ pub fn compiled_in_with(
             .mail_ready(ports.mail_ready),
         ),
         Box::new(people),
-        Box::new(studio_planner::Planner::new(Arc::new(
-            crate::planner::PlannerDirectory,
-        ))),
+        Box::new(
+            studio_planner::Planner::new(Arc::new(crate::planner::PlannerDirectory))
+                .importing_from(ports.gpu_import.clone()),
+        ),
         Box::new(Releases::bundled()?),
     ])
 }

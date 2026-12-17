@@ -3342,6 +3342,7 @@ dependencies = [
  "async-trait",
  "axum",
  "proptest",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",

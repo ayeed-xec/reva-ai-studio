@@ -19,11 +19,12 @@ fn signed(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
-fn role_text(role: GpuRole) -> &'static str {
+pub(crate) fn role_text(role: GpuRole) -> &'static str {
     match role {
         GpuRole::StudentLab => "student_lab",
         GpuRole::Research => "research",
         GpuRole::AiAnswers => "ai_answers",
+        GpuRole::Unassigned => "unassigned",
     }
 }
 
@@ -32,6 +33,7 @@ fn role_of(text: &str) -> Result<GpuRole, PlannerError> {
         "student_lab" => Ok(GpuRole::StudentLab),
         "research" => Ok(GpuRole::Research),
         "ai_answers" => Ok(GpuRole::AiAnswers),
+        "unassigned" => Ok(GpuRole::Unassigned),
         other => Err(PlannerError::Invalid(format!("unknown GPU role {other}"))),
     }
 }
@@ -252,6 +254,17 @@ async fn write_shares(
     Ok(())
 }
 
+fn assigned_shares(
+    before: &Gpu,
+    form: &GpuForm,
+    settings: &PlannerSettings,
+) -> Result<Option<Vec<u32>>, PlannerError> {
+    if before.role != GpuRole::Unassigned || form.role == GpuRole::Unassigned {
+        return Ok(None);
+    }
+    planned_shares(form.role, form.memory_gb, settings).map(Some)
+}
+
 pub async fn edit(
     ctx: Ctx<'_>,
     actor: Actor,
@@ -271,6 +284,7 @@ pub async fn edit(
             "Another GPU already uses this node and GPU number.".to_owned(),
         ));
     }
+    let assigned = assigned_shares(&before, form, &settings)?;
     let memory_changed = before.memory_gb != form.memory_gb;
     if memory_changed {
         let in_use: u32 = before
@@ -313,6 +327,13 @@ pub async fn edit(
     .execute(&mut *transaction)
     .await?;
     let mut notes = Vec::new();
+    if let Some(sizes) = &assigned {
+        write_shares(&mut transaction, id, sizes).await?;
+        notes.push(format!(
+            "made {} shares on GPU {id} as the planning settings say",
+            sizes.len()
+        ));
+    }
     if before.role != form.role {
         notes.push(format!(
             "changed GPU {id} role: {} became {}",
