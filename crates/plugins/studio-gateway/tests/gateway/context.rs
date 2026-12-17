@@ -107,7 +107,7 @@ async fn a_prompt_that_leaves_too_little_room_is_refused_before_it_reaches_the_m
         message.contains("131072 tokens the model reads at once"),
         "{message}"
     );
-    assert!(backend.chats().is_empty());
+    assert_eq!(sent_max_tokens(&backend), None);
     Ok(())
 }
 
@@ -140,7 +140,7 @@ async fn the_chat_page_refuses_a_question_too_long_for_the_model_plainly() -> Te
         matches!(&refused, Some(MeteringError::PromptTooLong(message)) if message.contains("Shorten it")),
         "{refused:?}"
     );
-    assert!(backend.chats().is_empty());
+    assert_eq!(sent_max_tokens(&backend), None);
     Ok(())
 }
 
