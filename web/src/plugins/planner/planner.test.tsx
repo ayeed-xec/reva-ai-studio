@@ -700,7 +700,7 @@ describe('attendance per student and in bulk', () => {
         rows: [{ userId: ben, present: false, completed: false, correctedBy: null }],
       },
     ]);
-    expect(screen.getByText(/^Confirmed by Generated mentor/)).toBeInTheDocument();
+    expect(screen.getByText(/^Mentor confirmed: Generated mentor, /)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm Ben Generated' })).toBeDisabled();
     expect(
       screen.getByRole('button', { name: 'Return Ben Generated to automatic' }),

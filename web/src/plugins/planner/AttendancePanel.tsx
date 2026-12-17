@@ -47,7 +47,7 @@ const actionWords: Record<AttendanceRowAction, string> = {
 
 function source(row: AttendanceRow): string {
   if (row.confirmedAt !== null) {
-    return `Confirmed by ${row.confirmedByName ?? 'mentor'} ${formatDateTime(row.confirmedAt)}`;
+    return `Mentor confirmed: ${row.confirmedByName ?? 'mentor'}, ${formatDateTime(row.confirmedAt)}`;
   }
   if (row.correctedBy !== null) {
     return `Corrected by ${row.correctedByName ?? 'mentor'} (automatic: ${statusWords[row.autoStatus].label})`;
