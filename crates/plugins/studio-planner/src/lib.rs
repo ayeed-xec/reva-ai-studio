@@ -170,6 +170,11 @@ impl Plugin for Planner {
                     .layer(wired.clone()),
             )
             .route(
+                "/reservations/{id}/attendance/rows",
+                BOOK,
+                post(live_http::mark_rows).layer(wired.clone()),
+            )
+            .route(
                 "/messages",
                 VIEW,
                 get(live_http::my_messages).layer(wired.clone()),

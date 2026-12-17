@@ -357,6 +357,11 @@ pub struct AttendanceRow {
     pub submitted: bool,
     pub note: String,
     pub corrected_by: Option<Uuid>,
+    pub corrected_by_name: Option<String>,
+    pub confirmed_by: Option<Uuid>,
+    pub confirmed_by_name: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub confirmed_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -392,6 +397,39 @@ pub struct AttendanceUpdate {
     pub entries: Vec<AttendanceEntry>,
     #[serde(default)]
     pub confirm: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RowAction {
+    Confirm,
+    Present,
+    Absent,
+    Automatic,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowSeen {
+    pub user_id: Uuid,
+    pub present: bool,
+    pub completed: bool,
+    pub corrected_by: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowsRequest {
+    pub action: RowAction,
+    pub rows: Vec<RowSeen>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowsOutcome {
+    pub attendance: Attendance,
+    pub changed: Vec<Uuid>,
+    pub kept: Vec<Uuid>,
 }
 
 #[cfg(test)]

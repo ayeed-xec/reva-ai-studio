@@ -13,7 +13,7 @@ use crate::http::Wired;
 use crate::live::store;
 use crate::live::{
     Attendance, AttendanceUpdate, ClassSummary, LiveClass, LiveMessage, MessageRequest,
-    MinutesRequest, SwapRequest,
+    MinutesRequest, RowsOutcome, RowsRequest, SwapRequest,
 };
 use crate::service::{self, Actor, Ctx, PracticeSummary};
 
@@ -188,6 +188,24 @@ pub(crate) async fn save_attendance(
         actor(&caller),
         id,
         &update,
+        state.clock.now(),
+    )
+    .await
+    .map(Json)
+}
+
+pub(crate) async fn mark_rows(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<RowsRequest>,
+) -> Result<Json<RowsOutcome>, PlannerError> {
+    store::mark_rows(
+        ctx(&state, &wiring),
+        actor(&caller),
+        id,
+        &request,
         state.clock.now(),
     )
     .await
