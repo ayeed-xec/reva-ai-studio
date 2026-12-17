@@ -8,11 +8,12 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
-use studio_auth::persona::Persona;
+use sqlx::PgPool;
+use studio_auth::error::AuthError;
 use studio_auth::service as people;
 use studio_auth::user::UserSummary;
 use studio_cluster::rancher::User;
-use studio_plugin::{Caller, PluginState};
+use studio_plugin::{Caller, Permission, PluginState};
 use uuid::Uuid;
 
 pub(crate) use actions::{
@@ -104,7 +105,7 @@ pub(crate) async fn switch(
     let action = match (switch.on, account(&rancher, &username)) {
         (true, None) => Action::AddUser {
             display_name: person.display_name.clone(),
-            roles: project_roles(person),
+            roles: project_roles(state.db.pool(), person).await?,
             username,
         },
         (true, Some(existing)) if !is_active(existing) => Action::ActivateUser { username },
@@ -147,15 +148,17 @@ pub fn cluster_username(person: &UserSummary) -> Option<String> {
     valid_group(&name).then_some(name)
 }
 
-fn project_roles(person: &UserSummary) -> Vec<ProjectRole> {
-    if person.holds(Persona::Researcher) {
+async fn project_roles(pool: &PgPool, person: &UserSummary) -> Result<Vec<ProjectRole>, AuthError> {
+    let finetune = people::roles_granting(pool, Permission::COMPUTE_RESEARCH_FINETUNE).await?;
+    let research = people::roles_granting(pool, Permission::COMPUTE_RESEARCH).await?;
+    Ok(if person.holds_any(&finetune) {
         vec![
             ProjectRole::InferenceResearcher,
             ProjectRole::FinetuneResearcher,
         ]
-    } else if person.holds(Persona::Faculty) || person.holds(Persona::Admin) {
+    } else if person.holds_any(&research) {
         vec![ProjectRole::InferenceResearcher]
     } else {
         vec![ProjectRole::InferenceStudent]
-    }
+    })
 }

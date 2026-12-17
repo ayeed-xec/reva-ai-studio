@@ -51,30 +51,6 @@ pub struct BatchRule {
 #[error("{0}")]
 pub struct PolicyError(String);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Persona {
-    Admin,
-    Faculty,
-    Researcher,
-    Student,
-}
-
-impl Persona {
-    pub fn of(roles: &[String]) -> Self {
-        let held = |key: &str| roles.iter().any(|role| role.eq_ignore_ascii_case(key));
-        if held("admin") {
-            Self::Admin
-        } else if held("faculty") {
-            Self::Faculty
-        } else if held("researcher") {
-            Self::Researcher
-        } else {
-            Self::Student
-        }
-    }
-}
-
 impl BatchRule {
     pub fn everyone() -> Self {
         Self {

@@ -1,9 +1,10 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::persona::Persona;
-use crate::roles::HeldRole;
+use crate::roles::{HeldRole, RoleId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[serde(transparent)]
@@ -43,9 +44,7 @@ pub struct UserSummary {
 
 impl UserSummary {
     #[must_use]
-    pub fn holds(&self, persona: Persona) -> bool {
-        self.roles
-            .iter()
-            .any(|role| role.key.as_str() == persona.key())
+    pub fn holds_any(&self, roles: &HashSet<RoleId>) -> bool {
+        self.roles.iter().any(|role| roles.contains(&role.id))
     }
 }

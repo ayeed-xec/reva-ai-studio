@@ -141,12 +141,12 @@ export const featureCards: FeatureCard[] = [
     saved: null,
     policies: [
       {
-        key: "booking.students_see",
-        label: "Students can book GPUs",
-        help: "When off, students no longer see booking. Researchers and faculty keep it.",
+        key: "booking.aidaptiv",
+        label: "Researchers can book aiDAPTIV sessions",
+        help: "Lets researchers with cluster access choose an aiDAPTIV session when they book.",
         kind: "flag",
-        default: true,
-        value: true,
+        default: false,
+        value: false,
       },
     ],
   },

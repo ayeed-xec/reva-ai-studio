@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { QueryStatus } from "../../shell/QueryStatus";
 import { Kpi, KpiRow } from "../../ui/Kpi";
 import { Panel } from "../../ui/Panel";
-import { overviewQuery, type MonitoringOverview } from "./api";
+import { overviewQuery, servingBoardQuery, type MonitoringOverview } from "./api";
 import { clockTime, percent, reading, share } from "./format";
 import { ProblemNotice } from "./ProblemNotice";
+import { waitingLine } from "./ServingPanel";
 
 function gauge(used: number | null, total: number | null) {
   return used === null || total === null || total <= 0 ? undefined : { value: used, max: total };
@@ -22,6 +23,19 @@ function Notes({ notes }: { notes: readonly string[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function RequestsWaiting() {
+  const serving = useQuery(servingBoardQuery);
+  const line = waitingLine(serving.data?.models ?? []);
+  if (line === null) {
+    return null;
+  }
+  return (
+    <p role="status" className="rounded-box bg-warn-bg px-3 py-2 text-sm text-warn">
+      {line}
+    </p>
   );
 }
 
@@ -60,6 +74,7 @@ function Summary({ overview }: { overview: MonitoringOverview }) {
           detail="All nodes, last 5 minutes"
         />
       </KpiRow>
+      <RequestsWaiting />
       <Notes notes={overview.notes} />
       <p className="text-xs text-muted">Read at {clockTime(overview.read_at)}</p>
     </div>

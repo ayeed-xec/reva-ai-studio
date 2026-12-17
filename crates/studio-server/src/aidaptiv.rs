@@ -1,13 +1,13 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use sqlx::PgPool;
-use studio_auth::persona::Persona;
+use studio_auth::roles::RoleId;
 use studio_auth::user::UserSummary;
 use studio_booking::aidaptiv::{AccountError, ClusterAccount, ClusterAccounts, Standing};
 use studio_cluster::rancher::{RancherClient, User};
 use studio_clusterops::{cluster_username, is_active};
-use studio_plugin::UserId;
-
-const RESEARCH_PERSONAS: [Persona; 3] = [Persona::Researcher, Persona::Faculty, Persona::Admin];
+use studio_plugin::{Permission, UserId};
 
 pub struct RancherAccounts {
     pool: PgPool,
@@ -26,10 +26,14 @@ impl ClusterAccounts for RancherAccounts {
         let everyone = studio_auth::service::users(&self.pool)
             .await
             .map_err(|error| AccountError::Unavailable(error.to_string()))?;
-        if researcher(&everyone, holder).is_none() {
+        let research =
+            studio_auth::service::roles_granting(&self.pool, Permission::COMPUTE_RESEARCH)
+                .await
+                .map_err(|error| AccountError::Unavailable(error.to_string()))?;
+        if researcher(&everyone, holder, &research).is_none() {
             return Ok(Standing::NotResearcher);
         }
-        let Some(username) = research_username(&everyone, holder) else {
+        let Some(username) = research_username(&everyone, holder, &research) else {
             return Ok(Standing::NoClusterAccess);
         };
         let rancher = self
@@ -41,18 +45,24 @@ impl ClusterAccounts for RancherAccounts {
     }
 }
 
-fn researcher(everyone: &[UserSummary], holder: UserId) -> Option<&UserSummary> {
+fn researcher<'a>(
+    everyone: &'a [UserSummary],
+    holder: UserId,
+    research: &HashSet<RoleId>,
+) -> Option<&'a UserSummary> {
     everyone.iter().find(|person| {
         person.id.as_uuid() == holder.as_uuid()
             && person.disabled_at.is_none()
-            && RESEARCH_PERSONAS
-                .into_iter()
-                .any(|persona| person.holds(persona))
+            && person.holds_any(research)
     })
 }
 
-fn research_username(everyone: &[UserSummary], holder: UserId) -> Option<String> {
-    let person = researcher(everyone, holder)?;
+fn research_username(
+    everyone: &[UserSummary],
+    holder: UserId,
+    research: &HashSet<RoleId>,
+) -> Option<String> {
+    let person = researcher(everyone, holder, research)?;
     let username = cluster_username(person)?;
     let shared = everyone.iter().any(|other| {
         other.id != person.id && cluster_username(other).as_deref() == Some(username.as_str())
@@ -74,7 +84,7 @@ fn standing(username: &str, rancher: &[User]) -> Standing {
 
 #[cfg(test)]
 mod tests {
-    use studio_auth::roles::{HeldRole, RoleId, RoleKey};
+    use studio_auth::roles::{HeldRole, RoleKey};
     use time::OffsetDateTime;
     use uuid::Uuid;
 
@@ -99,6 +109,13 @@ mod tests {
         })
     }
 
+    fn research(people: &[&UserSummary]) -> HashSet<RoleId> {
+        people
+            .iter()
+            .flat_map(|person| person.roles.iter().map(|role| role.id))
+            .collect()
+    }
+
     fn holder(person: &UserSummary) -> UserId {
         UserId::from_uuid(person.id.as_uuid())
     }
@@ -119,7 +136,7 @@ mod tests {
         let everyone = [priya.clone()];
 
         assert_eq!(
-            research_username(&everyone, holder(&priya)).as_deref(),
+            research_username(&everyone, holder(&priya), &research(&[&priya])).as_deref(),
             Some("priya")
         );
         assert_eq!(
@@ -138,11 +155,11 @@ mod tests {
     }
 
     #[test]
-    fn students_are_never_offered_aidaptiv() -> TestResult {
+    fn people_without_research_compute_are_never_offered_aidaptiv() -> TestResult {
         let student = person("asha@reva.edu.in", "student")?;
         let everyone = [student.clone()];
 
-        assert!(researcher(&everyone, holder(&student)).is_none());
+        assert!(researcher(&everyone, holder(&student), &HashSet::new()).is_none());
         Ok(())
     }
 
@@ -150,10 +167,11 @@ mod tests {
     fn two_people_who_would_share_a_cluster_account_get_none() -> TestResult {
         let first = person("ravi@reva.edu.in", "researcher")?;
         let second = person("ravi@alumni.reva.edu.in", "faculty")?;
+        let research = research(&[&first, &second]);
         let everyone = [first.clone(), second];
 
-        assert!(researcher(&everyone, holder(&first)).is_some());
-        assert!(research_username(&everyone, holder(&first)).is_none());
+        assert!(researcher(&everyone, holder(&first), &research).is_some());
+        assert!(research_username(&everyone, holder(&first), &research).is_none());
         Ok(())
     }
 }

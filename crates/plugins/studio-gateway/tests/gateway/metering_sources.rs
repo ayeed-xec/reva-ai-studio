@@ -4,7 +4,9 @@ use std::num::NonZeroU32;
 use axum::http::{Method, StatusCode};
 use futures::StreamExt;
 use serde_json::json;
-use studio_ports::inference::{ChatMessage, ChatRequest, ModelId, Role, StreamEvent, Tier};
+use studio_ports::inference::{
+    ChatMessage, ChatRequest, ModelId, Role, StreamEvent, Thinking, Tier,
+};
 use studio_ports::metering::MeteredChat;
 use uuid::Uuid;
 
@@ -33,6 +35,7 @@ pub async fn chat_page(lab: &Lab, user: Uuid, text: &str, max: u32) -> Result<u3
                         images: Vec::new(),
                     }],
                     max_tokens: NonZeroU32::new(max).ok_or("max must be positive")?,
+                    thinking: Thinking::Off,
                 },
             },
         )

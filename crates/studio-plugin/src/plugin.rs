@@ -4,8 +4,8 @@ use futures::future::BoxFuture;
 use studio_db::Db;
 
 use crate::{
-    Clock, Event, EventBus, Features, JobHandler, JobQueue, Permission, Persona, Policy,
-    PolicyField, Routes, Subscription,
+    Clock, Event, EventBus, Features, JobHandler, JobQueue, Permission, Policy, PolicyField,
+    Routes, Subscription,
 };
 
 pub type WorkCheck = BoxFuture<'static, Result<Vec<String>, String>>;
@@ -120,7 +120,7 @@ pub trait Plugin: Send + Sync + 'static {
         &[]
     }
 
-    fn withheld(&self, _policy: &Policy, _persona: Persona) -> Vec<Permission> {
+    fn withheld(&self, _policy: &Policy) -> Vec<Permission> {
         Vec::new()
     }
 

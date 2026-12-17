@@ -23,7 +23,7 @@ const experiments = [
   { title: 'Train on the GPU', device: 'gpu', minutes: '20', help: 'off', marks: '20' },
 ];
 
-test('mentor signs in and sees the mentor menu', async (t) => {
+test('mentor signs in and sees the teaching pages first, then every other page they may open', async (t) => {
   await withPage(mentor(), t, async (page) => {
     const menu = await menuOf(page);
     assert.deepEqual(menu.main, [
@@ -35,6 +35,9 @@ test('mentor signs in and sees the mentor menu', async (t) => {
       'Grading',
       'Reports',
       'My account',
+      'My notebooks',
+      'AI chat',
+      'AI models',
     ]);
     assert.deepEqual(menu.advanced, []);
   });
