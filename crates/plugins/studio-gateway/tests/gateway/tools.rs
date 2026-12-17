@@ -649,7 +649,8 @@ async fn tools_too_long_for_the_prompt_cap_are_refused_with_what_to_do() -> Test
 }
 
 #[tokio::test]
-async fn earlier_turns_are_left_out_with_their_tool_results_never_apart_from_them() -> TestResult {
+async fn an_earlier_question_leaves_with_its_tool_calls_their_results_and_its_answer() -> TestResult
+{
     let (lab, backend) = agents(backend()?).await?;
     caps(&lab, 40, 128).await?;
     let long = "z".repeat(120);
@@ -662,6 +663,8 @@ async fn earlier_turns_are_left_out_with_their_tool_results_never_apart_from_the
                 { "id": "call-a", "type": "function", "function": { "name": "read_file", "arguments": "{}" } }
             ] },
             { "role": "tool", "tool_call_id": "call-a", "content": long },
+            { "role": "assistant", "content": "Done." },
+            { "role": "user", "content": "And now?" },
             { "role": "assistant", "content": "", "tool_calls": [
                 { "id": "call-b", "type": "function", "function": { "name": "read_file", "arguments": "{}" } }
             ] },
@@ -678,6 +681,7 @@ async fn earlier_turns_are_left_out_with_their_tool_results_never_apart_from_the
         sent[0].messages,
         vec![
             said(Role::System, "Be brief."),
+            said(Role::User, "And now?"),
             ToolChatMessage::Calls {
                 content: String::new(),
                 calls: vec![ToolCall {
@@ -692,6 +696,145 @@ async fn earlier_turns_are_left_out_with_their_tool_results_never_apart_from_the
             },
         ]
     );
+    Ok(())
+}
+
+fn call(id: &str, name: &str, arguments: &str) -> Value {
+    json!({ "id": id, "type": "function", "function": { "name": name, "arguments": arguments } })
+}
+
+fn agent_exchange(number: usize, finished: bool) -> Vec<Value> {
+    let read = format!("{{\"path\": \"src/file_{number:02}.rs\"}}");
+    let mut exchange = vec![
+        json!({ "role": "user", "content": format!("Task {number:02}: {}", "q".repeat(31)) }),
+        json!({ "role": "assistant", "content": "", "tool_calls": [
+            call(&format!("call-{number:02}-a"), "read_file", &read),
+            call(&format!("call-{number:02}-b"), "read_file", &read)
+        ] }),
+        json!({ "role": "tool", "tool_call_id": format!("call-{number:02}-a"), "content": "a".repeat(400) }),
+        json!({ "role": "tool", "tool_call_id": format!("call-{number:02}-b"), "content": "b".repeat(400) }),
+    ];
+    if finished {
+        exchange.extend([
+            json!({ "role": "assistant", "content": null, "tool_calls": [
+                call(&format!("call-{number:02}-c"), "bash", "{\"command\": \"cargo test\"}")
+            ] }),
+            json!({ "role": "tool", "tool_call_id": format!("call-{number:02}-c"), "content": "c".repeat(200) }),
+            json!({ "role": "assistant", "content": format!("Done {number:02}: {}", "d".repeat(71)) }),
+        ]);
+    }
+    exchange
+}
+
+fn well_formed(messages: &[ToolChatMessage]) -> Result<(), Failure> {
+    let mut awaited: Vec<String> = Vec::new();
+    let mut before: Option<&ToolChatMessage> = None;
+    let mut opened = false;
+    for message in messages {
+        match message {
+            ToolChatMessage::Result { call_id, .. } => {
+                let place = awaited
+                    .iter()
+                    .position(|id| id == call_id)
+                    .ok_or_else(|| format!("the result of {call_id} has no call before it"))?;
+                awaited.remove(place);
+            }
+            other => {
+                if let Some(id) = awaited.first() {
+                    return Err(format!("the call {id} has no result after it").into());
+                }
+                match other {
+                    ToolChatMessage::Text(text) if text.role == Role::System => {}
+                    ToolChatMessage::Text(text) if text.role == Role::User => {
+                        if matches!(before, Some(ToolChatMessage::Text(last)) if last.role == Role::User)
+                        {
+                            return Err("two user messages follow each other".into());
+                        }
+                        opened = true;
+                    }
+                    _ if !opened => {
+                        return Err("the history opens with an assistant message".into());
+                    }
+                    ToolChatMessage::Calls { calls, .. } => {
+                        awaited = calls.iter().map(|call| call.id.clone()).collect();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if !matches!(message, ToolChatMessage::Text(text) if text.role == Role::System) {
+            before = Some(message);
+        }
+    }
+    match awaited.first() {
+        Some(id) => Err(format!("the call {id} has no result after it").into()),
+        None => Ok(()),
+    }
+}
+
+#[tokio::test]
+async fn a_long_coding_session_loses_whole_earlier_exchanges_and_nothing_is_left_dangling()
+-> TestResult {
+    let (lab, backend) = agents(backend()?).await?;
+    caps(&lab, 1_000, 128).await?;
+    let mut messages = vec![json!({ "role": "system", "content": "s".repeat(40) })];
+    for number in 0..12 {
+        messages.extend(agent_exchange(number, true));
+    }
+    messages.extend(agent_exchange(12, false));
+    let sent_by_the_client = messages.len();
+    let body = json!({
+        "model": MODEL,
+        "messages": messages,
+        "tools": [tool_named("read_file"), tool_named("bash")]
+    });
+
+    let reply = lab.ask(&student(), &body, None).await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(sent_by_the_client, 1 + 12 * 7 + 4);
+    let sent = backend.tool_chats();
+    let kept = &sent[0].messages;
+    well_formed(kept)?;
+    assert_eq!(kept.len(), 1 + 2 * 7 + 4, "{kept:?}");
+    assert_eq!(kept[0], said(Role::System, &"s".repeat(40)));
+    let questions: Vec<&str> = kept
+        .iter()
+        .filter_map(|message| match message {
+            ToolChatMessage::Text(text) if text.role == Role::User => text.content.get(..7),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(questions, ["Task 10", "Task 11", "Task 12"]);
+    assert_eq!(
+        kept.last(),
+        Some(&ToolChatMessage::Result {
+            call_id: "call-12-b".to_owned(),
+            content: "b".repeat(400),
+        })
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_checker_of_a_well_formed_history_catches_each_way_it_can_break() -> TestResult {
+    let calls = ToolChatMessage::Calls {
+        content: String::new(),
+        calls: vec![read_call()],
+    };
+    let result = ToolChatMessage::Result {
+        call_id: "call-read-1".to_owned(),
+        content: "text".to_owned(),
+    };
+    let user = said(Role::User, "Hi");
+
+    assert!(well_formed(&[user.clone(), calls.clone(), result.clone()]).is_ok());
+    assert!(well_formed(&[user.clone(), result.clone()]).is_err());
+    assert!(well_formed(&[user.clone(), calls.clone()]).is_err());
+    assert!(well_formed(&[user.clone(), calls.clone(), user.clone()]).is_err());
+    assert!(well_formed(&[calls, result]).is_err());
+    assert!(well_formed(&[said(Role::Assistant, "Hello"), user.clone()]).is_err());
+    assert!(well_formed(&[user.clone(), user]).is_err());
     Ok(())
 }
 

@@ -120,8 +120,8 @@ impl Turn for ToolChatMessage {
         matches!(self, Self::Text(message) if message.always_kept())
     }
 
-    fn answers_the_turn_before(&self) -> bool {
-        matches!(self, Self::Result { .. })
+    fn opens_an_exchange(&self) -> bool {
+        matches!(self, Self::Text(message) if message.opens_an_exchange())
     }
 }
 
