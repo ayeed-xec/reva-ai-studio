@@ -141,6 +141,12 @@ pub(crate) fn routes() -> Routes<Settings> {
         .route("/sign-in", manage, get(sign_in::view).put(sign_in::save))
         .route("/sign-in/test", manage, post(sign_in::test))
         .route("/sign-in/turn-on", manage, post(sign_in::turn_on))
+        .route("/sign-in/rules", manage, put(sign_in::save_rules))
+        .route(
+            "/sign-in/groups/{group}",
+            manage,
+            put(sign_in::map_group).delete(sign_in::unmap_group),
+        )
         .route("/connections", manage, get(connections::list))
         .route("/connections/{connection}", manage, put(connections::save))
         .route(

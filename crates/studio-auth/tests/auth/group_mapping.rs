@@ -4,7 +4,10 @@ use axum::response::IntoResponse;
 use std::collections::BTreeSet;
 use studio_auth::config::IdentityConfig;
 use studio_auth::error::AuthError;
-use studio_auth::groups::{Admission, GroupClaim, UnmappedAccount};
+use studio_auth::groups::{
+    AcceptedDomains, Admission, GroupClaim, INFERENCE_ONLY, InvalidDomain, SignInRules,
+    UnmappedAccount,
+};
 
 use studio_auth::persona::Persona;
 use studio_auth::roles::RoleKey;
@@ -43,7 +46,7 @@ fn maps_each_configured_group_to_its_role() -> TestResult {
 
     for (group, persona) in cases {
         assert_eq!(
-            admission.roles_for(&listed(&[group]))?,
+            admission.roles_for(&listed(&[group]), None)?,
             Some(keys(&[persona])),
             "{group}"
         );
@@ -55,39 +58,31 @@ fn maps_each_configured_group_to_its_role() -> TestResult {
 fn ignores_directory_groups_that_are_not_configured() -> TestResult {
     let admission = admission(STUDENT_GROUPS)?;
 
-    let roles = admission.roles_for(&listed(&[
-        "fixture-group-unrelated",
-        "fixture-group-students",
-    ]))?;
+    let roles = admission.roles_for(
+        &listed(&["fixture-group-unrelated", "fixture-group-students"]),
+        None,
+    )?;
 
     assert_eq!(roles, Some(keys(&[Persona::Student])));
     Ok(())
 }
 
 #[test]
-fn refuses_an_unmapped_group_and_names_who_to_contact() -> TestResult {
+fn an_account_in_no_mapped_group_is_admitted_with_no_group_role() -> TestResult {
     let admission = admission(STUDENT_GROUPS)?;
 
-    let refused = admission
-        .roles_for(&listed(&["fixture-group-unrelated"]))
-        .err()
-        .ok_or("an unmapped group was admitted")?;
+    let roles = admission.roles_for(&listed(&["fixture-group-unrelated"]), None)?;
 
-    assert_eq!(refused.reason, UnmappedAccount::NoMappedGroup);
-    assert_eq!(
-        refused.to_string(),
-        "Sign-in refused: your account is not in any group that REVA AI Studio gives access to. \
-         Contact the RACE lab office to be given access."
-    );
+    assert_eq!(roles, Some(BTreeSet::new()));
     Ok(())
 }
 
 #[tokio::test]
-async fn an_unmapped_account_is_answered_with_forbidden_and_the_contact() -> TestResult {
+async fn a_refused_account_is_answered_with_forbidden_and_the_contact() -> TestResult {
     let refused = admission(STUDENT_GROUPS)?
-        .roles_for(&listed(&[]))
+        .roles_for(&GroupClaim::TooManyToList, None)
         .err()
-        .ok_or("an account without groups was admitted")?;
+        .ok_or("an overflowing group claim was admitted")?;
 
     let response = AuthError::from(refused).into_response();
 
@@ -100,13 +95,141 @@ async fn an_unmapped_account_is_answered_with_forbidden_and_the_contact() -> Tes
 }
 
 #[test]
+fn groups_mapped_in_the_studio_replace_the_ones_in_the_configuration_file() -> TestResult {
+    let admission = admission(STUDENT_GROUPS)?;
+    let stored = oidc_config(FIXTURE_ISSUER, r#""fixture-group-students" = "faculty""#)?.groups;
+    let claim = listed(&["fixture-group-students"]);
+
+    assert_eq!(
+        admission.roles_for(&claim, stored.as_ref())?,
+        Some(keys(&[Persona::Faculty]))
+    );
+    assert_eq!(
+        admission.roles_for(&claim, None)?,
+        Some(keys(&[Persona::Student]))
+    );
+    Ok(())
+}
+
+fn domains(entered: &[&str]) -> Result<AcceptedDomains, InvalidDomain> {
+    AcceptedDomains::try_from(
+        entered
+            .iter()
+            .map(|domain| (*domain).to_owned())
+            .collect::<Vec<_>>(),
+    )
+}
+
+#[test]
+fn only_the_whole_domain_after_the_at_sign_is_matched() {
+    let accepted = SignInRules::default().accepted_domains;
+
+    for email in [
+        "asha@reva.edu.in",
+        "Asha.Rao@REVA.EDU.IN",
+        "ravi@race.reva.edu.in",
+        "ravi@Race.Reva.Edu.In",
+    ] {
+        assert!(accepted.accepts(email), "{email}");
+    }
+    for email in [
+        "asha@evilreva.edu.in",
+        "asha@reva.edu.in.example.com",
+        "asha@cs.reva.edu.in",
+        "asha@reva.edu.in.",
+        "asha@reva.edu",
+        "asha@example.com@reva.edu.in",
+        "asha@reva.edu.in@example.com",
+        "@reva.edu.in",
+        "reva.edu.in",
+        "asha",
+        "",
+    ] {
+        assert!(!accepted.accepts(email), "{email}");
+    }
+}
+
+#[test]
+fn the_built_in_rules_accept_the_two_university_domains_and_give_inference_only() {
+    let rules = SignInRules::default();
+
+    assert_eq!(
+        rules.accepted_domains.as_slice(),
+        ["reva.edu.in", "race.reva.edu.in"]
+    );
+    assert_eq!(rules.default_role, INFERENCE_ONLY);
+}
+
+#[test]
+fn an_empty_list_of_domains_restricts_nobody() -> TestResult {
+    let nobody_refused = domains(&[])?;
+    let admission = admission(STUDENT_GROUPS)?;
+
+    assert!(nobody_refused.accepts("anyone@example.com"));
+    admission.accept_email(&nobody_refused, Some("anyone@example.com"), false)?;
+    admission.accept_email(&nobody_refused, None, false)?;
+    Ok(())
+}
+
+#[test]
+fn entered_domains_are_tidied_and_malformed_ones_are_rejected() -> TestResult {
+    let tidied = domains(&[" @REVA.edu.in ", "", "reva.edu.in", "race.reva.edu.in"])?;
+
+    assert_eq!(tidied.as_slice(), ["reva.edu.in", "race.reva.edu.in"]);
+    for malformed in [
+        "reva",
+        "asha@reva.edu.in",
+        "reva..edu.in",
+        "-reva.edu.in",
+        "re va.edu.in",
+        "*.reva.edu.in",
+    ] {
+        assert_eq!(
+            domains(&[malformed]),
+            Err(InvalidDomain::Malformed(malformed.to_owned())),
+            "{malformed}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn an_email_outside_the_accepted_domains_is_refused_in_plain_words() -> TestResult {
+    let admission = admission(STUDENT_GROUPS)?;
+    let accepted = SignInRules::default().accepted_domains;
+
+    admission.accept_email(&accepted, Some("asha@reva.edu.in"), true)?;
+    let outside = admission
+        .accept_email(&accepted, Some("asha@evilreva.edu.in"), true)
+        .err()
+        .ok_or("a look-alike domain was accepted")?;
+    let missing = admission
+        .accept_email(&accepted, None, true)
+        .err()
+        .ok_or("an account without an email was accepted")?;
+    let unconfirmed = admission
+        .accept_email(&accepted, Some("asha@reva.edu.in"), false)
+        .err()
+        .ok_or("an unconfirmed email was accepted")?;
+
+    assert_eq!(
+        outside.to_string(),
+        "Sign-in refused: REVA AI Studio accepts only email addresses ending in \
+         @reva.edu.in or @race.reva.edu.in. Contact the RACE lab office to be given access."
+    );
+    assert_eq!(missing.reason, outside.reason);
+    assert_eq!(unconfirmed.reason, UnmappedAccount::EmailNotConfirmed);
+    Ok(())
+}
+
+#[test]
 fn an_account_in_two_mapped_groups_is_given_both_roles() -> TestResult {
     let admission = admission(ALL_GROUPS)?;
 
-    let roles = admission.roles_for(&listed(&[
-        "fixture-group-faculty",
-        "fixture-group-students",
-    ]))?;
+    let roles = admission.roles_for(
+        &listed(&["fixture-group-faculty", "fixture-group-students"]),
+        None,
+    )?;
 
     assert_eq!(roles, Some(keys(&[Persona::Student, Persona::Faculty])));
     Ok(())
@@ -115,7 +238,7 @@ fn an_account_in_two_mapped_groups_is_given_both_roles() -> TestResult {
 #[test]
 fn refuses_an_account_whose_groups_overflow_the_token() -> TestResult {
     let refused = admission(ALL_GROUPS)?
-        .roles_for(&GroupClaim::TooManyToList)
+        .roles_for(&GroupClaim::TooManyToList, None)
         .err()
         .ok_or("an overflowing group claim was admitted")?;
 
@@ -159,8 +282,8 @@ access_contact = "the RACE lab office"
     };
     let admission = Admission::new(oidc.groups, oidc.access_contact);
 
-    assert_eq!(admission.roles_for(&listed(&[]))?, None);
-    assert_eq!(admission.roles_for(&GroupClaim::TooManyToList)?, None);
+    assert_eq!(admission.roles_for(&listed(&[]), None)?, None);
+    assert_eq!(admission.roles_for(&GroupClaim::TooManyToList, None)?, None);
     Ok(())
 }
 

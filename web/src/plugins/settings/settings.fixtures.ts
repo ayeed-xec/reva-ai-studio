@@ -6,6 +6,7 @@ import type {
   FeatureCard,
   LangfuseView,
   SignInDraft,
+  SignInRules,
   SignInSettingsView,
 } from "./api";
 
@@ -40,6 +41,19 @@ export const settingsNav: ShellNav = {
 
 const saved = { saved_at: "2026-12-01T09:00:00Z", saved_by: "Lakshmi Anand" };
 
+export const signInRules: SignInRules = {
+  accepted_domains: ["reva.edu.in", "race.reva.edu.in"],
+  default_role: "inference_only",
+  roles: [
+    { key: "admin", name: "Admin" },
+    { key: "faculty", name: "Faculty" },
+    { key: "inference_only", name: "Inference only" },
+    { key: "student", name: "Student" },
+  ],
+  groups: [],
+  file_groups: [],
+};
+
 export const fromFile: SignInSettingsView = {
   redirect_uri: "https://studio.example.edu/api/auth/oidc/callback",
   emergency_admin: "studio.emergency",
@@ -51,6 +65,7 @@ export const fromFile: SignInSettingsView = {
   },
   file: { mode: "local", issuer: null, client_id: null, access_contact: null },
   draft: null,
+  rules: signInRules,
 };
 
 export const entraDraft: SignInDraft = {

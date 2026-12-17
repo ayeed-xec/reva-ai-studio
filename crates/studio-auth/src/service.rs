@@ -1,16 +1,17 @@
+use std::collections::BTreeSet;
+
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use tracing::warn;
 use url::Url;
 
 use crate::error::AuthError;
-use crate::groups::Admission;
+use crate::groups::{self, Admission, INFERENCE_ONLY, SignInRules, UnmappedAccount};
 use crate::local::{self, MIN_PASSWORD_CHARS, NewLocalAccount};
 use crate::oidc::id_token::VerifiedIdentity;
 use crate::oidc::{AuthorizationRequest, OidcClient};
-use crate::persona::Persona;
 use crate::pkce::PkceVerifier;
-use crate::roles;
+use crate::roles::{self, RoleKey};
 use crate::secret::SecretString;
 use crate::session::{NewSession, Principal, SESSION_LIFETIME, SIGN_IN_LIFETIME, SessionToken};
 use crate::store::{self, SignInAttempt, UserProfile};
@@ -109,9 +110,7 @@ pub async fn admit(
     request_id: &str,
     now: OffsetDateTime,
 ) -> Result<NewSession, AuthError> {
-    let roles = admission
-        .roles_for(&identity.groups)
-        .inspect_err(|refused| warn!(reason = %refused.reason, "sign-in refused"))?;
+    let (rules, group_roles) = check_admission(pool, admission, identity).await?;
     let mut transaction = pool.begin().await?;
     let known_user = store::find_oidc_user(&mut *transaction, issuer, &identity.subject).await?;
     let mut email = identity.email.as_deref();
@@ -121,7 +120,7 @@ pub async fn admit(
             if added.is_some() && !identity.email_verified {
                 warn!(
                     subject = %identity.subject,
-                    "a first sign-in carries the email of a person an administrator added, but the identity provider did not say the email is verified; they become a new Student instead. Turn on the optional claim xms_edov in the Entra app registration"
+                    "a first sign-in carries the email of a person an administrator added, but the identity provider did not say the email is verified; they become a new person with the default role instead. Turn on the optional claim xms_edov in the Entra app registration"
                 );
                 email = None;
                 None
@@ -145,13 +144,13 @@ pub async fn admit(
         display_name: &identity.display_name,
         email,
     };
-    let (user_id, first_sign_in) = if let Some(user_id) = known_user.or(added_user) {
+    let user_id = if let Some(user_id) = known_user.or(added_user) {
         store::update_user(&mut *transaction, user_id, &profile).await?;
-        (user_id, false)
+        user_id
     } else {
         let user_id = UserId::generate();
         store::insert_user(&mut *transaction, user_id, &profile).await?;
-        (user_id, true)
+        user_id
     };
     if known_user.is_none() {
         store::insert_oidc_identity(&mut *transaction, issuer, &identity.subject, user_id).await?;
@@ -159,18 +158,59 @@ pub async fn admit(
     if store::is_disabled(&mut *transaction, user_id).await? {
         return Err(AuthError::Disabled);
     }
-    match roles {
-        Some(keys) => {
-            roles::sync_directory(&mut transaction, user_id, &keys, request_id, now).await?;
-        }
-        None if first_sign_in => {
-            roles::give_system_role(&mut transaction, user_id, Persona::Student, now).await?;
-        }
-        None => {}
+    let mut wanted = group_roles.unwrap_or_default();
+    if wanted.is_empty() && !store::holds_own_global_role(&mut *transaction, user_id, now).await? {
+        wanted.extend(default_role(&mut transaction, &rules.default_role).await?);
     }
+    roles::sync_directory(&mut transaction, user_id, &wanted, request_id, now).await?;
     let session = start_session(&mut transaction, user_id, now).await?;
     transaction.commit().await?;
     Ok(session)
+}
+
+pub(crate) async fn check_admission(
+    pool: &PgPool,
+    admission: &Admission,
+    identity: &VerifiedIdentity,
+) -> Result<(SignInRules, Option<BTreeSet<RoleKey>>), AuthError> {
+    let rules = groups::rules(pool).await?;
+    admission
+        .accept_email(
+            &rules.accepted_domains,
+            identity.email.as_deref(),
+            identity.email_verified,
+        )
+        .inspect_err(|refused| {
+            if refused.reason == UnmappedAccount::EmailNotConfirmed {
+                warn!(
+                    subject = %identity.subject,
+                    "sign-in refused: the identity provider did not say the email is verified, so it cannot be checked against the accepted email domains. Turn on the optional claim xms_edov in the Entra app registration"
+                );
+            } else {
+                warn!(reason = %refused.reason, "sign-in refused");
+            }
+        })?;
+    let stored = groups::stored_groups(pool).await?;
+    let group_roles = admission
+        .roles_for(&identity.groups, stored.as_ref())
+        .inspect_err(|refused| warn!(reason = %refused.reason, "sign-in refused"))?;
+    Ok((rules, group_roles))
+}
+
+async fn default_role(
+    connection: &mut PgConnection,
+    configured: &str,
+) -> Result<Option<RoleKey>, sqlx::Error> {
+    for key in [configured, INFERENCE_ONLY] {
+        if store::is_global_role(&mut *connection, key).await? {
+            return Ok(RoleKey::try_from(key.to_owned()).ok());
+        }
+        warn!(
+            role = key,
+            "the default role for people in no mapped group does not exist"
+        );
+    }
+    Ok(None)
 }
 
 pub async fn set_local_password(

@@ -1,8 +1,9 @@
-use sqlx::PgExecutor;
+use serde_json::Value;
 use sqlx::types::Json;
+use sqlx::{PgExecutor, Row};
 use time::OffsetDateTime;
 
-use crate::roles::HeldRole;
+use crate::roles::{HeldRole, RoleKey};
 use crate::session::{Grant, Principal};
 use crate::user::{UserId, UserSummary};
 
@@ -441,4 +442,104 @@ pub(crate) async fn is_turned_off(
     .bind(user)
     .fetch_one(executor)
     .await
+}
+
+pub(crate) async fn holds_own_global_role(
+    executor: impl PgExecutor<'_>,
+    user_id: UserId,
+    now: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM role_assignments \
+         WHERE user_id = $1 AND scope = 'global' AND source <> 'directory' \
+         AND (expires_at IS NULL OR expires_at > $2))",
+    )
+    .bind(user_id.as_uuid())
+    .bind(now)
+    .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn is_global_role(
+    executor: impl PgExecutor<'_>,
+    key: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM roles WHERE key = $1 AND scope = 'global')")
+        .bind(key)
+        .fetch_one(executor)
+        .await
+}
+
+pub(crate) async fn saved_setting(
+    executor: impl PgExecutor<'_>,
+    name: &str,
+) -> Result<Option<Value>, sqlx::Error> {
+    sqlx::query_scalar("SELECT value FROM studio_settings WHERE name = $1")
+        .bind(name)
+        .fetch_optional(executor)
+        .await
+}
+
+pub(crate) async fn save_setting(
+    executor: impl PgExecutor<'_>,
+    name: &str,
+    value: &Value,
+    by: UserId,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO studio_settings (name, value, saved_at, saved_by) VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (name) DO UPDATE \
+         SET value = EXCLUDED.value, saved_at = EXCLUDED.saved_at, saved_by = EXCLUDED.saved_by",
+    )
+    .bind(name)
+    .bind(value)
+    .bind(now)
+    .bind(by.as_uuid())
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn sign_in_groups(
+    executor: impl PgExecutor<'_>,
+) -> Result<Vec<(String, RoleKey)>, sqlx::Error> {
+    sqlx::query("SELECT group_id, role_key FROM sign_in_groups")
+        .fetch_all(executor)
+        .await?
+        .into_iter()
+        .map(|row| Ok((row.try_get("group_id")?, row.try_get("role_key")?)))
+        .collect()
+}
+
+pub(crate) async fn map_sign_in_group(
+    executor: impl PgExecutor<'_>,
+    group: &str,
+    role: &RoleKey,
+    by: UserId,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO sign_in_groups (group_id, role_key, saved_at, saved_by) VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (group_id) DO UPDATE \
+         SET role_key = EXCLUDED.role_key, saved_at = EXCLUDED.saved_at, saved_by = EXCLUDED.saved_by",
+    )
+    .bind(group)
+    .bind(role.as_str())
+    .bind(now)
+    .bind(by.as_uuid())
+    .execute(executor)
+    .await
+    .map(drop)
+}
+
+pub(crate) async fn unmap_sign_in_group(
+    executor: impl PgExecutor<'_>,
+    group: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query("DELETE FROM sign_in_groups WHERE group_id = $1")
+        .bind(group)
+        .execute(executor)
+        .await
+        .map(|done| done.rows_affected() > 0)
 }

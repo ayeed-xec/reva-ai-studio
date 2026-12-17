@@ -13794,6 +13794,217 @@
         }
       }
     },
+    "/api/settings/sign-in/rules": {
+      "put": {
+        "operationId": "saveSignInRules",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRulesForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rules as saved. They apply to the next single sign-on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A domain is malformed or the role is not a global role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/sign-in/groups/{group}": {
+      "put": {
+        "operationId": "mapSignInGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "The directory group's Object ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInGroupForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The group now gives this role at the next sign-in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The group ID is malformed or the role is not a global role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unmapSignInGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "description": "The directory group's Object ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group no longer gives a role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The group is not mapped to a role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the secret store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/connections": {
       "get": {
         "operationId": "getConnections",
@@ -38323,7 +38534,8 @@
           "emergency_admin",
           "now",
           "file",
-          "draft"
+          "draft",
+          "rules"
         ],
         "additionalProperties": false,
         "properties": {
@@ -38358,6 +38570,115 @@
                 "type": "null"
               }
             ]
+          },
+          "rules": {
+            "$ref": "#/components/schemas/SignInRules"
+          }
+        }
+      },
+      "SignInRules": {
+        "type": "object",
+        "required": [
+          "accepted_domains",
+          "default_role",
+          "roles",
+          "groups",
+          "file_groups"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accepted_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Email domains single sign-on accepts. Empty means no restriction."
+          },
+          "default_role": {
+            "type": "string",
+            "description": "Key of the global role given to a person in no mapped group who holds no role of their own."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInRoleChoice"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInGroupRole"
+            }
+          },
+          "file_groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInGroupRole"
+            },
+            "description": "The mapping from the server configuration file. It is used only while no group is mapped in the studio."
+          }
+        }
+      },
+      "SignInRoleChoice": {
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SignInGroupRole": {
+        "type": "object",
+        "required": [
+          "group",
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "SignInRulesForm": {
+        "type": "object",
+        "required": [
+          "accepted_domains",
+          "default_role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accepted_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default_role": {
+            "type": "string"
+          }
+        }
+      },
+      "SignInGroupForm": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string"
           }
         }
       },

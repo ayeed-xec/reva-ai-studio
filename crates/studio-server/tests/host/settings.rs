@@ -524,3 +524,208 @@ async fn a_malformed_address_is_refused_before_it_is_saved() -> TestResult {
     assert_eq!(card(&listed, "cluster")?["address_from"], "missing");
     Ok(())
 }
+
+const GROUP: &str = "1b2c3d4e-0000-4a5b-8c6d-7e8f9a0b1c2d";
+
+fn group_path() -> String {
+    format!("/api/settings/sign-in/groups/{GROUP}")
+}
+
+fn rules(domains: &[&str], default_role: &str) -> Value {
+    json!({ "accepted_domains": domains, "default_role": default_role })
+}
+
+#[tokio::test]
+async fn only_administrators_change_who_may_sign_in() -> TestResult {
+    let console = console(FromFile::default()).await?;
+    let faculty = console.host.sign_in(Persona::Faculty).await?;
+    let mapped = console
+        .admin(
+            Method::PUT,
+            &group_path(),
+            Some(&json!({ "role": "faculty" })),
+        )
+        .await?;
+
+    let attempts = [
+        (
+            Method::PUT,
+            "/api/settings/sign-in/rules".to_owned(),
+            Some(rules(&[], "admin")),
+        ),
+        (Method::PUT, group_path(), Some(json!({ "role": "admin" }))),
+        (Method::DELETE, group_path(), None),
+    ];
+    for (method, path, body) in attempts {
+        let refused = console
+            .host
+            .send_as(&faculty, method.clone(), &path, body.as_ref())
+            .await?;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+
+    assert_eq!(mapped.status, StatusCode::OK, "{}", mapped.text);
+    let view = console
+        .admin(Method::GET, "/api/settings/sign-in", None)
+        .await?
+        .json()?;
+    assert_eq!(
+        view["rules"]["accepted_domains"],
+        json!(["reva.edu.in", "race.reva.edu.in"])
+    );
+    assert_eq!(view["rules"]["default_role"], "inference_only");
+    assert_eq!(
+        view["rules"]["groups"],
+        json!([{ "group": GROUP, "role": "faculty" }])
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_sign_in_rules_offer_every_global_role_and_no_scoped_one() -> TestResult {
+    let console = console(FromFile::default()).await?;
+
+    let view = console
+        .admin(Method::GET, "/api/settings/sign-in", None)
+        .await?
+        .json()?;
+
+    let offered: Vec<&str> = view["rules"]["roles"]
+        .as_array()
+        .ok_or("no roles are offered")?
+        .iter()
+        .filter_map(|role| role["key"].as_str())
+        .collect();
+    for key in [
+        "admin",
+        "faculty",
+        "researcher",
+        "student",
+        "inference_only",
+    ] {
+        assert!(offered.contains(&key), "{key} is missing from {offered:?}");
+    }
+    assert!(!offered.contains(&"lab_lead"), "{offered:?}");
+    assert_eq!(view["rules"]["groups"], json!([]));
+    assert_eq!(view["rules"]["file_groups"], json!([]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn accepted_domains_and_the_default_role_are_saved_and_audited() -> TestResult {
+    let console = console(FromFile::default()).await?;
+    let path = "/api/settings/sign-in/rules";
+
+    let saved = console
+        .admin(
+            Method::PUT,
+            path,
+            Some(&rules(
+                &[" @REVA.edu.in ", "partner.example.org"],
+                "student",
+            )),
+        )
+        .await?;
+    let malformed = console
+        .admin(
+            Method::PUT,
+            path,
+            Some(&rules(&["not a domain"], "student")),
+        )
+        .await?;
+    let scoped = console
+        .admin(
+            Method::PUT,
+            path,
+            Some(&rules(&["reva.edu.in"], "lab_lead")),
+        )
+        .await?;
+    let unknown = console
+        .admin(Method::PUT, path, Some(&rules(&["reva.edu.in"], "nobody")))
+        .await?;
+    let after_refusals = console
+        .admin(Method::GET, "/api/settings/sign-in", None)
+        .await?
+        .json()?;
+    let unrestricted = console
+        .admin(Method::PUT, path, Some(&rules(&[], "inference_only")))
+        .await?;
+
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    for refused in [&malformed, &scoped, &unknown] {
+        assert_eq!(
+            refused.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            refused.text
+        );
+    }
+    assert_eq!(
+        after_refusals["rules"]["accepted_domains"],
+        json!(["reva.edu.in", "partner.example.org"])
+    );
+    assert_eq!(after_refusals["rules"]["default_role"], "student");
+    assert_eq!(unrestricted.json()?["rules"]["accepted_domains"], json!([]));
+    assert!(
+        console
+            .audit_trail()
+            .await?
+            .contains("PUT /api/settings/sign-in/rules")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_directory_group_is_mapped_edited_removed_and_audited() -> TestResult {
+    let console = console(FromFile::default()).await?;
+    let role = |key: &str| json!({ "role": key });
+
+    let added = console
+        .admin(Method::PUT, &group_path(), Some(&role("faculty")))
+        .await?;
+    let edited = console
+        .admin(Method::PUT, &group_path(), Some(&role("researcher")))
+        .await?;
+    let unknown_role = console
+        .admin(Method::PUT, &group_path(), Some(&role("nobody")))
+        .await?;
+    let scoped_role = console
+        .admin(Method::PUT, &group_path(), Some(&role("batch_teacher")))
+        .await?;
+    let odd_group = console
+        .admin(
+            Method::PUT,
+            "/api/settings/sign-in/groups/all%20staff",
+            Some(&role("faculty")),
+        )
+        .await?;
+    let removed = console.admin(Method::DELETE, &group_path(), None).await?;
+    let removed_again = console.admin(Method::DELETE, &group_path(), None).await?;
+
+    assert_eq!(added.status, StatusCode::OK, "{}", added.text);
+    assert_eq!(
+        added.json()?["rules"]["groups"],
+        json!([{ "group": GROUP, "role": "faculty" }])
+    );
+    assert_eq!(
+        edited.json()?["rules"]["groups"],
+        json!([{ "group": GROUP, "role": "researcher" }])
+    );
+    for refused in [&unknown_role, &scoped_role, &odd_group, &removed_again] {
+        assert_eq!(
+            refused.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            refused.text
+        );
+    }
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.text);
+    assert_eq!(removed.json()?["rules"]["groups"], json!([]));
+    let audit = console.audit_trail().await?;
+    assert!(audit.contains(&format!("PUT {}", group_path())), "{audit}");
+    assert!(
+        audit.contains(&format!("DELETE {}", group_path())),
+        "{audit}"
+    );
+    Ok(())
+}
