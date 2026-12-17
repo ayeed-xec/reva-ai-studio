@@ -9,6 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use studio_auth::roles::{self, NewPerson};
 use studio_auth::user::UserId;
+use studio_plugin::events::AccountDisabled;
 use studio_plugin::{Caller, Catalogue, PluginState, Problem};
 use uuid::Uuid;
 
@@ -62,5 +63,10 @@ pub(crate) async fn set_disabled(
         state.clock.now(),
     )
     .await?;
+    if switch.disabled {
+        state.publish(&AccountDisabled {
+            user: studio_plugin::UserId::from_uuid(user),
+        });
+    }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -83,6 +83,7 @@ pub async fn verify_callback(
 pub async fn finish_oidc_sign_in(
     pool: &PgPool,
     sign_in: &OidcSignIn,
+    password_accounts: &[String],
     callback: ProviderCallback<'_>,
     now: OffsetDateTime,
 ) -> Result<NewSession, AuthError> {
@@ -92,6 +93,7 @@ pub async fn finish_oidc_sign_in(
         &sign_in.admission,
         sign_in.client.issuer().as_str(),
         &identity,
+        password_accounts,
         callback.request_id,
         now,
     )
@@ -103,6 +105,7 @@ pub async fn admit(
     admission: &Admission,
     issuer: &str,
     identity: &VerifiedIdentity,
+    password_accounts: &[String],
     request_id: &str,
     now: OffsetDateTime,
 ) -> Result<NewSession, AuthError> {
@@ -122,6 +125,16 @@ pub async fn admit(
                 );
                 email = None;
                 None
+            } else if added.is_none() && identity.email_verified {
+                match password_accounts
+                    .iter()
+                    .find(|username| username.eq_ignore_ascii_case(address))
+                {
+                    Some(username) => store::find_local_account(&mut *transaction, username)
+                        .await?
+                        .map(|account| account.user_id),
+                    None => None,
+                }
             } else {
                 added
             }
@@ -298,6 +311,10 @@ pub async fn principal_of_user(
     Ok(store::find_principal_of_user(pool, user_id, now).await?)
 }
 
+pub async fn is_turned_off(pool: &PgPool, user: uuid::Uuid) -> Result<bool, AuthError> {
+    Ok(store::is_turned_off(pool, user).await?)
+}
+
 pub async fn users(pool: &PgPool) -> Result<Vec<UserSummary>, AuthError> {
     Ok(store::list_users(pool).await?)
 }
@@ -310,8 +327,28 @@ pub async fn set_disabled(
 ) -> Result<bool, AuthError> {
     let mut transaction = pool.begin().await?;
     let found = store::set_disabled(&mut *transaction, user_id, disabled.then_some(now)).await?;
-    if disabled {
+    if disabled && found {
         store::delete_sessions_of(&mut *transaction, user_id).await?;
+        let payload = serde_json::to_value(studio_plugin::events::DisabledAccountJob {
+            user: studio_plugin::UserId::from_uuid(user_id.as_uuid()),
+        })
+        .map_err(|error| AuthError::Database(sqlx::Error::Encode(Box::new(error))))?;
+        let key = format!("{}:{}", user_id.as_uuid(), now.unix_timestamp_nanos());
+        for kind in studio_plugin::events::DISABLED_ACCOUNT_JOBS {
+            studio_db::store::enqueue_job(
+                &mut *transaction,
+                &studio_db::jobs::NewJob {
+                    id: studio_db::jobs::JobId::generate(),
+                    kind,
+                    idempotency_key: &key,
+                    payload: &payload,
+                    max_attempts: std::num::NonZeroU32::MIN.saturating_add(19),
+                    run_at: now,
+                },
+            )
+            .await
+            .map_err(|error| AuthError::Database(sqlx::Error::Protocol(error.to_string())))?;
+        }
     }
     transaction.commit().await?;
     Ok(found)

@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: studio-backup
+spec:
+  schedule: "0 21 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: studio-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app: studio-server
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: backup
+              image: ghcr.io/ayeed-xec/reva-ai-studio
+              command: ["/bin/sh", "-c", "umask 077; mkdir -p /var/lib/reva-studio/backups && exec /opt/reva-studio/bin/studio-backup backup --config /etc/reva-studio/studio.toml --out /var/lib/reva-studio/backups --keep 14"]
+              volumeMounts:
+                - name: config
+                  mountPath: /etc/reva-studio
+                  readOnly: true
+                - name: secrets
+                  mountPath: /var/run/reva-studio
+                  readOnly: true
+                - name: data
+                  mountPath: /var/lib/reva-studio
+          volumes:
+            - name: config
+              configMap:
+                name: studio-config
+            - name: secrets
+              secret:
+                secretName: studio-server
+            - name: data
+              persistentVolumeClaim:
+                claimName: studio-data

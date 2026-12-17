@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import type { PillTone } from '../../ui/Pill';
+import { ErrorState, LoadingState } from '../../ui/states';
 import { WarningLine } from '../../ui/WarningLine';
 import { hoursAndMinutes, plural, urgencyOf, when } from './format';
 import { homeQueries, type Schemas } from './homeQueries';
@@ -545,9 +546,9 @@ export function MyBookingsCard() {
           return {
             tone: 'neutral',
             status: 'No GPU hours',
-            headline: 'You need GPU hours before you can book.',
+            headline: 'You need GPU hours before you can book. Ask the AI Lab administrators.',
             items: [],
-            action: { label: 'Ask for GPU time', to: '/gpu-hours' },
+            action: { label: 'Open GPU booking', to: '/research' },
           };
         }
         return {
@@ -657,15 +658,23 @@ export function StudioAtAGlance() {
   const query = useQuery(homeQueries.insights);
   return (
     <div className="flex flex-col gap-2">
-      {query.data === undefined ? (
-        <p className="text-sm text-muted">{query.isError ? 'The figures could not be loaded.' : 'Loading the figures…'}</p>
-      ) : (
+      {query.data !== undefined ? (
         <KpiRow>
           <Kpi label="Active people" value={count(query.data.totals.active_users)} />
           <Kpi label="Sign-ins" value={count(query.data.totals.sessions)} />
           <Kpi label="GPU-hours" value={query.data.totals.gpu_hours.toFixed(1)} />
           <Kpi label="Model requests" value={count(query.data.totals.requests)} />
         </KpiRow>
+      ) : query.isError ? (
+        <ErrorState
+          title="The figures could not be loaded"
+          detail="Check your network connection, then try again."
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      ) : (
+        <LoadingState label="Loading the figures…" />
       )}
       <p className="flex flex-wrap gap-x-4 text-sm text-muted">
         <span>Last 7 days, from the Insights figures.</span>

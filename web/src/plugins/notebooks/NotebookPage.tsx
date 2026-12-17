@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { StudioApiError } from '../../api/client';
 import { NotebookPanels } from '../../shell/Panels';
 import type { LabFile } from '../../shell/plugin';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { Button, ButtonLink } from '../../ui/Button';
+import { Button, ButtonLink, buttonClass, Spinner } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { EmptyState, ErrorState, LoadingState } from '../../ui/states';
+import { EmptyState, ErrorState, LoadingState, Skeleton } from '../../ui/states';
 import { Tabs } from '../../ui/Tabs';
 import { useToasts } from '../../ui/toasts';
 import { AskModelHelp } from './AskModelPanel';
@@ -26,11 +26,25 @@ import {
   type RestoredNotebookVersion,
 } from './api';
 import { DatasetsPanel } from './DatasetsPanel';
-import { byteSize, kernelStatus, putFiles, readNotebook, saveAll, toPython, writeNotebook } from './jupyter';
+import {
+  activeCellSource,
+  byteSize,
+  cellCount,
+  insertSuggestedCell,
+  kernelStatus,
+  putFiles,
+  readNotebook,
+  saveAll,
+  toPython,
+  writeNotebook,
+} from './jupyter';
 import { LabPanel } from './LabPanel';
+import { NotebookAiPanel } from './NotebookAiPanel';
 import { MachineDialog, machineName, minutesLine, remember, startingMachine } from './MachineDialog';
 import { CommandBar, ContentsPanel, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
 import { SaveVersionDialog } from './SaveVersionDialog';
+import { MentorMessages } from './MentorMessages';
+import { Sections, SeatPanel } from './SeatPanel';
 import { SolutionButton } from './SolutionButton';
 import { VersionsPanel } from './VersionsPanel';
 
@@ -42,6 +56,7 @@ const KERNEL_PATIENCE_MS = 90_000;
 const READY = new Set(['idle', 'busy']);
 const COULD_NOT_START = 'Your notebook could not start. Try again; if it keeps failing, tell your faculty.';
 const COPY_EVERY_MS = 60_000;
+const AUTOSAVE_EVERY_MS = 60_000;
 const BEACON_LIMIT = 60_000;
 
 function Drawer({ label, title, wide = false, children }: { label: string; title: string; wide?: boolean; children: ReactNode }) {
@@ -49,16 +64,38 @@ function Drawer({ label, title, wide = false, children }: { label: string; title
     <details className="relative">
       <summary
         aria-label={title}
-        className="inline-flex h-8 cursor-pointer list-none items-center rounded-box border border-line-strong bg-bg px-3 text-sm font-medium text-ink hover:bg-hover"
+        className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass()}`}
       >
         {label}
       </summary>
       <div
-        className={`absolute right-0 z-20 mt-1 flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-box border border-line bg-bg p-3 shadow-card ${wide ? 'w-[min(40rem,90vw)]' : 'w-[min(24rem,90vw)]'}`}
+        className={`absolute right-0 z-20 mt-1 flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-bg p-3 shadow-pop motion-safe:animate-pop-in ${wide ? 'w-[min(40rem,90vw)]' : 'w-[min(24rem,90vw)]'}`}
       >
         {children}
       </div>
     </details>
+  );
+}
+
+function NotebookLoading({ label }: { label: string }) {
+  return (
+    <div role="status" className="absolute inset-0 flex flex-col gap-4 bg-bg p-6 font-sans">
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <Spinner className="size-4 text-action" />
+        {label}
+      </div>
+      <div aria-hidden="true" className="flex flex-col gap-3">
+        {['w-11/12', 'w-3/4', 'w-5/6'].map((width) => (
+          <div key={width} className="flex gap-3">
+            <Skeleton className="h-4 w-10 shrink-0" />
+            <div className="flex flex-1 flex-col gap-2 rounded-box border border-line p-3">
+              <Skeleton className={`h-3 ${width}`} />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -93,8 +130,15 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
   const [choosingMachine, setChoosingMachine] = useState(false);
   const [showingShortcuts, setShowingShortcuts] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
-  const [tab, setTab] = useState('lab');
+  const sections = notebook.sections ?? [];
+  const [tab, setTab] = useState(sections.length > 0 ? 'ask' : 'lab');
   const { reply, ask } = useAsk(notebook.title);
+  const [searchParams] = useSearchParams();
+  const [picked, setPicked] = useState<string | null>(null);
+  const experiment =
+    sections.length > 0 ? (picked ?? sections[0]?.experiment ?? null) : searchParams.get('experiment');
+  const lastError =
+    reply === null ? null : [reply.request.error.ename, reply.request.error.evalue].filter((part) => part !== '').join(': ');
   const latest = useRef<string | null>(null);
   const onServer = notebook.runs_in === 'server';
   const file = notebook.notebook_file;
@@ -161,6 +205,41 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
       window.clearInterval(copy);
     };
   }, [showing, onServer, file]);
+
+  useEffect(() => {
+    if (!showing || onServer || !loaded) {
+      return undefined;
+    }
+    const autosave = window.setInterval(() => {
+      saveAll(frame.current).catch(() => false);
+    }, AUTOSAVE_EVERY_MS);
+    return () => {
+      window.clearInterval(autosave);
+    };
+  }, [showing, onServer, loaded]);
+
+  const starter = notebook.starter_notebook ?? null;
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!showing || onServer || !loaded || file === null || starter === null || seeded.current) {
+      return;
+    }
+    seeded.current = true;
+    readNotebook(frame.current, file, false).then(
+      (text) => {
+        if (text === null || text.includes('"studio"')) {
+          return;
+        }
+        void writeNotebook(frame.current, file, JSON.stringify(starter)).then((written) => {
+          if (written) {
+            setLoaded(false);
+            setFrameKey((key) => key + 1);
+          }
+        });
+      },
+      () => undefined,
+    );
+  }, [showing, onServer, loaded, file, starter]);
 
   useEffect(() => {
     if (!showing || onServer || !loaded) {
@@ -361,12 +440,14 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
               </Button>
             ) : null}
             {notebook.grading_assignment !== null && showing && !onServer && loaded ? (
-              <Button onClick={submitWork} disabled={submitSaved.isPending}>
+              <Button variant="primary" onClick={submitWork} disabled={submitSaved.isPending}>
                 {submitSaved.isPending ? 'Submitting' : 'Submit my work'}
               </Button>
             ) : null}
             {notebook.grading_assignment === null ? null : (
-              <ButtonLink to={`/grading/assignments/${notebook.grading_assignment}`}>
+              <ButtonLink
+                to={`/grading/assignments/${notebook.grading_assignment}`}
+              >
                 {showing && !onServer && loaded ? 'Upload a file instead' : 'Submit my work'}
               </ButtonLink>
             )}
@@ -375,10 +456,14 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 Stop notebook
               </Button>
             ) : null}
-            <ButtonLink to="/labs">Back to labs</ButtonLink>
+            <ButtonLink variant="ghost" to="/labs">
+              Back to labs
+            </ButtonLink>
           </>
         }
       />
+      <MentorMessages lab={lab} />
+      {notebook.gpu_follows_turns === true ? <SeatPanel lab={lab} /> : null}
       {!onServer && notebook.datasets_too_large ? (
         <p role="status" className="rounded-box bg-warn-bg px-3 py-2 text-sm text-warn">
           This lab&apos;s datasets are larger than a notebook in your browser can hold, so they are not in your datasets
@@ -461,7 +546,15 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
           </div>
         ) : null}
         {showing && !onServer ? (
-          <div className="flex">
+          <div className="flex flex-col lg:flex-row">
+            {sections.length > 0 ? (
+              <aside aria-label="Instructions" className="max-h-[50vh] w-full shrink-0 overflow-y-auto border-b border-line p-3 lg:h-[75vh] lg:max-h-none lg:w-72 lg:border-r lg:border-b-0">
+                <div className="flex flex-col gap-4">
+                  <Sections sections={sections} selected={experiment} onSelect={setPicked} />
+                  {labPanel}
+                </div>
+              </aside>
+            ) : null}
             <div className="relative min-w-0 flex-1">
               <iframe
                 key={frameKey}
@@ -472,19 +565,21 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                 onLoad={() => {
                   setLoaded(true);
                 }}
-                className="block h-[75vh] w-full bg-canvas"
+                className="block h-[70vh] w-full bg-canvas lg:h-[75vh]"
               />
-              {pythonReady || waitedLong ? null : (
+              {waitedLong || pythonReady ? null : kernel === null ? (
+                <NotebookLoading label={loaded ? STARTING_PYTHON : PREPARING_BROWSER} />
+              ) : (
                 <p
                   role="status"
                   className="absolute top-2 right-2 rounded-pill border border-line bg-bg px-3 py-1 text-xs text-muted shadow-card"
                 >
-                  {loaded ? STARTING_PYTHON : PREPARING_BROWSER}
+                  {STARTING_PYTHON}
                 </p>
               )}
             </div>
             {panelOpen ? (
-              <aside aria-label="Lab tools" className="h-[75vh] w-80 shrink-0 overflow-y-auto border-l border-line p-3">
+              <aside aria-label={sections.length > 0 ? 'AI helper' : 'Lab tools'} className="max-h-[70vh] w-full shrink-0 overflow-y-auto border-t border-line p-3 lg:h-[75vh] lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">
                 <Tabs
                   label="Lab tools"
                   selected={tab}
@@ -493,7 +588,23 @@ function Workspace({ lab, notebook }: WorkspaceProps) {
                     { id: 'lab', label: 'Lab', panel: labPanel },
                     { id: 'datasets', label: 'Datasets', panel: <DatasetsPanel lab={lab} /> },
                     { id: 'contents', label: 'Contents', panel: <ContentsPanel frame={frame} /> },
-                    { id: 'ask', label: 'Ask AI', panel: <AskPanel reply={reply} /> },
+                    {
+                      id: 'ask',
+                      label: 'Ask AI',
+                      panel: (
+                        <div className="flex flex-col gap-4">
+                          <NotebookAiPanel
+                            experiment={experiment}
+                            lab={lab}
+                            lastError={lastError}
+                            code={() => activeCellSource(frame.current) ?? ''}
+                            accept={(code, mark) => insertSuggestedCell(frame.current, code, mark)}
+                            count={() => cellCount(frame.current)}
+                          />
+                          <AskPanel reply={reply} />
+                        </div>
+                      ),
+                    },
                   ]}
                 />
               </aside>

@@ -670,3 +670,29 @@ fn stored(value: NonZeroU32) -> Result<i32, GatewayError> {
 fn count(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
+
+pub async fn revoke_all_of(
+    connection: &mut sqlx::PgConnection,
+    user: UserId,
+    at: OffsetDateTime,
+) -> Result<u64, GatewayError> {
+    let tokens = sqlx::query(
+        "UPDATE gateway_lab_tokens SET revoked_at = $2, updated_at = $2
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user.as_uuid())
+    .bind(at)
+    .execute(&mut *connection)
+    .await?
+    .rows_affected();
+    let keys = sqlx::query(
+        "UPDATE gateway_access_keys SET revoked_at = $2, updated_at = $2
+         WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user.as_uuid())
+    .bind(at)
+    .execute(&mut *connection)
+    .await?
+    .rows_affected();
+    Ok(tokens + keys)
+}

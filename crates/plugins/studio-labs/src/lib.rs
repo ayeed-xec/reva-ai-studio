@@ -2,11 +2,14 @@
 
 mod access;
 mod authoring;
+mod builder_http;
 mod bundle;
 mod capacity;
 mod directory;
 mod domain;
+mod drafting;
 mod error;
+mod experiments;
 mod http;
 mod learning;
 mod library;
@@ -14,6 +17,7 @@ mod live;
 mod live_http;
 mod progress;
 mod publishing;
+mod revisions;
 mod service;
 mod store;
 mod team;
@@ -29,7 +33,9 @@ use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 use studio_ports::blobs::BlobStore;
 use studio_ports::datasets::DatasetImports;
 use studio_ports::grading::GradingRunner;
+use studio_ports::inference::InferenceBackend;
 use studio_ports::live_class::{ModelUse, WorkProgress};
+use studio_ports::planning::SeatPlanner;
 use studio_ports::roster::Roster;
 use studio_ports::submissions::Submissions;
 
@@ -56,6 +62,8 @@ pub struct Labs {
     model: Arc<dyn ModelUse>,
     grader: library::trial::Grader,
     imports: Option<Arc<dyn DatasetImports>>,
+    drafter: drafting::Drafter,
+    seats: experiments::Seats,
 }
 
 impl Labs {
@@ -74,6 +82,8 @@ impl Labs {
             model,
             grader: None,
             imports: None,
+            drafter: None,
+            seats: None,
         }
     }
 
@@ -84,9 +94,30 @@ impl Labs {
     }
 
     #[must_use]
+    pub fn planning_seats_with(mut self, seats: Arc<dyn SeatPlanner>) -> Self {
+        self.seats = Some(seats);
+        self
+    }
+
+    #[must_use]
+    pub fn drafting_with(mut self, inference: Arc<dyn InferenceBackend>) -> Self {
+        self.drafter = Some(inference);
+        self
+    }
+
+    #[must_use]
     pub fn importing_datasets_with(mut self, imports: Arc<dyn DatasetImports>) -> Self {
         self.imports = Some(imports);
         self
+    }
+}
+
+impl Labs {
+    fn builder_extensions(&self) -> (Extension<drafting::Drafter>, Extension<experiments::Seats>) {
+        (
+            Extension(self.drafter.clone()),
+            Extension(self.seats.clone()),
+        )
     }
 }
 
@@ -215,6 +246,7 @@ impl Plugin for Labs {
                     .layer::<_, Infallible>(files.clone())
                     .layer(roster),
             );
+        let routes = builder_routes(routes, files.clone(), self.builder_extensions());
         let routes = library_routes(routes, files);
         match &self.imports {
             Some(imports) => dataset_routes(routes, Extension(Arc::clone(imports))),
@@ -267,6 +299,60 @@ fn dataset_routes(routes: Routes, imports: Extension<Arc<dyn DatasetImports>>) -
             "/library/datasets",
             MANAGE_LIBRARY,
             post(library::datasets::add_for_library).layer(imports),
+        )
+}
+
+fn builder_routes(
+    routes: Routes,
+    files: Extension<Arc<dyn BlobStore>>,
+    (drafting, seats): (Extension<drafting::Drafter>, Extension<experiments::Seats>),
+) -> Routes {
+    routes
+        .route(
+            "/labs/{lab}/versions/{version}/experiments",
+            PUBLISH,
+            get(builder_http::list)
+                .post(builder_http::add)
+                .layer(seats.clone()),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/experiments/{experiment}",
+            PUBLISH,
+            put(builder_http::edit)
+                .delete(builder_http::remove)
+                .layer(seats),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/experiments/{experiment}/solution",
+            PUBLISH,
+            get(builder_http::fetch_solution)
+                .put(builder_http::upload_solution.layer(DefaultBodyLimit::max(MAX_FILE_BYTES)))
+                .layer(files.clone()),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/experiments/{experiment}/checks",
+            PUBLISH,
+            get(builder_http::fetch_checks)
+                .put(builder_http::upload_checks.layer(DefaultBodyLimit::max(MAX_FILE_BYTES)))
+                .layer(files.clone()),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/experiments/{experiment}/draft",
+            PUBLISH,
+            get(builder_http::review_draft)
+                .post(builder_http::draft.layer(drafting))
+                .put(builder_http::decide_draft)
+                .layer(files.clone()),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/copies",
+            PUBLISH,
+            post(builder_http::copy).layer(files.clone()),
+        )
+        .route(
+            "/labs/{lab}/versions/{version}/corrections",
+            PUBLISH,
+            post(builder_http::correct).layer(files),
         )
 }
 

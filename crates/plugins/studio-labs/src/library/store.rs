@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::domain::{LabId, RuntimeKind};
 use crate::library::manifest::{LibraryManifest, Status};
-use crate::library::trial::{CellOutput, Check, Finished, Outcome};
+use crate::library::trial::{CellOutput, Check, ExperimentResult, Finished, Outcome};
 
 pub(crate) struct VersionRow {
     pub library_id: String,
@@ -322,6 +322,7 @@ pub(crate) struct TrialRow {
     pub reason: Option<String>,
     pub output: Json<Vec<CellOutput>>,
     pub finished_at: Option<OffsetDateTime>,
+    pub experiment_results: Json<Vec<ExperimentResult>>,
 }
 
 pub(crate) struct NewTrial<'a> {
@@ -339,7 +340,7 @@ pub(crate) struct NewTrial<'a> {
 }
 
 const TRIAL_COLUMNS: &str = "id, library_id, lab_id, library_version, lab_version, solution_key, checks_key, run_by, \
-     started_at, outcome, checks, reason, output, finished_at";
+     started_at, outcome, checks, reason, output, finished_at, experiment_results";
 
 pub(crate) async fn insert_trial(
     executor: impl PgExecutor<'_>,
@@ -412,7 +413,7 @@ pub(crate) async fn record_trial(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE labs_trials SET outcome = $2, checks = $3, reason = $4, output = $5, \
-         finished_at = $6 WHERE id = $1 AND outcome IS NULL",
+         finished_at = $6, experiment_results = $7 WHERE id = $1 AND outcome IS NULL",
     )
     .bind(id)
     .bind(finished.outcome)
@@ -420,6 +421,7 @@ pub(crate) async fn record_trial(
     .bind(&finished.reason)
     .bind(Json(&finished.output))
     .bind(now)
+    .bind(Json(&finished.experiments))
     .execute(executor)
     .await?;
     Ok(())

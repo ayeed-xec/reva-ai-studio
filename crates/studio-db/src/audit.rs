@@ -70,4 +70,6 @@ pub struct AuditEvent {
     pub plugin: Option<String>,
     pub status: Option<u16>,
     pub created_at: OffsetDateTime,
+    pub target: Option<Uuid>,
+    pub detail: Option<String>,
 }

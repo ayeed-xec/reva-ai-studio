@@ -11,6 +11,7 @@ mod http;
 mod jobs;
 mod learning;
 mod progress;
+mod remote;
 mod service;
 mod standings;
 mod store;
@@ -29,6 +30,7 @@ use studio_ports::roster::Roster;
 
 pub use docker::DockerRunner;
 pub use progress::SubmissionRecords;
+pub use remote::RemoteRunner;
 pub use standings::SubmissionStandings;
 
 use crate::http::{LONGEST_NOTEBOOK, review, student};

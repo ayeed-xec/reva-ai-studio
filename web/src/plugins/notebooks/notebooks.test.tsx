@@ -168,7 +168,9 @@ describe('notebook', () => {
 
     const frame = await screen.findByTitle('Notebook for Arrays with NumPy');
     expect(frame).toHaveAttribute('src', yearOne.address);
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More notebook actions' })).toHaveAttribute('aria-haspopup', 'menu');
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('status').some((item) => /Preparing your notebook|Starting Python/.test(item.textContent))).toBe(true);
     expect(document.body.textContent).not.toMatch(jargon);
   });
 

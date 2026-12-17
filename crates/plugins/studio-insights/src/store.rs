@@ -12,7 +12,11 @@ pub(crate) const LATENCY_BOUNDS_MS: [u32; 12] = [
     250, 500, 1_000, 2_000, 3_000, 5_000, 8_000, 12_000, 20_000, 30_000, 60_000, 120_000,
 ];
 
-const SINCE: &str = "($1::date::timestamp AT TIME ZONE 'Asia/Kolkata')";
+const SINCE: &str = concat!(
+    "($1::date::timestamp AT TIME ZONE '",
+    studio_plugin::studio_time_zone!(),
+    "')"
+);
 
 const ROLE: &str = "($3::text IS NULL OR p.role = $3)";
 
@@ -47,7 +51,14 @@ const DAILY_METRICS: [(&str, bool); 20] = [
 ];
 
 fn local_day(column: &str) -> String {
-    format!("({column} AT TIME ZONE 'Asia/Kolkata')::date")
+    format!(
+        concat!(
+            "({} AT TIME ZONE '",
+            studio_plugin::studio_time_zone!(),
+            "')::date"
+        ),
+        column
+    )
 }
 
 fn people() -> String {
@@ -69,7 +80,11 @@ where
 }
 
 fn ai_rows_sql() -> String {
-    let at = "r.at AT TIME ZONE 'Asia/Kolkata'";
+    let at = concat!(
+        "r.at AT TIME ZONE '",
+        studio_plugin::studio_time_zone!(),
+        "'"
+    );
     let bounds = LATENCY_BOUNDS_MS.map(|bound| bound.to_string()).join(", ");
     let latency = (0..=LATENCY_BOUNDS_MS.len())
         .map(|bucket| {
@@ -182,17 +197,18 @@ fn daily_rows_sql() -> String {
             local_day("x.at")
         ),
         format!(
-            "SELECT d.day, s.user_id, 'gpu_hours',
+            concat!("SELECT d.day, s.user_id, 'gpu_hours',
                     date_part('epoch', least(coalesce(s.ended_at, $2), d.closes)
                                        - greatest(s.started_at, d.opens)) / 3600
              FROM insights_src_gpu_spans({SINCE}) s
              JOIN (SELECT local::date AS day,
-                          local AT TIME ZONE 'Asia/Kolkata' AS opens,
-                          (local + interval '1 day') AT TIME ZONE 'Asia/Kolkata' AS closes
+                          local AT TIME ZONE '", studio_plugin::studio_time_zone!(), "' AS opens,
+                          (local + interval '1 day') AT TIME ZONE '", studio_plugin::studio_time_zone!(), "' AS closes
                    FROM generate_series($1::date::timestamp, {}::timestamp, interval '1 day') AS local) d
                ON s.started_at < d.closes AND coalesce(s.ended_at, $2) > d.opens
-             WHERE least(coalesce(s.ended_at, $2), d.closes) > greatest(s.started_at, d.opens)",
-            local_day("$2")
+             WHERE least(coalesce(s.ended_at, $2), d.closes) > greatest(s.started_at, d.opens)"),
+            local_day("$2"),
+            SINCE = SINCE
         ),
     ]
     .join("\n UNION ALL\n ");
@@ -888,4 +904,142 @@ pub(crate) async fn unsubscribe(pool: &PgPool, user: Uuid) -> Result<(), sqlx::E
         .execute(pool)
         .await
         .map(drop)
+}
+
+#[derive(FromRow)]
+pub(crate) struct PersonWeek {
+    pub(crate) pseudonym: String,
+    pub(crate) display_name: String,
+    pub(crate) role: String,
+    pub(crate) cohorts: Option<String>,
+    pub(crate) signins: i64,
+    pub(crate) active_days: i64,
+    pub(crate) requests: i64,
+    pub(crate) chat_turns: i64,
+    pub(crate) lab_starts: i64,
+    pub(crate) lab_completions: i64,
+    pub(crate) graded: i64,
+    pub(crate) points_earned: i64,
+    pub(crate) points_possible: i64,
+    pub(crate) gpu_hours: f64,
+    pub(crate) named_here: bool,
+}
+
+#[derive(FromRow, Serialize)]
+pub(crate) struct BatchChoice {
+    pub(crate) id: Uuid,
+    name: String,
+}
+
+impl BatchChoice {
+    pub(crate) fn new(id: Uuid, name: String) -> Self {
+        Self { id, name }
+    }
+}
+
+#[derive(FromRow)]
+pub(crate) struct ReportSubscriber {
+    pub(crate) user_id: Uuid,
+}
+
+pub(crate) async fn all_batches(pool: &PgPool) -> Result<Vec<BatchChoice>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT DISTINCT cohort_id AS id, cohort AS name FROM insights_memberships ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+pub(crate) async fn batch_names(
+    pool: &PgPool,
+    batches: &[Uuid],
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT cohort FROM insights_memberships WHERE cohort_id = ANY($1) ORDER BY cohort",
+    )
+    .bind(batches)
+    .fetch_all(pool)
+    .await
+}
+
+pub(crate) async fn people_week(
+    pool: &PgPool,
+    batches: Option<&[Uuid]>,
+    named_batches: &[Uuid],
+    week: Date,
+) -> Result<Vec<PersonWeek>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT p.pseudonym, p.display_name, p.role,
+                CASE WHEN $1::uuid[] IS NULL THEN p.cohorts
+                     ELSE (SELECT string_agg(DISTINCT m.cohort, ', ' ORDER BY m.cohort)
+                           FROM insights_memberships m
+                           WHERE m.user_id = p.user_id AND m.cohort_id = ANY($1)) END AS cohorts,
+                COALESCE(sum(d.signins), 0)::bigint AS signins,
+                count(DISTINCT d.day) FILTER (WHERE d.signins + d.requests + d.chat_turns + d.lab_starts > 0)::bigint AS active_days,
+                COALESCE(sum(d.requests), 0)::bigint AS requests,
+                COALESCE(sum(d.chat_turns), 0)::bigint AS chat_turns,
+                COALESCE(sum(d.lab_starts), 0)::bigint AS lab_starts,
+                COALESCE(sum(d.lab_completions), 0)::bigint AS lab_completions,
+                COALESCE(sum(d.graded), 0)::bigint AS graded,
+                COALESCE(sum(d.points_earned), 0)::bigint AS points_earned,
+                COALESCE(sum(d.points_possible), 0)::bigint AS points_possible,
+                COALESCE(sum(d.gpu_hours), 0)::double precision AS gpu_hours,
+                EXISTS (SELECT 1 FROM insights_memberships n
+                        WHERE n.user_id = p.user_id AND n.relation = 'student'
+                          AND n.cohort_id = ANY($4)) AS named_here
+         FROM insights_people p
+         LEFT JOIN insights_daily d ON d.user_id = p.user_id AND d.day BETWEEN $2 AND $3
+         WHERE $1::uuid[] IS NULL OR p.user_id IN (
+             SELECT m.user_id FROM insights_memberships m
+             WHERE m.relation = 'student' AND m.cohort_id = ANY($1))
+         GROUP BY p.user_id, p.pseudonym, p.display_name, p.role, p.cohorts
+         ORDER BY p.display_name, p.user_id",
+    )
+    .bind(batches)
+    .bind(week)
+    .bind(week.saturating_add(time::Duration::days(6)))
+    .bind(named_batches)
+    .fetch_all(pool)
+    .await
+}
+
+pub(crate) async fn report_subscribed(pool: &PgPool, user: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM insights_report_subscribers WHERE user_id = $1)",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await
+}
+
+pub(crate) async fn subscribe_report(
+    pool: &PgPool,
+    user: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO insights_report_subscribers (user_id, subscribed_at) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO NOTHING",
+    )
+    .bind(user)
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn unsubscribe_report(pool: &PgPool, user: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM insights_report_subscribers WHERE user_id = $1")
+        .bind(user)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn report_subscribers(
+    pool: &PgPool,
+) -> Result<Vec<ReportSubscriber>, sqlx::Error> {
+    sqlx::query_as("SELECT user_id FROM insights_report_subscribers ORDER BY user_id")
+        .fetch_all(pool)
+        .await
 }

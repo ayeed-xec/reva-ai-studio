@@ -1,8 +1,11 @@
 import { useId, type ReactNode } from 'react';
+import { accountPath } from '../../shell/navMap';
 import { useWorkspace } from '../../shell/workspace';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
+import { StudentNoBatch } from '../../shell/NoBatch';
+import { HomeHero, QuickLinks } from './HomeHero';
 import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
 import {
   AlertsCard,
@@ -61,7 +64,12 @@ function blocksFor(open: (path: string) => boolean, audience: Audience): Block[]
   const learning: Block = {
     role: 'Student',
     title: 'Your learning',
-    guide: open('/labs') ? <StudentLabGuide key="guide" gradingOpen={open('/grading')} /> : null,
+    guide: open('/labs') ? (
+      <div key="guide" className="flex flex-col gap-4">
+        {audience === 'student' ? <StudentNoBatch /> : null}
+        <StudentLabGuide gradingOpen={open('/grading')} />
+      </div>
+    ) : null,
     cards: [
       open('/labs') ? <MyLabsCard key="labs" /> : null,
       open('/gpu-hours') && audience === 'student' ? <MyGpuTimeCard key="gpu-time" /> : null,
@@ -118,9 +126,9 @@ function workspaceName(roles: readonly string[]) {
 }
 
 export default function HomePage() {
-  const { person, sections } = useWorkspace();
-  const links = sections.flatMap((section) => section.links).filter((link) => link.path !== '/');
-  const openPaths = new Set(links.flatMap((link) => link.pages.map((page) => page.path)));
+  const { person, sections, paths } = useWorkspace();
+  const links = sections.flatMap((section) => section.links).filter((link) => link.path !== '/' && link.path !== accountPath);
+  const openPaths = new Set([...paths].filter((path) => path !== '/' && path !== accountPath));
   const firstName = person.display_name.trim().split(/\s+/).at(0) ?? person.display_name;
   const blocks = blocksFor((path) => openPaths.has(path), audienceOf(person.roles)).sort(byRoles(person.roles));
   const [firstLink] = links;
@@ -133,6 +141,7 @@ export default function HomePage() {
           {openPaths.has('/admin/notifications/deliveries') ? <EmailWarning /> : null}
         </div>
       ) : null}
+      <HomeHero roles={person.roles} open={(path) => openPaths.has(path)} />
       {blocks.length > 0 ? (
         blocks.map((block) => <HomeBlock key={block.title} title={block.title} guide={block.guide} cards={block.cards} />)
       ) : firstLink === undefined ? (
@@ -155,6 +164,7 @@ export default function HomePage() {
           }
         />
       )}
+      {blocks.length > 0 ? <QuickLinks links={links} /> : null}
     </>
   );
 }

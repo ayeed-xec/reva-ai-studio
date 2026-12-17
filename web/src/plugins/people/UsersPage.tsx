@@ -8,6 +8,7 @@ import { ConfirmButton, ConfirmDialog } from '../../ui/Dialog';
 import { Select } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
+import { MentorDetailsPanel } from './MentorDetails';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { Tabs } from '../../ui/Tabs';
@@ -410,6 +411,7 @@ export default function UsersPage() {
             )
           }
         </QueryStatus>
+        {managesRoles && users.data !== undefined ? <MentorDetailsPanel users={users.data} /> : null}
         {managesRoles ? <RoleHelp /> : null}
       </div>
     </>

@@ -15,6 +15,7 @@ use time::OffsetDateTime;
 use crate::support::{ACCESS_CONTACT, FIXTURE_ISSUER, STUDENT_GROUPS, TestResult, oidc_config};
 
 const REQUEST: &str = "fixture-sign-in";
+const ADMIN: &str = "First.Admin@reva.example";
 
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
@@ -39,7 +40,16 @@ async fn admit(
     admission: &Admission,
     who: &VerifiedIdentity,
 ) -> Result<NewSession, AuthError> {
-    service::admit(pool, admission, FIXTURE_ISSUER, who, REQUEST, now()).await
+    service::admit(
+        pool,
+        admission,
+        FIXTURE_ISSUER,
+        who,
+        &[ADMIN.to_owned()],
+        REQUEST,
+        now(),
+    )
+    .await
 }
 
 async fn principal(pool: &PgPool, session: &NewSession) -> TestResult<Principal> {
@@ -216,6 +226,57 @@ async fn an_email_the_provider_does_not_vouch_for_never_takes_over_an_added_pers
 }
 
 #[sqlx::test(migrations = "../studio-db/migrations")]
+async fn an_account_named_in_the_settings_is_the_same_person_with_a_password_or_single_sign_on(
+    pool: PgPool,
+) -> TestResult {
+    let mut accounts = Vec::new();
+    for username in [ADMIN, "demo.admin@reva.example"] {
+        accounts.push(
+            service::create_local_account(
+                &pool,
+                NewLocalAccount {
+                    username: username.to_owned(),
+                    password: SecretString::new("fixture admin password"),
+                    display_name: "Fixture admin".to_owned(),
+                    persona: Persona::Admin,
+                },
+                now(),
+            )
+            .await?,
+        );
+    }
+
+    let unverified = VerifiedIdentity {
+        email_verified: false,
+        ..identity("sub-unverified", ADMIN)
+    };
+    let stranger = admit(&pool, &studio_decides(), &unverified).await?;
+    let unnamed = admit(
+        &pool,
+        &studio_decides(),
+        &identity("sub-demo", "demo.admin@reva.example"),
+    )
+    .await?;
+    let named = admit(
+        &pool,
+        &studio_decides(),
+        &identity("sub-admin", &ADMIN.to_lowercase()),
+    )
+    .await?;
+
+    assert_ne!(stranger.user_id, accounts[0]);
+    assert_ne!(unnamed.user_id, accounts[1]);
+    assert_eq!(named.user_id, accounts[0]);
+    let people = service::users(&pool).await?;
+    let admin = people
+        .iter()
+        .find(|person| person.id == accounts[0])
+        .ok_or("the admin is gone")?;
+    assert_eq!(admin.roles[0].name, "Admin");
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
 async fn the_same_email_cannot_be_added_twice(pool: PgPool) -> TestResult {
     let admin = Administrator::new(&pool).await?;
     let student = role_id(&pool, Persona::Student).await?;
@@ -270,6 +331,26 @@ async fn a_disabled_person_is_signed_out_and_cannot_sign_in_until_enabled(
     assert!(matches!(refused, Some(AuthError::Disabled)), "{refused:?}");
     service::set_disabled(&pool, user, false, now()).await?;
     admit(&pool, &studio_decides(), &asha).await?;
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn disabling_queues_a_durable_clean_up_job_for_each_plugin(pool: PgPool) -> TestResult {
+    let user = local_person(&pool, "fixture.cleanup", Persona::Student).await?;
+
+    service::set_disabled(&pool, user, true, now()).await?;
+
+    let kinds: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM jobs WHERE payload->>'user' = $1 ORDER BY kind")
+            .bind(user.as_uuid().to_string())
+            .fetch_all(&pool)
+            .await?;
+    let mut expected: Vec<String> = studio_plugin::events::DISABLED_ACCOUNT_JOBS
+        .iter()
+        .map(|kind| (*kind).to_owned())
+        .collect();
+    expected.sort();
+    assert_eq!(kinds, expected);
     Ok(())
 }
 

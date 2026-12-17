@@ -125,6 +125,46 @@ async fn the_emergency_administrator_signs_in_while_single_sign_on_is_on(
 }
 
 #[sqlx::test(migrations = "../studio-db/migrations")]
+async fn accounts_named_in_the_settings_keep_their_password_while_single_sign_on_is_on(
+    pool: PgPool,
+) -> TestResult {
+    let provider = FakeProvider::start(id_tokens()?.valid).await?;
+    account(&pool, "fixture.admin", Persona::Admin).await?;
+    account(&pool, "fixture.faculty", Persona::Faculty).await?;
+    let auth = AuthState::new(pool, SignInMethod::Oidc(single_sign_on(&provider).await?))
+        .with_emergency_admin(EMERGENCY)
+        .also_admitting(&["fixture.admin".to_owned()]);
+    let app = auth_app(auth);
+
+    let admin = local_sign_in(&app, "fixture.admin").await?;
+    let faculty = local_sign_in(&app, "fixture.faculty").await?;
+
+    assert_eq!(admin.status(), StatusCode::NO_CONTENT);
+    assert_eq!(faculty.status(), StatusCode::UNAUTHORIZED);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn a_refused_sign_in_shows_a_page_that_escapes_what_the_provider_said(
+    pool: PgPool,
+) -> TestResult {
+    let app = auth_app(AuthState::new(pool, SignInMethod::Local));
+
+    let response = send(
+        &app,
+        Request::get(format!("{CALLBACK_PATH}?error=%3Cscript%3Ex")).body(Body::empty())?,
+    )
+    .await?;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let page = String::from_utf8(to_bytes(response.into_body(), 10_000).await?.to_vec())?;
+    assert!(page.contains("Go back to sign in"));
+    assert!(page.contains("&lt;script&gt;x"));
+    assert!(!page.contains("<script>"));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
 async fn a_failed_test_sign_in_is_recorded_without_a_session_or_a_switch(
     pool: PgPool,
 ) -> TestResult {

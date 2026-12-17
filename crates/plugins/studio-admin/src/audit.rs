@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::people::{Names, Person};
 use crate::summary::summary;
 
-const CSV_HEADER: &str = "time,actor,actor_id,method,path,plugin,status,request_id";
+const CSV_HEADER: &str = "time,actor,actor_id,method,path,plugin,status,detail,request_id";
 const HOST_AREA: &str = "host";
 const FORMULA_STARTS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
@@ -106,6 +106,8 @@ pub(crate) struct AuditEntry {
     plugin: Option<String>,
     status: Option<u16>,
     request_id: String,
+    target: Option<Person>,
+    detail: Option<String>,
 }
 
 impl AuditEntry {
@@ -114,16 +116,21 @@ impl AuditEntry {
             id: event.id.as_uuid(),
             at: event.created_at,
             actor: event.actor.map(|actor| names.person(actor)),
-            summary: summary(&event.method, &event.path, event.plugin.as_deref()),
+            summary: event
+                .detail
+                .clone()
+                .unwrap_or_else(|| summary(&event.method, &event.path, event.plugin.as_deref())),
             method: event.method,
             path: event.path,
             plugin: event.plugin,
             status: event.status,
             request_id: event.request_id,
+            target: event.target.map(|target| names.person(target)),
+            detail: event.detail,
         }
     }
 
-    fn cells(&self) -> Result<[String; 8], time::error::Format> {
+    fn cells(&self) -> Result<[String; 9], time::error::Format> {
         Ok([
             self.at.format(&Rfc3339)?,
             self.actor
@@ -140,6 +147,7 @@ impl AuditEntry {
             self.status
                 .map(|status| status.to_string())
                 .unwrap_or_default(),
+            self.detail.clone().unwrap_or_default(),
             self.request_id.clone(),
         ])
     }
@@ -203,6 +211,8 @@ mod tests {
             plugin: Some("admin".to_owned()),
             status: Some(200),
             request_id: "fixture-request".to_owned(),
+            target: None,
+            detail: None,
         })
     }
 
@@ -212,7 +222,7 @@ mod tests {
 
         assert_eq!(
             document,
-            "time,actor,actor_id,method,path,plugin,status,request_id\r\n2026-12-01T09:00:00Z,Lakshmi Anand,00000000-0000-0000-0000-000000000000,PUT,/api/admin/settings,admin,200,fixture-request\r\n"
+            "time,actor,actor_id,method,path,plugin,status,detail,request_id\r\n2026-12-01T09:00:00Z,Lakshmi Anand,00000000-0000-0000-0000-000000000000,PUT,/api/admin/settings,admin,200,,fixture-request\r\n"
         );
         Ok(())
     }
@@ -240,6 +250,8 @@ mod tests {
             plugin: None,
             status: None,
             created_at: OffsetDateTime::from_unix_timestamp_nanos(1_796_115_600_123_456_000)?,
+            target: None,
+            detail: None,
         };
         let page = PageQuery {
             cursor: Some(cursor_after(&event)),

@@ -3,6 +3,7 @@
 //! [`Faults`].
 
 mod blobs;
+mod class_records;
 mod datasets;
 mod grading;
 mod identity;
@@ -12,6 +13,7 @@ mod live_class;
 mod metrics;
 mod notebooks;
 mod notifier;
+mod planning;
 mod roster;
 mod submissions;
 
@@ -20,6 +22,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use self::blobs::InMemoryBlobStore;
+pub use self::class_records::InMemoryClassRecords;
 pub use self::datasets::InMemoryDatasets;
 pub use self::grading::{ScriptedGradingRunner, ScriptedRun};
 pub use self::identity::ScriptedIdentityProvider;
@@ -29,6 +32,7 @@ pub use self::live_class::{InMemoryModelUse, InMemoryWorkProgress};
 pub use self::metrics::RecordedMetrics;
 pub use self::notebooks::InMemoryNotebooks;
 pub use self::notifier::CollectingNotifier;
+pub use self::planning::FixedSeatPlanner;
 pub use self::roster::InMemoryRoster;
 pub use self::submissions::InMemorySubmissions;
 

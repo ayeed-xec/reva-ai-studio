@@ -114,6 +114,8 @@ describe('lab page', () => {
         summary: 'Fit a small network and read its confusion matrix.',
         manifest: { rung: 'training_slice', runtime: 'server', memory_mb: 1024, input_tokens: 512, output_tokens: 128 },
         files: ['checks.py', 'notebook.ipynb'],
+        experiments: [],
+        changes: null,
       }),
     );
     renderStudio({ plugins, nav: studentNav, path });

@@ -46,6 +46,43 @@ use crate::value::InvalidValue;
 pub trait GradingRunner: Send + Sync {
     /// Executes `run` and reports what happened.
     async fn grade(&self, run: &GradingRun) -> Result<GradingOutcome, GradingError>;
+
+    /// Executes `run` and reports what happened with how long it took and,
+    /// when the runner can see it, the peak GPU memory it used.
+    ///
+    /// The default times the run on the wall clock and reports no memory, so
+    /// a runner without a GPU view is still measured for time.
+    async fn grade_measured(&self, run: &GradingRun) -> Result<MeasuredRun, GradingError> {
+        let started = std::time::Instant::now();
+        let outcome = self.grade(run).await?;
+        Ok(MeasuredRun {
+            outcome,
+            seconds: u32::try_from(started.elapsed().as_secs()).unwrap_or(u32::MAX),
+            peak_memory_mb: None,
+        })
+    }
+}
+
+/// A grading outcome with what the run used.
+///
+/// ```
+/// use studio_ports::grading::{GradingOutcome, MeasuredRun};
+///
+/// let run = MeasuredRun {
+///     outcome: GradingOutcome::TimedOut { executed: None },
+///     seconds: 42,
+///     peak_memory_mb: Some(5_000),
+/// };
+/// assert_eq!(run.peak_memory_mb, Some(5_000));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeasuredRun {
+    /// What the run produced.
+    pub outcome: GradingOutcome,
+    /// How long the run took, in whole seconds.
+    pub seconds: u32,
+    /// The most GPU memory the run held, when the runner reports it.
+    pub peak_memory_mb: Option<u32>,
 }
 
 /// One notebook to execute and the checks to run after it.

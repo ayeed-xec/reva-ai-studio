@@ -31,7 +31,11 @@ export function Field({ label, hint, error, children }: FieldProps) {
       <label htmlFor={id} className="text-xs font-semibold text-ink">
         {label}
       </label>
-      {children({ id, 'aria-describedby': describedBy === '' ? undefined : describedBy, 'aria-invalid': error !== undefined })}
+      {children({
+        id,
+        'aria-describedby': describedBy === '' ? undefined : describedBy,
+        'aria-invalid': error !== undefined,
+      })}
       {hint === undefined ? null : (
         <p id={hintId} className="text-xs text-muted">
           {hint}
@@ -46,8 +50,10 @@ export function Field({ label, hint, error, children }: FieldProps) {
   );
 }
 
-const controlShape =
-  'h-8.5 w-full rounded-box border border-line-strong bg-bg px-2.5 text-sm text-text aria-invalid:border-err';
+const controlBase =
+  'w-full rounded-box border border-line-strong bg-bg text-sm text-text shadow-card hover:border-muted/50 disabled:cursor-not-allowed disabled:bg-side disabled:text-muted aria-invalid:border-err aria-invalid:focus-visible:border-err';
+
+export const controlShape = `h-8.5 px-2.5 ${controlBase}`;
 
 type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'className' | 'style'>;
 
@@ -58,12 +64,7 @@ export function TextInput(props: TextInputProps) {
 type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className' | 'style'>;
 
 export function TextArea(props: TextAreaProps) {
-  return (
-    <textarea
-      className="min-h-20 w-full rounded-box border border-line-strong bg-bg px-2.5 py-2 text-sm text-text aria-invalid:border-err"
-      {...props}
-    />
-  );
+  return <textarea className={`min-h-20 px-2.5 py-2 ${controlBase}`} {...props} />;
 }
 
 export interface SelectOption {

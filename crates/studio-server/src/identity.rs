@@ -81,7 +81,9 @@ pub async fn start(
         }
     };
     Ok(match &sources.emergency_admin {
-        Some(admin) => auth.with_emergency_admin(&admin.username),
+        Some(admin) => auth
+            .with_emergency_admin(&admin.username)
+            .also_admitting(&admin.also_admit),
         None => auth,
     })
 }

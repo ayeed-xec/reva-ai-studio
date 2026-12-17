@@ -1,11 +1,12 @@
 import { queryOptions } from '@tanstack/react-query';
 import { answerOf, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
 
 export type Schemas = components['schemas'];
 
 function indiaDay(offset: number) {
-  return new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  return new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', { timeZone: STUDIO_TIME_ZONE });
 }
 
 function homeQuery<T>(name: string, fetch: () => Promise<T>) {
@@ -36,5 +37,12 @@ export const homeQueries = {
   ),
   mail: homeQuery('mail', () => answerOf(studioApi.GET('/api/notifications/preferences'))),
   signIn: homeQuery('sign-in', () => answerOf(studioApi.GET('/api/settings/sign-in'))),
+  nextTurn: queryOptions({
+    queryKey: ['home', 'next-turn'],
+    queryFn: () => answerOf(studioApi.GET('/api/planner/me/next-turn')),
+    retry: false,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  }),
   runOptions: homeQuery('run-options', () => answerOf(studioApi.GET('/api/finetune/run-options'))),
 };

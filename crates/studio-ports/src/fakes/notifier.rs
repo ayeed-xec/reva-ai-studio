@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 
 use super::{Faults, lock};
-use crate::notifier::{Notification, Notifier, NotifyError};
+use crate::notifier::{Attachment, Notification, Notifier, NotifyError};
 
 /// A notifier that keeps every delivered notification in memory.
 ///
@@ -15,6 +15,7 @@ use crate::notifier::{Notification, Notifier, NotifyError};
 /// ```
 pub struct CollectingNotifier {
     sent: Mutex<Vec<Notification>>,
+    attached: Mutex<Vec<(Notification, Vec<Attachment>)>>,
     faults: Faults<NotifyError>,
 }
 
@@ -24,6 +25,7 @@ impl CollectingNotifier {
     pub fn new() -> Self {
         Self {
             sent: Mutex::new(Vec::new()),
+            attached: Mutex::new(Vec::new()),
             faults: Faults::new(),
         }
     }
@@ -32,6 +34,12 @@ impl CollectingNotifier {
     #[must_use]
     pub fn sent(&self) -> Vec<Notification> {
         lock(&self.sent).clone()
+    }
+
+    /// Every notification delivered with files, oldest first.
+    #[must_use]
+    pub fn sent_with_attachments(&self) -> Vec<(Notification, Vec<Attachment>)> {
+        lock(&self.attached).clone()
     }
 
     /// The latency and failures applied to each call.
@@ -52,6 +60,16 @@ impl Notifier for CollectingNotifier {
     async fn send(&self, notification: &Notification) -> Result<(), NotifyError> {
         self.faults.admit().await?;
         lock(&self.sent).push(notification.clone());
+        Ok(())
+    }
+
+    async fn send_with_attachments(
+        &self,
+        notification: &Notification,
+        attachments: &[Attachment],
+    ) -> Result<(), NotifyError> {
+        self.send(notification).await?;
+        lock(&self.attached).push((notification.clone(), attachments.to_vec()));
         Ok(())
     }
 }

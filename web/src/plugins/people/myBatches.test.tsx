@@ -83,6 +83,49 @@ describe('my batches', () => {
     ]);
   });
 
+  it('shows_mentors_how_much_of_each_notebook_the_ai_wrote_and_the_answers', async () => {
+    server.use(
+      serveApi(`/api/chat/notebook-ai/batches/${batch.id}/usage`, {
+        students: [
+          {
+            student_id: '0190d1a0-0000-7000-8000-0000000000s1',
+            display_name: 'Diya Patel',
+            roll_number: 'R23CS0101',
+            ai_written: 2,
+            total: 8,
+            suggested: 3,
+            accepted: 2,
+            experiments: [],
+            answers: [
+              {
+                experiment_id: '0190d1a0-0000-7000-8000-0000000000e1',
+                question: 'Why divide by len?',
+                answer: 'To average.',
+                created_at: '2027-01-11T04:00:00Z',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: facultyNav, path: `/batches/${batch.id}` });
+
+    const table = await screen.findByRole('table', { name: 'AI-written notebook cells in Year 3 Batch 1' });
+    expect(within(table).getByText('Diya Patel (R23CS0101)')).toBeInTheDocument();
+    expect(within(table).getByText('2 of 3 suggested')).toBeInTheDocument();
+    expect(within(table).getByText('2 of 8 (25%)')).toBeInTheDocument();
+    expect(screen.getByText(/advisory only/)).toBeInTheDocument();
+    expect(within(table).getByText('To average.')).toBeInTheDocument();
+  });
+
+  it('hides_the_ai_written_section_from_someone_who_does_not_teach_the_batch', async () => {
+    server.use(failApi(`/api/chat/notebook-ai/batches/${batch.id}/usage`, 403, 'Only mentors of this batch can see this.'));
+    renderStudio({ plugins, nav: facultyNav, path: `/batches/${batch.id}` });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Year 3 Batch 1' })).toBeInTheDocument();
+    expect(screen.queryByText('AI-written notebook cells')).not.toBeInTheDocument();
+  });
+
   it('lets_a_teacher_make_the_chat_tutor_of_a_batch_strict', async () => {
     const sent: unknown[] = [];
     server.use(

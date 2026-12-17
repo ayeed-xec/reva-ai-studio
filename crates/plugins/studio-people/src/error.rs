@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::cohort::{CohortId, InvalidCohort};
 use crate::requests::InvalidRequest;
 use crate::roster::RosterRefused;
+use crate::staff::InvalidDetails;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum PeopleError {
@@ -30,6 +31,10 @@ pub(crate) enum PeopleError {
     DisablingYourself,
     #[error("{0} is not a faculty member")]
     NotFaculty(String),
+    #[error("{0} is not a faculty member, so has no staff details")]
+    NoStaffDetails(String),
+    #[error(transparent)]
+    InvalidDetails(#[from] InvalidDetails),
     #[error("no request has this id")]
     RequestNotFound,
     #[error("the student already has an open request")]
@@ -44,6 +49,8 @@ pub(crate) enum PeopleError {
     InvalidRequest(#[from] InvalidRequest),
     #[error("the database could not complete the request: {0}")]
     Database(#[from] sqlx::Error),
+    #[error("the audit log could not be written: {0}")]
+    Audit(#[from] studio_db::DbError),
     #[error("the user list could not be read: {0}")]
     Users(#[from] AuthError),
     #[error(transparent)]
@@ -108,6 +115,9 @@ impl From<PeopleError> for Problem {
                 "not_faculty",
                 format!("{name} is not a faculty member, so cannot be assigned to a batch."),
             ),
+            PeopleError::NoStaffDetails(_) | PeopleError::InvalidDetails(_) => {
+                crate::staff::problem(&error)
+            }
             PeopleError::RequestNotFound => Self::new(
                 StatusCode::NOT_FOUND,
                 "request_not_found",
@@ -138,7 +148,7 @@ impl From<PeopleError> for Problem {
                 "invalid_request",
                 invalid.to_string(),
             ),
-            PeopleError::Database(_) | PeopleError::Users(_) => {
+            PeopleError::Database(_) | PeopleError::Users(_) | PeopleError::Audit(_) => {
                 tracing::error!(%error, "a people request failed");
                 Self::new(
                     StatusCode::SERVICE_UNAVAILABLE,

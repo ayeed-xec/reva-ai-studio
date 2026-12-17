@@ -1,0 +1,16 @@
+host = "http://127.0.0.1:8787"
+report = "target/load/fake-ai-crowd-60.json"
+users = 60
+rounds = 2
+ramp_seconds = 5
+think_seconds = 1
+busy_retry_seconds = 0.5
+max_queue_wait_seconds = 30
+chat = true
+
+[thresholds]
+min_success_percent = 100
+
+[thresholds.max_p95_seconds]
+notebook_ai = 5
+chat = 5

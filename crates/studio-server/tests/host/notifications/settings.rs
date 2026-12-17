@@ -159,9 +159,24 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "booking.confirmed",
             "datasets.ready",
             "datasets.storage_decided",
+            "decisions.batch_join_added",
+            "decisions.batch_join_declined",
+            "decisions.block_created",
+            "decisions.grades_released",
+            "decisions.mentor_message",
+            "decisions.practice_approved",
+            "decisions.practice_declined",
+            "decisions.reservation_approved",
+            "decisions.reservation_cancelled",
+            "decisions.reservation_declined",
+            "decisions.seat_given_away",
+            "decisions.turn_moved",
+            "decisions.turn_soon",
+            "decisions.turn_stranded",
             "finetune.run_finished",
             "gateway.budget_warning",
             "grading.released",
+            "insights.weekly_report",
             "insights.weekly_summary",
             "models.request_decided",
             "notifications.test",
@@ -171,7 +186,7 @@ async fn an_admin_writes_and_rewrites_templates() -> TestResult {
             "teaching.new_lab",
         ]
     );
-    assert_eq!(list["templates"][5]["subject"], "{{lab}} is graded");
+    assert_eq!(list["templates"][19]["subject"], "{{lab}} is graded");
     Ok(())
 }
 

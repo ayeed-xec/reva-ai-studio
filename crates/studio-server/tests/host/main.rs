@@ -1,6 +1,7 @@
 mod access;
 mod admin;
 mod attachments;
+mod class_records;
 mod conversations;
 mod declared;
 mod events;
@@ -16,7 +17,9 @@ mod live_class;
 mod live_settings;
 mod monitoring;
 mod nav;
+mod notebook_ai;
 mod notifications;
+mod planner;
 mod r0;
 mod registry;
 mod rights;

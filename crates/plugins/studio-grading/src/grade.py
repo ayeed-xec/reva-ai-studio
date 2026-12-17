@@ -204,7 +204,7 @@ def stopped(notebook, reason):
 
 
 def end_every_other_process():
-    if os.getpid() != 1:
+    if 1 not in (os.getpid(), os.getppid()):
         return
     try:
         os.kill(-1, signal.SIGKILL)
@@ -235,7 +235,7 @@ def grade(request):
 
 
 def main():
-    if os.getpid() == 1:
+    if 1 in (os.getpid(), os.getppid()):
         ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
     request = json.load(sys.stdin)
     report = os.fdopen(os.dup(sys.stdout.fileno()), "w")

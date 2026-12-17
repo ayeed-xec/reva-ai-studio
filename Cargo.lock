@@ -3082,17 +3082,25 @@ name = "studio-insights"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "calamine",
  "futures",
+ "lopdf",
  "serde",
  "serde_json",
  "sqlx",
+ "studio-auth",
  "studio-db",
+ "studio-observability",
  "studio-plugin",
  "studio-ports",
+ "studio-server",
  "thiserror",
  "time",
+ "tokio",
+ "tower",
  "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -3127,6 +3135,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "futures",
  "hex",
  "miniz_oxide 0.8.9",
  "serde",
@@ -3158,6 +3167,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "time",
  "tokio",
  "toml",
  "url",
@@ -3266,6 +3276,7 @@ name = "studio-notifications"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "sqlx",
@@ -3320,6 +3331,28 @@ dependencies = [
  "time",
  "tokio",
  "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "studio-planner"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "proptest",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "studio-db",
+ "studio-plugin",
+ "studio-ports",
+ "studio-server",
+ "thiserror",
+ "time",
+ "tokio",
  "tracing",
  "uuid",
 ]
@@ -3431,6 +3464,7 @@ dependencies = [
  "studio-notifications",
  "studio-observability",
  "studio-people",
+ "studio-planner",
  "studio-plugin",
  "studio-ports",
  "studio-queue",

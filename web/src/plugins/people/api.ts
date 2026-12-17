@@ -167,9 +167,16 @@ export async function addPerson(person: Schemas['NewPerson']): Promise<string> {
   return (await answerOf(studioApi.POST('/api/people/users', { body: person }))).id;
 }
 
-export function setSignIn(user: string, disabled: boolean): Promise<void> {
+export async function setSignIn(user: string, disabled: boolean): Promise<void> {
+  const viaCluster = await studioApi.PUT('/api/clusterops/access/accounts/{user}/sign-in', {
+    params: { path: { user } },
+    body: { disabled },
+  });
+  if (viaCluster.response.status !== 404) {
+    return completed(Promise.resolve(viaCluster));
+  }
   return completed(
-    studioApi.PUT('/api/clusterops/access/accounts/{user}/sign-in', {
+    studioApi.PUT('/api/people/users/{user}/disabled', {
       params: { path: { user } },
       body: { disabled },
     }),
@@ -291,3 +298,21 @@ export const bookableSizesQuery = queryOptions({
   queryFn: () => answerOf(studioApi.GET('/api/booking/sizes')),
   staleTime: 5 * 60 * 1000,
 });
+
+export type StaffDetails = Schemas['StaffDetails'];
+
+export function staffDetailsQuery(user: string | null) {
+  return queryOptions({
+    queryKey: ['people', 'staff-details', user ?? 'me'],
+    queryFn: () =>
+      user === null
+        ? answerOf(studioApi.GET('/api/people/me/staff-details'))
+        : answerOf(studioApi.GET('/api/people/users/{user}/staff-details', { params: { path: { user } } })),
+  });
+}
+
+export function saveStaffDetails(user: string | null, details: StaffDetails) {
+  return user === null
+    ? answerOf(studioApi.PUT('/api/people/me/staff-details', { body: details }))
+    : answerOf(studioApi.PUT('/api/people/users/{user}/staff-details', { params: { path: { user } }, body: details }));
+}

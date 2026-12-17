@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -229,6 +229,39 @@ describe('labs list', () => {
     const steps = screen.getByRole('list', { name: 'Steps' });
     expect(within(steps).getByText(/Step 2: Add the teaching team/)).toHaveAttribute('aria-current', 'step');
     expect(screen.getByText(/No one teaches this lab yet/)).toBeInTheDocument();
+  });
+
+  it('reads_the_rights_again_after_creating_a_lab_so_the_new_lead_can_edit_it', async () => {
+    const { user } = renderAs(facultyNav, '/teaching/labs');
+    let rightsRead = 0;
+    server.use(
+      serveApi('/api/labs/labs', { labs: [] }),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+      http.post('*/api/labs/labs', () => HttpResponse.json({ id: labId }, { status: 201 })),
+      serveApi(`/api/labs/labs/${labId}`, trainingLab(null)),
+      http.get('*/api/auth/me', () => {
+        rightsRead += 1;
+        return HttpResponse.json({
+          id: '00000000-0000-7000-8000-0000000000aa',
+          display_name: priya.display_name,
+          roles: ['Faculty'],
+          permissions: ['labs.create', ...leadRights],
+          everywhere: ['labs.create'],
+          labs: [{ id: labId, permissions: leadRights }],
+          batches: [],
+        });
+      }),
+    );
+
+    const form = await screen.findByRole('form', { name: 'New lab' });
+    const before = rightsRead;
+    await user.type(within(form).getByRole('textbox', { name: 'Lab code' }), 'G21');
+    await user.type(within(form).getByRole('textbox', { name: 'Title' }), 'LoRA on regional text');
+    await user.click(within(form).getByRole('button', { name: 'Create lab and continue' }));
+
+    expect(await screen.findByRole('heading', { name: 'LoRA on regional text · G21' })).toBeInTheDocument();
+    expect(rightsRead).toBeGreaterThan(before);
   });
 
   it('shows_why_a_lab_could_not_be_created_in_one_sentence', async () => {
@@ -599,6 +632,32 @@ describe('teaching team', () => {
 
     expect(await screen.findByText(/You cannot look up faculty for this lab/)).toBeInTheDocument();
   });
+
+  it('offers_a_retry_when_the_faculty_list_fails_and_loads_it_on_retry', async () => {
+    let calls = 0;
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, trainingLab('2027-01-11T03:30:00Z', [priya])),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+      http.get('*/api/people/faculty', () => {
+        calls += 1;
+        if (calls === 1) {
+          return HttpResponse.json({ code: 'internal', message: 'Down.' }, { status: 500 });
+        }
+        return HttpResponse.json({ faculty: [] });
+      }),
+    );
+    const { user } = renderAs(facultyNav, editorPath);
+
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent('The faculty list could not be loaded');
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('The faculty list could not be loaded')).not.toBeInTheDocument();
+    });
+    expect(calls).toBe(2);
+  });
 });
 
 describe('trying a lab version', () => {
@@ -614,6 +673,7 @@ describe('trying a lab version', () => {
     points_possible: 0,
     reason: 'This lab has no solution.ipynb, so there is nothing to run the hidden checks against.',
     output: [],
+    experiments: [],
     started_at: '2026-12-05T05:30:00Z',
     finished_at: '2026-12-05T05:30:01Z',
   };

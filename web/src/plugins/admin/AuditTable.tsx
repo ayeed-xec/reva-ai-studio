@@ -33,7 +33,11 @@ export function AuditTable({ entries }: { entries: readonly AuditEntry[] }) {
       columns={[
         { header: 'Time', cell: (entry) => formatMoment(entry.at) },
         { header: 'Who', cell: (entry) => (entry.actor === null ? 'Not signed in' : personName(entry.actor)) },
-        { header: 'What happened', cell: (entry) => entry.summary },
+        {
+          header: 'What happened',
+          cell: (entry) =>
+            entry.target === null ? entry.summary : `${entry.summary} (for ${personName(entry.target)})`,
+        },
         { header: 'Area', cell: (entry) => areaName(entry.plugin) },
         { header: 'Result', cell: (entry) => <ResultPill status={entry.status} /> },
       ]}

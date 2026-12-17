@@ -4,7 +4,8 @@ import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { formatDateTime } from '../../ui/formatDate';
-import { EmptyState } from '../../ui/states';
+import { EmptyState, ErrorState, LoadingState } from '../../ui/states';
+import { controlShape } from '../../ui/Field';
 import {
   attachmentTypes,
   chatTeachingQuery,
@@ -87,11 +88,19 @@ function EarlierChats({ open, disabled, onOpen }: EarlierChatsProps) {
   return (
     <Panel title="Earlier chats" flush>
       {list.isPending ? (
-        <p className="p-4 text-sm text-muted">Loading your earlier chats</p>
+        <div className="px-3">
+          <LoadingState label="Loading your earlier chats" />
+        </div>
       ) : list.isError ? (
-        <p role="alert" className="p-4 text-sm text-err">
-          Your earlier chats could not be loaded.
-        </p>
+        <div className="p-3">
+          <ErrorState
+            title="Your earlier chats could not be loaded"
+            detail="Your current chat still works. Try again in a moment."
+            onRetry={() => {
+              void list.refetch();
+            }}
+          />
+        </div>
       ) : list.data.length === 0 ? (
         <p className="p-4 text-sm text-muted">Your chats are kept here, so you can come back to them.</p>
       ) : (
@@ -287,7 +296,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
                   onChange={(event) => {
                     onModel(event.target.value);
                   }}
-                  className="h-8 rounded-box border border-line-strong bg-bg px-2 text-sm text-text"
+                  className={`max-w-56 ${controlShape}`}
                 >
                   {models.map((entry) => (
                     <option key={entry.id} value={entry.id}>

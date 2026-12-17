@@ -9,7 +9,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::budget;
-use crate::domain::{Outcome, RequestKind, Source, estimated_tokens};
+use crate::domain::{Outcome, Priority, RequestKind, Source, estimated_tokens};
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::metering::{Draft, MeteredStream, Trace, chat_prompt};
@@ -115,6 +115,14 @@ impl ChatMeter<PluginState> for GatewayMeter {
                 Err(MeteringError::Inference(error))
             }
         }
+    }
+
+    async fn queue_place(&self, state: &PluginState) -> Result<Option<usize>, MeteringError> {
+        self.gateway
+            .settings(state.db.pool())
+            .await
+            .map_err(refused)?;
+        Ok(self.gateway.scheduler.place_for(Priority::Tutor))
     }
 
     async fn available(&self, state: &PluginState, model: &ModelId) -> Result<bool, MeteringError> {

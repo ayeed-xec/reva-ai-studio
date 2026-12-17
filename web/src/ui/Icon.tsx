@@ -5,6 +5,8 @@ const iconPaths = {
   chat: 'M4 5h16v11H9l-5 4z',
   model: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9',
   gpu: 'M5 7h14v10H5zM9 7V4M15 7V4M9 20v-3M15 20v-3M9 11h6v2H9z',
+  slices: 'M4 5h16v14H4zM8 5v14M12 5v14M16 5v14',
+  person: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 21v-1a7 7 0 0 1 14 0v1',
   users: 'M15 20v-2a3 3 0 0 0-6 0v2M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 20v-2a3 3 0 0 0-2-2.8M16 6.2a3 3 0 0 1 0 5.6',
   collapse: 'M11 17l-5-5 5-5M18 17l-5-5 5-5',
   releases: 'M5 21V4h9l1 3h4v9h-6l-1-3H5',
@@ -12,6 +14,8 @@ const iconPaths = {
   audit: 'M8 4h8v3H8zM6 5H5v16h14V5h-1M9 12h6M9 16h4',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
+  timetable: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M8 14h3M13 14h3M8 17h3',
+  week: 'M3 5h18v15H3zM3 9h18M7 9v11M11 9v11M15 9v11M19 9v11',
   key: 'M8 15a4 4 0 1 1 3.9-5H21v3h-2v2h-3v-2h-4.1A4 4 0 0 1 8 15z',
   dataset: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   usage: 'M4 20h16M6 16v-5M11 16V6M16 16v-8',
@@ -36,6 +40,7 @@ const iconPaths = {
   group: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 20v-1a5 5 0 0 1 10 0v1M16 11a2.5 2.5 0 1 0 0-5M17 14a4 4 0 0 1 4 4v2',
   shield: 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4',
   pulse: 'M3 12h4l2-5 4 10 2-5h6',
+  live: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8',
   queue: 'M4 5h10M4 10h10M4 15h6M17 8v12M14 17l3 3 3-3',
   toggle: 'M3 12a5 5 0 0 1 5-5h8a5 5 0 0 1 0 10H8a5 5 0 0 1-5-5zM16 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
   gauge: 'M4 18a8 8 0 1 1 16 0M12 18l4-6M8 14h.01M12 10h.01',
@@ -50,6 +55,9 @@ const iconPaths = {
   plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   signin: 'M10 4h9v16h-9M3 12h11M10 8l4 4-4 4',
   grid: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
+  report: 'M6 3h9l3 3v15H6zM9 7h4M9 11h6M9 15h6',
+  mail: 'M3 6h18v12H3zM3 6l9 7 9-7',
+  bars: 'M3 20h18M6 17v-6M10 17V7M14 17v-9M18 17V4',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

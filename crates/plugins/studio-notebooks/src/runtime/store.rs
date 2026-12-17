@@ -59,3 +59,9 @@ pub(crate) async fn stopped(
     .await?;
     Ok(())
 }
+
+pub(crate) async fn open_sessions(pool: &PgPool) -> Result<Vec<(Uuid, Uuid)>, sqlx::Error> {
+    sqlx::query_as("SELECT user_id, lab_id FROM notebooks_gpu_sessions WHERE stopped_at IS NULL")
+        .fetch_all(pool)
+        .await
+}

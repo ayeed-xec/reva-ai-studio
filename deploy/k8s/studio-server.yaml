@@ -37,6 +37,7 @@ spec:
       labels:
         app: studio-server
     spec:
+      serviceAccountName: studio-server
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -98,15 +99,8 @@ spec:
           configMap:
             name: studio-config
         - name: secrets
-          projected:
-            sources:
-              - secret:
-                  name: studio-server
-              - secret:
-                  name: rancher-token
-                  items:
-                    - key: token
-                      path: cluster_token
+          secret:
+            secretName: studio-server
         - name: rancher-ca
           secret:
             secretName: rancher-ca

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { StudioApiError } from '../../api/client';
 
 interface RequestSectionProps {
   id: string;
@@ -31,4 +32,8 @@ export function RequestSection({ id, title, waiting, lead, children }: RequestSe
 
 export function NothingWaiting({ what }: { what: string }) {
   return <p className="text-sm text-muted">{`No ${what} are waiting.`}</p>;
+}
+
+export function notServedHere(error: unknown) {
+  return error instanceof StudioApiError && error.status === 404;
 }

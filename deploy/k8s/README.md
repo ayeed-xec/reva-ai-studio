@@ -14,64 +14,50 @@ Set `newTag` in `kustomization.yaml` to the published tag. If the GHCR package i
 
 ## Configure
 
-`studio.toml` is based on `deploy/rivo/studio.toml.example`. Before you apply, copy into it every section that differs in rivo's live `~/reva-studio/config/studio.toml` (identity, inference, booking, finetune, datasets and so on). Keep the paths used here:
+`studio.toml` is the working configuration. In your own copy, outside Git, replace `first.admin@example.org` with the first administrator's email (two places). Secret files are keys of the `studio-server` Secret, mounted at `/var/run/reva-studio/`; `secrets.example.yaml` lists them. Data is under `/var/lib/reva-studio` on PVC `studio-data`.
 
-- secret files are under `/var/run/reva-studio/`: `database_url`, `secret_store.key`, `emergency_admin_password`, `router_token`, `cluster_token`
-- data is under `/var/lib/reva-studio`, on PVC `studio-data`
-- `[compute]` and `[clusterops]` point at `https://rancher-internal.cattle-system.svc`
+Server and GPU notebooks need a JupyterHub on a second host name (`docs/NOTEBOOKS_IN_CLUSTER.md`). Until then labs open in the browser notebook, which the image includes.
 
-The image has no JupyterLite assets and no Docker. So browser notebooks (`[notebooks]`) and `[grading] adapter = "docker"` do not work in the cluster yet. Remove those sections or point them elsewhere.
+## GPU import
+
+Settings → GPU and planning → Import from cluster reads the nodes (`GET /api/v1/nodes`): GPU count from `nvidia.com/gpu` capacity, model and memory from the NVIDIA GPU feature discovery labels `nvidia.com/gpu.product` and `nvidia.com/gpu.memory` (MiB). The admin reviews new, changed and missing GPUs before anything is saved; imported GPUs start unassigned and the admin chooses their role.
+
+By default the server uses its own service account: `studio-server-rbac.yaml` creates the `studio-server` ServiceAccount and a ClusterRole that may only get and list nodes. Without it the page says the cluster refused (HTTP 403).
+
+To read through Rancher instead, add to `studio.toml`:
+
+```toml
+[gpu_import]
+api_url = "https://rancher-internal.cattle-system.svc/k8s/clusters/local"
+token_file = "/var/run/reva-studio/gpu_import_token"
+```
+
+`gpu_import_token` is a key of the `studio-server` Secret holding a Rancher API token that can read nodes of that cluster. The token is read from the file on each import; it is never stored in the database or logged. `ca_file` is optional; the `rancher-ca` bundle is already trusted.
+
+## Grading
+
+Submissions are graded by the `grader` Deployment. Each pod grades one notebook at a time, has no network access and no secrets, and kills every process and empties `/tmp` before the next one. Add replicas to grade more at once. The network policy needs a CNI that enforces it.
 
 ## Storage
 
-Postgres and `studio-data` use the `longhorn-retain` StorageClass (2 replicas, reclaim Retain) defined in `storageclass.yaml`, so deleting a PVC keeps the Longhorn volume. Delete a released volume in Longhorn yourself once it is no longer needed.
+Postgres and `studio-data` use the `longhorn-retain` StorageClass (2 replicas, reclaim Retain), so deleting a PVC keeps its volume. The `studio-backup` CronJob writes an archive every night at 02:30 India time to `/var/lib/reva-studio/backups` and keeps 14. Copy archives off the cluster as well: they share a volume with the data.
 
 ## Secrets
 
-`secrets.example.yaml` shows the shape. Never commit real values.
+Never commit real values. Copy `secret_store.key` from the old host unchanged, or saved settings cannot be decrypted. `rancher-ca` holds the CA of `rancher-internal`; an init container adds it to the system bundle.
 
-```bash
-kubectl -n reva-studio create secret generic postgres --from-literal=password="$PGPASS"
-kubectl -n reva-studio create secret generic studio-server \
-  --from-literal=database_url="postgres://studio:$PGPASS@postgres.reva-studio.svc:5432/studio" \
-  --from-file=secret_store.key=./secret_store.key \
-  --from-file=emergency_admin_password=./emergency_admin_password \
-  --from-file=router_token=./router_token
-kubectl -n reva-studio create secret generic rancher-token --from-file=token=./cluster_token
-kubectl -n cattle-system get secret tls-rancher-internal-ca -o jsonpath='{.data.tls\.crt}' | base64 -d > rancher-ca.crt
-kubectl -n reva-studio create secret generic rancher-ca --from-file=ca.crt=rancher-ca.crt
-```
+## Move from the old host
 
-Copy `secret_store.key` from rivo unchanged, or stored connection secrets cannot be decrypted.
-
-An init container adds the Rancher CA to the system bundle, and `SSL_CERT_FILE` points the server at the result. The HTTP client now trusts native roots, so TLS verification stays on.
-
-## Apply
-
-The `aistudio` ingress replaces the temporary one that proxies to rivo (same name and namespace). The Rancher `rancher-vip` ingress is not touched.
-
-```bash
-kubectl kustomize deploy/k8s
-kubectl apply -k deploy/k8s
-kubectl -n reva-studio rollout status deploy/studio-server
-```
-
-## Migrate the database from rivo
-
-1. Stop Studio on rivo so that nothing writes to the database: `systemctl --user stop studio-server`.
-2. On rivo, dump the database from the `studio-pg` Postgres under `~/reva-studio`. Use the socket or port from `studio-pg.service`:
+1. Apply everything except the ingress, with `studio-server` at zero replicas, and wait for `postgres-0`.
+2. Stop the old server so nothing more is written, then take a last backup there with `studio-backup backup`.
+3. Start a pod labelled `app: studio-restore` from the studio image with `studio-data` mounted, copy the archive in and run:
    ```bash
-   pg_dump --format=custom --no-owner --no-acl -d studio > studio.dump
+   /opt/reva-studio/bin/studio-backup restore --archive studio.tar --database-url "$(cat /var/run/reva-studio/database_url)" --blobs /var/lib/reva-studio/blobs
+   /opt/reva-studio/bin/studio-backup verify --archive studio.tar --database-url "$(cat /var/run/reva-studio/database_url)"
    ```
-3. Restore it into the cluster while studio-server is scaled to zero:
-   ```bash
-   kubectl -n reva-studio scale deploy/studio-server --replicas=0
-   kubectl -n reva-studio cp studio.dump postgres-0:/tmp/studio.dump
-   kubectl -n reva-studio exec postgres-0 -- pg_restore --clean --if-exists --no-owner --role=studio -U studio -d studio /tmp/studio.dump
-   kubectl -n reva-studio scale deploy/studio-server --replicas=1
-   ```
-4. Copy blobs from `~/reva-studio/data/blobs` to `/var/lib/reva-studio/blobs`, with `kubectl cp` into the studio-server pod.
+4. The archive does not hold `datasets`. Copy that folder to `/var/lib/reva-studio/datasets` with `tar`, and compare checksums.
+5. Scale `studio-server` to 1, port-forward to it and check it. Then apply the ingress.
 
 ## Roll back
 
-Re-apply the temporary `aistudio` ingress that proxies to rivo, and run `systemctl --user start studio-server` on rivo. The migration leaves the rivo database untouched, but anything written in the cluster after the cut-over is not in it.
+Everything runs in the cluster behind `aistudio.reva.edu.in`, including the browser notebooks, which `studio-server` serves from `/opt/reva-studio/jupyterlite` (built from `deploy/jupyterlite`). To roll back a bad release, scale `studio-server` to 0, restore the last archive with `studio-backup restore` as in step 3, and scale it back to 1. Anything written after that archive is not in it.

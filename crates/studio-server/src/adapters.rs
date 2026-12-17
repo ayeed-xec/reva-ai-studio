@@ -29,7 +29,7 @@ use studio_datasets::{
 use studio_finetune::Finetune;
 use studio_finetune::config::Settings as FinetuneSettings;
 use studio_gateway::{NoPrivateModels, PrivateModels};
-use studio_grading::{DockerRunner, Grading, SubmissionRecords, SubmissionStandings};
+use studio_grading::{DockerRunner, Grading, RemoteRunner, SubmissionRecords, SubmissionStandings};
 use studio_kaggle::{
     DatasetShelf, Kaggle, NoLibrary, NoNotebooks, NotebookFolders, Settings as KaggleSettings,
 };
@@ -84,6 +84,8 @@ pub struct OneDriveLink {
     pub secrets: Option<Arc<dyn SecretSource>>,
 }
 
+pub use studio_planner::gpus::cluster::ClusterSource as GpuImportSource;
+
 pub struct Ports {
     pub inference: Arc<dyn InferenceBackend>,
     pub metrics: Arc<dyn MetricsSource>,
@@ -98,6 +100,7 @@ pub struct Ports {
     pub pool: PgPool,
     pub placement: Option<Placement>,
     pub shares: Vec<(GpuDevice, String)>,
+    pub gpu_import: studio_planner::gpus::cluster::ClusterSource,
     pub live: Clients,
 }
 
@@ -601,7 +604,7 @@ fn notebooks(
         (Some(hub), Some(origin)) => Some((hub, origin)),
         (Some(_), None) => {
             tracing::warn!(
-                "notebooks that need a server are off: [notebooks] has a hub but no server_origin. Give notebook servers a host name of their own, such as server_origin = \"https://notebooks.example.org\"; until then every lab runs in the browser"
+                "notebooks that need a server are off: [notebooks] has a hub but no server_origin. Give notebook servers a host name of their own, under the Studio address, such as server_origin = \"https://notebooks.aistudio.reva.edu.in\"; until then every lab runs in the browser"
             );
             None
         }
@@ -628,7 +631,11 @@ fn notebooks(
         config.browser_assets,
         hub,
         library,
-    )?)
+    )?
+    .seating_with(Arc::new(crate::seats::PlannerSeats::new(
+        pool.clone(),
+        Arc::new(crate::planner::PlannerDirectory),
+    ))))
 }
 
 fn compute_provider(config: &ComputeConfig) -> Result<Arc<dyn ComputeProvider>, AdapterError> {
@@ -649,6 +656,7 @@ fn grading_runner(config: &GradingConfig) -> Result<Arc<dyn GradingRunner>, Adap
         GradingConfig::Docker { image } => Ok(Arc::new(
             DockerRunner::new(image).map_err(AdapterError::GradingImage)?,
         )),
+        GradingConfig::Service { address } => Ok(Arc::new(RemoteRunner::new(address))),
         GradingConfig::Fake => Ok(Arc::new(ScriptedGradingRunner::new(|run| ScriptedRun {
             takes: Duration::ZERO,
             outcome: GradingOutcome::Checked {
@@ -705,6 +713,7 @@ impl Ports {
             roster,
             placement: None,
             shares: Vec::new(),
+            gpu_import: studio_planner::gpus::cluster::ClusterSource::in_cluster(),
         })
     }
 }

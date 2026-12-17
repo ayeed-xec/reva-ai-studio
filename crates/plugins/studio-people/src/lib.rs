@@ -12,6 +12,7 @@ mod request_service;
 mod requests;
 mod roster;
 mod service;
+mod staff;
 mod store;
 mod teachers;
 
@@ -30,6 +31,7 @@ pub const VIEW_ROSTER: Permission = Permission::new("people.view_roster");
 pub const IMPORT_ROSTER: Permission = Permission::new("people.import_roster");
 pub const LIST_FACULTY: Permission = Permission::new("people.list_faculty");
 pub const REQUEST_COMPUTE: Permission = Permission::new("people.request_compute");
+pub const REQUEST_BATCH: Permission = Permission::new("people.request_batch");
 pub const ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request");
 pub const APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
 
@@ -74,6 +76,7 @@ impl Plugin for People {
             IMPORT_ROSTER,
             LIST_FACULTY,
             REQUEST_COMPUTE,
+            REQUEST_BATCH,
             ENDORSE_REQUEST,
             APPROVE_REQUEST,
         ]
@@ -96,7 +99,17 @@ impl Plugin for People {
                 put(http::set_disabled),
             )
         };
-        routes
+        batch_routes(routes)
+            .route(
+                "/me/staff-details",
+                VIEW_OWN_COHORTS,
+                get(staff::mine).put(staff::save_mine),
+            )
+            .route(
+                "/users/{user}/staff-details",
+                Permission::ROLES_MANAGE,
+                get(staff::of_person).put(staff::save_for_person),
+            )
             .route("/faculty", LIST_FACULTY, get(cohorts::faculty))
             .route(
                 "/cohorts",
@@ -138,14 +151,6 @@ impl Plugin for People {
                 "/teaching/cohorts/{cohort}/roster",
                 VIEW_OWN_COHORTS,
                 post(cohorts::import),
-            )
-            .route("/batch-requests/mine", VIEW_OWN_COHORTS, get(batch::mine))
-            .route("/batch-requests", VIEW_OWN_COHORTS, post(batch::submit))
-            .route("/batch-requests/open", MANAGE_COHORTS, get(batch::open))
-            .route(
-                "/batch-requests/{request}/decide",
-                MANAGE_COHORTS,
-                post(batch::decide),
             )
             .route("/grants/mine", REQUEST_COMPUTE, get(compute::mine))
             .route("/grants/requests", REQUEST_COMPUTE, post(compute::submit))
@@ -197,23 +202,28 @@ impl Plugin for People {
                 permission: VIEW_OWN_COHORTS,
             },
             NavEntry {
-                section: "Teaching",
-                label: "Endorse GPU hours",
-                path: "/endorse-hours",
-                permission: ENDORSE_REQUEST,
-            },
-            NavEntry {
                 section: "Administration",
                 label: "Requests",
                 path: "/admin/requests",
                 permission: APPROVE_REQUEST,
             },
-            NavEntry {
-                section: "Compute",
-                label: "Request GPU hours",
-                path: "/gpu-hours",
-                permission: REQUEST_COMPUTE,
-            },
         ]
     }
+}
+
+fn batch_routes(routes: Routes) -> Routes {
+    routes
+        .route("/batch-requests/mine", VIEW_OWN_COHORTS, get(batch::mine))
+        .route(
+            "/me/batch",
+            REQUEST_BATCH,
+            get(batch::my_batch).post(batch::ask_to_join),
+        )
+        .route("/batch-requests", VIEW_OWN_COHORTS, post(batch::submit))
+        .route("/batch-requests/open", MANAGE_COHORTS, get(batch::open))
+        .route(
+            "/batch-requests/{request}/decide",
+            MANAGE_COHORTS,
+            post(batch::decide),
+        )
 }

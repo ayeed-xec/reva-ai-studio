@@ -66,7 +66,7 @@ export function Sidebar({ id, sections, open, collapsed, onNavigate, onToggleCol
     <nav
       id={id}
       aria-label="Studio"
-      className={`${open ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-20 w-64 shrink-0 flex-col gap-px overflow-y-auto border-r border-line bg-side px-2 py-2.5 transition-[width] duration-200 motion-reduce:transition-none md:static md:flex ${collapsed ? 'md:w-14' : 'md:w-64'}`}
+      className={`${open ? 'flex' : 'hidden'} absolute inset-y-0 left-0 z-20 w-64 shrink-0 flex-col gap-px overflow-y-auto border-r border-line bg-side px-2 py-2.5 motion-safe:transition-[width] motion-safe:duration-200 md:static md:flex ${collapsed ? 'md:w-14' : 'md:w-64'}`}
     >
       {sections.map((section) => (
         <SidebarSection key={section.title ?? ''} section={section} current={current} collapsed={collapsed} onNavigate={onNavigate} />
@@ -80,7 +80,7 @@ export function Sidebar({ id, sections, open, collapsed, onNavigate, onToggleCol
         onClick={onToggleCollapsed}
         className={`mt-auto hidden h-9 items-center gap-2.5 rounded-box px-2.5 text-sm text-muted hover:bg-hover hover:text-ink md:flex ${collapsed ? 'md:justify-center md:px-0' : ''} ${focusRing}`}
       >
-        <span className={`flex transition-transform duration-200 motion-reduce:transition-none ${collapsed ? 'rotate-180' : ''}`}>
+        <span className={`flex motion-safe:transition-transform motion-safe:duration-200 ${collapsed ? 'rotate-180' : ''}`}>
           <Icon name="collapse" />
         </span>
         <span className={collapsed ? 'sr-only' : ''} aria-hidden="true">

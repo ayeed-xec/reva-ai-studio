@@ -5,12 +5,18 @@ resources:
   - namespace.yaml
   - storageclass.yaml
   - postgres.yaml
+  - grader.yaml
+  - studio-server-rbac.yaml
   - studio-server.yaml
+  - backup.yaml
   - ingress.yaml
 configMapGenerator:
   - name: studio-config
     files:
       - studio.toml
+  - name: grader-program
+    files:
+      - grader-serve.py
 images:
   - name: ghcr.io/ayeed-xec/reva-ai-studio
-    newTag: "0.1.0"
+    newTag: "1.0.0-rc.9"

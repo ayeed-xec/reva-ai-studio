@@ -217,3 +217,152 @@ pub(crate) async fn remove_conversation(
         .await
         .map(|done| done.rows_affected() == 1)
 }
+
+pub(crate) async fn add_notebook_answers(
+    pool: &PgPool,
+    student: Uuid,
+    experiment: Uuid,
+    pairs: &[(&str, &str)],
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    for (question, answer) in pairs {
+        sqlx::query(
+            "INSERT INTO chat_notebook_ai_answers (id, student_id, experiment_id, question, answer, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(student)
+        .bind(experiment)
+        .bind(question)
+        .bind(answer)
+        .bind(at)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
+
+pub(crate) async fn save_notebook_cells(
+    pool: &PgPool,
+    student: Uuid,
+    experiment: Uuid,
+    ai_written: i32,
+    total: i32,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO chat_notebook_ai_cells (student_id, experiment_id, ai_written, total, updated_at) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (student_id, experiment_id) DO UPDATE \
+         SET ai_written = EXCLUDED.ai_written, total = EXCLUDED.total, updated_at = EXCLUDED.updated_at",
+    )
+    .bind(student)
+    .bind(experiment)
+    .bind(ai_written)
+    .bind(total)
+    .bind(at)
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct NotebookCells {
+    pub(crate) experiment_id: Uuid,
+    pub(crate) ai_written: i32,
+    pub(crate) total: i32,
+    pub(crate) suggested: i32,
+    pub(crate) accepted: i32,
+}
+
+pub(crate) async fn notebook_cells(
+    pool: &PgPool,
+    student: Uuid,
+    experiments: &[Uuid],
+) -> Result<Vec<NotebookCells>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT experiment_id, ai_written, total, suggested, accepted FROM chat_notebook_ai_cells \
+         WHERE student_id = $1 AND experiment_id = ANY($2)",
+    )
+    .bind(student)
+    .bind(experiments)
+    .fetch_all(pool)
+    .await
+}
+
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub(crate) struct StoredAnswer {
+    experiment_id: Uuid,
+    question: String,
+    answer: String,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+}
+
+pub(crate) async fn notebook_answers(
+    pool: &PgPool,
+    student: Uuid,
+    experiments: &[Uuid],
+) -> Result<Vec<StoredAnswer>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT experiment_id, question, answer, created_at FROM chat_notebook_ai_answers \
+         WHERE student_id = $1 AND experiment_id = ANY($2) ORDER BY created_at",
+    )
+    .bind(student)
+    .bind(experiments)
+    .fetch_all(pool)
+    .await
+}
+
+pub(crate) async fn note_suggestion(
+    pool: &PgPool,
+    student: Uuid,
+    experiment: Uuid,
+    at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO chat_notebook_ai_cells (student_id, experiment_id, ai_written, total, suggested, updated_at) \
+         VALUES ($1, $2, 0, 0, 1, $3) \
+         ON CONFLICT (student_id, experiment_id) DO UPDATE \
+         SET suggested = chat_notebook_ai_cells.suggested + 1, updated_at = EXCLUDED.updated_at",
+    )
+    .bind(student)
+    .bind(experiment)
+    .bind(at)
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
+pub(crate) async fn note_accept(
+    pool: &PgPool,
+    student: Uuid,
+    experiment: Uuid,
+    at: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query(
+        "UPDATE chat_notebook_ai_cells SET accepted = accepted + 1, updated_at = $3 \
+         WHERE student_id = $1 AND experiment_id = $2 AND accepted < suggested",
+    )
+    .bind(student)
+    .bind(experiment)
+    .bind(at)
+    .execute(pool)
+    .await
+    .map(|done| done.rows_affected() == 1)
+}
+
+pub(crate) async fn notebook_answer_count(
+    pool: &PgPool,
+    student: Uuid,
+    experiment: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM chat_notebook_ai_answers WHERE student_id = $1 AND experiment_id = $2",
+    )
+    .bind(student)
+    .bind(experiment)
+    .fetch_one(pool)
+    .await
+}

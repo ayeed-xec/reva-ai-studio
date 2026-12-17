@@ -17,7 +17,9 @@
 #![deny(missing_docs)]
 
 pub mod blobs;
+pub mod class_records;
 pub mod datasets;
+pub mod experiments;
 pub mod gpu;
 pub mod grading;
 pub mod identity;
@@ -28,7 +30,9 @@ pub mod metering;
 pub mod metrics;
 pub mod notebooks;
 pub mod notifier;
+pub mod planning;
 pub mod roster;
+pub mod seats;
 pub mod submissions;
 pub mod traces;
 pub mod value;

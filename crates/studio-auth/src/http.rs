@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::extract::{FromRef, FromRequestParts, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, get, post};
 use axum::{Extension, Json};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -44,6 +44,7 @@ pub struct AuthState {
     method: Arc<watch::Sender<SignInMethod>>,
     pub(crate) trial: Arc<watch::Sender<Option<Trial>>>,
     emergency_admin: Option<Arc<str>>,
+    also_admitted: Arc<[String]>,
     throttle: SignInThrottle,
 }
 
@@ -62,6 +63,7 @@ impl AuthState {
             method: Arc::new(watch::channel(method).0),
             trial: Arc::new(watch::channel(None).0),
             emergency_admin: None,
+            also_admitted: Arc::default(),
             throttle: SignInThrottle::default(),
         }
     }
@@ -69,6 +71,12 @@ impl AuthState {
     #[must_use]
     pub fn with_emergency_admin(mut self, username: &str) -> Self {
         self.emergency_admin = Some(username.into());
+        self
+    }
+
+    #[must_use]
+    pub fn also_admitting(mut self, usernames: &[String]) -> Self {
+        self.also_admitted = usernames.into();
         self
     }
 
@@ -86,6 +94,10 @@ impl AuthState {
             SignInMethod::Local => true,
             SignInMethod::Oidc(_) | SignInMethod::EmergencyOnly => {
                 self.emergency_admin.as_deref() == Some(username)
+                    || self
+                        .also_admitted
+                        .iter()
+                        .any(|admitted| admitted == username)
             }
         }
     }
@@ -175,9 +187,9 @@ struct PlaceRights {
 async fn start_oidc_sign_in(
     State(state): State<AuthState>,
     jar: CookieJar,
-) -> Result<(CookieJar, Redirect), AuthError> {
+) -> Result<(CookieJar, Redirect), SignInFailed> {
     let SignInMethod::Oidc(sign_in) = state.method() else {
-        return Err(AuthError::SingleSignOnOff);
+        return Err(AuthError::SingleSignOnOff.into());
     };
     let redirect =
         service::begin_oidc_sign_in(&state.pool, &sign_in, OffsetDateTime::now_utc()).await?;
@@ -200,7 +212,7 @@ async fn finish_oidc_sign_in(
     jar: CookieJar,
     headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
-) -> Result<Response, AuthError> {
+) -> Result<Response, SignInFailed> {
     if let Some(trial) = query
         .state
         .as_deref()
@@ -213,13 +225,13 @@ async fn finish_oidc_sign_in(
         );
     }
     if let Some(error) = query.error {
-        return Err(AuthError::ProviderDeclined(error));
+        return Err(AuthError::ProviderDeclined(error).into());
     }
     let SignInMethod::Oidc(sign_in) = state.method() else {
-        return Err(AuthError::SingleSignOnOff);
+        return Err(AuthError::SingleSignOnOff.into());
     };
     let (Some(code), Some(returned_state)) = (query.code, query.state) else {
-        return Err(AuthError::SignInMismatch);
+        return Err(AuthError::SignInMismatch.into());
     };
     let callback = ProviderCallback {
         browser_state: jar.get(SIGN_IN_COOKIE).map(Cookie::value),
@@ -230,9 +242,14 @@ async fn finish_oidc_sign_in(
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default(),
     };
-    let session =
-        service::finish_oidc_sign_in(&state.pool, &sign_in, callback, OffsetDateTime::now_utc())
-            .await?;
+    let session = service::finish_oidc_sign_in(
+        &state.pool,
+        &sign_in,
+        &state.also_admitted,
+        callback,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
     Ok((
         Extension(SignedIn(session.user_id)),
         without_sign_in_cookie(jar).add(session_cookie(&session)),
@@ -300,7 +317,7 @@ async fn audit_emergency_sign_in(
     now: OffsetDateTime,
 ) -> Result<(), AuthError> {
     let actor = service::local_account(&state.pool, username).await?;
-    tracing::warn!(%username, "the emergency administrator signed in while single sign-on is on or has failed to start");
+    tracing::warn!(%username, "an account signed in with a password while single sign-on is on or has failed to start");
     let event = audit::SignInEvent {
         request_id: request_id(headers),
         actor,
@@ -421,9 +438,9 @@ fn removal_cookie(name: &'static str) -> Cookie<'static> {
         .build()
 }
 
-impl IntoResponse for AuthError {
-    fn into_response(self) -> Response {
-        let status = match &self {
+impl AuthError {
+    fn answer(&self) -> (StatusCode, String) {
+        let status = match self {
             Self::AccessRefused(_) | Self::Disabled => StatusCode::FORBIDDEN,
             Self::WrongCredentials | Self::NotSignedIn => StatusCode::UNAUTHORIZED,
             Self::SignInExpired
@@ -451,6 +468,40 @@ impl IntoResponse for AuthError {
         } else {
             self.to_string()
         };
+        (status, message)
+    }
+}
+
+impl IntoResponse for AuthError {
+    fn into_response(self) -> Response {
+        let (status, message) = self.answer();
         (status, Json(json!({ "error": message }))).into_response()
+    }
+}
+
+pub struct SignInFailed(AuthError);
+
+impl From<AuthError> for SignInFailed {
+    fn from(error: AuthError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for SignInFailed {
+    fn into_response(self) -> Response {
+        let (status, message) = self.0.answer();
+        let message = message
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        let page = format!(
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+             <meta name=\"viewport\" content=\"width=device-width\">\
+             <title>Sign-in did not finish · REVA AI Studio</title></head>\
+             <body style=\"font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem\">\
+             <h1>Sign-in did not finish</h1><p>{message}</p>\
+             <p><a href=\"/\">Go back to sign in</a></p></body></html>"
+        );
+        (status, Html(page)).into_response()
     }
 }

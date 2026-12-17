@@ -9,6 +9,7 @@ use studio_auth::error::AuthError;
 use studio_auth::roles::{self, Actor, RoleError, RoleId};
 use studio_auth::service as people;
 use studio_auth::user::{UserId, UserSummary};
+use studio_plugin::events::AccountDisabled;
 use studio_plugin::{Caller, Catalogue, PluginState, Problem};
 use uuid::Uuid;
 
@@ -219,6 +220,11 @@ pub(crate) async fn set_sign_in(
     )
     .await?
     {
+        if switch.disabled {
+            state.publish(&AccountDisabled {
+                user: studio_plugin::UserId::from_uuid(user),
+            });
+        }
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(PeopleFailure::Missing)

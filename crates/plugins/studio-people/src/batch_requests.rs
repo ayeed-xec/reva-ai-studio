@@ -4,9 +4,13 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use studio_auth::service as accounts;
 use studio_plugin::UserId;
+use studio_plugin::events::{Decision, DecisionKind};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use studio_ports::roster::{PersonId, Roster};
+
+use crate::class_lists::ClassLists;
 use crate::error::PeopleError;
 use crate::requests::InvalidRequest;
 use crate::store::{self, BatchRequestRow};
@@ -37,6 +41,12 @@ pub(crate) struct BatchRequestView {
 
 #[derive(Serialize)]
 pub(crate) struct MyBatchRequest {
+    request: Option<BatchRequestView>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct MyBatch {
+    pub(crate) in_batch: bool,
     request: Option<BatchRequestView>,
 }
 
@@ -103,6 +113,17 @@ pub(crate) async fn mine(pool: &PgPool, person: UserId) -> Result<MyBatchRequest
     })
 }
 
+pub(crate) async fn my_batch(pool: &PgPool, person: UserId) -> Result<MyBatch, PeopleError> {
+    let batches = ClassLists::new(pool.clone())
+        .batches_of(PersonId::from_uuid(person.as_uuid()))
+        .await
+        .map_err(|error| PeopleError::Database(sqlx::Error::Protocol(error.to_string())))?;
+    Ok(MyBatch {
+        in_batch: !batches.is_empty(),
+        request: mine(pool, person).await?.request,
+    })
+}
+
 pub(crate) async fn open(pool: &PgPool) -> Result<BatchRequestList, PeopleError> {
     let rows = store::open_batch_requests(pool).await?;
     Ok(BatchRequestList {
@@ -116,11 +137,35 @@ pub(crate) async fn decide(
     admin: UserId,
     decision: BatchRequestDecision,
     now: OffsetDateTime,
-) -> Result<BatchRequestList, PeopleError> {
+) -> Result<(BatchRequestList, Decision), PeopleError> {
     if !store::close_batch_request(pool, id, admin.as_uuid(), decision.added, now).await? {
         return Err(PeopleError::RequestNotFound);
     }
-    open(pool).await
+    let person = store::batch_request_person(pool, id).await?;
+    Ok((open(pool).await?, decided(person, id, decision.added)))
+}
+
+pub(crate) fn decided(person: Uuid, request: Uuid, added: bool) -> Decision {
+    let (kind, what, detail) = if added {
+        (
+            DecisionKind::BatchJoinAdded,
+            "Your request to join a batch was approved and you were added.",
+            "Your batch's labs and bookings now show in REVA AI Studio.",
+        )
+    } else {
+        (
+            DecisionKind::BatchJoinDeclined,
+            "Your request to join a batch was declined.",
+            "Talk to your teacher or the AI Lab administrators if you still need to join a batch.",
+        )
+    };
+    Decision {
+        recipient: UserId::from_uuid(person),
+        kind,
+        reference: request.to_string(),
+        what: what.to_owned(),
+        detail: detail.to_owned(),
+    }
 }
 
 #[cfg(test)]

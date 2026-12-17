@@ -66,6 +66,8 @@ pub struct Config {
     pub extensions: Option<ExtensionsConfig>,
     #[serde(default)]
     pub telemetry: TelemetryConfig,
+    #[serde(default)]
+    pub gpu_import: Option<studio_planner::gpus::cluster::GpuImportConfig>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -107,6 +109,8 @@ pub struct SecretStoreConfig {
 pub struct EmergencyAdminConfig {
     pub username: String,
     pub password_file: PathBuf,
+    #[serde(default)]
+    pub also_admit: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -135,6 +139,7 @@ pub enum ComputeConfig {
 #[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GradingConfig {
     Docker { image: String },
+    Service { address: String },
     Fake,
 }
 
@@ -246,6 +251,23 @@ pub enum ConfigError {
         "{path}: [notebooks] server_origin is on the same host as [server] public_url; give notebook servers a host name of their own, or a student's notebook page would run with the Studio session (security finding H1)"
     )]
     NotebooksOnStudioHost { path: PathBuf },
+    #[error(
+        "{path}: [notebooks] server_origin {origin} is not under the Studio address {studio}; serve notebooks from a name under it, such as notebooks.{studio}, so everything stays on one address"
+    )]
+    NotebooksOffStudioAddress {
+        path: PathBuf,
+        origin: String,
+        studio: String,
+    },
+}
+
+fn under_studio(origin: Option<&str>, studio: Option<&str>) -> bool {
+    match (origin, studio) {
+        (Some(origin), Some(studio)) => origin
+            .to_ascii_lowercase()
+            .ends_with(&format!(".{}", studio.to_ascii_lowercase())),
+        _ => false,
+    }
 }
 
 impl Config {
@@ -268,6 +290,18 @@ impl Config {
         {
             return Err(ConfigError::NotebooksOnStudioHost {
                 path: path.to_owned(),
+            });
+        }
+        if let Some(origin) = config
+            .notebooks
+            .as_ref()
+            .and_then(|notebooks| notebooks.server_origin.as_ref())
+            && !under_studio(origin.host_str(), studio_host)
+        {
+            return Err(ConfigError::NotebooksOffStudioAddress {
+                path: path.to_owned(),
+                origin: origin.host_str().unwrap_or_default().to_owned(),
+                studio: studio_host.unwrap_or_default().to_owned(),
             });
         }
         Ok(config)
@@ -469,7 +503,7 @@ mod tests {
             r#"{MINIMAL}
             [notebooks]
             browser_assets = "/opt/reva-studio/jupyterlite"
-            server_origin = "https://notebooks.example.org"
+            server_origin = "https://notebooks.studio.example.org"
 
             [notebooks.hub]
             url = "http://127.0.0.1:8000/jupyter/"
@@ -485,6 +519,30 @@ mod tests {
                 .is_some_and(|section| section.hub.is_some() && section.server_origin.is_some())
         );
         Ok(())
+    }
+
+    #[test]
+    fn refuses_notebook_servers_on_another_address() {
+        for origin in [
+            "https://notebooks.example.org",
+            "https://rivo.example.edu",
+            "https://studio.example.org.evil.test",
+        ] {
+            let text = format!(
+                r#"{MINIMAL}
+                [notebooks]
+                browser_assets = "/opt/reva-studio/jupyterlite"
+                server_origin = "{origin}"
+                "#
+            );
+
+            let refused = Config::parse(&text, Path::new("studio.toml"));
+
+            assert!(
+                matches!(refused, Err(ConfigError::NotebooksOffStudioAddress { .. })),
+                "{origin}: {refused:?}"
+            );
+        }
     }
 
     #[test]
@@ -555,6 +613,7 @@ mod tests {
             [emergency_admin]
             username = "studio.emergency"
             password_file = "/etc/reva-studio/emergency_admin_password"
+            also_admit = ["demo.admin"]
 
             [blobs]
             adapter = "fake"
@@ -571,6 +630,13 @@ mod tests {
                 .as_ref()
                 .map(|admin| admin.username.as_str()),
             Some("studio.emergency")
+        );
+        assert_eq!(
+            config
+                .emergency_admin
+                .as_ref()
+                .map(|admin| admin.also_admit.as_slice()),
+            Some(["demo.admin".to_owned()].as_slice())
         );
         assert_eq!(
             config.secret_store_key(Path::new("/etc/reva-studio/studio.toml")),

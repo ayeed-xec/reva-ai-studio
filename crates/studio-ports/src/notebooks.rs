@@ -25,7 +25,7 @@ use crate::value::{InvalidValue, SecretText, text_value};
 /// let hub = InMemoryNotebooks::new();
 /// let user = HubUserName::new("r23cs0412")?;
 /// hub.ensure_user(&user).await?;
-/// let spec = ServerSpec { bundle: None, memory_mib: 1024.try_into()?, gpu_gb: None, datasets: Vec::new() };
+/// let spec = ServerSpec { bundle: None, memory_mib: 1024.try_into()?, gpu_gb: None, datasets: Vec::new(), execution_timeout_seconds: None };
 /// assert_eq!(hub.start_server(&user, &spec).await?, ServerState::Running);
 /// # Ok(())
 /// # }
@@ -67,6 +67,27 @@ pub trait NotebookRuntime: Send + Sync {
         &self,
         user: &HubUserName,
     ) -> Result<Option<OffsetDateTime>, NotebookError>;
+
+    /// Why the hub last stopped the person's server on its own, if it did.
+    /// Hubs that do not report kills answer `None`.
+    async fn stop_reason(&self, _user: &HubUserName) -> Result<Option<StopReason>, NotebookError> {
+        Ok(None)
+    }
+}
+
+/// Why the hub stopped a server without being asked.
+///
+/// ```
+/// use studio_ports::notebooks::StopReason;
+///
+/// assert_ne!(StopReason::OutOfMemory, StopReason::TimedOut);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StopReason {
+    /// The person's code used more memory than the server's limit.
+    OutOfMemory,
+    /// A cell ran past the execution limit.
+    TimedOut,
 }
 
 /// A `JupyterHub` user name: 1 to 64 lowercase letters, digits, `-`, `_` or
@@ -122,6 +143,7 @@ text_value!(HubUserName);
 ///     memory_mib: 2048.try_into()?,
 ///     gpu_gb: None,
 ///     datasets: Vec::new(),
+///     execution_timeout_seconds: None,
 /// };
 /// assert_eq!(spec.memory_mib.get(), 2048);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -136,6 +158,8 @@ pub struct ServerSpec {
     pub gpu_gb: Option<u16>,
     /// The library datasets to mount read-only under `~/datasets/`.
     pub datasets: Vec<MountedDataset>,
+    /// How long one cell may run before the server stops it, if limited.
+    pub execution_timeout_seconds: Option<NonZeroU32>,
 }
 
 /// Where a notebook server is in its life.

@@ -92,6 +92,10 @@ describe('role homes', () => {
     expect(await within(gpus).findByText('3 of 6 in use (2 serving models) · 3 free')).toBeInTheDocument();
     expect(await card('Connections')).toBeInTheDocument();
     expect(await card('Training queue')).toBeInTheDocument();
+    const hero = await card('Today in the studio');
+    expect(await within(hero).findByText('1 request is waiting for you')).toBeInTheDocument();
+    expect(within(hero).getByRole('link', { name: 'Review requests' })).toHaveAttribute('href', '/admin/requests');
+    expect(within(hero).getByText('Requests waiting')).toBeInTheDocument();
   });
 
   it('counts_a_missing_router_but_not_an_unset_hugging_face_token_as_a_connection_to_fix', async () => {
@@ -243,9 +247,17 @@ describe('role homes', () => {
     const guide = await card('Run a lab with your class');
     expect(await within(guide).findByText('1 of 3 done')).toBeInTheDocument();
     expect(within(guide).getByRole('link', { name: 'Publish a lab' })).toHaveAttribute('href', '/teaching/labs/l2');
+    const hero = await card('Your next class');
+    expect(within(hero).getByText('CSE 3A lab hour')).toBeInTheDocument();
+    expect(within(hero).getByRole('link', { name: 'Open the class page' })).toHaveAttribute(
+      'href',
+      '/teaching/class-sessions/c1/live',
+    );
+    expect(await within(hero).findByText('12')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Quick links' })).toBeInTheDocument();
   });
 
-  it('shows_a_student_their_labs_with_due_dates_and_gpu_time', async () => {
+  it('shows_a_student_their_labs_with_due_dates_but_no_gpu_time_request', async () => {
     server.use(
       serveApi('/api/labs/assigned', {
         labs: [
@@ -277,13 +289,37 @@ describe('role homes', () => {
     const lab = await within(labs).findByRole('link', { name: /Linear regression/ });
     expect(lab).toHaveAttribute('href', '/labs/a1');
     expect(within(lab).getByText('Due soon')).toBeInTheDocument();
-    const gpu = await card('My GPU time');
-    expect(await within(gpu).findByText('2 h 30 min left')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'My GPU time' })).not.toBeInTheDocument();
     const guide = await card('Do your next lab: Linear regression');
     expect(within(guide).getByRole('link', { name: 'Open the lab' })).toHaveAttribute('href', '/labs/a1');
     expect(within(guide).getByRole('link', { name: 'Submit your work' })).toHaveAttribute('href', '/grading/assignments/a1');
     expect(screen.queryByRole('region', { name: 'Work to grade' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Requests to approve' })).not.toBeInTheDocument();
+    const hero = await card('Your next lab');
+    expect(within(hero).getByText('Linear regression')).toBeInTheDocument();
+    expect(within(hero).getByRole('link', { name: 'Open this lab' })).toHaveAttribute('href', '/labs/a1');
+  });
+
+  it('does_not_ask_for_grades_from_the_hero_when_grading_is_not_open_to_the_student', async () => {
+    let askedGrades = false;
+    const labsOnly: ShellNav = {
+      person: { display_name: 'Asha Kumar', roles: ['Student'] },
+      sections: [home, { title: 'Learn', entries: [{ plugin: 'labs', path: '/labs', label: 'My labs' }] }],
+    };
+    server.use(
+      serveApi('/api/labs/assigned', { labs: [] }),
+      http.get('*/api/grading/my/assignments', () => {
+        askedGrades = true;
+        return HttpResponse.json({ assignments: [] });
+      }),
+    );
+    renderStudio({ plugins, nav: labsOnly });
+
+    const hero = await card('Your next lab');
+    expect(await within(hero).findByText('No labs yet')).toBeInTheDocument();
+    expect(within(hero).queryByText('Grades released')).not.toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(askedGrades).toBe(false);
   });
 
   it('shows_a_researcher_their_bookings_and_runs', async () => {
@@ -386,6 +422,37 @@ describe('role homes', () => {
     expect(asked[0]).toMatch(/from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
   });
 
+  it('offers_a_retry_when_the_studio_figures_fail_and_shows_them_after_it', async () => {
+    let calls = 0;
+    server.use(
+      http.get('*/api/insights/overview', () => {
+        calls += 1;
+        if (calls === 1) {
+          return HttpResponse.json({ code: 'internal', message: 'Down.' }, { status: 500 });
+        }
+        return HttpResponse.json({
+          from: '2026-11-29',
+          to: '2026-12-05',
+          totals: { active_users: 42, new_users: 3, sessions: 118, gpu_hours: 12.25, chat_turns: 300, requests: 940 },
+          series: [],
+          retention: [],
+        });
+      }),
+    );
+    const nav: ShellNav = {
+      person: { display_name: 'Meera Iyer', roles: ['Management'] },
+      sections: [home, { title: 'Insights', entries: [{ plugin: 'insights', path: '/insights', label: 'Insights' }] }],
+    };
+    const { user } = renderStudio({ plugins, nav });
+
+    const failure = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(failure).toHaveTextContent('The figures could not be loaded');
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('42')).toBeInTheDocument();
+    expect(screen.queryByText('The figures could not be loaded')).not.toBeInTheDocument();
+  });
+
   it('hides_a_card_the_server_refuses_and_offers_a_retry_when_one_fails', async () => {
     server.use(
       failApi('/api/labs/class-slots', 403, 'Not yours'),
@@ -404,7 +471,7 @@ describe('role homes', () => {
     renderStudio({ plugins, nav: r0StudentNav });
 
     expect(await screen.findByText('Nothing needs you right now')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Chat' })).toHaveAttribute('href', '/chat');
+    expect(screen.getByRole('link', { name: 'Open AI chat' })).toHaveAttribute('href', '/chat');
   });
 
   it('says_what_to_do_when_no_area_is_open_yet', async () => {

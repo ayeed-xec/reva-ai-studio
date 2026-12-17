@@ -53,12 +53,17 @@ pub fn compiled_in_with(
     Ok(vec![
         Box::new(studio_access::Access),
         Box::new(studio_admin::Admin::new(Arc::clone(&ports.inference))),
-        Box::new(Chat::new(
-            Arc::clone(&ports.inference),
-            gateway.chat_meter(),
-            Arc::clone(&ports.roster),
-            Arc::clone(&ports.blobs),
-        )),
+        Box::new(
+            Chat::new(
+                Arc::clone(&ports.inference),
+                gateway.chat_meter(),
+                Arc::clone(&ports.roster),
+                Arc::clone(&ports.blobs),
+            )
+            .reading_experiments(Arc::new(crate::experiments::LabExperiments::new(
+                ports.pool.clone(),
+            ))),
+        ),
         Box::new(
             Labs::new(
                 Arc::clone(&ports.blobs),
@@ -68,10 +73,20 @@ pub fn compiled_in_with(
                 model_use,
             )
             .grading_trials_with(grader)
+            .drafting_with(Arc::clone(&ports.inference))
+            .planning_seats_with(Arc::new(crate::planning::PlannerSeats::new(
+                ports.pool.clone(),
+            )))
             .importing_datasets_with(dataset_imports),
         ),
         Box::new(gateway),
-        Box::new(studio_insights::Insights::new(Arc::clone(&ports.inference))),
+        Box::new(
+            studio_insights::Insights::new(Arc::clone(&ports.inference)).with_class_records(
+                Arc::new(crate::class_records::HostClassRecords::new(
+                    ports.pool.clone(),
+                )),
+            ),
+        ),
         Box::new(monitoring(ports, gpus)),
         Box::new(
             Notifications::new(
@@ -83,6 +98,10 @@ pub fn compiled_in_with(
             .mail_ready(ports.mail_ready),
         ),
         Box::new(people),
+        Box::new(
+            studio_planner::Planner::new(Arc::new(crate::planner::PlannerDirectory))
+                .importing_from(ports.gpu_import.clone()),
+        ),
         Box::new(Releases::bundled()?),
     ])
 }
