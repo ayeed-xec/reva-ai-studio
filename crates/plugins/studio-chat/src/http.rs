@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState, Problem};
 use studio_ports::inference::{
     ChatMessage, ChatRequest, FinishReason, InferenceBackend, InferenceError, ModelId, ModelInfo,
-    ModelKind, Role, StreamEvent, Tier,
+    ModelKind, Role, StreamEvent, Thinking, Tier,
 };
 use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 use uuid::Uuid;
@@ -19,7 +19,7 @@ use crate::USE_RESEARCH_MODELS;
 use crate::attachments::{self, Blobs};
 use crate::teaching::{Batches, system_prompt};
 
-const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(1023);
+const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(4095);
 const MAX_CONVERSATION_CHARS: usize = 32_000;
 const NOT_REACHABLE: &str = "The model is not reachable right now. Try again in a minute.";
 const NO_MODEL: &str = "No model is available right now. Try again in a minute.";
@@ -338,6 +338,7 @@ fn chat_request(model: ModelId, conversation: Conversation) -> Result<ChatReques
             })
             .collect(),
         max_tokens: MAX_ANSWER_TOKENS,
+        thinking: Thinking::Off,
     })
 }
 

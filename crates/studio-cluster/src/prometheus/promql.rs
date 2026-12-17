@@ -24,10 +24,18 @@ pub(super) const GPU_UTIL: &str = "DCGM_FI_DEV_GPU_UTIL";
 pub(super) const GPU_TEMP: &str = "DCGM_FI_DEV_GPU_TEMP";
 pub(super) const GPU_POWER: &str = "DCGM_FI_DEV_POWER_USAGE";
 pub(super) const SERVING_COLLECTED: &str = r#"count({__name__=~"vllm:.+"})"#;
+pub(super) const REQUESTS_RUNNING: &str = "vllm:num_requests_running";
+pub(super) const REQUESTS_WAITING: &str = "vllm:num_requests_waiting";
+pub(super) const TIME_TO_FIRST_TOKEN: &str = "vllm:time_to_first_token_seconds";
+pub(super) const REQUEST_LATENCY: &str = "vllm:e2e_request_latency_seconds";
+pub(super) const GENERATION_TOKENS: &str = "vllm:generation_tokens_total";
 pub(super) const TOP_PODS_PER_NODE: u8 = 5;
 const MODEL_LABEL: &str = "model_name";
 const PERCENT: u8 = 100;
 const CPU_WINDOW: &str = "5m";
+const SERVING_WINDOW: &str = "5m";
+const TYPICAL: &str = "0.5";
+const SLOW: &str = "0.95";
 const MEMORY_STEP: Duration = Duration::from_secs(300);
 const SECONDS_PER_HOUR: u64 = 3600;
 const HOST_NAMES: &str = "on (instance) group_left (nodename) node_uname_info";
@@ -111,12 +119,20 @@ fn by_device(series: &str) -> String {
 
 pub(super) fn serving(metric: ServingMetric, model: &ModelId) -> String {
     let selector = format!("{{{MODEL_LABEL}=\"{}\"}}", escaped(model.as_str()));
+    let quantile = |quantile: &str, histogram: &str| {
+        format!(
+            "histogram_quantile({quantile}, sum by (le) (rate({histogram}_bucket{selector}[{SERVING_WINDOW}])))"
+        )
+    };
     match metric {
-        ServingMetric::TimeToFirstTokenP95 => format!(
-            "histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{selector}[5m])))"
-        ),
-        ServingMetric::RequestsRunning => format!("sum(vllm:num_requests_running{selector})"),
-        ServingMetric::RequestsWaiting => format!("sum(vllm:num_requests_waiting{selector})"),
+        ServingMetric::TimeToFirstTokenP50 => quantile(TYPICAL, TIME_TO_FIRST_TOKEN),
+        ServingMetric::TimeToFirstTokenP95 => quantile(SLOW, TIME_TO_FIRST_TOKEN),
+        ServingMetric::RequestLatencyP95 => quantile(SLOW, REQUEST_LATENCY),
+        ServingMetric::RequestsRunning => format!("sum({REQUESTS_RUNNING}{selector})"),
+        ServingMetric::RequestsWaiting => format!("sum({REQUESTS_WAITING}{selector})"),
+        ServingMetric::GenerationTokensPerSecond => {
+            format!("sum(rate({GENERATION_TOKENS}{selector}[{SERVING_WINDOW}]))")
+        }
     }
 }
 
@@ -251,6 +267,39 @@ mod tests {
         assert_eq!(
             device(&labels),
             Some(GpuDevice::whole(NodeName::new("worker-2")?, 1))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn each_serving_reading_asks_for_the_standard_vllm_series()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let model = ModelId::new("student-chat")?;
+        let asked = |metric| serving(metric, &model);
+
+        assert_eq!(
+            asked(ServingMetric::RequestsRunning),
+            r#"sum(vllm:num_requests_running{model_name="student-chat"})"#
+        );
+        assert_eq!(
+            asked(ServingMetric::RequestsWaiting),
+            r#"sum(vllm:num_requests_waiting{model_name="student-chat"})"#
+        );
+        assert_eq!(
+            asked(ServingMetric::TimeToFirstTokenP50),
+            r#"histogram_quantile(0.5, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{model_name="student-chat"}[5m])))"#
+        );
+        assert_eq!(
+            asked(ServingMetric::TimeToFirstTokenP95),
+            r#"histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{model_name="student-chat"}[5m])))"#
+        );
+        assert_eq!(
+            asked(ServingMetric::RequestLatencyP95),
+            r#"histogram_quantile(0.95, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket{model_name="student-chat"}[5m])))"#
+        );
+        assert_eq!(
+            asked(ServingMetric::GenerationTokensPerSecond),
+            r#"sum(rate(vllm:generation_tokens_total{model_name="student-chat"}[5m]))"#
         );
         Ok(())
     }

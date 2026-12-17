@@ -5,8 +5,8 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use studio_plugin::{
-    Caller, Permission, Persona, Plugin, PluginState, Policy, PolicyField, PolicyOption, Problem,
-    Routes, WorkCheck,
+    Caller, Permission, Plugin, PluginState, Policy, PolicyField, PolicyOption, Problem, Routes,
+    WorkCheck,
 };
 
 use crate::domain::{Installation, InstallationView};
@@ -82,7 +82,7 @@ impl Plugin for AddOns {
         &[FACULTY_INSTALL]
     }
 
-    fn withheld(&self, policy: &Policy, _persona: Persona) -> Vec<Permission> {
+    fn withheld(&self, policy: &Policy) -> Vec<Permission> {
         if policy.choice(&FACULTY_INSTALL) == ADMINS_ONLY {
             vec![Permission::ADDONS_INSTALL]
         } else {

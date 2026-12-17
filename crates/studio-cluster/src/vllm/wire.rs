@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use studio_ports::inference::{
     ChatMessage, ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Role,
-    Usage,
+    Thinking, Usage,
 };
 
 const DETAIL_LIMIT: usize = 300;
@@ -14,6 +14,13 @@ pub(super) struct ChatBody<'a> {
     max_tokens: u32,
     stream: bool,
     stream_options: StreamOptions,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chat_template_kwargs: Option<TemplateKwargs>,
+}
+
+#[derive(Debug, Serialize)]
+struct TemplateKwargs {
+    enable_thinking: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -80,6 +87,12 @@ impl<'a> From<&'a ChatRequest> for ChatBody<'a> {
             max_tokens: request.max_tokens.get(),
             stream: true,
             stream_options: WITH_USAGE,
+            chat_template_kwargs: match request.thinking {
+                Thinking::ModelDefault => None,
+                Thinking::Off => Some(TemplateKwargs {
+                    enable_thinking: false,
+                }),
+            },
         }
     }
 }
@@ -263,7 +276,37 @@ impl ErrorBody {
 
 #[cfg(test)]
 mod tests {
+    use studio_ports::inference::ModelId;
+
     use super::*;
+
+    #[test]
+    fn a_studio_chat_request_goes_out_with_thinking_off_and_its_answer_limit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let request = |thinking| -> Result<ChatRequest, Box<dyn std::error::Error>> {
+            Ok(ChatRequest {
+                model: ModelId::new("student-chat")?,
+                messages: vec![ChatMessage {
+                    role: Role::User,
+                    content: "What is a tensor?".to_owned(),
+                    images: Vec::new(),
+                }],
+                max_tokens: 4096.try_into()?,
+                thinking,
+            })
+        };
+
+        let studio = serde_json::to_value(ChatBody::from(&request(Thinking::Off)?))?;
+        let api = serde_json::to_value(ChatBody::from(&request(Thinking::ModelDefault)?))?;
+
+        assert_eq!(studio["max_tokens"], 4096);
+        assert_eq!(
+            studio["chat_template_kwargs"],
+            serde_json::json!({ "enable_thinking": false })
+        );
+        assert_eq!(api.get("chat_template_kwargs"), None);
+        Ok(())
+    }
 
     #[test]
     fn reads_the_error_shapes_of_the_engine_the_router_and_the_framework() {

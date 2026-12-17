@@ -9,7 +9,8 @@ use studio_ports::fakes::{
 use studio_ports::identity::EmailAddress;
 use studio_ports::identity::{IdentityError, IdentityProvider};
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, InferenceBackend, InferenceError, ModelId, Role, StreamEvent, Tier,
+    ChatMessage, ChatRequest, InferenceBackend, InferenceError, ModelId, Role, StreamEvent,
+    Thinking, Tier,
 };
 use studio_ports::metrics::{GpuMetric, MetricsError, MetricsSource};
 use studio_ports::notebooks::{HubUserName, NotebookError, NotebookRuntime};
@@ -135,6 +136,7 @@ async fn inference_latency_delays_first_token_and_interval_paces_the_rest() -> T
             images: Vec::new(),
         }],
         max_tokens: 16.try_into()?,
+        thinking: Thinking::ModelDefault,
     };
     let started = Instant::now();
     let stream = backend.chat(Tier::Student, request).await?;

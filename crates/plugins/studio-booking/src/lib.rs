@@ -22,8 +22,7 @@ mod store;
 use std::sync::Arc;
 
 use studio_plugin::{
-    JobHandler, NavEntry, Permission, Persona, Plugin, PluginState, Policy, PolicyField, Routes,
-    WorkCheck,
+    JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, WorkCheck,
 };
 
 use crate::desk::Desk;
@@ -32,13 +31,6 @@ pub const BOOK_RESEARCHER_SLICE: Permission = Permission::new("booking.book_rese
 pub const MANAGE: Permission = Permission::new("booking.manage");
 pub const QUEUE_JOB: Permission = Permission::new("booking.queue_job");
 pub const SEE_SIZES: Permission = Permission::new("booking.see_sizes");
-
-pub const STUDENTS_SEE: PolicyField = PolicyField::flag(
-    "booking.students_see",
-    "Students see GPU booking",
-    "When this is off, people whose only role is Student never see GPU booking, even if a role would let them book.",
-    true,
-);
 
 pub struct Booking {
     desk: Arc<Desk>,
@@ -95,15 +87,7 @@ impl Plugin for Booking {
     }
 
     fn policies(&self) -> &'static [PolicyField] {
-        &[STUDENTS_SEE, aidaptiv::SWITCH]
-    }
-
-    fn withheld(&self, policy: &Policy, persona: Persona) -> Vec<Permission> {
-        if persona == Persona::Student && !policy.flag(&STUDENTS_SEE) {
-            vec![BOOK_RESEARCHER_SLICE]
-        } else {
-            Vec::new()
-        }
+        &[aidaptiv::SWITCH]
     }
 
     fn running_work(&self, state: PluginState) -> WorkCheck {

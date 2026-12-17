@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use studio_plugin::events::NotificationRequested;
 use studio_plugin::{PluginState, UserId};
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, InferenceBackend, ModelKind, Role, StreamEvent, Tier,
+    ChatMessage, ChatRequest, InferenceBackend, ModelKind, Role, StreamEvent, Thinking, Tier,
 };
 use time::format_description::well_known::Iso8601;
 use time::{Date, Duration};
@@ -219,6 +219,7 @@ pub(crate) async fn write(
                     model,
                     messages: prompt(&figures)?,
                     max_tokens: MAX_TOKENS,
+                    thinking: Thinking::ModelDefault,
                 },
             )
             .await?;

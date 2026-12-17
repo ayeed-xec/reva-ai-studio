@@ -1,34 +1,9 @@
-use serde_json::Value;
+use studio_booking::Booking;
 use studio_booking::domain::names::Pool;
 use studio_booking::service::{self, HolderAction};
-use studio_booking::{BOOK_RESEARCHER_SLICE, Booking, STUDENTS_SEE};
-use studio_plugin::{Features, Persona, Plugin};
+use studio_plugin::Plugin;
 
 use crate::support::{Studio, TestResult, at};
-
-#[tokio::test]
-async fn students_lose_gpu_booking_only_when_the_policy_turns_it_off() -> TestResult {
-    let studio = Studio::with_student_slices(&["S3"]).await?;
-    let booking = Booking::new(studio.desk());
-    let features = Features::new();
-
-    for persona in [Persona::Student, Persona::Researcher, Persona::Admin] {
-        assert_eq!(booking.withheld(&features.policy(), persona), []);
-    }
-
-    features.set(&STUDENTS_SEE, &Value::Bool(false))?;
-
-    assert_eq!(
-        booking.withheld(&features.policy(), Persona::Student),
-        [BOOK_RESEARCHER_SLICE]
-    );
-    assert_eq!(
-        booking.withheld(&features.policy(), Persona::Researcher),
-        []
-    );
-    assert_eq!(booking.withheld(&features.policy(), Persona::Faculty), []);
-    Ok(())
-}
 
 #[tokio::test]
 async fn sessions_still_end_on_time_while_booking_is_off() -> TestResult {

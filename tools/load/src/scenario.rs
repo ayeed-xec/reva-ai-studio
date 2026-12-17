@@ -67,7 +67,7 @@ impl fmt::Display for Seconds {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "u8")]
-pub struct Percent(u8);
+pub struct Percent(pub(crate) u8);
 
 impl Percent {
     pub fn get(self) -> u8 {

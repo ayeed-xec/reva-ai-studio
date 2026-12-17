@@ -19,7 +19,7 @@ import {
 const batchName = 'Journey Year 3 Batch A';
 const holidayReason = 'Journey holiday: university closed';
 
-test('admin signs in and sees the eight-entry menu with Advanced below it', async (t) => {
+test('admin signs in and sees the admin pages first, then every other page they may open, with Advanced below', async (t) => {
   await withPage(admin(), t, async (page) => {
     const menu = await menuOf(page);
     assert.deepEqual(menu.main, [
@@ -31,6 +31,14 @@ test('admin signs in and sees the eight-entry menu with Advanced below it', asyn
       'Reports',
       'Settings',
       'Audit log',
+      'My notebooks',
+      'Practice requests',
+      'AI chat',
+      'My account',
+      'My labs',
+      'Timetable and booking',
+      'Live class',
+      'Grading',
     ]);
     await page.getByRole('navigation', { name: 'Studio' }).getByText('Advanced', { exact: true }).waitFor();
     assert.ok(menu.advanced.length > 0, 'the Advanced group holds the rarely used admin pages');

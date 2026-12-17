@@ -13,6 +13,7 @@ import {
   type AlertCard,
   type MonitoringOverview,
   type ServingBoard,
+  type ServingCard,
   type WorkloadBoard,
 } from "./api";
 
@@ -68,11 +69,25 @@ const unpluggedServing: ServingBoard = {
     {
       model: "reva-student-chat",
       tier: "student",
+      first_token_p50_seconds: null,
       first_token_p95_seconds: null,
+      request_p95_seconds: null,
       requests_running: null,
       requests_waiting: null,
+      tokens_per_second: null,
     },
   ],
+};
+
+const busyModel: ServingCard = {
+  model: "reva-student-chat",
+  tier: "student",
+  first_token_p50_seconds: 0.6,
+  first_token_p95_seconds: 4.2,
+  request_p95_seconds: 21.5,
+  requests_running: 3,
+  requests_waiting: 0,
+  tokens_per_second: 412,
 };
 
 const booked: WorkloadBoard = {
@@ -248,7 +263,7 @@ describe("cluster at a glance", () => {
     expect(within(first).queryByText("0%")).not.toBeInTheDocument();
     const serving = await panel("Model serving latency and queue");
     const row = await within(serving).findByRole("row", { name: /reva-student-chat/ });
-    expect(within(row).getAllByText("No data")).toHaveLength(3);
+    expect(within(row).getAllByText("No data")).toHaveLength(6);
     expect(
       screen.getAllByText(/The metrics service could not be reached \(connection refused\)/),
     ).toHaveLength(2);
@@ -397,20 +412,71 @@ describe("workloads, serving and alerts", () => {
     expect(within(workloads).queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("shows_latency_and_queue_depth_per_model", async () => {
+  it("shows_each_model_queue_latency_and_speed_in_plain_words", async () => {
     server.use(
-      serveApi("/api/monitoring/serving", {
-        problem: null,
-        models: [{ ...unpluggedServing.models[0], first_token_p95_seconds: 4.2, requests_waiting: 7 }],
-      }),
+      serveApi("/api/monitoring/overview", { ...overview, notes: [], serving_collected: true }),
+      serveApi("/api/monitoring/serving", { problem: null, models: [busyModel] }),
     );
     renderStudio({ plugins, nav: r0AdminNav, path });
 
     const serving = await panel("Model serving latency and queue");
     const row = await within(serving).findByRole("row", { name: /reva-student-chat/ });
-    expect(within(row).getByText("4.2 s")).toBeInTheDocument();
+    const table = within(serving).getByRole("table");
+    const cell = (header: string) => {
+      const position = within(table)
+        .getAllByRole("columnheader")
+        .findIndex((column) => column.textContent === header);
+      return within(row).getAllByRole("cell")[position];
+    };
+    expect(cell("Being answered now")).toHaveTextContent("3");
+    expect(cell("Waiting")).toHaveTextContent("0");
+    expect(cell("Time to first word, typical (p50)")).toHaveTextContent("0.6 s");
+    expect(cell("Time to first word, slow (p95)")).toHaveTextContent("4.2 s");
+    expect(cell("Whole answer, slow (p95)")).toHaveTextContent("21.5 s");
+    expect(cell("Speed")).toHaveTextContent("412 tokens/s");
+    expect(within(serving).queryByText(/not collected yet/)).not.toBeInTheDocument();
+    const summary = await panel("Cluster at a glance");
+    expect(within(summary).queryByText(/Waiting for a model to answer/)).not.toBeInTheDocument();
+  });
+
+  it("keeps_the_not_collected_notice_while_the_readings_have_no_data", async () => {
+    server.use(
+      serveApi("/api/monitoring/serving", { problem: null, models: unpluggedServing.models }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const serving = await panel("Model serving latency and queue");
+    const row = await within(serving).findByRole("row", { name: /reva-student-chat/ });
+    expect(within(row).getAllByText("No data")).toHaveLength(6);
+    expect(
+      within(serving).getByText(/Serving metrics are not collected yet/),
+    ).toBeInTheDocument();
+    const summary = await panel("Cluster at a glance");
+    expect(within(summary).queryByText(/Waiting for a model to answer/)).not.toBeInTheDocument();
+  });
+
+  it("says_at_the_top_when_requests_are_waiting", async () => {
+    server.use(
+      serveApi("/api/monitoring/serving", {
+        problem: null,
+        models: [
+          { ...busyModel, requests_waiting: 7 },
+          { ...busyModel, model: "reva-research-chat", tier: "researcher", requests_waiting: 1 },
+          { ...busyModel, model: "reva-idle-chat", requests_waiting: 0 },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const summary = await panel("Cluster at a glance");
+    expect(
+      await within(summary).findByText(
+        "Waiting for a model to answer: 7 requests for reva-student-chat, 1 request for reva-research-chat.",
+      ),
+    ).toBeInTheDocument();
+    const serving = await panel("Model serving latency and queue");
+    const row = await within(serving).findByRole("row", { name: /reva-student-chat/ });
     expect(within(row).getByText("7")).toBeInTheDocument();
-    expect(within(row).getByText("No data")).toBeInTheDocument();
   });
 
   it("says_no_alerts_are_firing_and_when_rules_were_checked", async () => {

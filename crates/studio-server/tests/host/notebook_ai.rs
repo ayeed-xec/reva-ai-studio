@@ -15,7 +15,7 @@ use studio_ports::fakes::{
     InMemoryBlobStore, InMemoryLabAccess, InMemoryModelUse, InMemoryRoster, InMemorySubmissions,
     InMemoryWorkProgress, ScriptedInference,
 };
-use studio_ports::inference::{ModelId, Tier, TokenStream};
+use studio_ports::inference::{ModelId, Thinking, Tier, TokenStream};
 use studio_ports::metering::{ChatMeter, MeteredChat, MeteringError};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use uuid::Uuid;
@@ -252,6 +252,7 @@ async fn the_mentor_solution_and_checks_never_reach_the_model() -> TestResult {
         assert!(text.contains("def mean(xs):\n    pass"));
         assert!(text.contains("TypeError: unsupported operand"));
         assert_eq!(request.model.as_str(), STUDENT_MODEL);
+        assert_eq!(request.thinking, Thinking::Off);
     }
     Ok(())
 }

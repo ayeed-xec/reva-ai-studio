@@ -5,7 +5,9 @@ use std::time::Duration;
 use futures::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use studio_plugin::{Job, JobHandler, PluginState};
-use studio_ports::inference::{ChatMessage, ChatRequest, InferenceError, ModelKind, Role, Tier};
+use studio_ports::inference::{
+    ChatMessage, ChatRequest, InferenceError, ModelKind, Role, Thinking, Tier,
+};
 
 use crate::budget::RAW_USAGE_DAYS;
 use crate::error::GatewayError;
@@ -60,6 +62,7 @@ async fn warm_up(gateway: &Gateway, state: &PluginState) -> Result<(), GatewayEr
                 images: Vec::new(),
             }],
             max_tokens: NonZeroU32::MIN,
+            thinking: Thinking::ModelDefault,
         };
         let answer = within(gateway.inference.chat(Tier::Student, request)).await??;
         within(answer.try_collect::<Vec<_>>()).await??;

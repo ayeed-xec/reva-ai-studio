@@ -171,6 +171,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "clusterops.high_risk",
                 "clusterops.read",
                 "clusterops.write",
+                "compute.research",
                 "datasets.oversee",
                 "datasets.publish",
                 "datasets.store_more",
@@ -245,6 +246,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             &[
                 "booking.see_sizes",
                 "chat.use",
+                "compute.research",
                 "datasets.publish",
                 "datasets.store_more",
                 "datasets.use",
@@ -262,6 +264,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "notebooks.open",
                 "notifications.set_preferences",
                 "people.endorse_request",
+                "people.teach",
                 "people.view_own_cohorts",
                 "planner.book",
                 "planner.view",
@@ -296,6 +299,8 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "booking.queue_job",
                 "booking.see_sizes",
                 "chat.use",
+                "compute.research",
+                "compute.research_finetune",
                 "datasets.store_more",
                 "datasets.use",
                 "finetune.run",
@@ -844,5 +849,87 @@ async fn role_names_are_unique_ignoring_case(pool: PgPool) -> TestResult {
             "{name}: {refused:?}"
         );
     }
+    Ok(())
+}
+
+const BEFORE_PERMISSIONS_NOT_ROLE_NAMES: i64 = 84;
+
+async fn granted(pool: &PgPool, permissions: &[&str]) -> TestResult<Vec<(String, String)>> {
+    let permissions: Vec<String> = permissions.iter().map(|name| (*name).to_owned()).collect();
+    Ok(sqlx::query_as(
+        "SELECT roles.key, role_permissions.permission
+         FROM role_permissions JOIN roles ON roles.id = role_permissions.role_id
+         WHERE role_permissions.permission = ANY($1)
+         ORDER BY role_permissions.permission, roles.key",
+    )
+    .bind(permissions)
+    .fetch_all(pool)
+    .await?)
+}
+
+fn pairs(rows: &[(&str, &str)]) -> Vec<(String, String)> {
+    rows.iter()
+        .map(|(role, permission)| ((*role).to_owned(), (*permission).to_owned()))
+        .collect()
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_turns_role_name_rules_into_permissions_and_back(pool: PgPool) -> TestResult {
+    const NEW: [&str; 3] = [
+        "compute.research",
+        "compute.research_finetune",
+        "people.teach",
+    ];
+    const SWITCHED: [&str; 2] = ["booking.book_researcher_slice", "kaggle.gpu"];
+    studio_db::MIGRATOR.run(&pool).await?;
+    studio_db::MIGRATOR
+        .undo(&pool, BEFORE_PERMISSIONS_NOT_ROLE_NAMES)
+        .await?;
+    let before = granted(&pool, &NEW).await?;
+    let admin = person(&pool, "Fixture Admin", Persona::Admin).await?;
+    sqlx::query(
+        "INSERT INTO role_permissions (role_id, permission)
+         SELECT id, 'booking.book_researcher_slice' FROM roles WHERE key = 'student'",
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO studio_settings (name, value, saved_at, saved_by) VALUES
+             ('features.booking', '{\"on\": true, \"policy\": {\"booking.students_see\": false}}', now(), $1),
+             ('features.kaggle', '{\"on\": true, \"policy\": {\"kaggle.gpu_runs\": \"researchers\"}}', now(), $1)",
+    )
+    .bind(admin.as_uuid())
+    .execute(&pool)
+    .await?;
+
+    studio_db::MIGRATOR.run(&pool).await?;
+    let after = granted(&pool, &NEW).await?;
+    let switched = granted(&pool, &SWITCHED).await?;
+    studio_db::MIGRATOR
+        .undo(&pool, BEFORE_PERMISSIONS_NOT_ROLE_NAMES)
+        .await?;
+    let undone = granted(&pool, &NEW).await?;
+
+    assert_eq!(before, []);
+    assert_eq!(
+        after,
+        pairs(&[
+            ("admin", "compute.research"),
+            ("faculty", "compute.research"),
+            ("researcher", "compute.research"),
+            ("researcher", "compute.research_finetune"),
+            ("faculty", "people.teach"),
+        ])
+    );
+    assert_eq!(
+        switched,
+        pairs(&[
+            ("researcher", "booking.book_researcher_slice"),
+            ("admin", "kaggle.gpu"),
+            ("faculty", "kaggle.gpu"),
+            ("researcher", "kaggle.gpu"),
+        ])
+    );
+    assert_eq!(undone, []);
     Ok(())
 }

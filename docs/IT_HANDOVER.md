@@ -614,7 +614,7 @@ While a plugin is off its menu entries disappear and `/api/auth/me` no longer li
 
 Each change is stored in the `studio_settings` table in the row named `features.<plugin>` (`{"on": bool, "policy": {...}}`), is written to the audit log as the `PUT /api/settings/features/<plugin>` request, and gets one row per changed field in `studio_feature_changes` (who, when, before, after). Recovery after a mistaken switch-off is in [RUNBOOK.md](RUNBOOK.md) section 11.5.
 
-Rules on the screen today: **GPU booking**, "Students see GPU booking" (on by default; off removes booking from people whose only role is Student); **Fine-tuning**, "Batches that may use class fine-tuning" (every batch, or a chosen list); **Add-ons**, "Who adds add-ons" (only administrators by default, or faculty after an administrator approves, or faculty without approval, which approves only the permissions that faculty member already holds).
+Rules on the screen today: **GPU booking**, "Researchers can book aiDAPTIV sessions" (off by default); **Fine-tuning**, "Batches that may use class fine-tuning" (every batch, or a chosen list); **Add-ons**, "Who adds add-ons" (only administrators by default, or faculty after an administrator approves, or faculty without approval, which approves only the permissions that faculty member already holds).
 
 | Plugin | Needs | State on the development host | Off until |
 |---|---|---|---|

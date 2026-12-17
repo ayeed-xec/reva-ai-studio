@@ -5,7 +5,6 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use studio_auth::persona::Persona;
 use studio_auth::roles::{self, Actor, Assignment, Holders, NewAssignment, Role, RoleError};
 use studio_auth::service as accounts;
 use studio_auth::user::UserId;
@@ -19,6 +18,7 @@ use crate::error::LabError;
 use crate::store;
 
 const REQUEST_ID: &str = "x-request-id";
+const TEACH: Permission = Permission::new("people.teach");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -228,7 +228,7 @@ async fn ensure_faculty(pool: &PgPool, person: Uuid) -> Result<(), LabError> {
         .into_iter()
         .find(|user| user.id.as_uuid() == person)
         .ok_or(LabError::PersonNotFound)?;
-    if user.holds(Persona::Faculty) {
+    if user.holds_any(&accounts::roles_granting(pool, TEACH).await?) {
         Ok(())
     } else {
         Err(LabError::NotFaculty(user.display_name))
