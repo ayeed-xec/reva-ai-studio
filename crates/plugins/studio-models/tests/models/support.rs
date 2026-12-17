@@ -25,7 +25,8 @@ use studio_plugin::{
 use studio_ports::gpu::NodeName;
 use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
-    ModelId, ModelInfo, ModelKind, Tier, TokenStream,
+    ModelId, ModelInfo, ModelKind, Tier, TokenStream, ToolChatError, ToolChatRequest,
+    ToolTokenStream,
 };
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
@@ -79,6 +80,14 @@ impl InferenceBackend for Shared {
         _request: ChatRequest,
     ) -> Result<TokenStream, InferenceError> {
         Err(InferenceError::Unavailable("not used".to_owned()))
+    }
+
+    async fn chat_with_tools(
+        &self,
+        _tier: Tier,
+        _request: ToolChatRequest,
+    ) -> Result<ToolTokenStream, ToolChatError> {
+        Err(InferenceError::Unavailable("not used".to_owned()).into())
     }
 
     async fn complete(

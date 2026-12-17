@@ -67,3 +67,35 @@ In a lab that runs in your browser you do not need a key: `import reva` and call
 - Send up to 256 texts in one request, each up to about 8,000 tokens (roughly 6,000 words). Split longer passages into chunks first.
 - Embeddings share your fair-use limits with chat: one request at a time, in the same queue. If you get "You already have the most requests allowed at once", wait for the earlier one to finish.
 - If the studio says an administrator has turned the model off, it is off for everyone for now. Try again later, or ask your faculty.
+
+## Use your access key in a coding tool
+
+Your access key also works in coding tools that take an OpenAI-compatible provider, such as opencode. The class model can then call the tool's functions: read and edit files, run commands, and use the MCP servers and skills you set up in the tool. Those run on your computer; the studio only sees the requests.
+
+1. Open **Access keys** and create a key. Put it in an environment variable, for example `export REVA_STUDIO_KEY=...`. Do not paste it into a file you commit.
+2. Give the tool this studio's address, `https://<this studio>/api/gateway/v1`, and a model name from **Available models**.
+3. For opencode, add a provider to `opencode.json`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "reva-studio": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "REVA AI Studio",
+      "options": {
+        "baseURL": "https://<this studio>/api/gateway/v1",
+        "apiKey": "{env:REVA_STUDIO_KEY}"
+      },
+      "models": { "<MODEL_NAME>": { "name": "REVA class model" } }
+    }
+  }
+}
+```
+
+### Limits
+
+- Every request counts against your token budget. A coding tool sends its instructions and all its tools each time, so it uses far more tokens than Chat does.
+- If the tool reports `prompt_over_cap`, the request is longer than the studio allows: start a new session, use fewer MCP servers, or ask your faculty member. If it reports `tool_calling_not_enabled`, the model cannot call tools yet; tell your faculty member.
+- Pictures are not read on this route.
+- Coding tools work with your personal access key only. The lab token your notebook uses during a lab cannot offer tools; a request that tries gets `tools_not_allowed_in_lab`.

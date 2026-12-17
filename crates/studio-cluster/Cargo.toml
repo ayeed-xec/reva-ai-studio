@@ -13,7 +13,7 @@ async-trait.workspace = true
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 studio-auth = { path = "../studio-auth" }
 studio-compute = { path = "../studio-compute" }
 studio-ports = { path = "../studio-ports" }

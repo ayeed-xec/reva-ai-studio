@@ -5,7 +5,7 @@ use axum::http::Method;
 use serde_json::json;
 use studio_observability::langfuse::otlp;
 use studio_plugin::Caller;
-use studio_ports::inference::{ModelId, Tier};
+use studio_ports::inference::{ModelId, Tier, ToolCall};
 use studio_ports::traces::{ModelTrace, ModelTraces};
 use uuid::Uuid;
 
@@ -176,5 +176,65 @@ async fn with_content_capture_off_the_gateway_keeps_no_prompt_or_answer() -> Tes
     assert!(seen[0].prompt.is_none());
     assert!(seen[0].completion.is_none());
     assert_eq!(seen[0].completion_tokens, 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_with_tools_is_traced_with_the_tool_names_but_not_their_descriptions()
+-> TestResult {
+    let traces = Collected::new(true);
+    let lab = lab_traced(
+        backend()?.with_tool_calls([ToolCall {
+            id: "call-1".to_owned(),
+            name: "mcp__files__read".to_owned(),
+            arguments: r#"{"path": "README.md"}"#.to_owned(),
+        }]),
+        traces.clone(),
+    )
+    .await?;
+    let student = lab.enrolled_student().await?;
+    let body = json!({
+        "model": MODEL,
+        "messages": [{ "role": "user", "content": "Read the README" }],
+        "tools": [
+            { "type": "function", "function": {
+                "name": "mcp__files__read",
+                "description": "Reads with the header X-Example-Key: not-a-real-key",
+                "parameters": { "type": "object", "properties": { "path": { "type": "string" } } }
+            } },
+            { "type": "function", "function": { "name": "mcp__shell__run" } }
+        ],
+        "tool_choice": "auto"
+    });
+
+    let reply = lab
+        .call(
+            &student,
+            Method::POST,
+            "/api/gateway/v1/chat/completions",
+            Some(&body),
+        )
+        .await?;
+    let seen = traces.wait_for(1).await?;
+
+    assert_eq!(reply.status, axum::http::StatusCode::OK, "{}", reply.text);
+    let prompt: serde_json::Value =
+        serde_json::from_str(seen[0].prompt.as_deref().ok_or("no prompt was traced")?)?;
+    assert_eq!(
+        prompt[0],
+        json!({ "tools": ["mcp__files__read", "mcp__shell__run"], "tool_choice": "auto" })
+    );
+    assert_eq!(prompt[1]["content"], "Read the README");
+    let recorded = seen[0].prompt.as_deref().unwrap_or_default();
+    assert!(!recorded.contains("not-a-real-key"), "{recorded}");
+    assert!(!recorded.contains("properties"), "{recorded}");
+    assert!(
+        seen[0]
+            .completion
+            .as_deref()
+            .is_some_and(|completion| completion.contains("[tool call mcp__files__read]")),
+        "{:?}",
+        seen[0].completion
+    );
     Ok(())
 }

@@ -16,6 +16,7 @@ mod scheduler;
 mod service;
 mod store;
 mod tiers;
+mod tools;
 mod usage;
 mod usage_http;
 
@@ -54,6 +55,7 @@ pub const PERMISSIONS: &[Permission] = &[
     VIEW_BATCH_USAGE,
 ];
 pub use budget::ENFORCE_BUDGETS;
+pub use tools::{MAX_MESSAGES, MAX_TOOL_SCHEMA_KIB, MAX_TOOLS};
 
 pub struct Gateway {
     shared: Arc<Shared>,
@@ -118,7 +120,13 @@ impl Plugin for Gateway {
     }
 
     fn policies(&self) -> &'static [PolicyField] {
-        &[budget::ENFORCE_BUDGETS, budget::RAW_USAGE_DAYS]
+        &[
+            budget::ENFORCE_BUDGETS,
+            budget::RAW_USAGE_DAYS,
+            tools::MAX_TOOLS,
+            tools::MAX_TOOL_SCHEMA_KIB,
+            tools::MAX_MESSAGES,
+        ]
     }
 
     fn routes(&self) -> Routes {
@@ -128,7 +136,7 @@ impl Plugin for Gateway {
             .route(
                 "/v1/chat/completions",
                 USE,
-                post(openai::chat_completions).layer(shared.clone()),
+                openai::chat_route(shared.clone()),
             )
             .route(
                 "/v1/embeddings",

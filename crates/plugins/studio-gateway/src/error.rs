@@ -6,7 +6,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use studio_plugin::Problem;
-use studio_ports::inference::{InferenceError, ModelId};
+use studio_ports::inference::{InferenceError, ModelId, ToolChatError};
 use studio_ports::labs::LabAccessError;
 
 use crate::domain::{
@@ -53,6 +53,22 @@ pub enum GatewayError {
         "Your message is about {estimated} tokens, too long for the {context} tokens the model reads at once with room left for an answer, even after leaving out earlier turns. Shorten it and send it again."
     )]
     PromptOverContext { estimated: u32, context: NonZeroU32 },
+    #[error(
+        "This request is about {estimated} tokens, of which about {tools} describe its tools, more than the {cap} prompt tokens allowed here even after leaving out earlier turns. Send fewer or shorter tool definitions, or ask an administrator to raise the prompt cap."
+    )]
+    PromptOverCapWithTools {
+        estimated: u32,
+        cap: NonZeroU32,
+        tools: u32,
+    },
+    #[error(
+        "Tool calling is not enabled on the model server for {0}. An administrator turns it on for the engine that serves it (Cluster console, Serving, Tool calling), which starts vLLM with --enable-auto-tool-choice and --tool-call-parser (the parser depends on the model). Until then, send the request without tools."
+    )]
+    ToolsNotEnabled(ModelId),
+    #[error(
+        "Coding tools need a personal access key and are not available on lab tokens. Make a key under AI, Access keys and give it to your coding tool, or send this request without tools and tool messages."
+    )]
+    ToolsNotAllowedInLab,
     #[error(
         "You already have the most requests allowed at once waiting or running ({limit}). Wait for an answer to finish, then send the next one."
     )]
@@ -112,6 +128,18 @@ impl From<PromptRefused> for GatewayError {
     }
 }
 
+impl From<ToolChatError> for GatewayError {
+    fn from(error: ToolChatError) -> Self {
+        match error {
+            ToolChatError::NotEnabled { model, detail } => {
+                tracing::warn!(%model, %detail, "the model server refused a request that offers tools");
+                Self::ToolsNotEnabled(model)
+            }
+            ToolChatError::Inference(error) => Self::Inference(error),
+        }
+    }
+}
+
 impl From<Refusal> for GatewayError {
     fn from(refusal: Refusal) -> Self {
         match refusal {
@@ -161,9 +189,11 @@ impl GatewayError {
             Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
             Self::LabNotOpen => (StatusCode::FORBIDDEN, "lab_not_open"),
             Self::Labs(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
-            Self::PromptOverCap { .. } | Self::PromptOverContext { .. } => {
-                (StatusCode::BAD_REQUEST, "prompt_over_cap")
-            }
+            Self::PromptOverCap { .. }
+            | Self::PromptOverContext { .. }
+            | Self::PromptOverCapWithTools { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
+            Self::ToolsNotEnabled(_) => (StatusCode::BAD_REQUEST, "tool_calling_not_enabled"),
+            Self::ToolsNotAllowedInLab => (StatusCode::FORBIDDEN, "tools_not_allowed_in_lab"),
             Self::InFlight { .. } => (StatusCode::TOO_MANY_REQUESTS, "request_in_flight"),
             Self::QueueFull { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_full"),
             Self::UpstreamTimeout(_) => (StatusCode::GATEWAY_TIMEOUT, "upstream_timeout"),

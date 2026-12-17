@@ -11,7 +11,8 @@ use super::{Faults, lock};
 use crate::inference::{
     ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Finish, FinishReason,
     InferenceBackend, InferenceError, ModelId, ModelInfo, ModelKind, StreamEvent, Tier,
-    TokenStream, Usage,
+    TokenStream, ToolCall, ToolCallDelta, ToolChatError, ToolChatMessage, ToolChatRequest,
+    ToolChoice, ToolFinish, ToolFinishReason, ToolStreamEvent, ToolTokenStream, Usage,
 };
 
 /// An inference backend that streams a fixed reply at a fixed speed.
@@ -19,6 +20,10 @@ use crate::inference::{
 /// Every chat or completion answers with the scripted tokens, cut at
 /// `max_tokens`, one token per interval. Embeddings are derived from the
 /// input text, so equal inputs embed equally.
+///
+/// A chat that offers tools is answered with the scripted tool calls until
+/// the conversation ends with a tool result, and then with the scripted
+/// tokens, the way a model first calls a tool and then reads what it returned.
 ///
 /// ```
 /// use std::time::Duration;
@@ -38,9 +43,15 @@ pub struct ScriptedInference {
     token_interval: Duration,
     faults: Faults<InferenceError>,
     chats: Mutex<Vec<ChatRequest>>,
+    tool_calls: Vec<ToolCall>,
+    tool_calling: bool,
+    tool_chats: Mutex<Vec<ToolChatRequest>>,
 }
 
 const EMBEDDING_DIMENSIONS: usize = 8;
+const ARGUMENT_FRAGMENT_CHARS: usize = 6;
+const TOOLS_OFF: &str =
+    "\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set";
 
 impl ScriptedInference {
     /// A backend with no models that replies "Scripted answer." instantly.
@@ -52,6 +63,9 @@ impl ScriptedInference {
             token_interval: Duration::ZERO,
             faults: Faults::new(),
             chats: Mutex::new(Vec::new()),
+            tool_calls: Vec::new(),
+            tool_calling: true,
+            tool_chats: Mutex::new(Vec::new()),
         }
     }
 
@@ -89,6 +103,32 @@ impl ScriptedInference {
         self
     }
 
+    /// Calls these tools, in order, when a chat offers tools and has no tool result to read yet.
+    ///
+    /// ```
+    /// use studio_ports::fakes::ScriptedInference;
+    /// use studio_ports::inference::ToolCall;
+    ///
+    /// let backend = ScriptedInference::new().with_tool_calls([ToolCall {
+    ///     id: "call-1".to_owned(),
+    ///     name: "read_file".to_owned(),
+    ///     arguments: r#"{"path":"README.md"}"#.to_owned(),
+    /// }]);
+    /// # drop(backend);
+    /// ```
+    #[must_use]
+    pub fn with_tool_calls(mut self, calls: impl IntoIterator<Item = ToolCall>) -> Self {
+        self.tool_calls = calls.into_iter().collect();
+        self
+    }
+
+    /// Refuses every chat that offers tools, as a model server started without tool calling does.
+    #[must_use]
+    pub fn without_tool_calling(mut self) -> Self {
+        self.tool_calling = false;
+        self
+    }
+
     /// Waits `interval` before each streamed token.
     #[must_use]
     pub fn with_token_interval(mut self, interval: Duration) -> Self {
@@ -106,6 +146,12 @@ impl ScriptedInference {
     #[must_use]
     pub fn chats(&self) -> Vec<ChatRequest> {
         lock(&self.chats).clone()
+    }
+
+    /// Every chat request that could carry tools, oldest first.
+    #[must_use]
+    pub fn tool_chats(&self) -> Vec<ToolChatRequest> {
+        lock(&self.tool_chats).clone()
     }
 
     fn with_model(mut self, tier: Tier, id: ModelId, kind: ModelKind, vision: bool) -> Self {
@@ -159,6 +205,112 @@ impl ScriptedInference {
     }
 }
 
+impl ScriptedInference {
+    fn calls_for(&self, request: &ToolChatRequest) -> Vec<ToolCall> {
+        let reads_a_result = matches!(
+            request.messages.last(),
+            Some(ToolChatMessage::Result { .. })
+        );
+        if request.tools.is_empty() || reads_a_result {
+            return Vec::new();
+        }
+        let offered = |call: &&ToolCall| request.tools.iter().any(|tool| tool.name == call.name);
+        let calls: Vec<ToolCall> = match &request.tool_choice {
+            Some(ToolChoice::None) => Vec::new(),
+            Some(ToolChoice::Function(name)) => self
+                .tool_calls
+                .iter()
+                .filter(|call| call.name == *name)
+                .cloned()
+                .collect(),
+            Some(ToolChoice::Auto | ToolChoice::Required) | None => {
+                self.tool_calls.iter().filter(offered).cloned().collect()
+            }
+        };
+        if request.parallel_tool_calls == Some(false) {
+            calls.into_iter().take(1).collect()
+        } else {
+            calls
+        }
+    }
+
+    fn calling(
+        &self,
+        calls: Vec<ToolCall>,
+        prompt_tokens: u32,
+        max_tokens: NonZeroU32,
+    ) -> ToolTokenStream {
+        let limit = usize::try_from(max_tokens.get()).unwrap_or(usize::MAX);
+        let pieces: Vec<ToolCallDelta> = calls
+            .into_iter()
+            .zip(0_u32..)
+            .flat_map(|(call, index)| pieces_of(call, index))
+            .collect();
+        let reason = if pieces.len() > limit {
+            ToolFinishReason::Length
+        } else {
+            ToolFinishReason::ToolCalls
+        };
+        let sent: Vec<ToolCallDelta> = pieces.into_iter().take(limit).collect();
+        let finish = ToolStreamEvent::Finished(ToolFinish {
+            reason,
+            usage: Usage {
+                prompt_tokens,
+                completion_tokens: u32::try_from(sent.len()).unwrap_or(u32::MAX),
+            },
+        });
+        let interval = self.token_interval;
+        stream::iter(sent)
+            .then(move |piece| async move {
+                tokio::time::sleep(interval).await;
+                Ok(ToolStreamEvent::ToolCall(piece))
+            })
+            .chain(stream::once(async move { Ok(finish) }))
+            .boxed()
+    }
+}
+
+fn pieces_of(call: ToolCall, index: u32) -> Vec<ToolCallDelta> {
+    let characters: Vec<char> = call.arguments.chars().collect();
+    let opening = ToolCallDelta {
+        index,
+        id: Some(call.id),
+        name: Some(call.name),
+        arguments: String::new(),
+    };
+    std::iter::once(opening)
+        .chain(
+            characters
+                .chunks(ARGUMENT_FRAGMENT_CHARS)
+                .map(|fragment| ToolCallDelta {
+                    index,
+                    id: None,
+                    name: None,
+                    arguments: fragment.iter().collect(),
+                }),
+        )
+        .collect()
+}
+
+fn tool_prompt_tokens(request: &ToolChatRequest) -> u32 {
+    let messages = request.messages.iter().map(|message| {
+        let calls = match message {
+            ToolChatMessage::Calls { calls, .. } => calls
+                .iter()
+                .map(|call| word_count(&call.name).saturating_add(word_count(&call.arguments)))
+                .fold(0, u32::saturating_add),
+            ToolChatMessage::Text(_) | ToolChatMessage::Result { .. } => 0,
+        };
+        word_count(message.content()).saturating_add(calls)
+    });
+    let tools = request.tools.iter().map(|tool| {
+        word_count(&tool.name)
+            .saturating_add(tool.description.as_deref().map_or(0, word_count))
+            .saturating_add(tool.parameters.as_deref().map_or(0, word_count))
+    });
+    messages.chain(tools).fold(0, u32::saturating_add)
+}
+
 impl Default for ScriptedInference {
     fn default() -> Self {
         Self::new()
@@ -199,6 +351,34 @@ impl InferenceBackend for ScriptedInference {
             .map(|message| word_count(&message.content))
             .fold(0, u32::saturating_add);
         Ok(self.answer(prompt_tokens, request.max_tokens))
+    }
+
+    async fn chat_with_tools(
+        &self,
+        tier: Tier,
+        request: ToolChatRequest,
+    ) -> Result<ToolTokenStream, ToolChatError> {
+        self.faults.admit().await?;
+        self.require(tier, &request.model, ModelKind::Chat)?;
+        lock(&self.tool_chats).push(request.clone());
+        let offers_tools =
+            !request.tools.is_empty() && request.tool_choice != Some(ToolChoice::None);
+        if offers_tools && !self.tool_calling {
+            return Err(ToolChatError::NotEnabled {
+                model: request.model,
+                detail: TOOLS_OFF.to_owned(),
+            });
+        }
+        let prompt_tokens = tool_prompt_tokens(&request);
+        let calls = self.calls_for(&request);
+        if calls.is_empty() {
+            Ok(self
+                .answer(prompt_tokens, request.max_tokens)
+                .map(|event| event.map(ToolStreamEvent::from))
+                .boxed())
+        } else {
+            Ok(self.calling(calls, prompt_tokens, request.max_tokens))
+        }
     }
 
     async fn complete(

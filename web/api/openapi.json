@@ -5264,7 +5264,7 @@
         },
         "responses": {
           "200": {
-            "description": "With stream true, server-sent events whose data is a ChatCompletionChunk, then [DONE]; a GatewayFailure in place of a chunk means the answer broke. With stream false, one ChatCompletion. The x-studio-max-tokens header gives the answer length granted after clamping and x-studio-queue-wait-ms the time spent queued.",
+            "description": "With stream true, server-sent events whose data is a ChatCompletionChunk, then [DONE]; a GatewayFailure in place of a chunk means the answer broke. With stream false, one ChatCompletion. The x-studio-max-tokens header gives the answer length granted after clamping and x-studio-queue-wait-ms the time spent queued. When the model calls tools, the finish reason is tool_calls and the calls are in message.tool_calls, or streamed in delta.tool_calls.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -5279,7 +5279,7 @@
             }
           },
           "400": {
-            "description": "The request is not valid, or the conversation is over the prompt cap.",
+            "description": "The request is not valid, the conversation with its tool definitions is over the prompt cap (prompt_over_cap), or the request offers tools to a model server started without tool calling (tool_calling_not_enabled).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5299,7 +5299,7 @@
             }
           },
           "403": {
-            "description": "An administrator turned the model off.",
+            "description": "An administrator turned the model off, or a lab token offered tools or sent tool messages (tools_not_allowed_in_lab): coding tools need a personal access key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -29162,11 +29162,282 @@
             "minimum": 1
           },
           "stream": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "stream_options": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "include_usage": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "With stream true, send the usage in one more chunk with no choices after the chunk that carries the finish reason."
+              }
+            }
+          },
+          "tools": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Functions the model may call. Bounded by the Model gateway rules on the Features page.",
+            "items": {
+              "$ref": "#/components/schemas/GatewayTool"
+            }
+          },
+          "tool_choice": {
+            "description": "none, auto, required, or one named function.",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "auto",
+                  "required"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "function"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "function"
+                    ]
+                  },
+                  "function": {
+                    "type": "object",
+                    "required": [
+                      "name"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parallel_tool_calls": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "description": "An OpenAI Chat Completions request. Fields the gateway does not use, such as temperature, top_p, seed and stop, are accepted and left out."
+      },
+      "GatewayMessage": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "description": "One turn of the conversation. developer is read as system. A tool message answers the tool call named by tool_call_id.",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant",
+              "tool"
+            ]
+          },
+          "content": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GatewayContentPart"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool_calls": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GatewayToolCall"
+            }
+          },
+          "tool_call_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
-      "GatewayMessage": {
+      "GatewayContentPart": {
+        "type": "object",
+        "required": [
+          "type",
+          "text"
+        ],
+        "description": "A text part. Parts of one message are joined with a line break. Image, audio and file parts are refused.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "input_text",
+              "output_text"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "GatewayTool": {
+        "type": "object",
+        "required": [
+          "type",
+          "function"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "function"
+            ]
+          },
+          "function": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,128}$"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parameters": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The JSON schema of the arguments, sent to the model as written.",
+                "additionalProperties": true
+              },
+              "strict": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "GatewayToolCall": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "function"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "function"
+            ]
+          },
+          "function": {
+            "type": "object",
+            "required": [
+              "name",
+              "arguments"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": "string",
+                "description": "The arguments as JSON text."
+              }
+            }
+          }
+        }
+      },
+      "GatewayToolCallDelta": {
+        "type": "object",
+        "required": [
+          "index",
+          "function"
+        ],
+        "additionalProperties": false,
+        "description": "A piece of one tool call. The first piece for an index carries the id, the type and the name; later pieces carry more of the arguments.",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "function"
+            ]
+          },
+          "function": {
+            "type": "object",
+            "required": [
+              "arguments"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "GatewayAnswerMessage": {
         "type": "object",
         "required": [
           "role",
@@ -29177,13 +29448,21 @@
           "role": {
             "type": "string",
             "enum": [
-              "system",
-              "user",
               "assistant"
             ]
           },
           "content": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when the model only called tools."
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GatewayToolCall"
+            }
           }
         }
       },
@@ -29238,13 +29517,14 @@
             "type": "integer"
           },
           "message": {
-            "$ref": "#/components/schemas/GatewayMessage"
+            "$ref": "#/components/schemas/GatewayAnswerMessage"
           },
           "finish_reason": {
             "type": "string",
             "enum": [
               "stop",
-              "length"
+              "length",
+              "tool_calls"
             ]
           }
         }
@@ -29483,6 +29763,12 @@
               },
               "content": {
                 "type": "string"
+              },
+              "tool_calls": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GatewayToolCallDelta"
+                }
               }
             }
           },
@@ -29494,6 +29780,7 @@
             "enum": [
               "stop",
               "length",
+              "tool_calls",
               null
             ]
           }

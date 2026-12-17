@@ -8,6 +8,7 @@ use super::{Checked, ContractViolation, ensure, expect_failure};
 use crate::inference::{
     ChatMessage, ChatRequest, CompletionRequest, EmbeddingRequest, Finish, InferenceBackend,
     InferenceError, ModelId, ModelKind, Role, StreamEvent, Thinking, Tier, TokenStream,
+    ToolChatMessage, ToolChatRequest, ToolStreamEvent,
 };
 
 const SHORT_ANSWER: NonZeroU32 = NonZeroU32::MIN.saturating_add(31);
@@ -72,6 +73,7 @@ pub async fn run(
 ) -> Result<(), ContractViolation> {
     model_list_names_fixture_models(backend, fixture).await?;
     chat_streams_tokens_then_one_finish(backend, fixture).await?;
+    chat_that_may_use_tools_ends_with_one_finish(backend, fixture).await?;
     completion_respects_max_tokens(backend, fixture).await?;
     embeddings_match_inputs(backend, fixture).await?;
     unknown_model_is_reported(backend, fixture).await?;
@@ -135,6 +137,51 @@ async fn chat_streams_tokens_then_one_finish(
             .any(|event| matches!(event, StreamEvent::Token(_))),
         CHECK,
         || "the stream carried no tokens".to_owned(),
+    )
+}
+
+async fn chat_that_may_use_tools_ends_with_one_finish(
+    backend: &dyn InferenceBackend,
+    fixture: &InferenceFixture,
+) -> Result<(), ContractViolation> {
+    const CHECK: &str = "chat_that_may_use_tools_ends_with_one_finish";
+    let plain = chat_request(&fixture.chat_model, SHORT_ANSWER);
+    let request = ToolChatRequest {
+        model: plain.model,
+        messages: plain
+            .messages
+            .into_iter()
+            .map(ToolChatMessage::Text)
+            .collect(),
+        max_tokens: plain.max_tokens,
+        thinking: plain.thinking,
+        tools: Vec::new(),
+        tool_choice: None,
+        parallel_tool_calls: None,
+    };
+    let stream = backend
+        .chat_with_tools(fixture.tier, request)
+        .await
+        .during(CHECK)?;
+    let events: Vec<ToolStreamEvent> = stream.try_collect().await.during(CHECK)?;
+    let finishes = events
+        .iter()
+        .filter(|event| matches!(event, ToolStreamEvent::Finished(_)))
+        .count();
+    ensure(finishes == 1, CHECK, || {
+        format!("the stream ended {finishes} times")
+    })?;
+    ensure(
+        matches!(events.last(), Some(ToolStreamEvent::Finished(_))),
+        CHECK,
+        || "the finish was not the last event".to_owned(),
+    )?;
+    ensure(
+        events
+            .iter()
+            .any(|event| matches!(event, ToolStreamEvent::Token(_))),
+        CHECK,
+        || "a request that offers no tools was not answered in text".to_owned(),
     )
 }
 

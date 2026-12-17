@@ -10,7 +10,8 @@ use studio_ports::fakes::{InMemoryBlobStore, RecordedMetrics, ScriptedInference}
 use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
-    ModelId, ModelInfo, StreamEvent, Tier, TokenStream,
+    ModelId, ModelInfo, StreamEvent, Tier, TokenStream, ToolChatError, ToolChatRequest,
+    ToolTokenStream,
 };
 use studio_ports::metrics::{
     ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource,
@@ -156,6 +157,14 @@ impl InferenceBackend for StreamWithoutFinish {
 
     async fn chat(&self, tier: Tier, request: ChatRequest) -> Result<TokenStream, InferenceError> {
         self.0.chat(tier, request).await.map(Self::tokens_only)
+    }
+
+    async fn chat_with_tools(
+        &self,
+        tier: Tier,
+        request: ToolChatRequest,
+    ) -> Result<ToolTokenStream, ToolChatError> {
+        self.0.chat_with_tools(tier, request).await
     }
 
     async fn complete(

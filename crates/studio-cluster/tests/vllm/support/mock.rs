@@ -59,6 +59,7 @@ struct Shared {
     pace: Mutex<Duration>,
     next: Mutex<Option<Next>>,
     seen: Mutex<Vec<Seen>>,
+    chats: Mutex<Vec<String>>,
     peers: Mutex<HashSet<SocketAddr>>,
     closed: Notify,
 }
@@ -87,6 +88,7 @@ impl MockRouter {
             pace: Mutex::new(Duration::ZERO),
             next: Mutex::new(None),
             seen: Mutex::new(Vec::new()),
+            chats: Mutex::new(Vec::new()),
             peers: Mutex::new(HashSet::new()),
             closed: Notify::new(),
         });
@@ -115,6 +117,10 @@ impl MockRouter {
 
     pub fn seen(&self) -> Vec<Seen> {
         lock(&self.state.seen).clone()
+    }
+
+    pub fn chat_bodies(&self) -> Vec<String> {
+        lock(&self.state.chats).clone()
     }
 
     pub fn requests_to(&self, suffix: &str) -> usize {
@@ -225,9 +231,13 @@ async fn chat(
     Path(tier): Path<String>,
     uri: Uri,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    body: String,
 ) -> Response {
-    answer(&state, peer, &tier, &uri, &headers, &body, Shape::Chat).await
+    let Ok(parsed) = serde_json::from_str::<Value>(&body) else {
+        return refuse(StatusCode::BAD_REQUEST, "the chat body is not JSON");
+    };
+    lock(&state.chats).push(body);
+    answer(&state, peer, &tier, &uri, &headers, &parsed, Shape::Chat).await
 }
 
 async fn completions(
