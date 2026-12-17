@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
@@ -15,7 +16,7 @@ use studio_ports::inference::{
 use uuid::Uuid;
 
 use crate::support::{
-    Failure, Lab, MODEL, Reply, TestResult, backend, chat, lab_with, question, student,
+    Failure, Lab, MODEL, Reply, TestResult, backend, chat, lab_with, question, student, words,
 };
 
 const CHAT: &str = "/api/gateway/v1/chat/completions";
@@ -1185,5 +1186,44 @@ async fn a_request_with_tools_is_refused_without_a_sign_in_a_key_or_the_permissi
     assert_eq!(no_permission.status, StatusCode::FORBIDDEN);
     assert_eq!(backend.tool_chats(), Vec::new());
     assert!(lab.sources(0).await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_with_tools_waits_its_turn_like_any_other() -> TestResult {
+    let (lab, _) = agents(
+        backend()?
+            .with_reply(words(40))
+            .with_token_interval(Duration::from_millis(25)),
+    )
+    .await?;
+    lab.configure(|settings| {
+        settings["max_in_flight"] = json!(1);
+        settings["queue_budget_seconds"] = json!(1);
+        settings["slots"] =
+            json!({ "live_class": 1, "graded_work": 1, "tutor": 1, "playground": 1 });
+    })
+    .await?;
+    let ananya = student();
+
+    let running = lab
+        .open(chat(&ananya, &agent_question("Read it all.", true), None)?)
+        .await?;
+    let same_person = lab
+        .ask(&ananya, &agent_question("And this too.", false), None)
+        .await?;
+    let someone_else = lab
+        .ask(&student(), &agent_question("Me too.", false), None)
+        .await?;
+    drop(running);
+    let afterwards = lab
+        .ask(&ananya, &agent_question("Now this.", false), None)
+        .await?;
+
+    assert_eq!(same_person.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(same_person.json()?["error"]["code"], "request_in_flight");
+    assert_eq!(someone_else.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(someone_else.json()?["error"]["code"], "queue_full");
+    assert_eq!(afterwards.status, StatusCode::OK, "{}", afterwards.text);
     Ok(())
 }
