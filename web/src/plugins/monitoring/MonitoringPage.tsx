@@ -20,7 +20,7 @@ export default function MonitoringPage() {
     <>
       <PageHead
         title="GPU overview"
-        subtitle="GPU memory and who is using each GPU, memory and CPU on every node, and firing alerts. Read from Prometheus and the cluster every 15 seconds."
+        subtitle="What each GPU is doing now, and any warnings. Updated every 15 seconds."
         actions={
           <>
             <UpdatedAgo at={overview.dataUpdatedAt} />
@@ -35,13 +35,20 @@ export default function MonitoringPage() {
       <div className="flex flex-col gap-4">
         <AlertsWarning />
         <ClusterSummary />
-        <AlertsPanel />
         <DevicesSection />
-        <NodesPanel />
-        <HistorySection />
-        {rights.everywhere("clusterops.read") ? <AidaptivCard /> : null}
-        <WorkloadsPanel />
-        <ServingPanel />
+        <AlertsPanel />
+        <details className="group">
+          <summary className="cursor-pointer rounded-box px-1 py-2 text-sm font-semibold text-ink">
+            More detail: servers, history charts, running jobs and model speed
+          </summary>
+          <div className="flex flex-col gap-4 pt-2">
+            <NodesPanel />
+            <HistorySection />
+            {rights.everywhere("clusterops.read") ? <AidaptivCard /> : null}
+            <WorkloadsPanel />
+            <ServingPanel />
+          </div>
+        </details>
       </div>
     </>
   );

@@ -243,8 +243,8 @@ describe("cluster at a glance", () => {
     const summary = await panel("Cluster at a glance");
     expect(await within(summary).findAllByText("No data")).toHaveLength(3);
     expect(within(summary).queryByRole("meter", { name: "GPU memory in use" })).not.toBeInTheDocument();
-    const first = screen.getByRole("article", { name: "worker-2 · GPU 0" });
-    expect(within(first).getAllByText("No data")).toHaveLength(4);
+    const first = screen.getByRole("row", { name: /^worker-2 · GPU 0/ });
+    expect(within(first).getAllByText("No data")).toHaveLength(3);
     expect(within(first).queryByText("0%")).not.toBeInTheDocument();
     const serving = await panel("Model serving latency and queue");
     const row = await within(serving).findByRole("row", { name: /reva-student-chat/ });
@@ -273,12 +273,14 @@ describe("cluster at a glance", () => {
 });
 
 describe("gpu units", () => {
-  it("shows_a_card_per_unit_with_memory_of_total_activity_temperature_and_power", async () => {
+  const unit = (name: RegExp) => screen.findByRole("row", { name });
+
+  it("shows_a_row_per_unit_with_status_memory_of_total_activity_and_health", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
     const units = await panel("GPUs and GPU shares");
-    const cards = await within(units).findAllByRole("article");
-    expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+    const rows = (await within(units).findAllByRole("row")).slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[0]?.firstChild?.firstChild?.textContent)).toEqual([
       "worker-1 · GPU 0 · MIG 1",
       "worker-1 · GPU 0 · MIG 2",
       "worker-1 · GPU 1 · MIG 1",
@@ -286,45 +288,53 @@ describe("gpu units", () => {
       "worker-2 · GPU 0",
       "worker-2 · GPU 1",
     ]);
-    const whole = within(units).getByRole("article", { name: "worker-2 · GPU 0" });
+    const whole = await unit(/^worker-2 · GPU 0/);
     expect(within(whole).getByText("85.5 of 95.0 GiB")).toBeInTheDocument();
-    expect(within(whole).getByRole("meter", { name: "Activity" })).toHaveAttribute("value", "41");
-    expect(within(whole).getByText("61 °C")).toBeInTheDocument();
-    expect(within(whole).getByText("281 W")).toBeInTheDocument();
-    expect(within(whole).getByText("Includes 0.5 GiB kept by the driver")).toBeInTheDocument();
+    expect(within(whole).getByRole("meter", { name: "Memory" })).toBeInTheDocument();
+    expect(within(whole).getByText("41%")).toBeInTheDocument();
+    expect(within(whole).getByText("OK · 61 °C")).toBeInTheDocument();
     expect(within(whole).getByText(/Whole GPU · NVIDIA RTX PRO 6000/)).toBeInTheDocument();
+  });
+
+  it("warns_when_a_gpu_is_too_hot", async () => {
+    server.use(
+      serveApi("/api/monitoring/overview", {
+        ...overview,
+        devices: overview.devices.map((device) => ({ ...device, temperature_celsius: 91 })),
+      }),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    expect(within(await unit(/^worker-2 · GPU 0/)).getByText("Too hot · 91 °C")).toBeInTheDocument();
   });
 
   it("says_who_uses_each_unit_in_plain_words", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const units = await panel("GPUs and GPU shares");
-    const chat = await within(units).findByRole("article", { name: "worker-1 · GPU 0 · MIG 1" });
+    const chat = await unit(/^worker-1 · GPU 0 · MIG 1/);
     expect(within(chat).getByText("Student chat model (Llama-3.2-1B)")).toBeInTheDocument();
-    expect(within(chat).getByText("reva-inference/student-llm-5d9f7-x2k9q")).toBeInTheDocument();
     expect(within(chat).getByText("Serving")).toBeInTheDocument();
     expect(within(chat).getByText(/GPU share \(48 GB\)/)).toBeInTheDocument();
-    const free = within(units).getByRole("article", { name: "worker-1 · GPU 0 · MIG 2" });
-    expect(within(free).getAllByText("Free")).toHaveLength(2);
+    const free = await unit(/^worker-1 · GPU 0 · MIG 2/);
+    expect(within(free).getByText("Free")).toBeInTheDocument();
+    expect(within(free).getByText("Nothing")).toBeInTheDocument();
     expect(within(free).getByText(/R2 · GPU share \(48 GB\)/)).toBeInTheDocument();
   });
 
   it("warns_that_reserved_memory_is_not_load_on_an_idle_model_server", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const units = await panel("GPUs and GPU shares");
-    const idle = await within(units).findByRole("article", { name: "worker-1 · GPU 0 · MIG 1" });
+    const idle = await unit(/^worker-1 · GPU 0 · MIG 1/);
     expect(within(idle).getByText(/reserves most of this memory when it starts/)).toBeInTheDocument();
-    const busy = within(units).getByRole("article", { name: "worker-2 · GPU 0" });
+    const busy = await unit(/^worker-2 · GPU 0/);
     expect(within(busy).queryByText(/reserves most of this memory/)).not.toBeInTheDocument();
   });
 
   it("shows_no_data_for_a_unit_without_series", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const units = await panel("GPUs and GPU shares");
-    const missing = await within(units).findByRole("article", { name: "worker-1 · GPU 1 · MIG 2" });
-    expect(within(missing).getAllByText("No data")).toHaveLength(4);
+    const missing = await unit(/^worker-1 · GPU 1 · MIG 2/);
+    expect(within(missing).getAllByText("No data")).toHaveLength(3);
     expect(within(missing).queryByRole("meter")).not.toBeInTheDocument();
   });
 
