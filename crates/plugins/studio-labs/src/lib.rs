@@ -51,6 +51,17 @@ pub const BROWSE_LIBRARY: Permission = Permission::new("labs.browse_library");
 pub const MANAGE_LIBRARY: Permission = Permission::new("labs.manage_library");
 pub const EDIT_LIBRARY: Permission = Permission::new("labs.edit_library");
 
+pub const PERMISSIONS: &[Permission] = &[
+    OPEN,
+    AUTHOR,
+    PUBLISH,
+    CREATE,
+    MANAGE_TEAM,
+    BROWSE_LIBRARY,
+    MANAGE_LIBRARY,
+    EDIT_LIBRARY,
+];
+
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 pub const MAX_BUNDLE_BYTES: usize = 100 * 1024 * 1024;
 
@@ -135,16 +146,7 @@ impl Plugin for Labs {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[
-            OPEN,
-            AUTHOR,
-            PUBLISH,
-            CREATE,
-            MANAGE_TEAM,
-            BROWSE_LIBRARY,
-            MANAGE_LIBRARY,
-            EDIT_LIBRARY,
-        ]
+        PERMISSIONS
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {

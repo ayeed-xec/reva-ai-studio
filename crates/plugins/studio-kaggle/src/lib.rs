@@ -35,6 +35,8 @@ use crate::runs::PullJob;
 pub const USE: Permission = Permission::new("kaggle.use");
 pub const GPU: Permission = Permission::new("kaggle.gpu");
 
+pub const PERMISSIONS: &[Permission] = &[USE, GPU];
+
 pub const IMPORT: PolicyField = PolicyField::flag(
     "kaggle.import",
     "People can import datasets from Kaggle",
@@ -83,7 +85,7 @@ impl Plugin for Kaggle {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[USE, GPU]
+        PERMISSIONS
     }
 
     fn policies(&self) -> &'static [PolicyField] {

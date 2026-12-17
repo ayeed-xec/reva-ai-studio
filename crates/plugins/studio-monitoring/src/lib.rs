@@ -31,6 +31,8 @@ pub const VIEW: Permission = Permission::new("monitoring.view");
 pub const ACKNOWLEDGE: Permission = Permission::new("monitoring.acknowledge");
 pub const VIEW_USAGE: Permission = Permission::new("monitoring.view_usage");
 
+pub const PERMISSIONS: &[Permission] = &[VIEW, ACKNOWLEDGE, VIEW_USAGE];
+
 pub struct Monitoring {
     fleet: Fleet,
 }
@@ -86,7 +88,7 @@ impl Plugin for Monitoring {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[VIEW, ACKNOWLEDGE, VIEW_USAGE]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

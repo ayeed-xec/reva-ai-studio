@@ -23,6 +23,8 @@ pub const CONFIGURE: Permission = Permission::new("admin.configure");
 pub const VIEW_AUDIT: Permission = Permission::new("admin.view_audit");
 pub const VIEW_BACKUPS: Permission = Permission::new("admin.view_backups");
 
+pub const PERMISSIONS: &[Permission] = &[CONFIGURE, VIEW_AUDIT, VIEW_BACKUPS];
+
 pub struct Admin {
     inference: Arc<dyn InferenceBackend>,
 }
@@ -47,7 +49,7 @@ impl Plugin for Admin {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[CONFIGURE, VIEW_AUDIT, VIEW_BACKUPS]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

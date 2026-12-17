@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 
 use sqlx::PgPool;
 use studio_auth::config::{IdentityConfig, LocalAccountConfig};
@@ -16,6 +16,7 @@ use time::OffsetDateTime;
 use url::Url;
 
 use crate::config::EmergencyAdminConfig;
+use crate::registry;
 use crate::settings::sign_in::ActiveSignIn;
 
 const EMERGENCY_ADMIN_NAME: &str = "Emergency administrator";
@@ -150,14 +151,43 @@ async fn settle_permissions(
     if !given.is_empty() {
         tracing::info!(permissions = ?given, "gave the Admin role the permissions no role held");
     }
-    let unknown = roles::unknown_permissions(pool, catalogue).await?;
-    if !unknown.is_empty() {
+    let grants = undeclared_grants(pool, catalogue).await?;
+    if !grants.turned_off.is_empty() {
+        static REPORTED: Once = Once::new();
+        REPORTED.call_once(|| {
+            tracing::info!(
+                permissions = ?grants.turned_off,
+                "roles grant permissions of plugins this studio has not enabled; they grant nothing until studio.toml enables those plugins"
+            );
+        });
+    }
+    if !grants.unknown.is_empty() {
         tracing::warn!(
-            permissions = ?unknown,
+            permissions = ?grants.unknown,
             "roles grant permissions that no enabled plugin declares; they grant nothing until a plugin declares them"
         );
     }
     Ok(())
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct UndeclaredGrants {
+    pub turned_off: Vec<String>,
+    pub unknown: Vec<String>,
+}
+
+pub async fn undeclared_grants(
+    pool: &PgPool,
+    catalogue: &Catalogue,
+) -> Result<UndeclaredGrants, RoleError> {
+    let (turned_off, unknown) = roles::unknown_permissions(pool, catalogue)
+        .await?
+        .into_iter()
+        .partition(|name| registry::built_in_plugin_declaring(name).is_some());
+    Ok(UndeclaredGrants {
+        turned_off,
+        unknown,
+    })
 }
 
 async fn check_groups(pool: &PgPool, groups: &GroupMap) -> Result<(), IdentityError> {

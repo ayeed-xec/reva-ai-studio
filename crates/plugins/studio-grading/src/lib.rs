@@ -40,6 +40,8 @@ pub const REVIEW: Permission = Permission::new("grading.review");
 pub const RELEASE: Permission = Permission::new("grading.release");
 pub const EXTEND: Permission = Permission::new("grading.extend");
 
+pub const PERMISSIONS: &[Permission] = &[SUBMIT, REVIEW, RELEASE, EXTEND];
+
 pub struct GradingPorts {
     blobs: Arc<dyn BlobStore>,
     runner: Arc<dyn GradingRunner>,
@@ -80,7 +82,7 @@ impl Plugin for Grading {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[SUBMIT, REVIEW, RELEASE, EXTEND]
+        PERMISSIONS
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {

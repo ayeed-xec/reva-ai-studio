@@ -23,6 +23,8 @@ use studio_ports::submissions::Submissions;
 pub const SET_PREFERENCES: Permission = Permission::new("notifications.set_preferences");
 pub const CONFIGURE: Permission = Permission::new("notifications.configure");
 
+pub const PERMISSIONS: &[Permission] = &[SET_PREFERENCES, CONFIGURE];
+
 pub struct Notifications {
     notifier: Arc<dyn Notifier>,
     roster: Arc<dyn Roster>,
@@ -69,7 +71,7 @@ impl Plugin for Notifications {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[SET_PREFERENCES, CONFIGURE]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

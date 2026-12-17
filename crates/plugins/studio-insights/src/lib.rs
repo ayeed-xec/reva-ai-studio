@@ -21,6 +21,8 @@ pub const VIEW: Permission = Permission::new("insights.view");
 pub const VIEW_PEOPLE: Permission = Permission::new("insights.view_people");
 pub const WEEKLY_REPORT: Permission = Permission::new("insights.weekly_report");
 
+pub const PERMISSIONS: &[Permission] = &[VIEW, VIEW_PEOPLE, WEEKLY_REPORT];
+
 pub struct Insights {
     inference: Arc<dyn InferenceBackend>,
     records: Arc<dyn ClassRecords>,
@@ -55,7 +57,7 @@ impl Plugin for Insights {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[VIEW, VIEW_PEOPLE, WEEKLY_REPORT]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

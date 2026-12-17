@@ -123,6 +123,40 @@ fn monitoring(ports: &Ports, gpus: Vec<GpuDevice>) -> Monitoring {
     }
 }
 
+pub const BUILT_IN: [(&str, &[Permission]); 20] = [
+    ("access", &[]),
+    ("admin", studio_admin::PERMISSIONS),
+    ("booking", studio_booking::PERMISSIONS),
+    ("chat", studio_chat::PERMISSIONS),
+    ("clusterops", studio_clusterops::PERMISSIONS),
+    ("datasets", studio_datasets::PERMISSIONS),
+    ("finetune", studio_finetune::PERMISSIONS),
+    ("gateway", studio_gateway::PERMISSIONS),
+    ("grading", studio_grading::PERMISSIONS),
+    ("insights", studio_insights::PERMISSIONS),
+    ("kaggle", studio_kaggle::PERMISSIONS),
+    ("labs", studio_labs::PERMISSIONS),
+    ("models", studio_models::PERMISSIONS),
+    ("monitoring", studio_monitoring::PERMISSIONS),
+    ("notebooks", studio_notebooks::PERMISSIONS),
+    ("notifications", studio_notifications::PERMISSIONS),
+    ("people", studio_people::PERMISSIONS),
+    ("planner", studio_planner::PERMISSIONS),
+    ("queue", studio_queue::PERMISSIONS),
+    ("releases", studio_releases::PERMISSIONS),
+];
+
+pub fn built_in_plugin_declaring(permission: &str) -> Option<&'static str> {
+    BUILT_IN
+        .iter()
+        .find(|(_, permissions)| {
+            permissions
+                .iter()
+                .any(|declared| declared.name() == permission)
+        })
+        .map(|(id, _)| *id)
+}
+
 const RESERVED_IDS: [&str; 4] = ["shell", "ext", "auth", "settings"];
 
 pub const ALWAYS_ON: [&str; 4] = ["access", "admin", "people", "releases"];

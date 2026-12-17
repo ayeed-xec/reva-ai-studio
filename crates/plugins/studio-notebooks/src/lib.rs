@@ -51,6 +51,8 @@ use crate::lite::{file_names, is_notebook};
 pub const OPEN: Permission = Permission::new("notebooks.open");
 pub const VIEW_STUDENT_VERSIONS: Permission = Permission::new("notebooks.view_student_versions");
 
+pub const PERMISSIONS: &[Permission] = &[OPEN, VIEW_STUDENT_VERSIONS];
+
 pub struct Notebooks {
     shared: Arc<Shared>,
 }
@@ -158,7 +160,7 @@ impl Plugin for Notebooks {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[OPEN, VIEW_STUDENT_VERSIONS]
+        PERMISSIONS
     }
 
     fn policies(&self) -> &[PolicyField] {

@@ -30,6 +30,8 @@ pub const BOOK: Permission = Permission::new("planner.book");
 pub const REQUEST: Permission = Permission::new("planner.request");
 pub const MANAGE: Permission = Permission::new("planner.manage");
 
+pub const PERMISSIONS: &[Permission] = &[VIEW, BOOK, REQUEST, MANAGE];
+
 pub struct Planner {
     directory: Arc<dyn Directory>,
     cluster: gpus::cluster::ClusterSource,
@@ -120,7 +122,7 @@ impl Plugin for Planner {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[VIEW, BOOK, REQUEST, MANAGE]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

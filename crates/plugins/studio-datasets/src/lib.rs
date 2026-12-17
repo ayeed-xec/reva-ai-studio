@@ -43,6 +43,8 @@ pub const STORE_MORE: Permission = Permission::new("datasets.store_more");
 pub const PUBLISH: Permission = Permission::new("datasets.publish");
 pub const OVERSEE: Permission = Permission::new("datasets.oversee");
 
+pub const PERMISSIONS: &[Permission] = &[USE, STORE_MORE, PUBLISH, OVERSEE];
+
 pub const CALLBACK_PATH: &str = "/api/datasets/onedrive/callback";
 
 pub const STUDENTS_SHARE: PolicyField = PolicyField::flag(
@@ -173,7 +175,7 @@ impl Plugin for Datasets {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[USE, STORE_MORE, PUBLISH, OVERSEE]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {
