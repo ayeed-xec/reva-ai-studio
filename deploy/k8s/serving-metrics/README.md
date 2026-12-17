@@ -66,7 +66,7 @@ curl -s 'http://127.0.0.1:9090/api/v1/query' --data-urlencode 'query=count by (_
 
 The second query must name all five series. If the cluster's vLLM version names one differently, change its constant in `crates/studio-cluster/src/prometheus/promql.rs`; the names are kept there and nowhere else.
 
-Then open GPU overview → More detail → Model serving latency and queue. The notice is gone and the counts show. Time to first word, whole-answer time and speed read "No data" until the model has answered a request in the last five minutes.
+Then open GPU overview → More detail → Model serving latency and queue. The notice is gone and the counts show. Time to first word and whole-answer time read "No data" until the model has answered a request in the last five minutes; speed reads 0 tokens/s while it is idle.
 
 ## Remove
 
