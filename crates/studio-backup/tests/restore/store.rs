@@ -84,7 +84,7 @@ pub async fn runs(url: &str) -> Result<Vec<RecordedRun>, Box<dyn Error>> {
                 file_count, error, archive_removed_at IS NOT NULL AS removed,
                 copy_outcome::text AS copy_outcome, copy_error,
                 finished_at >= started_at AS took_no_negative_time
-         FROM backup_runs ORDER BY finished_at, id",
+         FROM admin_backup_runs ORDER BY finished_at, id",
     )
     .fetch_all(&mut connection)
     .await?;
@@ -94,7 +94,7 @@ pub async fn runs(url: &str) -> Result<Vec<RecordedRun>, Box<dyn Error>> {
 
 pub async fn backup_tables_and_grants(pool: &PgPool) -> Result<(i64, i64), Box<dyn Error>> {
     Ok(sqlx::query_as::<_, (i64, i64)>(
-        "SELECT (SELECT count(*) FROM information_schema.tables WHERE table_name = 'backup_runs'),
+        "SELECT (SELECT count(*) FROM information_schema.tables WHERE table_name = 'admin_backup_runs'),
                 (SELECT count(*) FROM role_permissions
                  JOIN roles ON roles.id = role_permissions.role_id
                  WHERE roles.key = 'admin' AND permission = 'admin.view_backups')",

@@ -16,7 +16,7 @@ use crate::manifest::{
     BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, KEY_NAME, MANIFEST_NAME, Manifest, SECRETS_PREFIX,
     blob_files, sha256_file,
 };
-use crate::record::{self, Archived, Run};
+use crate::record::{Archived, Run};
 use crate::{copy, pg, store};
 
 const ARCHIVE_PREFIX: &str = "studio-backup-";
@@ -38,13 +38,13 @@ pub async fn backup(
         finished,
         result: result.as_ref().map_err(ToString::to_string),
     };
-    if let Err(error) = record::run(&source.database_url, &run).await {
+    if let Err(error) = store::record_run(&source.database_url, &run).await {
         eprintln!("studio-backup: this run could not be recorded for the portal: {error}");
     }
     let archived = result?;
     if let Some(keep) = keep {
         let removed = prune(out, keep)?;
-        if let Err(error) = record::removed(&source.database_url, &removed, finished).await {
+        if let Err(error) = store::mark_removed(&source.database_url, &removed, finished).await {
             eprintln!(
                 "studio-backup: the removed archives could not be marked for the portal: {error}"
             );

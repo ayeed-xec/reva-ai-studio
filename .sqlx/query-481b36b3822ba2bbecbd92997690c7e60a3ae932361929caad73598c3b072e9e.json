@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, started_at, finished_at, outcome AS \"outcome: Outcome\", archive_name,\n                  size_bytes, table_count, file_count, error,\n                  archive_removed_at IS NOT NULL AS \"archive_removed!\",\n                  copy_outcome AS \"copy: Outcome\", copy_error\n           FROM backup_runs\n           ORDER BY finished_at DESC, id DESC\n           LIMIT $1",
+  "query": "SELECT id, started_at, finished_at, outcome AS \"outcome: Outcome\", archive_name,\n                  size_bytes, table_count, file_count, error,\n                  archive_removed_at IS NOT NULL AS \"archive_removed!\",\n                  copy_outcome AS \"copy: Outcome\", copy_error\n           FROM admin_backup_runs\n           WHERE outcome = 'succeeded'\n           ORDER BY finished_at DESC, id DESC\n           LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -23,7 +23,7 @@
         "name": "outcome: Outcome",
         "type_info": {
           "Custom": {
-            "name": "backup_outcome",
+            "name": "admin_backup_outcome",
             "kind": {
               "Enum": [
                 "succeeded",
@@ -68,7 +68,7 @@
         "name": "copy: Outcome",
         "type_info": {
           "Custom": {
-            "name": "backup_outcome",
+            "name": "admin_backup_outcome",
             "kind": {
               "Enum": [
                 "succeeded",
@@ -85,9 +85,7 @@
       }
     ],
     "parameters": {
-      "Left": [
-        "Int8"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -104,5 +102,5 @@
       true
     ]
   },
-  "hash": "2e7dfd84e951f949335a9ae8fd955abd5dde7986bd0b4be67f6b392dd43a484d"
+  "hash": "481b36b3822ba2bbecbd92997690c7e60a3ae932361929caad73598c3b072e9e"
 }
