@@ -445,6 +445,10 @@ const attendance: Attendance = {
       submitted: false,
       note: '',
       correctedBy: null,
+      correctedByName: null,
+      confirmedBy: null,
+      confirmedByName: null,
+      confirmedAt: null,
     },
     {
       userId: ben,
@@ -461,6 +465,10 @@ const attendance: Attendance = {
       submitted: false,
       note: '',
       correctedBy: null,
+      correctedByName: null,
+      confirmedBy: null,
+      confirmedByName: null,
+      confirmedAt: null,
     },
   ],
 };
@@ -632,5 +640,141 @@ describe('practice allowance', () => {
     expect(screen.getByText('40 minutes')).toBeInTheDocument();
     const mine = screen.getByRole('list', { name: 'My requests' });
     expect(within(mine).getByText(/Declined. Reason: The lab is full/)).toBeInTheDocument();
+  });
+});
+
+describe('attendance per student and in bulk', () => {
+  function serveRows(calls: unknown[], kept: string[] = []) {
+    server.use(
+      serveApi(`/api/planner/reservations/${liveId}/live`, liveClass),
+      serveApi(`/api/planner/reservations/${liveId}/attendance`, attendance),
+      http.post(`*/api/planner/reservations/${liveId}/attendance/rows`, async ({ request }) => {
+        const body = (await request.json()) as {
+          action: string;
+          rows: { userId: string }[];
+        };
+        calls.push(body);
+        const ids = body.rows.map((row) => row.userId).filter((id) => !kept.includes(id));
+        return HttpResponse.json({
+          attendance: {
+            ...attendance,
+            rows: attendance.rows.map((row) =>
+              ids.includes(row.userId)
+                ? body.action === 'confirm'
+                  ? {
+                      ...row,
+                      confirmedAt: '2027-01-04T12:05:00Z',
+                      confirmedBy: ana,
+                      confirmedByName: 'Generated mentor',
+                    }
+                  : {
+                      ...row,
+                      present: body.action === 'present',
+                      status: body.action === 'present' ? ('present' as const) : ('absent' as const),
+                      correctedBy: ana,
+                      correctedByName: 'Generated mentor',
+                    }
+                : row,
+            ),
+          },
+          changed: ids,
+          kept,
+        });
+      }),
+    );
+    return renderStudio({
+      plugins,
+      nav: navFor('Faculty', '/planner/live', 'Live class'),
+      path: `/planner/live/${liveId}`,
+    });
+  }
+
+  it('confirms_one_student_and_shows_who_confirmed', async () => {
+    const calls: unknown[] = [];
+    const { user } = serveRows(calls);
+    await user.click(await screen.findByRole('button', { name: 'Confirm Ben Generated' }));
+    expect(await screen.findByText('1 student confirmed.')).toBeInTheDocument();
+    expect(calls).toEqual([
+      {
+        action: 'confirm',
+        rows: [{ userId: ben, present: false, completed: false, correctedBy: null }],
+      },
+    ]);
+    expect(screen.getByText(/^Confirmed by Generated mentor/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm Ben Generated' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Return Ben Generated to automatic' }),
+    ).toBeInTheDocument();
+  });
+
+  it('returns_a_corrected_row_to_automatic', async () => {
+    const calls: { action: string }[] = [];
+    const { user } = serveRows(calls);
+    server.use(
+      serveApi(`/api/planner/reservations/${liveId}/attendance`, {
+        ...attendance,
+        rows: attendance.rows.map((row) =>
+          row.userId === ben ? { ...row, present: true, correctedBy: ana, correctedByName: 'Generated co-mentor' } : row,
+        ),
+      }),
+    );
+    expect(await screen.findByText('Corrected by Generated co-mentor (automatic: Joined only)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Return Ben Generated to automatic' }));
+    expect(await screen.findByText('1 student back to automatic.')).toBeInTheDocument();
+    expect(calls.map((call) => call.action)).toEqual(['automatic']);
+  });
+
+  it('selects_all_or_filtered_and_applies_bulk_actions', async () => {
+    const calls: { action: string; rows: { userId: string }[] }[] = [];
+    const { user } = serveRows(calls);
+    const confirmSelected = await screen.findByRole('button', { name: 'Confirm selected' });
+    expect(confirmSelected).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    expect(screen.getByText('2 students selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select Ana Generated' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Mark selected present' }));
+    expect(await screen.findByText('2 students marked present.')).toBeInTheDocument();
+    expect(calls[0]?.action).toBe('present');
+    expect(calls[0]?.rows.map((row) => row.userId)).toEqual([ana, ben]);
+
+    await user.type(screen.getByLabelText('Find a student'), 'R02');
+    expect(screen.queryByRole('checkbox', { name: 'Select Ana Generated' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Select filtered (1)' }));
+    expect(screen.getByText('1 student selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Mark selected absent' }));
+    expect(await screen.findByText('1 student marked absent.')).toBeInTheDocument();
+    expect(calls[1]).toMatchObject({ action: 'absent', rows: [{ userId: ben }] });
+  });
+
+  it('reports_rows_kept_because_someone_else_corrected_them', async () => {
+    const calls: unknown[] = [];
+    const { user } = serveRows(calls, [ana]);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm selected' }));
+    expect(
+      await screen.findByText(/1 student confirmed\. 1 student kept: someone else corrected them meanwhile/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1 student selected')).toBeInTheDocument();
+  });
+
+  it('works_from_the_keyboard', async () => {
+    const calls: { action: string; rows: { userId: string }[] }[] = [];
+    const { user } = serveRows(calls);
+    const select = await screen.findByRole('checkbox', { name: 'Select Ben Generated' });
+    select.focus();
+    await user.keyboard(' ');
+    expect(select).toBeChecked();
+    const confirmSelected = screen.getByRole('button', { name: 'Confirm selected' });
+    confirmSelected.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('1 student confirmed.')).toBeInTheDocument();
+    expect(calls[0]?.rows.map((row) => row.userId)).toEqual([ben]);
+    const rowConfirm = screen.getByRole('button', { name: 'Confirm Ana Generated' });
+    rowConfirm.focus();
+    await user.keyboard(' ');
+    await vi.waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    expect(calls[1]?.rows.map((row) => row.userId)).toEqual([ana]);
   });
 });

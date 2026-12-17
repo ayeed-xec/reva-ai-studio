@@ -5209,6 +5209,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planner/reservations/{id}/attendance/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markPlannerAttendanceRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/planner/messages": {
         parameters: {
             query?: never;
@@ -9494,6 +9510,10 @@ export interface components {
             correctedBy: string | null;
             autoStatus: components["schemas"]["PlannerAttendanceStatus"];
             status: components["schemas"]["PlannerAttendanceStatus"];
+            correctedByName: string | null;
+            confirmedBy: string | null;
+            confirmedByName: string | null;
+            confirmedAt: string | null;
         };
         PlannerAttendance: {
             reservationId: string;
@@ -9683,6 +9703,22 @@ export interface components {
             reasons: string[];
         };
         PlannerAttendanceStatus: "completed" | "present" | "joined" | "absent";
+        PlannerAttendanceRowAction: "confirm" | "present" | "absent" | "automatic";
+        PlannerAttendanceRowSeen: {
+            userId: string;
+            present: boolean;
+            completed: boolean;
+            correctedBy: string | null;
+        };
+        PlannerAttendanceRowsRequest: {
+            action: components["schemas"]["PlannerAttendanceRowAction"];
+            rows: components["schemas"]["PlannerAttendanceRowSeen"][];
+        };
+        PlannerAttendanceRowsOutcome: {
+            attendance: components["schemas"]["PlannerAttendance"];
+            changed: string[];
+            kept: string[];
+        };
     };
     responses: never;
     parameters: never;
@@ -29199,6 +29235,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlannerAttendance"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    markPlannerAttendanceRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannerAttendanceRowsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerAttendanceRowsOutcome"];
                 };
             };
             401: {
