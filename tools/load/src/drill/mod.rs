@@ -8,6 +8,7 @@ use url::Url;
 
 use crate::scenario::{Percent, Seconds};
 
+pub mod agentic;
 pub mod ai_crowd;
 pub mod booking;
 pub mod client;
@@ -171,6 +172,8 @@ pub struct DrillReport {
     pub measures: BTreeMap<String, f64>,
     pub notes: Vec<String>,
     pub checks: Vec<Check>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<agentic::StepStats>,
     pub passed: bool,
 }
 
@@ -212,6 +215,7 @@ impl DrillReport {
             measures: BTreeMap::new(),
             notes: Vec::new(),
             checks,
+            steps: Vec::new(),
             passed: false,
         };
         report.settle();
@@ -260,6 +264,10 @@ impl fmt::Display for DrillReport {
             for (reason, count) in &stats.failures {
                 writeln!(f, "    {count} x {reason}")?;
             }
+        }
+        if !self.steps.is_empty() {
+            writeln!(f)?;
+            agentic::table(f, &self.steps)?;
         }
         for (name, value) in &self.measures {
             writeln!(f, "{name}: {value}")?;

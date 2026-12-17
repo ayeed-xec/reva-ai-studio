@@ -122,4 +122,16 @@ studio-load booking-storm <drill.toml> <students.toml> <staff.toml>
 | `ai-crowd` | `scenarios/ai-crowd-500.toml`, `scenarios/fake-ai-crowd-60.toml` | Notebook AI and chat under 500 users, with queue positions and latency percentiles |
 | `booking-storm` | `scenarios/booking-storm.toml`, `scenarios/fake-booking-storm.toml` | Concurrent practice requests and lab previews: no double booking, only `calendar_conflict` or `practice_limit` refusals, previews book nothing |
 
-`[thresholds] min_success_percent` applies to every flow, and `[thresholds.max_p95_seconds]` maps a flow name to its p95 limit. Times may be RFC 3339 or `+<hours>h` from the start of the current hour. `make-accounts.sh` generates test accounts, and `watch-host.sh` is a read-only `/readyz` watcher for the failure drills. The full operator procedure, with the cluster thresholds, is [docs/load-tests-on-cluster.md](../../docs/load-tests-on-cluster.md). `fake-host.sh` takes `FAKE_STAFF` (generated teachers, written to `staff-accounts.toml`) and `FAKE_PLUGINS` (default `chat`).
+A fourth drill talks to the model's OpenAI-compatible endpoint directly, not to the Studio host, and takes a token file in place of accounts:
+
+```bash
+studio-load agentic-ramp <drill.toml> <token-file>
+```
+
+| Drill | File | What it shows |
+|---|---|---|
+| `agentic-ramp` | `scenarios/agentic-ramp.toml` | How many simultaneous long agentic sessions (20 turns with tool calls and a growing context) the model serves, in steps of 25 to 400, with time to first token, tokens per second and prompt size per step; it stops at the first step that misses its limits and names the last good one |
+
+The token file holds the endpoint's bearer token and nothing else; keep it outside the repository with mode 600. The report is the drill JSON with one more array, `steps`. Its keys, the procedure and how to read the table are in section 6 of [docs/load-tests-on-cluster.md](../../docs/load-tests-on-cluster.md).
+
+For the first three drills, `[thresholds] min_success_percent` applies to every flow, and `[thresholds.max_p95_seconds]` maps a flow name to its p95 limit. Times may be RFC 3339 or `+<hours>h` from the start of the current hour. `make-accounts.sh` generates test accounts, and `watch-host.sh` is a read-only `/readyz` watcher for the failure drills. The full operator procedure, with the cluster thresholds, is [docs/load-tests-on-cluster.md](../../docs/load-tests-on-cluster.md). `fake-host.sh` takes `FAKE_STAFF` (generated teachers, written to `staff-accounts.toml`) and `FAKE_PLUGINS` (default `chat`).
