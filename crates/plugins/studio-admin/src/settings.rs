@@ -34,8 +34,8 @@ impl<const MIN: u16, const MAX: u16> Bounded<MIN, MAX> {
 }
 
 type InFlightRequests = Bounded<1, 8>;
-type InputTokens = Bounded<128, 131_072>;
-type OutputTokens = Bounded<16, 70_000>;
+type InputTokens = Bounded<128, 65_535>;
+type OutputTokens = Bounded<16, 65_535>;
 type GroupSize = Bounded<1, 100>;
 type CpuCores = Bounded<1, 8>;
 type MemoryGib = Bounded<1, 32>;
