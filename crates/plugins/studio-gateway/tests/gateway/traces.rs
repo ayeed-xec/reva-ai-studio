@@ -225,9 +225,9 @@ async fn a_request_with_tools_is_traced_with_the_tool_names_but_not_their_descri
         json!({ "tools": ["mcp__files__read", "mcp__shell__run"], "tool_choice": "auto" })
     );
     assert_eq!(prompt[1]["content"], "Read the README");
-    let traced = seen[0].prompt.as_deref().unwrap_or_default();
-    assert!(!traced.contains("not-a-real-key"), "{traced}");
-    assert!(!traced.contains("properties"), "{traced}");
+    let recorded = seen[0].prompt.as_deref().unwrap_or_default();
+    assert!(!recorded.contains("not-a-real-key"), "{recorded}");
+    assert!(!recorded.contains("properties"), "{recorded}");
     assert!(
         seen[0]
             .completion
