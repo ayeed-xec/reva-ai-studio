@@ -5,7 +5,7 @@ use serde::Serialize;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::blobs::{BlobKey, BlobStore};
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, InferenceBackend, ModelKind, Role, StreamEvent, Tier,
+    ChatMessage, ChatRequest, InferenceBackend, ModelKind, Role, StreamEvent, Thinking, Tier,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -95,6 +95,7 @@ async fn ask(inference: &dyn InferenceBackend, question: String) -> Result<Strin
                 max_tokens: MAX_TOKENS.try_into().map_err(|_| {
                     LabError::DraftFailed("the answer length is not valid".to_owned())
                 })?,
+                thinking: Thinking::ModelDefault,
             },
         )
         .await

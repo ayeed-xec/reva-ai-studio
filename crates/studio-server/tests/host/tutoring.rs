@@ -1,7 +1,7 @@
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 use studio_auth::persona::Persona::{Admin, Faculty, Researcher, Student};
-use studio_ports::inference::Role;
+use studio_ports::inference::{Role, Thinking};
 use studio_ports::roster::{BatchId, PersonId, RosterEntry};
 use uuid::Uuid;
 
@@ -25,6 +25,7 @@ async fn ask(chat: &TeachingChat, cookie: &str) -> Result<String, Box<dyn std::e
         .pop()
         .ok_or("no chat reached the model")?;
     assert_eq!(sent.messages.len(), 2);
+    assert_eq!(sent.thinking, Thinking::Off);
     assert_eq!(sent.messages[0].role, Role::System);
     assert_eq!(sent.messages[1].content, "What is a derivative?");
     Ok(sent.messages[0].content.clone())

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use studio_plugin::{Caller, Permission, PluginState, Problem, Scope};
 use studio_ports::experiments::{AiHelpLevel as AiHelp, Experiments, NotebookAiDefaults};
-use studio_ports::inference::{ChatMessage, ChatRequest, Role, StreamEvent};
+use studio_ports::inference::{ChatMessage, ChatRequest, Role, StreamEvent, Thinking};
 use studio_ports::metering::MeteredChat;
 use studio_ports::roster::{BatchId, PersonId};
 use uuid::Uuid;
@@ -28,7 +28,7 @@ const MAX_QUESTION_CHARS: usize = 500;
 const MAX_ANSWER_CHARS: usize = 4_000;
 const MAX_QUESTIONS: usize = 3;
 const MAX_STORED_ANSWERS: i64 = 30;
-const MAX_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(767);
+const MAX_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(2047);
 const CODE_LEFT_OUT: &str = "(code left out: this experiment allows hints and explanations only)";
 const UNAVAILABLE: &str =
     "The notebook AI could not read the experiment right now. Try again in a minute.";
@@ -682,6 +682,7 @@ async fn answer(
                     model,
                     messages,
                     max_tokens: MAX_TOKENS,
+                    thinking: Thinking::Off,
                 },
             },
         )

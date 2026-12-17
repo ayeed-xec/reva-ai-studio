@@ -5,7 +5,7 @@ mod mock;
 use std::time::Duration;
 
 use studio_cluster::vllm::{RouterConfig, RouterTimeouts, TierRoute, VllmRouter};
-use studio_ports::inference::{ChatMessage, ChatRequest, ModelId, Role};
+use studio_ports::inference::{ChatMessage, ChatRequest, ModelId, Role, Thinking};
 use studio_ports::value::SecretText;
 use url::Url;
 
@@ -83,5 +83,6 @@ pub fn chat_request(model_name: &str, max_tokens: u32) -> TestResult<ChatRequest
             images: Vec::new(),
         }],
         max_tokens: max_tokens.try_into()?,
+        thinking: Thinking::ModelDefault,
     })
 }

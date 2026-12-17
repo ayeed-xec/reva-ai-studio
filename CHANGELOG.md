@@ -99,6 +99,7 @@ Every change that reaches `main` is listed here under the release that first shi
 ### Fixes
 
 
+- **Chat and notebook help**: answers are no longer cut short with no text. The reasoning model spent the whole answer limit on thinking, so Studio's chat and notebook help now ask the model to answer without thinking, and the limits rise from 1,024 to 4,096 tokens for chat and from 768 to 2,048 for notebook help. Requests through the OpenAI-compatible API are unchanged.
 - **Notebooks**: a published lab now opens with its notebook and files. The notebook looked for them under the lab id with hyphens, while uploads are stored without, so every student saw an empty folder holding only `reva.py`.
 - **Queue**: a job is handed to the cluster only if its time limit ends before the next booked GPU session that needs a share, so a 72-hour job admitted at 07:59 no longer holds a share through three days of bookings (audit H-BK4). The job board says the job waits for that.
 - **Booking**: a session is marked started, and charged, only once its pod is `Running`. Before that the booking says the session is waiting for a free GPU share and is not charged; a session that never ran before the booking ended is charged nothing (audit H-BK2). A session pod that fails, finishes or loses its node mid-booking is deleted and started again by the booking clock, and the minutes it was down are not charged. **Start session** replaces a failed pod instead of doing nothing (H-BK5). Migration 0052 adds three columns to `booking_bookings`.
