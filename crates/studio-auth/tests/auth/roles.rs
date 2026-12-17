@@ -165,6 +165,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             &[
                 "admin.configure",
                 "admin.view_audit",
+                "admin.view_backups",
                 "booking.manage",
                 "booking.see_sizes",
                 "chat.use",
