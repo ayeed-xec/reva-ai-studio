@@ -88,11 +88,8 @@ pub async fn answer(
     if uses_tools && grant.lab.is_some() {
         return Err(GatewayError::ToolsNotAllowedInLab);
     }
-    let access_key = access_key_id(pool, credentials.access_key).await?;
-    let key = key_standing(gateway, state, caller, access_key, created).await?;
-    if let Some(key) = &key {
-        grant.priority = key.priority();
-    }
+    let (access_key, key) =
+        key_standing(gateway, state, caller, credentials, &mut grant, created).await?;
     if let Some(lab) = &grant.lab {
         let standing = ensure_lab_open(gateway, caller, lab, created).await?;
         if !grant.personal
@@ -136,29 +133,16 @@ pub async fn answer(
             tools::prompt(&messages, &question.tools)
         }),
     };
-    let granted = match &key {
-        Some(key) => match keys::gate::spend(gateway, key, prompt_estimate, granted, created) {
-            Ok(granted) => {
-                draft.granted = Some(granted);
-                granted
-            }
-            Err(refusal) => {
-                return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
-            }
-        },
-        None => granted,
+    let granted = match reserve(gateway, key.as_ref(), &draft).await {
+        Ok(budgeted) => {
+            draft.hold = budgeted.hold;
+            draft.granted = Some(budgeted.output);
+            budgeted.output
+        }
+        Err(refusal) => {
+            return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
+        }
     };
-    let granted =
-        match budget::reserve(state, caller.user(), created, prompt_estimate, granted).await {
-            Ok(budgeted) => {
-                draft.hold = budgeted.hold;
-                draft.granted = Some(budgeted.output);
-                budgeted.output
-            }
-            Err(refusal) => {
-                return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
-            }
-        };
     let admission = match gateway.scheduler.admit(caller.user(), grant.priority).await {
         Ok(admission) => admission,
         Err(refusal) => {
@@ -289,11 +273,8 @@ pub async fn embed(
     if let Some(lab) = &grant.lab {
         ensure_lab_open(gateway, caller, lab, created).await?;
     }
-    let access_key = access_key_id(pool, credentials.access_key).await?;
-    let key = key_standing(gateway, state, caller, access_key, created).await?;
-    if let Some(key) = &key {
-        grant.priority = key.priority();
-    }
+    let (access_key, key) =
+        key_standing(gateway, state, caller, credentials, &mut grant, created).await?;
     let mut draft = Draft {
         state: state.clone(),
         id: Uuid::now_v7(),
@@ -315,12 +296,7 @@ pub async fn embed(
             serde_json::to_string(&ask.inputs).unwrap_or_default()
         }),
     };
-    if let Some(key) = &key
-        && let Err(refusal) = keys::gate::spend(gateway, key, estimate, NonZeroU32::MIN, created)
-    {
-        return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
-    }
-    match budget::reserve(state, caller.user(), created, estimate, NonZeroU32::MIN).await {
+    match reserve(gateway, key.as_ref(), &draft).await {
         Ok(budgeted) => draft.hold = budgeted.hold,
         Err(refusal) => {
             return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
@@ -373,15 +349,30 @@ async fn key_standing(
     gateway: &Gateway,
     state: &PluginState,
     caller: &Caller,
-    access_key: Option<Uuid>,
+    credentials: Credentials<'_>,
+    grant: &mut Grant,
     now: OffsetDateTime,
-) -> Result<Option<KeyStanding>, GatewayError> {
-    match access_key {
-        Some(key) => Ok(Some(
-            keys::gate::standing(gateway, state, caller.user(), key, now).await?,
-        )),
-        None => Ok(None),
-    }
+) -> Result<(Option<Uuid>, Option<KeyStanding>), GatewayError> {
+    let Some(key) = access_key_id(state.db.pool(), credentials.access_key).await? else {
+        return Ok((None, None));
+    };
+    let standing = keys::gate::standing(gateway, state, caller.user(), key, now).await?;
+    grant.priority = standing.priority();
+    Ok((Some(key), Some(standing)))
+}
+
+async fn reserve(
+    gateway: &Gateway,
+    key: Option<&KeyStanding>,
+    draft: &Draft,
+) -> Result<budget::Granted, GatewayError> {
+    let input = draft.prompt_estimate;
+    let output = draft.granted.unwrap_or(NonZeroU32::MIN);
+    let output = match key {
+        Some(key) => keys::gate::spend(gateway, key, input, output, draft.at)?,
+        None => output,
+    };
+    budget::reserve(&draft.state, draft.user, draft.at, input, output).await
 }
 
 #[derive(Clone, Copy, Default)]

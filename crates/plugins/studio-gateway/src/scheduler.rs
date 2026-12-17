@@ -531,11 +531,10 @@ mod tests {
         for task in tasks {
             assert!(task.await.is_ok());
         }
-        let order = served
+        served
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        order
+            .clone()
     }
 
     #[tokio::test]

@@ -212,7 +212,9 @@ impl GatewayError {
             Self::TooManyAccessKeys { .. } => (StatusCode::CONFLICT, "too_many_access_keys"),
             Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
             Self::LabNotOpen => (StatusCode::FORBIDDEN, "lab_not_open"),
-            Self::Labs(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
+            Self::Labs(_) | Self::LabHours(_) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable")
+            }
             Self::PromptOverCap { .. }
             | Self::PromptOverContext { .. }
             | Self::PromptOverCapWithTools { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
@@ -230,7 +232,6 @@ impl GatewayError {
             Self::KeyRateLimited { .. } => (StatusCode::TOO_MANY_REQUESTS, "key_rate_limited"),
             Self::KeyBudgetSpent { .. } => (StatusCode::TOO_MANY_REQUESTS, "key_budget_exhausted"),
             Self::KeyPausedInLab { .. } => (StatusCode::FORBIDDEN, "key_paused_in_lab"),
-            Self::LabHours(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
         }
     }
 
