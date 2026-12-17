@@ -581,10 +581,10 @@ impl Console {
         let finished = self.host.state.clock.now() - ago;
         let succeeded = error.is_none();
         sqlx::query(
-            "INSERT INTO backup_runs
+            "INSERT INTO admin_backup_runs
                  (id, started_at, finished_at, outcome, archive_name, size_bytes, sha256,
                   table_count, file_count, error)
-             VALUES ($1, $2, $3, $4::backup_outcome, $5, $6, $7, $8, $9, $10)",
+             VALUES ($1, $2, $3, $4::admin_backup_outcome, $5, $6, $7, $8, $9, $10)",
         )
         .bind(uuid::Uuid::now_v7())
         .bind(finished - Duration::minutes(4))

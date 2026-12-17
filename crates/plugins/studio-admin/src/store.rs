@@ -3,6 +3,7 @@ use studio_ports::inference::ModelId;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::backups::{BackupRun, Outcome};
 use crate::settings::{PlatformSettings, SettingsForm};
 use crate::switch::{Note, RouterTier, SwitchRequest, SwitchState};
 
@@ -183,5 +184,42 @@ pub(crate) async fn resolve_switch(
         resolution.at,
     )
     .fetch_one(executor)
+    .await
+}
+
+pub(crate) async fn backup_runs(
+    executor: impl PgExecutor<'_>,
+    limit: i64,
+) -> Result<Vec<BackupRun>, sqlx::Error> {
+    sqlx::query_as!(
+        BackupRun,
+        r#"SELECT id, started_at, finished_at, outcome AS "outcome: Outcome", archive_name,
+                  size_bytes, table_count, file_count, error,
+                  archive_removed_at IS NOT NULL AS "archive_removed!",
+                  copy_outcome AS "copy: Outcome", copy_error
+           FROM admin_backup_runs
+           ORDER BY finished_at DESC, id DESC
+           LIMIT $1"#,
+        limit,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn last_successful_backup(
+    executor: impl PgExecutor<'_>,
+) -> Result<Option<BackupRun>, sqlx::Error> {
+    sqlx::query_as!(
+        BackupRun,
+        r#"SELECT id, started_at, finished_at, outcome AS "outcome: Outcome", archive_name,
+                  size_bytes, table_count, file_count, error,
+                  archive_removed_at IS NOT NULL AS "archive_removed!",
+                  copy_outcome AS "copy: Outcome", copy_error
+           FROM admin_backup_runs
+           WHERE outcome = 'succeeded'
+           ORDER BY finished_at DESC, id DESC
+           LIMIT 1"#,
+    )
+    .fetch_optional(executor)
     .await
 }

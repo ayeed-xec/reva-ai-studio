@@ -186,7 +186,7 @@ async fn restores_a_backup_into_a_second_database_with_identical_row_counts() ->
     assert!(output.status.success(), "{}", text(&output.stderr));
     let mut original = store::counts(&scene.source_url).await?;
     let restored = store::counts(&target_url).await?;
-    assert_eq!(original.insert("backup_runs".to_owned(), 0), Some(1));
+    assert_eq!(original.insert("admin_backup_runs".to_owned(), 0), Some(1));
     assert_eq!(restored, original);
     assert_eq!(restored.get("audit_events"), Some(&7));
     assert_eq!(restored.get("jobs"), Some(&3));
@@ -452,7 +452,7 @@ async fn the_backup_runs_migration_goes_down_and_up_again() -> TestResult {
     let pool = test_db.db().pool();
     let applied = store::backup_tables_and_grants(pool).await?;
 
-    MIGRATOR.undo(pool, 84).await?;
+    MIGRATOR.undo(pool, 90).await?;
     let undone = store::backup_tables_and_grants(pool).await?;
     test_db.db().migrate().await?;
 

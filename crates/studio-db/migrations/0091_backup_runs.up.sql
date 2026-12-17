@@ -1,10 +1,10 @@
-CREATE TYPE backup_outcome AS ENUM ('succeeded', 'failed');
+CREATE TYPE admin_backup_outcome AS ENUM ('succeeded', 'failed');
 
-CREATE TABLE backup_runs (
+CREATE TABLE admin_backup_runs (
     id uuid PRIMARY KEY,
     started_at timestamptz NOT NULL,
     finished_at timestamptz NOT NULL CHECK (finished_at >= started_at),
-    outcome backup_outcome NOT NULL,
+    outcome admin_backup_outcome NOT NULL,
     archive_name text CHECK (archive_name <> ''),
     size_bytes bigint CHECK (size_bytes >= 0),
     sha256 text CHECK (sha256 ~ '^[0-9a-f]{64}$'),
@@ -12,7 +12,7 @@ CREATE TABLE backup_runs (
     file_count integer CHECK (file_count >= 0),
     error text CHECK (error <> ''),
     archive_removed_at timestamptz,
-    copy_outcome backup_outcome,
+    copy_outcome admin_backup_outcome,
     copy_error text CHECK (copy_error <> ''),
     CHECK (
         (outcome = 'succeeded'
@@ -26,7 +26,7 @@ CREATE TABLE backup_runs (
     CHECK ((copy_error IS NOT NULL) = (copy_outcome IS NOT DISTINCT FROM 'failed'))
 );
 
-CREATE INDEX backup_runs_newest ON backup_runs (finished_at DESC, id DESC);
+CREATE INDEX admin_backup_runs_newest ON admin_backup_runs (finished_at DESC, id DESC);
 
 INSERT INTO role_permissions (role_id, permission)
 SELECT roles.id, 'admin.view_backups' FROM roles WHERE roles.key = 'admin'
