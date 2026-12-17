@@ -10,8 +10,8 @@ use studio_ports::inference::{InferenceError, ModelId};
 use studio_ports::labs::LabAccessError;
 
 use crate::domain::{
-    EmbeddingInputRefused, InvalidKeyName, InvalidLabId, InvalidSettings, MAX_ACTIVE_ACCESS_KEYS,
-    PromptOverCap, PromptRefused,
+    EmbeddingInputRefused, InvalidKeyName, InvalidLabId, InvalidSettings, PromptOverCap,
+    PromptRefused,
 };
 use crate::scheduler::Refusal;
 
@@ -31,10 +31,14 @@ pub enum GatewayError {
     InvalidLab(#[from] InvalidLabId),
     #[error(transparent)]
     InvalidKeyName(#[from] InvalidKeyName),
+    #[error("{0}")]
+    InvalidKeyLifetime(String),
     #[error(
-        "You already have {MAX_ACTIVE_ACCESS_KEYS} access keys. Revoke one you no longer use, then create the new one."
+        "You already have {limit} access keys, the most allowed. Revoke one you no longer use, then create the new one."
     )]
-    TooManyAccessKeys,
+    TooManyAccessKeys { limit: u32 },
+    #[error("the audit log could not be written: {0}")]
+    Audit(#[from] studio_db::DbError),
     #[error(
         "This access key is not valid: it has expired, was revoked, or belongs to someone else. Open your lab again, or make a new key under Access keys."
     )]
@@ -130,7 +134,7 @@ impl From<Refusal> for GatewayError {
 impl GatewayError {
     fn status_and_code(&self) -> (StatusCode, &'static str) {
         match self {
-            Self::Store(_) | Self::StoredValueOutOfRange { .. } => {
+            Self::Store(_) | Self::StoredValueOutOfRange { .. } | Self::Audit(_) => {
                 (StatusCode::SERVICE_UNAVAILABLE, "gateway_store_unavailable")
             }
             Self::Randomness(_) => (StatusCode::SERVICE_UNAVAILABLE, "token_unavailable"),
@@ -157,7 +161,10 @@ impl GatewayError {
             }
             Self::InvalidLab(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_lab"),
             Self::InvalidKeyName(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_key_name"),
-            Self::TooManyAccessKeys => (StatusCode::CONFLICT, "too_many_access_keys"),
+            Self::InvalidKeyLifetime(_) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "invalid_key_lifetime")
+            }
+            Self::TooManyAccessKeys { .. } => (StatusCode::CONFLICT, "too_many_access_keys"),
             Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
             Self::LabNotOpen => (StatusCode::FORBIDDEN, "lab_not_open"),
             Self::Labs(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
@@ -178,7 +185,7 @@ impl GatewayError {
 
     fn message(&self) -> String {
         match self {
-            Self::Store(_) | Self::StoredValueOutOfRange { .. } => {
+            Self::Store(_) | Self::StoredValueOutOfRange { .. } | Self::Audit(_) => {
                 tracing::error!(error = %self, "the gateway could not use its tables");
                 "The gateway could not reach its database. Try again in a minute; if it keeps failing, tell the platform administrator.".to_owned()
             }

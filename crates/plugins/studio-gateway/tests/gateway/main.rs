@@ -5,6 +5,7 @@ mod class_session;
 mod context;
 mod embeddings;
 mod fairness;
+mod key_management;
 mod lab_access;
 mod metering_sources;
 mod openai;

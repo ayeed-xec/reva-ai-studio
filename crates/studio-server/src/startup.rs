@@ -132,6 +132,7 @@ pub fn registry(
         &config.notifications,
         pool,
     )?;
+    ports.studio_url = Some(config.server.public_url.clone());
     ports.placement = adapters::placement(config.compute.as_ref())?;
     if let Some(placement) = &mut ports.placement {
         let compute = Live::new(Arc::clone(&placement.compute));

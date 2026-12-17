@@ -10,8 +10,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::domain::{
-    AccessKey, Caps, ChatUsage, ClassUsage, KeyLifetime, KeyName, LabCaps, LabId, LabToken,
-    ModelContext, ModelOff, PersonalCaps, Priority, Settings, caps_warning,
+    Caps, ChatUsage, ClassUsage, LabCaps, LabId, LabToken, ModelContext, ModelOff, PersonalCaps,
+    Priority, Settings, caps_warning,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
@@ -36,24 +36,6 @@ pub struct TokenRequest {
 pub struct MintedToken {
     #[serde(flatten)]
     token: LabToken,
-    secret: String,
-}
-
-#[derive(Serialize)]
-pub struct AccessKeyList {
-    keys: Vec<AccessKey>,
-}
-
-#[derive(Deserialize)]
-pub struct AccessKeyRequest {
-    name: String,
-    lifetime_days: KeyLifetime,
-}
-
-#[derive(Serialize)]
-pub struct MintedAccessKey {
-    #[serde(flatten)]
-    key: AccessKey,
     secret: String,
 }
 
@@ -170,44 +152,6 @@ pub async fn access_key_holders(
 ) -> Result<Json<AccessKeyHolders>, Problem> {
     let users = store::access_key_holders(state.db.pool(), state.clock.now()).await?;
     Ok(Json(AccessKeyHolders { users }))
-}
-
-pub async fn access_keys(
-    State(state): State<PluginState>,
-    caller: Caller,
-) -> Result<Json<AccessKeyList>, Problem> {
-    let keys = store::active_access_keys(state.db.pool(), caller.user(), state.clock.now()).await?;
-    Ok(Json(AccessKeyList { keys }))
-}
-
-pub async fn mint_access_key(
-    State(state): State<PluginState>,
-    caller: Caller,
-    Json(request): Json<AccessKeyRequest>,
-) -> Result<(StatusCode, Json<MintedAccessKey>), Problem> {
-    let name = KeyName::new(&request.name).map_err(GatewayError::from)?;
-    let minted =
-        service::mint_access_key(&state, caller.user(), &name, request.lifetime_days).await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(MintedAccessKey {
-            key: minted.key,
-            secret: minted.secret,
-        }),
-    ))
-}
-
-pub async fn revoke_access_key(
-    State(state): State<PluginState>,
-    caller: Caller,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, Problem> {
-    let revoked =
-        store::revoke_access_key(state.db.pool(), id, caller.user(), state.clock.now()).await?;
-    found(
-        revoked,
-        "You have no active access key with this id; it may already be revoked.",
-    )
 }
 
 #[derive(Serialize)]

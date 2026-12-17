@@ -49,6 +49,10 @@ pub fn compiled_in_with(
         private,
         traces,
     );
+    let gateway = match &ports.studio_url {
+        Some(studio) => gateway.served_at(studio.as_str()),
+        None => gateway,
+    };
     let model_use = Arc::new(gateway.class_model_usage(ports.pool.clone()));
     Ok(vec![
         Box::new(studio_access::Access),

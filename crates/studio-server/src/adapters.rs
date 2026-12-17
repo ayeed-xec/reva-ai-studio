@@ -102,6 +102,7 @@ pub struct Ports {
     pub shares: Vec<(GpuDevice, String)>,
     pub gpu_import: studio_planner::gpus::cluster::ClusterSource,
     pub live: Clients,
+    pub studio_url: Option<Url>,
 }
 
 pub struct Placement {
@@ -714,6 +715,7 @@ impl Ports {
             placement: None,
             shares: Vec::new(),
             gpu_import: studio_planner::gpus::cluster::ClusterSource::in_cluster(),
+            studio_url: None,
         })
     }
 }

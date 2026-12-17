@@ -149,6 +149,11 @@ pub async fn lab_traced(
     .await
 }
 
+pub async fn lab_served_at(backend: ScriptedInference, studio: &str) -> Result<Lab, Failure> {
+    lab_of(Gateway::new(Arc::new(backend), Arc::new(labs_open_to_everyone())).served_at(studio))
+        .await
+}
+
 async fn lab_of(gateway: Gateway) -> Result<Lab, Failure> {
     let database = TestDb::new().await?;
     let usage = gateway.class_model_usage(database.db().pool().clone());

@@ -12,6 +12,7 @@ use studio_ports::inference::{
 use crate::budget::RAW_USAGE_DAYS;
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
+use crate::keys;
 use crate::metering::PruneUsage;
 use crate::store;
 
@@ -40,6 +41,7 @@ async fn prune(state: &PluginState) -> Result<(), GatewayError> {
     let days = state.policy().number(&RAW_USAGE_DAYS);
     let before = state.clock.now().saturating_sub(time::Duration::days(days));
     let deleted = store::prune_usage(state.db.pool(), before).await?;
+    keys::note_expired(state).await;
     tracing::info!(
         deleted,
         days,

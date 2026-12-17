@@ -19,20 +19,19 @@ use uuid::Uuid;
 
 use crate::budget;
 use crate::domain::{
-    AccessKey, Grant, KeyLifetime, KeyName, LabId, LabToken, MAX_ACTIVE_ACCESS_KEYS, ModelContext,
-    Outcome, Priority, RequestKind, Settings, Source, conversation_tokens, embedding_input_tokens,
-    fit_window, granted_completion_tokens,
+    Grant, LabId, LabToken, ModelContext, Outcome, Priority, RequestKind, Settings, Source,
+    conversation_tokens, embedding_input_tokens, fit_window, granted_completion_tokens,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::live;
 use crate::metering::{Draft, MeteredStream, Trace, chat_prompt};
-use crate::store::{self, NewAccessKey, NewLabToken};
+use crate::store::{self, NewLabToken};
 use crate::tiers;
 
 const UPSTREAM_START_LIMIT: Duration = Duration::from_secs(30);
 const TOKEN_PREFIX: &str = "studio-lab-";
-const KEY_PREFIX: &str = "studio-key-";
+pub(crate) const KEY_PREFIX: &str = "studio-key-";
 const TOKEN_LIFETIME: time::Duration = time::Duration::hours(12);
 const TEACH_LAB: Permission = Permission::new("labs.publish");
 
@@ -64,11 +63,6 @@ pub struct Embedded {
 
 pub struct MintedToken {
     pub token: LabToken,
-    pub secret: String,
-}
-
-pub struct MintedAccessKey {
-    pub key: AccessKey,
     pub secret: String,
 }
 
@@ -454,45 +448,6 @@ pub async fn mint_token(
     Ok(MintedToken { token, secret })
 }
 
-pub async fn mint_access_key(
-    state: &PluginState,
-    user: UserId,
-    name: &KeyName,
-    lifetime: KeyLifetime,
-) -> Result<MintedAccessKey, GatewayError> {
-    let mut random = [0_u8; 32];
-    getrandom::fill(&mut random)?;
-    let secret = format!("{KEY_PREFIX}{}", URL_SAFE_NO_PAD.encode(random));
-    let at = state.clock.now();
-    let key = AccessKey {
-        id: Uuid::now_v7(),
-        name: name.as_str().to_owned(),
-        created_at: at,
-        last_used_at: None,
-        expires_at: at.saturating_add(lifetime.duration()),
-    };
-    let mut transaction = state.db.pool().begin().await?;
-    store::lock_access_keys(&mut *transaction, user).await?;
-    let held = store::active_access_keys(&mut *transaction, user, at).await?;
-    if held.len() >= MAX_ACTIVE_ACCESS_KEYS {
-        return Err(GatewayError::TooManyAccessKeys);
-    }
-    store::insert_access_key(
-        &mut *transaction,
-        &NewAccessKey {
-            id: key.id,
-            hash: &digest(&secret),
-            user,
-            name,
-            expires_at: key.expires_at,
-            at,
-        },
-    )
-    .await?;
-    transaction.commit().await?;
-    Ok(MintedAccessKey { key, secret })
-}
-
 pub async fn access_key_owner(
     pool: &PgPool,
     secret: &str,
@@ -574,6 +529,6 @@ pub fn lab_token_of(authorization: &str) -> Option<&str> {
         .filter(|token| !token.is_empty() && !token.starts_with(KEY_PREFIX))
 }
 
-fn digest(secret: &str) -> [u8; 32] {
+pub(crate) fn digest(secret: &str) -> [u8; 32] {
     Sha256::digest(secret.as_bytes()).into()
 }

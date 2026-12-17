@@ -134,6 +134,7 @@ async fn a_first_sign_in_without_a_group_map_gives_the_person_inference_only(
         permissions,
         [
             "chat.use",
+            "gateway.use",
             "gateway.view_own_usage",
             "notifications.set_preferences",
             "releases.view",

@@ -7,6 +7,8 @@ mod error;
 mod gateway;
 mod http;
 mod jobs;
+mod keys;
+mod keys_http;
 mod live;
 mod meter;
 mod metering;
@@ -87,6 +89,12 @@ impl Gateway {
 }
 
 impl Gateway {
+    #[must_use]
+    pub fn served_at(self, studio: &str) -> Self {
+        self.shared.serve_at(studio);
+        self
+    }
+
     pub fn class_model_usage(&self, pool: PgPool) -> ClassModelUsage {
         ClassModelUsage::new(pool, Arc::clone(&self.shared))
     }
@@ -146,9 +154,26 @@ impl Plugin for Gateway {
             .route(
                 "/access-keys",
                 USE,
-                get(http::access_keys).post(http::mint_access_key),
+                get(keys_http::mine).post(keys_http::create),
             )
-            .route("/access-keys/{id}", USE, delete(http::revoke_access_key))
+            .route("/access-keys/{id}", USE, delete(keys_http::revoke_mine))
+            .route(
+                "/access-keys/guide",
+                USE,
+                get(keys_http::guide).layer(shared.clone()),
+            )
+            .route(
+                "/access-keys/settings",
+                CONFIGURE,
+                get(keys_http::settings).put(keys_http::save_settings),
+            )
+            .route("/access-keys/all", CONFIGURE, get(keys_http::everyone))
+            .route("/access-keys/usage", CONFIGURE, get(keys_http::usage))
+            .route(
+                "/access-keys/{id}/revoke",
+                CONFIGURE,
+                post(keys_http::revoke_any),
+            )
             .route(
                 "/access-keys/holders",
                 CONFIGURE,
@@ -261,6 +286,18 @@ impl Plugin for Gateway {
                 path: "/admin/budgets",
                 permission: CONFIGURE,
             },
+            NavEntry {
+                section: "Administration",
+                label: "Everyone's access keys",
+                path: "/admin/access-keys",
+                permission: CONFIGURE,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Access key rules",
+                path: "/admin/settings/access-keys",
+                permission: CONFIGURE,
+            },
         ]
     }
 
@@ -268,9 +305,7 @@ impl Plugin for Gateway {
         let mut handlers = jobs::handlers(&self.shared);
         handlers.push(JobHandler::new(
             |job: RevokeDisabled, state: PluginState| async move {
-                service::revoke_everything(&state, job.0.user)
-                    .await
-                    .map(drop)
+                keys::revoke_disabled(&state, job.0.user).await.map(drop)
             },
         ));
         handlers
@@ -287,9 +322,7 @@ impl Plugin for Gateway {
             Subscription::new(
                 "gateway.revoke_disabled_account",
                 |disabled: AccountDisabled, state: PluginState| async move {
-                    service::revoke_everything(&state, disabled.user)
-                        .await
-                        .map(drop)
+                    keys::revoke_disabled(&state, disabled.user).await.map(drop)
                 },
             ),
         ]

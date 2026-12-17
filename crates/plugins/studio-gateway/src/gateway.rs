@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::num::NonZeroU32;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use sqlx::PgPool;
@@ -16,6 +16,7 @@ use crate::scheduler::{Limits, Scheduler};
 use crate::store;
 
 const CONTEXT_FRESH_FOR: Duration = Duration::from_secs(60);
+const OPENAI_PATH: &str = "/api/gateway/v1";
 
 #[derive(Clone, Copy)]
 struct Listed {
@@ -34,6 +35,7 @@ pub struct Gateway {
     settings: RwLock<Option<Settings>>,
     loading: Mutex<()>,
     contexts: RwLock<KnownContexts>,
+    address: OnceLock<String>,
 }
 
 impl Gateway {
@@ -66,7 +68,19 @@ impl Gateway {
             settings: RwLock::new(None),
             loading: Mutex::new(()),
             contexts: RwLock::new(HashMap::new()),
+            address: OnceLock::new(),
         }
+    }
+
+    pub fn serve_at(&self, studio: &str) {
+        let address = format!("{}{OPENAI_PATH}", studio.trim_end_matches('/'));
+        if self.address.set(address).is_err() {
+            tracing::warn!("the gateway was given its public address more than once");
+        }
+    }
+
+    pub fn address(&self) -> Option<String> {
+        self.address.get().cloned()
     }
 
     pub async fn settings(&self, pool: &PgPool) -> Result<Settings, GatewayError> {

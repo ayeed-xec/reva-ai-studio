@@ -290,7 +290,12 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
         (
             "management",
             RoleScope::Global,
-            &["insights.view", "insights.weekly_report", "shell.navigate"],
+            &[
+                "gateway.use",
+                "insights.view",
+                "insights.weekly_report",
+                "shell.navigate",
+            ],
         ),
         (
             "researcher",
@@ -324,6 +329,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             RoleScope::Global,
             &[
                 "chat.use",
+                "gateway.use",
                 "gateway.view_own_usage",
                 "notifications.set_preferences",
                 "releases.view",
