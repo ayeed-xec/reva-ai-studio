@@ -20,6 +20,7 @@ use studio_observability::Metrics;
 use studio_plugin::{Caller, Clock, EventBus, JobHandler, ManualClock, PluginState, UserId};
 use studio_ports::fakes::{InMemoryLabAccess, ScriptedInference};
 use studio_ports::inference::{InferenceBackend, ModelId, Tier};
+use studio_ports::lab_hours::LabHours;
 use studio_ports::labs::LabAccess;
 use studio_ports::metering::ChatMeter;
 use studio_ports::traces::ModelTraces;
@@ -146,6 +147,21 @@ pub async fn lab_traced(
         Arc::new(NoPrivateModels),
         traces,
     ))
+    .await
+}
+
+pub async fn lab_served_at(backend: ScriptedInference, studio: &str) -> Result<Lab, Failure> {
+    lab_of(Gateway::new(Arc::new(backend), Arc::new(labs_open_to_everyone())).served_at(studio))
+        .await
+}
+
+pub async fn lab_with_lab_hours(
+    backend: ScriptedInference,
+    hours: Arc<dyn LabHours>,
+) -> Result<Lab, Failure> {
+    lab_of(
+        Gateway::new(Arc::new(backend), Arc::new(labs_open_to_everyone())).reading_lab_hours(hours),
+    )
     .await
 }
 

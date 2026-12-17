@@ -39,6 +39,8 @@ const everyEntry = [
   ['gateway', '/admin/gateway'],
   ['gateway', '/admin/usage'],
   ['gateway', '/admin/budgets'],
+  ['gateway', '/admin/access-keys'],
+  ['gateway', '/admin/settings/access-keys'],
   ['clusterops', '/clusterops'],
   ['insights', '/insights'],
   ['admin', '/admin/settings'],
@@ -123,6 +125,7 @@ describe('role menus', () => {
       'GPU and planning',
       'Token budgets',
       'Class model limits',
+      'Access key rules',
       'Notification messages',
       'Sent notifications',
       'Sign-in',
@@ -134,6 +137,47 @@ describe('role menus', () => {
       'My batches',
       'Student notebooks',
     ]);
+  });
+
+  it('keeps_access_keys_under_my_account_for_students_mentors_and_people_with_inference_only', () => {
+    const tabs = (roles: string[], label: string) =>
+      buildWorkspace(everything(roles), plugins)
+        .sections.flatMap((section) => section.links)
+        .find((link) => link.label === label)
+        ?.pages.map((page) => page.label);
+    for (const roles of [['Student'], ['Faculty'], ['Management'], ['Inference only']]) {
+      expect(tabs(roles, 'My account')).toEqual(['My account', 'My notifications', 'Access keys']);
+    }
+    expect(tabs(['Student'], 'AI models')).toEqual(expect.arrayContaining(['Available models', 'My usage']));
+    expect(tabs(['Student'], 'AI models')).not.toContain('Access keys');
+  });
+
+  it('keeps_an_admins_and_a_researchers_access_keys_with_the_ai_models', () => {
+    const links = (roles: string[]) =>
+      buildWorkspace(everything(roles), plugins).sections.flatMap((section) => section.links);
+    const tabs = (roles: string[], label: string) =>
+      links(roles)
+        .find((link) => link.label === label)
+        ?.pages.map((page) => page.label);
+    expect(tabs(['Admin'], 'AI models')).toEqual([
+      'Models people can use',
+      'Available models',
+      'Access keys',
+      "Everyone's access keys",
+      'My usage',
+      'Datasets',
+      'Fine-tune a model',
+    ]);
+    expect(tabs(['Researcher'], 'AI models')).toEqual(['Available models', 'Access keys', 'My usage']);
+    expect(tabs(['Researcher'], 'My account')).toEqual(['My account', 'My notifications']);
+  });
+
+  it('adds_no_menu_entry_for_access_keys', () => {
+    const labels = (roles: string[]) =>
+      buildWorkspace(everything(roles), plugins).sections.flatMap((section) => section.links.map((link) => link.label));
+    for (const roles of [['Student'], ['Faculty'], ['Admin'], ['Researcher'], ['Inference only']]) {
+      expect(labels(roles).filter((label) => /access key/i.test(label))).toEqual([]);
+    }
   });
 
   it('lists_every_page_a_person_may_open_whatever_their_role', () => {

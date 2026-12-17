@@ -19,21 +19,22 @@ use uuid::Uuid;
 
 use crate::budget;
 use crate::domain::{
-    AccessKey, Grant, KeyLifetime, KeyName, LabId, LabToken, MAX_ACTIVE_ACCESS_KEYS, ModelContext,
-    Outcome, Priority, PromptRefused, RequestKind, Settings, Source, conversation_tokens,
-    embedding_input_tokens, fit_window_beside, granted_completion_tokens,
+    Grant, LabId, LabToken, ModelContext, Outcome, Priority, PromptRefused, RequestKind, Settings,
+    Source, conversation_tokens, embedding_input_tokens, fit_window_beside,
+    granted_completion_tokens,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
+use crate::keys::{self, gate::KeyStanding, gate::KeyTicket};
 use crate::live;
 use crate::metering::{Draft, MeteredStream, Trace};
-use crate::store::{self, NewAccessKey, NewLabToken};
+use crate::store::{self, NewLabToken};
 use crate::tiers;
 use crate::tools::{self, Ask, ToolUse};
 
 const UPSTREAM_START_LIMIT: Duration = Duration::from_secs(30);
 const TOKEN_PREFIX: &str = "studio-lab-";
-const KEY_PREFIX: &str = "studio-key-";
+pub(crate) const KEY_PREFIX: &str = "studio-key-";
 const TOKEN_LIFETIME: time::Duration = time::Duration::hours(12);
 const TEACH_LAB: Permission = Permission::new("labs.publish");
 
@@ -69,11 +70,6 @@ pub struct MintedToken {
     pub secret: String,
 }
 
-pub struct MintedAccessKey {
-    pub key: AccessKey,
-    pub secret: String,
-}
-
 pub async fn answer(
     gateway: &Gateway,
     state: &PluginState,
@@ -84,6 +80,7 @@ pub async fn answer(
     let lab_token = credentials.lab_token;
     let arrived = Instant::now();
     let created = state.clock.now();
+    let ticket = keys::gate::admit(gateway, state, caller, credentials.access_key, created).await?;
     let pool = state.db.pool();
     let private = chat_engine(gateway, pool, caller, lab_token.is_some(), &question.model).await?;
     let settings = gateway.settings(pool).await?;
@@ -92,6 +89,7 @@ pub async fn answer(
     if uses_tools && grant.lab.is_some() {
         return Err(GatewayError::ToolsNotAllowedInLab);
     }
+    let key = key_standing(gateway, state, caller, ticket.as_ref(), &mut grant).await?;
     if let Some(lab) = &grant.lab {
         let standing = ensure_lab_open(gateway, caller, lab, created).await?;
         if !grant.personal
@@ -113,7 +111,7 @@ pub async fn answer(
     .map_err(|refused| over_the_cap(refused, tool_tokens))?;
     let id = Uuid::now_v7();
     let prompt_estimate = conversation_tokens(&messages).saturating_add(tool_tokens);
-    let source = chat_source(grant.lab.is_some(), credentials.access_key.is_some());
+    let source = chat_source(grant.lab.is_some(), ticket.is_some());
     let mut draft = Draft {
         state: state.clone(),
         id,
@@ -124,7 +122,7 @@ pub async fn answer(
         kind: RequestKind::Chat,
         source,
         tier: None,
-        access_key: access_key_id(pool, credentials.access_key).await?,
+        access_key: ticket.as_ref().map(KeyTicket::key),
         hold: None,
         requested: question.requested,
         granted: Some(granted),
@@ -135,17 +133,16 @@ pub async fn answer(
             tools::prompt(&messages, &question.tools)
         }),
     };
-    let granted =
-        match budget::reserve(state, caller.user(), created, prompt_estimate, granted).await {
-            Ok(budgeted) => {
-                draft.hold = budgeted.hold;
-                draft.granted = Some(budgeted.output);
-                budgeted.output
-            }
-            Err(refusal) => {
-                return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
-            }
-        };
+    let granted = match reserve(key.as_ref(), &draft).await {
+        Ok(budgeted) => {
+            draft.hold = budgeted.hold;
+            draft.granted = Some(budgeted.output);
+            budgeted.output
+        }
+        Err(refusal) => {
+            return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
+        }
+    };
     let admission = match gateway.scheduler.admit(caller.user(), grant.priority).await {
         Ok(admission) => admission,
         Err(refusal) => {
@@ -267,15 +264,17 @@ pub async fn embed(
     let lab_token = credentials.lab_token;
     let arrived = Instant::now();
     let created = state.clock.now();
+    let ticket = keys::gate::admit(gateway, state, caller, credentials.access_key, created).await?;
     let pool = state.db.pool();
     let estimate = embedding_input_tokens(&ask.inputs)?;
     ensure_model_on(pool, &ask.model).await?;
     ensure_not_withheld(gateway, &ask.model).await?;
     let settings = gateway.settings(pool).await?;
-    let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
+    let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
         ensure_lab_open(gateway, caller, lab, created).await?;
     }
+    let key = key_standing(gateway, state, caller, ticket.as_ref(), &mut grant).await?;
     let mut draft = Draft {
         state: state.clone(),
         id: Uuid::now_v7(),
@@ -286,7 +285,7 @@ pub async fn embed(
         kind: RequestKind::Embedding,
         source: Source::Embeddings,
         tier: None,
-        access_key: access_key_id(pool, credentials.access_key).await?,
+        access_key: ticket.as_ref().map(KeyTicket::key),
         hold: None,
         requested: None,
         granted: None,
@@ -297,7 +296,7 @@ pub async fn embed(
             serde_json::to_string(&ask.inputs).unwrap_or_default()
         }),
     };
-    match budget::reserve(state, caller.user(), created, estimate, NonZeroU32::MIN).await {
+    match reserve(key.as_ref(), &draft).await {
         Ok(budgeted) => draft.hold = budgeted.hold,
         Err(refusal) => {
             return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
@@ -346,19 +345,38 @@ pub async fn embed(
     })
 }
 
+async fn key_standing(
+    gateway: &Gateway,
+    state: &PluginState,
+    caller: &Caller,
+    ticket: Option<&KeyTicket>,
+    grant: &mut Grant,
+) -> Result<Option<KeyStanding>, GatewayError> {
+    let Some(ticket) = ticket else {
+        return Ok(None);
+    };
+    let standing = keys::gate::standing(gateway, state, caller, ticket, state.clock.now()).await?;
+    grant.priority = standing.priority();
+    Ok(Some(standing))
+}
+
+async fn reserve(
+    key: Option<&KeyStanding>,
+    draft: &Draft,
+) -> Result<budget::Granted, GatewayError> {
+    let input = draft.prompt_estimate;
+    let output = draft.granted.unwrap_or(NonZeroU32::MIN);
+    let output = match key {
+        Some(key) => keys::gate::spend(key, input, output, draft.at)?,
+        None => output,
+    };
+    budget::reserve(&draft.state, draft.user, draft.at, input, output).await
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct Credentials<'a> {
     pub lab_token: Option<&'a str>,
     pub access_key: Option<&'a str>,
-}
-
-async fn access_key_id(pool: &PgPool, secret: Option<&str>) -> Result<Option<Uuid>, GatewayError> {
-    match secret {
-        Some(secret) if secret.starts_with(KEY_PREFIX) => {
-            store::access_key_id(pool, &digest(secret)).await
-        }
-        _ => Ok(None),
-    }
 }
 
 pub fn access_key_of(authorization: &str) -> Option<&str> {
@@ -486,45 +504,6 @@ pub async fn mint_token(
     Ok(MintedToken { token, secret })
 }
 
-pub async fn mint_access_key(
-    state: &PluginState,
-    user: UserId,
-    name: &KeyName,
-    lifetime: KeyLifetime,
-) -> Result<MintedAccessKey, GatewayError> {
-    let mut random = [0_u8; 32];
-    getrandom::fill(&mut random)?;
-    let secret = format!("{KEY_PREFIX}{}", URL_SAFE_NO_PAD.encode(random));
-    let at = state.clock.now();
-    let key = AccessKey {
-        id: Uuid::now_v7(),
-        name: name.as_str().to_owned(),
-        created_at: at,
-        last_used_at: None,
-        expires_at: at.saturating_add(lifetime.duration()),
-    };
-    let mut transaction = state.db.pool().begin().await?;
-    store::lock_access_keys(&mut *transaction, user).await?;
-    let held = store::active_access_keys(&mut *transaction, user, at).await?;
-    if held.len() >= MAX_ACTIVE_ACCESS_KEYS {
-        return Err(GatewayError::TooManyAccessKeys);
-    }
-    store::insert_access_key(
-        &mut *transaction,
-        &NewAccessKey {
-            id: key.id,
-            hash: &digest(&secret),
-            user,
-            name,
-            expires_at: key.expires_at,
-            at,
-        },
-    )
-    .await?;
-    transaction.commit().await?;
-    Ok(MintedAccessKey { key, secret })
-}
-
 pub async fn access_key_owner(
     pool: &PgPool,
     secret: &str,
@@ -606,6 +585,6 @@ pub fn lab_token_of(authorization: &str) -> Option<&str> {
         .filter(|token| !token.is_empty() && !token.starts_with(KEY_PREFIX))
 }
 
-fn digest(secret: &str) -> [u8; 32] {
+pub(crate) fn digest(secret: &str) -> [u8; 32] {
     Sha256::digest(secret.as_bytes()).into()
 }

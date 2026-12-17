@@ -8,19 +8,36 @@ import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { AccessKeyForm } from './AccessKeyForm';
 import { AccessKeyTable } from './AccessKeyTable';
-import { accessKeysQuery, chatModels, embeddingModels, playgroundModelsQuery, type CreatedAccessKey } from './api';
+import {
+  accessKeyGuideQuery,
+  accessKeysQuery,
+  chatModels,
+  embeddingModels,
+  playgroundModelsQuery,
+  type CreatedAccessKey,
+} from './api';
+import { DeveloperGuide } from './DeveloperGuide';
 import { EmbeddingsSnippet } from './EmbeddingsSnippet';
+import { baseUrlOf } from './keyExamples';
 import { KeyReach } from './KeyReach';
 import { NewAccessKey } from './NewAccessKey';
 import { useAudience } from '../../shell/audience';
 
-const MOST_KEYS = 5;
+const USUAL_RULES = { defaultDays: 90, maxDays: 180 };
 
 type Step = { kind: 'list' } | { kind: 'form' } | { kind: 'created'; key: CreatedAccessKey };
 
 export default function AccessKeysPage() {
   const keys = useQuery(accessKeysQuery);
   const models = useQuery(playgroundModelsQuery);
+  const guide = useQuery(accessKeyGuideQuery);
+  const mostKeys = guide.data?.keys_per_person;
+  const baseUrl = baseUrlOf(guide.data?.base_url);
+  const rules =
+    guide.data === undefined
+      ? USUAL_RULES
+      : { defaultDays: guide.data.default_lifetime_days, maxDays: guide.data.max_lifetime_days };
+  const full = (count: number) => mostKeys !== undefined && count >= mostKeys;
   const [step, setStep] = useState<Step>({ kind: 'list' });
   const modelWords = useAudience() === 'student' ? 'the class model' : 'the studio models your role may use';
   const refused = keys.error instanceof StudioApiError && keys.error.status === 403;
@@ -35,24 +52,26 @@ export default function AccessKeysPage() {
     <>
       <PageHead
         title="Access keys"
-        subtitle={`An access key lets your own code, such as a Python script or VS Code, use ${modelWords}. Treat it like a password.`}
+        subtitle={`An access key lets your own code and coding tools, such as opencode, VS Code or a Python script, use ${modelWords}. Treat it like a password.`}
         actions={
           step.kind === 'list' && keys.data !== undefined && keys.data.length > 0 ? (
-            <Button
-              variant="primary"
-              disabled={keys.data.length >= MOST_KEYS}
-              onClick={showForm}
-            >
+            <Button variant="primary" disabled={full(keys.data.length)} onClick={showForm}>
               Create an access key
             </Button>
           ) : undefined
         }
       />
       {step.kind === 'created' ? (
-        <NewAccessKey created={step.key} model={chatModels(models.data ?? [])[0]?.id} onDone={showList} />
+        <NewAccessKey
+          created={step.key}
+          baseUrl={baseUrl}
+          model={chatModels(models.data ?? [])[0]?.id}
+          onDone={showList}
+        />
       ) : null}
       {step.kind === 'form' ? (
         <AccessKeyForm
+          rules={rules}
           onCancel={showList}
           onCreated={(key) => {
             setStep({ kind: 'created', key });
@@ -76,9 +95,10 @@ export default function AccessKeysPage() {
           ) : (
             <Panel title="Your access keys" flush>
               <AccessKeyTable keys={list} />
-              {list.length >= MOST_KEYS ? (
+              {full(list.length) ? (
                 <p className="border-t border-line px-4 py-3 text-sm text-muted">
-                  You have {MOST_KEYS} access keys, the most allowed. Revoke one you no longer use to create another.
+                  You have {String(list.length)} access keys, the most allowed. Revoke one you no longer use to create
+                  another.
                 </p>
               ) : null}
             </Panel>
@@ -89,8 +109,9 @@ export default function AccessKeysPage() {
         <QueryStatus query={models} loading="Loading the models your key can use" failure="The models your key can use could not be loaded">
           {(served) => (
             <>
-              <KeyReach address={window.location.origin} models={served} />
-              <EmbeddingsSnippet address={window.location.origin} model={embeddingModels(served)[0]?.id} />
+              <KeyReach baseUrl={baseUrl} models={served} />
+              <DeveloperGuide baseUrl={baseUrl} models={served} guide={guide.data} />
+              <EmbeddingsSnippet baseUrl={baseUrl} model={embeddingModels(served)[0]?.id} />
             </>
           )}
         </QueryStatus>

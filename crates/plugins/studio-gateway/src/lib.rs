@@ -7,6 +7,8 @@ mod error;
 mod gateway;
 mod http;
 mod jobs;
+mod keys;
+mod keys_http;
 mod live;
 mod meter;
 mod metering;
@@ -30,6 +32,7 @@ use studio_plugin::{
     JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
 };
 use studio_ports::inference::InferenceBackend;
+use studio_ports::lab_hours::LabHours;
 use studio_ports::labs::LabAccess;
 use studio_ports::metering::ChatMeter;
 use studio_ports::traces::{ModelTraces, NoTraces};
@@ -89,6 +92,18 @@ impl Gateway {
 }
 
 impl Gateway {
+    #[must_use]
+    pub fn served_at(self, studio: &str) -> Self {
+        self.shared.serve_at(studio);
+        self
+    }
+
+    #[must_use]
+    pub fn reading_lab_hours(self, hours: Arc<dyn LabHours>) -> Self {
+        self.shared.read_lab_hours(hours);
+        self
+    }
+
     pub fn class_model_usage(&self, pool: PgPool) -> ClassModelUsage {
         ClassModelUsage::new(pool, Arc::clone(&self.shared))
     }
@@ -96,6 +111,33 @@ impl Gateway {
     pub fn chat_meter(&self) -> Arc<dyn ChatMeter<PluginState>> {
         Arc::new(meter::GatewayMeter::new(Arc::clone(&self.shared)))
     }
+}
+
+fn key_routes(routes: Routes, shared: Extension<Arc<Shared>>) -> Routes {
+    routes
+        .route(
+            "/access-keys",
+            USE,
+            get(keys_http::mine).post(keys_http::create),
+        )
+        .route("/access-keys/{id}", USE, delete(keys_http::revoke_mine))
+        .route(
+            "/access-keys/guide",
+            USE,
+            get(keys_http::guide).layer(shared),
+        )
+        .route(
+            "/access-keys/settings",
+            CONFIGURE,
+            get(keys_http::settings).put(keys_http::save_settings),
+        )
+        .route("/access-keys/all", CONFIGURE, get(keys_http::everyone))
+        .route("/access-keys/usage", CONFIGURE, get(keys_http::usage))
+        .route(
+            "/access-keys/{id}/revoke",
+            CONFIGURE,
+            post(keys_http::revoke_any),
+        )
 }
 
 impl Plugin for Gateway {
@@ -131,7 +173,7 @@ impl Plugin for Gateway {
 
     fn routes(&self) -> Routes {
         let shared = Extension(Arc::clone(&self.shared));
-        Routes::new()
+        let routes = Routes::new()
             .route("/v1/models", USE, get(openai::models).layer(shared.clone()))
             .route(
                 "/v1/chat/completions",
@@ -151,12 +193,6 @@ impl Plugin for Gateway {
                     .layer(shared.clone()),
             )
             .route("/tokens/{id}", USE, delete(http::revoke_token))
-            .route(
-                "/access-keys",
-                USE,
-                get(http::access_keys).post(http::mint_access_key),
-            )
-            .route("/access-keys/{id}", USE, delete(http::revoke_access_key))
             .route(
                 "/access-keys/holders",
                 CONFIGURE,
@@ -228,7 +264,8 @@ impl Plugin for Gateway {
                 CONFIGURE,
                 post(budget_http::lift),
             )
-            .route("/warm-up", CONFIGURE, post(http::warm_up))
+            .route("/warm-up", CONFIGURE, post(http::warm_up));
+        key_routes(routes, shared)
     }
 
     fn nav(&self) -> &'static [NavEntry] {
@@ -269,6 +306,18 @@ impl Plugin for Gateway {
                 path: "/admin/budgets",
                 permission: CONFIGURE,
             },
+            NavEntry {
+                section: "Administration",
+                label: "Everyone's access keys",
+                path: "/admin/access-keys",
+                permission: CONFIGURE,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Access key rules",
+                path: "/admin/settings/access-keys",
+                permission: CONFIGURE,
+            },
         ]
     }
 
@@ -276,9 +325,7 @@ impl Plugin for Gateway {
         let mut handlers = jobs::handlers(&self.shared);
         handlers.push(JobHandler::new(
             |job: RevokeDisabled, state: PluginState| async move {
-                service::revoke_everything(&state, job.0.user)
-                    .await
-                    .map(drop)
+                keys::revoke_disabled(&state, job.0.user).await.map(drop)
             },
         ));
         handlers
@@ -295,9 +342,7 @@ impl Plugin for Gateway {
             Subscription::new(
                 "gateway.revoke_disabled_account",
                 |disabled: AccountDisabled, state: PluginState| async move {
-                    service::revoke_everything(&state, disabled.user)
-                        .await
-                        .map(drop)
+                    keys::revoke_disabled(&state, disabled.user).await.map(drop)
                 },
             ),
         ]

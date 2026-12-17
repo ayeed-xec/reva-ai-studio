@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 use std::num::NonZeroU32;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use sqlx::PgPool;
 use studio_ports::inference::{InferenceBackend, ModelId, ModelInfo, ModelKind, Tier};
+use studio_ports::lab_hours::{LabHours, NoLabHours};
 use studio_ports::labs::LabAccess;
 use studio_ports::traces::{ModelTraces, NoTraces};
 use tokio::sync::Mutex;
@@ -12,11 +13,13 @@ use tokio::time::Instant;
 
 use crate::domain::{PerClass, Settings};
 use crate::error::GatewayError;
+use crate::keys::gate::KeyPace;
 use crate::private::{NoPrivateModels, PrivateModels};
 use crate::scheduler::{Limits, Scheduler};
 use crate::store;
 
 const CONTEXT_FRESH_FOR: Duration = Duration::from_secs(60);
+const OPENAI_PATH: &str = "/api/gateway/v1";
 const CONTEXT_RETRY_AFTER: Duration = Duration::from_secs(5);
 const CONTEXT_LOOKUP_LIMIT: Duration = Duration::from_secs(3);
 const MOST_KNOWN_CONTEXTS: usize = 1024;
@@ -41,9 +44,12 @@ pub struct Gateway {
     pub private: Arc<dyn PrivateModels>,
     pub scheduler: Arc<Scheduler>,
     pub traces: Arc<dyn ModelTraces>,
+    pub key_pace: KeyPace,
+    lab_hours: OnceLock<Arc<dyn LabHours>>,
     settings: RwLock<Option<Settings>>,
     loading: Mutex<()>,
     contexts: RwLock<KnownContexts>,
+    address: OnceLock<String>,
     lists_asked: RwLock<HashMap<Tier, Instant>>,
     looking_up: Mutex<()>,
 }
@@ -69,6 +75,8 @@ impl Gateway {
             labs,
             private,
             traces,
+            key_pace: KeyPace::default(),
+            lab_hours: OnceLock::new(),
             scheduler: Scheduler::new(Limits {
                 capacity: 0,
                 per_user: 0,
@@ -78,9 +86,33 @@ impl Gateway {
             settings: RwLock::new(None),
             loading: Mutex::new(()),
             contexts: RwLock::new(HashMap::new()),
+            address: OnceLock::new(),
             lists_asked: RwLock::new(HashMap::new()),
             looking_up: Mutex::new(()),
         }
+    }
+
+    pub fn serve_at(&self, studio: &str) {
+        let address = format!("{}{OPENAI_PATH}", studio.trim_end_matches('/'));
+        if self.address.set(address).is_err() {
+            tracing::warn!("the gateway was given its public address more than once");
+        }
+    }
+
+    pub fn read_lab_hours(&self, hours: Arc<dyn LabHours>) {
+        if self.lab_hours.set(hours).is_err() {
+            tracing::warn!("the gateway was given the running labs more than once");
+        }
+    }
+
+    pub fn lab_hours(&self) -> Arc<dyn LabHours> {
+        self.lab_hours
+            .get()
+            .map_or_else(|| Arc::new(NoLabHours) as Arc<dyn LabHours>, Arc::clone)
+    }
+
+    pub fn address(&self) -> Option<String> {
+        self.address.get().cloned()
     }
 
     pub async fn settings(&self, pool: &PgPool) -> Result<Settings, GatewayError> {

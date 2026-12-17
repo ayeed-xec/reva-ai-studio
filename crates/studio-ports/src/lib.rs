@@ -24,6 +24,7 @@ pub mod gpu;
 pub mod grading;
 pub mod identity;
 pub mod inference;
+pub mod lab_hours;
 pub mod labs;
 pub mod live_class;
 pub mod metering;

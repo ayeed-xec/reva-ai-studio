@@ -3,11 +3,11 @@ import { CopyBlock } from './CopyBlock';
 import { embeddingsExample, KEY_PLACEHOLDER } from './keyExamples';
 
 interface EmbeddingsSnippetProps {
-  address: string;
+  baseUrl: string;
   model: string | undefined;
 }
 
-export function EmbeddingsSnippet({ address, model }: EmbeddingsSnippetProps) {
+export function EmbeddingsSnippet({ baseUrl, model }: EmbeddingsSnippetProps) {
   return (
     <Panel title="Use embeddings in your notebook">
       <div className="flex flex-col gap-4">
@@ -23,7 +23,7 @@ export function EmbeddingsSnippet({ address, model }: EmbeddingsSnippetProps) {
         ) : null}
         <CopyBlock
           label="Python embeddings example"
-          text={embeddingsExample({ address, secret: KEY_PLACEHOLDER, model })}
+          text={embeddingsExample({ baseUrl, secret: KEY_PLACEHOLDER, model })}
         />
         <p className="text-sm text-muted">Replace {KEY_PLACEHOLDER} with one of your access keys.</p>
       </div>

@@ -14,7 +14,8 @@ export type ClassUsage = Schemas['ClassUsage'];
 export type GatewayUsage = Schemas['GatewayUsage'];
 export type AccessKey = Schemas['AccessKey'];
 export type CreatedAccessKey = Schemas['CreatedAccessKey'];
-export type KeyLifetimeDays = Schemas['AccessKeyRequest']['lifetime_days'];
+export type AccessKeyGuide = Schemas['AccessKeyGuide'];
+export type KeyLifetime = { days: number } | { until: string };
 export type GatewayQueue = Schemas['GatewayQueue'];
 export type GatewayModel = Schemas['GatewayModel'];
 type ChatCompletionChunk = Schemas['ChatCompletionChunk'];
@@ -125,8 +126,14 @@ export const accessKeysQuery = queryOptions({
   queryFn: async () => (await answerOf(studioApi.GET('/api/gateway/access-keys'))).keys,
 });
 
-export function createAccessKey(name: string, lifetimeDays: KeyLifetimeDays) {
-  return answerOf(studioApi.POST('/api/gateway/access-keys', { body: { name, lifetime_days: lifetimeDays } }));
+export const accessKeyGuideQuery = queryOptions({
+  queryKey: ['gateway', 'access-keys', 'guide'],
+  queryFn: () => answerOf(studioApi.GET('/api/gateway/access-keys/guide')),
+});
+
+export function createAccessKey(name: string, lifetime: KeyLifetime) {
+  const body = 'days' in lifetime ? { name, lifetime_days: lifetime.days } : { name, expires_on: lifetime.until };
+  return answerOf(studioApi.POST('/api/gateway/access-keys', { body }));
 }
 
 export function revokeAccessKey(id: string) {

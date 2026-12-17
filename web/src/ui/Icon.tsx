@@ -59,6 +59,8 @@ const iconPaths = {
   mail: 'M3 6h18v12H3zM3 6l9 7 9-7',
   bars: 'M3 20h18M6 17v-6M10 17V7M14 17v-9M18 17V4',
   backup: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4',
+  keyList: 'M7 13a3.5 3.5 0 1 1 3.4-4.5H19v3h-2v2h-2.5v-2h-4.1A3.5 3.5 0 0 1 7 13zM5 18h14M5 21h9',
+  keyRules: 'M7 12a3.5 3.5 0 1 1 3.4-4.5H19v3h-2v2h-2.5v-2h-4.1A3.5 3.5 0 0 1 7 12zM4 19h9M17 19h3M15 17v4',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

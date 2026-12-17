@@ -339,29 +339,7 @@ pub struct LabToken {
     pub expires_at: OffsetDateTime,
 }
 
-pub const MAX_ACTIVE_ACCESS_KEYS: usize = 5;
 const MAX_ACCESS_KEY_NAME_LENGTH: usize = 60;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "u32")]
-pub struct KeyLifetime(time::Duration);
-
-impl KeyLifetime {
-    pub const fn duration(self) -> time::Duration {
-        self.0
-    }
-}
-
-impl TryFrom<u32> for KeyLifetime {
-    type Error = String;
-
-    fn try_from(days: u32) -> Result<Self, Self::Error> {
-        match days {
-            30 | 90 | 180 => Ok(Self(time::Duration::days(i64::from(days)))),
-            _ => Err("An access key lasts 30, 90 or 180 days.".to_owned()),
-        }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyName(String);

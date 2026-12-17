@@ -276,6 +276,7 @@ pub async fn studio_seated(
         shares: Vec::new(),
         gpu_import: studio_server::adapters::GpuImportSource::in_cluster(),
         live,
+        studio_url: None,
     };
     let mut plugins = compiled_in(&ports, Vec::new())?;
     plugins.push(Box::new(notebooks));

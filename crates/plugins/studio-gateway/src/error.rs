@@ -7,11 +7,13 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use studio_plugin::Problem;
 use studio_ports::inference::{InferenceError, ModelId, ToolChatError};
+use studio_ports::lab_hours::LabHoursError;
 use studio_ports::labs::LabAccessError;
+use time::OffsetDateTime;
 
 use crate::domain::{
-    EmbeddingInputRefused, InvalidKeyName, InvalidLabId, InvalidSettings, MAX_ACTIVE_ACCESS_KEYS,
-    PromptOverCap, PromptRefused,
+    EmbeddingInputRefused, InvalidKeyName, InvalidLabId, InvalidSettings, PromptOverCap,
+    PromptRefused,
 };
 use crate::scheduler::Refusal;
 
@@ -31,10 +33,14 @@ pub enum GatewayError {
     InvalidLab(#[from] InvalidLabId),
     #[error(transparent)]
     InvalidKeyName(#[from] InvalidKeyName),
+    #[error("{0}")]
+    InvalidKeyLifetime(String),
     #[error(
-        "You already have {MAX_ACTIVE_ACCESS_KEYS} access keys. Revoke one you no longer use, then create the new one."
+        "You already have {limit} access keys, the most allowed. Revoke one you no longer use, then create the new one."
     )]
-    TooManyAccessKeys,
+    TooManyAccessKeys { limit: u32 },
+    #[error("the audit log could not be written: {0}")]
+    Audit(#[from] studio_db::DbError),
     #[error(
         "This access key is not valid: it has expired, was revoked, or belongs to someone else. Open your lab again, or make a new key under Access keys."
     )]
@@ -105,6 +111,21 @@ pub enum GatewayError {
     },
     #[error("{0}")]
     Forbidden(String),
+    #[error(
+        "This access key has sent {limit} requests in the last minute, the most each key may send. Try again in {} seconds.", retry_seconds(*retry_after)
+    )]
+    KeyRateLimited { limit: u32, retry_after: Duration },
+    #[error("{message}")]
+    KeyBudgetSpent {
+        message: String,
+        retry_after: Duration,
+    },
+    #[error(
+        "Your access keys are paused while your lab \"{lab}\" is running, because it allows only hints or no AI help. Use the AI help inside the lab instead. Your keys work again when the lab ends at {}.", india_time(*until)
+    )]
+    KeyPausedInLab { lab: String, until: OffsetDateTime },
+    #[error(transparent)]
+    LabHours(#[from] LabHoursError),
 }
 
 impl From<PromptOverCap> for GatewayError {
@@ -158,7 +179,7 @@ impl From<Refusal> for GatewayError {
 impl GatewayError {
     fn status_and_code(&self) -> (StatusCode, &'static str) {
         match self {
-            Self::Store(_) | Self::StoredValueOutOfRange { .. } => {
+            Self::Store(_) | Self::StoredValueOutOfRange { .. } | Self::Audit(_) => {
                 (StatusCode::SERVICE_UNAVAILABLE, "gateway_store_unavailable")
             }
             Self::Randomness(_) => (StatusCode::SERVICE_UNAVAILABLE, "token_unavailable"),
@@ -185,10 +206,15 @@ impl GatewayError {
             }
             Self::InvalidLab(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_lab"),
             Self::InvalidKeyName(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_key_name"),
-            Self::TooManyAccessKeys => (StatusCode::CONFLICT, "too_many_access_keys"),
+            Self::InvalidKeyLifetime(_) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "invalid_key_lifetime")
+            }
+            Self::TooManyAccessKeys { .. } => (StatusCode::CONFLICT, "too_many_access_keys"),
             Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
             Self::LabNotOpen => (StatusCode::FORBIDDEN, "lab_not_open"),
-            Self::Labs(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
+            Self::Labs(_) | Self::LabHours(_) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable")
+            }
             Self::PromptOverCap { .. }
             | Self::PromptOverContext { .. }
             | Self::PromptOverCapWithTools { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
@@ -203,12 +229,15 @@ impl GatewayError {
             Self::NotAnEmbeddingModel(_) => (StatusCode::BAD_REQUEST, "not_an_embedding_model"),
             Self::OverBudget { .. } => (StatusCode::TOO_MANY_REQUESTS, "budget_exhausted"),
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "not_yours_to_see"),
+            Self::KeyRateLimited { .. } => (StatusCode::TOO_MANY_REQUESTS, "key_rate_limited"),
+            Self::KeyBudgetSpent { .. } => (StatusCode::TOO_MANY_REQUESTS, "key_budget_exhausted"),
+            Self::KeyPausedInLab { .. } => (StatusCode::FORBIDDEN, "key_paused_in_lab"),
         }
     }
 
     fn message(&self) -> String {
         match self {
-            Self::Store(_) | Self::StoredValueOutOfRange { .. } => {
+            Self::Store(_) | Self::StoredValueOutOfRange { .. } | Self::Audit(_) => {
                 tracing::error!(error = %self, "the gateway could not use its tables");
                 "The gateway could not reach its database. Try again in a minute; if it keeps failing, tell the platform administrator.".to_owned()
             }
@@ -216,7 +245,7 @@ impl GatewayError {
                 tracing::error!(error = %self, "an access key could not be generated");
                 "Your access key could not be created. Try again; if it keeps failing, tell the platform administrator.".to_owned()
             }
-            Self::Labs(_) => {
+            Self::Labs(_) | Self::LabHours(_) => {
                 tracing::error!(error = %self, "the labs could not be read");
                 "Your labs could not be checked right now. Try again in a minute.".to_owned()
             }
@@ -230,9 +259,10 @@ impl GatewayError {
 
     fn retry_after(&self) -> Option<u64> {
         match self {
-            Self::QueueFull { retry_after, .. } | Self::OverBudget { retry_after, .. } => {
-                Some(retry_seconds(*retry_after))
-            }
+            Self::QueueFull { retry_after, .. }
+            | Self::OverBudget { retry_after, .. }
+            | Self::KeyRateLimited { retry_after, .. }
+            | Self::KeyBudgetSpent { retry_after, .. } => Some(retry_seconds(*retry_after)),
             Self::InFlight { .. } => Some(1),
             _ => None,
         }
@@ -244,6 +274,11 @@ impl GatewayError {
             _ => None,
         }
     }
+}
+
+fn india_time(at: OffsetDateTime) -> String {
+    let local = at.to_offset(crate::budget::IST);
+    format!("{:02}:{:02} India time", local.hour(), local.minute())
 }
 
 fn retry_seconds(wait: Duration) -> u64 {

@@ -2,28 +2,54 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
-import type { CreatedAccessKey, KeyLifetimeDays } from './api';
+import { formatDate, studioDate, studioDayAfter } from '../../ui/formatDate';
+import type { CreatedAccessKey, KeyLifetime } from './api';
 import { useCreateAccessKey } from './useAccessKeys';
 
-const lifetimes: readonly { days: KeyLifetimeDays; label: string }[] = [
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days (recommended)' },
-  { days: 180, label: '180 days' },
-];
+const usualDays = [30, 90, 180, 365];
+const ON_A_DATE = 'date';
+
+export interface LifetimeRules {
+  defaultDays: number;
+  maxDays: number;
+}
 
 interface AccessKeyFormProps {
+  rules: LifetimeRules;
   onCreated: (key: CreatedAccessKey) => void;
   onCancel: () => void;
 }
 
-export function AccessKeyForm({ onCreated, onCancel }: AccessKeyFormProps) {
+function choices({ defaultDays, maxDays }: LifetimeRules) {
+  const days = [...new Set([...usualDays, defaultDays, maxDays])]
+    .filter((count) => count <= maxDays)
+    .sort((left, right) => left - right);
+  return [
+    ...days.map((count) => ({
+      value: String(count),
+      label: `${String(count)} ${count === 1 ? 'day' : 'days'}${count === defaultDays ? ' (recommended)' : ''}`,
+    })),
+    { value: ON_A_DATE, label: 'Until a date I choose' },
+  ];
+}
+
+export function AccessKeyForm({ rules, onCreated, onCancel }: AccessKeyFormProps) {
   const [name, setName] = useState('');
-  const [days, setDays] = useState<KeyLifetimeDays>(90);
+  const [choice, setChoice] = useState(String(rules.defaultDays));
+  const today = studioDate(new Date());
+  const last = studioDayAfter(today, rules.maxDays);
+  const [until, setUntil] = useState(studioDayAfter(today, rules.defaultDays));
   const creating = useCreateAccessKey(onCreated);
+  const onDate = choice === ON_A_DATE;
+  const dateProblem =
+    !onDate || (until >= today && until <= last)
+      ? undefined
+      : `Choose a date from ${formatDate(today)} to ${formatDate(last)}. A key lasts at most ${String(rules.maxDays)} days.`;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    creating.mutate({ name: name.trim(), lifetimeDays: days });
+    const lifetime: KeyLifetime = onDate ? { until } : { days: Number(choice) };
+    creating.mutate({ name: name.trim(), lifetime });
   }
 
   return (
@@ -46,14 +72,30 @@ export function AccessKeyForm({ onCreated, onCancel }: AccessKeyFormProps) {
             {(control) => (
               <Select
                 {...control}
-                value={String(days)}
-                options={lifetimes.map((option) => ({ value: String(option.days), label: option.label }))}
+                value={choice}
+                options={choices(rules)}
                 onChange={(event) => {
-                  setDays(Number(event.target.value) as KeyLifetimeDays);
+                  setChoice(event.target.value);
                 }}
               />
             )}
           </Field>
+          {onDate ? (
+            <Field label="Last day it works" hint="It stops at midnight, India time, after this day." error={dateProblem}>
+              {(control) => (
+                <TextInput
+                  {...control}
+                  type="date"
+                  min={today}
+                  max={last}
+                  value={until}
+                  onChange={(event) => {
+                    setUntil(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          ) : null}
         </div>
         {creating.isError ? (
           <p role="alert" className="text-sm font-medium text-err">
@@ -61,7 +103,11 @@ export function AccessKeyForm({ onCreated, onCancel }: AccessKeyFormProps) {
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" disabled={creating.isPending || name.trim() === ''}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={creating.isPending || name.trim() === '' || dateProblem !== undefined}
+          >
             Create access key
           </Button>
           <Button onClick={onCancel}>Cancel</Button>

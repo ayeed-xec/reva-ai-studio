@@ -5299,7 +5299,7 @@
             }
           },
           "403": {
-            "description": "An administrator turned the model off, or a lab token offered tools or sent tool messages (tools_not_allowed_in_lab): coding tools need a personal access key.",
+            "description": "An administrator turned the model off, a lab token offered tools or sent tool messages (tools_not_allowed_in_lab): coding tools need a personal access key, or a student's access key was used while their own lab that limits AI help is running (key_paused_in_lab).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5319,7 +5319,7 @@
             }
           },
           "429": {
-            "description": "The person already has a request in flight, or the queue is longer than the budget; Retry-After says when to try again.",
+            "description": "The person already has a request in flight, the queue is longer than the budget, the access key sent its requests for this minute (key_rate_limited), or the person's access keys used their role's daily tokens (key_budget_exhausted); Retry-After says when to try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5386,7 +5386,7 @@
             }
           },
           "403": {
-            "description": "An administrator turned the model off, or the lab is not open to the caller.",
+            "description": "An administrator turned the model off, the lab is not open to the caller, or a student's access key was used while their own lab that limits AI help is running (key_paused_in_lab).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5416,7 +5416,7 @@
             }
           },
           "429": {
-            "description": "The person already has a request in flight, or the queue is longer than the budget; Retry-After says when to try again.",
+            "description": "The person already has a request in flight, the queue is longer than the budget, the access key sent its requests for this minute (key_rate_limited), or the person's access keys used their role's daily tokens (key_budget_exhausted); Retry-After says when to try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5536,7 +5536,7 @@
         "operationId": "listAccessKeys",
         "responses": {
           "200": {
-            "description": "The caller's access keys that are neither expired nor revoked, newest first. Secrets are never listed.",
+            "description": "The caller's access keys that are neither expired nor revoked, newest first, each with the requests and tokens it has used. Secrets are never listed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5570,8 +5570,18 @@
               }
             }
           },
+          "400": {
+            "description": "The expiry date is not a date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "The caller already holds five active access keys.",
+            "description": "The caller already holds as many active access keys as the rules allow.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5581,7 +5591,7 @@
             }
           },
           "422": {
-            "description": "The name is empty or too long, or the lifetime is not 30, 90 or 180 days.",
+            "description": "The name is empty or too long, or the lifetime is outside what the rules allow: more days than the longest lifetime, a date in the past or too far ahead, or both a number of days and a date.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5613,6 +5623,331 @@
           },
           "404": {
             "description": "The caller has no active access key with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/access-keys/guide": {
+      "get": {
+        "operationId": "getAccessKeyGuide",
+        "responses": {
+          "200": {
+            "description": "What a developer needs to use a key: the address to call, the rules for keys, and the caller's own daily token budget for key use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessKeyGuide"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/access-keys/settings": {
+      "get": {
+        "operationId": "getAccessKeySettings",
+        "responses": {
+          "200": {
+            "description": "The rules for access keys and each role's daily token budget.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessKeySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveAccessKeySettings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessKeySettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rules as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessKeySettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is outside its allowed range, or a role is not known.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/access-keys/all": {
+      "get": {
+        "operationId": "listEveryAccessKey",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccessKeyState"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every access key with its owner, state and usage, newest first. Secrets are never listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldAccessKeys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/access-keys/usage": {
+      "get": {
+        "operationId": "getAccessKeyUsage",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First day counted, in India time. Defaults to 29 days before the last day.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last day counted, in India time. Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requests and tokens used through access keys, by key and by person.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessKeyUsageReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date is not a date, or the range is backwards or too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gateway/access-keys/{id}/revoke": {
+      "post": {
+        "operationId": "revokeAnyAccessKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessKeyRevocation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The key is revoked and stops working at once; the reason is kept."
+          },
+          "400": {
+            "description": "The reason is empty or too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no active access key with this id.",
             "content": {
               "application/json": {
                 "schema": {
@@ -29921,7 +30256,8 @@
           "name",
           "created_at",
           "last_used_at",
-          "expires_at"
+          "expires_at",
+          "usage"
         ],
         "additionalProperties": false,
         "properties": {
@@ -29946,6 +30282,9 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AccessKeyUsage"
           }
         }
       },
@@ -29967,8 +30306,7 @@
       "AccessKeyRequest": {
         "type": "object",
         "required": [
-          "name",
-          "lifetime_days"
+          "name"
         ],
         "additionalProperties": false,
         "properties": {
@@ -29977,11 +30315,11 @@
           },
           "lifetime_days": {
             "type": "integer",
-            "enum": [
-              30,
-              90,
-              180
-            ]
+            "minimum": 1
+          },
+          "expires_on": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -29993,6 +30331,7 @@
           "created_at",
           "last_used_at",
           "expires_at",
+          "usage",
           "secret"
         ],
         "additionalProperties": false,
@@ -30018,6 +30357,9 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AccessKeyUsage"
           },
           "secret": {
             "type": "string"
@@ -49586,6 +49928,585 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "AccessKeyUsage": {
+        "type": "object",
+        "required": [
+          "requests",
+          "refused",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AccessKeyGuide": {
+        "type": "object",
+        "required": [
+          "base_url",
+          "keys_per_person",
+          "default_lifetime_days",
+          "max_lifetime_days",
+          "requests_per_minute",
+          "role",
+          "daily_tokens",
+          "used_today",
+          "resets_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keys_per_person": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "default_lifetime_days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_lifetime_days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requests_per_minute": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "daily_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "used_today": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AccessKeyRange": {
+        "type": "object",
+        "required": [
+          "min",
+          "max"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "min": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AccessKeyRanges": {
+        "type": "object",
+        "required": [
+          "lifetime_days",
+          "keys_per_person",
+          "requests_per_minute",
+          "daily_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lifetime_days": {
+            "$ref": "#/components/schemas/AccessKeyRange"
+          },
+          "keys_per_person": {
+            "$ref": "#/components/schemas/AccessKeyRange"
+          },
+          "requests_per_minute": {
+            "$ref": "#/components/schemas/AccessKeyRange"
+          },
+          "daily_tokens": {
+            "$ref": "#/components/schemas/AccessKeyRange"
+          }
+        }
+      },
+      "AccessKeyRoleBudget": {
+        "type": "object",
+        "required": [
+          "role",
+          "name",
+          "daily_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "daily_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "AccessKeyRoleBudgetChange": {
+        "type": "object",
+        "required": [
+          "role",
+          "daily_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "daily_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "AccessKeySettings": {
+        "type": "object",
+        "required": [
+          "default_lifetime_days",
+          "max_lifetime_days",
+          "keys_per_person",
+          "requests_per_minute",
+          "lab_priority",
+          "pause_in_restricted_labs",
+          "role_budgets",
+          "ranges"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "default_lifetime_days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_lifetime_days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "keys_per_person": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requests_per_minute": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lab_priority": {
+            "type": "boolean"
+          },
+          "pause_in_restricted_labs": {
+            "type": "boolean"
+          },
+          "role_budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessKeyRoleBudget"
+            }
+          },
+          "ranges": {
+            "$ref": "#/components/schemas/AccessKeyRanges"
+          }
+        }
+      },
+      "AccessKeySettingsChange": {
+        "type": "object",
+        "required": [
+          "default_lifetime_days",
+          "max_lifetime_days",
+          "keys_per_person",
+          "requests_per_minute",
+          "lab_priority",
+          "pause_in_restricted_labs",
+          "role_budgets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "default_lifetime_days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max_lifetime_days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "keys_per_person": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requests_per_minute": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lab_priority": {
+            "type": "boolean"
+          },
+          "pause_in_restricted_labs": {
+            "type": "boolean"
+          },
+          "role_budgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessKeyRoleBudgetChange"
+            }
+          }
+        }
+      },
+      "AccessKeyState": {
+        "type": "string",
+        "enum": [
+          "active",
+          "expired",
+          "revoked"
+        ]
+      },
+      "AccessKeyOwner": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "display_name",
+          "email",
+          "role",
+          "role_name",
+          "disabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HeldAccessKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "state",
+          "created_at",
+          "last_used_at",
+          "expires_at",
+          "revoked_at",
+          "revoked_by",
+          "revoke_reason",
+          "usage"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/AccessKeyOwner"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccessKeyState"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoke_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AccessKeyUsage"
+          }
+        }
+      },
+      "HeldAccessKeys": {
+        "type": "object",
+        "required": [
+          "keys",
+          "truncated"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldAccessKey"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccessKeyRevocation": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessKeyUsageLine": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "user_id",
+          "owner",
+          "role",
+          "requests",
+          "refused",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AccessKeyPersonUsage": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "role",
+          "keys",
+          "requests",
+          "refused",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keys": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AccessKeyUsageReport": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "totals",
+          "by_key",
+          "by_person",
+          "truncated"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AccessKeyUsage"
+          },
+          "by_key": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessKeyUsageLine"
+            }
+          },
+          "by_person": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessKeyPersonUsage"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
           }
         }
       }

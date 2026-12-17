@@ -402,24 +402,6 @@ pub async fn active_access_keys(
     .await?)
 }
 
-pub async fn revoke_access_key(
-    executor: impl PgExecutor<'_>,
-    id: Uuid,
-    user: UserId,
-    at: OffsetDateTime,
-) -> Result<bool, GatewayError> {
-    let revoked = sqlx::query!(
-        "UPDATE gateway_access_keys SET revoked_at = $3, updated_at = $3
-         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
-        id,
-        user.as_uuid(),
-        at,
-    )
-    .execute(executor)
-    .await?;
-    Ok(revoked.rows_affected() > 0)
-}
-
 pub async fn use_access_key(
     executor: impl PgExecutor<'_>,
     hash: &[u8; 32],
@@ -534,11 +516,16 @@ pub async fn insert_usage(
 pub async fn access_key_id(
     executor: impl PgExecutor<'_>,
     hash: &[u8; 32],
+    user: UserId,
+    at: OffsetDateTime,
 ) -> Result<Option<Uuid>, GatewayError> {
-    Ok(sqlx::query_scalar!(
-        "SELECT id FROM gateway_access_keys WHERE token_hash = $1",
-        hash.as_slice(),
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM gateway_access_keys
+         WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3",
     )
+    .bind(hash.as_slice())
+    .bind(user.as_uuid())
+    .bind(at)
     .fetch_optional(executor)
     .await?)
 }

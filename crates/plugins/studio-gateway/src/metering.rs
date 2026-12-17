@@ -26,6 +26,7 @@ use crate::domain::{
     LabId, NewUsage, Outcome, Priority, RequestKind, Source, tokens_of_characters,
 };
 use crate::error::GatewayError;
+use crate::keys;
 use crate::scheduler::Permit;
 use crate::store;
 
@@ -233,7 +234,10 @@ async fn settle(
     hold: &Hold,
     windows: Windows,
 ) -> Result<(), GatewayError> {
-    let totals = store::insert_usage(state.db.pool(), usage).await?;
+    let mut transaction = state.db.pool().begin().await?;
+    let totals = store::insert_usage(&mut *transaction, usage).await?;
+    keys::store::count_usage(&mut *transaction, usage).await?;
+    transaction.commit().await?;
     if !hold.rules.is_empty() {
         let totals: BTreeMap<Period, budget::Spend> = totals
             .into_iter()

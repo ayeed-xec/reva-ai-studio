@@ -7,6 +7,7 @@ import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { SliceTable, TokensChart, TotalsRow } from './UsageViews';
 import { ExportUsage, UsageFiltersBar, filtersOf, startingFilters } from './UsageFiltersBar';
+import { KeyUsagePanels } from './KeyUsagePanels';
 import { roleLabels, usageReportQuery } from './usageApi';
 
 interface UsageReportPageProps {
@@ -85,6 +86,7 @@ export function UsageReportPage({ everyone }: UsageReportPageProps) {
                     <SliceTable caption="Tokens by lab" heading="Lab" rows={usage.by_lab} />
                   </Panel>
                 </div>
+                {everyone ? <KeyUsagePanels from={filters.from} to={filters.to} /> : null}
               </div>
             )
           }

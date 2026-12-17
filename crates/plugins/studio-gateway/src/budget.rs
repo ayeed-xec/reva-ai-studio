@@ -27,7 +27,7 @@ pub const RAW_USAGE_DAYS: PolicyField = PolicyField::number(
     "days",
 );
 
-const IST: UtcOffset = match UtcOffset::from_hms(5, 30, 0) {
+pub(crate) const IST: UtcOffset = match UtcOffset::from_hms(5, 30, 0) {
     Ok(offset) => offset,
     Err(_) => UtcOffset::UTC,
 };
