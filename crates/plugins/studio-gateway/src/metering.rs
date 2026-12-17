@@ -8,11 +8,13 @@ use std::fmt::Display;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
+use futures::stream::BoxStream;
 use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use studio_plugin::{IdempotencyKey, Job, PluginState, UserId};
 use studio_ports::inference::{
-    ChatMessage, FinishReason, InferenceError, Role, StreamEvent, Tier, TokenStream, Usage,
+    ChatMessage, FinishReason, InferenceError, Role, StreamEvent, Tier, ToolFinishReason,
+    ToolStreamEvent, Usage,
 };
 use studio_ports::traces::{ModelTrace, ModelTraces};
 use time::OffsetDateTime;
@@ -20,7 +22,9 @@ use tokio::time::{Instant, Sleep};
 use uuid::Uuid;
 
 use crate::budget::{self, Hold, Period, Windows};
-use crate::domain::{LabId, NewUsage, Outcome, Priority, RequestKind, Source};
+use crate::domain::{
+    LabId, NewUsage, Outcome, Priority, RequestKind, Source, tokens_of_characters,
+};
 use crate::error::GatewayError;
 use crate::keys;
 use crate::scheduler::Permit;
@@ -262,19 +266,105 @@ fn millis(duration: Duration) -> u32 {
     u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
 }
 
-pub struct MeteredStream {
-    tokens: TokenStream,
+pub trait Metered {
+    fn ending(&self) -> Option<(Outcome, Usage)>;
+
+    fn traced(&self, completion: &mut String);
+
+    fn characters(&self) -> u32;
+}
+
+fn characters_of(text: &str) -> u32 {
+    u32::try_from(text.chars().count()).unwrap_or(u32::MAX)
+}
+
+impl Metered for StreamEvent {
+    fn ending(&self) -> Option<(Outcome, Usage)> {
+        match self {
+            Self::Token(_) => None,
+            Self::Finished(finish) => Some((
+                match finish.reason {
+                    FinishReason::Stop => Outcome::Completed,
+                    FinishReason::Length => Outcome::CutShort,
+                },
+                finish.usage,
+            )),
+        }
+    }
+
+    fn traced(&self, completion: &mut String) {
+        if let Self::Token(text) = self {
+            completion.push_str(text);
+        }
+    }
+
+    fn characters(&self) -> u32 {
+        match self {
+            Self::Token(text) => characters_of(text),
+            Self::Finished(_) => 0,
+        }
+    }
+}
+
+impl Metered for ToolStreamEvent {
+    fn ending(&self) -> Option<(Outcome, Usage)> {
+        match self {
+            Self::Token(_) | Self::ToolCall(_) => None,
+            Self::Finished(finish) => Some((
+                match finish.reason {
+                    ToolFinishReason::Stop | ToolFinishReason::ToolCalls => Outcome::Completed,
+                    ToolFinishReason::Length => Outcome::CutShort,
+                },
+                finish.usage,
+            )),
+        }
+    }
+
+    fn traced(&self, completion: &mut String) {
+        match self {
+            Self::Token(text) => completion.push_str(text),
+            Self::ToolCall(piece) => {
+                if let Some(name) = &piece.name {
+                    if !completion.is_empty() {
+                        completion.push('\n');
+                    }
+                    completion.push_str("[tool call ");
+                    completion.push_str(name);
+                    completion.push_str("] ");
+                }
+                completion.push_str(&piece.arguments);
+            }
+            Self::Finished(_) => {}
+        }
+    }
+
+    fn characters(&self) -> u32 {
+        match self {
+            Self::Token(text) => characters_of(text),
+            Self::ToolCall(piece) => piece
+                .name
+                .as_deref()
+                .map_or(0, characters_of)
+                .saturating_add(characters_of(&piece.arguments)),
+            Self::Finished(_) => 0,
+        }
+    }
+}
+
+pub struct MeteredStream<E = StreamEvent> {
+    tokens: BoxStream<'static, Result<E, InferenceError>>,
     permit: Option<Permit>,
     draft: Option<Draft>,
     queue_wait: Duration,
     first_token: Option<Duration>,
     streamed: u32,
+    characters: u32,
     idle: Pin<Box<Sleep>>,
 }
 
-impl MeteredStream {
+impl<E> MeteredStream<E> {
     pub fn new(
-        tokens: TokenStream,
+        tokens: BoxStream<'static, Result<E, InferenceError>>,
         permit: Option<Permit>,
         draft: Draft,
         queue_wait: Duration,
@@ -286,6 +376,7 @@ impl MeteredStream {
             queue_wait,
             first_token: None,
             streamed: 0,
+            characters: 0,
             idle: Box::pin(tokio::time::sleep(IDLE_LIMIT)),
         }
     }
@@ -299,7 +390,7 @@ impl MeteredStream {
         if let Some(draft) = self.draft.take() {
             let usage = usage.unwrap_or(Usage {
                 prompt_tokens: draft.prompt_estimate,
-                completion_tokens: self.streamed,
+                completion_tokens: self.streamed.max(tokens_of_characters(self.characters)),
             });
             draft.record(Measured {
                 outcome,
@@ -309,29 +400,29 @@ impl MeteredStream {
             });
         }
     }
+}
 
-    fn observe(&mut self, event: &Result<StreamEvent, InferenceError>) {
+impl<E: Metered> MeteredStream<E> {
+    fn observe(&mut self, event: &Result<E, InferenceError>) {
         match event {
-            Ok(StreamEvent::Token(text)) => {
+            Ok(event) => {
+                if let Some((outcome, usage)) = event.ending() {
+                    self.settle(outcome, Some(usage));
+                    return;
+                }
                 if let Some(completion) = self
                     .draft
                     .as_mut()
                     .and_then(|draft| draft.trace.completion.as_mut())
                 {
-                    completion.push_str(text);
+                    event.traced(completion);
                 }
                 if self.first_token.is_none() {
                     self.first_token = self.draft.as_ref().map(|draft| draft.arrived.elapsed());
                 }
                 self.streamed = self.streamed.saturating_add(1);
+                self.characters = self.characters.saturating_add(event.characters());
                 self.idle.as_mut().reset(Instant::now() + IDLE_LIMIT);
-            }
-            Ok(StreamEvent::Finished(finish)) => {
-                let outcome = match finish.reason {
-                    FinishReason::Stop => Outcome::Completed,
-                    FinishReason::Length => Outcome::CutShort,
-                };
-                self.settle(outcome, Some(finish.usage));
             }
             Err(error) => {
                 if let Some(draft) = self.draft.as_mut() {
@@ -342,15 +433,15 @@ impl MeteredStream {
         }
     }
 
-    fn interrupted(&mut self, reason: String) -> Poll<Option<Result<StreamEvent, InferenceError>>> {
+    fn interrupted(&mut self, reason: String) -> Poll<Option<Result<E, InferenceError>>> {
         let event = Err(InferenceError::Interrupted(reason));
         self.observe(&event);
         Poll::Ready(Some(event))
     }
 }
 
-impl Stream for MeteredStream {
-    type Item = Result<StreamEvent, InferenceError>;
+impl<E: Metered> Stream for MeteredStream<E> {
+    type Item = Result<E, InferenceError>;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if self.draft.is_none() {
@@ -371,7 +462,7 @@ impl Stream for MeteredStream {
     }
 }
 
-impl Drop for MeteredStream {
+impl<E> Drop for MeteredStream<E> {
     fn drop(&mut self) {
         self.settle(Outcome::Cancelled, None);
     }

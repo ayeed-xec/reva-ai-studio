@@ -12,13 +12,15 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
-    ModelId, ModelInfo, Tier, TokenStream,
+    ModelId, ModelInfo, Tier, TokenStream, ToolChatError, ToolChatRequest, ToolTokenStream,
 };
 
 pub use self::config::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute};
 use self::route::{Operation, Route};
-use self::stream::token_stream;
-use self::wire::{ChatBody, CompletionBody, EmbeddingBody, EmbeddingList, ErrorBody, ModelList};
+use self::stream::{token_stream, tool_token_stream};
+use self::wire::{
+    ChatBody, CompletionBody, EmbeddingBody, EmbeddingList, ErrorBody, ModelList, ToolChatBody,
+};
 
 const CONNECT_RETRY_DELAY: Duration = Duration::from_millis(250);
 
@@ -153,6 +155,26 @@ impl VllmRouter {
     }
 }
 
+const TOOL_CALLING_FLAGS: [&str; 2] = ["enable-auto-tool-choice", "tool-call-parser"];
+
+fn tools_refused(error: InferenceError, request: &ToolChatRequest) -> ToolChatError {
+    let names_the_flags = |detail: &str| {
+        let detail = detail.to_lowercase();
+        TOOL_CALLING_FLAGS.iter().any(|flag| detail.contains(flag))
+    };
+    match error {
+        InferenceError::Rejected(detail) | InferenceError::Unavailable(detail)
+            if !request.tools.is_empty() && names_the_flags(&detail) =>
+        {
+            ToolChatError::NotEnabled {
+                model: request.model.clone(),
+                detail,
+            }
+        }
+        other => other.into(),
+    }
+}
+
 fn may_name_a_missing_model(status: StatusCode) -> bool {
     matches!(
         status,
@@ -170,6 +192,22 @@ impl InferenceBackend for VllmRouter {
         let body = ChatBody::from(&request);
         self.stream(tier, Operation::Chat, &request.model, &body)
             .await
+    }
+
+    async fn chat_with_tools(
+        &self,
+        tier: Tier,
+        request: ToolChatRequest,
+    ) -> Result<ToolTokenStream, ToolChatError> {
+        let body = ToolChatBody::new(&request)?;
+        let response = self
+            .post(self.route(tier), Operation::Chat, &request.model, &body)
+            .await
+            .map_err(|error| tools_refused(error, &request))?;
+        Ok(tool_token_stream(
+            Box::pin(response.bytes_stream()),
+            self.timeouts.idle,
+        ))
     }
 
     async fn complete(

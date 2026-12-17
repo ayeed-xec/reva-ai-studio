@@ -9,7 +9,7 @@ use studio_ports::datasets::{
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
-    ModelId, ModelInfo, Tier, TokenStream,
+    ModelId, ModelInfo, Tier, TokenStream, ToolChatError, ToolChatRequest, ToolTokenStream,
 };
 use studio_ports::metrics::{
     ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource,
@@ -119,6 +119,14 @@ impl InferenceBackend for RouterNotSetUp {
         _request: ChatRequest,
     ) -> Result<TokenStream, InferenceError> {
         Err(InferenceError::Unavailable(ROUTER.to_owned()))
+    }
+
+    async fn chat_with_tools(
+        &self,
+        _tier: Tier,
+        _request: ToolChatRequest,
+    ) -> Result<ToolTokenStream, ToolChatError> {
+        Err(InferenceError::Unavailable(ROUTER.to_owned()).into())
     }
 
     async fn complete(

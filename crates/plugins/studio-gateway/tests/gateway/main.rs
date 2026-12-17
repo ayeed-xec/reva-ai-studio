@@ -12,6 +12,8 @@ mod openai;
 mod private_models;
 mod support;
 mod tiers;
+mod tools;
+mod tools_vllm;
 mod traces;
 mod usage_visibility;
 #[allow(dead_code, unused_imports)]

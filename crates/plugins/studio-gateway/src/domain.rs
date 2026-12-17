@@ -390,9 +390,11 @@ pub fn granted_completion_tokens(requested: Option<NonZeroU32>, cap: NonZeroU32)
 }
 
 pub fn estimated_tokens(text: &str) -> u32 {
-    u32::try_from(text.chars().count())
-        .unwrap_or(u32::MAX)
-        .div_ceil(CHARACTERS_PER_TOKEN)
+    tokens_of_characters(u32::try_from(text.chars().count()).unwrap_or(u32::MAX))
+}
+
+pub fn tokens_of_characters(characters: u32) -> u32 {
+    characters.div_ceil(CHARACTERS_PER_TOKEN)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -402,23 +404,64 @@ pub struct PromptOverCap {
     pub cap: NonZeroU32,
 }
 
-pub fn fit_conversation(
-    mut messages: Vec<ChatMessage>,
-    cap: NonZeroU32,
-) -> Result<Vec<ChatMessage>, PromptOverCap> {
-    let mut estimated = messages
+pub trait Turn {
+    fn estimated(&self) -> u32;
+
+    fn always_kept(&self) -> bool;
+
+    fn opens_an_exchange(&self) -> bool;
+}
+
+impl Turn for ChatMessage {
+    fn estimated(&self) -> u32 {
+        estimated_tokens(&self.content)
+    }
+
+    fn always_kept(&self) -> bool {
+        self.role == Role::System
+    }
+
+    fn opens_an_exchange(&self) -> bool {
+        self.role == Role::User
+    }
+}
+
+fn leave_out_oldest_exchange<T: Turn>(messages: &mut Vec<T>) -> Option<u32> {
+    let kept_from = messages.iter().rposition(Turn::opens_an_exchange)?;
+    let oldest = messages
         .iter()
-        .map(|message| estimated_tokens(&message.content))
-        .fold(0, u32::saturating_add);
+        .take(kept_from)
+        .position(|message| !message.always_kept())?;
+    let next = messages
+        .iter()
+        .enumerate()
+        .take(kept_from)
+        .skip(oldest.saturating_add(1))
+        .find(|(_, message)| message.opens_an_exchange())
+        .map_or(kept_from, |(index, _)| index);
+    let mut index = 0_usize;
+    let mut left_out = 0_u32;
+    messages.retain(|message| {
+        let leaves = (oldest..next).contains(&index) && !message.always_kept();
+        index = index.saturating_add(1);
+        if leaves {
+            left_out = left_out.saturating_add(message.estimated());
+        }
+        !leaves
+    });
+    Some(left_out)
+}
+
+fn fit_conversation_beside<T: Turn>(
+    mut messages: Vec<T>,
+    beside: u32,
+    cap: NonZeroU32,
+) -> Result<Vec<T>, PromptOverCap> {
+    let mut estimated = conversation_tokens(&messages).saturating_add(beside);
     while estimated > cap.get() {
-        let last = messages.len().saturating_sub(1);
-        let oldest_turn = messages
-            .iter()
-            .enumerate()
-            .position(|(index, message)| message.role != Role::System && index < last)
-            .ok_or(PromptOverCap { estimated, cap })?;
-        let dropped = messages.remove(oldest_turn);
-        estimated = estimated.saturating_sub(estimated_tokens(&dropped.content));
+        let left_out =
+            leave_out_oldest_exchange(&mut messages).ok_or(PromptOverCap { estimated, cap })?;
+        estimated = estimated.saturating_sub(left_out);
     }
     Ok(messages)
 }
@@ -472,35 +515,39 @@ pub fn fit_answer(
     }
 }
 
-pub fn fit_window(
-    messages: Vec<ChatMessage>,
+pub fn fit_window<T: Turn>(
+    messages: Vec<T>,
     cap: NonZeroU32,
     context: Option<NonZeroU32>,
     granted: NonZeroU32,
-) -> Result<(Vec<ChatMessage>, NonZeroU32), PromptRefused> {
-    let mut messages = fit_conversation(messages, cap)?;
-    let mut estimated = conversation_tokens(&messages);
+) -> Result<(Vec<T>, NonZeroU32), PromptRefused> {
+    fit_window_beside(messages, 0, cap, context, granted)
+}
+
+pub fn fit_window_beside<T: Turn>(
+    messages: Vec<T>,
+    beside: u32,
+    cap: NonZeroU32,
+    context: Option<NonZeroU32>,
+    granted: NonZeroU32,
+) -> Result<(Vec<T>, NonZeroU32), PromptRefused> {
+    let mut messages = fit_conversation_beside(messages, beside, cap)?;
+    let mut estimated = conversation_tokens(&messages).saturating_add(beside);
     loop {
         match fit_answer(granted, context, estimated, messages.len()) {
             Ok(answer) => return Ok((messages, answer)),
             Err(over) => {
-                let last = messages.len().saturating_sub(1);
-                let oldest_turn = messages
-                    .iter()
-                    .enumerate()
-                    .position(|(index, message)| message.role != Role::System && index < last)
-                    .ok_or(over)?;
-                let dropped = messages.remove(oldest_turn);
-                estimated = estimated.saturating_sub(estimated_tokens(&dropped.content));
+                let left_out = leave_out_oldest_exchange(&mut messages).ok_or(over)?;
+                estimated = estimated.saturating_sub(left_out);
             }
         }
     }
 }
 
-pub fn conversation_tokens(messages: &[ChatMessage]) -> u32 {
+pub fn conversation_tokens<T: Turn>(messages: &[T]) -> u32 {
     messages
         .iter()
-        .map(|message| estimated_tokens(&message.content))
+        .map(Turn::estimated)
         .fold(0, u32::saturating_add)
 }
 
@@ -597,8 +644,8 @@ mod context_tests {
     use studio_ports::inference::{ChatMessage, Role};
 
     use super::{
-        Caps, ModelContext, PromptOverContext, PromptRefused, answer_room, caps_warning,
-        fit_answer, fit_window,
+        Caps, ModelContext, PromptOverCap, PromptOverContext, PromptRefused, answer_room,
+        caps_warning, fit_answer, fit_window,
     };
 
     const CONTEXT: NonZeroU32 = NonZeroU32::MIN.saturating_add(131_071);
@@ -682,8 +729,114 @@ mod context_tests {
         let roles = fitted
             .as_ref()
             .map(|(kept, _)| kept.iter().map(|message| message.role).collect::<Vec<_>>());
-        assert_eq!(roles, Ok(vec![Role::System, Role::Assistant, Role::User]));
+        assert_eq!(roles, Ok(vec![Role::System, Role::User]));
         assert_eq!(fitted.map(|(_, granted)| granted), Ok(CAP));
+    }
+
+    fn sizes(fitted: &Result<(Vec<ChatMessage>, NonZeroU32), PromptRefused>) -> Vec<(Role, usize)> {
+        fitted
+            .as_ref()
+            .map(|(kept, _)| {
+                kept.iter()
+                    .map(|message| (message.role, message.content.len() / 4))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_question_leaves_together_with_its_answer_so_the_history_never_opens_with_an_answer() {
+        let messages = vec![
+            message(Role::System, 10),
+            message(Role::User, 100),
+            message(Role::Assistant, 300),
+            message(Role::User, 200),
+            message(Role::Assistant, 300),
+            message(Role::User, 50),
+        ];
+
+        let fitted = fit_window(messages, tokens(600), None, CAP);
+
+        assert_eq!(
+            sizes(&fitted),
+            [
+                (Role::System, 10),
+                (Role::User, 200),
+                (Role::Assistant, 300),
+                (Role::User, 50)
+            ]
+        );
+    }
+
+    #[test]
+    fn system_messages_stay_wherever_they_are_and_an_opening_answer_leaves_alone() {
+        let messages = vec![
+            message(Role::Assistant, 300),
+            message(Role::System, 10),
+            message(Role::User, 100),
+            message(Role::System, 20),
+            message(Role::Assistant, 300),
+            message(Role::User, 50),
+            message(Role::Assistant, 40),
+        ];
+
+        let without_the_greeting = fit_window(messages.clone(), tokens(600), None, CAP);
+        let latest_only = fit_window(messages, tokens(200), None, CAP);
+
+        assert_eq!(
+            sizes(&without_the_greeting),
+            [
+                (Role::System, 10),
+                (Role::User, 100),
+                (Role::System, 20),
+                (Role::Assistant, 300),
+                (Role::User, 50),
+                (Role::Assistant, 40)
+            ]
+        );
+        assert_eq!(
+            sizes(&latest_only),
+            [
+                (Role::System, 10),
+                (Role::System, 20),
+                (Role::User, 50),
+                (Role::Assistant, 40)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_latest_question_and_everything_after_it_is_never_left_out() {
+        let messages = vec![
+            message(Role::System, 10),
+            message(Role::User, 100),
+            message(Role::Assistant, 100),
+            message(Role::User, 400),
+            message(Role::Assistant, 300),
+        ];
+
+        let refused = fit_window(messages, tokens(600), None, CAP);
+
+        assert_eq!(
+            refused,
+            Err(PromptRefused::OverCap(PromptOverCap {
+                estimated: 710,
+                cap: tokens(600)
+            }))
+        );
+    }
+
+    #[test]
+    fn a_conversation_without_a_question_is_not_cut() {
+        let messages = vec![
+            message(Role::System, 10),
+            message(Role::Assistant, 400),
+            message(Role::Assistant, 300),
+        ];
+
+        let refused = fit_window(messages, tokens(600), None, CAP);
+
+        assert!(matches!(refused, Err(PromptRefused::OverCap(_))));
     }
 
     #[test]

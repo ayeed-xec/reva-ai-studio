@@ -1,11 +1,17 @@
 //! OpenAI-compatible inference served by the vLLM routers.
 
+mod tools;
+
 use std::num::NonZeroU32;
 
 use async_trait::async_trait;
 use futures::stream::BoxStream;
 use thiserror::Error;
 
+pub use self::tools::{
+    ToolCall, ToolCallDelta, ToolChatError, ToolChatMessage, ToolChatRequest, ToolChoice,
+    ToolDefinition, ToolFinish, ToolFinishReason, ToolStreamEvent, ToolTokenStream,
+};
 use crate::value::{InvalidValue, text_value};
 
 /// Chat, completions, embeddings and the model list for both router tiers.
@@ -45,6 +51,16 @@ pub trait InferenceBackend: Send + Sync {
 
     /// Starts a streamed chat completion.
     async fn chat(&self, tier: Tier, request: ChatRequest) -> Result<TokenStream, InferenceError>;
+
+    /// Starts a streamed chat completion in which the model may call tools.
+    ///
+    /// The stream yields text and pieces of tool calls as the router produces
+    /// them and ends with exactly one [`ToolStreamEvent::Finished`].
+    async fn chat_with_tools(
+        &self,
+        tier: Tier,
+        request: ToolChatRequest,
+    ) -> Result<ToolTokenStream, ToolChatError>;
 
     /// Starts a streamed text completion.
     async fn complete(

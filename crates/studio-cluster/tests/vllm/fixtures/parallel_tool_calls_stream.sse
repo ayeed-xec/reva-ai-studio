@@ -1,0 +1,22 @@
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"content":"I'll read"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"content":" both files."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"id":"chatcmpl-tool-a1","type":"function","index":0,"function":{"name":"read_file","arguments":""}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"id":null,"type":null,"index":0,"function":{"name":null,"arguments":"{\"path\": \"README"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"id":"chatcmpl-tool-b2","type":"function","index":1,"function":{"name":"read_file","arguments":""}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"id":null,"type":null,"index":0,"function":{"name":null,"arguments":".md\"}"}},{"id":null,"type":null,"index":1,"function":{"name":null,"arguments":"{\"path\": "}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"id":null,"type":null,"index":1,"function":{"name":null,"arguments":"\"Cargo.toml\"}"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"content":""},"logprobs":null,"finish_reason":"tool_calls","stop_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[],"usage":{"prompt_tokens":96,"total_tokens":140,"completion_tokens":44}}
+
+data: [DONE]
+

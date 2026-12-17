@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
-    ModelId, ModelKind, Thinking, Tier,
+    Embedding, EmbeddingRequest, InferenceBackend, InferenceError, ModelId, ModelKind, Tier,
+    ToolChatMessage, ToolStreamEvent, ToolTokenStream,
 };
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
@@ -19,15 +19,17 @@ use uuid::Uuid;
 
 use crate::budget;
 use crate::domain::{
-    Grant, LabId, LabToken, ModelContext, Outcome, Priority, RequestKind, Settings, Source,
-    conversation_tokens, embedding_input_tokens, fit_window, granted_completion_tokens,
+    Grant, LabId, LabToken, ModelContext, Outcome, Priority, PromptRefused, RequestKind,
+    Settings, Source, conversation_tokens, embedding_input_tokens, fit_window_beside,
+    granted_completion_tokens,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::live;
-use crate::metering::{Draft, MeteredStream, Trace, chat_prompt};
+use crate::metering::{Draft, MeteredStream, Trace};
 use crate::store::{self, NewLabToken};
 use crate::tiers;
+use crate::tools::{self, Ask, ToolUse};
 
 const UPSTREAM_START_LIMIT: Duration = Duration::from_secs(30);
 const TOKEN_PREFIX: &str = "studio-lab-";
@@ -37,8 +39,9 @@ const TEACH_LAB: Permission = Permission::new("labs.publish");
 
 pub struct Question {
     pub model: ModelId,
-    pub messages: Vec<ChatMessage>,
+    pub messages: Vec<ToolChatMessage>,
     pub requested: Option<NonZeroU32>,
+    pub tools: ToolUse,
 }
 
 pub struct Answer {
@@ -46,7 +49,7 @@ pub struct Answer {
     pub model: ModelId,
     pub created: OffsetDateTime,
     pub granted: NonZeroU32,
-    pub tokens: MeteredStream,
+    pub tokens: MeteredStream<ToolStreamEvent>,
 }
 
 pub struct EmbeddingAsk {
@@ -80,6 +83,10 @@ pub async fn answer(
     let private = chat_engine(gateway, pool, caller, lab_token.is_some(), &question.model).await?;
     let settings = gateway.settings(pool).await?;
     let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
+    let uses_tools = tools::uses_tools(&question.messages, &question.tools);
+    if uses_tools && grant.lab.is_some() {
+        return Err(GatewayError::ToolsNotAllowedInLab);
+    }
     if let Some(lab) = &grant.lab {
         let standing = ensure_lab_open(gateway, caller, lab, created).await?;
         if !grant.personal
@@ -90,14 +97,17 @@ pub async fn answer(
     }
     let tiers = tiers::reachable(caller, lab_token.is_some());
     let context = model_context(gateway, private.as_deref(), tiers, &question.model).await;
-    let (messages, granted) = fit_window(
+    let tool_tokens = question.tools.estimated();
+    let (messages, granted) = fit_window_beside(
         question.messages,
+        tool_tokens,
         grant.caps.prompt_tokens,
         context,
         granted_completion_tokens(question.requested, grant.caps.completion_tokens),
-    )?;
+    )
+    .map_err(|refused| over_the_cap(refused, tool_tokens))?;
     let id = Uuid::now_v7();
-    let prompt_estimate = conversation_tokens(&messages);
+    let prompt_estimate = conversation_tokens(&messages).saturating_add(tool_tokens);
     let source = chat_source(grant.lab.is_some(), credentials.access_key.is_some());
     let mut draft = Draft {
         state: state.clone(),
@@ -116,7 +126,9 @@ pub async fn answer(
         prompt_estimate,
         arrived,
         at: created,
-        trace: Trace::new(&gateway.traces, || chat_prompt(&messages)),
+        trace: Trace::new(&gateway.traces, || {
+            tools::prompt(&messages, &question.tools)
+        }),
     };
     let granted =
         match budget::reserve(state, caller.user(), created, prompt_estimate, granted).await {
@@ -139,25 +151,14 @@ pub async fn answer(
             ));
         }
     };
-    let request = ChatRequest {
-        model: question.model.clone(),
+    let ask = Ask::new(
+        question.model.clone(),
         messages,
-        max_tokens: granted,
-        thinking: Thinking::ModelDefault,
-    };
-    let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
-        if let Some(engine) = private {
-            return engine.chat(Tier::Researcher, request).await;
-        }
-        let tier = tiers::serving(&*gateway.inference, tiers, &request.model).await?;
-        draft.tier = Some(tier);
-        gateway.inference.chat(tier, request).await
-    })
-    .await;
-    let started = started
-        .map_err(|_| GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT))
-        .and_then(|started| started.map_err(GatewayError::from));
-    let tokens = match started {
+        granted,
+        question.tools,
+        uses_tools,
+    );
+    let tokens = match begin(gateway, private, tiers, ask, &mut draft).await {
         Ok(tokens) => tokens,
         Err(error) => {
             return Err(draft.ended(Outcome::Failed, admission.waited, error));
@@ -170,6 +171,38 @@ pub async fn answer(
         granted,
         tokens: MeteredStream::new(tokens, Some(admission.permit), draft, admission.waited),
     })
+}
+
+async fn begin(
+    gateway: &Gateway,
+    private: Option<Arc<dyn InferenceBackend>>,
+    tiers: &[Tier],
+    ask: Ask,
+    draft: &mut Draft,
+) -> Result<ToolTokenStream, GatewayError> {
+    let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
+        if let Some(engine) = private {
+            return ask.send(&*engine, Tier::Researcher).await;
+        }
+        let tier = tiers::serving(&*gateway.inference, tiers, ask.model()).await?;
+        draft.tier = Some(tier);
+        ask.send(&*gateway.inference, tier).await
+    })
+    .await;
+    started
+        .map_err(|_| GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT))
+        .and_then(|started| started)
+}
+
+fn over_the_cap(refused: PromptRefused, tool_tokens: u32) -> GatewayError {
+    match refused {
+        PromptRefused::OverCap(over) if tool_tokens > 0 => GatewayError::PromptOverCapWithTools {
+            estimated: over.estimated,
+            cap: over.cap,
+            tools: tool_tokens,
+        },
+        other => other.into(),
+    }
 }
 
 async fn model_context(

@@ -6042,11 +6042,61 @@ export interface components {
             messages: components["schemas"]["GatewayMessage"][];
             max_tokens?: number | null;
             max_completion_tokens?: number | null;
-            stream?: boolean;
+            stream?: boolean | null;
+            stream_options?: {
+                include_usage?: boolean | null;
+            } | null;
+            tools?: components["schemas"]["GatewayTool"][] | null;
+            tool_choice?: ("none" | "auto" | "required") | {
+                type: "function";
+                function: {
+                    name: string;
+                };
+            } | null;
+            parallel_tool_calls?: boolean | null;
         };
         GatewayMessage: {
-            role: "system" | "user" | "assistant";
-            content: string;
+            role: "system" | "developer" | "user" | "assistant" | "tool";
+            content?: string | components["schemas"]["GatewayContentPart"][] | null;
+            tool_calls?: components["schemas"]["GatewayToolCall"][] | null;
+            tool_call_id?: string | null;
+        };
+        GatewayContentPart: {
+            type: "text" | "input_text" | "output_text";
+            text: string;
+        };
+        GatewayTool: {
+            type: "function";
+            function: {
+                name: string;
+                description?: string | null;
+                parameters?: {
+                    [key: string]: unknown;
+                } | null;
+                strict?: boolean | null;
+            };
+        };
+        GatewayToolCall: {
+            id: string;
+            type: "function";
+            function: {
+                name: string;
+                arguments: string;
+            };
+        };
+        GatewayToolCallDelta: {
+            index: number;
+            id?: string;
+            type?: "function";
+            function: {
+                name?: string;
+                arguments: string;
+            };
+        };
+        GatewayAnswerMessage: {
+            role: "assistant";
+            content: string | null;
+            tool_calls?: components["schemas"]["GatewayToolCall"][];
         };
         ChatCompletion: {
             id: string;
@@ -6058,8 +6108,8 @@ export interface components {
         };
         CompletionChoice: {
             index: number;
-            message: components["schemas"]["GatewayMessage"];
-            finish_reason: "stop" | "length";
+            message: components["schemas"]["GatewayAnswerMessage"];
+            finish_reason: "stop" | "length" | "tool_calls";
         };
         ChatCompletionChunk: {
             id: string;
@@ -6107,8 +6157,9 @@ export interface components {
             delta: {
                 role?: "assistant";
                 content?: string;
+                tool_calls?: components["schemas"]["GatewayToolCallDelta"][];
             };
-            finish_reason: "stop" | "length" | null;
+            finish_reason: "stop" | "length" | "tool_calls" | null;
         };
         TokenUsage: {
             prompt_tokens: number;
