@@ -44,6 +44,8 @@ The same panel has curl and Python examples and the three boxes other tools ask 
 
 Your key is yours alone. Do not share it or commit it to a repository; what it uses counts against you. The page shows how many requests and tokens each key has used, and you can revoke a key there at any time. The administrators set how many keys you may hold and how long one may last.
 
+Each key may send a set number of requests a minute, and your role may have a daily token limit for access keys; the page tells you both. Over either, your tool gets a "too many requests" answer that says when to try again. When the model is busy, class labs are answered first and key requests wait a little. During your own lab, if the lab allows only hints or no AI help, your keys pause until the lab ends: use the AI help inside the lab instead.
+
 ## Use embeddings in your notebook
 
 An embedding turns a piece of text into a list of numbers, so texts with similar meaning end up close together. Labs on retrieval and semantic search use them: embed your passages once, embed each question, and pick the passages nearest to it.
