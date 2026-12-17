@@ -24,6 +24,35 @@ const nav: ShellNav = {
 };
 
 describe('buildWorkspace', () => {
+  it('shows_every_page_the_person_may_open_whatever_their_role_is_called', () => {
+    const custom: ShellNav = {
+      person: { display_name: 'Lab Coordinator', roles: ['Lab coordinator'] },
+      sections: [
+        { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] },
+        {
+          title: 'Teaching',
+          entries: [
+            { plugin: 'labs', path: '/teaching/labs', label: 'Labs' },
+            { plugin: 'labs', path: '/labs', label: 'My labs' },
+          ],
+        },
+        { title: 'Administration', entries: [{ plugin: 'admin', path: '/admin/audit', label: 'Audit log' }] },
+      ],
+    };
+    const workspace = buildWorkspace(custom, [
+      manifest('home', '/'),
+      manifest('labs', '/labs', '/teaching/labs'),
+      manifest('admin', '/admin/audit'),
+    ]);
+
+    expect(workspace.sections.flatMap((section) => section.links.map((link) => [link.label, link.path]))).toEqual([
+      ['Home', '/'],
+      ['My labs', '/labs'],
+      ['Build labs', '/teaching/labs'],
+      ['Audit log', '/admin/audit'],
+    ]);
+  });
+
   it('keeps_the_role_menu_order_and_labels_for_entries_the_web_app_can_open', () => {
     const workspace = buildWorkspace(nav, [
       manifest('queue', '/experiments'),

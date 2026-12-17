@@ -50,6 +50,9 @@ describe('navigation map', () => {
           'Settings',
           'Audit log',
           'Research',
+          'AI chat',
+          'My account',
+          'Grading',
         ],
       ],
       ['Advanced', ['Cluster console', 'Role permissions', 'Connections', 'Features']],
@@ -86,10 +89,10 @@ describe('navigation map', () => {
       ],
     };
 
-    expect(await menuOf(nav)).toEqual([[null, ['Overview', 'AI models', 'Reports', 'Settings']]]);
+    expect(await menuOf(nav)).toEqual([[null, ['Overview', 'AI models', 'Reports', 'Settings', 'My account']]]);
   });
 
-  it('keeps_fine_tuning_and_gpu_time_out_of_a_student_menu_but_gives_a_researcher_fine_tuning', async () => {
+  it('lists_fine_tuning_for_anyone_who_may_open_it_and_never_the_removed_gpu_time_page', async () => {
     const entries = [
       { plugin: 'finetune', path: '/finetune', label: 'Fine-tune' },
       { plugin: 'people', path: '/gpu-hours', label: 'Request GPU hours' },
@@ -101,7 +104,7 @@ describe('navigation map', () => {
     };
     renderStudio({ plugins, nav: student });
     await screen.findByRole('heading', { level: 1, name: /Welcome/ });
-    expect(menu()).toEqual([[null, ['Home', 'My account']]]);
+    expect(menu()).toEqual([[null, ['Home', 'My account', 'Fine-tune a model']]]);
     cleanup();
 
     const researcher: ShellNav = { ...student, person: { display_name: 'Diya Patel', roles: ['Researcher'] } };
