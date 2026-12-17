@@ -1,3 +1,4 @@
+pub(crate) mod gate;
 pub(crate) mod store;
 
 use std::collections::BTreeMap;

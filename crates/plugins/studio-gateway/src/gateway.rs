@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 use studio_ports::inference::{InferenceBackend, ModelId, ModelInfo, ModelKind, Tier};
+use studio_ports::lab_hours::{LabHours, NoLabHours};
 use studio_ports::labs::LabAccess;
 use studio_ports::traces::{ModelTraces, NoTraces};
 use tokio::sync::Mutex;
@@ -12,6 +13,7 @@ use tokio::time::Instant;
 
 use crate::domain::{PerClass, Settings};
 use crate::error::GatewayError;
+use crate::keys::gate::KeyPace;
 use crate::private::{NoPrivateModels, PrivateModels};
 use crate::scheduler::{Limits, Scheduler};
 use crate::store;
@@ -42,6 +44,8 @@ pub struct Gateway {
     pub private: Arc<dyn PrivateModels>,
     pub scheduler: Arc<Scheduler>,
     pub traces: Arc<dyn ModelTraces>,
+    pub key_pace: KeyPace,
+    lab_hours: OnceLock<Arc<dyn LabHours>>,
     settings: RwLock<Option<Settings>>,
     loading: Mutex<()>,
     contexts: RwLock<KnownContexts>,
@@ -71,6 +75,8 @@ impl Gateway {
             labs,
             private,
             traces,
+            key_pace: KeyPace::default(),
+            lab_hours: OnceLock::new(),
             scheduler: Scheduler::new(Limits {
                 capacity: 0,
                 per_user: 0,
@@ -91,6 +97,18 @@ impl Gateway {
         if self.address.set(address).is_err() {
             tracing::warn!("the gateway was given its public address more than once");
         }
+    }
+
+    pub fn read_lab_hours(&self, hours: Arc<dyn LabHours>) {
+        if self.lab_hours.set(hours).is_err() {
+            tracing::warn!("the gateway was given the running labs more than once");
+        }
+    }
+
+    pub fn lab_hours(&self) -> Arc<dyn LabHours> {
+        self.lab_hours
+            .get()
+            .map_or_else(|| Arc::new(NoLabHours) as Arc<dyn LabHours>, Arc::clone)
     }
 
     pub fn address(&self) -> Option<String> {

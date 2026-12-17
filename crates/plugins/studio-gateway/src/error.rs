@@ -7,7 +7,9 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use studio_plugin::Problem;
 use studio_ports::inference::{InferenceError, ModelId, ToolChatError};
+use studio_ports::lab_hours::LabHoursError;
 use studio_ports::labs::LabAccessError;
+use time::OffsetDateTime;
 
 use crate::domain::{
     EmbeddingInputRefused, InvalidKeyName, InvalidLabId, InvalidSettings, PromptOverCap,
@@ -109,6 +111,21 @@ pub enum GatewayError {
     },
     #[error("{0}")]
     Forbidden(String),
+    #[error(
+        "This access key has sent {limit} requests in the last minute, the most each key may send. Try again in {} seconds.", retry_seconds(*retry_after)
+    )]
+    KeyRateLimited { limit: u32, retry_after: Duration },
+    #[error("{message}")]
+    KeyBudgetSpent {
+        message: String,
+        retry_after: Duration,
+    },
+    #[error(
+        "Your access keys are paused while your lab \"{lab}\" is running, because it allows only hints or no AI help. Use the AI help inside the lab instead. Your keys work again when the lab ends at {}.", india_time(*until)
+    )]
+    KeyPausedInLab { lab: String, until: OffsetDateTime },
+    #[error(transparent)]
+    LabHours(#[from] LabHoursError),
 }
 
 impl From<PromptOverCap> for GatewayError {
@@ -210,6 +227,10 @@ impl GatewayError {
             Self::NotAnEmbeddingModel(_) => (StatusCode::BAD_REQUEST, "not_an_embedding_model"),
             Self::OverBudget { .. } => (StatusCode::TOO_MANY_REQUESTS, "budget_exhausted"),
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "not_yours_to_see"),
+            Self::KeyRateLimited { .. } => (StatusCode::TOO_MANY_REQUESTS, "key_rate_limited"),
+            Self::KeyBudgetSpent { .. } => (StatusCode::TOO_MANY_REQUESTS, "key_budget_exhausted"),
+            Self::KeyPausedInLab { .. } => (StatusCode::FORBIDDEN, "key_paused_in_lab"),
+            Self::LabHours(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
         }
     }
 
@@ -223,7 +244,7 @@ impl GatewayError {
                 tracing::error!(error = %self, "an access key could not be generated");
                 "Your access key could not be created. Try again; if it keeps failing, tell the platform administrator.".to_owned()
             }
-            Self::Labs(_) => {
+            Self::Labs(_) | Self::LabHours(_) => {
                 tracing::error!(error = %self, "the labs could not be read");
                 "Your labs could not be checked right now. Try again in a minute.".to_owned()
             }
@@ -237,9 +258,10 @@ impl GatewayError {
 
     fn retry_after(&self) -> Option<u64> {
         match self {
-            Self::QueueFull { retry_after, .. } | Self::OverBudget { retry_after, .. } => {
-                Some(retry_seconds(*retry_after))
-            }
+            Self::QueueFull { retry_after, .. }
+            | Self::OverBudget { retry_after, .. }
+            | Self::KeyRateLimited { retry_after, .. }
+            | Self::KeyBudgetSpent { retry_after, .. } => Some(retry_seconds(*retry_after)),
             Self::InFlight { .. } => Some(1),
             _ => None,
         }
@@ -251,6 +273,11 @@ impl GatewayError {
             _ => None,
         }
     }
+}
+
+fn india_time(at: OffsetDateTime) -> String {
+    let local = at.to_offset(crate::budget::IST);
+    format!("{:02}:{:02} India time", local.hour(), local.minute())
 }
 
 fn retry_seconds(wait: Duration) -> u64 {

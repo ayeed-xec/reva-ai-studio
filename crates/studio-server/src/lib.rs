@@ -14,6 +14,7 @@ pub mod grants;
 mod health;
 pub mod identity;
 pub mod kaggle;
+pub mod lab_hours;
 pub mod live;
 mod not_set_up;
 pub mod notebooks;

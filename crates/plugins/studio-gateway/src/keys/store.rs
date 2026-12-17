@@ -201,6 +201,35 @@ pub async fn standing(
     .await?)
 }
 
+#[derive(Clone, Debug, FromRow)]
+pub struct GateRow {
+    pub role_key: Option<String>,
+    pub role_name: Option<String>,
+    pub daily_tokens: Option<i64>,
+    pub used_today: i64,
+}
+
+pub async fn gate(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    day: Date,
+) -> Result<GateRow, GatewayError> {
+    Ok(sqlx::query_as(
+        "SELECT p.role_key, p.role_name, b.daily_tokens,
+                (SELECT coalesce(sum(d.input_tokens + d.output_tokens), 0)::bigint
+                 FROM gateway_key_usage_daily d
+                 JOIN gateway_access_keys k ON k.id = d.access_key_id
+                 WHERE k.user_id = $1 AND d.day = $2) AS used_today
+         FROM (SELECT $1::uuid AS user_id) asked
+         LEFT JOIN gateway_key_people p ON p.user_id = asked.user_id
+         LEFT JOIN gateway_key_role_budgets b ON b.role_key = p.role_key",
+    )
+    .bind(user.as_uuid())
+    .bind(day)
+    .fetch_one(executor)
+    .await?)
+}
+
 pub async fn tokens_on(
     executor: impl PgExecutor<'_>,
     user: UserId,

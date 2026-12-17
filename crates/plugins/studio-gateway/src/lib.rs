@@ -32,6 +32,7 @@ use studio_plugin::{
     JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
 };
 use studio_ports::inference::InferenceBackend;
+use studio_ports::lab_hours::LabHours;
 use studio_ports::labs::LabAccess;
 use studio_ports::metering::ChatMeter;
 use studio_ports::traces::{ModelTraces, NoTraces};
@@ -94,6 +95,12 @@ impl Gateway {
     #[must_use]
     pub fn served_at(self, studio: &str) -> Self {
         self.shared.serve_at(studio);
+        self
+    }
+
+    #[must_use]
+    pub fn reading_lab_hours(self, hours: Arc<dyn LabHours>) -> Self {
+        self.shared.read_lab_hours(hours);
         self
     }
 

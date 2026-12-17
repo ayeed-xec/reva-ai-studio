@@ -19,12 +19,13 @@ use uuid::Uuid;
 
 use crate::budget;
 use crate::domain::{
-    Grant, LabId, LabToken, ModelContext, Outcome, Priority, PromptRefused, RequestKind,
-    Settings, Source, conversation_tokens, embedding_input_tokens, fit_window_beside,
+    Grant, LabId, LabToken, ModelContext, Outcome, Priority, PromptRefused, RequestKind, Settings,
+    Source, conversation_tokens, embedding_input_tokens, fit_window_beside,
     granted_completion_tokens,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
+use crate::keys::{self, gate::KeyStanding};
 use crate::live;
 use crate::metering::{Draft, MeteredStream, Trace};
 use crate::store::{self, NewLabToken};
@@ -87,6 +88,11 @@ pub async fn answer(
     if uses_tools && grant.lab.is_some() {
         return Err(GatewayError::ToolsNotAllowedInLab);
     }
+    let access_key = access_key_id(pool, credentials.access_key).await?;
+    let key = key_standing(gateway, state, caller, access_key, created).await?;
+    if let Some(key) = &key {
+        grant.priority = key.priority();
+    }
     if let Some(lab) = &grant.lab {
         let standing = ensure_lab_open(gateway, caller, lab, created).await?;
         if !grant.personal
@@ -119,7 +125,7 @@ pub async fn answer(
         kind: RequestKind::Chat,
         source,
         tier: None,
-        access_key: access_key_id(pool, credentials.access_key).await?,
+        access_key,
         hold: None,
         requested: question.requested,
         granted: Some(granted),
@@ -129,6 +135,18 @@ pub async fn answer(
         trace: Trace::new(&gateway.traces, || {
             tools::prompt(&messages, &question.tools)
         }),
+    };
+    let granted = match &key {
+        Some(key) => match keys::gate::spend(gateway, key, prompt_estimate, granted, created) {
+            Ok(granted) => {
+                draft.granted = Some(granted);
+                granted
+            }
+            Err(refusal) => {
+                return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
+            }
+        },
+        None => granted,
     };
     let granted =
         match budget::reserve(state, caller.user(), created, prompt_estimate, granted).await {
@@ -267,9 +285,14 @@ pub async fn embed(
     ensure_model_on(pool, &ask.model).await?;
     ensure_not_withheld(gateway, &ask.model).await?;
     let settings = gateway.settings(pool).await?;
-    let grant = grant(pool, settings, caller.user(), lab_token, created).await?;
+    let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     if let Some(lab) = &grant.lab {
         ensure_lab_open(gateway, caller, lab, created).await?;
+    }
+    let access_key = access_key_id(pool, credentials.access_key).await?;
+    let key = key_standing(gateway, state, caller, access_key, created).await?;
+    if let Some(key) = &key {
+        grant.priority = key.priority();
     }
     let mut draft = Draft {
         state: state.clone(),
@@ -281,7 +304,7 @@ pub async fn embed(
         kind: RequestKind::Embedding,
         source: Source::Embeddings,
         tier: None,
-        access_key: access_key_id(pool, credentials.access_key).await?,
+        access_key,
         hold: None,
         requested: None,
         granted: None,
@@ -292,6 +315,11 @@ pub async fn embed(
             serde_json::to_string(&ask.inputs).unwrap_or_default()
         }),
     };
+    if let Some(key) = &key
+        && let Err(refusal) = keys::gate::spend(gateway, key, estimate, NonZeroU32::MIN, created)
+    {
+        return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
+    }
     match budget::reserve(state, caller.user(), created, estimate, NonZeroU32::MIN).await {
         Ok(budgeted) => draft.hold = budgeted.hold,
         Err(refusal) => {
@@ -339,6 +367,21 @@ pub async fn embed(
         prompt_tokens,
         queue_wait,
     })
+}
+
+async fn key_standing(
+    gateway: &Gateway,
+    state: &PluginState,
+    caller: &Caller,
+    access_key: Option<Uuid>,
+    now: OffsetDateTime,
+) -> Result<Option<KeyStanding>, GatewayError> {
+    match access_key {
+        Some(key) => Ok(Some(
+            keys::gate::standing(gateway, state, caller.user(), key, now).await?,
+        )),
+        None => Ok(None),
+    }
 }
 
 #[derive(Clone, Copy, Default)]
