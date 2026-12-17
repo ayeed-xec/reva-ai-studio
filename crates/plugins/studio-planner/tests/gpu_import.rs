@@ -443,7 +443,7 @@ async fn an_unassigned_gpu_can_be_made_a_lab_gpu_later() -> TestResult {
         audits_like(
             pool,
             admin.id,
-            "%made 4 shares on GPU gpu-b-g0 from the settings"
+            "%made 4 shares on GPU gpu-b-g0 as the planning settings say"
         )
         .await?,
         1

@@ -330,7 +330,7 @@ pub async fn edit(
     if let Some(sizes) = &assigned {
         write_shares(&mut transaction, id, sizes).await?;
         notes.push(format!(
-            "made {} shares on GPU {id} from the settings",
+            "made {} shares on GPU {id} as the planning settings say",
             sizes.len()
         ));
     }
