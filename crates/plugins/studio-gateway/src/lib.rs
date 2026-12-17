@@ -104,6 +104,33 @@ impl Gateway {
     }
 }
 
+fn key_routes(routes: Routes, shared: Extension<Arc<Shared>>) -> Routes {
+    routes
+        .route(
+            "/access-keys",
+            USE,
+            get(keys_http::mine).post(keys_http::create),
+        )
+        .route("/access-keys/{id}", USE, delete(keys_http::revoke_mine))
+        .route(
+            "/access-keys/guide",
+            USE,
+            get(keys_http::guide).layer(shared),
+        )
+        .route(
+            "/access-keys/settings",
+            CONFIGURE,
+            get(keys_http::settings).put(keys_http::save_settings),
+        )
+        .route("/access-keys/all", CONFIGURE, get(keys_http::everyone))
+        .route("/access-keys/usage", CONFIGURE, get(keys_http::usage))
+        .route(
+            "/access-keys/{id}/revoke",
+            CONFIGURE,
+            post(keys_http::revoke_any),
+        )
+}
+
 impl Plugin for Gateway {
     fn id(&self) -> &'static str {
         "gateway"
@@ -131,7 +158,7 @@ impl Plugin for Gateway {
 
     fn routes(&self) -> Routes {
         let shared = Extension(Arc::clone(&self.shared));
-        Routes::new()
+        let routes = Routes::new()
             .route("/v1/models", USE, get(openai::models).layer(shared.clone()))
             .route(
                 "/v1/chat/completions",
@@ -151,29 +178,6 @@ impl Plugin for Gateway {
                     .layer(shared.clone()),
             )
             .route("/tokens/{id}", USE, delete(http::revoke_token))
-            .route(
-                "/access-keys",
-                USE,
-                get(keys_http::mine).post(keys_http::create),
-            )
-            .route("/access-keys/{id}", USE, delete(keys_http::revoke_mine))
-            .route(
-                "/access-keys/guide",
-                USE,
-                get(keys_http::guide).layer(shared.clone()),
-            )
-            .route(
-                "/access-keys/settings",
-                CONFIGURE,
-                get(keys_http::settings).put(keys_http::save_settings),
-            )
-            .route("/access-keys/all", CONFIGURE, get(keys_http::everyone))
-            .route("/access-keys/usage", CONFIGURE, get(keys_http::usage))
-            .route(
-                "/access-keys/{id}/revoke",
-                CONFIGURE,
-                post(keys_http::revoke_any),
-            )
             .route(
                 "/access-keys/holders",
                 CONFIGURE,
@@ -245,7 +249,8 @@ impl Plugin for Gateway {
                 CONFIGURE,
                 post(budget_http::lift),
             )
-            .route("/warm-up", CONFIGURE, post(http::warm_up))
+            .route("/warm-up", CONFIGURE, post(http::warm_up));
+        key_routes(routes, shared)
     }
 
     fn nav(&self) -> &'static [NavEntry] {

@@ -821,11 +821,11 @@ pub async fn save_settings(
     let at = state.clock.now();
     let mut transaction = state.db.pool().begin().await?;
     let before = store::rules(&mut *transaction).await?;
-    let roles = store::role_budgets(&mut *transaction).await?;
+    let budgets = store::role_budgets(&mut *transaction).await?;
     let mut changes = rule_changes(&before, &rules);
     store::save_rules(&mut *transaction, &rules, by, at).await?;
     for wanted in &change.role_budgets {
-        let Some(known) = roles.iter().find(|role| role.role == wanted.role) else {
+        let Some(known) = budgets.iter().find(|role| role.role == wanted.role) else {
             return Err(InvalidSettings(format!(
                 "There is no role with the key {:?}. Reload the page and try again.",
                 wanted.role
