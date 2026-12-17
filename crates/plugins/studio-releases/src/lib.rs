@@ -11,6 +11,8 @@ use studio_plugin::{Permission, Plugin, Routes};
 
 pub const VIEW: Permission = Permission::new("releases.view");
 
+pub const PERMISSIONS: &[Permission] = &[VIEW];
+
 const BUNDLED: &str = include_str!("../releases.toml");
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -70,7 +72,7 @@ impl Plugin for Releases {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[VIEW]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

@@ -36,6 +36,20 @@ pub const ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request"
 pub const APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
 pub const TEACH: Permission = Permission::new("people.teach");
 
+pub const PERMISSIONS: &[Permission] = &[
+    LIST_USERS,
+    MANAGE_COHORTS,
+    VIEW_OWN_COHORTS,
+    VIEW_ROSTER,
+    IMPORT_ROSTER,
+    LIST_FACULTY,
+    REQUEST_COMPUTE,
+    REQUEST_BATCH,
+    ENDORSE_REQUEST,
+    APPROVE_REQUEST,
+    TEACH,
+];
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct People {
     cluster_access: bool,
@@ -69,19 +83,7 @@ impl Plugin for People {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[
-            LIST_USERS,
-            MANAGE_COHORTS,
-            VIEW_OWN_COHORTS,
-            VIEW_ROSTER,
-            IMPORT_ROSTER,
-            LIST_FACULTY,
-            REQUEST_COMPUTE,
-            REQUEST_BATCH,
-            ENDORSE_REQUEST,
-            APPROVE_REQUEST,
-            TEACH,
-        ]
+        PERMISSIONS
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {

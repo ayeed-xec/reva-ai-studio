@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::budget;
-use crate::domain::{Outcome, Priority, RequestKind, Source, estimated_tokens};
+use crate::domain::{Outcome, Priority, RequestKind, Source, conversation_tokens, fit_window};
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
 use crate::metering::{Draft, MeteredStream, Trace, chat_prompt};
@@ -35,6 +36,9 @@ fn refused(error: GatewayError) -> MeteringError {
             retry_after,
         },
         GatewayError::Inference(error) => MeteringError::Inference(error),
+        GatewayError::PromptOverCap { .. } | GatewayError::PromptOverContext { .. } => {
+            MeteringError::PromptTooLong(error.to_string())
+        }
         other => MeteringError::Unavailable(other.to_string()),
     }
 }
@@ -64,11 +68,17 @@ impl ChatMeter<PluginState> for GatewayMeter {
                 .unwrap_or(settings.playground_caps);
             request.max_tokens = request.max_tokens.min(caps.completion_tokens);
         }
-        let prompt_estimate = request
-            .messages
-            .iter()
-            .map(|message| estimated_tokens(&message.content))
-            .fold(0, u32::saturating_add);
+        let context = self.gateway.context_of(&[chat.tier], &request.model).await;
+        let (messages, max_tokens) = fit_window(
+            std::mem::take(&mut request.messages),
+            NonZeroU32::MAX,
+            context,
+            request.max_tokens,
+        )
+        .map_err(|refusal| refused(refusal.into()))?;
+        request.messages = messages;
+        request.max_tokens = max_tokens;
+        let prompt_estimate = conversation_tokens(&request.messages);
         let mut draft = Draft {
             state: state.clone(),
             id: Uuid::now_v7(),

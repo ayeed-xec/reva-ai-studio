@@ -15,6 +15,9 @@ const MAX_QUEUE_BUDGET_SECONDS: u32 = 300;
 const MAX_PROMPT_TOKENS: u32 = 131_072;
 const MAX_COMPLETION_TOKENS: u32 = 70_000;
 const CHARACTERS_PER_TOKEN: u32 = 4;
+const PROMPT_MARGIN_DIVISOR: u32 = 4;
+const TOKENS_PER_MESSAGE: u32 = 8;
+pub const LEAST_ANSWER_TOKENS: u32 = 256;
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type,
@@ -442,6 +445,115 @@ pub fn fit_conversation(
     Ok(messages)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the conversation is about {estimated} tokens, which leaves no room for an answer in the {context} tokens the model reads at once"
+)]
+pub struct PromptOverContext {
+    pub estimated: u32,
+    pub context: NonZeroU32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PromptRefused {
+    #[error(transparent)]
+    OverCap(#[from] PromptOverCap),
+    #[error(transparent)]
+    OverContext(#[from] PromptOverContext),
+}
+
+pub fn prompt_allowance(estimated: u32, messages: usize) -> u32 {
+    let per_message = u32::try_from(messages)
+        .unwrap_or(u32::MAX)
+        .saturating_mul(TOKENS_PER_MESSAGE);
+    estimated
+        .saturating_add(estimated.div_ceil(PROMPT_MARGIN_DIVISOR))
+        .saturating_add(per_message)
+}
+
+pub fn answer_room(context: NonZeroU32, estimated: u32, messages: usize) -> u32 {
+    context
+        .get()
+        .saturating_sub(prompt_allowance(estimated, messages))
+}
+
+pub fn fit_answer(
+    granted: NonZeroU32,
+    context: Option<NonZeroU32>,
+    estimated: u32,
+    messages: usize,
+) -> Result<NonZeroU32, PromptOverContext> {
+    let Some(context) = context else {
+        return Ok(granted);
+    };
+    let room = answer_room(context, estimated, messages);
+    let least = granted.get().min(LEAST_ANSWER_TOKENS);
+    match NonZeroU32::new(room) {
+        Some(room) if room.get() >= least => Ok(granted.min(room)),
+        _ => Err(PromptOverContext { estimated, context }),
+    }
+}
+
+pub fn fit_window(
+    messages: Vec<ChatMessage>,
+    cap: NonZeroU32,
+    context: Option<NonZeroU32>,
+    granted: NonZeroU32,
+) -> Result<(Vec<ChatMessage>, NonZeroU32), PromptRefused> {
+    let mut messages = fit_conversation(messages, cap)?;
+    let mut estimated = conversation_tokens(&messages);
+    loop {
+        match fit_answer(granted, context, estimated, messages.len()) {
+            Ok(answer) => return Ok((messages, answer)),
+            Err(over) => {
+                let last = messages.len().saturating_sub(1);
+                let oldest_turn = messages
+                    .iter()
+                    .enumerate()
+                    .position(|(index, message)| message.role != Role::System && index < last)
+                    .ok_or(over)?;
+                let dropped = messages.remove(oldest_turn);
+                estimated = estimated.saturating_sub(estimated_tokens(&dropped.content));
+            }
+        }
+    }
+}
+
+pub fn conversation_tokens(messages: &[ChatMessage]) -> u32 {
+    messages
+        .iter()
+        .map(|message| estimated_tokens(&message.content))
+        .fold(0, u32::saturating_add)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ModelContext {
+    pub model: String,
+    pub tokens: NonZeroU32,
+}
+
+pub fn caps_warning(name: &str, caps: Caps, context: &ModelContext) -> Option<String> {
+    let together = caps
+        .prompt_tokens
+        .get()
+        .saturating_add(caps.completion_tokens.get());
+    if together <= context.tokens.get() {
+        return None;
+    }
+    let room = answer_room(context.tokens, caps.prompt_tokens.get(), 1);
+    let outcome = if room < LEAST_ANSWER_TOKENS {
+        "A request whose prompt fills the prompt cap leaves no room for an answer: the gateway first leaves out earlier turns, and refuses the request as too long if that is not enough.".to_owned()
+    } else {
+        format!(
+            "Answers are shortened to fit: a request whose prompt fills the prompt cap gets an answer of at most about {room} tokens, and the full answer cap only when the prompt is short."
+        )
+    };
+    Some(format!(
+        "The {name} prompt cap ({}) and answer cap ({}) add up to {together} tokens, more than the {} tokens {} reads at once. {outcome}",
+        caps.prompt_tokens, caps.completion_tokens, context.tokens, context.model
+    ))
+}
+
 pub fn estimated_wait(position: usize, usable_slots: u32, mean_service: Duration) -> Duration {
     let slots = usize::try_from(usable_slots.max(1)).unwrap_or(usize::MAX);
     let rounds = u32::try_from(position.div_ceil(slots)).unwrap_or(u32::MAX);
@@ -498,4 +610,160 @@ pub fn embedding_input_tokens(inputs: &[String]) -> Result<u32, EmbeddingInputRe
         total = total.saturating_add(estimated);
     }
     Ok(total)
+}
+
+#[cfg(test)]
+mod context_tests {
+    use std::num::NonZeroU32;
+
+    use studio_ports::inference::{ChatMessage, Role};
+
+    use super::{
+        Caps, ModelContext, PromptOverContext, PromptRefused, answer_room, caps_warning,
+        fit_answer, fit_window,
+    };
+
+    const CONTEXT: NonZeroU32 = NonZeroU32::MIN.saturating_add(131_071);
+    const CAP: NonZeroU32 = NonZeroU32::MIN.saturating_add(69_999);
+
+    fn tokens(value: u32) -> NonZeroU32 {
+        NonZeroU32::new(value).unwrap_or(NonZeroU32::MIN)
+    }
+
+    fn message(role: Role, estimated_tokens: usize) -> ChatMessage {
+        ChatMessage {
+            role,
+            content: "x".repeat(estimated_tokens * 4),
+            images: Vec::new(),
+        }
+    }
+
+    fn context() -> ModelContext {
+        ModelContext {
+            model: "served-chat".to_owned(),
+            tokens: CONTEXT,
+        }
+    }
+
+    #[test]
+    fn a_short_prompt_keeps_the_whole_answer_cap_of_seventy_thousand() {
+        assert_eq!(fit_answer(CAP, Some(CONTEXT), 20, 1), Ok(CAP));
+    }
+
+    #[test]
+    fn a_prompt_of_seventy_thousand_tokens_shortens_the_answer_to_what_fits() {
+        let granted = fit_answer(CAP, Some(CONTEXT), 70_000, 1);
+
+        assert_eq!(granted, Ok(tokens(131_072 - 70_000 - 17_500 - 8)));
+        assert!(granted.is_ok_and(|granted| 70_000 + granted.get() < CONTEXT.get()));
+    }
+
+    #[test]
+    fn a_prompt_near_the_context_gets_the_little_room_that_is_left() {
+        let granted = fit_answer(CAP, Some(CONTEXT), 104_000, 1);
+
+        assert_eq!(granted, Ok(tokens(131_072 - 104_000 - 26_000 - 8)));
+    }
+
+    #[test]
+    fn a_prompt_that_leaves_too_little_room_is_refused_as_too_long() {
+        assert_eq!(
+            fit_answer(CAP, Some(CONTEXT), 104_800, 1),
+            Err(PromptOverContext {
+                estimated: 104_800,
+                context: CONTEXT,
+            })
+        );
+    }
+
+    #[test]
+    fn a_small_answer_asked_for_still_fits_in_little_room() {
+        assert_eq!(answer_room(CONTEXT, 104_800, 1), 64);
+        assert_eq!(
+            fit_answer(tokens(50), Some(CONTEXT), 104_800, 1),
+            Ok(tokens(50))
+        );
+    }
+
+    #[test]
+    fn an_unknown_context_leaves_the_answer_cap_alone() {
+        assert_eq!(fit_answer(CAP, None, 200_000, 1), Ok(CAP));
+    }
+
+    #[test]
+    fn earlier_turns_are_left_out_before_a_prompt_is_refused_for_the_context() {
+        let messages = vec![
+            message(Role::System, 10),
+            message(Role::User, 70_000),
+            message(Role::Assistant, 40_000),
+            message(Role::User, 1_000),
+        ];
+
+        let fitted = fit_window(messages, CONTEXT, Some(CONTEXT), CAP);
+
+        let roles = fitted
+            .as_ref()
+            .map(|(kept, _)| kept.iter().map(|message| message.role).collect::<Vec<_>>());
+        assert_eq!(roles, Ok(vec![Role::System, Role::Assistant, Role::User]));
+        assert_eq!(fitted.map(|(_, granted)| granted), Ok(CAP));
+    }
+
+    #[test]
+    fn a_single_message_too_long_for_the_context_is_refused() {
+        let refused = fit_window(
+            vec![message(Role::User, 105_000)],
+            CONTEXT,
+            Some(CONTEXT),
+            CAP,
+        );
+
+        assert!(matches!(refused, Err(PromptRefused::OverContext(_))));
+    }
+
+    #[test]
+    fn caps_that_fit_the_context_bring_no_warning() {
+        let caps = Caps {
+            prompt_tokens: tokens(32_768),
+            completion_tokens: tokens(8_192),
+        };
+
+        assert_eq!(caps_warning("lab", caps, &context()), None);
+    }
+
+    #[test]
+    fn caps_of_seventy_thousand_each_warn_that_answers_are_shortened() {
+        let caps = Caps {
+            prompt_tokens: CAP,
+            completion_tokens: CAP,
+        };
+
+        let warning = caps_warning("lab", caps, &context()).unwrap_or_default();
+
+        assert!(
+            warning.contains(
+                "add up to 140000 tokens, more than the 131072 tokens served-chat reads at once"
+            ),
+            "{warning}"
+        );
+        assert!(warning.contains("at most about 43564 tokens"), "{warning}");
+    }
+
+    #[test]
+    fn a_prompt_cap_as_large_as_the_context_warns_that_long_prompts_are_refused() {
+        let caps = Caps {
+            prompt_tokens: CONTEXT,
+            completion_tokens: CAP,
+        };
+
+        let warning = caps_warning("playground", caps, &context()).unwrap_or_default();
+
+        assert!(
+            warning.starts_with("The playground prompt cap (131072)"),
+            "{warning}"
+        );
+        assert!(
+            warning.contains("refuses the request as too long"),
+            "{warning}"
+        );
+    }
 }

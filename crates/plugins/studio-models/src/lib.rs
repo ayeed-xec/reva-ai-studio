@@ -38,6 +38,8 @@ use crate::service::Desk;
 pub const OWN: Permission = Permission::new("models.own");
 pub const REVIEW: Permission = Permission::new("models.review");
 
+pub const PERMISSIONS: &[Permission] = &[OWN, REVIEW];
+
 pub const STUDENT_PUBLISHING: PolicyField = PolicyField::flag(
     "models.student_publishing",
     "Researchers can ask to share their models with students",
@@ -117,7 +119,7 @@ impl Plugin for Models {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[OWN, REVIEW]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

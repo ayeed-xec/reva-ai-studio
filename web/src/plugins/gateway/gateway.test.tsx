@@ -34,14 +34,20 @@ const queue: Schemas['GatewayQueue'] = {
   },
 };
 
-const settings: Schemas['GatewaySettings'] = {
+const settings: Schemas['GatewaySettingsView'] = {
   max_in_flight: 64,
   per_user_in_flight: 1,
   queue_budget_seconds: 20,
   slots: { live_class: 64, graded_work: 48, tutor: 16, playground: 4 },
   lab_caps: { prompt_tokens: 512, completion_tokens: 128 },
   playground_caps: { prompt_tokens: 512, completion_tokens: 128 },
+  model_context: { model: 'reva-student-chat', tokens: 131_072 },
+  lab_caps_warning: null,
+  playground_caps_warning: null,
 };
+
+const labCapsWarning =
+  'The lab prompt cap (70000) and answer cap (70000) add up to 140000 tokens, more than the 131072 tokens reva-student-chat reads at once. Answers are shortened to fit: a request whose prompt fills the prompt cap gets an answer of at most about 43564 tokens, and the full answer cap only when the prompt is short.';
 
 const usage: Schemas['GatewayUsage'] = {
   since: '2026-12-01T09:00:00Z',
@@ -154,7 +160,7 @@ describe('model gateway', () => {
       ...serveGateway(),
       http.put('*/api/gateway/settings', async ({ request }) => {
         saved = await request.json();
-        return HttpResponse.json(saved as object);
+        return HttpResponse.json({ ...settings, ...(saved as object) });
       }),
     );
     const { user } = renderStudio({ plugins, nav: adminNav, path });
@@ -166,6 +172,74 @@ describe('model gateway', () => {
 
     expect(await screen.findByText('Gateway settings saved. New requests use them at once.')).toBeInTheDocument();
     expect(saved).toMatchObject({ slots: { playground: 8 } });
+  });
+
+  it('names_the_model_context_and_warns_of_nothing_while_the_caps_fit', async () => {
+    server.use(...serveGateway());
+    renderStudio({ plugins, nav: adminNav, path });
+
+    expect(
+      await screen.findByText(/reva-student-chat reads 131072 tokens at once, prompt and answer together/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/add up to/)).not.toBeInTheDocument();
+  });
+
+  it('shows_what_happens_when_saved_caps_exceed_the_model_context', async () => {
+    server.use(
+      http.get('*/api/gateway/settings', () =>
+        HttpResponse.json({
+          ...settings,
+          lab_caps: { prompt_tokens: 70_000, completion_tokens: 70_000 },
+          lab_caps_warning: labCapsWarning,
+        }),
+      ),
+      ...serveGateway(),
+    );
+    renderStudio({ plugins, nav: adminNav, path });
+
+    const warning = await screen.findByText(labCapsWarning);
+    expect(warning).toHaveAttribute('role', 'status');
+    expect(warning.closest('fieldset')).toBe(screen.getByRole('group', { name: 'Default caps for labs' }));
+  });
+
+  it('warns_while_editing_caps_that_add_up_to_more_than_the_model_context', async () => {
+    server.use(...serveGateway());
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    const prompt = await screen.findByRole('spinbutton', { name: 'Playground prompt cap (tokens)' });
+    await user.clear(prompt);
+    await user.type(prompt, '70000');
+    const answer = screen.getByRole('spinbutton', { name: 'Playground answer cap (tokens)' });
+    await user.clear(answer);
+    await user.type(answer, '70000');
+
+    const warning = screen.getByText(
+      'The prompt cap and answer cap add up to 140000 tokens, more than the 131072 tokens reva-student-chat reads at once. Answers will be shortened to fit what each prompt leaves; save to see how short they can get.',
+    );
+    expect(warning).toHaveAttribute('role', 'status');
+    expect(warning.closest('fieldset')).toBe(screen.getByRole('group', { name: 'Lab limits in the playground' }));
+
+    await user.clear(answer);
+    await user.type(answer, '8192');
+
+    expect(screen.queryByText(/add up to/)).not.toBeInTheDocument();
+  });
+
+  it('says_the_caps_are_not_checked_when_the_model_context_is_unknown', async () => {
+    server.use(
+      http.get('*/api/gateway/settings', () =>
+        HttpResponse.json({
+          ...settings,
+          model_context: null,
+          lab_caps: { prompt_tokens: 70_000, completion_tokens: 70_000 },
+        }),
+      ),
+      ...serveGateway(),
+    );
+    renderStudio({ plugins, nav: adminNav, path });
+
+    expect(await screen.findByText(/so these caps are not checked against it/)).toBeInTheDocument();
+    expect(screen.queryByText(/add up to/)).not.toBeInTheDocument();
   });
 
   it('shows_why_the_settings_were_refused', async () => {

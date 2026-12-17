@@ -37,6 +37,8 @@ pub const RUN_RESEARCH: Permission = Permission::new("finetune.run_research");
 pub const OPEN_LAB_WINDOW: Permission = Permission::new("finetune.open_lab_window");
 pub const INSPECT_JOBS: Permission = Permission::new("finetune.inspect_jobs");
 
+pub const PERMISSIONS: &[Permission] = &[RUN, RUN_RESEARCH, OPEN_LAB_WINDOW, INSPECT_JOBS];
+
 pub const CLASS_BATCHES: PolicyField = PolicyField::batches(
     "finetune.class_batches",
     "Batches that may use class fine-tuning",
@@ -85,7 +87,7 @@ impl Plugin for Finetune {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[RUN, RUN_RESEARCH, OPEN_LAB_WINDOW, INSPECT_JOBS]
+        PERMISSIONS
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {

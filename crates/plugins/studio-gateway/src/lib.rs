@@ -45,6 +45,14 @@ pub const CONFIGURE: Permission = Permission::new("gateway.configure");
 pub const USE_RESEARCH_MODELS: Permission = Permission::new("gateway.use_research_models");
 pub const VIEW_OWN_USAGE: Permission = Permission::new("gateway.view_own_usage");
 pub const VIEW_BATCH_USAGE: Permission = Permission::new("gateway.view_batch_usage");
+
+pub const PERMISSIONS: &[Permission] = &[
+    USE,
+    CONFIGURE,
+    USE_RESEARCH_MODELS,
+    VIEW_OWN_USAGE,
+    VIEW_BATCH_USAGE,
+];
 pub use budget::ENFORCE_BUDGETS;
 
 pub struct Gateway {
@@ -102,13 +110,7 @@ impl Plugin for Gateway {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[
-            USE,
-            CONFIGURE,
-            USE_RESEARCH_MODELS,
-            VIEW_OWN_USAGE,
-            VIEW_BATCH_USAGE,
-        ]
+        PERMISSIONS
     }
 
     fn scoped_permissions(&self) -> &'static [Permission] {

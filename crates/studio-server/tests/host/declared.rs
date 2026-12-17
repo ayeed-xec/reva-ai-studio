@@ -8,8 +8,10 @@ use serde_json::Value;
 use studio_auth::roles;
 use studio_auth::sealed::SealedSecrets;
 use studio_db::TestDb;
+use studio_plugin::Plugin;
 use studio_server::adapters::{OneDriveLink, Ports, optional_plugins};
 use studio_server::config::Config;
+use studio_server::identity;
 use studio_server::registry::{self, Registry};
 use uuid::Uuid;
 
@@ -140,6 +142,12 @@ fn cluster_token() -> Result<PathBuf, Box<dyn std::error::Error>> {
 }
 
 async fn every_plugin(database: &TestDb) -> Result<Registry, Box<dyn std::error::Error>> {
+    Ok(Registry::new(every_available(database).await?)?)
+}
+
+async fn every_available(
+    database: &TestDb,
+) -> Result<Vec<Box<dyn Plugin>>, Box<dyn std::error::Error>> {
     let token = cluster_token()?;
     let text = EVERY_PLUGIN.replace("__TOKEN__", &token.display().to_string());
     let mut config = Config::parse(&text, Path::new("studio.toml"))?;
@@ -164,9 +172,24 @@ async fn every_plugin(database: &TestDb) -> Result<Registry, Box<dyn std::error:
         },
     )?);
     fs::remove_file(key)?;
-    let registry = Registry::new(available);
     fs::remove_file(token)?;
-    Ok(registry?)
+    Ok(available)
+}
+
+fn production_plugins() -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/k8s/studio.toml");
+    let text = fs::read_to_string(path)?;
+    let table: toml::Table = toml::from_str(&text)?;
+    let enabled = table
+        .get("plugins")
+        .and_then(|plugins| plugins.get("enabled"))
+        .and_then(toml::Value::as_array)
+        .ok_or("deploy/k8s/studio.toml enables no plugins")?;
+    Ok(enabled
+        .iter()
+        .filter_map(toml::Value::as_str)
+        .map(str::to_owned)
+        .collect())
 }
 
 #[tokio::test]
@@ -177,6 +200,69 @@ async fn every_permission_a_built_in_role_grants_is_declared_by_a_plugin() -> Te
     let unknown = roles::unknown_permissions(database.db().pool(), &registry.catalogue()).await?;
 
     assert_eq!(unknown, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_built_in_table_lists_every_plugin_with_the_permissions_it_declares() -> TestResult {
+    let database = TestDb::new().await?;
+    let registry = every_plugin(&database).await?;
+
+    let declared: BTreeSet<(&str, Vec<&str>)> = registry
+        .plugins()
+        .map(|plugin| {
+            (
+                plugin.id(),
+                plugin.permissions().iter().map(|p| p.name()).collect(),
+            )
+        })
+        .collect();
+    let table: BTreeSet<(&str, Vec<&str>)> = registry::BUILT_IN
+        .iter()
+        .map(|(id, permissions)| (*id, permissions.iter().map(|p| p.name()).collect()))
+        .collect();
+
+    assert_eq!(table, declared);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_shipped_roles_warn_of_nothing_with_the_production_plugins() -> TestResult {
+    let database = TestDb::new().await?;
+    let enabled = production_plugins()?;
+    let registry = Registry::enabled(every_available(&database).await?, &enabled)?;
+
+    let grants = identity::undeclared_grants(database.db().pool(), &registry.catalogue()).await?;
+
+    assert_eq!(grants.unknown, Vec::<String>::new());
+    let owners: Vec<Option<&str>> = grants
+        .turned_off
+        .iter()
+        .map(|name| registry::built_in_plugin_declaring(name))
+        .collect();
+    assert!(
+        owners
+            .iter()
+            .all(|owner| owner.is_some_and(|id| !enabled.iter().any(|on| on == id)))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_granted_permission_no_built_in_plugin_declares_still_warns() -> TestResult {
+    let database = TestDb::new().await?;
+    let registry = Registry::enabled(every_available(&database).await?, &production_plugins()?)?;
+    sqlx::query(
+        "INSERT INTO role_permissions (role_id, permission) \
+         SELECT id, 'ghost.haunt' FROM roles WHERE key = 'admin'",
+    )
+    .execute(database.db().pool())
+    .await?;
+
+    let grants = identity::undeclared_grants(database.db().pool(), &registry.catalogue()).await?;
+
+    assert_eq!(grants.unknown, ["ghost.haunt"]);
+    assert!(!grants.turned_off.iter().any(|name| name == "ghost.haunt"));
     Ok(())
 }
 

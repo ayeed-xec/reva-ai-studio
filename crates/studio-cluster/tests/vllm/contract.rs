@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+
 use studio_ports::contract::inference::{InferenceFixture, run};
 use studio_ports::inference::{InferenceBackend, ModelKind, Tier};
 
@@ -114,5 +116,20 @@ async fn lists_the_default_model_first() -> TestResult {
     let first = router.models(Tier::Student).await?.remove(0);
 
     assert_eq!(first.id.to_string(), "student-embed");
+    Ok(())
+}
+
+#[tokio::test]
+async fn reads_how_many_tokens_each_model_reads_at_once_from_the_router() -> TestResult {
+    let (_mock, router) = started(|_| {}).await?;
+
+    let contexts: Vec<Option<u32>> = router
+        .models(Tier::Student)
+        .await?
+        .into_iter()
+        .map(|info| info.context_tokens.map(NonZeroU32::get))
+        .collect();
+
+    assert_eq!(contexts, [Some(8192), Some(8192)]);
     Ok(())
 }

@@ -22,6 +22,8 @@ use studio_ports::metering::ChatMeter;
 use studio_ports::roster::Roster;
 
 pub const USE: Permission = Permission::new("chat.use");
+
+pub const PERMISSIONS: &[Permission] = &[USE];
 const USE_RESEARCH_MODELS: Permission = Permission::new("gateway.use_research_models");
 
 pub struct Chat {
@@ -127,7 +129,7 @@ impl Plugin for Chat {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[USE]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

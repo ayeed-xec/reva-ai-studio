@@ -2,6 +2,7 @@ mod access;
 mod access_keys;
 mod budgets;
 mod class_session;
+mod context;
 mod embeddings;
 mod fairness;
 mod lab_access;

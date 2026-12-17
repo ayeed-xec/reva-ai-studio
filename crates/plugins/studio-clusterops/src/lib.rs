@@ -36,6 +36,8 @@ pub const READ: Permission = Permission::new("clusterops.read");
 pub const WRITE: Permission = Permission::new("clusterops.write");
 pub const HIGH_RISK: Permission = Permission::new("clusterops.high_risk");
 
+pub const PERMISSIONS: &[Permission] = &[READ, WRITE, HIGH_RISK];
+
 pub struct Clusterops {
     console: SharedConsole,
 }
@@ -112,7 +114,7 @@ impl Plugin for Clusterops {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[READ, WRITE, HIGH_RISK]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

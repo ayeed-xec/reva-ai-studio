@@ -27,6 +27,8 @@ use crate::service::Experiments;
 pub const SUBMIT: Permission = Permission::new("queue.submit");
 pub const APPROVE_WINDOW: Permission = Permission::new("queue.approve_window");
 
+pub const PERMISSIONS: &[Permission] = &[SUBMIT, APPROVE_WINDOW];
+
 pub struct Queue {
     desk: Arc<Experiments>,
 }
@@ -63,7 +65,7 @@ impl Plugin for Queue {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[SUBMIT, APPROVE_WINDOW]
+        PERMISSIONS
     }
 
     fn routes(&self) -> Routes {

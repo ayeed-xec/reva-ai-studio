@@ -5629,11 +5629,11 @@
         "operationId": "getGatewaySettings",
         "responses": {
           "200": {
-            "description": "Limits, slots per class and default caps.",
+            "description": "Limits, slots per class and default caps, with the model context they are checked against.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewaySettings"
+                  "$ref": "#/components/schemas/GatewaySettingsView"
                 }
               }
             }
@@ -5654,11 +5654,11 @@
         },
         "responses": {
           "200": {
-            "description": "The settings now in force.",
+            "description": "The settings now in force, with the model context they are checked against.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewaySettings"
+                  "$ref": "#/components/schemas/GatewaySettingsView"
                 }
               }
             }
@@ -29824,6 +29824,86 @@
           },
           "playground_caps": {
             "$ref": "#/components/schemas/Caps"
+          }
+        }
+      },
+      "GatewaySettingsView": {
+        "type": "object",
+        "required": [
+          "max_in_flight",
+          "per_user_in_flight",
+          "queue_budget_seconds",
+          "slots",
+          "lab_caps",
+          "playground_caps",
+          "model_context",
+          "lab_caps_warning",
+          "playground_caps_warning"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "max_in_flight": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "per_user_in_flight": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "queue_budget_seconds": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "slots": {
+            "$ref": "#/components/schemas/ClassSlots"
+          },
+          "lab_caps": {
+            "$ref": "#/components/schemas/Caps"
+          },
+          "playground_caps": {
+            "$ref": "#/components/schemas/Caps"
+          },
+          "model_context": {
+            "description": "The served chat model that reads the fewest tokens at once, prompt and answer together; null when the router does not say.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lab_caps_warning": {
+            "description": "What happens to lab requests when the lab prompt cap and answer cap add up to more than the model context; null when they fit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playground_caps_warning": {
+            "description": "What happens to playground requests when the playground prompt cap and answer cap add up to more than the model context; null when they fit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ModelContext": {
+        "type": "object",
+        "required": [
+          "model",
+          "tokens"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       },

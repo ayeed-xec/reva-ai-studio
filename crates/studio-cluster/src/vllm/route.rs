@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use reqwest::{Client, RequestBuilder, StatusCode};
@@ -104,6 +105,7 @@ impl Route {
                         ModelKind::Chat
                     },
                     vision: self.vision_models.contains(&id),
+                    context_tokens: card.max_model_len.and_then(NonZeroU32::new),
                     id,
                 }),
                 Err(refused) => {

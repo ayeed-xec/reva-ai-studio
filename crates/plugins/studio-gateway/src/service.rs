@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{
     ChatMessage, ChatRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
-    ModelId, Thinking, Tier,
+    ModelId, ModelKind, Thinking, Tier,
 };
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
@@ -19,9 +19,9 @@ use uuid::Uuid;
 
 use crate::budget;
 use crate::domain::{
-    AccessKey, Grant, KeyLifetime, KeyName, LabId, LabToken, MAX_ACTIVE_ACCESS_KEYS, Outcome,
-    Priority, RequestKind, Settings, Source, embedding_input_tokens, estimated_tokens,
-    fit_conversation, granted_completion_tokens,
+    AccessKey, Grant, KeyLifetime, KeyName, LabId, LabToken, MAX_ACTIVE_ACCESS_KEYS, ModelContext,
+    Outcome, Priority, RequestKind, Settings, Source, conversation_tokens, embedding_input_tokens,
+    fit_window, granted_completion_tokens,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
@@ -94,13 +94,16 @@ pub async fn answer(
             grant.caps.completion_tokens = tokens;
         }
     }
-    let messages = fit_conversation(question.messages, grant.caps.prompt_tokens)?;
-    let granted = granted_completion_tokens(question.requested, grant.caps.completion_tokens);
+    let tiers = tiers::reachable(caller, lab_token.is_some());
+    let context = model_context(gateway, private.as_deref(), tiers, &question.model).await;
+    let (messages, granted) = fit_window(
+        question.messages,
+        grant.caps.prompt_tokens,
+        context,
+        granted_completion_tokens(question.requested, grant.caps.completion_tokens),
+    )?;
     let id = Uuid::now_v7();
-    let prompt_estimate = messages
-        .iter()
-        .map(|message| estimated_tokens(&message.content))
-        .fold(0, u32::saturating_add);
+    let prompt_estimate = conversation_tokens(&messages);
     let source = chat_source(grant.lab.is_some(), credentials.access_key.is_some());
     let mut draft = Draft {
         state: state.clone(),
@@ -148,7 +151,6 @@ pub async fn answer(
         max_tokens: granted,
         thinking: Thinking::ModelDefault,
     };
-    let tiers = tiers::reachable(caller, lab_token.is_some());
     let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
         if let Some(engine) = private {
             return engine.chat(Tier::Researcher, request).await;
@@ -174,6 +176,24 @@ pub async fn answer(
         granted,
         tokens: MeteredStream::new(tokens, Some(admission.permit), draft, admission.waited),
     })
+}
+
+async fn model_context(
+    gateway: &Gateway,
+    private: Option<&dyn InferenceBackend>,
+    tiers: &[Tier],
+    model: &ModelId,
+) -> Option<NonZeroU32> {
+    let Some(engine) = private else {
+        return gateway.context_of(tiers, model).await;
+    };
+    engine
+        .models(Tier::Researcher)
+        .await
+        .ok()?
+        .into_iter()
+        .find(|info| info.id == *model)?
+        .context_tokens
 }
 
 fn chat_source(lab: bool, access_key: bool) -> Source {
@@ -519,6 +539,32 @@ pub async fn save_settings(
     store::save_settings(pool, &settings, state.clock.now()).await?;
     gateway.apply(settings);
     Ok(settings)
+}
+
+pub async fn smallest_context(
+    gateway: &Gateway,
+    pool: &PgPool,
+) -> Result<Option<ModelContext>, GatewayError> {
+    let off = store::models_off(pool).await?;
+    let Ok(offered) = tiers::offered(
+        &*gateway.inference,
+        &[Tier::Student, Tier::Researcher],
+        &off,
+    )
+    .await
+    else {
+        return Ok(None);
+    };
+    Ok(offered
+        .into_iter()
+        .filter(|(_, model)| model.kind == ModelKind::Chat)
+        .filter_map(|(_, model)| {
+            model.context_tokens.map(|tokens| ModelContext {
+                model: model.id.as_str().to_owned(),
+                tokens,
+            })
+        })
+        .min_by_key(|context| context.tokens))
 }
 
 pub fn lab_token_of(authorization: &str) -> Option<&str> {

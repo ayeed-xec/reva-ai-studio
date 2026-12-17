@@ -175,7 +175,7 @@ async fn chat_streams_tokens_from_the_router_with_the_token_and_the_first_listed
     assert_eq!(tokens, [r#"{"text":"Gradient"}"#, r#"{"text":" descent"}"#]);
     let seen = seen.lock().map_err(|_| "the mock state is poisoned")?;
     assert_eq!(seen.chat_models, ["first-model"]);
-    assert_eq!(seen.authorization.len(), 2);
+    assert_eq!(seen.authorization.len(), 3);
     assert!(
         seen.authorization
             .iter()
