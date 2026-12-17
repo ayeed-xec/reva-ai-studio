@@ -198,7 +198,10 @@ function readChunk(payload: string, onText: (text: string) => void): AnswerEnd |
   if (choice.finish_reason === null) {
     return undefined;
   }
-  return { reason: choice.finish_reason, completionTokens: (parsed as ChatCompletionChunk).usage?.completion_tokens ?? 0 };
+  return {
+    reason: choice.finish_reason === 'length' ? 'length' : 'stop',
+    completionTokens: (parsed as ChatCompletionChunk).usage?.completion_tokens ?? 0,
+  };
 }
 
 function payloadOf(block: string) {

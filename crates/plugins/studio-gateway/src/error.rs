@@ -62,7 +62,7 @@ pub enum GatewayError {
         tools: u32,
     },
     #[error(
-        "Tool calling is not enabled on the model server for {0}. A platform administrator must start the vLLM engine that serves it with --enable-auto-tool-choice and --tool-call-parser (the parser depends on the model). Until then, send the request without tools."
+        "Tool calling is not enabled on the model server for {0}. An administrator turns it on for the engine that serves it (Cluster console, Serving, Tool calling), which starts vLLM with --enable-auto-tool-choice and --tool-call-parser (the parser depends on the model). Until then, send the request without tools."
     )]
     ToolsNotEnabled(ModelId),
     #[error(

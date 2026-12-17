@@ -20,11 +20,9 @@ mod tools;
 mod usage;
 mod usage_http;
 
-use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post, put};
 use sqlx::PgPool;
 use studio_plugin::events::{AccountDisabled, NotebookStopped};
@@ -138,9 +136,7 @@ impl Plugin for Gateway {
             .route(
                 "/v1/chat/completions",
                 USE,
-                post(openai::chat_completions)
-                    .layer::<_, Infallible>(shared.clone())
-                    .layer::<_, Infallible>(DefaultBodyLimit::max(tools::MAX_BODY_BYTES)),
+                openai::chat_route(shared.clone()),
             )
             .route(
                 "/v1/embeddings",

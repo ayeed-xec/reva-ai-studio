@@ -1,12 +1,14 @@
 mod reply;
 mod request;
 
+use std::convert::Infallible;
 use std::sync::Arc;
 
-use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodRouter, post};
 use axum::{Extension, Json};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -211,14 +213,20 @@ fn texts(input: Value) -> Result<Vec<String>, GatewayError> {
     }
 }
 
-pub async fn chat_completions(
+pub fn chat_route(gateway: Extension<Arc<Gateway>>) -> MethodRouter<PluginState> {
+    post(chat_completions)
+        .layer::<_, Infallible>(gateway)
+        .layer::<_, Infallible>(DefaultBodyLimit::max(MAX_BODY_BYTES))
+}
+
+async fn chat_completions(
     Extension(gateway): Extension<Arc<Gateway>>,
     State(state): State<PluginState>,
     caller: Caller,
     headers: HeaderMap,
     body: Result<Json<ChatCompletionBody>, JsonRejection>,
 ) -> Result<Response, OpenAiError> {
-    let Json(body) = body.map_err(unreadable)?;
+    let Json(body) = body.map_err(|rejection| unreadable(&rejection))?;
     let (question, shape) = request::question(body, Limits::of(&state))?;
     let answer =
         service::answer(&gateway, &state, &caller, credentials(&headers), question).await?;
@@ -236,7 +244,7 @@ pub async fn chat_completions(
     Ok(response)
 }
 
-fn unreadable(rejection: JsonRejection) -> GatewayError {
+fn unreadable(rejection: &JsonRejection) -> GatewayError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         return GatewayError::InvalidRequest(format!(
             "The request body is larger than the {} MiB the gateway reads. Send a shorter conversation or fewer tools.",

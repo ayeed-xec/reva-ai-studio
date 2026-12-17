@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{
     Embedding, EmbeddingRequest, InferenceBackend, InferenceError, ModelId, ModelKind, Tier,
-    ToolChatMessage, ToolStreamEvent,
+    ToolChatMessage, ToolStreamEvent, ToolTokenStream,
 };
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
@@ -158,19 +158,7 @@ pub async fn answer(
         question.tools,
         uses_tools,
     );
-    let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
-        if let Some(engine) = private {
-            return ask.send(&*engine, Tier::Researcher).await;
-        }
-        let tier = tiers::serving(&*gateway.inference, tiers, ask.model()).await?;
-        draft.tier = Some(tier);
-        ask.send(&*gateway.inference, tier).await
-    })
-    .await;
-    let started = started
-        .map_err(|_| GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT))
-        .and_then(|started| started);
-    let tokens = match started {
+    let tokens = match begin(gateway, private, tiers, ask, &mut draft).await {
         Ok(tokens) => tokens,
         Err(error) => {
             return Err(draft.ended(Outcome::Failed, admission.waited, error));
@@ -183,6 +171,27 @@ pub async fn answer(
         granted,
         tokens: MeteredStream::new(tokens, Some(admission.permit), draft, admission.waited),
     })
+}
+
+async fn begin(
+    gateway: &Gateway,
+    private: Option<Arc<dyn InferenceBackend>>,
+    tiers: &[Tier],
+    ask: Ask,
+    draft: &mut Draft,
+) -> Result<ToolTokenStream, GatewayError> {
+    let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
+        if let Some(engine) = private {
+            return ask.send(&*engine, Tier::Researcher).await;
+        }
+        let tier = tiers::serving(&*gateway.inference, tiers, ask.model()).await?;
+        draft.tier = Some(tier);
+        ask.send(&*gateway.inference, tier).await
+    })
+    .await;
+    started
+        .map_err(|_| GatewayError::UpstreamTimeout(UPSTREAM_START_LIMIT))
+        .and_then(|started| started)
 }
 
 fn over_the_cap(refused: PromptRefused, tool_tokens: u32) -> GatewayError {

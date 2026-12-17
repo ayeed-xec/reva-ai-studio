@@ -851,6 +851,66 @@ Students and researchers get their model key from the studio only: AI, then Acce
 - Researcher models answer 503 or the list lacks them while student models work: the router user behind `[inference.researcher] token_file` has lost Inference Researcher on the Inference project, or its key expired. Check with `curl -sS -H "Authorization: Bearer $(cat <token_file>)" https://aistudio.reva.edu.in/researcher/v1/models`: 401 or 403 means the key or the role (MiPhi); a list means the studio side.
 - A person's key stops working when they lose `gateway.use` or the key expires; they make a new one on the same page.
 
+### 10.1 Using the API from developer tools
+
+The gateway speaks the OpenAI Chat Completions API at `<public_url>/api/gateway/v1`, tool calling (function calling) included, so coding tools that take an "OpenAI-compatible" provider work with an access key: opencode, the Vercel AI SDK, the OpenAI SDKs, Continue, Cline and others.
+
+What a developer needs:
+
+1. **Base URL**: `https://aistudio.reva.edu.in/api/gateway/v1` (the address shown on **AI, Access keys**).
+2. **An access key**: **AI, Access keys**, **Create a key**. It starts with `studio-key-` and is shown once. Keep it in an environment variable, never in a file that is committed.
+3. **A model name**: one of the names on **AI, Available models**, or from `GET /api/gateway/v1/models` with the key.
+
+An opencode example, `opencode.json` in the project or `~/.config/opencode/opencode.json`. The key is read from the environment (`export REVA_STUDIO_KEY=...` in the shell), so the file holds no secret:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "reva-studio": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "REVA AI Studio",
+      "options": {
+        "baseURL": "https://aistudio.reva.edu.in/api/gateway/v1",
+        "apiKey": "{env:REVA_STUDIO_KEY}"
+      },
+      "models": {
+        "<MODEL_NAME>": {
+          "name": "REVA class model",
+          "limit": { "context": 60000, "output": 8192 }
+        }
+      }
+    }
+  }
+}
+```
+
+Replace `<MODEL_NAME>` with the name from **Available models**, and set `limit` to what the gateway allows (below), so the tool compacts its history before the gateway has to refuse it. Then run `opencode` and pick the model with `/models`.
+
+What the gateway accepts on `POST /chat/completions`: `tools` (function tools with a JSON schema), `tool_choice` (`none`, `auto`, `required` or one named function), `parallel_tool_calls`, the roles `system`, `developer` (read as system), `user`, `assistant` (with `tool_calls`) and `tool` (with `tool_call_id`), `content` as text or as a list of text parts, `stream` and `stream_options.include_usage`. Fields it does not use, such as `temperature`, `top_p`, `seed` and `stop`, are accepted and left out. Image parts are refused with a 400 on this route. The model's thinking is never sent to the client, and never becomes part of a tool call.
+
+**MCP servers and skills need nothing else from the server.** They run inside the developer's tool: an MCP server's tools reach the gateway as ordinary function tools, and a skill as ordinary system and tool messages. They only make each request larger, which the limits below are sized for.
+
+What an administrator sets:
+
+- **The model server must have tool calling on.** In the **Cluster console, Serving**, the engine's **Tool calling** column must name a parser; choose it under **Tool calling** on the engine and apply the change. This starts vLLM with `--enable-auto-tool-choice --tool-call-parser hermes`. `hermes` is right for the Qwen family and most others; the parser depends on the model (`llama3_json` for Llama 3, `mistral` for Mistral). Until it is on, a request that offers tools gets a 400 with the code `tool_calling_not_enabled`, which names the two flags; requests without tools keep working.
+- **Prompt and answer caps.** Requests with an access key use the **Playground prompt cap** and **Playground answer cap** on **Administration, Model gateway**. A coding tool sends its instructions and every tool definition with each request, often 10,000 to 30,000 tokens before the conversation starts, and more with MCP servers. With caps meant for a chat box it is refused with `prompt_over_cap`. Set the prompt cap to what the class can afford (for a model that reads 131,072 tokens, 60,000 to 100,000) and the answer cap to 4,096 or more. Tool definitions and tool results count as prompt tokens; the arguments of a tool call count as answer tokens. Token budgets, the per-person request limit and the queue apply as for any other request.
+- **Requests per person at once**, on **Administration, Model gateway**. A coding tool sends more than one request at a time: a title for the session next to the first message, and more with subagents. With 1, the extra request gets a 429 with the code `request_in_flight` and the tool retries it; 3 or 4 avoids that.
+- **Request bounds**, on **Administration, Features**, Model gateway: **Most tools in one API request** (256), **Most tool definition text in one API request** (1024 KiB) and **Most messages in one API request** (4096). A tool name is 1 to 128 letters, digits, underscores, hyphens and dots, which covers MCP names such as `mcp__server__tool`. A tool result is bounded only by the prompt cap and the model's context. One request body may be 16 MiB.
+- **A proxy in front of the studio** must allow these requests: a body of a few MiB and an answer that streams for minutes. The cluster ingress (`deploy/k8s/ingress.yaml`) already does; the rivo nginx file gives this one route a 16 MiB body and a 30-minute read timeout.
+
+Checks, with a key in `REVA_STUDIO_KEY` and a model name in `MODEL`:
+
+```sh
+curl -sS https://aistudio.reva.edu.in/api/gateway/v1/chat/completions \
+  -H "Authorization: Bearer $REVA_STUDIO_KEY" -H "Content-Type: application/json" \
+  -d '{"model":"'"$MODEL"'","messages":[{"role":"user","content":"What is in README.md? Use the tool."}],
+       "tools":[{"type":"function","function":{"name":"read_file","description":"Reads a file.",
+       "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]}'
+```
+
+A working answer has `"finish_reason": "tool_calls"` and a `tool_calls` list with `read_file`. `tool_calling_not_enabled` means the engine's Tool calling is off; `prompt_over_cap` means the caps above are too small; 401 means the key is wrong or expired; 403 means the person lost `gateway.use`.
+
 ## 11. Settings and secrets
 
 Sign-in and the cluster connections are set in the studio, under **Administration, Sign-in** and **Administration, Connections**, by an Admin. `studio.toml` keeps only what the server needs to start; anything it still names is used until a value is saved in the studio, which then wins. Each screen shows where every value comes from (**From studio.toml**, **Saved in the studio**, **Not set**).

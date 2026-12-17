@@ -138,7 +138,7 @@ impl Calls {
         }
         call.arguments.push_str(&piece.arguments);
         if call.announced {
-            return (!piece.arguments.is_empty()).then(|| CallBody {
+            return (!piece.arguments.is_empty()).then_some(CallBody {
                 index: Some(piece.index),
                 id: None,
                 kind: None,
