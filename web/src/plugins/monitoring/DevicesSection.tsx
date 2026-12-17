@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { Meter } from "../../ui/Meter";
 import { Panel } from "../../ui/Panel";
 import { Pill, type PillTone } from "../../ui/Pill";
 import { EmptyState } from "../../ui/states";
+import { Table, type Column } from "../../ui/Table";
 import { overviewQuery, type GpuDeviceCard, type MonitoringOverview } from "./api";
-import { celsius, deviceTitle, gibibytes, percent, reading, share, watts } from "./format";
+import { celsius, deviceTitle, noData, percent, reading, share } from "./format";
 
 const uses: Record<GpuDeviceCard["use"], { label: string; tone: PillTone }> = {
   free: { label: "Free", tone: "ok" },
@@ -43,89 +43,63 @@ export function shareLabel(device: Pick<GpuDeviceCard, "mig_instance" | "profile
 function Memory({ device }: { device: GpuDeviceCard }) {
   const { memory_used_bytes: used, memory_total_bytes: total } = device;
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs text-muted">Memory</span>
-        <span className="font-mono text-sm font-medium tabular-nums text-ink">
-          {share(used, total)}
-        </span>
-      </div>
+    <div className="flex min-w-40 flex-col gap-1">
+      <span className="font-mono tabular-nums">{share(used, total)}</span>
       {used === null || total === null || total <= 0 ? null : (
         <Meter label="Memory" value={used} max={total} />
       )}
-      {device.memory_reserved_bytes !== null && device.memory_reserved_bytes > 0 ? (
+      {looksPreallocated(device) ? (
         <span className="text-xs text-muted">
-          Includes {gibibytes(device.memory_reserved_bytes)} kept by the driver
+          The model server reserves most of this memory when it starts, so a full bar does not
+          mean heavy use.
         </span>
       ) : null}
     </div>
   );
 }
 
-function Figure({
-  label,
-  value,
-  children,
-}: {
-  label: string;
-  value: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="m-0 text-base font-semibold text-ink">{value}</dd>
-      {children === undefined || children === null ? null : <dd className="m-0">{children}</dd>}
-    </div>
+const hotFrom = 85;
+
+function Health({ celsiusNow }: { celsiusNow: number | null }) {
+  if (celsiusNow === null) {
+    return noData;
+  }
+  return celsiusNow >= hotFrom ? (
+    <Pill tone="warn">{`Too hot · ${celsius(celsiusNow)}`}</Pill>
+  ) : (
+    <Pill tone="ok">{`OK · ${celsius(celsiusNow)}`}</Pill>
   );
 }
 
-function DeviceCard({ device }: { device: GpuDeviceCard }) {
-  const title = deviceTitle(device);
-  const use = uses[device.use];
-  return (
-    <article
-      aria-label={title}
-      className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4"
-    >
-      <header className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-mono text-sm font-semibold text-ink">{title}</h3>
-          <Pill tone={use.tone}>{use.label}</Pill>
-        </div>
-        <p className="text-xs text-muted">
+const columns: readonly Column<GpuDeviceCard>[] = [
+  {
+    header: "GPU",
+    cell: (device) => (
+      <div className="flex flex-col gap-0.5">
+        <span className="font-mono font-semibold text-ink">{deviceTitle(device)}</span>
+        <span className="text-xs text-muted">
           {shareLabel(device)}
           {device.product === null ? "" : ` · ${device.product}`}
-        </p>
-      </header>
-      <div className="flex flex-col gap-0.5">
-        <span className="text-xs text-muted">Used by</span>
-        <span className="text-sm font-semibold text-ink">{device.use_label}</span>
-        {device.pods.map((pod) => (
-          <span key={`${pod.namespace}/${pod.pod}`} className="font-mono text-xs text-muted">
-            {pod.namespace}/{pod.pod}
-          </span>
-        ))}
+        </span>
       </div>
-      <Memory device={device} />
-      {looksPreallocated(device) ? (
-        <p className="rounded-box bg-info-bg px-3 py-2 text-xs text-info">
-          The model server reserves most of this memory when it starts, so a full bar does not
-          mean heavy use. Activity shows the real load.
-        </p>
-      ) : null}
-      <dl className="m-0 grid grid-cols-3 gap-3 border-t border-line pt-3">
-        <Figure label="Activity" value={reading(device.activity_percent, percent)}>
-          {device.activity_percent === null ? null : (
-            <Meter label="Activity" value={device.activity_percent} max={100} />
-          )}
-        </Figure>
-        <Figure label="Temperature" value={reading(device.temperature_celsius, celsius)} />
-        <Figure label="Power" value={reading(device.power_watts, watts)} />
-      </dl>
-    </article>
-  );
-}
+    ),
+  },
+  {
+    header: "Status",
+    cell: (device) => <Pill tone={uses[device.use].tone}>{uses[device.use].label}</Pill>,
+  },
+  {
+    header: "Used for",
+    cell: (device) => (device.use === "free" ? "Nothing" : device.use_label),
+  },
+  { header: "Memory", cell: (device) => <Memory device={device} /> },
+  {
+    header: "Activity",
+    numeric: true,
+    cell: (device) => reading(device.activity_percent, percent),
+  },
+  { header: "Health", cell: (device) => <Health celsiusNow={device.temperature_celsius} /> },
+];
 
 function Devices({ overview }: { overview: MonitoringOverview }) {
   if (overview.devices.length === 0) {
@@ -141,11 +115,12 @@ function Devices({ overview }: { overview: MonitoringOverview }) {
     );
   }
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-4">
-      {overview.devices.map((device) => (
-        <DeviceCard key={deviceTitle(device)} device={device} />
-      ))}
-    </div>
+    <Table
+      caption="What each GPU is doing now"
+      columns={columns}
+      rows={overview.devices}
+      rowKey={deviceTitle}
+    />
   );
 }
 
