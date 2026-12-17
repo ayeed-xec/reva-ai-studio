@@ -209,8 +209,15 @@ pub enum GpuMetric {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ServingMetric {
+    /// The median time to first token over five minutes, in seconds.
+    TimeToFirstTokenP50,
     /// The 95th percentile time to first token over five minutes, in seconds.
     TimeToFirstTokenP95,
+    /// The 95th percentile time from request to last token over five minutes,
+    /// in seconds.
+    RequestLatencyP95,
+    /// Tokens generated per second over five minutes.
+    GenerationTokensPerSecond,
     /// Requests the engine is working on.
     RequestsRunning,
     /// Requests queued in the engine.

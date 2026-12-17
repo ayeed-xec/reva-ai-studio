@@ -110,9 +110,12 @@ pub(crate) struct ServingBoard {
 struct ServingCard {
     model: String,
     tier: &'static str,
+    first_token_p50_seconds: Option<f64>,
     first_token_p95_seconds: Option<f64>,
+    request_p95_seconds: Option<f64>,
     requests_running: Option<f64>,
     requests_waiting: Option<f64>,
+    tokens_per_second: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -389,9 +392,12 @@ fn serving_card(readings: &ServingReadings) -> ServingCard {
             Tier::Student => "student",
             Tier::Researcher => "researcher",
         },
+        first_token_p50_seconds: value(readings.first_token_p50),
         first_token_p95_seconds: value(readings.first_token_p95),
+        request_p95_seconds: value(readings.request_p95),
         requests_running: value(readings.running),
         requests_waiting: value(readings.waiting),
+        tokens_per_second: value(readings.tokens_per_second),
     }
 }
 

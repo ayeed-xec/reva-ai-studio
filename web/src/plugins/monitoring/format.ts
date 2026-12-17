@@ -22,6 +22,7 @@ export const celsius = (value: number) => `${value.toFixed(0)} °C`;
 export const watts = (value: number) => `${value.toFixed(0)} W`;
 export const seconds = (value: number) => `${value.toFixed(1)} s`;
 export const requests = (value: number) => value.toFixed(0);
+export const tokensPerSecond = (value: number) => `${value.toFixed(0)} tokens/s`;
 
 const hourMinute: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
 
