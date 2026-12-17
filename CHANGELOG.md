@@ -108,6 +108,8 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Fixes
 
+- **Long conversations are trimmed by whole exchanges**: when a conversation is over the prompt cap or the model's context, the gateway now leaves out the oldest user message together with the reply, tool calls and tool results that followed it, instead of one message at a time. System messages and the latest user message with everything after it always stay. The model no longer receives a history that opens with an assistant message, or a tool result without its call.
+- **A failing model list no longer slows every request**: the gateway reads a model's context length from the router under a three-second limit, one lookup at a time, and does not ask again for five seconds after the list failed or did not name the model. Requests still go through with the answer cap unchanged when the context is unknown.
 
 - **Chat and notebook help**: answers are no longer cut short with no text. The reasoning model spent the whole answer limit on thinking, so Studio's chat and notebook help now ask the model to answer without thinking, and the limits rise from 1,024 to 4,096 tokens for chat and from 768 to 2,048 for notebook help. Requests through the OpenAI-compatible API are unchanged.
 - **Notebooks**: a published lab now opens with its notebook and files. The notebook looked for them under the lab id with hyphens, while uploads are stored without, so every student saw an empty folder holding only `reva.py`.
