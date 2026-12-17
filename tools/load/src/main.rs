@@ -18,7 +18,12 @@ async fn main() -> anyhow::Result<ExitCode> {
     if let Some(name) = arguments
         .first()
         .and_then(|first| first.to_str())
-        .filter(|name| matches!(*name, "lab-day" | "ai-crowd" | "booking-storm"))
+        .filter(|name| {
+            matches!(
+                *name,
+                "lab-day" | "ai-crowd" | "booking-storm" | "agentic-ramp"
+            )
+        })
     {
         return run_drill(name, &arguments[1..]).await;
     }
@@ -27,7 +32,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         (arguments.next(), arguments.next(), arguments.next())
     else {
         bail!(
-            "usage: studio-load <scenario.toml> <accounts.toml>\n       studio-load lab-day|booking-storm <drill.toml> <students.toml> <staff.toml>\n       studio-load ai-crowd <drill.toml> <students.toml>"
+            "usage: studio-load <scenario.toml> <accounts.toml>\n       studio-load lab-day|booking-storm <drill.toml> <students.toml> <staff.toml>\n       studio-load ai-crowd <drill.toml> <students.toml>\n       studio-load agentic-ramp <drill.toml> <token-file>"
         );
     };
     let scenario = Scenario::load(&scenario_path)?;
@@ -57,7 +62,31 @@ async fn main() -> anyhow::Result<ExitCode> {
     })
 }
 
+async fn run_ramp(rest: &[PathBuf]) -> anyhow::Result<ExitCode> {
+    let [drill_path, token_path] = rest else {
+        bail!("usage: studio-load agentic-ramp <drill.toml> <token-file>");
+    };
+    let config: drill::agentic::AgenticRamp = drill::load(drill_path)?;
+    let bearer = drill::agentic::Bearer::read(token_path)?;
+    let path = config.report.clone();
+    println!(
+        "Starting an agentic ramp at {}: steps of {:?} concurrent sessions, {} each",
+        config.base_url, config.steps, config.step_seconds,
+    );
+    let report = drill::agentic::run(config, bearer).await?;
+    save(path.as_deref(), &report)?;
+    print!("\n{report}");
+    Ok(if report.passed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 async fn run_drill(name: &str, rest: &[PathBuf]) -> anyhow::Result<ExitCode> {
+    if name == "agentic-ramp" {
+        return run_ramp(rest).await;
+    }
     let (Some(drill_path), Some(students_path)) = (rest.first(), rest.get(1)) else {
         bail!("usage: studio-load {name} <drill.toml> <students.toml> [<staff.toml>]");
     };

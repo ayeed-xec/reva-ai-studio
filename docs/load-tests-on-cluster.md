@@ -249,6 +249,108 @@ Needs the cluster. Follows the steps in `deploy/k8s/README.md` ("Move from the o
 | Sign in and read a lab and the calendar | work; the drill accounts and their bookings from earlier drills are present |
 | Live system | untouched: `/readyz` on `aistudio.reva.edu.in` 200 throughout |
 
+## 6. Agentic ramp on the model endpoint
+
+This run answers one question: how many people doing long agentic tasks at the same moment can one GPU carry? It talks straight to the model's OpenAI-compatible endpoint (`POST {base_url}/chat/completions`, streaming, bearer token), so it measures the model and its router, not Studio's web chat. It needs no Studio accounts, changes no configuration and restarts nothing. Sections 0.2 to 0.4 are not needed for it.
+
+It does load the model that real users share. With the default steps it holds up to 400 requests open at once against a server that works on 128 at a time, so for about half an hour everyone else's answers are slow or refused. Run it only in a quiet window, tell the lab staff, and stop it with Ctrl-C if a real class turns up. Stopping it drops its open requests and writes no report.
+
+### What one simulated user does
+
+Each simulated user runs one session after another. A session is one agentic task:
+
+1. It sends a system message, a task and three tool definitions (`read_file`, `search_code`, `run_command`).
+2. Every turn sends the whole conversation so far again. When the model answers with a tool call, the tool replies with made-up text of about `tool_result_tokens` tokens (one result for each call), so the context keeps growing. When the model answers with text, the user sends a short "go on" message.
+3. The session ends after `turns` turns, or earlier once the last request's prompt and answer together pass `max_context_tokens`. A session whose request fails ends there, and that user waits `failure_pause_seconds` before starting the next.
+
+The task and every tool result differ between sessions, so the server cannot answer one session from another's cache. Inside one session the conversation repeats from turn to turn, as it does for a real agent.
+
+The ramp holds each number in `steps` for `step_seconds`. Each step adds users, spread over `ramp_seconds`, on top of the ones already running, and every user starts a new session as soon as the last one ends. After each step the tool checks two limits. If the step's success rate is below `min_success_percent`, or its p95 time to first token is above `max_first_token_p95_seconds`, the ramp stops there and the later steps do not run.
+
+### Run it
+
+1. Put the endpoint's token in a file of its own, readable only by you. Type or paste it in an editor; never put it on a command line or in the scenario file:
+
+   ```bash
+   install -m 600 /dev/null "$LOAD/model-token"
+   ```
+
+   ```bash
+   "${EDITOR:-nano}" "$LOAD/model-token"
+   ```
+
+2. Copy the scenario and set `base_url` (the endpoint's address ending in `/v1`) and `model` (the name the endpoint serves the model under):
+
+   ```bash
+   cp tools/load/scenarios/agentic-ramp.toml "$LOAD/"
+   ```
+
+3. From a machine on the VPN, with the Grafana GPU and vLLM panels open beside it:
+
+   ```bash
+   target/release/studio-load agentic-ramp "$LOAD/agentic-ramp.toml" "$LOAD/model-token"
+   ```
+
+   The tool first sends one request. If that fails (wrong address, model name or token), it says why and nothing else runs. Otherwise it prints one line as each step ends and the full table at the end. The default ramp takes 25 minutes when every step holds.
+
+4. `shred -u "$LOAD/model-token"` when the runs are done.
+
+To measure with the model's thinking left on, set `enable_thinking = true`. By default every request carries `chat_template_kwargs: {"enable_thinking": false}`. Run both and keep both reports; thinking adds output tokens to every turn.
+
+### Scenario file
+
+| Key | Default | Meaning |
+|---|---|---|
+| `base_url` | none | Endpoint address ending in `/v1` |
+| `model` | none | Model name sent in each request |
+| `report` | none | Path for the JSON report |
+| `steps` | `[25, 50, 100, 200, 400]` | Simultaneous sessions held in each step; must rise |
+| `step_seconds` | 300 | How long each step is held |
+| `ramp_seconds` | 10 | The users a step adds start spread over this long |
+| `turns` | 20 | Requests in one session |
+| `tool_result_tokens` | 1500 | Size of each made-up tool result, in words of about one token each |
+| `max_context_tokens` | 60000 | A session ends once prompt plus answer pass this |
+| `max_output_tokens` | 400 | `max_tokens` of each request |
+| `enable_thinking` | `false` | `false` sends `enable_thinking: false`; `true` leaves the model's own setting |
+| `request_timeout_seconds` | 300 | A request with no complete answer by then counts as `timeout` |
+| `failure_pause_seconds` | 1 | Wait after a failed session before that user starts another |
+| `min_success_percent` | 90 | A step below this stops the ramp |
+| `max_first_token_p95_seconds` | 30 | A step above this stops the ramp |
+
+### Read the result
+
+One row per step:
+
+| Column | JSON field in `steps[]` | Meaning |
+|---|---|---|
+| step | `concurrency` | Simultaneous sessions held |
+| started, finished | `sessions_started`, `sessions_finished` | Sessions begun in the step, and sessions that reached the turn limit or the context ceiling in it. `sessions_failed` counts those ended by an error |
+| requests, success | `requests`, `succeeded`, `success_percent` | Requests that ended in the step and the share answered completely |
+| first p50, first p95 | `first_token_p50_seconds`, `first_token_p95_seconds` | Time to the first streamed token (text, reasoning or tool call): the wait a user sees, queueing included |
+| answer p50, answer p95 | `answer_p50_seconds`, `answer_p95_seconds` | Time to the end of the answer |
+| tok/s each | `output_tokens_per_second_per_request_p50` | Median writing speed of one answer, counted from its first token to its end |
+| tok/s all | `output_tokens_per_second_total` | Output tokens of the whole step divided by the step's length: what the GPU delivered |
+| prompt p50, prompt p95 | `prompt_tokens_p50`, `prompt_tokens_p95` | Prompt tokens per request, as the endpoint counted them |
+
+Under a row, each error kind has a line with its count (`errors` in the JSON): `http 429`, `http 503` and other statuses, `timeout`, `context length` (the endpoint refused the prompt as too long), `unreachable`, `stream error` (the answer broke off) and `empty answer`. A note quotes the first message of each kind. `tool_call_answers` in the JSON says how many answers were tool calls; if it is far below `succeeded`, the model mostly answered in text and the contexts grew more slowly than planned, which the prompt columns will show.
+
+The lines below the table give the verdict:
+
+- `last good step: N concurrent sessions` (`measures.last_good_concurrency` in the JSON) is the highest step that kept both limits. That is the capacity figure for this workload.
+- `the ramp stopped at N concurrent sessions; steps not run: ...` appears when a step broke a limit. The `FAIL` line names which limit. The tool then exits with status 1; that is a finding, not a broken run.
+
+How to judge the steps:
+
+- While `tok/s all` still rises from step to step, the GPU has room. When it flattens while `first p95` climbs, added users only wait in the queue: the GPU is full at about that step.
+- vLLM works on 128 requests at a time. The steps of 200 and 400 go past that on purpose, to show what users see when requests queue or are refused. Compare their `first p95` and error lines with the Grafana panels for running and waiting requests.
+- A falling `tok/s each` with a steady `first p95` means answers are written more slowly but still start promptly.
+- Requests are counted in the step in which they end, and requests still open when the ramp ends are dropped and not counted.
+- If a note says the token counts are estimates, the endpoint sent no usage figures; treat the token columns as rough.
+
+A concurrent session here is a user in the middle of a task with no pause between turns. The number of people one GPU can carry is the last good step divided by the share of users who are mid-task at the same moment. That share has to come from real usage figures; this tool does not measure it. For 1,000 users on one GPU the last good step must be at least 1,000 times that share.
+
+Record with the report: the model name, the vLLM settings (context length, maximum simultaneous requests), the GPU memory and the running and waiting request counts seen during each step, and whether thinking was on.
+
 ## Results
 
 Fill this in from the JSON reports in `target/load/` and the drill notes.
@@ -260,6 +362,8 @@ Fill this in from the JSON reports in `target/load/` and the drill notes.
 | Booking storm | `studio-load booking-storm` | needs cluster | | |
 | GPU server failure | section 4 | needs cluster | | |
 | Backup restore | section 5 | needs cluster | | |
+| Agentic ramp, thinking off | `studio-load agentic-ramp` | needs cluster | | |
+| Agentic ramp, thinking on | `studio-load agentic-ramp` | needs cluster | | |
 
 ## Seen on a fake host while building the drills
 
@@ -267,4 +371,4 @@ These are not cluster results. On a local debug build with every adapter faked a
 
 ## What runs in CI
 
-The "Load test against fakes" job runs the classes of 60 and 300, `fake-ai-crowd-60.toml` and `fake-booking-storm.toml` against a host with every adapter faked (`FAKE_STAFF=60 FAKE_PLUGINS=chat,labs,planner tools/load/fake-host.sh 300 ...`). The fake AI crowd signs in as the 60 generated teachers, because there is no published lab on the fake host and students get notebook AI only inside an experiment. Times in the fake booking storm are written `+75h`: hours from the start of the current hour, so the file never goes stale; the cluster files may use the same form. That proves the tool and the routes, not the cluster's capacity. The lab day needs a published lab, a notebook runtime and the planner's GPU directory, and the drills in sections 4 and 5 need the cluster, so those run only in the tool's tests against an in-process fake (`tools/load/tests/drills.rs`).
+The "Load test against fakes" job runs the classes of 60 and 300, `fake-ai-crowd-60.toml` and `fake-booking-storm.toml` against a host with every adapter faked (`FAKE_STAFF=60 FAKE_PLUGINS=chat,labs,planner tools/load/fake-host.sh 300 ...`). The fake AI crowd signs in as the 60 generated teachers, because there is no published lab on the fake host and students get notebook AI only inside an experiment. Times in the fake booking storm are written `+75h`: hours from the start of the current hour, so the file never goes stale; the cluster files may use the same form. That proves the tool and the routes, not the cluster's capacity. The lab day needs a published lab, a notebook runtime and the planner's GPU directory, and the drills in sections 4 and 5 need the cluster, so those run only in the tool's tests against an in-process fake (`tools/load/tests/drills.rs`). The agentic ramp also runs only in the tool's tests (`tools/load/tests/agentic.rs`), against an in-process fake of `/v1/chat/completions` that answers with tool calls and text; the fake host has no such endpoint.
