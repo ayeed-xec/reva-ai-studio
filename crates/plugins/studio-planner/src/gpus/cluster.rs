@@ -383,7 +383,10 @@ mod tests {
             "metadata": {"name": "gpu-2", "labels": {COUNT_LABEL: "4"}},
             "status": {"conditions": [{"type": "Ready", "status": "True"}]}
         }));
-        assert_eq!(node.map(|node| (node.gpu_count, node.ready)), Some((4, true)));
+        assert_eq!(
+            node.map(|node| (node.gpu_count, node.ready)),
+            Some((4, true))
+        );
     }
 
     #[test]

@@ -124,7 +124,9 @@ pub fn preview(source: &str, nodes: Vec<ClusterNode>, inventory: &[Gpu]) -> Impo
                     let note = if node.memory_gb.is_none() {
                         Some("The node has no nvidia.com/gpu.memory label; add this GPU by hand with its memory.".to_owned())
                     } else if taken || !valid_id(&id) {
-                        Some(format!("The name {id} is already used; add this GPU by hand with another name."))
+                        Some(format!(
+                            "The name {id} is already used; add this GPU by hand with another name."
+                        ))
                     } else {
                         None
                     };
@@ -177,11 +179,14 @@ pub fn preview(source: &str, nodes: Vec<ClusterNode>, inventory: &[Gpu]) -> Impo
             })
         })
         .collect();
-    let nodes_without_gpus = u32::try_from(nodes.iter().filter(|node| node.gpu_count == 0).count())
-        .unwrap_or(u32::MAX);
+    let nodes_without_gpus =
+        u32::try_from(nodes.iter().filter(|node| node.gpu_count == 0).count()).unwrap_or(u32::MAX);
     ImportPreview {
         source: source.to_owned(),
-        nodes: nodes.into_iter().filter(|node| node.gpu_count > 0).collect(),
+        nodes: nodes
+            .into_iter()
+            .filter(|node| node.gpu_count > 0)
+            .collect(),
         nodes_without_gpus,
         added,
         changed,
@@ -331,17 +336,17 @@ pub async fn apply(
         parts.push(format!("updated memory of {}", result.updated.join(", ")));
     }
     if !result.retired.is_empty() {
-        parts.push(format!(
-            "took {} out of service",
-            result.retired.join(", ")
-        ));
+        parts.push(format!("took {} out of service", result.retired.join(", ")));
     }
     let mut connection = ctx.pool.acquire().await?;
     service::audit(
         &mut connection,
         actor.id,
         "/api/planner/gpus/import",
-        &format!("imported GPUs from the cluster ({source}): {}", parts.join("; ")),
+        &format!(
+            "imported GPUs from the cluster ({source}): {}",
+            parts.join("; ")
+        ),
         now,
     )
     .await?;
@@ -413,11 +418,17 @@ mod tests {
         assert_eq!(view.nodes_without_gpus, 1);
         assert_eq!(view.nodes.len(), 2);
         assert_eq!(
-            view.changed.iter().map(|item| (item.id.as_str(), item.cluster_memory_gb, item.booked_turns)).collect::<Vec<_>>(),
+            view.changed
+                .iter()
+                .map(|item| (item.id.as_str(), item.cluster_memory_gb, item.booked_turns))
+                .collect::<Vec<_>>(),
             vec![("lab-b", 48, 2)]
         );
         assert_eq!(
-            view.missing.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            view.missing
+                .iter()
+                .map(|item| item.id.as_str())
+                .collect::<Vec<_>>(),
             vec!["lab-c", "lab-d"]
         );
         assert_eq!(view.added.len(), 1);
