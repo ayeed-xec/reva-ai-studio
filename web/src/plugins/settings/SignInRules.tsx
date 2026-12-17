@@ -126,9 +126,8 @@ export function AcceptedPeople({ rules }: { rules: SignInRules }) {
 }
 
 export function GroupRoles({ rules }: { rules: SignInRules }) {
-  const firstRole = rules.roles[0]?.key ?? rules.default_role;
   const [group, setGroup] = useState("");
-  const [role, setRole] = useState(firstRole);
+  const [role, setRole] = useState(rules.default_role);
   const [editing, setEditing] = useState<SignInGroupRole | null>(null);
   const mapped = useSaved("Group saved. Its role is given at the next sign-in.");
   const add = useMutation({
