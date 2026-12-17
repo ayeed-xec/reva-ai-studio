@@ -98,3 +98,4 @@ Your access key also works in coding tools that take an OpenAI-compatible provid
 - Every request counts against your token budget. A coding tool sends its instructions and all its tools each time, so it uses far more tokens than Chat does.
 - If the tool reports `prompt_over_cap`, the request is longer than the studio allows: start a new session, use fewer MCP servers, or ask your faculty member. If it reports `tool_calling_not_enabled`, the model cannot call tools yet; tell your faculty member.
 - Pictures are not read on this route.
+- Coding tools work with your personal access key only. The lab token your notebook uses during a lab cannot offer tools; a request that tries gets `tools_not_allowed_in_lab`.

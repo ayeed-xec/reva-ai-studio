@@ -5299,7 +5299,7 @@
             }
           },
           "403": {
-            "description": "An administrator turned the model off.",
+            "description": "An administrator turned the model off, or a lab token offered tools or sent tool messages (tools_not_allowed_in_lab): coding tools need a personal access key.",
             "content": {
               "application/json": {
                 "schema": {

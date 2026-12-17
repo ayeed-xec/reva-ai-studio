@@ -889,6 +889,8 @@ Replace `<MODEL_NAME>` with the name from **Available models**, and set `limit` 
 
 What the gateway accepts on `POST /chat/completions`: `tools` (function tools with a JSON schema), `tool_choice` (`none`, `auto`, `required` or one named function), `parallel_tool_calls`, the roles `system`, `developer` (read as system), `user`, `assistant` (with `tool_calls`) and `tool` (with `tool_call_id`), `content` as text or as a list of text parts, `stream` and `stream_options.include_usage`. Fields it does not use, such as `temperature`, `top_p`, `seed` and `stop`, are accepted and left out. Image parts are refused with a 400 on this route. The model's thinking is never sent to the client, and never becomes part of a tool call.
 
+**Coding tools need a personal access key.** A lab token (what a notebook uses during a lab) that offers tools or sends tool messages gets a 403 with the code `tools_not_allowed_in_lab`, whatever the lab's AI help level; plain chat on a lab token works as before.
+
 **MCP servers and skills need nothing else from the server.** They run inside the developer's tool: an MCP server's tools reach the gateway as ordinary function tools, and a skill as ordinary system and tool messages. They only make each request larger, which the limits below are sized for.
 
 What an administrator sets:
@@ -909,7 +911,7 @@ curl -sS https://aistudio.reva.edu.in/api/gateway/v1/chat/completions \
        "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]}'
 ```
 
-A working answer has `"finish_reason": "tool_calls"` and a `tool_calls` list with `read_file`. `tool_calling_not_enabled` means the engine's Tool calling is off; `prompt_over_cap` means the caps above are too small; 401 means the key is wrong or expired; 403 means the person lost `gateway.use`.
+A working answer has `"finish_reason": "tool_calls"` and a `tool_calls` list with `read_file`. `tool_calling_not_enabled` means the engine's Tool calling is off; `prompt_over_cap` means the caps above are too small; 401 means the key is wrong or expired; 403 means the person lost `gateway.use`, or `tools_not_allowed_in_lab` that a lab token was used in place of an access key.
 
 ## 11. Settings and secrets
 
