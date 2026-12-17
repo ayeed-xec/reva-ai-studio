@@ -671,6 +671,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/labs/labs": {
         parameters: {
             query?: never;
@@ -5753,6 +5769,28 @@ export interface components {
         };
         AuditActorList: {
             actors: components["schemas"]["AdminPerson"][];
+        };
+        BackupOutcome: "succeeded" | "failed";
+        BackupState: "fresh" | "stale" | "failed" | "never";
+        BackupRun: {
+            id: string;
+            started_at: string;
+            finished_at: string;
+            outcome: components["schemas"]["BackupOutcome"];
+            archive_name: string | null;
+            size_bytes: number | null;
+            table_count: number | null;
+            file_count: number | null;
+            error: string | null;
+            archive_removed: boolean;
+            copy: components["schemas"]["BackupOutcome"] | null;
+            copy_error: string | null;
+        };
+        Backups: {
+            state: components["schemas"]["BackupState"];
+            warning: string | null;
+            last_success: components["schemas"]["BackupRun"] | null;
+            runs: components["schemas"]["BackupRun"][];
         };
         LabRung: "cpu_only" | "class_model" | "frozen_model" | "training_slice";
         LabRuntime: "browser" | "server" | "either";
@@ -12169,6 +12207,49 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backups"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

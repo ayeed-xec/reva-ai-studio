@@ -100,6 +100,7 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
   'insights.weekly_report': { label: 'Download and receive the weekly report', group: 'Administration' },
   'extensions.install': { label: 'Add add-ons to the studio, when the add-on rules allow it', group: 'Administration' },
   'admin.view_audit': { label: 'Read the audit log', group: 'Administration' },
+  'admin.view_backups': { label: 'See whether the nightly backups ran', group: 'Administration' },
   'labs.manage_library': { label: 'Upload lab bundles to the lab library and hide labs', group: 'Administration' },
   'gateway.configure': {
     label: 'Set the limits for the class model, see everyone\'s token usage and set token budgets',

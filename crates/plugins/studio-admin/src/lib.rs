@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod audit;
+mod backups;
 mod catalogue;
 mod error;
 mod http;
@@ -20,6 +21,7 @@ use studio_ports::inference::InferenceBackend;
 
 pub const CONFIGURE: Permission = Permission::new("admin.configure");
 pub const VIEW_AUDIT: Permission = Permission::new("admin.view_audit");
+pub const VIEW_BACKUPS: Permission = Permission::new("admin.view_backups");
 
 pub struct Admin {
     inference: Arc<dyn InferenceBackend>,
@@ -45,7 +47,7 @@ impl Plugin for Admin {
     }
 
     fn permissions(&self) -> &'static [Permission] {
-        &[CONFIGURE, VIEW_AUDIT]
+        &[CONFIGURE, VIEW_AUDIT, VIEW_BACKUPS]
     }
 
     fn routes(&self) -> Routes {
@@ -77,6 +79,7 @@ impl Plugin for Admin {
             .route("/audit", VIEW_AUDIT, get(http::audit))
             .route("/audit/actors", VIEW_AUDIT, get(http::actors))
             .route("/audit/export", VIEW_AUDIT, get(http::export_audit))
+            .route("/backups", VIEW_BACKUPS, get(http::backups))
     }
 
     fn nav(&self) -> &'static [NavEntry] {
@@ -98,6 +101,12 @@ impl Plugin for Admin {
                 label: "Audit log",
                 path: "/admin/audit",
                 permission: VIEW_AUDIT,
+            },
+            NavEntry {
+                section: "Administration",
+                label: "Backups",
+                path: "/admin/backups",
+                permission: VIEW_BACKUPS,
             },
         ]
     }

@@ -25,6 +25,14 @@ pub enum BackupError {
     Mismatch(Vec<String>),
     #[error("{0}")]
     Task(String),
+    #[error("the copy has sha256 {found} but the archive has {expected}, so the copy was removed")]
+    CopyMismatch { expected: String, found: String },
+    #[error("{archive} was written, but it could not be copied to {directory}: {detail}")]
+    Copy {
+        archive: PathBuf,
+        directory: PathBuf,
+        detail: String,
+    },
     #[error(transparent)]
     Secrets(#[from] studio_auth::sealed::SecretStoreError),
 }

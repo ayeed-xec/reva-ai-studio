@@ -2923,6 +2923,53 @@
         }
       }
     },
+    "/api/admin/backups": {
+      "get": {
+        "operationId": "getBackups",
+        "responses": {
+          "200": {
+            "description": "Whether the studio's backups are up to date, the last successful backup and the latest runs, newest first. Archive contents and checksums are never included.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backups"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The backup records could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/labs/labs": {
       "get": {
         "operationId": "listLabs",
@@ -28102,6 +28149,146 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AdminPerson"
+            }
+          }
+        }
+      },
+      "BackupOutcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "failed"
+        ]
+      },
+      "BackupState": {
+        "type": "string",
+        "enum": [
+          "fresh",
+          "stale",
+          "failed",
+          "never"
+        ]
+      },
+      "BackupRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "started_at",
+          "finished_at",
+          "outcome",
+          "archive_name",
+          "size_bytes",
+          "table_count",
+          "file_count",
+          "error",
+          "archive_removed",
+          "copy",
+          "copy_error"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BackupOutcome"
+          },
+          "archive_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "table_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "file_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "archive_removed": {
+            "type": "boolean"
+          },
+          "copy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BackupOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "copy_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Backups": {
+        "type": "object",
+        "required": [
+          "state",
+          "warning",
+          "last_success",
+          "runs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/BackupState"
+          },
+          "warning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_success": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BackupRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupRun"
             }
           }
         }

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { ShellNav } from '../../api/client';
 import { r0AdminNav } from '../../mocks/navigation';
-import type { AdminPerson, AdminSettings, AuditEntry, ModelSwitch, TierModels } from './api';
+import type { AdminPerson, AdminSettings, AuditEntry, BackupRun, Backups, ModelSwitch, TierModels } from './api';
 
 export const lakshmi: AdminPerson = { id: '0190c4a2-1111-7000-8000-000000000001', display_name: 'Lakshmi Anand' };
 export const priya: AdminPerson = { id: '0190c4a2-2222-7000-8000-000000000002', display_name: 'Priya Nair' };
@@ -10,6 +10,7 @@ const consoleEntries = [
   { plugin: 'admin', path: '/admin/settings', label: 'Settings' },
   { plugin: 'admin', path: '/admin/models', label: 'Model catalogue' },
   { plugin: 'admin', path: '/admin/audit', label: 'Audit log' },
+  { plugin: 'admin', path: '/admin/backups', label: 'Backups' },
 ];
 
 export const adminConsoleNav: ShellNav = {
@@ -124,7 +125,59 @@ export const auditEntries: AuditEntry[] = [
   },
 ];
 
+export const lastNightsBackup: BackupRun = {
+  id: '0190c4a2-9999-7000-8000-000000000001',
+  started_at: '2026-12-16T21:00:02Z',
+  finished_at: '2026-12-16T21:04:10Z',
+  outcome: 'succeeded',
+  archive_name: 'studio-backup-20261216T210002Z.tar',
+  size_bytes: 52_428_800,
+  table_count: 146,
+  file_count: 1204,
+  error: null,
+  archive_removed: false,
+  copy: null,
+  copy_error: null,
+};
+
+export const failedBackup: BackupRun = {
+  id: '0190c4a2-9999-7000-8000-000000000002',
+  started_at: '2026-12-17T21:00:01Z',
+  finished_at: '2026-12-17T21:00:03Z',
+  outcome: 'failed',
+  archive_name: null,
+  size_bytes: null,
+  table_count: null,
+  file_count: null,
+  error: 'pg_dump failed: connection to server at "postgres" failed: Connection refused',
+  archive_removed: false,
+  copy: null,
+  copy_error: null,
+};
+
+export const freshBackups: Backups = {
+  state: 'fresh',
+  warning: null,
+  last_success: lastNightsBackup,
+  runs: [lastNightsBackup],
+};
+
+export const staleBackups: Backups = {
+  ...freshBackups,
+  state: 'stale',
+  warning:
+    "The newest successful backup is more than 26 hours old, so last night's backup did not run or did not finish",
+};
+
+export const failedBackups: Backups = {
+  state: 'failed',
+  warning: "The last backup failed, so the studio's newest data is not backed up",
+  last_success: lastNightsBackup,
+  runs: [failedBackup, lastNightsBackup],
+};
+
 export const adminHandlers = [
+  http.get('*/api/admin/backups', () => HttpResponse.json(freshBackups)),
   http.get('*/api/admin/settings', () => HttpResponse.json(savedSettings)),
   http.get('*/api/admin/models', () => HttpResponse.json({ tiers: catalogue })),
   http.get('*/api/admin/model-switches', () => HttpResponse.json({ switches: [waitingSwitch, completedSwitch] })),

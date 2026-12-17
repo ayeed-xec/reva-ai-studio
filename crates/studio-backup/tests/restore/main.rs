@@ -5,12 +5,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use sha2::{Digest, Sha256};
 use studio_auth::local::NewLocalAccount;
 use studio_auth::persona::Persona;
 use studio_auth::sealed::{SealedSecrets, SealingKey};
 use studio_auth::secret::{SecretSource, SecretString};
 use studio_auth::service;
-use studio_db::TestDb;
+use studio_db::{MIGRATOR, TestDb};
 use time::OffsetDateTime;
 use url::Url;
 use uuid::Uuid;
@@ -78,8 +79,14 @@ impl Scene {
     }
 
     fn backup(&self) -> Result<PathBuf, Box<dyn Error>> {
+        let output = self.backup_with(&["--keep", "2"])?;
+        assert!(output.status.success(), "{}", text(&output.stderr));
+        Ok(PathBuf::from(text(&output.stdout).trim()))
+    }
+
+    fn backup_with(&self, extra: &[&str]) -> Result<Output, Box<dyn Error>> {
         let out = self.work.join("backups");
-        let output = run(&[
+        let mut args = vec![
             "backup",
             "--config",
             path(&self.config),
@@ -87,11 +94,9 @@ impl Scene {
             path(&out),
             "--secrets",
             path(&self.secrets),
-            "--keep",
-            "2",
-        ])?;
-        assert!(output.status.success(), "{}", text(&output.stderr));
-        Ok(PathBuf::from(text(&output.stdout).trim()))
+        ];
+        args.extend_from_slice(extra);
+        run(&args)
     }
 
     async fn empty_target(&self, label: &str) -> Result<(String, String), Box<dyn Error>> {
@@ -179,8 +184,9 @@ async fn restores_a_backup_into_a_second_database_with_identical_row_counts() ->
     let output = scene.restore(&archive, &target_url, &target_blobs)?;
 
     assert!(output.status.success(), "{}", text(&output.stderr));
-    let original = store::counts(&scene.source_url).await?;
+    let mut original = store::counts(&scene.source_url).await?;
     let restored = store::counts(&target_url).await?;
+    assert_eq!(original.insert("admin_backup_runs".to_owned(), 0), Some(1));
     assert_eq!(restored, original);
     assert_eq!(restored.get("audit_events"), Some(&7));
     assert_eq!(restored.get("jobs"), Some(&3));
@@ -295,5 +301,163 @@ async fn keeps_only_the_newest_archives() -> TestResult {
         names.last().map(String::as_str),
         newest.file_name().and_then(|name| name.to_str())
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn records_a_successful_run_with_what_the_archive_holds() -> TestResult {
+    let scene = Scene::new().await?;
+
+    let archive = scene.backup()?;
+
+    let runs = store::runs(&scene.source_url).await?;
+    let [run] = runs.as_slice() else {
+        return Err(format!("expected one run, found {runs:?}").into());
+    };
+    let bytes = std::fs::read(&archive)?;
+    assert_eq!(run.outcome, "succeeded");
+    assert_eq!(
+        run.archive_name.as_deref(),
+        archive.file_name().and_then(|name| name.to_str())
+    );
+    assert_eq!(run.size_bytes, Some(i64::try_from(bytes.len())?));
+    assert_eq!(
+        run.sha256.as_deref(),
+        Some(format!("{:x}", Sha256::digest(&bytes)).as_str())
+    );
+    assert_eq!(
+        run.table_count,
+        Some(i32::try_from(
+            store::counts(&scene.source_url).await?.len()
+        )?)
+    );
+    assert_eq!(run.file_count, Some(7));
+    assert_eq!(run.error, None);
+    assert!(!run.removed);
+    assert_eq!(run.copy_outcome, None);
+    assert!(run.took_no_negative_time);
+    Ok(())
+}
+
+#[tokio::test]
+async fn records_a_failed_run_with_why_it_failed() -> TestResult {
+    let scene = Scene::new().await?;
+    std::fs::remove_file(&scene.key)?;
+    SealingKey::create(&scene.key)?;
+
+    let output = scene.backup_with(&[])?;
+
+    assert!(!output.status.success());
+    let runs = store::runs(&scene.source_url).await?;
+    let [run] = runs.as_slice() else {
+        return Err(format!("expected one run, found {runs:?}").into());
+    };
+    assert_eq!(run.outcome, "failed");
+    assert!(
+        run.error
+            .as_deref()
+            .is_some_and(|error| error.contains("does not open the secrets in the database")),
+        "{run:?}"
+    );
+    assert_eq!(run.archive_name, None);
+    assert_eq!(run.size_bytes, None);
+    assert_eq!(run.sha256, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn marks_a_pruned_archive_as_removed_and_keeps_its_run() -> TestResult {
+    let scene = Scene::new().await?;
+    let first = scene.backup_with(&["--keep", "1"])?;
+    assert!(first.status.success(), "{}", text(&first.stderr));
+    let first = PathBuf::from(text(&first.stdout).trim());
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+
+    let second = scene.backup_with(&["--keep", "1"])?;
+
+    assert!(second.status.success(), "{}", text(&second.stderr));
+    let second = PathBuf::from(text(&second.stdout).trim());
+    assert!(!first.exists());
+    assert!(second.is_file());
+    let runs = store::runs(&scene.source_url).await?;
+    let removed: Vec<(Option<&str>, bool)> = runs
+        .iter()
+        .map(|run| (run.archive_name.as_deref(), run.removed))
+        .collect();
+    assert_eq!(
+        removed,
+        [
+            (first.file_name().and_then(|name| name.to_str()), true),
+            (second.file_name().and_then(|name| name.to_str()), false),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn copies_the_archive_to_a_second_directory_and_records_it() -> TestResult {
+    let scene = Scene::new().await?;
+    let offsite = scene.work.join("offsite");
+    std::fs::create_dir_all(&offsite)?;
+
+    let output = scene.backup_with(&["--copy-to", path(&offsite)])?;
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let archive = PathBuf::from(text(&output.stdout).trim());
+    let copied = offsite.join(archive.file_name().ok_or("the archive has no name")?);
+    assert_eq!(std::fs::read(&copied)?, std::fs::read(&archive)?);
+    assert_eq!(
+        std::fs::metadata(&copied)?.permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(std::fs::read_dir(&offsite)?.count(), 1);
+    let runs = store::runs(&scene.source_url).await?;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].outcome, "succeeded");
+    assert_eq!(runs[0].copy_outcome.as_deref(), Some("succeeded"));
+    assert_eq!(runs[0].copy_error, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn reports_a_copy_that_could_not_be_made_and_keeps_the_archive() -> TestResult {
+    let scene = Scene::new().await?;
+    let missing = scene.work.join("not-mounted");
+
+    let output = scene.backup_with(&["--copy-to", path(&missing)])?;
+
+    assert!(!output.status.success());
+    let stderr = text(&output.stderr);
+    assert!(stderr.contains("could not be copied to"), "{stderr}");
+    assert!(stderr.contains("is not a directory"), "{stderr}");
+    assert_eq!(std::fs::read_dir(scene.work.join("backups"))?.count(), 1);
+    let runs = store::runs(&scene.source_url).await?;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].outcome, "succeeded");
+    assert_eq!(runs[0].copy_outcome.as_deref(), Some("failed"));
+    assert!(
+        runs[0]
+            .copy_error
+            .as_deref()
+            .is_some_and(|error| error.contains("is not a directory")),
+        "{:?}",
+        runs[0]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_backup_runs_migration_goes_down_and_up_again() -> TestResult {
+    let test_db = TestDb::new().await?;
+    let pool = test_db.db().pool();
+    let applied = store::backup_tables_and_grants(pool).await?;
+
+    MIGRATOR.undo(pool, 90).await?;
+    let undone = store::backup_tables_and_grants(pool).await?;
+    test_db.db().migrate().await?;
+
+    assert_eq!(applied, (1, 1));
+    assert_eq!(undone, (0, 0));
+    assert_eq!(store::backup_tables_and_grants(pool).await?, (1, 1));
     Ok(())
 }

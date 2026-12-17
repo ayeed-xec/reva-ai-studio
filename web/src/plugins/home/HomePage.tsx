@@ -9,6 +9,7 @@ import { HomeHero, QuickLinks } from './HomeHero';
 import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
 import {
   AlertsCard,
+  BackupWarning,
   EmailWarning,
   HomeWarnings,
   StudioAtAGlance,
@@ -135,9 +136,10 @@ export default function HomePage() {
   return (
     <>
       <PageHead title={`Welcome, ${firstName}`} subtitle={workspaceName(person.roles)} />
-      {openPaths.has('/admin/monitoring') || openPaths.has('/admin/notifications/deliveries') ? (
+      {['/admin/monitoring', '/admin/notifications/deliveries', '/admin/backups'].some((path) => openPaths.has(path)) ? (
         <div className="mb-4 flex flex-col gap-2">
           {openPaths.has('/admin/monitoring') ? <HomeWarnings /> : null}
+          {openPaths.has('/admin/backups') ? <BackupWarning /> : null}
           {openPaths.has('/admin/notifications/deliveries') ? <EmailWarning /> : null}
         </div>
       ) : null}

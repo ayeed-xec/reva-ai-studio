@@ -1,0 +1,19 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: studio-backup
+spec:
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: backup
+              command: ["/bin/sh", "-c", "umask 077; mkdir -p /var/lib/reva-studio/backups && exec /opt/reva-studio/bin/studio-backup backup --config /etc/reva-studio/studio.toml --out /var/lib/reva-studio/backups --keep 14 --copy-to /var/lib/reva-studio-offsite"]
+              volumeMounts:
+                - name: offsite
+                  mountPath: /var/lib/reva-studio-offsite
+          volumes:
+            - name: offsite
+              persistentVolumeClaim:
+                claimName: studio-backup-offsite

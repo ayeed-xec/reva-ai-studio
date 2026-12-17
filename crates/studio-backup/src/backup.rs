@@ -16,7 +16,8 @@ use crate::manifest::{
     BLOBS_PREFIX, CONFIG_NAME, DUMP_NAME, KEY_NAME, MANIFEST_NAME, Manifest, SECRETS_PREFIX,
     blob_files, sha256_file,
 };
-use crate::{pg, store};
+use crate::record::{Archived, Run};
+use crate::{copy, pg, store};
 
 const ARCHIVE_PREFIX: &str = "studio-backup-";
 const ARCHIVE_SUFFIX: &str = ".tar";
@@ -26,21 +27,84 @@ pub async fn backup(
     out: &Path,
     secrets: Option<&Path>,
     keep: Option<NonZeroUsize>,
+    copy_to: Option<&Path>,
 ) -> Result<PathBuf, BackupError> {
     let source = BackupSource::load(config, secrets)?;
+    let started = OffsetDateTime::now_utc();
+    let result = archive(&source, out, copy_to).await;
+    let finished = OffsetDateTime::now_utc();
+    let run = Run {
+        started,
+        finished,
+        result: result.as_ref().map_err(ToString::to_string),
+    };
+    if let Err(error) = store::record_run(&source.database_url, &run).await {
+        eprintln!("studio-backup: this run could not be recorded for the portal: {error}");
+    }
+    let archived = result?;
+    if let Some(keep) = keep {
+        let removed = prune(out, keep)?;
+        if let Err(error) = store::mark_removed(&source.database_url, &removed, finished).await {
+            eprintln!(
+                "studio-backup: the removed archives could not be marked for the portal: {error}"
+            );
+        }
+        if let (Some(directory), Some(Ok(()))) = (copy_to, &archived.copy) {
+            prune(directory, keep)?;
+        }
+    }
+    let archive = out.join(&archived.name);
+    match (copy_to, archived.copy) {
+        (Some(directory), Some(Err(detail))) => Err(BackupError::Copy {
+            archive,
+            directory: directory.to_owned(),
+            detail,
+        }),
+        _ => Ok(archive),
+    }
+}
+
+async fn archive(
+    source: &BackupSource,
+    out: &Path,
+    copy_to: Option<&Path>,
+) -> Result<Archived, BackupError> {
     std::fs::create_dir_all(out).map_err(|source| BackupError::io(out, source))?;
     let staging = out.join(format!(".backup-{}", Uuid::new_v4().simple()));
     std::fs::create_dir(&staging).map_err(|source| BackupError::io(&staging, source))?;
-    let result = build(&source, out, &staging).await;
+    let result = build(source, out, &staging).await;
     let _ = std::fs::remove_dir_all(&staging);
-    let archive = result?;
-    if let Some(keep) = keep {
-        prune(out, keep)?;
-    }
-    Ok(archive)
+    let built = result?;
+    let copy_to = copy_to.map(Path::to_owned);
+    tokio::task::spawn_blocking(move || {
+        let size_bytes = std::fs::metadata(&built.archive)
+            .map_err(|source| BackupError::io(&built.archive, source))?
+            .len();
+        let sha256 = sha256_file(&built.archive)?;
+        let copy = copy_to.map(|directory| {
+            copy::copy(&built.archive, &sha256, &directory).map_err(|error| error.to_string())
+        });
+        Ok(Archived {
+            name: built.name,
+            size_bytes,
+            sha256,
+            tables: built.tables,
+            files: built.files,
+            copy,
+        })
+    })
+    .await
+    .map_err(|error| BackupError::Task(error.to_string()))?
 }
 
-async fn build(source: &BackupSource, out: &Path, staging: &Path) -> Result<PathBuf, BackupError> {
+struct Built {
+    archive: PathBuf,
+    name: String,
+    tables: usize,
+    files: usize,
+}
+
+async fn build(source: &BackupSource, out: &Path, staging: &Path) -> Result<Built, BackupError> {
     let now = OffsetDateTime::now_utc();
     let dump = staging.join(DUMP_NAME);
     let mut connection = store::connect(&source.database_url).await?;
@@ -69,6 +133,7 @@ async fn build(source: &BackupSource, out: &Path, staging: &Path) -> Result<Path
     };
     let staging = staging.to_owned();
     let package_to = partial.clone();
+    let table_count = tables.len();
     let packaged = tokio::task::spawn_blocking(move || {
         package(
             &package_to,
@@ -84,12 +149,20 @@ async fn build(source: &BackupSource, out: &Path, staging: &Path) -> Result<Path
     })
     .await
     .map_err(|error| BackupError::Task(error.to_string()))?;
-    if let Err(error) = packaged {
-        let _ = std::fs::remove_file(&partial);
-        return Err(error);
-    }
+    let files = match packaged {
+        Ok(files) => files,
+        Err(error) => {
+            let _ = std::fs::remove_file(&partial);
+            return Err(error);
+        }
+    };
     std::fs::rename(&partial, &archive).map_err(|source| BackupError::io(&archive, source))?;
-    Ok(archive)
+    Ok(Built {
+        archive,
+        name,
+        tables: table_count,
+        files,
+    })
 }
 
 fn stamp(now: OffsetDateTime) -> String {
@@ -116,7 +189,7 @@ fn package(
     staging: &Path,
     sources: &Sources,
     mut manifest: Manifest,
-) -> Result<(), BackupError> {
+) -> Result<usize, BackupError> {
     let dump = staging.join(DUMP_NAME);
     let blobs = blob_files(&sources.blob_root)?;
     let secrets = match &sources.secrets_root {
@@ -181,10 +254,10 @@ fn package(
         .append_path_with_name(&manifest_file, MANIFEST_NAME)
         .map_err(io)?;
     builder.into_inner().map_err(io)?;
-    Ok(())
+    Ok(manifest.files.len())
 }
 
-fn prune(out: &Path, keep: NonZeroUsize) -> Result<(), BackupError> {
+fn prune(out: &Path, keep: NonZeroUsize) -> Result<Vec<String>, BackupError> {
     let mut archives: Vec<PathBuf> = std::fs::read_dir(out)
         .map_err(|source| BackupError::io(out, source))?
         .filter_map(Result::ok)
@@ -197,8 +270,13 @@ fn prune(out: &Path, keep: NonZeroUsize) -> Result<(), BackupError> {
         .collect();
     archives.sort();
     archives.reverse();
+    let mut removed = Vec::new();
     for old in archives.into_iter().skip(keep.get()) {
         std::fs::remove_file(&old).map_err(|source| BackupError::io(&old, source))?;
+        removed.extend(
+            old.file_name()
+                .map(|name| name.to_string_lossy().into_owned()),
+        );
     }
-    Ok(())
+    Ok(removed)
 }

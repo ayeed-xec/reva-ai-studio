@@ -1,0 +1,108 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, started_at, finished_at, outcome AS \"outcome: Outcome\", archive_name,\n                  size_bytes, table_count, file_count, error,\n                  archive_removed_at IS NOT NULL AS \"archive_removed!\",\n                  copy_outcome AS \"copy: Outcome\", copy_error\n           FROM admin_backup_runs\n           ORDER BY finished_at DESC, id DESC\n           LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "outcome: Outcome",
+        "type_info": {
+          "Custom": {
+            "name": "admin_backup_outcome",
+            "kind": {
+              "Enum": [
+                "succeeded",
+                "failed"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archive_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "size_bytes",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "table_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "file_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "error",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "archive_removed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "copy: Outcome",
+        "type_info": {
+          "Custom": {
+            "name": "admin_backup_outcome",
+            "kind": {
+              "Enum": [
+                "succeeded",
+                "failed"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "copy_error",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "09767496548a8edf6ee38074bbd365a3344b02fa6102720f7bc3e289ff936fc3"
+}

@@ -10,6 +10,15 @@ import { plugins } from '..';
 
 const home = { title: null, entries: [{ plugin: 'home', path: '/', label: 'Home' }] };
 
+const backupAdminNav = {
+  ...liveAdminNav,
+  sections: liveAdminNav.sections.map((section) =>
+    section.title === 'Administration'
+      ? { ...section, entries: [...section.entries, { plugin: 'admin', path: '/admin/backups', label: 'Backups' }] }
+      : section,
+  ),
+};
+
 function inDays(days: number) {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 }
@@ -201,6 +210,39 @@ describe('role homes', () => {
 
     await card('Set up a class');
     expect(screen.queryByText(/Email is not set up/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['stale', "The newest successful backup is more than 26 hours old, so last night's backup did not run or did not finish"],
+    ['failed', "The last backup failed, so the studio's newest data is not backed up"],
+  ])('warns_an_admin_when_the_backups_are_%s', async (state, warning) => {
+    server.use(serveApi('/api/admin/backups', { state, warning, last_success: null, runs: [] }));
+    renderStudio({ plugins, nav: backupAdminNav });
+
+    expect(await screen.findByText(`1 warning: ${warning}`)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '→ Open backups' })).toHaveAttribute('href', '/admin/backups');
+  });
+
+  it('says_nothing_about_backups_to_an_admin_when_last_nights_ran', async () => {
+    server.use(serveApi('/api/admin/backups', { state: 'fresh', warning: null, last_success: null, runs: [] }));
+    renderStudio({ plugins, nav: backupAdminNav });
+
+    await card('Set up a class');
+    expect(screen.queryByRole('link', { name: '→ Open backups' })).not.toBeInTheDocument();
+  });
+
+  it('does_not_ask_about_backups_for_an_admin_who_may_not_see_them', async () => {
+    let asked = false;
+    server.use(
+      http.get('*/api/admin/backups', () => {
+        asked = true;
+        return HttpResponse.json({}, { status: 403 });
+      }),
+    );
+    renderStudio({ plugins, nav: liveAdminNav });
+
+    await card('Set up a class');
+    expect(asked).toBe(false);
   });
 
   it('shows_faculty_their_grading_drafts_and_next_class', async () => {

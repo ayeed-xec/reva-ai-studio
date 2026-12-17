@@ -142,6 +142,14 @@ export function EmailWarning() {
   );
 }
 
+export function BackupWarning() {
+  const warning = useQuery(homeQueries.backups).data?.warning ?? null;
+  if (warning === null) {
+    return null;
+  }
+  return <WarningLine warnings={[warning]} to="/admin/backups" label="Open backups" />;
+}
+
 export function AlertsCard() {
   const query = useQuery(homeQueries.alerts);
   return (

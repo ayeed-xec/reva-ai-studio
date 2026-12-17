@@ -80,6 +80,8 @@ Every change that reaches `main` is listed here under the release that first shi
 
 ### Admin
 
+- **Backups in the portal**: **Administration > Backups** shows the last successful backup (when it finished, its size, and how many database tables and files it holds) and the recent runs with their outcome. The page and the admin home warn when the newest successful backup is older than 26 hours or the last run failed. Archives hold secrets, so the portal offers no download and no restore. `studio-backup backup` now records every run and marks archives removed by `--keep`; the new permission `admin.view_backups` goes to the Admin role (migration 0091).
+- **A second copy of each backup off the cluster**: `studio-backup backup --copy-to <directory>` copies the finished archive, checks the copy's SHA-256 and records whether it worked. The kustomize component `deploy/k8s/backup-offsite` mounts a second volume for it (an NFS export or another claim) and is off by default; its README has the steps.
 - **Sign-in rules** on **Administration, Sign-in** (migration 0088):
   - **Accepted email domains**: single sign-on admits only a Microsoft-confirmed email address ending in `reva.edu.in` or `race.reva.edu.in` (editable; an empty list means no restriction). Anyone else is refused before an account is created. Password sign-in is not affected. Entra must send the optional claim `xms_edov`, or every single sign-on is refused while a domain is listed.
   - **Inference only**, a new built-in role: AI chat with the class model plus My usage, Notifications and What's new. A person in no mapped group who has no role of their own now gets it at sign-in instead of Student; the default role can be changed to any global role. People who already have a role keep it.

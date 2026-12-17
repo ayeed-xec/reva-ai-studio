@@ -40,7 +40,7 @@ Submissions are graded by the `grader` Deployment. Each pod grades one notebook 
 
 ## Storage
 
-Postgres and `studio-data` use the `longhorn-retain` StorageClass (2 replicas, reclaim Retain), so deleting a PVC keeps its volume. The `studio-backup` CronJob writes an archive every night at 02:30 India time to `/var/lib/reva-studio/backups` and keeps 14. Copy archives off the cluster as well: they share a volume with the data.
+Postgres and `studio-data` use the `longhorn-retain` StorageClass (2 replicas, reclaim Retain), so deleting a PVC keeps its volume. The `studio-backup` CronJob writes an archive every night at 02:30 India time to `/var/lib/reva-studio/backups` and keeps 14. Copy archives off the cluster as well: they share a volume with the data. The optional component in [`backup-offsite`](backup-offsite/README.md) makes the job do that copy itself, to an NFS export or another claim. The portal page **Administration > Backups** shows whether each night's backup ran.
 
 ## Secrets
 
