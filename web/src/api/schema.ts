@@ -1151,6 +1151,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gateway/access-keys/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAccessKeyGuide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/access-keys/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAccessKeySettings"];
+        put: operations["saveAccessKeySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/access-keys/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEveryAccessKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/access-keys/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAccessKeyUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gateway/access-keys/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeAnyAccessKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gateway/settings": {
         parameters: {
             query?: never;
@@ -6066,13 +6146,15 @@ export interface components {
             created_at: string;
             last_used_at: string | null;
             expires_at: string;
+            usage: components["schemas"]["AccessKeyUsage"];
         };
         AccessKeyList: {
             keys: components["schemas"]["AccessKey"][];
         };
         AccessKeyRequest: {
             name: string;
-            lifetime_days: 30 | 90 | 180;
+            lifetime_days?: number;
+            expires_on?: string;
         };
         CreatedAccessKey: {
             id: string;
@@ -6080,6 +6162,7 @@ export interface components {
             created_at: string;
             last_used_at: string | null;
             expires_at: string;
+            usage: components["schemas"]["AccessKeyUsage"];
             secret: string;
         };
         Priority: "live_class" | "graded_work" | "tutor" | "playground";
@@ -9903,6 +9986,119 @@ export interface components {
             attendance: components["schemas"]["PlannerAttendance"];
             changed: string[];
             kept: string[];
+        };
+        AccessKeyUsage: {
+            requests: number;
+            refused: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        AccessKeyGuide: {
+            base_url: string | null;
+            keys_per_person: number;
+            default_lifetime_days: number;
+            max_lifetime_days: number;
+            requests_per_minute: number;
+            role: string | null;
+            daily_tokens: number | null;
+            used_today: number;
+            resets_at: string;
+        };
+        AccessKeyRange: {
+            min: number;
+            max: number;
+        };
+        AccessKeyRanges: {
+            lifetime_days: components["schemas"]["AccessKeyRange"];
+            keys_per_person: components["schemas"]["AccessKeyRange"];
+            requests_per_minute: components["schemas"]["AccessKeyRange"];
+            daily_tokens: components["schemas"]["AccessKeyRange"];
+        };
+        AccessKeyRoleBudget: {
+            role: string;
+            name: string;
+            daily_tokens: number | null;
+        };
+        AccessKeyRoleBudgetChange: {
+            role: string;
+            daily_tokens: number | null;
+        };
+        AccessKeySettings: {
+            default_lifetime_days: number;
+            max_lifetime_days: number;
+            keys_per_person: number;
+            requests_per_minute: number;
+            lab_priority: boolean;
+            pause_in_restricted_labs: boolean;
+            role_budgets: components["schemas"]["AccessKeyRoleBudget"][];
+            ranges: components["schemas"]["AccessKeyRanges"];
+        };
+        AccessKeySettingsChange: {
+            default_lifetime_days: number;
+            max_lifetime_days: number;
+            keys_per_person: number;
+            requests_per_minute: number;
+            lab_priority: boolean;
+            pause_in_restricted_labs: boolean;
+            role_budgets: components["schemas"]["AccessKeyRoleBudgetChange"][];
+        };
+        AccessKeyState: "active" | "expired" | "revoked";
+        AccessKeyOwner: {
+            user_id: string;
+            display_name: string | null;
+            email: string | null;
+            role: string | null;
+            role_name: string | null;
+            disabled: boolean;
+        };
+        HeldAccessKey: {
+            id: string;
+            name: string;
+            owner: components["schemas"]["AccessKeyOwner"];
+            state: components["schemas"]["AccessKeyState"];
+            created_at: string;
+            last_used_at: string | null;
+            expires_at: string;
+            revoked_at: string | null;
+            revoked_by: string | null;
+            revoke_reason: string | null;
+            usage: components["schemas"]["AccessKeyUsage"];
+        };
+        HeldAccessKeys: {
+            keys: components["schemas"]["HeldAccessKey"][];
+            truncated: boolean;
+        };
+        AccessKeyRevocation: {
+            reason: string;
+        };
+        AccessKeyUsageLine: {
+            id: string;
+            name: string;
+            user_id: string;
+            owner: string | null;
+            role: string | null;
+            requests: number;
+            refused: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        AccessKeyPersonUsage: {
+            user_id: string;
+            name: string | null;
+            role: string | null;
+            keys: number;
+            requests: number;
+            refused: number;
+            input_tokens: number;
+            output_tokens: number;
+        };
+        AccessKeyUsageReport: {
+            from: string;
+            to: string;
+            totals: components["schemas"]["AccessKeyUsage"];
+            by_key: components["schemas"]["AccessKeyUsageLine"][];
+            by_person: components["schemas"]["AccessKeyPersonUsage"][];
+            truncated: boolean;
         };
     };
     responses: never;
@@ -14261,6 +14457,14 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedAccessKey"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14295,6 +14499,262 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAccessKeyGuide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessKeyGuide"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAccessKeySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessKeySettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveAccessKeySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessKeySettingsChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessKeySettings"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listEveryAccessKey: {
+        parameters: {
+            query?: {
+                user?: string;
+                state?: components["schemas"]["AccessKeyState"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldAccessKeys"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAccessKeyUsage: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessKeyUsageReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    revokeAnyAccessKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessKeyRevocation"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             404: {
                 headers: {

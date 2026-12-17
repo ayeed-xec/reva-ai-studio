@@ -3,6 +3,8 @@ import { Navigate } from 'react-router';
 import type { StudioPlugin } from '../../shell/plugin';
 
 const AccessKeysPage = lazy(() => import('./AccessKeysPage'));
+const EveryKeyPage = lazy(() => import('./EveryKeyPage'));
+const KeyRulesPage = lazy(() => import('./KeyRulesPage'));
 const GatewayPage = lazy(() => import('./GatewayPage'));
 const MyUsagePage = lazy(() => import('./MyUsagePage'));
 const BudgetsPage = lazy(() => import('./BudgetsPage'));
@@ -27,6 +29,8 @@ export const gatewayPlugin: StudioPlugin = {
     { path: 'admin/usage', element: <AdminUsagePage /> },
     { path: 'admin/usage/people/:userId', element: <AdminPersonUsagePage /> },
     { path: 'admin/budgets', element: <BudgetsPage /> },
+    { path: 'admin/access-keys', element: <EveryKeyPage /> },
+    { path: 'admin/settings/access-keys', element: <KeyRulesPage /> },
   ],
   nav: [
     { path: '/access-keys', icon: 'key' },
@@ -35,5 +39,7 @@ export const gatewayPlugin: StudioPlugin = {
     { path: '/admin/gateway', icon: 'gauge' },
     { path: '/admin/usage', icon: 'tokens' },
     { path: '/admin/budgets', icon: 'budget' },
+    { path: '/admin/access-keys', icon: 'key' },
+    { path: '/admin/settings/access-keys', icon: 'key' },
   ],
 };

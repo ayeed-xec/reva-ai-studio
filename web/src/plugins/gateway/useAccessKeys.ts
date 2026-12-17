@@ -1,16 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToasts } from '../../ui/toasts';
-import { accessKeysQuery, createAccessKey, revokeAccessKey, type AccessKey, type CreatedAccessKey, type KeyLifetimeDays } from './api';
+import { accessKeysQuery, createAccessKey, revokeAccessKey, type AccessKey, type CreatedAccessKey, type KeyLifetime } from './api';
 
 interface NewKey {
   name: string;
-  lifetimeDays: KeyLifetimeDays;
+  lifetime: KeyLifetime;
 }
 
 export function useCreateAccessKey(onCreated: (key: CreatedAccessKey) => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, lifetimeDays }: NewKey) => createAccessKey(name, lifetimeDays),
+    mutationFn: ({ name, lifetime }: NewKey) => createAccessKey(name, lifetime),
     onSuccess: (key) => {
       void queryClient.invalidateQueries({ queryKey: accessKeysQuery.queryKey });
       onCreated(key);

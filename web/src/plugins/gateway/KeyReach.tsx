@@ -3,7 +3,7 @@ import { chatModels, embeddingModels, type GatewayModel } from './api';
 import { CopyBlock } from './CopyBlock';
 
 interface KeyReachProps {
-  address: string;
+  baseUrl: string;
   models: readonly GatewayModel[];
 }
 
@@ -24,11 +24,11 @@ function reach(models: readonly GatewayModel[]): string {
   }Any tool that works with the OpenAI API can use them at this address.`;
 }
 
-export function KeyReach({ address, models }: KeyReachProps) {
+export function KeyReach({ baseUrl, models }: KeyReachProps) {
   return (
     <Panel title="Where your key works">
       <div className="flex flex-col gap-4">
-        <CopyBlock label="Address for your code" text={`${address}/api/gateway/v1`} />
+        <CopyBlock label="Address for your code" text={baseUrl} />
         <p className="text-sm text-muted">{reach(models)}</p>
       </div>
     </Panel>

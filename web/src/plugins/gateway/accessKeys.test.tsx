@@ -9,6 +9,7 @@ import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 
 type AccessKey = components['schemas']['AccessKey'];
+type AccessKeyGuide = components['schemas']['AccessKeyGuide'];
 
 const path = '/access-keys';
 const model = 'reva-student-chat';
@@ -34,18 +35,37 @@ const laptop: AccessKey = {
   created_at: '2026-12-01T09:00:00Z',
   last_used_at: null,
   expires_at: '2027-03-01T09:00:00Z',
+  usage: { requests: 0, refused: 0, input_tokens: 0, output_tokens: 0 },
 };
+
+const servedAt = 'https://studio.example.edu/api/gateway/v1';
+
+const guide: AccessKeyGuide = {
+  base_url: servedAt,
+  keys_per_person: 5,
+  default_lifetime_days: 90,
+  max_lifetime_days: 180,
+  requests_per_minute: 60,
+  role: 'Student',
+  daily_tokens: null,
+  used_today: 0,
+  resets_at: '2026-12-05T18:30:00Z',
+};
+
+function serveGuide(change: Partial<AccessKeyGuide> = {}) {
+  return http.get('*/api/gateway/access-keys/guide', () => HttpResponse.json({ ...guide, ...change }));
+}
 
 function serveKeys(initial: readonly AccessKey[]) {
   let keys = [...initial];
-  const created: { name: string; lifetime_days: number }[] = [];
+  const created: { name: string; lifetime_days?: number; expires_on?: string }[] = [];
   const handlers = [
     http.get('*/api/gateway/v1/models', () =>
       HttpResponse.json({ object: 'list', data: [card(model, 'chat'), card(embedder, 'embedding')] }),
     ),
     http.get('*/api/gateway/access-keys', () => HttpResponse.json({ keys })),
     http.post('*/api/gateway/access-keys', async ({ request }) => {
-      const body = (await request.json()) as { name: string; lifetime_days: number };
+      const body = (await request.json()) as { name: string; lifetime_days?: number; expires_on?: string };
       created.push(body);
       const key: AccessKey = { ...laptop, id: '0196a5c0-0000-7000-8000-000000000002', name: body.name };
       keys = [key, ...keys];
@@ -172,5 +192,215 @@ describe('access keys', () => {
 
     expect(await screen.findByText(/the most allowed. Revoke one you no longer use/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create an access key' })).toBeDisabled();
+  });
+
+  it('shows_how_many_requests_and_tokens_each_key_has_used', async () => {
+    const busy: AccessKey = {
+      ...laptop,
+      last_used_at: '2026-12-04T09:00:00Z',
+      usage: { requests: 1240, refused: 3, input_tokens: 150_000, output_tokens: 50_000 },
+    };
+    server.use(...serveKeys([busy]).handlers);
+    openPage();
+
+    const table = await screen.findByRole('table', { name: 'Your access keys' });
+    expect(within(table).getByRole('columnheader', { name: 'Requests' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: '1,240 (3 refused)' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: '2,00,000' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: '4 Dec 2026' })).toBeInTheDocument();
+  });
+
+  it('offers_only_the_lifetimes_the_rules_allow_and_starts_on_the_usual_one', async () => {
+    const served = serveKeys([]);
+    server.use(...served.handlers, serveGuide({ default_lifetime_days: 14, max_lifetime_days: 60 }));
+    const { user } = openPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Create an access key' }));
+    const lifetime = screen.getByRole('combobox', { name: 'How long should it work?' });
+    expect(within(lifetime).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      '14 days (recommended)',
+      '30 days',
+      '60 days',
+      'Until a date I choose',
+    ]);
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Lab laptop');
+    await user.click(screen.getByRole('button', { name: 'Create access key' }));
+
+    expect(await screen.findByText(/the only time the studio shows it/)).toBeInTheDocument();
+    expect(served.created).toEqual([{ name: 'Lab laptop', lifetime_days: 14 }]);
+  });
+
+  it('creates_a_key_that_works_until_a_chosen_date_and_refuses_a_date_too_far_ahead', async () => {
+    const served = serveKeys([]);
+    server.use(...served.handlers, serveGuide());
+    const { user } = openPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Create an access key' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Project demo');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'How long should it work?' }), 'Until a date I choose');
+    const day = screen.getByLabelText('Last day it works');
+    const tooFar = new Date(Date.now() + 400 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await user.clear(day);
+    await user.type(day, tooFar);
+    expect(screen.getByText(/A key lasts at most 180 days\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create access key' })).toBeDisabled();
+
+    const soon = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await user.clear(day);
+    await user.type(day, soon);
+    await user.click(screen.getByRole('button', { name: 'Create access key' }));
+
+    expect(await screen.findByText(/the only time the studio shows it/)).toBeInTheDocument();
+    expect(served.created).toEqual([{ name: 'Project demo', expires_on: soon }]);
+  });
+
+  it('follows_the_key_limit_an_administrator_set', async () => {
+    const two = ['a', 'b'].map((name, index) => ({ ...laptop, id: `0196a5c0-0000-7000-8000-00000000020${String(index)}`, name }));
+    server.use(...serveKeys(two).handlers, serveGuide({ keys_per_person: 2 }));
+    openPage();
+
+    expect(await screen.findByText(/You have 2 access keys, the most allowed/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create an access key' })).toBeDisabled();
+  });
+
+  it('shows_the_reason_when_the_studio_refuses_to_create_a_key', async () => {
+    server.use(
+      http.post('*/api/gateway/access-keys', () =>
+        HttpResponse.json(
+          { code: 'too_many_access_keys', message: 'You already have 5 access keys, the most allowed.' },
+          { status: 409 },
+        ),
+      ),
+      ...serveKeys([laptop]).handlers,
+    );
+    const { user } = openPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Create an access key' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'One more');
+    await user.click(screen.getByRole('button', { name: 'Create access key' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('You already have 5 access keys, the most allowed.');
+  });
+});
+
+describe('developer setup guide', () => {
+  it('gives_an_opencode_configuration_with_the_served_address_and_every_chat_model', async () => {
+    server.use(
+      http.get('*/api/gateway/v1/models', () =>
+        HttpResponse.json({
+          object: 'list',
+          data: [card(model, 'chat'), card('researcher-llm', 'chat'), card(embedder, 'embedding')],
+        }),
+      ),
+      ...serveKeys([laptop]).handlers,
+      serveGuide(),
+    );
+    const { user } = openPage();
+
+    const setup = await screen.findByRole('region', { name: 'Set up your coding tools' });
+    expect(setup).toHaveTextContent('Save this as ~/.config/opencode/opencode.json.');
+    await user.click(within(setup).getByRole('button', { name: 'Copy the opencode configuration' }));
+    const config = JSON.parse(await navigator.clipboard.readText()) as {
+      provider: { reva: { npm: string; options: { baseURL: string; apiKey: string }; models: Record<string, unknown> } };
+      model: string;
+    };
+    expect(config.provider.reva.npm).toBe('@ai-sdk/openai-compatible');
+    expect(config.provider.reva.options).toEqual({ baseURL: servedAt, apiKey: '{env:REVA_API_KEY}' });
+    expect(Object.keys(config.provider.reva.models)).toEqual([model, 'researcher-llm']);
+    expect(config.model).toBe(`reva/${model}`);
+    await user.click(within(setup).getByRole('button', { name: 'Copy the line for your terminal' }));
+    expect(await navigator.clipboard.readText()).toBe('export REVA_API_KEY="YOUR_ACCESS_KEY"\n');
+    expect(screen.getByRole('region', { name: 'Where your key works' })).toHaveTextContent(servedAt);
+    expect(document.body).not.toHaveTextContent(window.location.origin);
+  });
+
+  it('gives_curl_python_and_other_tool_settings_that_read_the_key_from_a_variable', async () => {
+    server.use(...serveKeys([laptop]).handlers, serveGuide());
+    const { user } = openPage();
+
+    const setup = await screen.findByRole('region', { name: 'Set up your coding tools' });
+    await user.click(within(setup).getByRole('tab', { name: 'curl' }));
+    await user.click(within(setup).getByRole('button', { name: 'Copy the curl example' }));
+    const curl = await navigator.clipboard.readText();
+    expect(curl).toContain(`curl ${servedAt}/models \\\n  -H "Authorization: Bearer $REVA_API_KEY"`);
+    expect(curl).toContain(`curl ${servedAt}/chat/completions`);
+    expect(curl).toContain(`"model": "${model}"`);
+
+    await user.click(within(setup).getByRole('tab', { name: 'Python' }));
+    await user.click(within(setup).getByRole('button', { name: 'Copy the python example' }));
+    const python = await navigator.clipboard.readText();
+    expect(python).toContain(`base_url="${servedAt}"`);
+    expect(python).toContain('api_key=os.environ["REVA_API_KEY"]');
+    expect(python).toContain(`model="${model}"`);
+
+    await user.click(within(setup).getByRole('tab', { name: 'Cline, Continue and other tools' }));
+    expect(setup).toHaveTextContent('choose the provider called OpenAI Compatible');
+    await user.click(within(setup).getByRole('button', { name: 'Copy the base url' }));
+    expect(await navigator.clipboard.readText()).toBe(servedAt);
+    await user.click(within(setup).getByRole('button', { name: 'Copy the model id' }));
+    expect(await navigator.clipboard.readText()).toBe(model);
+  });
+
+  it('never_puts_a_real_key_into_the_setup_guide', async () => {
+    server.use(...serveKeys([]).handlers, serveGuide());
+    const { user } = openPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Create an access key' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'VS Code');
+    await user.click(screen.getByRole('button', { name: 'Create access key' }));
+
+    const ready = await screen.findByRole('region', { name: 'Your access key "VS Code" is ready' });
+    await user.click(within(ready).getByRole('button', { name: 'Copy the line for your terminal' }));
+    expect(await navigator.clipboard.readText()).toBe(`export REVA_API_KEY="${secret}"\n`);
+    const setup = screen.getByRole('region', { name: 'Set up your coding tools' });
+    expect(setup).not.toHaveTextContent(secret);
+    for (const tab of ['curl', 'Python', 'Cline, Continue and other tools', 'opencode']) {
+      await user.click(within(setup).getByRole('tab', { name: tab }));
+      expect(setup).not.toHaveTextContent(secret);
+      expect(screen.getByRole('region', { name: 'Use embeddings in your notebook' })).not.toHaveTextContent(secret);
+    }
+
+    await user.click(within(ready).getByRole('button', { name: 'I have copied my key' }));
+    await screen.findByRole('table', { name: 'Your access keys' });
+    expect(document.body).not.toHaveTextContent(secret);
+    expect(screen.getByRole('region', { name: 'Set up your coding tools' })).toHaveTextContent('YOUR_ACCESS_KEY');
+  });
+
+  it('names_the_placeholder_model_when_no_chat_model_is_running', async () => {
+    server.use(
+      http.get('*/api/gateway/v1/models', () => HttpResponse.json({ object: 'list', data: [] })),
+      ...serveKeys([laptop]).handlers,
+      serveGuide(),
+    );
+    const { user } = openPage();
+
+    const setup = await screen.findByRole('region', { name: 'Set up your coding tools' });
+    expect(setup).toHaveTextContent('No chat model is running for you right now, so the examples say MODEL_NAME.');
+    await user.click(within(setup).getByRole('button', { name: 'Copy the opencode configuration' }));
+    expect(await navigator.clipboard.readText()).toContain('"model": "reva/MODEL_NAME"');
+  });
+
+  it('tells_a_person_the_pace_and_daily_budget_their_keys_have', async () => {
+    server.use(
+      ...serveKeys([laptop]).handlers,
+      serveGuide({ requests_per_minute: 30, daily_tokens: 200_000, used_today: 12_500, role: 'Student' }),
+    );
+    openPage();
+
+    const setup = await screen.findByRole('region', { name: 'Set up your coding tools' });
+    expect(setup).toHaveTextContent('Each key may send up to 30 requests a minute.');
+    expect(setup).toHaveTextContent(
+      'Your role, Student, may use up to 2,00,000 tokens a day through access keys; you have used 12,500 so far today.',
+    );
+    expect(setup).toHaveTextContent('The count starts again on 6 Dec 2026, 00:00.');
+  });
+
+  it('uses_this_address_when_the_studio_has_not_been_told_its_own', async () => {
+    server.use(...serveKeys([laptop]).handlers, serveGuide({ base_url: null }));
+    const { user } = openPage();
+
+    const setup = await screen.findByRole('region', { name: 'Set up your coding tools' });
+    await user.click(within(setup).getByRole('button', { name: 'Copy the opencode configuration' }));
+    expect(await navigator.clipboard.readText()).toContain(`"baseURL": "${window.location.origin}/api/gateway/v1"`);
   });
 });

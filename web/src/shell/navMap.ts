@@ -27,6 +27,9 @@ const myAccount: MenuItem = {
   ],
 };
 
+const accessKeys = page('/access-keys', 'Access keys');
+const myAccountWithKeys: MenuItem = { ...myAccount, pages: [...myAccount.pages, accessKeys] };
+
 const practiceRequests: MenuPage[] = [page('/planner/practice', 'Practice requests')];
 const timetableAndBooking: MenuPage[] = [page('/planner/booking', 'Timetable and booking')];
 const liveClass: MenuPage[] = [page('/planner/live', 'Live class')];
@@ -39,7 +42,7 @@ const studentMenu: readonly MenuItem[] = [
   { label: 'My grades', pages: [page('/grading', 'My grades')] },
   { label: 'Practice requests', pages: practiceRequests },
   { label: 'AI chat', pages: [page('/chat', 'AI chat')] },
-  myAccount,
+  myAccountWithKeys,
 ];
 
 const mentorMenu: readonly MenuItem[] = [
@@ -64,7 +67,7 @@ const mentorMenu: readonly MenuItem[] = [
       page('/insights', 'Insights'),
     ],
   },
-  myAccount,
+  myAccountWithKeys,
 ];
 
 const adminMenu: readonly MenuItem[] = [
@@ -80,7 +83,8 @@ const adminMenu: readonly MenuItem[] = [
     pages: [
       page('/admin/models', 'Models people can use'),
       page('/models', 'Available models'),
-      page('/access-keys', 'Access keys'),
+      accessKeys,
+      page('/admin/access-keys', "Everyone's access keys"),
       page('/usage', 'My usage'),
       page('/datasets', 'Datasets'),
       page('/finetune', 'Fine-tune a model'),
@@ -104,6 +108,7 @@ const adminMenu: readonly MenuItem[] = [
       page('/admin/settings/gpu', 'GPU and planning'),
       page('/admin/budgets', 'Token budgets'),
       page('/admin/gateway', 'Class model limits'),
+      page('/admin/settings/access-keys', 'Access key rules'),
       page('/admin/notifications/templates', 'Notification messages'),
       page('/admin/notifications/deliveries', 'Sent notifications'),
       page('/admin/settings/sign-in', 'Sign-in'),
@@ -133,7 +138,7 @@ const researcherMenu: readonly MenuItem[] = [
   { label: 'AI chat', pages: [page('/chat', 'AI chat')] },
   {
     label: 'AI models',
-    pages: [page('/models', 'Available models'), page('/access-keys', 'Access keys'), page('/usage', 'My usage')],
+    pages: [page('/models', 'Available models'), accessKeys, page('/usage', 'My usage')],
   },
   myAccount,
 ];
