@@ -95,10 +95,7 @@ pub async fn answer(
         }
     }
     let tiers = tiers::reachable(caller, lab_token.is_some());
-    let context = match &private {
-        Some(engine) => private_context(&**engine, &question.model).await,
-        None => gateway.context_of(tiers, &question.model).await,
-    };
+    let context = model_context(gateway, private.as_deref(), tiers, &question.model).await;
     let (messages, granted) = fit_window(
         question.messages,
         grant.caps.prompt_tokens,
@@ -181,7 +178,15 @@ pub async fn answer(
     })
 }
 
-async fn private_context(engine: &dyn InferenceBackend, model: &ModelId) -> Option<NonZeroU32> {
+async fn model_context(
+    gateway: &Gateway,
+    private: Option<&dyn InferenceBackend>,
+    tiers: &[Tier],
+    model: &ModelId,
+) -> Option<NonZeroU32> {
+    let Some(engine) = private else {
+        return gateway.context_of(tiers, model).await;
+    };
     engine
         .models(Tier::Researcher)
         .await

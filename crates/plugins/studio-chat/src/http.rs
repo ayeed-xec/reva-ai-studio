@@ -378,9 +378,11 @@ pub(crate) fn not_metered(error: &MeteringError) -> Problem {
             "budget_exhausted",
             message.clone(),
         ),
-        MeteringError::PromptTooLong(message) => {
-            Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "prompt_too_long", message.clone())
-        }
+        MeteringError::PromptTooLong(message) => Problem::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "prompt_too_long",
+            message.clone(),
+        ),
         MeteringError::Unavailable(_) => Problem::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "usage_unavailable",

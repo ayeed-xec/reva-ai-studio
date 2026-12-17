@@ -17,7 +17,13 @@ use crate::store;
 
 const CONTEXT_FRESH_FOR: Duration = Duration::from_secs(60);
 
-type KnownContexts = HashMap<ModelId, (Instant, Option<NonZeroU32>)>;
+#[derive(Clone, Copy)]
+struct Listed {
+    at: Instant,
+    context: Option<NonZeroU32>,
+}
+
+type KnownContexts = HashMap<ModelId, Listed>;
 
 pub struct Gateway {
     pub inference: Arc<dyn InferenceBackend>,
@@ -86,21 +92,21 @@ impl Gateway {
 
     pub async fn context_of(&self, tiers: &[Tier], model: &ModelId) -> Option<NonZeroU32> {
         if let Some(known) = self.known_context(model) {
-            return known;
+            return known.context;
         }
         for &tier in tiers {
             let Ok(listed) = self.inference.models(tier).await else {
                 continue;
             };
-            if let Some(context) = self.remember(listed, model) {
-                return context;
+            if let Some(found) = self.remember(listed, model) {
+                return found.context;
             }
         }
         None
     }
 
-    fn remember(&self, listed: Vec<ModelInfo>, model: &ModelId) -> Option<Option<NonZeroU32>> {
-        let now = Instant::now();
+    fn remember(&self, listed: Vec<ModelInfo>, model: &ModelId) -> Option<Listed> {
+        let at = Instant::now();
         let mut found = None;
         let mut contexts = self
             .contexts
@@ -110,21 +116,25 @@ impl Gateway {
             .into_iter()
             .filter(|info| info.kind == ModelKind::Chat)
         {
+            let entry = Listed {
+                at,
+                context: info.context_tokens,
+            };
             if info.id == *model {
-                found = Some(info.context_tokens);
+                found = Some(entry);
             }
-            contexts.insert(info.id, (now, info.context_tokens));
+            contexts.insert(info.id, entry);
         }
         found
     }
 
-    fn known_context(&self, model: &ModelId) -> Option<Option<NonZeroU32>> {
+    fn known_context(&self, model: &ModelId) -> Option<Listed> {
         self.contexts
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .get(model)
-            .filter(|(seen, _)| seen.elapsed() < CONTEXT_FRESH_FOR)
-            .map(|(_, context)| *context)
+            .filter(|listed| listed.at.elapsed() < CONTEXT_FRESH_FOR)
+            .copied()
     }
 
     fn cached(&self) -> Option<Settings> {
