@@ -117,9 +117,12 @@ async fn model_metrics_without_series_read_no_data() -> TestResult {
     let model = ModelId::new("student-chat")?;
 
     for metric in [
+        ServingMetric::TimeToFirstTokenP50,
         ServingMetric::TimeToFirstTokenP95,
+        ServingMetric::RequestLatencyP95,
         ServingMetric::RequestsRunning,
         ServingMetric::RequestsWaiting,
+        ServingMetric::GenerationTokensPerSecond,
     ] {
         assert_eq!(
             source.serving_now(metric, &model).await?,

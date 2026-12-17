@@ -5516,9 +5516,12 @@ export interface components {
         ServingCard: {
             model: string;
             tier: "student" | "researcher";
+            first_token_p50_seconds: number | null;
             first_token_p95_seconds: number | null;
+            request_p95_seconds: number | null;
             requests_running: number | null;
             requests_waiting: number | null;
+            tokens_per_second: number | null;
         };
         AlertBoard: {
             checked_at: string | null;
