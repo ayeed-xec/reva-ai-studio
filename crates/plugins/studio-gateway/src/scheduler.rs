@@ -306,26 +306,19 @@ impl Occupancy {
     }
 
     fn next_class(&self) -> Option<Priority> {
-        let mut ready = Priority::HIGHEST_FIRST
-            .into_iter()
-            .filter(|&class| self.ready(class));
-        if self.passed_over >= FAIR_TURN {
-            return ready.min_by_key(|&class| {
-                self.queues
-                    .get(class)
-                    .front()
-                    .map_or(u64::MAX, |waiter| waiter.ticket)
-            });
+        if self.passed_over >= FAIR_TURN && self.ready(Priority::Playground) {
+            return Some(Priority::Playground);
         }
-        ready.next()
+        Priority::HIGHEST_FIRST
+            .into_iter()
+            .find(|&class| self.ready(class))
     }
 
     fn note_turn(&mut self, served: Priority) {
-        let lower_waiting = Priority::HIGHEST_FIRST
-            .into_iter()
-            .any(|class| class > served && !self.queues.get(class).is_empty());
-        self.passed_over = if self.passed_over < FAIR_TURN && lower_waiting {
-            self.passed_over.saturating_add(1)
+        let left_waiting =
+            served != Priority::Playground && !self.queues.get(Priority::Playground).is_empty();
+        self.passed_over = if left_waiting {
+            self.passed_over.saturating_add(1).min(FAIR_TURN)
         } else {
             0
         };
@@ -357,11 +350,18 @@ impl Occupancy {
     }
 
     fn waiting_ahead(&self, priority: Priority) -> usize {
-        Priority::HIGHEST_FIRST
+        let fair_turn = usize::try_from(FAIR_TURN).unwrap_or(usize::MAX);
+        let ahead: usize = Priority::HIGHEST_FIRST
             .into_iter()
-            .filter(|&class| class <= priority)
+            .filter(|&class| class <= priority && class != Priority::Playground)
             .map(|class| self.queues.get(class).len())
-            .sum()
+            .sum();
+        let keys = self.queues.get(Priority::Playground).len();
+        if priority == Priority::Playground {
+            keys.saturating_add(ahead.min(keys.saturating_add(1).saturating_mul(fair_turn)))
+        } else {
+            ahead.saturating_add(keys.min(ahead / fair_turn))
+        }
     }
 
     fn estimated_wait(&self, priority: Priority, position: usize) -> Duration {
@@ -496,7 +496,10 @@ mod tests {
             })
         };
         let waiting = |snapshot: super::QueueSnapshot| {
-            snapshot.classes.live_class.waiting + snapshot.classes.playground.waiting
+            snapshot.classes.live_class.waiting
+                + snapshot.classes.graded_work.waiting
+                + snapshot.classes.tutor.waiting
+                + snapshot.classes.playground.waiting
         };
         for _ in 0..200 {
             if waiting(scheduler.snapshot()) > waiting(before) {
@@ -507,25 +510,16 @@ mod tests {
         task
     }
 
-    async fn served_in_turn(lab_requests: usize) -> Vec<String> {
+    async fn served_in(arrivals: Vec<(String, Priority)>) -> Vec<String> {
         let scheduler = one_at_a_time();
         let served = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let first = scheduler
             .admit(UserId::from_uuid(Uuid::now_v7()), Priority::LiveClass)
             .await;
         assert!(first.is_ok());
-        let mut tasks =
-            vec![queue_up(&scheduler, &served, "key".to_owned(), Priority::Playground).await];
-        for number in 1..=lab_requests {
-            tasks.push(
-                queue_up(
-                    &scheduler,
-                    &served,
-                    format!("lab {number}"),
-                    Priority::LiveClass,
-                )
-                .await,
-            );
+        let mut tasks = Vec::new();
+        for (label, priority) in arrivals {
+            tasks.push(queue_up(&scheduler, &served, label, priority).await);
         }
         drop(first);
         for task in tasks {
@@ -535,6 +529,18 @@ mod tests {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    fn labelled(label: &str, count: usize, priority: Priority) -> Vec<(String, Priority)> {
+        (1..=count)
+            .map(|number| (format!("{label} {number}"), priority))
+            .collect()
+    }
+
+    async fn served_in_turn(lab_requests: usize) -> Vec<String> {
+        let mut arrivals = vec![("key".to_owned(), Priority::Playground)];
+        arrivals.extend(labelled("lab", lab_requests, Priority::LiveClass));
+        served_in(arrivals).await
     }
 
     #[tokio::test]
@@ -550,5 +556,67 @@ mod tests {
                 "lab 1", "lab 2", "lab 3", "lab 4", "key", "lab 5", "lab 6", "lab 7"
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn waiting_graded_work_never_jumps_ahead_of_a_live_class() {
+        let mut arrivals = labelled("graded", 2, Priority::GradedWork);
+        arrivals.extend(labelled("live", 6, Priority::LiveClass));
+        assert_eq!(
+            served_in(arrivals).await,
+            [
+                "live 1", "live 2", "live 3", "live 4", "live 5", "live 6", "graded 1", "graded 2"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn only_playground_and_key_requests_get_a_turn_while_classes_wait() {
+        let mut arrivals = labelled("tutor", 1, Priority::Tutor);
+        arrivals.extend(labelled("key", 1, Priority::Playground));
+        arrivals.extend(labelled("graded", 6, Priority::GradedWork));
+        assert_eq!(
+            served_in(arrivals).await,
+            [
+                "graded 1", "graded 2", "graded 3", "graded 4", "key 1", "graded 5", "graded 6",
+                "tutor 1"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_place_of_a_key_request_counts_only_the_class_requests_served_before_it() {
+        let scheduler = one_at_a_time();
+        let served = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let first = scheduler
+            .admit(UserId::from_uuid(Uuid::now_v7()), Priority::LiveClass)
+            .await;
+        assert!(first.is_ok());
+        let mut tasks = Vec::new();
+        for (label, priority) in labelled("live", 10, Priority::LiveClass) {
+            tasks.push(queue_up(&scheduler, &served, label, priority).await);
+        }
+        assert_eq!(scheduler.place_for(Priority::Playground), Some(5));
+        assert_eq!(scheduler.place_for(Priority::LiveClass), Some(11));
+        tasks.push(
+            queue_up(
+                &scheduler,
+                &served,
+                "key 1".to_owned(),
+                Priority::Playground,
+            )
+            .await,
+        );
+        assert_eq!(scheduler.place_for(Priority::Playground), Some(10));
+        assert_eq!(scheduler.place_for(Priority::LiveClass), Some(12));
+        drop(first);
+        for task in tasks {
+            assert!(task.await.is_ok());
+        }
+        let order = served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        assert_eq!(order.iter().position(|label| label == "key 1"), Some(4));
     }
 }

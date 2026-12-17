@@ -272,7 +272,7 @@ describe('access key rules', () => {
     expect(within(form).getByRole('textbox', { name: 'Student: tokens a day' })).toHaveValue('200000');
     expect(within(form).getByRole('textbox', { name: 'Faculty: tokens a day' })).toHaveValue('');
     expect(within(form).getByRole('textbox', { name: 'Inference only: tokens a day' })).toHaveValue('');
-    expect(within(form).getByRole('switch', { name: 'Class labs go first' })).toBeChecked();
+    expect(within(form).getByRole('switch', { name: 'Class work goes before access keys' })).toBeChecked();
     expect(within(form).getByRole('switch', { name: 'Pause student keys during restricted labs' })).toBeChecked();
   });
 
@@ -335,7 +335,7 @@ describe('access key rules', () => {
     await set('Requests a minute for each key', '20');
     await set('Student: tokens a day', '');
     await set('Faculty: tokens a day', '500000');
-    await user.click(within(form).getByRole('switch', { name: 'Class labs go first' }));
+    await user.click(within(form).getByRole('switch', { name: 'Class work goes before access keys' }));
     await user.click(within(form).getByRole('button', { name: 'Save access key rules' }));
 
     expect(await screen.findByText(/Access key rules saved/)).toBeInTheDocument();
@@ -355,7 +355,7 @@ describe('access key rules', () => {
         ],
       },
     ]);
-    expect(within(form).getByRole('switch', { name: 'Class labs go first' })).not.toBeChecked();
+    expect(within(form).getByRole('switch', { name: 'Class work goes before access keys' })).not.toBeChecked();
     expect(within(form).getByRole('textbox', { name: 'Faculty: tokens a day' })).toHaveValue('500000');
   });
 

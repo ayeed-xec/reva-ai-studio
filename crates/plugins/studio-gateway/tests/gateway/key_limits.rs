@@ -6,7 +6,7 @@ use studio_plugin::{Caller, Clock};
 use studio_ports::experiments::AiHelpLevel;
 use studio_ports::fakes::InMemoryLabHours;
 use studio_ports::inference::{ModelId, Tier};
-use studio_ports::lab_hours::RestrictedLab;
+use studio_ports::lab_hours::{LabHoursError, RestrictedLab};
 use studio_ports::roster::PersonId;
 use time::{Duration, UtcOffset};
 use uuid::Uuid;
@@ -95,6 +95,17 @@ fn restricted(lab: &Lab, title: &str, help: AiHelpLevel) -> RestrictedLab {
         ends_at: now + Duration::minutes(90),
         help,
     }
+}
+
+async fn also_student(lab: &Lab, caller: &Caller) -> Result<(), Failure> {
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, source)
+         SELECT gen_random_uuid(), $1, id, 'global', 'system' FROM roles WHERE key = 'student'",
+    )
+    .bind(caller.user().as_uuid())
+    .execute(lab.pool())
+    .await?;
+    Ok(())
 }
 
 fn person(caller: &Caller) -> PersonId {
@@ -318,27 +329,114 @@ async fn a_students_keys_pause_inside_their_restricted_lab_and_work_again_after_
 }
 
 #[tokio::test]
-async fn mentors_and_administrators_keep_their_keys_during_a_restricted_lab() -> TestResult {
+async fn the_timetable_decides_whose_keys_pause_whatever_their_global_roles() -> TestResult {
     let hours = Arc::new(InMemoryLabHours::new());
     let lab = lab_with_lab_hours(backend()?.with_reply(words(3)), hours.clone()).await?;
-    for role in [
-        "faculty",
-        "admin",
-        "management",
-        "researcher",
-        "inference_only",
-    ] {
-        let person_of_role = lab.person_in(role, None, &[]).await?;
-        let secret = lab.key_secret(&person_of_role).await?;
+    let both = lab.person_in("researcher", None, &[]).await?;
+    also_student(&lab, &both).await?;
+    let mut people = vec![("student and researcher", both)];
+    for role in ["faculty", "management", "researcher", "inference_only"] {
+        people.push((role, lab.person_in(role, None, &[]).await?));
+    }
+    for (who, enrolled) in people {
+        let secret = lab.key_secret(&enrolled).await?;
         hours.hold(
-            person(&person_of_role),
+            person(&enrolled),
             restricted(&lab, "Neural networks", AiHelpLevel::Off),
         );
 
         let answer = ask(&lab, &secret).await?;
 
-        assert_eq!(answer.status, StatusCode::OK, "{role}: {}", answer.text);
+        assert_eq!(
+            answer.status,
+            StatusCode::FORBIDDEN,
+            "{who}: {}",
+            answer.text
+        );
+        assert_eq!(code(&answer)?, "key_paused_in_lab", "{who}");
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn when_the_labs_cannot_be_checked_student_keys_wait_and_other_roles_carry_on() -> TestResult
+{
+    let hours = Arc::new(InMemoryLabHours::new());
+    let lab = lab_with_lab_hours(backend()?.with_reply(words(3)), hours.clone()).await?;
+    let ananya = lab.person_in("student", None, &[]).await?;
+    let faculty = lab.person_in("faculty", None, &[]).await?;
+    let admin = lab.person_in("admin", None, &[]).await?;
+    let student_key = lab.key_secret(&ananya).await?;
+    let faculty_key = lab.key_secret(&faculty).await?;
+    let admin_key = lab.key_secret(&admin).await?;
+    hours
+        .faults()
+        .fail_every_call(LabHoursError::Unavailable("database restarting".to_owned()));
+
+    let student_answer = ask(&lab, &student_key).await?;
+    let faculty_answer = ask(&lab, &faculty_key).await?;
+    let admin_answer = ask(&lab, &admin_key).await?;
+    let in_the_studio = lab.ask(&ananya, &question("Hi"), None).await?;
+
+    assert_eq!(
+        student_answer.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        student_answer.text
+    );
+    assert_eq!(code(&student_answer)?, "labs_unavailable");
+    assert_eq!(
+        message(&student_answer)?,
+        "Your labs could not be checked right now. Try again in a minute."
+    );
+    assert_eq!(
+        faculty_answer.status,
+        StatusCode::OK,
+        "{}",
+        faculty_answer.text
+    );
+    assert_eq!(admin_answer.status, StatusCode::OK, "{}", admin_answer.text);
+    assert_eq!(
+        in_the_studio.status,
+        StatusCode::OK,
+        "{}",
+        in_the_studio.text
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_over_the_key_rate_writes_no_usage() -> TestResult {
+    let lab = lab(backend()?.with_reply(words(3))).await?;
+    rules(&lab, |settings| settings["requests_per_minute"] = json!(1)).await?;
+    let ananya = lab.person_in("student", None, &[]).await?;
+    let secret = lab.key_secret(&ananya).await?;
+    let first = ask(&lab, &secret).await?;
+    lab.settled(ananya.user().as_uuid(), 1).await?;
+
+    let refused = ask(&lab, &secret).await?;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM gateway_usage")
+        .fetch_one(lab.pool())
+        .await?;
+    let counted: (i64, i64) = sqlx::query_as(
+        "SELECT coalesce(sum(requests), 0)::bigint, coalesce(sum(refused), 0)::bigint
+         FROM gateway_key_usage_daily",
+    )
+    .fetch_one(lab.pool())
+    .await?;
+
+    assert_eq!(first.status, StatusCode::OK, "{}", first.text);
+    assert_eq!(
+        refused.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        refused.text
+    );
+    assert_eq!(code(&refused)?, "key_rate_limited");
+    assert!(retry_after(&refused)? >= 1);
+    assert_eq!(rows, 1);
+    assert_eq!(counted, (1, 0));
     Ok(())
 }
 

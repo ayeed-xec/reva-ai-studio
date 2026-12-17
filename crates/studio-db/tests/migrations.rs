@@ -33,6 +33,51 @@ async fn the_student_role_no_longer_says_students_book_gpu_time() -> Result<(), 
 }
 
 #[tokio::test]
+async fn the_inference_only_role_mentions_access_keys_and_the_wording_undoes_cleanly()
+-> Result<(), Box<dyn Error>> {
+    let test_db = TestDb::new().await?;
+    let pool = test_db.db().pool();
+    let described = "SELECT description FROM roles WHERE key = 'inference_only'";
+
+    let now: String = sqlx::query_scalar(described).fetch_one(pool).await?;
+    MIGRATOR.undo(pool, 92).await?;
+    let before: String = sqlx::query_scalar(described).fetch_one(pool).await?;
+    test_db.db().migrate().await?;
+    let again: String = sqlx::query_scalar(described).fetch_one(pool).await?;
+
+    assert_eq!(
+        now,
+        "Uses AI chat with the class model and personal access keys for coding tools: no labs, notebooks, datasets or GPU time."
+    );
+    assert_eq!(
+        before,
+        "Uses AI chat with the class model and nothing else: no labs, notebooks, datasets or GPU time."
+    );
+    assert_eq!(again, now);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_inference_only_description_an_administrator_changed_is_kept()
+-> Result<(), Box<dyn Error>> {
+    let test_db = TestDb::new().await?;
+    let pool = test_db.db().pool();
+    MIGRATOR.undo(pool, 92).await?;
+    sqlx::query("UPDATE roles SET description = 'Chat only, set by the AI Lab.' WHERE key = 'inference_only'")
+        .execute(pool)
+        .await?;
+
+    test_db.db().migrate().await?;
+    let kept: String =
+        sqlx::query_scalar("SELECT description FROM roles WHERE key = 'inference_only'")
+            .fetch_one(pool)
+            .await?;
+
+    assert_eq!(kept, "Chat only, set by the AI Lab.");
+    Ok(())
+}
+
+#[tokio::test]
 async fn the_sign_in_rules_migration_adds_inference_only_and_undoes_cleanly()
 -> Result<(), Box<dyn Error>> {
     let test_db = TestDb::new().await?;

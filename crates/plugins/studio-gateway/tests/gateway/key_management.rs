@@ -320,7 +320,7 @@ async fn saving_the_key_rules_keeps_them_and_writes_what_changed_to_the_audit_lo
         "{details:?}"
     );
     assert!(
-        details[0].contains("class labs go first off"),
+        details[0].contains("class work goes before access keys off"),
         "{details:?}"
     );
     assert!(

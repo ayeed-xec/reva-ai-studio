@@ -44,7 +44,7 @@ The same panel has curl and Python examples and the three boxes other tools ask 
 
 Your key is yours alone. Do not share it or commit it to a repository; what it uses counts against you. The page shows how many requests and tokens each key has used, and you can revoke a key there at any time. The administrators set how many keys you may hold and how long one may last.
 
-Each key may send a set number of requests a minute, and your role may have a daily token limit for access keys; the page tells you both. Over either, your tool gets a "too many requests" answer that says when to try again. When the model is busy, class labs are answered first and key requests wait a little. During your own lab, if the lab allows only hints or no AI help, your keys pause until the lab ends: use the AI help inside the lab instead.
+Each key may send a set number of requests a minute, and your role may have a daily token limit for access keys; the page tells you both. Over either, your tool gets a "too many requests" answer that says when to try again. When the model is busy, class labs are answered first and key requests wait a little. During your own batch's lab, if the lab allows only hints or no AI help, your keys pause until the lab ends: use the AI help inside the lab instead. The pause is for access keys only; AI chat in the studio follows its own settings.
 
 ## Use embeddings in your notebook
 

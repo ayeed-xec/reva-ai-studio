@@ -25,7 +25,7 @@ use crate::domain::{
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
-use crate::keys::{self, gate::KeyStanding};
+use crate::keys::{self, gate::KeyStanding, gate::KeyTicket};
 use crate::live;
 use crate::metering::{Draft, MeteredStream, Trace};
 use crate::store::{self, NewLabToken};
@@ -80,6 +80,7 @@ pub async fn answer(
     let lab_token = credentials.lab_token;
     let arrived = Instant::now();
     let created = state.clock.now();
+    let ticket = keys::gate::admit(gateway, state, caller, credentials.access_key, created).await?;
     let pool = state.db.pool();
     let private = chat_engine(gateway, pool, caller, lab_token.is_some(), &question.model).await?;
     let settings = gateway.settings(pool).await?;
@@ -88,8 +89,7 @@ pub async fn answer(
     if uses_tools && grant.lab.is_some() {
         return Err(GatewayError::ToolsNotAllowedInLab);
     }
-    let (access_key, key) =
-        key_standing(gateway, state, caller, credentials, &mut grant, created).await?;
+    let key = key_standing(gateway, state, caller, ticket.as_ref(), &mut grant).await?;
     if let Some(lab) = &grant.lab {
         let standing = ensure_lab_open(gateway, caller, lab, created).await?;
         if !grant.personal
@@ -111,7 +111,7 @@ pub async fn answer(
     .map_err(|refused| over_the_cap(refused, tool_tokens))?;
     let id = Uuid::now_v7();
     let prompt_estimate = conversation_tokens(&messages).saturating_add(tool_tokens);
-    let source = chat_source(grant.lab.is_some(), credentials.access_key.is_some());
+    let source = chat_source(grant.lab.is_some(), ticket.is_some());
     let mut draft = Draft {
         state: state.clone(),
         id,
@@ -122,7 +122,7 @@ pub async fn answer(
         kind: RequestKind::Chat,
         source,
         tier: None,
-        access_key,
+        access_key: ticket.as_ref().map(KeyTicket::key),
         hold: None,
         requested: question.requested,
         granted: Some(granted),
@@ -133,7 +133,7 @@ pub async fn answer(
             tools::prompt(&messages, &question.tools)
         }),
     };
-    let granted = match reserve(gateway, key.as_ref(), &draft).await {
+    let granted = match reserve(key.as_ref(), &draft).await {
         Ok(budgeted) => {
             draft.hold = budgeted.hold;
             draft.granted = Some(budgeted.output);
@@ -264,6 +264,7 @@ pub async fn embed(
     let lab_token = credentials.lab_token;
     let arrived = Instant::now();
     let created = state.clock.now();
+    let ticket = keys::gate::admit(gateway, state, caller, credentials.access_key, created).await?;
     let pool = state.db.pool();
     let estimate = embedding_input_tokens(&ask.inputs)?;
     ensure_model_on(pool, &ask.model).await?;
@@ -273,8 +274,7 @@ pub async fn embed(
     if let Some(lab) = &grant.lab {
         ensure_lab_open(gateway, caller, lab, created).await?;
     }
-    let (access_key, key) =
-        key_standing(gateway, state, caller, credentials, &mut grant, created).await?;
+    let key = key_standing(gateway, state, caller, ticket.as_ref(), &mut grant).await?;
     let mut draft = Draft {
         state: state.clone(),
         id: Uuid::now_v7(),
@@ -285,7 +285,7 @@ pub async fn embed(
         kind: RequestKind::Embedding,
         source: Source::Embeddings,
         tier: None,
-        access_key,
+        access_key: ticket.as_ref().map(KeyTicket::key),
         hold: None,
         requested: None,
         granted: None,
@@ -296,7 +296,7 @@ pub async fn embed(
             serde_json::to_string(&ask.inputs).unwrap_or_default()
         }),
     };
-    match reserve(gateway, key.as_ref(), &draft).await {
+    match reserve(key.as_ref(), &draft).await {
         Ok(budgeted) => draft.hold = budgeted.hold,
         Err(refusal) => {
             return Err(draft.ended(Outcome::Refused, arrived.elapsed(), refusal));
@@ -349,27 +349,25 @@ async fn key_standing(
     gateway: &Gateway,
     state: &PluginState,
     caller: &Caller,
-    credentials: Credentials<'_>,
+    ticket: Option<&KeyTicket>,
     grant: &mut Grant,
-    now: OffsetDateTime,
-) -> Result<(Option<Uuid>, Option<KeyStanding>), GatewayError> {
-    let Some(key) = access_key_id(state.db.pool(), credentials.access_key).await? else {
-        return Ok((None, None));
+) -> Result<Option<KeyStanding>, GatewayError> {
+    let Some(ticket) = ticket else {
+        return Ok(None);
     };
-    let standing = keys::gate::standing(gateway, state, caller.user(), key, now).await?;
+    let standing = keys::gate::standing(gateway, state, caller, ticket, state.clock.now()).await?;
     grant.priority = standing.priority();
-    Ok((Some(key), Some(standing)))
+    Ok(Some(standing))
 }
 
 async fn reserve(
-    gateway: &Gateway,
     key: Option<&KeyStanding>,
     draft: &Draft,
 ) -> Result<budget::Granted, GatewayError> {
     let input = draft.prompt_estimate;
     let output = draft.granted.unwrap_or(NonZeroU32::MIN);
     let output = match key {
-        Some(key) => keys::gate::spend(gateway, key, input, output, draft.at)?,
+        Some(key) => keys::gate::spend(key, input, output, draft.at)?,
         None => output,
     };
     budget::reserve(&draft.state, draft.user, draft.at, input, output).await
@@ -379,15 +377,6 @@ async fn reserve(
 pub struct Credentials<'a> {
     pub lab_token: Option<&'a str>,
     pub access_key: Option<&'a str>,
-}
-
-async fn access_key_id(pool: &PgPool, secret: Option<&str>) -> Result<Option<Uuid>, GatewayError> {
-    match secret {
-        Some(secret) if secret.starts_with(KEY_PREFIX) => {
-            store::access_key_id(pool, &digest(secret)).await
-        }
-        _ => Ok(None),
-    }
 }
 
 pub fn access_key_of(authorization: &str) -> Option<&str> {

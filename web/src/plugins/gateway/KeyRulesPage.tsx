@@ -234,8 +234,8 @@ function RulesForm({ saved }: { saved: AccessKeySettings }) {
       <Panel title="Classes come first" description="How access keys behave while a class is using the model.">
         <div className="flex flex-col gap-3">
           <RuleSwitch
-            title="Class labs go first"
-            about="When the model is busy, questions from notebooks in a running class are answered before requests made with access keys. Key requests still move forward; they are never left waiting for ever."
+            title="Class work goes before access keys"
+            about="When the model is busy, live classes, graded labs and the tutor are answered before access-key requests, in that order. Key requests still move: while class work is waiting, one turn in five goes to the longest-waiting access-key or Playground request. Off, access-key requests wait with graded lab work. Queue places shown to people are estimates."
             on={draft.labPriority}
             onChange={(labPriority) => {
               set({ labPriority });
@@ -243,7 +243,7 @@ function RulesForm({ saved }: { saved: AccessKeySettings }) {
           />
           <RuleSwitch
             title="Pause student keys during restricted labs"
-            about="While a student is in their own lab session and that lab limits AI help to hints and explanations, or turns it off, their access keys are refused until the session ends. Faculty and administrators are not affected."
+            about="While a confirmed lab of a batch someone is enrolled in is running, and that lab limits AI help to hints and explanations or turns it off, their personal access keys are refused until the lab ends, whatever other roles they hold. People who teach that batch or plan labs are not affected. AI chat and the Playground in the studio follow their own settings."
             on={draft.pauseInRestrictedLabs}
             onChange={(pauseInRestrictedLabs) => {
               set({ pauseInRestrictedLabs });

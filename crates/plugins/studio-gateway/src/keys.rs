@@ -785,7 +785,7 @@ fn rule_changes(before: &KeyRules, after: &KeyRules) -> Vec<String> {
     ];
     let switches = [
         (
-            "class labs go first",
+            "class work goes before access keys",
             before.lab_priority,
             after.lab_priority,
         ),

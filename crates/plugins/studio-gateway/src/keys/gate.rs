@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use studio_plugin::{PluginState, UserId};
+use studio_plugin::{Caller, Permission, PluginState};
 use studio_ports::roster::PersonId;
 use time::OffsetDateTime;
 use tokio::time::Instant;
@@ -14,10 +14,12 @@ use crate::budget::{self, Period, ist_day};
 use crate::domain::Priority;
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
+use crate::service::{KEY_PREFIX, digest};
 
 const WINDOW: Duration = Duration::from_secs(60);
 const PRUNE_ABOVE: usize = 4096;
 const STUDENT_ROLE: &str = "student";
+const PLAN_LABS: Permission = Permission::new("planner.manage");
 
 #[derive(Default)]
 pub struct KeyPace {
@@ -53,8 +55,18 @@ impl KeyPace {
     }
 }
 
+pub struct KeyTicket {
+    key: Uuid,
+    rules: KeyRules,
+}
+
+impl KeyTicket {
+    pub fn key(&self) -> Uuid {
+        self.key
+    }
+}
+
 pub struct KeyStanding {
-    pub key: Uuid,
     rules: KeyRules,
     role_name: Option<String>,
     daily_tokens: Option<i64>,
@@ -71,52 +83,77 @@ impl KeyStanding {
     }
 }
 
+pub async fn admit(
+    gateway: &Gateway,
+    state: &PluginState,
+    caller: &Caller,
+    secret: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<Option<KeyTicket>, GatewayError> {
+    let Some(secret) = secret.filter(|secret| secret.starts_with(KEY_PREFIX)) else {
+        return Ok(None);
+    };
+    let pool = state.db.pool();
+    let Some(key) = crate::store::access_key_id(pool, &digest(secret), caller.user(), now).await?
+    else {
+        return Ok(None);
+    };
+    let rules = store::rules(pool).await?;
+    gateway
+        .key_pace
+        .take(key, rules.requests_per_minute, Instant::now())
+        .map_err(|retry_after| GatewayError::KeyRateLimited {
+            limit: rules.requests_per_minute,
+            retry_after,
+        })?;
+    Ok(Some(KeyTicket { key, rules }))
+}
+
 pub async fn standing(
     gateway: &Gateway,
     state: &PluginState,
-    user: UserId,
-    key: Uuid,
+    caller: &Caller,
+    ticket: &KeyTicket,
     now: OffsetDateTime,
 ) -> Result<KeyStanding, GatewayError> {
-    let pool = state.db.pool();
-    let rules = store::rules(pool).await?;
-    let found = store::gate(pool, user, ist_day(now)).await?;
-    if rules.pause_in_restricted_labs && found.role_key.as_deref() == Some(STUDENT_ROLE) {
+    let user = caller.user();
+    let found = store::gate(state.db.pool(), user, ist_day(now)).await?;
+    if ticket.rules.pause_in_restricted_labs && !caller.holds(PLAN_LABS) {
         let person = PersonId::from_uuid(user.as_uuid());
-        if let Some(lab) = gateway.lab_hours().restricted_lab(person, now).await? {
-            return Err(GatewayError::KeyPausedInLab {
-                lab: lab.title,
-                until: lab.ends_at,
-            });
+        match gateway.lab_hours().restricted_lab(person, now).await {
+            Ok(Some(lab)) => {
+                return Err(GatewayError::KeyPausedInLab {
+                    lab: lab.title,
+                    until: lab.ends_at,
+                });
+            }
+            Ok(None) => {}
+            Err(error) if may_be_a_student(found.role_key.as_deref()) => {
+                return Err(error.into());
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the running labs could not be checked for a key that is not a student's");
+            }
         }
     }
     Ok(KeyStanding {
-        key,
-        rules,
+        rules: ticket.rules,
         role_name: found.role_name,
         daily_tokens: found.daily_tokens,
         used_today: found.used_today,
     })
 }
 
+fn may_be_a_student(role: Option<&str>) -> bool {
+    role.is_none_or(|role| role == STUDENT_ROLE)
+}
+
 pub fn spend(
-    gateway: &Gateway,
     standing: &KeyStanding,
     prompt_tokens: u32,
     granted: NonZeroU32,
     now: OffsetDateTime,
 ) -> Result<NonZeroU32, GatewayError> {
-    gateway
-        .key_pace
-        .take(
-            standing.key,
-            standing.rules.requests_per_minute,
-            Instant::now(),
-        )
-        .map_err(|retry_after| GatewayError::KeyRateLimited {
-            limit: standing.rules.requests_per_minute,
-            retry_after,
-        })?;
     let Some(daily) = standing.daily_tokens else {
         return Ok(granted);
     };

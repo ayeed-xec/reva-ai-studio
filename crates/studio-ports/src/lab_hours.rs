@@ -1,7 +1,8 @@
 //! Whether a student is inside a lab that limits AI help, for plugins that do not own labs or the timetable.
 //!
-//! The gateway pauses a student's personal access keys while the student's own confirmed lab is
-//! running and that lab has an experiment whose AI help is hints only or off. The timetable, the
+//! The gateway pauses a person's personal access keys while a confirmed lab of a batch they are
+//! enrolled in as a student is running and that lab has an experiment whose AI help is hints only
+//! or off. The timetable, the
 //! batches and the experiments belong to other plugins, so the host answers through
 //! [`LabHours`] instead of the gateway reading their tables.
 
@@ -42,8 +43,9 @@ use crate::roster::PersonId;
 /// ```
 #[async_trait]
 pub trait LabHours: Send + Sync {
-    /// The confirmed lab of the person's own batch that is running at `at` and has an experiment
-    /// whose AI help is hints only or off, or `None`. When several match, the one that ends last.
+    /// The confirmed lab of a batch the person is enrolled in as a student, and does not teach,
+    /// that is running at `at` and has an experiment whose AI help is hints only or off, or `None`.
+    /// The person's global roles do not matter. When several match, the one that ends last.
     async fn restricted_lab(
         &self,
         person: PersonId,

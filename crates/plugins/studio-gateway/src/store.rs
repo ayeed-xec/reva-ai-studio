@@ -516,11 +516,16 @@ pub async fn insert_usage(
 pub async fn access_key_id(
     executor: impl PgExecutor<'_>,
     hash: &[u8; 32],
+    user: UserId,
+    at: OffsetDateTime,
 ) -> Result<Option<Uuid>, GatewayError> {
-    Ok(sqlx::query_scalar!(
-        "SELECT id FROM gateway_access_keys WHERE token_hash = $1",
-        hash.as_slice(),
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM gateway_access_keys
+         WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3",
     )
+    .bind(hash.as_slice())
+    .bind(user.as_uuid())
+    .bind(at)
     .fetch_optional(executor)
     .await?)
 }
