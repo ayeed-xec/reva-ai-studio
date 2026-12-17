@@ -5299,7 +5299,7 @@
             }
           },
           "403": {
-            "description": "An administrator turned the model off, or a lab token offered tools or sent tool messages (tools_not_allowed_in_lab): coding tools need a personal access key.",
+            "description": "An administrator turned the model off, a lab token offered tools or sent tool messages (tools_not_allowed_in_lab): coding tools need a personal access key, or a student's access key was used while their own lab that limits AI help is running (key_paused_in_lab).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5319,7 +5319,7 @@
             }
           },
           "429": {
-            "description": "The person already has a request in flight, or the queue is longer than the budget; Retry-After says when to try again.",
+            "description": "The person already has a request in flight, the queue is longer than the budget, the access key sent its requests for this minute (key_rate_limited), or the person's access keys used their role's daily tokens (key_budget_exhausted); Retry-After says when to try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5386,7 +5386,7 @@
             }
           },
           "403": {
-            "description": "An administrator turned the model off, or the lab is not open to the caller.",
+            "description": "An administrator turned the model off, the lab is not open to the caller, or a student's access key was used while their own lab that limits AI help is running (key_paused_in_lab).",
             "content": {
               "application/json": {
                 "schema": {
@@ -5416,7 +5416,7 @@
             }
           },
           "429": {
-            "description": "The person already has a request in flight, or the queue is longer than the budget; Retry-After says when to try again.",
+            "description": "The person already has a request in flight, the queue is longer than the budget, the access key sent its requests for this minute (key_rate_limited), or the person's access keys used their role's daily tokens (key_budget_exhausted); Retry-After says when to try again.",
             "content": {
               "application/json": {
                 "schema": {
