@@ -424,23 +424,59 @@ pub struct PromptOverCap {
     pub cap: NonZeroU32,
 }
 
-pub fn fit_conversation(
-    mut messages: Vec<ChatMessage>,
-    cap: NonZeroU32,
-) -> Result<Vec<ChatMessage>, PromptOverCap> {
-    let mut estimated = messages
+pub trait Turn {
+    fn estimated(&self) -> u32;
+
+    fn always_kept(&self) -> bool;
+
+    fn answers_the_turn_before(&self) -> bool {
+        false
+    }
+}
+
+impl Turn for ChatMessage {
+    fn estimated(&self) -> u32 {
+        estimated_tokens(&self.content)
+    }
+
+    fn always_kept(&self) -> bool {
+        self.role == Role::System
+    }
+}
+
+fn leave_out_oldest_turn<T: Turn>(messages: &mut Vec<T>) -> Option<u32> {
+    let last = messages.len().saturating_sub(1);
+    let oldest = messages
         .iter()
-        .map(|message| estimated_tokens(&message.content))
-        .fold(0, u32::saturating_add);
+        .enumerate()
+        .position(|(index, message)| !message.always_kept() && index < last)?;
+    let after = messages
+        .iter()
+        .enumerate()
+        .skip(oldest.saturating_add(1))
+        .find(|(_, message)| !message.answers_the_turn_before())
+        .map_or(messages.len(), |(index, _)| index);
+    if after > last {
+        return None;
+    }
+    Some(
+        messages
+            .drain(oldest..after)
+            .map(|message| message.estimated())
+            .fold(0, u32::saturating_add),
+    )
+}
+
+fn fit_conversation_beside<T: Turn>(
+    mut messages: Vec<T>,
+    beside: u32,
+    cap: NonZeroU32,
+) -> Result<Vec<T>, PromptOverCap> {
+    let mut estimated = conversation_tokens(&messages).saturating_add(beside);
     while estimated > cap.get() {
-        let last = messages.len().saturating_sub(1);
-        let oldest_turn = messages
-            .iter()
-            .enumerate()
-            .position(|(index, message)| message.role != Role::System && index < last)
-            .ok_or(PromptOverCap { estimated, cap })?;
-        let dropped = messages.remove(oldest_turn);
-        estimated = estimated.saturating_sub(estimated_tokens(&dropped.content));
+        let left_out =
+            leave_out_oldest_turn(&mut messages).ok_or(PromptOverCap { estimated, cap })?;
+        estimated = estimated.saturating_sub(left_out);
     }
     Ok(messages)
 }
@@ -494,35 +530,39 @@ pub fn fit_answer(
     }
 }
 
-pub fn fit_window(
-    messages: Vec<ChatMessage>,
+pub fn fit_window<T: Turn>(
+    messages: Vec<T>,
     cap: NonZeroU32,
     context: Option<NonZeroU32>,
     granted: NonZeroU32,
-) -> Result<(Vec<ChatMessage>, NonZeroU32), PromptRefused> {
-    let mut messages = fit_conversation(messages, cap)?;
-    let mut estimated = conversation_tokens(&messages);
+) -> Result<(Vec<T>, NonZeroU32), PromptRefused> {
+    fit_window_beside(messages, 0, cap, context, granted)
+}
+
+pub fn fit_window_beside<T: Turn>(
+    messages: Vec<T>,
+    beside: u32,
+    cap: NonZeroU32,
+    context: Option<NonZeroU32>,
+    granted: NonZeroU32,
+) -> Result<(Vec<T>, NonZeroU32), PromptRefused> {
+    let mut messages = fit_conversation_beside(messages, beside, cap)?;
+    let mut estimated = conversation_tokens(&messages).saturating_add(beside);
     loop {
         match fit_answer(granted, context, estimated, messages.len()) {
             Ok(answer) => return Ok((messages, answer)),
             Err(over) => {
-                let last = messages.len().saturating_sub(1);
-                let oldest_turn = messages
-                    .iter()
-                    .enumerate()
-                    .position(|(index, message)| message.role != Role::System && index < last)
-                    .ok_or(over)?;
-                let dropped = messages.remove(oldest_turn);
-                estimated = estimated.saturating_sub(estimated_tokens(&dropped.content));
+                let left_out = leave_out_oldest_turn(&mut messages).ok_or(over)?;
+                estimated = estimated.saturating_sub(left_out);
             }
         }
     }
 }
 
-pub fn conversation_tokens(messages: &[ChatMessage]) -> u32 {
+pub fn conversation_tokens<T: Turn>(messages: &[T]) -> u32 {
     messages
         .iter()
-        .map(|message| estimated_tokens(&message.content))
+        .map(Turn::estimated)
         .fold(0, u32::saturating_add)
 }
 

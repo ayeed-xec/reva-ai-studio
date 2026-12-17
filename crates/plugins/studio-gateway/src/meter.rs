@@ -36,7 +36,9 @@ fn refused(error: GatewayError) -> MeteringError {
             retry_after,
         },
         GatewayError::Inference(error) => MeteringError::Inference(error),
-        GatewayError::PromptOverCap { .. } | GatewayError::PromptOverContext { .. } => {
+        GatewayError::PromptOverCap { .. }
+        | GatewayError::PromptOverContext { .. }
+        | GatewayError::PromptOverCapWithTools { .. } => {
             MeteringError::PromptTooLong(error.to_string())
         }
         other => MeteringError::Unavailable(other.to_string()),

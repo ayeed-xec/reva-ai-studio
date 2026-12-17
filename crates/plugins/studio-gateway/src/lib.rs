@@ -16,6 +16,7 @@ mod scheduler;
 mod service;
 mod store;
 mod tiers;
+mod tools;
 mod usage;
 mod usage_http;
 

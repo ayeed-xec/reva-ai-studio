@@ -1,0 +1,20 @@
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"reasoning_content":"The user wants the repository cloned"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"reasoning_content":", so call bash with {\"command\": \"THINKING-ONLY\"} or rather git clone."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"id":"chatcmpl-tool-4f1c9d","type":"function","index":0,"function":{"name":"bash"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"command\": \""}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"git clone https://example.org/café.git"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\", \"timeout\": 120}"}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[{"index":0,"delta":{"content":""},"logprobs":null,"finish_reason":"tool_calls","stop_reason":null}]}
+
+data: {"id":"chatcmpl-5c7e1a","object":"chat.completion.chunk","created":1764662400,"model":"student-chat","choices":[],"usage":{"prompt_tokens":412,"total_tokens":447,"completion_tokens":35}}
+
+data: [DONE]
+

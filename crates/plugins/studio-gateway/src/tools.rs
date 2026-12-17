@@ -1,0 +1,178 @@
+use std::num::NonZeroU32;
+
+use futures::StreamExt;
+use studio_ports::inference::{
+    ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, Thinking, Tier, ToolCall,
+    ToolChatMessage, ToolChatRequest, ToolChoice, ToolDefinition, ToolStreamEvent, ToolTokenStream,
+};
+
+use crate::domain::{Turn, estimated_tokens};
+use crate::error::GatewayError;
+
+pub const MAX_MESSAGES: usize = 4096;
+pub const MAX_TOOLS: usize = 128;
+pub const MAX_TOOL_SCHEMA_BYTES: usize = 256 * 1024;
+pub const MAX_TOOL_NAME_CHARS: usize = 128;
+pub const MAX_TOOL_CALLS_IN_A_MESSAGE: usize = 128;
+
+#[derive(Debug, Default)]
+pub struct ToolUse {
+    pub tools: Vec<ToolDefinition>,
+    pub choice: Option<ToolChoice>,
+    pub parallel: Option<bool>,
+}
+
+impl ToolUse {
+    pub fn estimated(&self) -> u32 {
+        self.tools
+            .iter()
+            .map(|tool| {
+                estimated_tokens(&tool.name)
+                    .saturating_add(tool.description.as_deref().map_or(0, estimated_tokens))
+                    .saturating_add(tool.parameters.as_deref().map_or(0, estimated_tokens))
+            })
+            .fold(0, u32::saturating_add)
+    }
+}
+
+pub fn schema_bytes(tool: &ToolDefinition) -> usize {
+    tool.name
+        .len()
+        .saturating_add(tool.description.as_deref().map_or(0, str::len))
+        .saturating_add(tool.parameters.as_deref().map_or(0, str::len))
+}
+
+fn call_tokens(call: &ToolCall) -> u32 {
+    estimated_tokens(&call.id)
+        .saturating_add(estimated_tokens(&call.name))
+        .saturating_add(estimated_tokens(&call.arguments))
+}
+
+impl Turn for ToolChatMessage {
+    fn estimated(&self) -> u32 {
+        match self {
+            Self::Text(message) => message.estimated(),
+            Self::Calls { content, calls } => calls
+                .iter()
+                .map(call_tokens)
+                .fold(estimated_tokens(content), u32::saturating_add),
+            Self::Result { call_id, content } => {
+                estimated_tokens(call_id).saturating_add(estimated_tokens(content))
+            }
+        }
+    }
+
+    fn always_kept(&self) -> bool {
+        matches!(self, Self::Text(message) if message.always_kept())
+    }
+
+    fn answers_the_turn_before(&self) -> bool {
+        matches!(self, Self::Result { .. })
+    }
+}
+
+pub fn prompt(messages: &[ToolChatMessage]) -> String {
+    serde_json::Value::Array(
+        messages
+            .iter()
+            .map(|message| match message {
+                ToolChatMessage::Text(message) => serde_json::json!({
+                    "role": match message.role {
+                        Role::System => "system",
+                        Role::User => "user",
+                        Role::Assistant => "assistant",
+                    },
+                    "content": message.content,
+                }),
+                ToolChatMessage::Calls { content, calls } => serde_json::json!({
+                    "role": "assistant",
+                    "content": content,
+                    "tool_calls": calls
+                        .iter()
+                        .map(|call| serde_json::json!({
+                            "id": call.id,
+                            "name": call.name,
+                            "arguments": call.arguments,
+                        }))
+                        .collect::<Vec<_>>(),
+                }),
+                ToolChatMessage::Result { call_id, content } => serde_json::json!({
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": content,
+                }),
+            })
+            .collect(),
+    )
+    .to_string()
+}
+
+pub enum Ask {
+    Plain(ChatRequest),
+    Tools(ToolChatRequest),
+}
+
+impl Ask {
+    pub fn new(
+        model: ModelId,
+        messages: Vec<ToolChatMessage>,
+        max_tokens: NonZeroU32,
+        tools: ToolUse,
+        uses_tools: bool,
+    ) -> Self {
+        if uses_tools {
+            let offered = !tools.tools.is_empty();
+            return Self::Tools(ToolChatRequest {
+                model,
+                messages,
+                max_tokens,
+                thinking: Thinking::ModelDefault,
+                tool_choice: tools.choice.filter(|_| offered),
+                parallel_tool_calls: tools.parallel.filter(|_| offered),
+                tools: tools.tools,
+            });
+        }
+        Self::Plain(ChatRequest {
+            model,
+            messages: messages.into_iter().filter_map(plain).collect(),
+            max_tokens,
+            thinking: Thinking::ModelDefault,
+        })
+    }
+
+    pub fn model(&self) -> &ModelId {
+        match self {
+            Self::Plain(request) => &request.model,
+            Self::Tools(request) => &request.model,
+        }
+    }
+
+    pub async fn send(
+        self,
+        engine: &dyn InferenceBackend,
+        tier: Tier,
+    ) -> Result<ToolTokenStream, GatewayError> {
+        match self {
+            Self::Plain(request) => Ok(engine
+                .chat(tier, request)
+                .await?
+                .map(|event| event.map(ToolStreamEvent::from))
+                .boxed()),
+            Self::Tools(request) => Ok(engine.chat_with_tools(tier, request).await?),
+        }
+    }
+}
+
+fn plain(message: ToolChatMessage) -> Option<ChatMessage> {
+    match message {
+        ToolChatMessage::Text(message) => Some(message),
+        ToolChatMessage::Calls { .. } | ToolChatMessage::Result { .. } => None,
+    }
+}
+
+pub fn uses_tools(messages: &[ToolChatMessage], tools: &ToolUse) -> bool {
+    !tools.tools.is_empty()
+        || messages
+            .iter()
+            .any(|message| !matches!(message, ToolChatMessage::Text(_)))
+}

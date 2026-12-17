@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use serde_json::value::RawValue;
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Role,
-    Thinking, Usage,
+    ChatMessage, ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings,
+    InferenceError, Role, Thinking, ToolCall, ToolCallDelta, ToolChatMessage, ToolChatRequest,
+    ToolChoice, ToolDefinition, Usage,
 };
 
 const DETAIL_LIMIT: usize = 300;
@@ -87,13 +89,183 @@ impl<'a> From<&'a ChatRequest> for ChatBody<'a> {
             max_tokens: request.max_tokens.get(),
             stream: true,
             stream_options: WITH_USAGE,
-            chat_template_kwargs: match request.thinking {
-                Thinking::ModelDefault => None,
-                Thinking::Off => Some(TemplateKwargs {
-                    enable_thinking: false,
-                }),
-            },
+            chat_template_kwargs: template_kwargs(request.thinking),
         }
+    }
+}
+
+fn template_kwargs(thinking: Thinking) -> Option<TemplateKwargs> {
+    match thinking {
+        Thinking::ModelDefault => None,
+        Thinking::Off => Some(TemplateKwargs {
+            enable_thinking: false,
+        }),
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct ToolChatBody<'a> {
+    model: &'a str,
+    messages: Vec<ToolMessageBody<'a>>,
+    max_tokens: u32,
+    stream: bool,
+    stream_options: StreamOptions,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chat_template_kwargs: Option<TemplateKwargs>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<ToolBody<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_choice: Option<ChoiceBody<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parallel_tool_calls: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+struct ToolMessageBody<'a> {
+    role: &'static str,
+    content: Option<Content<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tool_calls: Vec<CallBody<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_call_id: Option<&'a str>,
+}
+
+#[derive(Debug, Serialize)]
+struct CallBody<'a> {
+    id: &'a str,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    function: CalledFunction<'a>,
+}
+
+#[derive(Debug, Serialize)]
+struct CalledFunction<'a> {
+    name: &'a str,
+    arguments: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+struct ToolBody<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    function: FunctionBody<'a>,
+}
+
+#[derive(Debug, Serialize)]
+struct FunctionBody<'a> {
+    name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parameters: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    strict: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum ChoiceBody<'a> {
+    Mode(&'static str),
+    Function {
+        #[serde(rename = "type")]
+        kind: &'static str,
+        function: NamedFunction<'a>,
+    },
+}
+
+#[derive(Debug, Serialize)]
+struct NamedFunction<'a> {
+    name: &'a str,
+}
+
+const FUNCTION: &str = "function";
+
+impl<'a> ToolChatBody<'a> {
+    pub(super) fn new(request: &'a ToolChatRequest) -> Result<Self, InferenceError> {
+        Ok(Self {
+            model: request.model.as_str(),
+            messages: request.messages.iter().map(tool_message).collect(),
+            max_tokens: request.max_tokens.get(),
+            stream: true,
+            stream_options: WITH_USAGE,
+            chat_template_kwargs: template_kwargs(request.thinking),
+            tools: request
+                .tools
+                .iter()
+                .map(tool_body)
+                .collect::<Result<_, _>>()?,
+            tool_choice: request.tool_choice.as_ref().map(choice_body),
+            parallel_tool_calls: request.parallel_tool_calls,
+        })
+    }
+}
+
+fn tool_message(message: &ToolChatMessage) -> ToolMessageBody<'_> {
+    match message {
+        ToolChatMessage::Text(message) => ToolMessageBody {
+            role: role_name(message.role),
+            content: Some(content_of(message)),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+        },
+        ToolChatMessage::Calls { content, calls } => ToolMessageBody {
+            role: role_name(Role::Assistant),
+            content: (!content.is_empty()).then_some(Content::Text(content)),
+            tool_calls: calls.iter().map(call_body).collect(),
+            tool_call_id: None,
+        },
+        ToolChatMessage::Result { call_id, content } => ToolMessageBody {
+            role: "tool",
+            content: Some(Content::Text(content)),
+            tool_calls: Vec::new(),
+            tool_call_id: Some(call_id),
+        },
+    }
+}
+
+fn call_body(call: &ToolCall) -> CallBody<'_> {
+    CallBody {
+        id: &call.id,
+        kind: FUNCTION,
+        function: CalledFunction {
+            name: &call.name,
+            arguments: &call.arguments,
+        },
+    }
+}
+
+fn tool_body(tool: &ToolDefinition) -> Result<ToolBody<'_>, InferenceError> {
+    let parameters = tool
+        .parameters
+        .as_deref()
+        .map(|schema| RawValue::from_string(schema.to_owned()))
+        .transpose()
+        .map_err(|error| {
+            InferenceError::Rejected(format!(
+                "the parameters of tool `{}` are not JSON: {error}",
+                tool.name
+            ))
+        })?;
+    Ok(ToolBody {
+        kind: FUNCTION,
+        function: FunctionBody {
+            name: &tool.name,
+            description: tool.description.as_deref(),
+            parameters,
+            strict: tool.strict,
+        },
+    })
+}
+
+fn choice_body(choice: &ToolChoice) -> ChoiceBody<'_> {
+    match choice {
+        ToolChoice::None => ChoiceBody::Mode("none"),
+        ToolChoice::Auto => ChoiceBody::Mode("auto"),
+        ToolChoice::Required => ChoiceBody::Mode("required"),
+        ToolChoice::Function(name) => ChoiceBody::Function {
+            kind: FUNCTION,
+            function: NamedFunction { name },
+        },
     }
 }
 
@@ -211,16 +383,55 @@ pub(super) struct Choice {
 impl Choice {
     pub(super) fn take_text(&mut self) -> Option<String> {
         self.delta
-            .take()
-            .and_then(|delta| delta.content)
+            .as_mut()
+            .and_then(|delta| delta.content.take())
             .or_else(|| self.text.take())
             .filter(|text| !text.is_empty())
+    }
+
+    pub(super) fn take_calls(&mut self) -> Vec<ToolCallDelta> {
+        self.delta
+            .as_mut()
+            .and_then(|delta| delta.tool_calls.take())
+            .unwrap_or_default()
+            .into_iter()
+            .zip(0_u32..)
+            .map(|(call, position)| {
+                let function = call.function.unwrap_or_default();
+                ToolCallDelta {
+                    index: call.index.unwrap_or(position),
+                    id: call.id.filter(|id| !id.is_empty()),
+                    name: function.name.filter(|name| !name.is_empty()),
+                    arguments: function.arguments.unwrap_or_default(),
+                }
+            })
+            .collect()
     }
 }
 
 #[derive(Debug, Deserialize)]
 struct Delta {
     content: Option<String>,
+    #[serde(default)]
+    tool_calls: Option<Vec<CallDelta>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CallDelta {
+    #[serde(default)]
+    index: Option<u32>,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    function: Option<FunctionDelta>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct FunctionDelta {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    arguments: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]

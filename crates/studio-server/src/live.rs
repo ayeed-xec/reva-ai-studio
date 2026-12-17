@@ -16,7 +16,7 @@ use studio_plugin::UserId;
 use studio_ports::gpu::GpuDevice;
 use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
-    ModelId, ModelInfo, Tier, TokenStream,
+    ModelId, ModelInfo, Tier, TokenStream, ToolChatError, ToolChatRequest, ToolTokenStream,
 };
 use studio_ports::metrics::{
     ClusterMetric, ClusterSnapshot, GpuMetric, GpuReading, MetricsError, MetricsSource,
@@ -83,6 +83,14 @@ impl InferenceBackend for Live<dyn InferenceBackend> {
 
     async fn chat(&self, tier: Tier, request: ChatRequest) -> Result<TokenStream, InferenceError> {
         self.current().chat(tier, request).await
+    }
+
+    async fn chat_with_tools(
+        &self,
+        tier: Tier,
+        request: ToolChatRequest,
+    ) -> Result<ToolTokenStream, ToolChatError> {
+        self.current().chat_with_tools(tier, request).await
     }
 
     async fn complete(

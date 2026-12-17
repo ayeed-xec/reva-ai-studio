@@ -3,7 +3,10 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use futures::stream::{self, Stream, StreamExt};
-use studio_ports::inference::{Finish, FinishReason, InferenceError, StreamEvent, TokenStream};
+use studio_ports::inference::{
+    Finish, FinishReason, InferenceError, StreamEvent, TokenStream, ToolFinish, ToolFinishReason,
+    ToolStreamEvent, ToolTokenStream,
+};
 
 use super::sse::EventDecoder;
 use super::wire::{Chunk, Frame, UsageBody};
@@ -14,8 +17,32 @@ const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 pub(super) fn token_stream<S, B, E>(body: S, idle: Duration) -> TokenStream
 where
     S: Stream<Item = Result<B, E>> + Send + Unpin + 'static,
-    B: AsRef<[u8]>,
-    E: Display,
+    B: AsRef<[u8]> + Send + 'static,
+    E: Display + Send + 'static,
+{
+    tool_token_stream(body, idle)
+        .filter_map(|event| async move {
+            match event {
+                Ok(ToolStreamEvent::Token(text)) => Some(Ok(StreamEvent::Token(text))),
+                Ok(ToolStreamEvent::ToolCall(_)) => None,
+                Ok(ToolStreamEvent::Finished(finish)) => Some(Ok(StreamEvent::Finished(Finish {
+                    reason: match finish.reason {
+                        ToolFinishReason::Length => FinishReason::Length,
+                        ToolFinishReason::Stop | ToolFinishReason::ToolCalls => FinishReason::Stop,
+                    },
+                    usage: finish.usage,
+                }))),
+                Err(error) => Some(Err(error)),
+            }
+        })
+        .boxed()
+}
+
+pub(super) fn tool_token_stream<S, B, E>(body: S, idle: Duration) -> ToolTokenStream
+where
+    S: Stream<Item = Result<B, E>> + Send + Unpin + 'static,
+    B: AsRef<[u8]> + Send + 'static,
+    E: Display + Send + 'static,
 {
     let reading = Reading {
         body,
@@ -38,7 +65,7 @@ struct Reading<S> {
     idle: Duration,
     decoder: EventDecoder,
     answer: Answer,
-    ready: VecDeque<StreamEvent>,
+    ready: VecDeque<ToolStreamEvent>,
     failure: Option<InferenceError>,
     phase: Phase,
 }
@@ -56,7 +83,7 @@ where
     B: AsRef<[u8]>,
     E: Display,
 {
-    async fn next_event(&mut self) -> Option<Result<StreamEvent, InferenceError>> {
+    async fn next_event(&mut self) -> Option<Result<ToolStreamEvent, InferenceError>> {
         loop {
             if let Some(event) = self.ready.pop_front() {
                 return Some(Ok(event));
@@ -115,8 +142,8 @@ where
         match frame {
             Frame::Failure(body) => Err(InferenceError::Interrupted(body.into_message())),
             Frame::Chunk(chunk) => {
-                let texts = self.answer.absorb(chunk)?;
-                self.ready.extend(texts.into_iter().map(StreamEvent::Token));
+                let events = self.answer.absorb(chunk)?;
+                self.ready.extend(events);
                 Ok(())
             }
         }
@@ -125,35 +152,41 @@ where
     fn finish(&mut self, then: Phase) -> Result<(), InferenceError> {
         self.phase = then;
         let finish = self.answer.finish()?;
-        self.ready.push_back(StreamEvent::Finished(finish));
+        self.ready.push_back(ToolStreamEvent::Finished(finish));
         Ok(())
     }
 }
 
 #[derive(Debug, Default)]
 struct Answer {
-    reason: Option<FinishReason>,
+    reason: Option<ToolFinishReason>,
     usage: Option<UsageBody>,
 }
 
 impl Answer {
-    fn absorb(&mut self, chunk: Chunk) -> Result<Vec<String>, InferenceError> {
+    fn absorb(&mut self, chunk: Chunk) -> Result<Vec<ToolStreamEvent>, InferenceError> {
         if chunk.usage.is_some() {
             self.usage = chunk.usage;
         }
-        let mut texts = Vec::new();
+        let mut events = Vec::new();
         for mut choice in chunk.choices {
-            texts.extend(choice.take_text());
+            events.extend(choice.take_text().map(ToolStreamEvent::Token));
+            events.extend(
+                choice
+                    .take_calls()
+                    .into_iter()
+                    .map(ToolStreamEvent::ToolCall),
+            );
             if let Some(reason) = choice.finish_reason.as_deref() {
                 self.reason = Some(finish_reason(reason)?);
             }
         }
-        Ok(texts)
+        Ok(events)
     }
 
-    fn finish(&self) -> Result<Finish, InferenceError> {
+    fn finish(&self) -> Result<ToolFinish, InferenceError> {
         match (self.reason, self.usage) {
-            (Some(reason), Some(usage)) => Ok(Finish {
+            (Some(reason), Some(usage)) => Ok(ToolFinish {
                 reason,
                 usage: usage.into(),
             }),
@@ -167,12 +200,13 @@ impl Answer {
     }
 }
 
-fn finish_reason(reason: &str) -> Result<FinishReason, InferenceError> {
+fn finish_reason(reason: &str) -> Result<ToolFinishReason, InferenceError> {
     match reason {
-        "length" => Ok(FinishReason::Length),
+        "length" => Ok(ToolFinishReason::Length),
+        "tool_calls" => Ok(ToolFinishReason::ToolCalls),
         "abort" => Err(InferenceError::Interrupted(
             "the router aborted the answer".to_owned(),
         )),
-        _ => Ok(FinishReason::Stop),
+        _ => Ok(ToolFinishReason::Stop),
     }
 }
