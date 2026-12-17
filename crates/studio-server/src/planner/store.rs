@@ -130,6 +130,17 @@ impl Directory for PlannerDirectory {
         .await
     }
 
+    async fn names(
+        &self,
+        pool: &PgPool,
+        users: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
+        sqlx::query_as("SELECT id, display_name FROM users WHERE id = ANY($1)")
+            .bind(users)
+            .fetch_all(pool)
+            .await
+    }
+
     async fn setting(&self, pool: &PgPool, name: &str) -> Result<Option<Value>, sqlx::Error> {
         sqlx::query_scalar("SELECT value FROM studio_settings WHERE name = $1")
             .bind(name)

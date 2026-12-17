@@ -943,16 +943,12 @@ async fn decider_names(
         })
         .flatten()
         .collect();
-    Ok(
-        sqlx::query_as::<_, (Uuid, String)>(
-            "SELECT id, display_name FROM users WHERE id = ANY($1)",
-        )
-        .bind(&deciders)
-        .fetch_all(ctx.pool)
+    Ok(ctx
+        .directory
+        .names(ctx.pool, &deciders)
         .await?
         .into_iter()
-        .collect(),
-    )
+        .collect())
 }
 
 async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, PlannerError> {
