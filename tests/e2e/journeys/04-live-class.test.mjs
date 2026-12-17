@@ -57,6 +57,13 @@ test('mentor runs the live class: sees every student with a status, messages one
     const sheet = page.getByRole('table', { name: 'Attendance' });
     await sheet.waitFor();
     await sheet.getByRole('row').filter({ hasText: student.display_name }).getByText('Automatic').waitFor();
+    const own = sheet.getByRole('row').filter({ hasText: student.display_name });
+    await own.getByRole('button', { name: /^Confirm / }).click();
+    await page.getByText('1 student confirmed.').waitFor();
+    await own.getByText(/^Mentor confirmed: /).waitFor();
+    await own.getByRole('button', { name: /^Return .* to automatic$/ }).click();
+    await page.getByText('1 student back to automatic.').waitFor();
+    await own.getByText('Automatic').waitFor();
     await page.getByRole('button', { name: 'Confirm attendance' }).click();
     await page.getByText('Attendance confirmed.').waitFor();
     await page.getByText(/^Confirmed /).waitFor();

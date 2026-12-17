@@ -7,12 +7,14 @@ import { Table } from '../../ui/Table';
 import { formatDateTime } from '../../ui/formatDate';
 import { ErrorState, LoadingState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
-import { controlShape } from '../../ui/Field';
+import { Field, TextInput, controlShape } from '../../ui/Field';
 import {
   attendanceQuery,
+  markAttendanceRows,
   saveAttendance,
   type AttendanceEntry,
   type AttendanceRow,
+  type AttendanceRowAction,
 } from './api';
 
 type Edits = Record<string, AttendanceEntry>;
@@ -36,12 +38,44 @@ function entryOf(row: AttendanceRow, edits: Edits): AttendanceEntry {
   );
 }
 
+const actionWords: Record<AttendanceRowAction, string> = {
+  confirm: 'confirmed',
+  present: 'marked present',
+  absent: 'marked absent',
+  automatic: 'back to automatic',
+};
+
+function source(row: AttendanceRow): string {
+  if (row.confirmedAt !== null) {
+    return `Mentor confirmed: ${row.confirmedByName ?? 'mentor'}, ${formatDateTime(row.confirmedAt)}`;
+  }
+  if (row.correctedBy !== null) {
+    return `Corrected by ${row.correctedByName ?? 'mentor'} (automatic: ${statusWords[row.autoStatus].label})`;
+  }
+  return 'Automatic';
+}
+
+function matches(row: AttendanceRow, filter: string): boolean {
+  const wanted = filter.trim().toLowerCase();
+  return (
+    wanted === '' ||
+    row.name.toLowerCase().includes(wanted) ||
+    (row.rollNumber ?? '').toLowerCase().includes(wanted)
+  );
+}
+
+function students(count: number): string {
+  return count === 1 ? '1 student' : `${String(count)} students`;
+}
+
 export function AttendancePanel({ reservationId }: { reservationId: string }) {
   const client = useQueryClient();
   const show = useToasts((state) => state.show);
   const attendance = useQuery(attendanceQuery(reservationId));
   const [edits, setEdits] = useState<Edits>({});
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [filter, setFilter] = useState('');
 
   if (attendance.isPending) {
     return <LoadingState label="Loading attendance" />;
@@ -56,6 +90,61 @@ export function AttendancePanel({ reservationId }: { reservationId: string }) {
     );
   }
   const data = attendance.data;
+  const shown = data.rows.filter((row) => matches(row, filter));
+  const chosen = data.rows.filter((row) => selected.has(row.userId));
+
+  function toggle(userId: string, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) {
+        next.add(userId);
+      } else {
+        next.delete(userId);
+      }
+      return next;
+    });
+  }
+
+  async function act(action: AttendanceRowAction, rows: AttendanceRow[]) {
+    if (rows.length === 0) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const outcome = await markAttendanceRows(
+        reservationId,
+        action,
+        rows.map((row) => ({
+          userId: row.userId,
+          present: row.present,
+          completed: row.completed,
+          correctedBy: row.correctedBy,
+          confirmedBy: row.confirmedBy,
+        })),
+      );
+      client.setQueryData(attendanceQuery(reservationId).queryKey, outcome.attendance);
+      setEdits((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([userId]) => !outcome.changed.includes(userId)),
+        ),
+      );
+      setSelected(
+        (current) => new Set([...current].filter((userId) => outcome.kept.includes(userId))),
+      );
+      if (outcome.kept.length > 0) {
+        show(
+          `${students(outcome.changed.length)} ${actionWords[action]}. ${students(outcome.kept.length)} kept: someone else corrected them meanwhile, so check and try again.`,
+          'err',
+        );
+      } else {
+        show(`${students(outcome.changed.length)} ${actionWords[action]}.`, 'ok');
+      }
+    } catch (failure) {
+      show(failure instanceof Error ? failure.message : 'Attendance was not saved.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function change(row: AttendanceRow, patch: Partial<AttendanceEntry>) {
     setEdits((current) => ({
@@ -96,30 +185,106 @@ export function AttendancePanel({ reservationId }: { reservationId: string }) {
         {data.confirmedAt === null
           ? 'Marked automatically while the lab runs: present means the student joined and worked (saved, ran checks or submitted); joined only means they opened the lab but did no work. Correct anything wrong, then confirm.'
           : `Confirmed ${formatDateTime(data.confirmedAt)}.`}
-        {data.finalisedAt === null ? '' : ` Automatic marks were final ${formatDateTime(data.finalisedAt)}; corrections are still kept.`}
+        {data.finalisedAt === null
+          ? ''
+          : ` Automatic marks were final ${formatDateTime(data.finalisedAt)}; corrections are still kept.`}
       </p>
+      <div className="flex flex-wrap items-end gap-2 px-3.5 pt-3">
+        <div className="w-56">
+          <Field label="Find a student">
+            {(control) => (
+              <TextInput
+                {...control}
+                value={filter}
+                onChange={(event) => {
+                  setFilter(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={data.rows.length > 0 && chosen.length === data.rows.length}
+            ref={(box) => {
+              if (box !== null) {
+                box.indeterminate = chosen.length > 0 && chosen.length < data.rows.length;
+              }
+            }}
+            onChange={(event) => {
+              setSelected(
+                event.target.checked ? new Set(data.rows.map((row) => row.userId)) : new Set(),
+              );
+            }}
+          />
+          Select all
+        </label>
+        <Button
+          size="sm"
+          disabled={shown.length === 0}
+          onClick={() => {
+            setSelected(new Set(shown.map((row) => row.userId)));
+          }}
+        >
+          Select filtered ({shown.length})
+        </Button>
+        <span className="text-sm text-muted" aria-live="polite">
+          {chosen.length === 0 ? 'No students selected' : `${students(chosen.length)} selected`}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-2 px-3.5 py-3" role="group" aria-label="Selected students">
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={busy || chosen.length === 0}
+          onClick={() => void act('confirm', chosen)}
+        >
+          Confirm selected
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy || chosen.length === 0}
+          onClick={() => void act('present', chosen)}
+        >
+          Mark selected present
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy || chosen.length === 0}
+          onClick={() => void act('absent', chosen)}
+        >
+          Mark selected absent
+        </Button>
+      </div>
       <Table
         caption="Attendance"
-        rows={data.rows}
+        rows={shown}
         rowKey={(row) => row.userId}
         columns={[
           {
+            header: 'Select',
+            cell: (row) => (
+              <input
+                type="checkbox"
+                aria-label={`Select ${row.name}`}
+                checked={selected.has(row.userId)}
+                onChange={(event) => {
+                  toggle(row.userId, event.target.checked);
+                }}
+              />
+            ),
+          },
+          {
             header: 'Student',
-            cell: (row) =>
-              row.rollNumber === null
-                ? row.name
-                : `${row.name} (${row.rollNumber})`,
+            cell: (row) => (row.rollNumber === null ? row.name : `${row.name} (${row.rollNumber})`),
           },
           {
             header: 'Mark',
             cell: (row) => (
               <span className="flex flex-col items-start gap-1">
                 <Pill tone={statusWords[row.status].tone}>{statusWords[row.status].label}</Pill>
-                <span className="text-xs text-muted">
-                  {row.correctedBy !== null
-                    ? `Corrected by mentor (automatic: ${statusWords[row.autoStatus].label})`
-                    : 'Automatic'}
-                </span>
+                <span className="text-xs text-muted">{source(row)}</span>
               </span>
             ),
           },
@@ -166,6 +331,33 @@ export function AttendancePanel({ reservationId }: { reservationId: string }) {
                   change(row, { note: event.target.value });
                 }}
               />
+            ),
+          },
+          {
+            header: 'Actions',
+            cell: (row) => (
+              <span className="flex flex-wrap gap-1">
+                <Button
+                  size="sm"
+                  aria-label={`Confirm ${row.name}`}
+                  disabled={busy || row.confirmedAt !== null}
+                  onClick={() => void act('confirm', [row])}
+                >
+                  Confirm
+                </Button>
+                {data.finalisedAt === null &&
+                (row.correctedBy !== null || row.confirmedAt !== null) ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Return ${row.name} to automatic`}
+                    disabled={busy}
+                    onClick={() => void act('automatic', [row])}
+                  >
+                    Back to automatic
+                  </Button>
+                ) : null}
+              </span>
             ),
           },
         ]}

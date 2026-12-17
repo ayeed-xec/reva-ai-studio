@@ -77,6 +77,12 @@ pub trait Directory: Send + Sync {
 
     async fn emails(&self, pool: &PgPool, users: &[Uuid]) -> Result<Vec<String>, sqlx::Error>;
 
+    async fn names(
+        &self,
+        pool: &PgPool,
+        users: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, sqlx::Error>;
+
     async fn setting(&self, pool: &PgPool, name: &str) -> Result<Option<Value>, sqlx::Error>;
 
     async fn save_setting(

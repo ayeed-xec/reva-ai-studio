@@ -191,6 +191,9 @@ export type ClassSummary = Schemas['PlannerClassSummary'];
 export type Attendance = Schemas['PlannerAttendance'];
 export type AttendanceRow = Schemas['PlannerAttendanceRow'];
 export type AttendanceEntry = Schemas['PlannerAttendanceEntry'];
+export type AttendanceRowAction = Schemas['PlannerAttendanceRowAction'];
+export type AttendanceRowSeen = Schemas['PlannerAttendanceRowSeen'];
+export type AttendanceRowsOutcome = Schemas['PlannerAttendanceRowsOutcome'];
 export type PracticeSummary = Schemas['PlannerPracticeSummary'];
 
 export const LIVE_EVERY_MS = 15_000;
@@ -350,6 +353,19 @@ export function saveLabPlan(id: string, overrides: PlanOverrides): Promise<LabPl
     studioApi.PUT('/api/planner/reservations/{id}/plan', {
       params: { path: { id } },
       body: overrides,
+    }),
+  );
+}
+
+export function markAttendanceRows(
+  id: string,
+  action: AttendanceRowAction,
+  rows: AttendanceRowSeen[],
+): Promise<AttendanceRowsOutcome> {
+  return answerOf(
+    studioApi.POST('/api/planner/reservations/{id}/attendance/rows', {
+      params: { path: { id } },
+      body: { action, rows },
     }),
   );
 }

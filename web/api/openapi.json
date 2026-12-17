@@ -25269,6 +25269,94 @@
         }
       }
     },
+    "/api/planner/reservations/{id}/attendance/rows": {
+      "post": {
+        "operationId": "markPlannerAttendanceRows",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerAttendanceRowsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The attendance after the change, which students changed, and which were kept because someone else corrected them meanwhile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerAttendanceRowsOutcome"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires, or does not teach this batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such booked lab.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lab has not started, is cancelled or declined, or a final row was asked to go back to automatic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/planner/messages": {
       "get": {
         "operationId": "listMyPlannerMessages",
@@ -47153,7 +47241,11 @@
           "note",
           "correctedBy",
           "autoStatus",
-          "status"
+          "status",
+          "correctedByName",
+          "confirmedBy",
+          "confirmedByName",
+          "confirmedAt"
         ],
         "properties": {
           "userId": {
@@ -47208,6 +47300,33 @@
           },
           "status": {
             "$ref": "#/components/schemas/PlannerAttendanceStatus"
+          },
+          "correctedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "confirmedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a mentor confirmed this row; later activity no longer changes it."
           }
         }
       },
@@ -47235,7 +47354,8 @@
               "string",
               "null"
             ],
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Set once every row is confirmed."
           },
           "confirmedBy": {
             "type": [
@@ -48474,6 +48594,101 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "PlannerAttendanceRowAction": {
+        "type": "string",
+        "enum": [
+          "confirm",
+          "present",
+          "absent",
+          "automatic"
+        ],
+        "description": "Confirm the current mark, mark present or absent, or clear the mentor correction so the row follows activity again."
+      },
+      "PlannerAttendanceRowSeen": {
+        "type": "object",
+        "description": "A student and the row the mentor saw. A row whose marks, corrector or confirmer changed since then is kept and reported.",
+        "required": [
+          "userId",
+          "present",
+          "completed",
+          "correctedBy",
+          "confirmedBy"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "present": {
+            "type": "boolean"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "correctedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "confirmedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "PlannerAttendanceRowsRequest": {
+        "type": "object",
+        "description": "One action applied to the chosen students.",
+        "required": [
+          "action",
+          "rows"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/PlannerAttendanceRowAction"
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/PlannerAttendanceRowSeen"
+            }
+          }
+        }
+      },
+      "PlannerAttendanceRowsOutcome": {
+        "type": "object",
+        "required": [
+          "attendance",
+          "changed",
+          "kept"
+        ],
+        "properties": {
+          "attendance": {
+            "$ref": "#/components/schemas/PlannerAttendance"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }
