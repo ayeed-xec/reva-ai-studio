@@ -12,8 +12,8 @@ use serde_json::{Map, Value, json};
 use sqlx::PgPool;
 use studio_auth::session::Principal;
 use studio_plugin::{
-    Caller, Features, JobHandler, NavEntry, Permission, Persona, Plugin, PluginState, PolicyField,
-    Problem, Routes,
+    Caller, Features, JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Problem,
+    Routes,
 };
 
 use super::SettingsError;
@@ -159,11 +159,10 @@ impl FeatureList {
 
     pub(crate) fn admit(&self, features: &Features, mut principal: Principal) -> Principal {
         let policy = features.policy();
-        let persona = Persona::of(&principal.roles);
         let withheld: BTreeSet<&'static str> = self
             .plugins
             .iter()
-            .flat_map(|plugin| plugin.withheld(&policy, persona))
+            .flat_map(|plugin| plugin.withheld(&policy))
             .map(Permission::name)
             .collect();
         principal.grants.retain(|grant| {

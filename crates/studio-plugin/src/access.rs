@@ -45,6 +45,10 @@ impl Permission {
 
     pub const ADDONS_INSTALL: Self = Self::new("extensions.install");
 
+    pub const COMPUTE_RESEARCH: Self = Self::new("compute.research");
+
+    pub const COMPUTE_RESEARCH_FINETUNE: Self = Self::new("compute.research_finetune");
+
     /// The permissions the host itself owns. Any plugin route may require them without
     /// declaring them.
     ///
@@ -53,13 +57,15 @@ impl Permission {
     ///
     /// assert!(Permission::HOST.contains(&Permission::ROLES_MANAGE));
     /// ```
-    pub const HOST: [Self; 6] = [
+    pub const HOST: [Self; 8] = [
         Self::SHELL_NAVIGATE,
         Self::ROLES_VIEW,
         Self::ROLES_MANAGE,
         Self::SETTINGS_MANAGE,
         Self::FEATURES_MANAGE,
         Self::ADDONS_INSTALL,
+        Self::COMPUTE_RESEARCH,
+        Self::COMPUTE_RESEARCH_FINETUNE,
     ];
 
     /// Names a permission. Declare it as a `const` in the plugin that owns it.

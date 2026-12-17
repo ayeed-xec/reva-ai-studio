@@ -94,8 +94,10 @@ describe("features", () => {
       within(booking).getByText("Book a share of a GPU for a set time."),
     ).toBeInTheDocument();
     expect(
-      within(booking).getByRole("checkbox", { name: "Students can book GPUs" }),
-    ).toBeChecked();
+      within(booking).getByRole("checkbox", {
+        name: "Researchers can book aiDAPTIV sessions",
+      }),
+    ).not.toBeChecked();
     expect(
       within(booking).getByRole("button", { name: "Save" }),
     ).toBeDisabled();
@@ -110,10 +112,10 @@ describe("features", () => {
   it("saves_a_rule_and_shows_what_changed", async () => {
     const sent = recordSaves(() => [
       {
-        field: "booking.students_see",
-        label: "Students can book GPUs",
-        before: true,
-        after: false,
+        field: "booking.aidaptiv",
+        label: "Researchers can book aiDAPTIV sessions",
+        before: false,
+        after: true,
       },
     ]);
     const { user } = renderStudio({
@@ -126,13 +128,15 @@ describe("features", () => {
       name: "GPU booking feature",
     });
     await user.click(
-      within(booking).getByRole("checkbox", { name: "Students can book GPUs" }),
+      within(booking).getByRole("checkbox", {
+        name: "Researchers can book aiDAPTIV sessions",
+      }),
     );
     await user.click(within(booking).getByRole("button", { name: "Save" }));
 
     expect(
       await within(booking).findByText(
-        "Students can book GPUs: was On, now Off",
+        "Researchers can book aiDAPTIV sessions: was Off, now On",
       ),
     ).toBeInTheDocument();
     expect(
@@ -141,7 +145,7 @@ describe("features", () => {
     expect(sent).toEqual([
       {
         feature: "booking",
-        form: { on: true, policy: { "booking.students_see": false } },
+        form: { on: true, policy: { "booking.aidaptiv": true } },
       },
     ]);
   });
@@ -192,7 +196,7 @@ describe("features", () => {
     expect(sent).toEqual([
       {
         feature: "booking",
-        form: { on: false, policy: { "booking.students_see": true } },
+        form: { on: false, policy: { "booking.aidaptiv": false } },
       },
     ]);
   });

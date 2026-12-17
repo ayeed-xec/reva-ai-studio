@@ -936,7 +936,7 @@ curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://www.kaggle.com/api/v1/da
 A `401` means Kaggle answered and only wants a key, which is right. A timeout means the host cannot reach Kaggle.
 
 2. In `studio.toml`, add `"kaggle"` to `[plugins] enabled` (with `"datasets"` for import and `"notebooks"` for GPU runs) and, if you want a different limit on pulled output, a `[kaggle]` section with `max_output_mib`. Restart. The reference nginx site already lets `POST /api/kaggle/runs` carry a 24 MB notebook; a site copied before this release needs that `location` block too, or runs from browser labs fail with `413`.
-3. On **Administration, Features**, the Kaggle card has two rules: **People can import datasets from Kaggle** (on by default) and **Who can run notebooks on their own Kaggle GPU** (researchers and students by default; researchers here means researchers, faculty and admins).
+3. On **Administration, Features**, the Kaggle card has one rule: **People can import datasets from Kaggle** (on by default). Who can run notebooks on their own Kaggle GPU is set on **Role permissions**: give or remove **Run notebooks on their own Kaggle GPU quota** for each role.
 
 Check: on **Learn, Datasets**, **Import from Kaggle**, paste a `kaggle.json`, **Connect Kaggle**, search for `iris` and **Import** a small dataset. It shows **Imported** and appears under **Mine**. On a lab's notebook page, **Run on Kaggle GPU** lists the import; tick the confirmation and run. **Open on Kaggle** opens the run; when it shows **Finished**, **Pull output** puts the files in `kaggle-output/version-<n>/` in the notebook's folder.
 
