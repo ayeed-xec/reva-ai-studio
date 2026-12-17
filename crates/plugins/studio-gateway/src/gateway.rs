@@ -106,12 +106,30 @@ impl Gateway {
         if let Some(known) = self.known_context(model) {
             return known.context;
         }
+        let given_up_at = Instant::now() + CONTEXT_LOOKUP_LIMIT;
+        let looked_up =
+            tokio::time::timeout_at(given_up_at, self.look_up(tiers, model, given_up_at)).await;
+        looked_up.unwrap_or_else(|_| {
+            self.remember_unknown(model);
+            None
+        })
+    }
+
+    async fn look_up(
+        &self,
+        tiers: &[Tier],
+        model: &ModelId,
+        given_up_at: Instant,
+    ) -> Option<NonZeroU32> {
         let _looking_up = self.looking_up.lock().await;
         if let Some(known) = self.known_context(model) {
             return known.context;
         }
-        let listed = tokio::time::timeout(CONTEXT_LOOKUP_LIMIT, self.listed(tiers, model)).await;
-        if let Ok(Some(found)) = listed {
+        if Instant::now() >= given_up_at {
+            self.remember_unknown(model);
+            return None;
+        }
+        if let Some(found) = self.listed(tiers, model).await {
             return found.context;
         }
         self.remember_unknown(model);
@@ -199,29 +217,29 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    enum Router {
+    enum Listing {
         Lists(Vec<(&'static str, Option<u32>)>),
         Fails,
         NeverAnswers,
     }
 
     struct Counted {
-        router: std::sync::Mutex<Router>,
+        listing: std::sync::Mutex<Listing>,
         lists: AtomicUsize,
     }
 
     impl Counted {
-        fn gateway(router: Router) -> (Arc<Self>, Gateway) {
+        fn gateway(listing: Listing) -> (Arc<Self>, Gateway) {
             let backend = Arc::new(Self {
-                router: std::sync::Mutex::new(router),
+                listing: std::sync::Mutex::new(listing),
                 lists: AtomicUsize::new(0),
             });
             let gateway = Gateway::new(backend.clone(), Arc::new(InMemoryLabAccess::new()));
             (backend, gateway)
         }
 
-        fn becomes(&self, router: Router) {
-            *self.router.lock().unwrap_or_else(PoisonError::into_inner) = router;
+        fn becomes(&self, listing: Listing) {
+            *self.listing.lock().unwrap_or_else(PoisonError::into_inner) = listing;
         }
 
         fn lists(&self) -> usize {
@@ -239,10 +257,10 @@ mod tests {
     impl InferenceBackend for Counted {
         async fn models(&self, _tier: Tier) -> Result<Vec<ModelInfo>, InferenceError> {
             self.lists.fetch_add(1, Ordering::SeqCst);
-            let listed = match &*self.router.lock().unwrap_or_else(PoisonError::into_inner) {
-                Router::Lists(models) => Some(models.clone()),
-                Router::Fails => return unused(),
-                Router::NeverAnswers => None,
+            let listed = match &*self.listing.lock().unwrap_or_else(PoisonError::into_inner) {
+                Listing::Lists(models) => Some(models.clone()),
+                Listing::Fails => return unused(),
+                Listing::NeverAnswers => None,
             };
             let Some(listed) = listed else {
                 return std::future::pending().await;
@@ -290,7 +308,8 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_listed_context_is_read_once_and_kept_for_a_minute() -> TestResult {
-        let (router, gateway) = Counted::gateway(Router::Lists(vec![("class-model", Some(8192))]));
+        let (upstream, gateway) =
+            Counted::gateway(Listing::Lists(vec![("class-model", Some(8192))]));
         let model = ModelId::new("class-model")?;
 
         for _ in 0..3 {
@@ -299,56 +318,56 @@ mod tests {
                 NonZeroU32::new(8192)
             );
         }
-        assert_eq!(router.lists(), 1);
+        assert_eq!(upstream.lists(), 1);
         tokio::time::advance(CONTEXT_FRESH_FOR).await;
         gateway.context_of(&BOTH, &model).await;
 
-        assert_eq!(router.lists(), 2);
+        assert_eq!(upstream.lists(), 2);
         Ok(())
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_model_the_router_does_not_list_is_not_looked_up_again_for_a_few_seconds()
     -> TestResult {
-        let (router, gateway) =
-            Counted::gateway(Router::Lists(vec![("another-model", Some(4096))]));
+        let (upstream, gateway) =
+            Counted::gateway(Listing::Lists(vec![("another-model", Some(4096))]));
         let model = ModelId::new("class-model")?;
 
         for _ in 0..5 {
             assert_eq!(gateway.context_of(&BOTH, &model).await, None);
         }
-        assert_eq!(router.lists(), 2);
-        router.becomes(Router::Lists(vec![("class-model", Some(8192))]));
+        assert_eq!(upstream.lists(), 2);
+        upstream.becomes(Listing::Lists(vec![("class-model", Some(8192))]));
         tokio::time::advance(CONTEXT_RETRY_AFTER).await;
 
         assert_eq!(
             gateway.context_of(&BOTH, &model).await,
             NonZeroU32::new(8192)
         );
-        assert_eq!(router.lists(), 3);
+        assert_eq!(upstream.lists(), 3);
         Ok(())
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_failing_model_list_is_not_asked_again_by_every_request() -> TestResult {
-        let (router, gateway) = Counted::gateway(Router::Fails);
+        let (upstream, gateway) = Counted::gateway(Listing::Fails);
         let model = ModelId::new("class-model")?;
 
         for _ in 0..5 {
             assert_eq!(gateway.context_of(&[Tier::Student], &model).await, None);
         }
-        assert_eq!(router.lists(), 1);
+        assert_eq!(upstream.lists(), 1);
         tokio::time::advance(CONTEXT_RETRY_AFTER).await;
         gateway.context_of(&[Tier::Student], &model).await;
 
-        assert_eq!(router.lists(), 2);
+        assert_eq!(upstream.lists(), 2);
         Ok(())
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_model_list_that_never_answers_is_given_up_on_and_the_request_goes_on() -> TestResult
     {
-        let (router, gateway) = Counted::gateway(Router::NeverAnswers);
+        let (upstream, gateway) = Counted::gateway(Listing::NeverAnswers);
         let model = ModelId::new("class-model")?;
         let asked = Instant::now();
 
@@ -359,13 +378,13 @@ mod tests {
         assert_eq!((first, second), (None, None));
         assert_eq!(waited, CONTEXT_LOOKUP_LIMIT);
         assert_eq!(asked.elapsed(), CONTEXT_LOOKUP_LIMIT);
-        assert_eq!(router.lists(), 1);
+        assert_eq!(upstream.lists(), 1);
         Ok(())
     }
 
     #[tokio::test(start_paused = true)]
     async fn requests_that_arrive_together_share_one_look_at_the_model_list() -> TestResult {
-        let (router, gateway) = Counted::gateway(Router::NeverAnswers);
+        let (upstream, gateway) = Counted::gateway(Listing::NeverAnswers);
         let model = ModelId::new("class-model")?;
 
         let answers = futures::future::join_all(
@@ -374,13 +393,39 @@ mod tests {
         .await;
 
         assert!(answers.iter().all(Option::is_none));
-        assert_eq!(router.lists(), 1);
+        assert_eq!(upstream.lists(), 1);
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn requests_for_different_models_wait_no_longer_than_one_lookup_in_all() -> TestResult {
+        let (upstream, gateway) = Counted::gateway(Listing::NeverAnswers);
+        let models = (0..4)
+            .map(|number| ModelId::new(format!("class-model-{number}")))
+            .collect::<Result<Vec<_>, _>>()?;
+        let asked = Instant::now();
+
+        let answers = futures::future::join_all(
+            models
+                .iter()
+                .map(|model| gateway.context_of(&[Tier::Student], model)),
+        )
+        .await;
+
+        assert!(answers.iter().all(Option::is_none));
+        assert_eq!(asked.elapsed(), CONTEXT_LOOKUP_LIMIT);
+        assert_eq!(upstream.lists(), 1);
+        for model in &models {
+            assert_eq!(gateway.context_of(&[Tier::Student], model).await, None);
+        }
+        assert_eq!(asked.elapsed(), CONTEXT_LOOKUP_LIMIT);
+        assert_eq!(upstream.lists(), 1);
         Ok(())
     }
 
     #[tokio::test(start_paused = true)]
     async fn names_nobody_serves_do_not_pile_up() -> TestResult {
-        let (_, gateway) = Counted::gateway(Router::Fails);
+        let (_, gateway) = Counted::gateway(Listing::Fails);
 
         for number in 0..MOST_KNOWN_CONTEXTS.saturating_add(50) {
             let model = ModelId::new(format!("made-up-{number}"))?;

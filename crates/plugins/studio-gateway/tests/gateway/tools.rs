@@ -213,7 +213,7 @@ async fn a_request_with_tools_reaches_the_model_with_its_tools_its_choice_and_it
             parallel_tool_calls: Some(false),
         }]
     );
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.chats(), Vec::new());
     Ok(())
 }
 
@@ -644,7 +644,7 @@ async fn tools_too_long_for_the_prompt_cap_are_refused_with_what_to_do() -> Test
         message.contains("more than the 20 prompt tokens allowed here"),
         "{message}"
     );
-    assert!(backend.tool_chats().is_empty());
+    assert_eq!(backend.tool_chats(), Vec::new());
     Ok(())
 }
 
@@ -859,7 +859,7 @@ async fn a_tool_result_the_model_must_read_is_refused_when_too_long_and_not_cut_
 
     assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.text);
     assert_eq!(reply.json()?["error"]["code"], "prompt_over_cap");
-    assert!(backend.tool_chats().is_empty());
+    assert_eq!(backend.tool_chats(), Vec::new());
     Ok(())
 }
 
@@ -909,8 +909,8 @@ async fn requests_past_the_bounds_are_refused_with_the_bound_named() -> TestResu
         messages.contains("has 4097 messages; the gateway accepts at most 4096"),
         "{messages}"
     );
-    assert!(backend.tool_chats().is_empty());
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.tool_chats(), Vec::new());
+    assert_eq!(backend.chats(), Vec::new());
     Ok(())
 }
 
@@ -1041,7 +1041,7 @@ async fn malformed_tools_choices_and_tool_messages_are_refused_in_plain_words() 
         let message = refusal(&lab, &body).await?;
         assert!(message.contains(expected), "{expected}: {message}");
     }
-    assert!(backend.tool_chats().is_empty());
+    assert_eq!(backend.tool_chats(), Vec::new());
     Ok(())
 }
 
@@ -1183,7 +1183,7 @@ async fn a_request_with_tools_is_refused_without_a_sign_in_a_key_or_the_permissi
     assert_eq!(wrong_key.status, StatusCode::UNAUTHORIZED);
     assert_eq!(lost_access.status, StatusCode::FORBIDDEN);
     assert_eq!(no_permission.status, StatusCode::FORBIDDEN);
-    assert!(backend.tool_chats().is_empty());
+    assert_eq!(backend.tool_chats(), Vec::new());
     assert!(lab.sources(0).await?.is_empty());
     Ok(())
 }

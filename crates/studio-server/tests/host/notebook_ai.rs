@@ -296,7 +296,7 @@ async fn tools_sent_by_the_client_never_reach_the_model_through_the_panel() -> T
         assert_eq!(reply["state"], "answered", "{action}: {reply}");
         assert_eq!(reply.get("tool_calls"), None, "{action}: {reply}");
     }
-    assert!(ai.inference.tool_chats().is_empty());
+    assert_eq!(ai.inference.tool_chats(), Vec::new());
     let sent = ai.inference.chats();
     assert_eq!(sent.len(), 5);
     for request in sent {
