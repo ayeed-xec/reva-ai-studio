@@ -268,7 +268,7 @@ async fn key_rules_outside_their_ranges_are_refused_and_nothing_changes() -> Tes
     assert_eq!(after["max_lifetime_days"], 180);
     assert_eq!(after["keys_per_person"], 5);
     assert_eq!(after["requests_per_minute"], 60);
-    assert!(audited(&lab).await?.is_empty());
+    assert_eq!(audited(&lab).await?, Vec::new());
     Ok(())
 }
 
