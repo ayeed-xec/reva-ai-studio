@@ -133,6 +133,10 @@ export function DeveloperGuide({ baseUrl, models, guide }: DeveloperGuideProps) 
             },
           ]}
         />
+        <p className="text-sm text-muted">
+          MCP servers, skills and agents run inside your coding tool on your own computer, not in the studio. Set them
+          up in opencode or your editor as usual; the studio only answers the model requests they send with your key.
+        </p>
       </div>
     </Panel>
   );

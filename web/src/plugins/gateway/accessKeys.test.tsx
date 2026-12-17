@@ -366,6 +366,17 @@ describe('developer setup guide', () => {
     expect(screen.getByRole('region', { name: 'Set up your coding tools' })).toHaveTextContent('YOUR_ACCESS_KEY');
   });
 
+  it('says_that_mcp_servers_and_skills_run_inside_the_coding_tool', async () => {
+    server.use(...serveKeys([laptop]).handlers, serveGuide());
+    openPage();
+
+    const setup = await screen.findByRole('region', { name: 'Set up your coding tools' });
+    expect(setup).toHaveTextContent(
+      'MCP servers, skills and agents run inside your coding tool on your own computer, not in the studio.',
+    );
+    expect(setup).toHaveTextContent('the studio only answers the model requests they send with your key.');
+  });
+
   it('names_the_placeholder_model_when_no_chat_model_is_running', async () => {
     server.use(
       http.get('*/api/gateway/v1/models', () => HttpResponse.json({ object: 'list', data: [] })),
