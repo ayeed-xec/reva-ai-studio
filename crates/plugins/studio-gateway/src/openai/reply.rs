@@ -181,6 +181,10 @@ impl Calls {
         self.open.values().any(|call| call.announced)
     }
 
+    fn nameless(&self) -> bool {
+        self.open.values().any(|call| call.name.is_none())
+    }
+
     fn whole(self) -> Vec<CallBody> {
         self.open
             .into_values()
@@ -204,6 +208,12 @@ impl Calls {
     }
 }
 
+fn nameless_call() -> InferenceError {
+    InferenceError::Interrupted(
+        "the model started a tool call without naming the function to call".to_owned(),
+    )
+}
+
 fn new_call_id() -> String {
     format!("call_{}", Uuid::new_v4().simple())
 }
@@ -215,9 +225,8 @@ fn completion_id(answer: &Answer) -> String {
 fn finish_reason(finish: ToolFinish, called: bool) -> &'static str {
     match finish.reason {
         ToolFinishReason::Length => "length",
-        ToolFinishReason::ToolCalls => "tool_calls",
-        ToolFinishReason::Stop if called => "tool_calls",
-        ToolFinishReason::Stop => "stop",
+        ToolFinishReason::ToolCalls | ToolFinishReason::Stop if called => "tool_calls",
+        ToolFinishReason::ToolCalls | ToolFinishReason::Stop => "stop",
     }
 }
 
@@ -265,6 +274,11 @@ pub fn streamed(answer: Answer, usage_chunk: bool) -> Response {
                 })
                 .into_iter()
                 .collect(),
+            Ok(ToolStreamEvent::Finished(_)) if calls.nameless() => {
+                vec![Event::default().json_data(ErrorChunk {
+                    error: OpenAiError::from(nameless_call()).detail(),
+                })]
+            }
             Ok(ToolStreamEvent::Finished(finish)) => {
                 let mut last = Vec::new();
                 let empty = calls.without_arguments();
@@ -311,6 +325,9 @@ pub async fn collected(answer: Answer) -> Result<Response, OpenAiError> {
             ToolStreamEvent::Token(text) => content.push_str(&text),
             ToolStreamEvent::ToolCall(piece) => {
                 calls.take(piece);
+            }
+            ToolStreamEvent::Finished(_) if calls.nameless() => {
+                return Err(nameless_call().into());
             }
             ToolStreamEvent::Finished(finish) => {
                 let tool_calls = calls.whole();

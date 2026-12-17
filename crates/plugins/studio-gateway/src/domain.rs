@@ -412,9 +412,11 @@ pub fn granted_completion_tokens(requested: Option<NonZeroU32>, cap: NonZeroU32)
 }
 
 pub fn estimated_tokens(text: &str) -> u32 {
-    u32::try_from(text.chars().count())
-        .unwrap_or(u32::MAX)
-        .div_ceil(CHARACTERS_PER_TOKEN)
+    tokens_of_characters(u32::try_from(text.chars().count()).unwrap_or(u32::MAX))
+}
+
+pub fn tokens_of_characters(characters: u32) -> u32 {
+    characters.div_ceil(CHARACTERS_PER_TOKEN)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

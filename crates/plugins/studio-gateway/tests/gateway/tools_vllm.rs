@@ -13,6 +13,20 @@ const RECORDED_TOOL_CALL: &str =
 const RECORDED_PARALLEL_CALLS: &str =
     include_str!("../../../../studio-cluster/tests/vllm/fixtures/parallel_tool_calls_stream.sse");
 const BASH_SCHEMA: &str = r#"{ "type": "object",  "required": ["command"], "properties": {"command": {"type": "string"}, "timeout": {"type": "integer"}} }"#;
+const FINISHED_WITHOUT_A_CALL: &str = concat!(
+    "data: {\"id\":\"chatcmpl-9a1\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-9a1\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Nothing to run.\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-9a1\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"},\"finish_reason\":\"tool_calls\"}]}\n\n",
+    "data: {\"id\":\"chatcmpl-9a1\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[],\"usage\":{\"prompt_tokens\":40,\"total_tokens\":44,\"completion_tokens\":4}}\n\n",
+    "data: [DONE]\n\n",
+);
+const A_CALL_WITHOUT_A_NAME: &str = concat!(
+    "data: {\"id\":\"chatcmpl-9a2\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-9a2\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"id\":\"call-unnamed\",\"type\":\"function\",\"index\":0,\"function\":{\"arguments\":\"{\\\"command\\\": \\\"rm -rf build\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+    "data: {\"id\":\"chatcmpl-9a2\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"},\"finish_reason\":\"tool_calls\"}]}\n\n",
+    "data: {\"id\":\"chatcmpl-9a2\",\"object\":\"chat.completion.chunk\",\"created\":1764662400,\"model\":\"student-chat\",\"choices\":[],\"usage\":{\"prompt_tokens\":40,\"total_tokens\":52,\"completion_tokens\":12}}\n\n",
+    "data: [DONE]\n\n",
+);
 const TOOLS_OFF: &str =
     "\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set";
 
@@ -295,6 +309,84 @@ async fn a_model_server_started_without_the_tool_flags_is_explained_to_the_devel
         "tool_calling_not_enabled",
         "{}",
         other.text
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_tool_calls_finish_without_any_call_reaches_the_client_as_an_ordinary_stop() -> TestResult
+{
+    let (lab, mock) = cluster().await?;
+    mock.next_answer(Next::Replay(FINISHED_WITHOUT_A_CALL));
+    let streamed = lab
+        .ask(&student(), &asking("Anything to run?", true), None)
+        .await?;
+    mock.next_answer(Next::Replay(FINISHED_WITHOUT_A_CALL));
+    let whole = lab
+        .ask(&student(), &asking("Anything to run?", false), None)
+        .await?;
+
+    assert_eq!(streamed.status, StatusCode::OK, "{}", streamed.text);
+    let chunks = chunks(&streamed.events())?;
+    assert!(
+        chunks
+            .iter()
+            .all(|chunk| chunk["choices"][0]["delta"].get("tool_calls").is_none()),
+        "{}",
+        streamed.text
+    );
+    assert_eq!(
+        chunks[chunks.len() - 1]["choices"][0]["finish_reason"],
+        "stop"
+    );
+    assert_eq!(whole.status, StatusCode::OK, "{}", whole.text);
+    let choice = &whole.json()?["choices"][0];
+    assert_eq!(choice["finish_reason"], "stop");
+    assert_eq!(choice["message"]["content"], "Nothing to run.");
+    assert_eq!(choice["message"].get("tool_calls"), None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_tool_call_whose_name_never_arrives_ends_with_a_clear_error_not_a_silent_answer()
+-> TestResult {
+    let (lab, mock) = cluster().await?;
+    mock.next_answer(Next::Replay(A_CALL_WITHOUT_A_NAME));
+    let streamed = lab
+        .ask(&student(), &asking("Clean the build.", true), None)
+        .await?;
+    mock.next_answer(Next::Replay(A_CALL_WITHOUT_A_NAME));
+    let whole = lab
+        .ask(&student(), &asking("Clean the build.", false), None)
+        .await?;
+
+    assert_eq!(streamed.status, StatusCode::OK, "{}", streamed.text);
+    let events = streamed.events();
+    assert_ne!(events.last().map(String::as_str), Some("[DONE]"));
+    let chunks = chunks(&events)?;
+    let last = &chunks[chunks.len() - 1];
+    assert_eq!(last["error"]["code"], "answer_interrupted", "{last}");
+    assert!(
+        last["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("without naming the function")),
+        "{last}"
+    );
+    assert!(
+        chunks
+            .iter()
+            .all(|chunk| chunk["choices"][0]["finish_reason"].is_null()),
+        "{}",
+        streamed.text
+    );
+    assert_eq!(whole.status, StatusCode::BAD_GATEWAY, "{}", whole.text);
+    let error = &whole.json()?["error"];
+    assert_eq!(error["code"], "answer_interrupted");
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("without naming the function")),
+        "{error}"
     );
     Ok(())
 }

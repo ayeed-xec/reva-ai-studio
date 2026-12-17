@@ -66,6 +66,10 @@ pub enum GatewayError {
     )]
     ToolsNotEnabled(ModelId),
     #[error(
+        "Coding tools need a personal access key and are not available on lab tokens. Make a key under AI, Access keys and give it to your coding tool, or send this request without tools and tool messages."
+    )]
+    ToolsNotAllowedInLab,
+    #[error(
         "You already have the most requests allowed at once waiting or running ({limit}). Wait for an answer to finish, then send the next one."
     )]
     InFlight { limit: u32 },
@@ -189,6 +193,7 @@ impl GatewayError {
             | Self::PromptOverContext { .. }
             | Self::PromptOverCapWithTools { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
             Self::ToolsNotEnabled(_) => (StatusCode::BAD_REQUEST, "tool_calling_not_enabled"),
+            Self::ToolsNotAllowedInLab => (StatusCode::FORBIDDEN, "tools_not_allowed_in_lab"),
             Self::InFlight { .. } => (StatusCode::TOO_MANY_REQUESTS, "request_in_flight"),
             Self::QueueFull { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_full"),
             Self::UpstreamTimeout(_) => (StatusCode::GATEWAY_TIMEOUT, "upstream_timeout"),

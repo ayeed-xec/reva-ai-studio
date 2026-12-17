@@ -88,6 +88,10 @@ pub async fn answer(
     let private = chat_engine(gateway, pool, caller, lab_token.is_some(), &question.model).await?;
     let settings = gateway.settings(pool).await?;
     let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
+    let uses_tools = tools::uses_tools(&question.messages, &question.tools);
+    if uses_tools && grant.lab.is_some() {
+        return Err(GatewayError::ToolsNotAllowedInLab);
+    }
     if let Some(lab) = &grant.lab {
         let standing = ensure_lab_open(gateway, caller, lab, created).await?;
         if !grant.personal
@@ -98,7 +102,6 @@ pub async fn answer(
     }
     let tiers = tiers::reachable(caller, lab_token.is_some());
     let context = model_context(gateway, private.as_deref(), tiers, &question.model).await;
-    let uses_tools = tools::uses_tools(&question.messages, &question.tools);
     let tool_tokens = question.tools.estimated();
     let (messages, granted) = fit_window_beside(
         question.messages,
@@ -128,7 +131,9 @@ pub async fn answer(
         prompt_estimate,
         arrived,
         at: created,
-        trace: Trace::new(&gateway.traces, || tools::prompt(&messages)),
+        trace: Trace::new(&gateway.traces, || {
+            tools::prompt(&messages, &question.tools)
+        }),
     };
     let granted =
         match budget::reserve(state, caller.user(), created, prompt_estimate, granted).await {

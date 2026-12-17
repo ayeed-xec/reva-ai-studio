@@ -44,6 +44,7 @@ pub struct Gateway {
     settings: RwLock<Option<Settings>>,
     loading: Mutex<()>,
     contexts: RwLock<KnownContexts>,
+    lists_asked: RwLock<HashMap<Tier, Instant>>,
     looking_up: Mutex<()>,
 }
 
@@ -77,6 +78,7 @@ impl Gateway {
             settings: RwLock::new(None),
             loading: Mutex::new(()),
             contexts: RwLock::new(HashMap::new()),
+            lists_asked: RwLock::new(HashMap::new()),
             looking_up: Mutex::new(()),
         }
     }
@@ -125,19 +127,40 @@ impl Gateway {
         if let Some(known) = self.known_context(model) {
             return known.context;
         }
-        if Instant::now() >= given_up_at {
+        let due = self.lists_due(tiers);
+        if due.is_empty() || Instant::now() >= given_up_at {
             self.remember_unknown(model);
             return None;
         }
-        if let Some(found) = self.listed(tiers, model).await {
+        if let Some(found) = self.listed(&due, model).await {
             return found.context;
         }
         self.remember_unknown(model);
         None
     }
 
+    fn lists_due(&self, tiers: &[Tier]) -> Vec<Tier> {
+        let asked = self
+            .lists_asked
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        tiers
+            .iter()
+            .copied()
+            .filter(|tier| {
+                asked
+                    .get(tier)
+                    .is_none_or(|at| at.elapsed() >= CONTEXT_RETRY_AFTER)
+            })
+            .collect()
+    }
+
     async fn listed(&self, tiers: &[Tier], model: &ModelId) -> Option<Listed> {
         for &tier in tiers {
+            self.lists_asked
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(tier, Instant::now());
             let Ok(listed) = self.inference.models(tier).await else {
                 continue;
             };
@@ -177,6 +200,9 @@ impl Gateway {
             .write()
             .unwrap_or_else(PoisonError::into_inner);
         contexts.retain(|_, listed| listed.fresh());
+        if contexts.contains_key(model) {
+            return;
+        }
         if contexts.len() < MOST_KNOWN_CONTEXTS {
             contexts.insert(
                 model.clone(),
@@ -419,6 +445,49 @@ mod tests {
             assert_eq!(gateway.context_of(&[Tier::Student], model).await, None);
         }
         assert_eq!(asked.elapsed(), CONTEXT_LOOKUP_LIMIT);
+        assert_eq!(upstream.lists(), 1);
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn made_up_names_share_one_look_at_the_model_list() -> TestResult {
+        for listing in [
+            Listing::Lists(vec![("class-model", Some(8192))]),
+            Listing::Fails,
+        ] {
+            let (upstream, gateway) = Counted::gateway(listing);
+
+            for number in 0..200 {
+                let model = ModelId::new(format!("made-up-{number}"))?;
+                assert_eq!(gateway.context_of(&BOTH, &model).await, None);
+            }
+            assert_eq!(upstream.lists(), BOTH.len());
+            tokio::time::advance(CONTEXT_RETRY_AFTER).await;
+            let model = ModelId::new("made-up-after-a-while")?;
+            gateway.context_of(&BOTH, &model).await;
+
+            assert_eq!(upstream.lists(), BOTH.len() * 2);
+        }
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_listed_context_is_not_forgotten_when_a_later_lookup_gives_up() -> TestResult {
+        let (upstream, gateway) =
+            Counted::gateway(Listing::Lists(vec![("class-model", Some(8192))]));
+        let model = ModelId::new("class-model")?;
+
+        assert_eq!(
+            gateway.context_of(&BOTH, &model).await,
+            NonZeroU32::new(8192)
+        );
+        gateway.remember_unknown(&model);
+        upstream.becomes(Listing::NeverAnswers);
+
+        assert_eq!(
+            gateway.context_of(&BOTH, &model).await,
+            NonZeroU32::new(8192)
+        );
         assert_eq!(upstream.lists(), 1);
         Ok(())
     }

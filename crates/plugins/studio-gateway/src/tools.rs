@@ -125,11 +125,26 @@ impl Turn for ToolChatMessage {
     }
 }
 
-pub fn prompt(messages: &[ToolChatMessage]) -> String {
+fn offered(tools: &ToolUse) -> Option<serde_json::Value> {
+    (!tools.tools.is_empty()).then(|| {
+        serde_json::json!({
+            "tools": tools.tools.iter().map(|tool| tool.name.as_str()).collect::<Vec<_>>(),
+            "tool_choice": match &tools.choice {
+                None => serde_json::Value::Null,
+                Some(ToolChoice::None) => "none".into(),
+                Some(ToolChoice::Auto) => "auto".into(),
+                Some(ToolChoice::Required) => "required".into(),
+                Some(ToolChoice::Function(name)) => serde_json::json!({ "function": name }),
+            },
+        })
+    })
+}
+
+pub fn prompt(messages: &[ToolChatMessage], tools: &ToolUse) -> String {
     serde_json::Value::Array(
-        messages
-            .iter()
-            .map(|message| match message {
+        offered(tools)
+            .into_iter()
+            .chain(messages.iter().map(|message| match message {
                 ToolChatMessage::Text(message) => serde_json::json!({
                     "role": match message.role {
                         Role::System => "system",
@@ -155,7 +170,7 @@ pub fn prompt(messages: &[ToolChatMessage]) -> String {
                     "tool_call_id": call_id,
                     "content": content,
                 }),
-            })
+            }))
             .collect(),
     )
     .to_string()

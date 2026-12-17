@@ -1227,3 +1227,146 @@ async fn a_request_with_tools_waits_its_turn_like_any_other() -> TestResult {
     assert_eq!(afterwards.status, StatusCode::OK, "{}", afterwards.text);
     Ok(())
 }
+
+fn tool_request(stream: bool) -> Value {
+    let mut body = agent_question("Read the README.", stream);
+    body["tools"] = Value::Null;
+    if let Some(messages) = body["messages"].as_array_mut() {
+        messages.push(
+            json!({ "role": "assistant", "content": null, "tool_calls": [
+            call("call-old", "read_file", READ_ARGUMENTS)
+        ] }),
+        );
+        messages.push(json!({ "role": "tool", "tool_call_id": "call-old", "content": "# Old" }));
+    }
+    body
+}
+
+#[tokio::test]
+async fn a_lab_token_cannot_drive_a_coding_agent_but_still_chats_and_a_key_still_calls_tools()
+-> TestResult {
+    let (lab, backend) = agents(backend()?.with_tool_calls([read_call()])).await?;
+    let ananya = lab.enrolled_student().await?;
+    let token = lab.mint(&ananya, "g09-class").await?;
+    let key = lab.key_secret(&ananya).await?;
+
+    let offered = lab
+        .ask(
+            &ananya,
+            &agent_question("Read the README.", false),
+            Some(&token),
+        )
+        .await?;
+    let offered_streaming = lab
+        .ask(
+            &ananya,
+            &agent_question("Read the README.", true),
+            Some(&token),
+        )
+        .await?;
+    let tool_history = lab.ask(&ananya, &tool_request(false), Some(&token)).await?;
+    let plain = lab.ask(&ananya, &question("Hi"), Some(&token)).await?;
+    let with_key = lab
+        .with_key(
+            &key,
+            Method::POST,
+            CHAT,
+            Some(&agent_question("Read the README.", false)),
+        )
+        .await?;
+
+    for refused in [&offered, &offered_streaming, &tool_history] {
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+        let error = &refused.json()?["error"];
+        assert_eq!(error["code"], "tools_not_allowed_in_lab");
+        let message = error["message"].as_str().unwrap_or_default();
+        assert!(message.contains("personal access key"), "{message}");
+        assert!(message.contains("not available on lab tokens"), "{message}");
+    }
+    assert_eq!(plain.status, StatusCode::OK, "{}", plain.text);
+    assert_eq!(with_key.status, StatusCode::OK, "{}", with_key.text);
+    assert_eq!(
+        with_key.json()?["choices"][0]["finish_reason"],
+        "tool_calls"
+    );
+    assert_eq!(backend.tool_chats().len(), 1);
+    assert_eq!(backend.chats().len(), 1);
+    let rows = lab.usage_rows(2).await?;
+    assert_eq!(rows.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_mid_tool_call_is_charged_for_the_arguments_it_received() -> TestResult
+{
+    let long_arguments = format!("{{\"text\": \"{}\"}}", "x".repeat(1200));
+    let (lab, _) = agents(
+        backend()?
+            .with_tool_calls([
+                ToolCall {
+                    id: "call-long".to_owned(),
+                    name: "read_file".to_owned(),
+                    arguments: long_arguments.clone(),
+                },
+                ToolCall {
+                    id: "call-after".to_owned(),
+                    name: "list_files".to_owned(),
+                    arguments: LIST_ARGUMENTS.to_owned(),
+                },
+            ])
+            .with_token_interval(Duration::from_millis(2)),
+    )
+    .await?;
+    let ananya = student();
+
+    let response = lab
+        .open(chat(&ananya, &agent_question("Write it.", true), None)?)
+        .await?;
+    let mut body = response.into_body().into_data_stream();
+    let mut received = String::new();
+    while !received.contains("call-after") {
+        let piece = futures::StreamExt::next(&mut body)
+            .await
+            .ok_or("the answer ended before the second call began")??;
+        received.push_str(&String::from_utf8_lossy(&piece));
+    }
+    drop(body);
+
+    assert!(!received.contains("\"usage\""), "{received}");
+    let rows = lab.usage_rows(1).await?;
+    assert_eq!(rows[0].outcome, "cancelled");
+    let estimate = i32::try_from(long_arguments.chars().count().div_ceil(4))?;
+    let pieces = i32::try_from(long_arguments.chars().count().div_ceil(6) + 2)?;
+    assert!(estimate > pieces);
+    assert!(
+        rows[0].completion_tokens >= estimate,
+        "{} < {estimate}",
+        rows[0].completion_tokens
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_body_above_the_usual_two_mib_is_read_and_one_above_sixteen_mib_is_refused_plainly()
+-> TestResult {
+    let (lab, _) = agents(backend()?).await?;
+    let mut roomy = agent_question("Hi", false);
+    roomy["metadata"] = json!({ "note": "n".repeat(3 * 1024 * 1024) });
+    let mut oversized = agent_question("Hi", false);
+    oversized["metadata"] = json!({ "note": "n".repeat(17 * 1024 * 1024) });
+
+    let read = lab.send(raw(&student(), roomy.to_string())?).await?;
+    let refused = lab.send(raw(&student(), oversized.to_string())?).await?;
+
+    assert_eq!(read.status, StatusCode::OK, "{}", read.text);
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+    let message = refused.json()?["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        message.contains("larger than the 16 MiB the gateway reads"),
+        "{message}"
+    );
+    Ok(())
+}

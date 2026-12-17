@@ -22,7 +22,9 @@ use tokio::time::{Instant, Sleep};
 use uuid::Uuid;
 
 use crate::budget::{self, Hold, Period, Windows};
-use crate::domain::{LabId, NewUsage, Outcome, Priority, RequestKind, Source};
+use crate::domain::{
+    LabId, NewUsage, Outcome, Priority, RequestKind, Source, tokens_of_characters,
+};
 use crate::error::GatewayError;
 use crate::scheduler::Permit;
 use crate::store;
@@ -264,6 +266,12 @@ pub trait Metered {
     fn ending(&self) -> Option<(Outcome, Usage)>;
 
     fn traced(&self, completion: &mut String);
+
+    fn characters(&self) -> u32;
+}
+
+fn characters_of(text: &str) -> u32 {
+    u32::try_from(text.chars().count()).unwrap_or(u32::MAX)
 }
 
 impl Metered for StreamEvent {
@@ -283,6 +291,13 @@ impl Metered for StreamEvent {
     fn traced(&self, completion: &mut String) {
         if let Self::Token(text) = self {
             completion.push_str(text);
+        }
+    }
+
+    fn characters(&self) -> u32 {
+        match self {
+            Self::Token(text) => characters_of(text),
+            Self::Finished(_) => 0,
         }
     }
 }
@@ -318,6 +333,18 @@ impl Metered for ToolStreamEvent {
             Self::Finished(_) => {}
         }
     }
+
+    fn characters(&self) -> u32 {
+        match self {
+            Self::Token(text) => characters_of(text),
+            Self::ToolCall(piece) => piece
+                .name
+                .as_deref()
+                .map_or(0, characters_of)
+                .saturating_add(characters_of(&piece.arguments)),
+            Self::Finished(_) => 0,
+        }
+    }
 }
 
 pub struct MeteredStream<E = StreamEvent> {
@@ -327,6 +354,7 @@ pub struct MeteredStream<E = StreamEvent> {
     queue_wait: Duration,
     first_token: Option<Duration>,
     streamed: u32,
+    characters: u32,
     idle: Pin<Box<Sleep>>,
 }
 
@@ -344,6 +372,7 @@ impl<E> MeteredStream<E> {
             queue_wait,
             first_token: None,
             streamed: 0,
+            characters: 0,
             idle: Box::pin(tokio::time::sleep(IDLE_LIMIT)),
         }
     }
@@ -357,7 +386,7 @@ impl<E> MeteredStream<E> {
         if let Some(draft) = self.draft.take() {
             let usage = usage.unwrap_or(Usage {
                 prompt_tokens: draft.prompt_estimate,
-                completion_tokens: self.streamed,
+                completion_tokens: self.streamed.max(tokens_of_characters(self.characters)),
             });
             draft.record(Measured {
                 outcome,
@@ -388,6 +417,7 @@ impl<E: Metered> MeteredStream<E> {
                     self.first_token = self.draft.as_ref().map(|draft| draft.arrived.elapsed());
                 }
                 self.streamed = self.streamed.saturating_add(1);
+                self.characters = self.characters.saturating_add(event.characters());
                 self.idle.as_mut().reset(Instant::now() + IDLE_LIMIT);
             }
             Err(error) => {
