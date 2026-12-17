@@ -3257,7 +3257,6 @@ dependencies = [
  "studio-auth",
  "studio-db",
  "studio-observability",
- "studio-planner",
  "studio-plugin",
  "studio-ports",
  "studio-server",

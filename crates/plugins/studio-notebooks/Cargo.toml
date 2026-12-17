@@ -33,7 +33,6 @@ uuid.workspace = true
 studio-db = { path = "../../studio-db" }
 studio-observability = { path = "../../studio-observability" }
 studio-ports = { path = "../../studio-ports", features = ["fakes"] }
-studio-planner = { path = "../studio-planner" }
 studio-server = { path = "../../studio-server" }
 tower = { workspace = true, features = ["util"] }
 

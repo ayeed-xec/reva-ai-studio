@@ -84,6 +84,8 @@ pub struct OneDriveLink {
     pub secrets: Option<Arc<dyn SecretSource>>,
 }
 
+pub use studio_planner::gpus::cluster::ClusterSource as GpuImportSource;
+
 pub struct Ports {
     pub inference: Arc<dyn InferenceBackend>,
     pub metrics: Arc<dyn MetricsSource>,

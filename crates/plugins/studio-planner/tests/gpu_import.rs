@@ -37,7 +37,7 @@ fn ctx(pool: &PgPool) -> Ctx<'_> {
     }
 }
 
-fn node(name: &str, gpus: Option<u32>, labels: Value, ready: bool, cordoned: bool) -> Value {
+fn node(name: &str, gpus: Option<u32>, labels: &Value, ready: bool, cordoned: bool) -> Value {
     let resources = gpus.map_or_else(
         || json!({"cpu": "64"}),
         |count| json!({"cpu": "64", "nvidia.com/gpu": count.to_string()}),
@@ -67,25 +67,25 @@ fn gfd(product: &str, memory_mib: u32, count: u32) -> Value {
 
 fn fixture_nodes() -> Vec<Value> {
     vec![
-        node("gpu-a", Some(2), gfd("NVIDIA-L40S", 46068, 2), true, false),
+        node("gpu-a", Some(2), &gfd("NVIDIA-L40S", 46068, 2), true, false),
         node(
             "gpu-b",
             Some(1),
-            gfd("NVIDIA-H100-NVL", 97871, 1),
+            &gfd("NVIDIA-H100-NVL", 97871, 1),
             false,
             false,
         ),
         node(
             "gpu-c",
             Some(1),
-            gfd("NVIDIA-H100-NVL", 97871, 1),
+            &gfd("NVIDIA-H100-NVL", 97871, 1),
             true,
             true,
         ),
         node(
             "cpu-1",
             None,
-            json!({"kubernetes.io/hostname": "cpu-1"}),
+            &json!({"kubernetes.io/hostname": "cpu-1"}),
             true,
             false,
         ),
@@ -288,7 +288,7 @@ async fn refusals_say_what_to_fix() -> TestResult {
     let forbidden = fake_api(StatusCode::FORBIDDEN, vec![], TOKEN).await?;
     let no_gpus = fake_api(
         StatusCode::OK,
-        vec![vec![node("cpu-1", None, json!({}), true, false)]],
+        vec![vec![node("cpu-1", None, &json!({}), true, false)]],
         TOKEN,
     )
     .await?;
@@ -430,7 +430,14 @@ async fn an_unassigned_gpu_can_be_made_a_lab_gpu_later() -> TestResult {
         now(),
     )
     .await?;
-    let lab = gpus::regenerate(ctx(pool), admin, "gpu-b-g0", &Default::default(), now()).await?;
+    let lab = gpus::regenerate(
+        ctx(pool),
+        admin,
+        "gpu-b-g0",
+        &studio_planner::gpus::ShareChange::default(),
+        now(),
+    )
+    .await?;
     assert_eq!(lab.gpu.role, GpuRole::StudentLab);
     assert_eq!(lab.gpu.shares.len(), 4);
     Ok(())

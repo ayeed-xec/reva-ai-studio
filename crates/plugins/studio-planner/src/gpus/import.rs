@@ -313,13 +313,24 @@ pub async fn apply(
             "The chosen changes touch {disturbed} confirmed turns now or later. Move or cancel them first, or give a reason to override; the turns are kept and the override is recorded."
         )));
     }
+    record(ctx, actor, source, &adds, &edits, now).await
+}
+
+async fn record(
+    ctx: Ctx<'_>,
+    actor: Actor,
+    source: &str,
+    adds: &[GpuForm],
+    edits: &[GpuForm],
+    now: OffsetDateTime,
+) -> Result<Applied, PlannerError> {
     let mut result = ImportResult::default();
     let mut changed = Vec::new();
-    for form in &adds {
+    for form in adds {
         store::add(ctx, actor, form, now).await?;
         result.added.push(form.id.clone());
     }
-    for form in &edits {
+    for form in edits {
         let outcome = store::edit(ctx, actor, &form.id, form, now).await?;
         if form.in_service {
             result.updated.push(form.id.clone());

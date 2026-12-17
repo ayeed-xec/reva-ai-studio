@@ -43,6 +43,14 @@ impl Planner {
         }
     }
 
+    fn wired(&self) -> http::Wired {
+        Extension(Arc::new(http::Wiring {
+            directory: Arc::clone(&self.directory),
+            cluster: self.cluster.clone(),
+        }))
+    }
+
+    #[must_use]
     pub fn importing_from(mut self, cluster: gpus::cluster::ClusterSource) -> Self {
         self.cluster = cluster;
         self
@@ -100,10 +108,7 @@ impl Plugin for Planner {
     }
 
     fn routes(&self) -> Routes {
-        let wired = Extension(Arc::new(http::Wiring {
-            directory: Arc::clone(&self.directory),
-            cluster: self.cluster.clone(),
-        }));
+        let wired = self.wired();
         gpu_routes(Routes::new(), &wired)
             .route("/preview", BOOK, post(http::preview).layer(wired.clone()))
             .route("/labs", BOOK, post(http::labs).layer(wired.clone()))
