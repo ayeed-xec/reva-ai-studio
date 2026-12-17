@@ -40,6 +40,22 @@ impl Planner {
     }
 }
 
+fn attendance_routes(routes: Routes, wired: &http::Wired) -> Routes {
+    routes
+        .route(
+            "/reservations/{id}/attendance",
+            BOOK,
+            get(live_http::attendance)
+                .put(live_http::save_attendance)
+                .layer(wired.clone()),
+        )
+        .route(
+            "/reservations/{id}/attendance/rows",
+            BOOK,
+            post(live_http::mark_rows).layer(wired.clone()),
+        )
+}
+
 fn gpu_routes(routes: Routes, wired: &http::Wired) -> Routes {
     routes
         .route(
@@ -87,7 +103,7 @@ impl Plugin for Planner {
         let wired = Extension(Arc::new(http::Wiring {
             directory: Arc::clone(&self.directory),
         }));
-        gpu_routes(Routes::new(), &wired)
+        attendance_routes(gpu_routes(Routes::new(), &wired), &wired)
             .route("/preview", BOOK, post(http::preview).layer(wired.clone()))
             .route("/labs", BOOK, post(http::labs).layer(wired.clone()))
             .route(
@@ -161,18 +177,6 @@ impl Plugin for Planner {
                 "/reservations/{id}/live/spare",
                 BOOK,
                 post(live_http::spare).layer(wired.clone()),
-            )
-            .route(
-                "/reservations/{id}/attendance",
-                BOOK,
-                get(live_http::attendance)
-                    .put(live_http::save_attendance)
-                    .layer(wired.clone()),
-            )
-            .route(
-                "/reservations/{id}/attendance/rows",
-                BOOK,
-                post(live_http::mark_rows).layer(wired.clone()),
             )
             .route(
                 "/messages",

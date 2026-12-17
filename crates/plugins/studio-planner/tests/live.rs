@@ -1417,6 +1417,22 @@ async fn row_audits(
     .await
 }
 
+async fn mentor_marks(
+    class: &Class,
+    action: RowAction,
+    rows: Vec<RowSeen>,
+    minute: i64,
+) -> Result<studio_planner::live::RowsOutcome, PlannerError> {
+    live::mark_rows(
+        class.ctx(),
+        Class::as_user(class.mentor),
+        class.reservation,
+        &RowsRequest { action, rows },
+        at(minute),
+    )
+    .await
+}
+
 #[tokio::test]
 async fn a_mentor_confirms_one_student_and_the_row_stops_following_activity() -> TestResult {
     let class = class(2).await?;
@@ -1490,18 +1506,14 @@ async fn bulk_marks_and_confirms_selected_rows_and_undo_returns_to_automatic() -
     save_version(pool, class.lab, class.students[2], "submitted", 10).await?;
     let before = loaded(&class, 30).await?;
     let picked = [class.students[0], class.students[1]];
-    let marked = live::mark_rows(
-        class.ctx(),
-        Class::as_user(class.mentor),
-        class.reservation,
-        &RowsRequest {
-            action: RowAction::Present,
-            rows: picked
-                .iter()
-                .map(|user| seen_of(&before, *user))
-                .collect::<Result<_, _>>()?,
-        },
-        at(31),
+    let marked = mentor_marks(
+        &class,
+        RowAction::Present,
+        picked
+            .iter()
+            .map(|user| seen_of(&before, *user))
+            .collect::<Result<_, _>>()?,
+        31,
     )
     .await?;
     assert_eq!(marked.changed.len(), 2);
@@ -1521,30 +1533,16 @@ async fn bulk_marks_and_confirms_selected_rows_and_undo_returns_to_automatic() -
         .iter()
         .map(|user| seen_of(&marked.attendance, *user))
         .collect::<Result<_, _>>()?;
-    let confirmed = live::mark_rows(
-        class.ctx(),
-        Class::as_user(class.mentor),
-        class.reservation,
-        &RowsRequest {
-            action: RowAction::Confirm,
-            rows: all,
-        },
-        at(32),
-    )
-    .await?;
+    let confirmed = mentor_marks(&class, RowAction::Confirm, all, 32).await?;
     assert_eq!(confirmed.changed.len(), 3);
     assert_eq!(confirmed.attendance.confirmed_at, Some(at(32)));
     assert_eq!(confirmed.attendance.confirmed_by, Some(class.mentor));
 
-    let absent = live::mark_rows(
-        class.ctx(),
-        Class::as_user(class.mentor),
-        class.reservation,
-        &RowsRequest {
-            action: RowAction::Absent,
-            rows: vec![seen_of(&confirmed.attendance, class.students[2])?],
-        },
-        at(33),
+    let absent = mentor_marks(
+        &class,
+        RowAction::Absent,
+        vec![seen_of(&confirmed.attendance, class.students[2])?],
+        33,
     )
     .await?;
     let gone = absent
@@ -1556,15 +1554,11 @@ async fn bulk_marks_and_confirms_selected_rows_and_undo_returns_to_automatic() -
     assert!(!gone.present && !gone.completed);
     assert!(gone.confirmed_at.is_some());
 
-    let undone = live::mark_rows(
-        class.ctx(),
-        Class::as_user(class.mentor),
-        class.reservation,
-        &RowsRequest {
-            action: RowAction::Automatic,
-            rows: vec![seen_of(&absent.attendance, class.students[0])?],
-        },
-        at(34),
+    let undone = mentor_marks(
+        &class,
+        RowAction::Automatic,
+        vec![seen_of(&absent.attendance, class.students[0])?],
+        34,
     )
     .await?;
     let back = undone
@@ -1679,15 +1673,11 @@ async fn a_bulk_action_keeps_a_correction_made_meanwhile_by_someone_else() -> Te
         at(31),
     )
     .await?;
-    let outcome = live::mark_rows(
-        class.ctx(),
-        Class::as_user(class.mentor),
-        class.reservation,
-        &RowsRequest {
-            action: RowAction::Absent,
-            rows: vec![seen_of(&stale, raced)?, seen_of(&stale, free)?],
-        },
-        at(32),
+    let outcome = mentor_marks(
+        &class,
+        RowAction::Absent,
+        vec![seen_of(&stale, raced)?, seen_of(&stale, free)?],
+        32,
     )
     .await?;
     assert_eq!(outcome.kept, [raced]);
@@ -1695,15 +1685,11 @@ async fn a_bulk_action_keeps_a_correction_made_meanwhile_by_someone_else() -> Te
     let marks = stored_marks(class.pool(), class.reservation, raced).await?;
     assert!(marks.2);
     assert_eq!(marks.4, Some(class.co_mentor));
-    let undo = live::mark_rows(
-        class.ctx(),
-        Class::as_user(class.mentor),
-        class.reservation,
-        &RowsRequest {
-            action: RowAction::Automatic,
-            rows: vec![seen_of(&stale, raced)?],
-        },
-        at(33),
+    let undo = mentor_marks(
+        &class,
+        RowAction::Automatic,
+        vec![seen_of(&stale, raced)?],
+        33,
     )
     .await?;
     assert_eq!(undo.kept, [raced]);

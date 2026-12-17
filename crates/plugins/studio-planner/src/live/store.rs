@@ -925,6 +925,36 @@ async fn refresh_attendance(
     Ok(())
 }
 
+async fn decider_names(
+    ctx: Ctx<'_>,
+    rows: &[sqlx::postgres::PgRow],
+) -> Result<HashMap<Uuid, String>, PlannerError> {
+    let deciders: Vec<Uuid> = rows
+        .iter()
+        .flat_map(|row| {
+            [
+                row.try_get::<Option<Uuid>, _>("corrected_by")
+                    .ok()
+                    .flatten(),
+                row.try_get::<Option<Uuid>, _>("confirmed_by")
+                    .ok()
+                    .flatten(),
+            ]
+        })
+        .flatten()
+        .collect();
+    Ok(
+        sqlx::query_as::<_, (Uuid, String)>(
+            "SELECT id, display_name FROM users WHERE id = ANY($1)",
+        )
+        .bind(&deciders)
+        .fetch_all(ctx.pool)
+        .await?
+        .into_iter()
+        .collect(),
+    )
+}
+
 async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, PlannerError> {
     let id = current.reservation.id;
     let rows = sqlx::query(
@@ -943,28 +973,7 @@ async fn read_attendance(ctx: Ctx<'_>, current: &Stored) -> Result<Attendance, P
         Some(cohort) => ctx.directory.people(ctx.pool, cohort, &users).await?,
         None => Vec::new(),
     };
-    let deciders: Vec<Uuid> = rows
-        .iter()
-        .flat_map(|row| {
-            [
-                row.try_get::<Option<Uuid>, _>("corrected_by")
-                    .ok()
-                    .flatten(),
-                row.try_get::<Option<Uuid>, _>("confirmed_by")
-                    .ok()
-                    .flatten(),
-            ]
-        })
-        .flatten()
-        .collect();
-    let names: HashMap<Uuid, String> = sqlx::query_as::<_, (Uuid, String)>(
-        "SELECT id, display_name FROM users WHERE id = ANY($1)",
-    )
-    .bind(&deciders)
-    .fetch_all(ctx.pool)
-    .await?
-    .into_iter()
-    .collect();
+    let names = decider_names(ctx, &rows).await?;
     let mut confirmed_at: Option<OffsetDateTime> = None;
     let mut confirmed_by = None;
     let mut every_confirmed = true;
@@ -1193,6 +1202,106 @@ type RowNow = (
     Option<OffsetDateTime>,
 );
 
+async fn mark_row(
+    work: &mut PgConnection,
+    actor: Actor,
+    current: &Stored,
+    action: RowAction,
+    row: &RowSeen,
+    now: OffsetDateTime,
+) -> Result<bool, PlannerError> {
+    let id = current.reservation.id;
+    let title: String = current.reservation.title.chars().take(200).collect();
+    let before: Option<RowNow> = sqlx::query_as(
+        "SELECT auto_joined, auto_present, auto_completed, present, completed, corrected_by, confirmed_at
+         FROM planner_attendance WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(row.user_id)
+    .fetch_optional(&mut *work)
+    .await?;
+    let Some((
+        joined,
+        auto_present,
+        auto_completed,
+        present,
+        completed,
+        corrected_by,
+        confirmed_at,
+    )) = before
+    else {
+        return Err(PlannerError::Invalid(
+            "That student is not in this lab's batch.".to_owned(),
+        ));
+    };
+    let moved = corrected_by.is_some()
+        && (corrected_by != row.corrected_by
+            || (present, completed) != (row.present, row.completed));
+    if moved {
+        return Ok(false);
+    }
+    let (after, corrector, confirmer, words) = match action {
+        RowAction::Confirm => (
+            (present, completed),
+            corrected_by,
+            Some(actor.id),
+            "Confirmed",
+        ),
+        RowAction::Present => (
+            (true, completed),
+            Some(actor.id),
+            confirmed_at.map(|_| actor.id),
+            "Marked present",
+        ),
+        RowAction::Absent => (
+            (false, false),
+            Some(actor.id),
+            confirmed_at.map(|_| actor.id),
+            "Marked absent",
+        ),
+        RowAction::Automatic => (
+            (auto_present, auto_completed),
+            None,
+            None,
+            "Returned to automatic",
+        ),
+    };
+    let stamp = match action {
+        RowAction::Confirm => Some(now),
+        RowAction::Automatic => None,
+        RowAction::Present | RowAction::Absent => confirmed_at.map(|_| now),
+    };
+    sqlx::query(
+        "UPDATE planner_attendance SET present = $3, completed = $4, corrected_by = $5,
+            confirmed_by = $6, confirmed_at = $7, updated_at = $8
+         WHERE reservation_id = $1 AND user_id = $2",
+    )
+    .bind(id)
+    .bind(row.user_id)
+    .bind(after.0)
+    .bind(after.1)
+    .bind(corrector)
+    .bind(confirmer)
+    .bind(stamp)
+    .bind(now)
+    .execute(&mut *work)
+    .await?;
+    correction_audit(
+        &mut *work,
+        actor.id,
+        row.user_id,
+        &format!("/api/planner/reservations/{id}/attendance/rows"),
+        &format!(
+            "{words} attendance for {title}: {} → {}",
+            AttendanceStatus::of(joined, present, completed).label(),
+            AttendanceStatus::of(joined, after.0, after.1).label()
+        ),
+        now,
+    )
+    .await?;
+    Ok(true)
+}
+
 pub async fn mark_rows(
     ctx: Ctx<'_>,
     actor: Actor,
@@ -1217,7 +1326,6 @@ pub async fn mark_rows(
         ));
     }
     refresh_attendance(ctx, &current, now).await?;
-    let title: String = current.reservation.title.chars().take(200).collect();
     let mut seen: Vec<RowSeen> = request.rows.clone();
     seen.sort_by_key(|row| row.user_id);
     seen.dedup_by_key(|row| row.user_id);
@@ -1225,95 +1333,11 @@ pub async fn mark_rows(
     let mut kept = Vec::new();
     let mut work = ctx.pool.begin().await?;
     for row in &seen {
-        let before: Option<RowNow> = sqlx::query_as(
-            "SELECT auto_joined, auto_present, auto_completed, present, completed, corrected_by, confirmed_at
-             FROM planner_attendance WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
-        )
-        .bind(id)
-        .bind(row.user_id)
-        .fetch_optional(&mut *work)
-        .await?;
-        let Some((
-            joined,
-            auto_present,
-            auto_completed,
-            present,
-            completed,
-            corrected_by,
-            confirmed_at,
-        )) = before
-        else {
-            return Err(PlannerError::Invalid(
-                "That student is not in this lab's batch.".to_owned(),
-            ));
-        };
-        let moved = corrected_by.is_some()
-            && (corrected_by != row.corrected_by
-                || (present, completed) != (row.present, row.completed));
-        if moved {
+        if mark_row(&mut work, actor, &current, request.action, row, now).await? {
+            changed.push(row.user_id);
+        } else {
             kept.push(row.user_id);
-            continue;
         }
-        let (after, corrector, confirmer, words) = match request.action {
-            RowAction::Confirm => (
-                (present, completed),
-                corrected_by,
-                Some(actor.id),
-                "Confirmed",
-            ),
-            RowAction::Present => (
-                (true, completed),
-                Some(actor.id),
-                confirmed_at.map(|_| actor.id),
-                "Marked present",
-            ),
-            RowAction::Absent => (
-                (false, false),
-                Some(actor.id),
-                confirmed_at.map(|_| actor.id),
-                "Marked absent",
-            ),
-            RowAction::Automatic => (
-                (auto_present, auto_completed),
-                None,
-                None,
-                "Returned to automatic",
-            ),
-        };
-        let confirmed = match request.action {
-            RowAction::Confirm => Some(now),
-            RowAction::Automatic => None,
-            RowAction::Present | RowAction::Absent => confirmed_at.map(|_| now),
-        };
-        sqlx::query(
-            "UPDATE planner_attendance SET present = $3, completed = $4, corrected_by = $5,
-                confirmed_by = $6, confirmed_at = $7, updated_at = $8
-             WHERE reservation_id = $1 AND user_id = $2",
-        )
-        .bind(id)
-        .bind(row.user_id)
-        .bind(after.0)
-        .bind(after.1)
-        .bind(corrector)
-        .bind(confirmer)
-        .bind(confirmed)
-        .bind(now)
-        .execute(&mut *work)
-        .await?;
-        correction_audit(
-            &mut work,
-            actor.id,
-            row.user_id,
-            &format!("/api/planner/reservations/{id}/attendance/rows"),
-            &format!(
-                "{words} attendance for {title}: {} → {}",
-                AttendanceStatus::of(joined, present, completed).label(),
-                AttendanceStatus::of(joined, after.0, after.1).label()
-            ),
-            now,
-        )
-        .await?;
-        changed.push(row.user_id);
     }
     work.commit().await?;
     Ok(RowsOutcome {
