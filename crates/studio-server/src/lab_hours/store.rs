@@ -22,8 +22,9 @@ pub(crate) async fn restricted_lab(
          FROM planner_reservations r \
          JOIN people_enrolments pe ON pe.cohort_id = r.cohort_id \
          JOIN users u ON lower(u.email) = lower(pe.email) \
-         JOIN labs_assignments a ON a.id = r.assignment_id \
-         JOIN labs_experiments e ON e.lab_id = a.lab_id AND e.lab_version = a.version \
+         LEFT JOIN labs_assignments a ON a.id = r.assignment_id \
+         JOIN labs_experiments e ON e.lab_id = coalesce(r.lab_id, a.lab_id) \
+              AND e.lab_version = coalesce(r.lab_version, a.version) \
          WHERE u.id = $1 AND r.kind = 'lab' AND r.state = 'confirmed' \
            AND r.starts_at <= $2 AND r.ends_at > $2 \
            AND e.ai_help::text IN ('hints', 'off') \

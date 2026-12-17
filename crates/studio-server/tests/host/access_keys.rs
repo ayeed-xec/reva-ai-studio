@@ -1,15 +1,32 @@
+use std::sync::Arc;
+
 use axum::http::{Method, StatusCode, header};
 use serde_json::json;
+use sqlx::PgPool;
 use studio_auth::http::LOCAL_SIGN_IN_PATH;
 use studio_auth::local::NewLocalAccount;
 use studio_auth::persona::Persona;
 use studio_auth::secret::SecretString;
 use studio_auth::service;
 use studio_auth::user::UserId;
-use time::OffsetDateTime;
+use studio_db::TestDb;
+use studio_messaging::config::MessagingConfig;
+use studio_plugin::Clock;
+use studio_ports::experiments::AiHelpLevel;
+use studio_ports::fakes::ScriptedInference;
+use studio_ports::inference::{ModelId, Tier};
+use studio_ports::lab_hours::LabHours;
+use studio_ports::roster::PersonId;
+use studio_server::adapters::Ports;
+use studio_server::config::{BlobsConfig, InferenceConfig, MetricsConfig};
+use studio_server::lab_hours::TimetableLabHours;
+use studio_server::registry;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::support::{Answer, Host, PASSWORD, TestResult, answer, request, tiered_chat_host};
+use crate::support::{
+    Answer, Host, PASSWORD, STUDENT_MODEL, TestResult, answer, host_over, request, tiered_chat_host,
+};
 
 const KEYS: &str = "/api/gateway/access-keys";
 const MODELS: &str = "/api/gateway/v1/models";
@@ -255,5 +272,212 @@ async fn a_revoked_key_stops_at_once_and_signing_out_does_not_stop_a_key() -> Te
     );
     assert_eq!(with_cookie.status, StatusCode::UNAUTHORIZED);
     assert_eq!(with_other.status, StatusCode::OK);
+    Ok(())
+}
+
+struct Timetable {
+    cohort: Uuid,
+    requested_by: Uuid,
+}
+
+impl Timetable {
+    async fn new(pool: &PgPool) -> Result<Self, Box<dyn std::error::Error>> {
+        let cohort = Uuid::now_v7();
+        sqlx::query("INSERT INTO people_cohorts (id, name, year_of_study) VALUES ($1, $2, 2)")
+            .bind(cohort)
+            .bind(format!("Batch {}", &cohort.simple().to_string()[24..]))
+            .execute(pool)
+            .await?;
+        Ok(Self {
+            cohort,
+            requested_by: Uuid::now_v7(),
+        })
+    }
+
+    async fn enrol(&self, pool: &PgPool, user: Uuid) -> Result<(), Box<dyn std::error::Error>> {
+        let email = format!("{}@reva.test", user.simple());
+        sqlx::query("UPDATE users SET email = $2 WHERE id = $1")
+            .bind(user)
+            .bind(&email)
+            .execute(pool)
+            .await?;
+        sqlx::query(
+            "INSERT INTO people_enrolments (id, cohort_id, roll_number, display_name, email) \
+             VALUES ($1, $2, $3, 'Enrolled person', upper($4))",
+        )
+        .bind(Uuid::now_v7())
+        .bind(self.cohort)
+        .bind(user.simple().to_string())
+        .bind(&email)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn lab(
+        &self,
+        pool: &PgPool,
+        title: &str,
+        state: &str,
+        window: (OffsetDateTime, OffsetDateTime),
+        helps: &[&str],
+    ) -> Result<Uuid, Box<dyn std::error::Error>> {
+        let lab = Uuid::now_v7();
+        let reservation = Uuid::now_v7();
+        let mut work = pool.begin().await?;
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(&mut *work)
+            .await?;
+        for (position, help) in helps.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO labs_experiments (id, lab_id, lab_version, position, title, aim, instructions, \
+                 required_names, device, minutes, ai_help, solution_key, checks_key) \
+                 VALUES ($1, $2, 1, $3, 'Step', 'Aim', 'Do it.', '[]', 'cpu', 30, $4::labs_ai_help, 's', 'c')",
+            )
+            .bind(Uuid::now_v7())
+            .bind(lab)
+            .bind(i32::try_from(position)?)
+            .bind(help)
+            .execute(&mut *work)
+            .await?;
+        }
+        sqlx::query(
+            "INSERT INTO planner_reservations (id, kind, state, cohort_id, title, starts_at, ends_at, \
+             requested_by, lab_id, lab_version) \
+             VALUES ($1, 'lab', $2::planner_state, $3, $4, $5, $6, $7, $8, 1)",
+        )
+        .bind(reservation)
+        .bind(state)
+        .bind(self.cohort)
+        .bind(title)
+        .bind(window.0)
+        .bind(window.1)
+        .bind(self.requested_by)
+        .bind(lab)
+        .execute(&mut *work)
+        .await?;
+        work.commit().await?;
+        Ok(reservation)
+    }
+}
+
+fn around(now: OffsetDateTime) -> (OffsetDateTime, OffsetDateTime) {
+    (now - Duration::minutes(30), now + Duration::minutes(90))
+}
+
+#[tokio::test]
+async fn the_timetable_finds_the_students_own_running_lab_that_limits_ai_help() -> TestResult {
+    let host = tiered_chat_host().await?;
+    let pool = host.pool();
+    let now = OffsetDateTime::now_utc();
+    let student = person(&host, "fixture.hours.student", "student").await?;
+    let elsewhere = person(&host, "fixture.hours.elsewhere", "student").await?;
+    let timetable = Timetable::new(pool).await?;
+    timetable.enrol(pool, student.id).await?;
+    let hours = TimetableLabHours::new(pool.clone());
+    let asked = |id: Uuid| PersonId::from_uuid(id);
+
+    timetable
+        .lab(pool, "Open lab", "confirmed", around(now), &["full"])
+        .await?;
+    timetable
+        .lab(pool, "Asked for only", "requested", around(now), &["off"])
+        .await?;
+    timetable
+        .lab(
+            pool,
+            "Tomorrow",
+            "confirmed",
+            around(now + Duration::days(1)),
+            &["off"],
+        )
+        .await?;
+    let none_yet = hours.restricted_lab(asked(student.id), now).await?;
+    let hinted = timetable
+        .lab(
+            pool,
+            "Regression",
+            "confirmed",
+            around(now),
+            &["full", "hints"],
+        )
+        .await?;
+    let found = hours.restricted_lab(asked(student.id), now).await?;
+    let other_student = hours.restricted_lab(asked(elsewhere.id), now).await?;
+    let after = hours
+        .restricted_lab(asked(student.id), now + Duration::hours(2))
+        .await?;
+
+    assert_eq!(none_yet, None);
+    let found = found.ok_or("the running lab with hints was not found")?;
+    assert_eq!(found.reservation, hinted);
+    assert_eq!(found.title, "Regression");
+    assert_eq!(found.help, AiHelpLevel::Hints);
+    assert_eq!(other_student, None);
+    assert_eq!(after, None);
+
+    timetable
+        .lab(
+            pool,
+            "Exam lab",
+            "confirmed",
+            (now - Duration::minutes(30), now + Duration::minutes(150)),
+            &["hints", "off"],
+        )
+        .await?;
+    let strictest = hours.restricted_lab(asked(student.id), now).await?;
+    assert_eq!(
+        strictest.map(|lab| (lab.title, lab.help)),
+        Some(("Exam lab".to_owned(), AiHelpLevel::Off))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_studio_pauses_a_students_key_during_their_restricted_lab_but_not_a_mentors()
+-> TestResult {
+    let database = TestDb::new().await?;
+    let mut ports = Ports::from_config(
+        Some(&InferenceConfig::Fake),
+        Some(&MetricsConfig::Fake),
+        &BlobsConfig::Fake,
+        &MessagingConfig::default(),
+        database.db().pool(),
+    )?;
+    ports.inference = Arc::new(
+        ScriptedInference::new()
+            .with_chat_model(Tier::Student, ModelId::new(STUDENT_MODEL)?)
+            .with_reply(["Hi", " there."]),
+    );
+    let host = host_over(database, registry::compiled_in(&ports, Vec::new())?)?;
+    let pool = host.pool();
+    let student = person(&host, "fixture.pause.student", "student").await?;
+    let mentor = person(&host, "fixture.pause.mentor", "faculty").await?;
+    let timetable = Timetable::new(pool).await?;
+    timetable.enrol(pool, student.id).await?;
+    timetable.enrol(pool, mentor.id).await?;
+    let student_key = new_key(&host, &student, "opencode").await?;
+    let mentor_key = new_key(&host, &mentor, "opencode").await?;
+    let ask =
+        json!({ "model": STUDENT_MODEL, "messages": [{ "role": "user", "content": "Hello" }] });
+    let before = with_key(&host, &student_key, Method::POST, CHAT, Some(&ask)).await?;
+
+    timetable
+        .lab(
+            pool,
+            "Neural networks",
+            "confirmed",
+            around(host.clock.now()),
+            &["off"],
+        )
+        .await?;
+    let paused = with_key(&host, &student_key, Method::POST, CHAT, Some(&ask)).await?;
+    let mentor_reply = with_key(&host, &mentor_key, Method::POST, CHAT, Some(&ask)).await?;
+
+    assert_eq!(before.status, StatusCode::OK, "{}", before.text);
+    assert_eq!(paused.status, StatusCode::FORBIDDEN, "{}", paused.text);
+    assert_eq!(paused.json()?["error"]["code"], "key_paused_in_lab");
+    assert!(paused.text.contains("Neural networks"), "{}", paused.text);
+    assert_eq!(mentor_reply.status, StatusCode::OK, "{}", mentor_reply.text);
     Ok(())
 }

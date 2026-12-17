@@ -10,6 +10,7 @@ use tokio::time::Instant;
 use crate::domain::{PerClass, Priority, Settings, estimated_wait, next_mean_service};
 
 const FIRST_MEAN_SERVICE: Duration = Duration::from_secs(5);
+const FAIR_TURN: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -77,6 +78,7 @@ struct Occupancy {
     outstanding: HashMap<UserId, u32>,
     next_ticket: u64,
     mean_service: Duration,
+    passed_over: u32,
 }
 
 struct Waiter {
@@ -105,6 +107,7 @@ impl Scheduler {
                 outstanding: HashMap::new(),
                 next_ticket: 0,
                 mean_service: FIRST_MEAN_SERVICE,
+                passed_over: 0,
             }),
         })
     }
@@ -273,19 +276,18 @@ impl Scheduler {
 
     fn dispatch(self: &Arc<Self>, occupancy: &mut Occupancy) -> Vec<Permit> {
         let mut undelivered = Vec::new();
-        for priority in Priority::HIGHEST_FIRST {
-            while occupancy.has_room(priority) {
-                let Some(waiter) = occupancy.queues.get_mut(priority).pop_front() else {
-                    break;
-                };
-                if waiter.admit.is_closed() {
-                    occupancy.release_hold(waiter.user);
-                    continue;
-                }
-                occupancy.take_slot(priority);
-                if let Err(permit) = waiter.admit.send(Permit::new(self, waiter.user, priority)) {
-                    undelivered.push(permit);
-                }
+        while let Some(priority) = occupancy.next_class() {
+            let Some(waiter) = occupancy.queues.get_mut(priority).pop_front() else {
+                break;
+            };
+            if waiter.admit.is_closed() {
+                occupancy.release_hold(waiter.user);
+                continue;
+            }
+            occupancy.note_turn(priority);
+            occupancy.take_slot(priority);
+            if let Err(permit) = waiter.admit.send(Permit::new(self, waiter.user, priority)) {
+                undelivered.push(permit);
             }
         }
         undelivered
@@ -299,6 +301,36 @@ impl Scheduler {
 }
 
 impl Occupancy {
+    fn ready(&self, priority: Priority) -> bool {
+        !self.queues.get(priority).is_empty() && self.has_room(priority)
+    }
+
+    fn next_class(&self) -> Option<Priority> {
+        let mut ready = Priority::HIGHEST_FIRST
+            .into_iter()
+            .filter(|&class| self.ready(class));
+        if self.passed_over >= FAIR_TURN {
+            return ready.min_by_key(|&class| {
+                self.queues
+                    .get(class)
+                    .front()
+                    .map_or(u64::MAX, |waiter| waiter.ticket)
+            });
+        }
+        ready.next()
+    }
+
+    fn note_turn(&mut self, served: Priority) {
+        let lower_waiting = Priority::HIGHEST_FIRST
+            .into_iter()
+            .any(|class| class > served && !self.queues.get(class).is_empty());
+        self.passed_over = if self.passed_over < FAIR_TURN && lower_waiting {
+            self.passed_over.saturating_add(1)
+        } else {
+            0
+        };
+    }
+
     fn has_room(&self, priority: Priority) -> bool {
         self.total < self.limits.capacity
             && self.in_flight.get(priority) < self.limits.slots.get(priority)
@@ -425,5 +457,99 @@ mod tests {
         assert_eq!(scheduler.place_for(Priority::Tutor), Some(2));
         drop(first);
         assert!(waiting.await.unwrap_or(false));
+    }
+    fn one_at_a_time() -> std::sync::Arc<Scheduler> {
+        Scheduler::new(Limits {
+            capacity: 1,
+            per_user: 4,
+            budget: Duration::from_secs(60),
+            slots: PerClass {
+                live_class: 1,
+                graded_work: 1,
+                tutor: 1,
+                playground: 1,
+            },
+        })
+    }
+
+    async fn queue_up(
+        scheduler: &std::sync::Arc<Scheduler>,
+        served: &std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+        label: String,
+        priority: Priority,
+    ) -> tokio::task::JoinHandle<()> {
+        let before = scheduler.snapshot();
+        let task = {
+            let scheduler = scheduler.clone();
+            let served = served.clone();
+            tokio::spawn(async move {
+                if let Ok(admission) = scheduler
+                    .admit(UserId::from_uuid(Uuid::now_v7()), priority)
+                    .await
+                {
+                    served
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(label);
+                    drop(admission);
+                }
+            })
+        };
+        let waiting = |snapshot: super::QueueSnapshot| {
+            snapshot.classes.live_class.waiting + snapshot.classes.playground.waiting
+        };
+        for _ in 0..200 {
+            if waiting(scheduler.snapshot()) > waiting(before) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        task
+    }
+
+    async fn served_in_turn(lab_requests: usize) -> Vec<String> {
+        let scheduler = one_at_a_time();
+        let served = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let first = scheduler
+            .admit(UserId::from_uuid(Uuid::now_v7()), Priority::LiveClass)
+            .await;
+        assert!(first.is_ok());
+        let mut tasks =
+            vec![queue_up(&scheduler, &served, "key".to_owned(), Priority::Playground).await];
+        for number in 1..=lab_requests {
+            tasks.push(
+                queue_up(
+                    &scheduler,
+                    &served,
+                    format!("lab {number}"),
+                    Priority::LiveClass,
+                )
+                .await,
+            );
+        }
+        drop(first);
+        for task in tasks {
+            assert!(task.await.is_ok());
+        }
+        let order = served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        order
+    }
+
+    #[tokio::test]
+    async fn a_running_class_is_served_before_an_access_key_that_waited_first() {
+        assert_eq!(served_in_turn(3).await, ["lab 1", "lab 2", "lab 3", "key"]);
+    }
+
+    #[tokio::test]
+    async fn an_access_key_is_served_after_four_class_requests_pass_it_however_busy_the_class() {
+        assert_eq!(
+            served_in_turn(7).await,
+            [
+                "lab 1", "lab 2", "lab 3", "lab 4", "key", "lab 5", "lab 6", "lab 7"
+            ]
+        );
     }
 }
