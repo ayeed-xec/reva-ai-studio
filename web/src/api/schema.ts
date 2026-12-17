@@ -6101,6 +6101,21 @@ export interface components {
             lab_caps: components["schemas"]["Caps"];
             playground_caps: components["schemas"]["Caps"];
         };
+        GatewaySettingsView: {
+            max_in_flight: number;
+            per_user_in_flight: number;
+            queue_budget_seconds: number;
+            slots: components["schemas"]["ClassSlots"];
+            lab_caps: components["schemas"]["Caps"];
+            playground_caps: components["schemas"]["Caps"];
+            model_context: components["schemas"]["ModelContext"] | null;
+            lab_caps_warning: string | null;
+            playground_caps_warning: string | null;
+        };
+        ModelContext: {
+            model: string;
+            tokens: number;
+        };
         LabCapsList: {
             labs: components["schemas"]["LabCaps"][];
         };
@@ -14305,7 +14320,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GatewaySettings"];
+                    "application/json": components["schemas"]["GatewaySettingsView"];
                 };
             };
         };
@@ -14328,7 +14343,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GatewaySettings"];
+                    "application/json": components["schemas"]["GatewaySettingsView"];
                 };
             };
             422: {
