@@ -179,7 +179,9 @@ async fn unplugging_the_metrics_fake_shows_no_data_on_every_panel_instead_of_zer
         serving["models"],
         json!([{
             "model": TEACHING_MODEL, "tier": "student",
-            "first_token_p95_seconds": null, "requests_running": null, "requests_waiting": null,
+            "first_token_p50_seconds": null, "first_token_p95_seconds": null,
+            "request_p95_seconds": null, "requests_running": null, "requests_waiting": null,
+            "tokens_per_second": null,
         }])
     );
     assert!(serving["problem"].is_string());
@@ -209,6 +211,15 @@ async fn serving_shows_the_teaching_model_latency_and_queue_depth() -> TestResul
     monitored
         .metrics
         .record_serving(&model, ServingMetric::RequestsWaiting, 7.0);
+    monitored
+        .metrics
+        .record_serving(&model, ServingMetric::TimeToFirstTokenP50, 0.6);
+    monitored
+        .metrics
+        .record_serving(&model, ServingMetric::RequestLatencyP95, 21.5);
+    monitored
+        .metrics
+        .record_serving(&model, ServingMetric::GenerationTokensPerSecond, 412.0);
 
     let serving = monitored.get("/api/monitoring/serving").await?;
 
@@ -218,7 +229,9 @@ async fn serving_shows_the_teaching_model_latency_and_queue_depth() -> TestResul
             "problem": null,
             "models": [{
                 "model": TEACHING_MODEL, "tier": "student",
-                "first_token_p95_seconds": 4.2, "requests_running": null, "requests_waiting": 7.0,
+                "first_token_p50_seconds": 0.6, "first_token_p95_seconds": 4.2,
+                "request_p95_seconds": 21.5, "requests_running": null, "requests_waiting": 7.0,
+                "tokens_per_second": 412.0,
             }],
         })
     );

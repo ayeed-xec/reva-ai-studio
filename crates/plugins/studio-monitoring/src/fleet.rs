@@ -49,9 +49,12 @@ pub(crate) struct ServedModel {
 
 pub(crate) struct ServingReadings {
     pub(crate) served: ServedModel,
+    pub(crate) first_token_p50: Reading,
     pub(crate) first_token_p95: Reading,
+    pub(crate) request_p95: Reading,
     pub(crate) running: Reading,
     pub(crate) waiting: Reading,
+    pub(crate) tokens_per_second: Reading,
 }
 
 pub(crate) struct PlacedWorkload {
@@ -364,19 +367,34 @@ impl Fleet {
 
     async fn serving_of(&self, served: ServedModel) -> (ServingReadings, Option<String>) {
         let read = |metric| self.metrics.serving_now(metric, &served.model);
-        let (first_token_p95, running, waiting) = futures::join!(
+        let answers = futures::join!(
+            read(ServingMetric::TimeToFirstTokenP50),
             read(ServingMetric::TimeToFirstTokenP95),
+            read(ServingMetric::RequestLatencyP95),
             read(ServingMetric::RequestsRunning),
             read(ServingMetric::RequestsWaiting),
+            read(ServingMetric::GenerationTokensPerSecond),
         );
-        let problem = [&first_token_p95, &running, &waiting]
-            .into_iter()
+        let answers: [Result<Reading, MetricsError>; 6] = answers.into();
+        let problem = answers
+            .iter()
             .find_map(|answer| answer.as_ref().err().map(ToString::to_string));
+        let [
+            first_token_p50,
+            first_token_p95,
+            request_p95,
+            running,
+            waiting,
+            tokens_per_second,
+        ] = answers.map(|answer| answer.unwrap_or(Reading::NoData));
         let readings = ServingReadings {
-            first_token_p95: first_token_p95.unwrap_or(Reading::NoData),
-            running: running.unwrap_or(Reading::NoData),
-            waiting: waiting.unwrap_or(Reading::NoData),
             served,
+            first_token_p50,
+            first_token_p95,
+            request_p95,
+            running,
+            waiting,
+            tokens_per_second,
         };
         (readings, problem)
     }

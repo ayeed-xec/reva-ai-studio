@@ -186,7 +186,7 @@ async fn follow_in_rancher(
     }
     let action = Action::SetProjectRoles {
         username,
-        roles: project_roles(&person),
+        roles: project_roles(state.db.pool(), &person).await?,
     };
     match service::apply_now(state, console, caller, action, ROLES_MATCH).await {
         Ok(record) if matches!(record.outcome, Outcome::Failed | Outcome::PartlyDone) => {

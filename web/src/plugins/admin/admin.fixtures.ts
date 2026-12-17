@@ -32,8 +32,8 @@ export const savedSettings: AdminSettings = {
   },
   ranges: {
     student_in_flight_requests: { min: 1, max: 8 },
-    student_max_input_tokens: { min: 128, max: 8192 },
-    student_max_output_tokens: { min: 16, max: 4096 },
+    student_max_input_tokens: { min: 128, max: 65535 },
+    student_max_output_tokens: { min: 16, max: 65535 },
     class_group_size: { min: 1, max: 100 },
     notebook_cpu_cores: { min: 1, max: 8 },
     notebook_memory_gib: { min: 1, max: 32 },

@@ -1,4 +1,7 @@
+use std::collections::HashSet;
+
 use sqlx::{PgConnection, PgPool};
+use studio_plugin::Permission;
 use time::OffsetDateTime;
 use tracing::warn;
 use url::Url;
@@ -10,7 +13,7 @@ use crate::oidc::id_token::VerifiedIdentity;
 use crate::oidc::{AuthorizationRequest, OidcClient};
 use crate::persona::Persona;
 use crate::pkce::PkceVerifier;
-use crate::roles;
+use crate::roles::{self, RoleId, RoleScope};
 use crate::secret::SecretString;
 use crate::session::{NewSession, Principal, SESSION_LIFETIME, SIGN_IN_LIFETIME, SessionToken};
 use crate::store::{self, SignInAttempt, UserProfile};
@@ -317,6 +320,24 @@ pub async fn is_turned_off(pool: &PgPool, user: uuid::Uuid) -> Result<bool, Auth
 
 pub async fn users(pool: &PgPool) -> Result<Vec<UserSummary>, AuthError> {
     Ok(store::list_users(pool).await?)
+}
+
+pub async fn roles_granting(
+    pool: &PgPool,
+    permission: Permission,
+) -> Result<HashSet<RoleId>, AuthError> {
+    Ok(roles::roles(pool)
+        .await?
+        .into_iter()
+        .filter(|role| {
+            role.scope == RoleScope::Global
+                && role
+                    .permissions
+                    .iter()
+                    .any(|name| name == permission.name())
+        })
+        .map(|role| role.id)
+        .collect())
 }
 
 pub async fn set_disabled(

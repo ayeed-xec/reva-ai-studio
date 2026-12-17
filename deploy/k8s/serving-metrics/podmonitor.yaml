@@ -1,0 +1,23 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: vllm-engines
+  namespace: reva-inference
+  labels:
+    release: reva-monitoring
+    app.kubernetes.io/part-of: reva-ai-studio
+spec:
+  namespaceSelector:
+    matchNames:
+      - reva-inference
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - student-llm
+  podMetricsEndpoints:
+    - targetPort: 8000
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s

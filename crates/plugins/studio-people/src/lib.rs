@@ -34,6 +34,7 @@ pub const REQUEST_COMPUTE: Permission = Permission::new("people.request_compute"
 pub const REQUEST_BATCH: Permission = Permission::new("people.request_batch");
 pub const ENDORSE_REQUEST: Permission = Permission::new("people.endorse_request");
 pub const APPROVE_REQUEST: Permission = Permission::new("people.approve_request");
+pub const TEACH: Permission = Permission::new("people.teach");
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct People {
@@ -79,6 +80,7 @@ impl Plugin for People {
             REQUEST_BATCH,
             ENDORSE_REQUEST,
             APPROVE_REQUEST,
+            TEACH,
         ]
     }
 

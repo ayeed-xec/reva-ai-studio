@@ -19,9 +19,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::handler::Handler;
 use axum::routing::get;
 use studio_auth::secret::SecretSource;
-use studio_plugin::{
-    JobHandler, Permission, Persona, Plugin, Policy, PolicyField, PolicyOption, Routes,
-};
+use studio_plugin::{JobHandler, Permission, Plugin, PolicyField, Routes};
 use studio_ports::blobs::BlobStore;
 
 pub use crate::config::{KaggleConfig, Settings, SettingsError};
@@ -42,36 +40,6 @@ pub const IMPORT: PolicyField = PolicyField::flag(
     "People can import datasets from Kaggle",
     "When this is off, nobody can search Kaggle or start an import. Datasets already imported stay in the library.",
     true,
-);
-
-const BOTH: &str = "both";
-const RESEARCHERS: &str = "researchers";
-const STUDENTS: &str = "students";
-const NOBODY: &str = "nobody";
-
-pub const GPU_RUNS: PolicyField = PolicyField::choice(
-    "kaggle.gpu_runs",
-    "Who can run notebooks on their own Kaggle GPU",
-    "Runs use each person's own free Kaggle quota and send the notebook and its data to Kaggle, outside the college. Researchers here means researchers, faculty and admins.",
-    &[
-        PolicyOption {
-            value: BOTH,
-            label: "Researchers and students",
-        },
-        PolicyOption {
-            value: RESEARCHERS,
-            label: "Researchers only",
-        },
-        PolicyOption {
-            value: STUDENTS,
-            label: "Students only",
-        },
-        PolicyOption {
-            value: NOBODY,
-            label: "Nobody",
-        },
-    ],
-    BOTH,
 );
 
 const RUN_BODY_LIMIT: usize = 24 * 1_024 * 1_024;
@@ -101,16 +69,6 @@ impl Kaggle {
     }
 }
 
-fn gpu_runs_for(policy: &Policy, persona: Persona) -> bool {
-    let choice = policy.choice(&GPU_RUNS);
-    match persona {
-        Persona::Student => matches!(choice, BOTH | STUDENTS),
-        Persona::Admin | Persona::Faculty | Persona::Researcher => {
-            matches!(choice, BOTH | RESEARCHERS)
-        }
-    }
-}
-
 impl Plugin for Kaggle {
     fn id(&self) -> &'static str {
         "kaggle"
@@ -129,17 +87,7 @@ impl Plugin for Kaggle {
     }
 
     fn policies(&self) -> &'static [PolicyField] {
-        &[IMPORT, GPU_RUNS]
-    }
-
-    fn withheld(&self, policy: &Policy, persona: Persona) -> Vec<Permission> {
-        if gpu_runs_for(policy, persona) {
-            Vec::new()
-        } else if policy.flag(&IMPORT) {
-            vec![GPU]
-        } else {
-            vec![GPU, USE]
-        }
+        &[IMPORT]
     }
 
     fn routes(&self) -> Routes {
