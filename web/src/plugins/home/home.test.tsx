@@ -158,6 +158,13 @@ describe('role homes', () => {
         now: { method: 'local', source: 'file', turned_on: null, failed_to_start: false },
         file: null,
         draft: null,
+        rules: {
+          accepted_domains: ['reva.edu.in', 'race.reva.edu.in'],
+          default_role: 'inference_only',
+          roles: [{ key: 'inference_only', name: 'Inference only' }],
+          groups: [],
+          file_groups: [],
+        },
       }),
     );
     renderStudio({ plugins, nav: liveAdminNav });

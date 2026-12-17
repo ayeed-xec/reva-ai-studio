@@ -5,6 +5,7 @@ import { Panel } from "../../ui/Panel";
 import { Pill } from "../../ui/Pill";
 import { formatMoment, signInQuery, type SignInSettingsView } from "./api";
 import { SignInForm } from "./SignInForm";
+import { AcceptedPeople, GroupRoles } from "./SignInRules";
 import { SignInSteps } from "./SignInSteps";
 
 const sourceLabels = {
@@ -83,6 +84,14 @@ export default function SignInSettingsPage() {
             {loaded.draft === null ? null : (
               <SignInSteps draft={loaded.draft} />
             )}
+            <AcceptedPeople
+              key={JSON.stringify([
+                loaded.rules.accepted_domains,
+                loaded.rules.default_role,
+              ])}
+              rules={loaded.rules}
+            />
+            <GroupRoles rules={loaded.rules} />
           </div>
         )}
       </QueryStatus>

@@ -87,6 +87,13 @@ export const handlers = [
     now: { method: "local", source: "file", turned_on: null, failed_to_start: false },
     file: { mode: "local", issuer: null, client_id: null, access_contact: null },
     draft: null,
+    rules: {
+      accepted_domains: ["reva.edu.in", "race.reva.edu.in"],
+      default_role: "inference_only",
+      roles: [{ key: "inference_only", name: "Inference only" }],
+      groups: [],
+      file_groups: [],
+    },
   }),
   serveApi("/api/notifications/preferences", {
     channel: "email",

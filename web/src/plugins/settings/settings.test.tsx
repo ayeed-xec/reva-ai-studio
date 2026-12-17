@@ -8,6 +8,7 @@ import { plugins } from "..";
 import type {
   ConnectionForm,
   LangfuseForm,
+  SignInRulesForm,
   SignInSettingsForm,
   SignInSettingsView,
 } from "./api";
@@ -18,6 +19,7 @@ import {
   langfuseOff,
   settingsHandlers,
   settingsNav,
+  signInRules,
 } from "./settings.fixtures";
 
 const signIn = "/admin/settings/sign-in";
@@ -80,7 +82,7 @@ describe("sign-in settings", () => {
       await screen.findByRole("radio", { name: "Microsoft Entra" }),
     );
     expect(
-      screen.getByText("New people start as Student; change roles on People."),
+      screen.getByText(/New people get the role of their Microsoft group/),
     ).toBeInTheDocument();
     await user.type(
       screen.getByLabelText("Directory (tenant) ID"),
@@ -231,6 +233,250 @@ describe("sign-in settings", () => {
       await screen.findByRole("heading", {
         name: "You do not have access to this page",
       }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("sign-in rules", () => {
+  const group = "1b2c3d4e-0000-4a5b-8c6d-7e8f9a0b1c2d";
+  const withGroup: SignInSettingsView = {
+    ...fromFile,
+    rules: { ...signInRules, groups: [{ group, role: "faculty" }] },
+  };
+
+  it("shows_the_accepted_domains_and_saves_them_with_the_default_role", async () => {
+    const sent: SignInRulesForm[] = [];
+    server.use(
+      http.put("*/api/settings/sign-in/rules", async ({ request }) => {
+        const form = (await request.json()) as SignInRulesForm;
+        sent.push(form);
+        return HttpResponse.json({
+          ...fromFile,
+          rules: { ...signInRules, ...form },
+        });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    const domains = await screen.findByLabelText("Accepted email domains");
+    expect(domains).toHaveValue("reva.edu.in\nrace.reva.edu.in");
+    expect(
+      screen.getByLabelText("Role for people in no mapped group"),
+    ).toHaveValue("inference_only");
+    expect(screen.queryByText(/No restriction/)).not.toBeInTheDocument();
+    await user.type(domains, "\npartner.example.org");
+    await user.selectOptions(
+      screen.getByLabelText("Role for people in no mapped group"),
+      "Student",
+    );
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+
+    expect(
+      await screen.findByText(
+        "Saved. This applies from the next single sign-on.",
+      ),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        accepted_domains: [
+          "reva.edu.in",
+          "race.reva.edu.in",
+          "partner.example.org",
+        ],
+        default_role: "student",
+      },
+    ]);
+  });
+
+  it("says_that_an_empty_list_of_domains_means_no_restriction", async () => {
+    const sent: SignInRulesForm[] = [];
+    server.use(
+      http.put("*/api/settings/sign-in/rules", async ({ request }) => {
+        const form = (await request.json()) as SignInRulesForm;
+        sent.push(form);
+        return HttpResponse.json({
+          ...fromFile,
+          rules: { ...signInRules, ...form },
+        });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    await user.clear(await screen.findByLabelText("Accepted email domains"));
+
+    expect(
+      screen.getByText(
+        /No restriction: with an empty list, anyone in the Microsoft directory can sign in/,
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(
+      await screen.findByText(
+        "Saved. This applies from the next single sign-on.",
+      ),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([
+      { accepted_domains: [], default_role: "inference_only" },
+    ]);
+    expect(screen.getByText(/No restriction/)).toBeInTheDocument();
+  });
+
+  it("shows_a_refused_domain_in_the_servers_words", async () => {
+    server.use(
+      http.put("*/api/settings/sign-in/rules", () =>
+        HttpResponse.json(
+          {
+            error:
+              "`reva` is not an email domain. Enter only the part after the @ sign, such as reva.edu.in.",
+            code: "invalid_setting",
+            request_id: "fixture-request",
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    await user.click(await screen.findByRole("button", { name: "Save rules" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "`reva` is not an email domain.",
+    );
+  });
+
+  it("says_so_when_no_group_is_mapped", async () => {
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(
+      await screen.findByText(/No group is mapped. Everyone who signs in gets/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", {
+        name: "Microsoft groups and the roles they give",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists_the_configuration_file_mapping_while_nothing_is_mapped_here", async () => {
+    serveSignIn({
+      ...fromFile,
+      rules: { ...signInRules, file_groups: [{ group, role: "student" }] },
+    });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(
+      await screen.findByText(
+        /the mapping in the server configuration file is used/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("gives Student")).toBeInTheDocument();
+  });
+
+  it("adds_a_group_with_its_role", async () => {
+    const sent: { group: string; role: string }[] = [];
+    server.use(
+      http.put(
+        "*/api/settings/sign-in/groups/:group",
+        async ({ request, params }) => {
+          const { role } = (await request.json()) as { role: string };
+          sent.push({ group: String(params.group), role });
+          return HttpResponse.json(withGroup);
+        },
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    await user.type(await screen.findByLabelText("Group Object ID"), group);
+    await user.selectOptions(screen.getByLabelText("Role it gives"), "Faculty");
+    await user.click(screen.getByRole("button", { name: "Add group" }));
+
+    const table = await screen.findByRole("table", {
+      name: "Microsoft groups and the roles they give",
+    });
+    expect(sent).toEqual([{ group, role: "faculty" }]);
+    expect(within(table).getByText(group)).toBeInTheDocument();
+    expect(within(table).getByText("Faculty")).toBeInTheDocument();
+    expect(screen.getByLabelText("Group Object ID")).toHaveValue("");
+  });
+
+  it("edits_the_role_of_a_mapped_group", async () => {
+    const sent: { group: string; role: string }[] = [];
+    serveSignIn(withGroup);
+    server.use(
+      http.put(
+        "*/api/settings/sign-in/groups/:group",
+        async ({ request, params }) => {
+          const { role } = (await request.json()) as { role: string };
+          sent.push({ group: String(params.group), role });
+          return HttpResponse.json({
+            ...fromFile,
+            rules: { ...signInRules, groups: [{ group, role }] },
+          });
+        },
+      ),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    await user.click(
+      await screen.findByRole("button", { name: `Edit group ${group}` }),
+    );
+    await user.selectOptions(
+      screen.getByLabelText(`Role for group ${group}`),
+      "Student",
+    );
+    await user.click(
+      screen.getByRole("button", { name: `Save role for group ${group}` }),
+    );
+
+    const table = await screen.findByRole("table", {
+      name: "Microsoft groups and the roles they give",
+    });
+    expect(await within(table).findByText("Student")).toBeInTheDocument();
+    expect(sent).toEqual([{ group, role: "student" }]);
+    expect(
+      screen.getByRole("button", { name: `Edit group ${group}` }),
+    ).toBeInTheDocument();
+  });
+
+  it("removes_a_group_only_after_confirming", async () => {
+    const removed: string[] = [];
+    serveSignIn(withGroup);
+    server.use(
+      http.delete("*/api/settings/sign-in/groups/:group", ({ params }) => {
+        removed.push(String(params.group));
+        return HttpResponse.json(fromFile);
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    await user.click(
+      await screen.findByRole("button", { name: `Remove group ${group}` }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Remove this group?" });
+    expect(
+      within(dialog).getByText(/This is the last mapped group/),
+    ).toBeInTheDocument();
+    expect(removed).toEqual([]);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove group" }),
+    );
+
+    expect(await screen.findByText("Group removed.")).toBeInTheDocument();
+    expect(removed).toEqual([group]);
+    expect(
+      screen.getByText(/No group is mapped. Everyone who signs in gets/),
+    ).toBeInTheDocument();
+  });
+
+  it("names_a_mapped_role_that_no_longer_exists", async () => {
+    serveSignIn({
+      ...fromFile,
+      rules: { ...signInRules, groups: [{ group, role: "visiting_staff" }] },
+    });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(
+      await screen.findByText("visiting_staff (no longer a role)"),
     ).toBeInTheDocument();
   });
 });

@@ -186,7 +186,7 @@ async fn verify(
         request_id: "",
     };
     let identity = service::verify_callback(&state.pool, sign_in, &callback, now).await?;
-    sign_in.admission.roles_for(&identity.groups)?;
+    service::check_admission(&state.pool, &sign_in.admission, &identity).await?;
     Ok(match identity.email {
         Some(email) => format!("{} ({email})", identity.display_name),
         None => identity.display_name,

@@ -119,7 +119,9 @@ export function SignInForm({ view }: { view: SignInSettingsView }) {
         ) : (
           <>
             <p className="text-sm text-muted">
-              New people start as Student; change roles on People.
+              New people get the role of their Microsoft group, or the role
+              for people in no mapped group; both are set further down this
+              page.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {text(
