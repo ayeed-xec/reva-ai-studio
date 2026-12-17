@@ -452,7 +452,7 @@ async fn the_backup_runs_migration_goes_down_and_up_again() -> TestResult {
     let pool = test_db.db().pool();
     let applied = store::backup_tables_and_grants(pool).await?;
 
-    MIGRATOR.undo(pool, 84).await?;
+    MIGRATOR.undo(pool, 90).await?;
     let undone = store::backup_tables_and_grants(pool).await?;
     test_db.db().migrate().await?;
 
