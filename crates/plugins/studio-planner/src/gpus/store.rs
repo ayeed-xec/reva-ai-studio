@@ -19,11 +19,12 @@ fn signed(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
-fn role_text(role: GpuRole) -> &'static str {
+pub(crate) fn role_text(role: GpuRole) -> &'static str {
     match role {
         GpuRole::StudentLab => "student_lab",
         GpuRole::Research => "research",
         GpuRole::AiAnswers => "ai_answers",
+        GpuRole::Unassigned => "unassigned",
     }
 }
 
@@ -32,6 +33,7 @@ fn role_of(text: &str) -> Result<GpuRole, PlannerError> {
         "student_lab" => Ok(GpuRole::StudentLab),
         "research" => Ok(GpuRole::Research),
         "ai_answers" => Ok(GpuRole::AiAnswers),
+        "unassigned" => Ok(GpuRole::Unassigned),
         other => Err(PlannerError::Invalid(format!("unknown GPU role {other}"))),
     }
 }

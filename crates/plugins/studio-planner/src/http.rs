@@ -21,6 +21,7 @@ use crate::settings::PlannerSettings;
 
 pub(crate) struct Wiring {
     pub(crate) directory: Arc<dyn Directory>,
+    pub(crate) cluster: gpus::cluster::ClusterSource,
 }
 
 fn tell(
@@ -272,13 +273,53 @@ pub(crate) async fn put_rules(
         .map(Json)
 }
 
+pub(crate) async fn preview_import(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+) -> Result<Json<gpus::import::ImportPreview>, PlannerError> {
+    let nodes = gpus::cluster::read_nodes(&wiring.cluster).await?;
+    let inventory = gpus::store::list(ctx(&state, &wiring), state.clock.now()).await?;
+    Ok(Json(gpus::import::preview(
+        wiring.cluster.label(),
+        nodes,
+        &inventory,
+    )))
+}
+
+pub(crate) async fn apply_import(
+    State(state): State<PluginState>,
+    Extension(wiring): Wired,
+    caller: Caller,
+    Json(request): Json<gpus::import::ImportRequest>,
+) -> Result<Json<gpus::import::ImportResult>, PlannerError> {
+    let nodes = gpus::cluster::read_nodes(&wiring.cluster).await?;
+    let applied = gpus::import::apply(
+        ctx(&state, &wiring),
+        actor(&caller),
+        wiring.cluster.label(),
+        nodes,
+        &request,
+        state.clock.now(),
+    )
+    .await?;
+    for changed in &applied.changed {
+        notify_stranded(&state, &changed.stranded);
+    }
+    Ok(Json(applied.result))
+}
+
 fn told_stranded(state: &PluginState, changed: gpus::Changed) -> Json<Gpu> {
+    notify_stranded(state, &changed.stranded);
+    Json(changed.gpu)
+}
+
+fn notify_stranded(state: &PluginState, stranded: &[gpus::Stranded]) {
     let format = |at: OffsetDateTime| {
         at.format(&time::format_description::well_known::Rfc3339)
             .unwrap_or_default()
     };
     let mut labs: Vec<(Uuid, Uuid, String, usize, OffsetDateTime)> = Vec::new();
-    for turn in &changed.stranded {
+    for turn in stranded {
         state.publish(
             &Decision {
                 recipient: UserId::from_uuid(turn.student),
@@ -323,7 +364,6 @@ fn told_stranded(state: &PluginState, changed: gpus::Changed) -> Json<Gpu> {
             .notice(),
         );
     }
-    Json(changed.gpu)
 }
 
 pub(crate) async fn list_gpus(

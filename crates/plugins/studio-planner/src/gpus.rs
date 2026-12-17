@@ -1,3 +1,5 @@
+pub mod cluster;
+pub mod import;
 pub mod store;
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +13,7 @@ pub enum GpuRole {
     StudentLab,
     Research,
     AiAnswers,
+    Unassigned,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +135,7 @@ pub fn planned_shares(
     settings: &PlannerSettings,
 ) -> Result<Vec<u32>, PlannerError> {
     match role {
+        GpuRole::Unassigned => Ok(Vec::new()),
         GpuRole::AiAnswers => Ok(vec![memory_gb]),
         GpuRole::StudentLab | GpuRole::Research => {
             let count = settings.shares_per_lab_gpu;
@@ -150,7 +154,7 @@ pub fn plannable(role: GpuRole, settings: &PlannerSettings) -> bool {
     match role {
         GpuRole::StudentLab => true,
         GpuRole::Research => settings.labs_borrow_research_gpu,
-        GpuRole::AiAnswers => false,
+        GpuRole::AiAnswers | GpuRole::Unassigned => false,
     }
 }
 

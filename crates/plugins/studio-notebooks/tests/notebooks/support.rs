@@ -274,6 +274,7 @@ pub async fn studio_seated(
         pool: database.db().pool().clone(),
         placement: None,
         shares: Vec::new(),
+        gpu_import: studio_planner::gpus::cluster::ClusterSource::in_cluster(),
         live,
     };
     let mut plugins = compiled_in(&ports, Vec::new())?;

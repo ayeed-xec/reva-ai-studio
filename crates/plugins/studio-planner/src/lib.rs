@@ -32,16 +32,32 @@ pub const MANAGE: Permission = Permission::new("planner.manage");
 
 pub struct Planner {
     directory: Arc<dyn Directory>,
+    cluster: gpus::cluster::ClusterSource,
 }
 
 impl Planner {
     pub fn new(directory: Arc<dyn Directory>) -> Self {
-        Self { directory }
+        Self {
+            directory,
+            cluster: gpus::cluster::ClusterSource::in_cluster(),
+        }
+    }
+
+    pub fn importing_from(mut self, cluster: gpus::cluster::ClusterSource) -> Self {
+        self.cluster = cluster;
+        self
     }
 }
 
 fn gpu_routes(routes: Routes, wired: &http::Wired) -> Routes {
     routes
+        .route(
+            "/gpus/import",
+            MANAGE,
+            get(http::preview_import)
+                .post(http::apply_import)
+                .layer(wired.clone()),
+        )
         .route(
             "/gpus",
             MANAGE,
@@ -86,6 +102,7 @@ impl Plugin for Planner {
     fn routes(&self) -> Routes {
         let wired = Extension(Arc::new(http::Wiring {
             directory: Arc::clone(&self.directory),
+            cluster: self.cluster.clone(),
         }));
         gpu_routes(Routes::new(), &wired)
             .route("/preview", BOOK, post(http::preview).layer(wired.clone()))

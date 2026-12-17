@@ -16,6 +16,8 @@ pub enum PlannerError {
     PracticeLimit(String),
     #[error("{0}")]
     Busy(String),
+    #[error("{0}")]
+    Cluster(#[from] crate::gpus::cluster::ClusterProblem),
     #[error("database: {0}")]
     Database(sqlx::Error),
     #[error("database: {0}")]
@@ -63,6 +65,7 @@ impl IntoResponse for PlannerError {
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
             Self::PracticeLimit(_) => (StatusCode::CONFLICT, "practice_limit"),
             Self::Busy(_) => (StatusCode::SERVICE_UNAVAILABLE, "calendar_busy"),
+            Self::Cluster(problem) => (StatusCode::BAD_GATEWAY, problem.code()),
             Self::Database(_) | Self::Store(_) => {
                 tracing::error!(error = %self, "planner request failed");
                 return Problem::new(
