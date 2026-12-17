@@ -274,7 +274,7 @@ mod tests {
             .take(&json!({ "choices": [{ "delta": { "reasoning_content": "Let me look." } }] }));
 
         assert!(produced);
-        assert!(answer.content.is_empty());
+        assert_eq!(answer.content, "");
     }
 
     #[test]
