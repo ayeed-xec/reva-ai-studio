@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::{HeaderMap, HeaderName, HeaderValue, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use base64::Engine;
@@ -19,6 +19,7 @@ use self::request::ChatCompletionBody;
 use crate::error::{GatewayError, OpenAiError};
 use crate::gateway::Gateway;
 use crate::service::{self, Credentials, EmbeddingAsk};
+use crate::tools::{Limits, MAX_BODY_BYTES};
 use crate::{store, tiers};
 
 const QUEUE_WAIT_HEADER: HeaderName = HeaderName::from_static("x-studio-queue-wait-ms");
@@ -217,9 +218,8 @@ pub async fn chat_completions(
     headers: HeaderMap,
     body: Result<Json<ChatCompletionBody>, JsonRejection>,
 ) -> Result<Response, OpenAiError> {
-    let Json(body) =
-        body.map_err(|rejection| GatewayError::InvalidRequest(rejection.body_text()))?;
-    let (question, shape) = request::question(body)?;
+    let Json(body) = body.map_err(unreadable)?;
+    let (question, shape) = request::question(body, Limits::of(&state))?;
     let answer =
         service::answer(&gateway, &state, &caller, credentials(&headers), question).await?;
     let queue_wait = HeaderValue::from(
@@ -234,6 +234,16 @@ pub async fn chat_completions(
     response.headers_mut().insert(QUEUE_WAIT_HEADER, queue_wait);
     response.headers_mut().insert(GRANTED_HEADER, granted);
     Ok(response)
+}
+
+fn unreadable(rejection: JsonRejection) -> GatewayError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return GatewayError::InvalidRequest(format!(
+            "The request body is larger than the {} MiB the gateway reads. Send a shorter conversation or fewer tools.",
+            MAX_BODY_BYTES / (1024 * 1024)
+        ));
+    }
+    GatewayError::InvalidRequest(rejection.body_text())
 }
 
 fn lab_token(headers: &HeaderMap) -> Option<&str> {

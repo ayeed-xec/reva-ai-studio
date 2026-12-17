@@ -9,10 +9,7 @@ use studio_ports::inference::{
 
 use crate::error::GatewayError;
 use crate::service::Question;
-use crate::tools::{
-    MAX_MESSAGES, MAX_TOOL_CALLS_IN_A_MESSAGE, MAX_TOOL_NAME_CHARS, MAX_TOOL_SCHEMA_BYTES,
-    MAX_TOOLS, ToolUse, schema_bytes,
-};
+use crate::tools::{Limits, MAX_TOOL_NAME_CHARS, ToolUse, schema_bytes, tool_name};
 
 const PART_SEPARATOR: &str = "\n";
 const NO_ARGUMENTS: &str = "{}";
@@ -132,17 +129,21 @@ fn invalid(message: String) -> GatewayError {
     GatewayError::InvalidRequest(message)
 }
 
-pub fn question(body: ChatCompletionBody) -> Result<(Question, Shape), GatewayError> {
+pub fn question(
+    body: ChatCompletionBody,
+    limits: Limits,
+) -> Result<(Question, Shape), GatewayError> {
     let model = ModelId::new(body.model).map_err(|error| invalid(format!("{error}.")))?;
     if body.messages.is_empty() {
         return Err(invalid(
             "The conversation has no messages. Send at least one user message.".to_owned(),
         ));
     }
-    if body.messages.len() > MAX_MESSAGES {
+    if body.messages.len() > limits.messages {
         return Err(invalid(format!(
-            "The conversation has {} messages; the gateway accepts at most {MAX_MESSAGES} in one request. Summarise the earlier turns or start a new conversation.",
-            body.messages.len()
+            "The conversation has {} messages; the gateway accepts at most {} in one request. Summarise the earlier turns or start a new conversation.",
+            body.messages.len(),
+            limits.messages
         )));
     }
     let requested = match body.max_completion_tokens.or(body.max_tokens) {
@@ -154,13 +155,13 @@ pub fn question(body: ChatCompletionBody) -> Result<(Question, Shape), GatewayEr
             )
         })?),
     };
-    let tools = tools(body.tools.unwrap_or_default())?;
+    let tools = tools(body.tools.unwrap_or_default(), limits)?;
     let choice = choice(body.tool_choice, &tools)?;
     let messages = body
         .messages
         .into_iter()
         .enumerate()
-        .map(|(index, message)| turn(index, message))
+        .map(|(index, message)| turn(index, message, limits))
         .collect::<Result<_, _>>()?;
     Ok((
         Question {
@@ -182,11 +183,12 @@ pub fn question(body: ChatCompletionBody) -> Result<(Question, Shape), GatewayEr
     ))
 }
 
-fn tools(offered: Vec<ToolBody>) -> Result<Vec<ToolDefinition>, GatewayError> {
-    if offered.len() > MAX_TOOLS {
+fn tools(offered: Vec<ToolBody>, limits: Limits) -> Result<Vec<ToolDefinition>, GatewayError> {
+    if offered.len() > limits.tools {
         return Err(invalid(format!(
-            "The request offers {} tools; the gateway accepts at most {MAX_TOOLS}. Send only the tools this conversation needs.",
-            offered.len()
+            "The request offers {} tools; the gateway accepts at most {}. Send fewer tools, or ask an administrator to raise \"Most tools in one API request\".",
+            offered.len(),
+            limits.tools
         )));
     }
     let tools: Vec<ToolDefinition> = offered
@@ -198,9 +200,10 @@ fn tools(offered: Vec<ToolBody>) -> Result<Vec<ToolDefinition>, GatewayError> {
         .iter()
         .map(schema_bytes)
         .fold(0, usize::saturating_add);
-    if bytes > MAX_TOOL_SCHEMA_BYTES {
+    if bytes > limits.tool_schema_bytes {
         return Err(invalid(format!(
-            "The tool definitions are {bytes} bytes together; the gateway accepts at most {MAX_TOOL_SCHEMA_BYTES}. Send fewer tools or shorten their descriptions and schemas."
+            "The tool definitions are {bytes} bytes together; the gateway accepts at most {}. Send fewer tools or shorter descriptions and schemas, or ask an administrator to raise \"Most tool definition text in one API request\".",
+            limits.tool_schema_bytes
         )));
     }
     Ok(tools)
@@ -220,7 +223,8 @@ fn definition(index: usize, tool: ToolBody) -> Result<ToolDefinition, GatewayErr
     let name = tool_name(&function.name)
         .ok_or_else(|| {
             invalid(format!(
-                "tools[{index}] needs a function name of 1 to {MAX_TOOL_NAME_CHARS} characters."
+                "tools[{index}] is named {:?}; a function name is 1 to {MAX_TOOL_NAME_CHARS} letters, digits, underscores, hyphens and dots.",
+                function.name
             ))
         })?
         .to_owned();
@@ -239,11 +243,6 @@ fn definition(index: usize, tool: ToolBody) -> Result<ToolDefinition, GatewayErr
         parameters,
         strict: function.strict,
     })
-}
-
-fn tool_name(name: &str) -> Option<&str> {
-    let name = name.trim();
-    (!name.is_empty() && name.chars().count() <= MAX_TOOL_NAME_CHARS).then_some(name)
 }
 
 fn choice(
@@ -294,7 +293,11 @@ fn mode_of(mode: &str) -> Option<ToolChoice> {
     }
 }
 
-fn turn(index: usize, message: MessageBody) -> Result<ToolChatMessage, GatewayError> {
+fn turn(
+    index: usize,
+    message: MessageBody,
+    limits: Limits,
+) -> Result<ToolChatMessage, GatewayError> {
     let content = message
         .content
         .map(|content| text(index, content))
@@ -314,7 +317,7 @@ fn turn(index: usize, message: MessageBody) -> Result<ToolChatMessage, GatewayEr
         Speaker::System | Speaker::Developer => said(Role::System, content),
         Speaker::User => said(Role::User, content),
         Speaker::Assistant => {
-            let calls = calls(index, message.tool_calls.unwrap_or_default())?;
+            let calls = calls(index, message.tool_calls.unwrap_or_default(), limits)?;
             let content = content.unwrap_or_default();
             if calls.is_empty() {
                 said(Role::Assistant, Some(content))
@@ -363,11 +366,12 @@ fn text(index: usize, content: ContentBody) -> Result<String, GatewayError> {
     Ok(texts.join(PART_SEPARATOR))
 }
 
-fn calls(index: usize, made: Vec<CallBody>) -> Result<Vec<ToolCall>, GatewayError> {
-    if made.len() > MAX_TOOL_CALLS_IN_A_MESSAGE {
+fn calls(index: usize, made: Vec<CallBody>, limits: Limits) -> Result<Vec<ToolCall>, GatewayError> {
+    if made.len() > limits.tools {
         return Err(invalid(format!(
-            "messages[{index}] holds {} tool calls; the gateway accepts at most {MAX_TOOL_CALLS_IN_A_MESSAGE} in one message.",
-            made.len()
+            "messages[{index}] holds {} tool calls; the gateway accepts at most {} in one message.",
+            made.len(),
+            limits.tools
         )));
     }
     made.into_iter()
@@ -385,13 +389,13 @@ fn calls(index: usize, made: Vec<CallBody>) -> Result<Vec<ToolCall>, GatewayErro
                         "messages[{index}] has a tool call without an id; send back the id the model gave it."
                     ))
                 })?;
-            let name = tool_name(&call.function.name)
+            let name = Some(call.function.name)
+                .filter(|name| !name.trim().is_empty())
                 .ok_or_else(|| {
                     invalid(format!(
                         "messages[{index}] has a tool call without a function name."
                     ))
-                })?
-                .to_owned();
+                })?;
             let arguments = match call.function.arguments {
                 None | Some(Value::Null) => NO_ARGUMENTS.to_owned(),
                 Some(Value::String(text)) if text.trim().is_empty() => NO_ARGUMENTS.to_owned(),

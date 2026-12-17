@@ -1,6 +1,7 @@
 use std::num::NonZeroU32;
 
 use futures::StreamExt;
+use studio_plugin::{PluginState, PolicyField};
 use studio_ports::inference::{
     ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, Thinking, Tier, ToolCall,
     ToolChatMessage, ToolChatRequest, ToolChoice, ToolDefinition, ToolStreamEvent, ToolTokenStream,
@@ -9,11 +10,64 @@ use studio_ports::inference::{
 use crate::domain::{Turn, estimated_tokens};
 use crate::error::GatewayError;
 
-pub const MAX_MESSAGES: usize = 4096;
-pub const MAX_TOOLS: usize = 128;
-pub const MAX_TOOL_SCHEMA_BYTES: usize = 256 * 1024;
+pub const MAX_TOOLS: PolicyField = PolicyField::number(
+    "gateway.max_tools",
+    "Most tools in one API request",
+    "A request to the model API that offers more function tools than this is refused. Coding tools send every tool, including those of their MCP servers, with every request.",
+    (1, 2048),
+    256,
+    "tools",
+);
+
+pub const MAX_TOOL_SCHEMA_KIB: PolicyField = PolicyField::number(
+    "gateway.max_tool_schema_kib",
+    "Most tool definition text in one API request",
+    "The names, descriptions and JSON schemas of all tools in one request to the model API may add up to this much. The prompt cap still applies to what they cost in tokens.",
+    (64, 8192),
+    1024,
+    "KiB",
+);
+
+pub const MAX_MESSAGES: PolicyField = PolicyField::number(
+    "gateway.max_messages",
+    "Most messages in one API request",
+    "A request to the model API with a longer conversation than this is refused. Each tool call and each tool result is one message.",
+    (100, 20000),
+    4096,
+    "messages",
+);
+
 pub const MAX_TOOL_NAME_CHARS: usize = 128;
-pub const MAX_TOOL_CALLS_IN_A_MESSAGE: usize = 128;
+pub const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+const BYTES_PER_KIB: usize = 1024;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub tools: usize,
+    pub tool_schema_bytes: usize,
+    pub messages: usize,
+}
+
+impl Limits {
+    pub fn of(state: &PluginState) -> Self {
+        let policy = state.policy();
+        let number = |field: &PolicyField| usize::try_from(policy.number(field)).unwrap_or(0);
+        Self {
+            tools: number(&MAX_TOOLS),
+            tool_schema_bytes: number(&MAX_TOOL_SCHEMA_KIB).saturating_mul(BYTES_PER_KIB),
+            messages: number(&MAX_MESSAGES),
+        }
+    }
+}
+
+pub fn tool_name(name: &str) -> Option<&str> {
+    let well_formed = !name.is_empty()
+        && name.chars().count() <= MAX_TOOL_NAME_CHARS
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    well_formed.then_some(name)
+}
 
 #[derive(Debug, Default)]
 pub struct ToolUse {
