@@ -844,7 +844,11 @@ Rollback: set `enabled = false` in `[finetune.aidaptiv]` and restart. New aiDAPT
 
 ## 10. Model API keys
 
-Students and researchers get their model key from the studio only: AI, then Access keys. The page shows the address for their code (`<public_url>/api/gateway/v1`) and the models their key can use. Nobody needs a Rancher key to call a model.
+Everyone gets their model key from the studio only: **My account, Access keys** for students and faculty, **AI models, Access keys** for administrators and researchers. The page shows the address for their code (`<public_url>/api/gateway/v1`, taken from `[server] public_url`), the models their key can use, and the setup for opencode, curl, Python and other OpenAI-compatible tools. Nobody needs a Rancher key to call a model.
+
+- Rules: **Settings, Access key rules** (`gateway.configure`) sets keys per person (1 to 50, 5 by default), the usual and longest key lifetime (1 to 365 days, 90 and 180 by default), requests a minute for each key (1 to 6,000, 60 by default) and a daily token budget for each role (1,000 to 1,000,000,000, empty for no limit). Every change is in the audit log.
+- Oversight: **AI models, Everyone's access keys** lists every key with its holder, role, use and state, and revokes one with a reason. **Reports, Token usage** shows use by key and by person. A disabled account's keys stop at once and are marked revoked.
+- The address on the page is wrong: it comes from `[server] public_url` in `studio.toml`. Correct it, run `studio-server --check-config` and restart.
 
 - Who reaches what: everyone reaches the student router's models. People with `gateway.use_research_models` (the Researcher role) also reach the researcher router's models, with their key, in the Playground or signed in. Lab tokens stay on the student router.
 - A researcher sees only student models: check that `[inference.researcher]` is in `studio.toml`, and that the person holds the Researcher role on the studio's roles page. Then run `studio-server --check-config` and restart.

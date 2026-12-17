@@ -30,13 +30,27 @@ The studio also keeps a version on its own:
 
 Your teachers can read your versions for labs in their batches. Only you can restore them.
 
+## Use the class model from opencode and your own code
+
+An access key lets tools on your own computer use the studio's models: opencode, Cline, Continue, a Python script or curl. Anything that works with the OpenAI API works.
+
+1. Open **My account**, then **Access keys**, and press **Create an access key**. Give it a name you will recognise, such as "My laptop", and choose how long it should work.
+2. Copy the key when it is shown. The studio shows it only once. If you lose it, revoke it and create another.
+3. Put the key in a variable in your terminal, so it is never written into a file you might share: `export REVA_API_KEY="your key"`. Add that line to `~/.bashrc` or `~/.zshrc` to keep it.
+4. Under **Set up your coding tools**, copy the opencode configuration into `~/.config/opencode/opencode.json`. It already holds this studio's address and the models you can use, and reads your key from `REVA_API_KEY`.
+5. Run `opencode` in your project folder. Type `/models` to choose another model.
+
+The same panel has curl and Python examples and the three boxes other tools ask for: base URL, API key and model ID.
+
+Your key is yours alone. Do not share it or commit it to a repository; what it uses counts against you. The page shows how many requests and tokens each key has used, and you can revoke a key there at any time. The administrators set how many keys you may hold and how long one may last.
+
 ## Use embeddings in your notebook
 
 An embedding turns a piece of text into a list of numbers, so texts with similar meaning end up close together. Labs on retrieval and semantic search use them: embed your passages once, embed each question, and pick the passages nearest to it.
 
 The studio gives you the same embedding model the class cluster runs. You reach it with an access key, the same way you reach the chat model.
 
-1. Open **Access keys** and create a key if you do not have one. Copy it when it is shown; the studio shows it only once.
+1. Open **My account**, then **Access keys**, and create a key if you do not have one. Copy it when it is shown; the studio shows it only once.
 2. On the same page, **Use embeddings in your notebook** shows the example below with this studio's address and the name of the embedding model you can use. In the model list it is the one marked **Embeddings**.
 3. Run it in your notebook, with your key in place of `YOUR_ACCESS_KEY`:
 
