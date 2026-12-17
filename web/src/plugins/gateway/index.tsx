@@ -39,7 +39,7 @@ export const gatewayPlugin: StudioPlugin = {
     { path: '/admin/gateway', icon: 'gauge' },
     { path: '/admin/usage', icon: 'tokens' },
     { path: '/admin/budgets', icon: 'budget' },
-    { path: '/admin/access-keys', icon: 'key' },
-    { path: '/admin/settings/access-keys', icon: 'key' },
+    { path: '/admin/access-keys', icon: 'keyList' },
+    { path: '/admin/settings/access-keys', icon: 'keyRules' },
   ],
 };

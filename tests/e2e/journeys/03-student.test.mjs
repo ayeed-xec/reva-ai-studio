@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Api, daysAhead, localInput, loner, mentor, menuOf, needState, saveState, students, withPage } from '../lib.mjs';
+import { Api, daysAhead, host, localInput, loner, mentor, menuOf, needState, saveState, students, withPage } from '../lib.mjs';
 
 const labTitle = 'Journey regression lab';
 const student = () => students()[0];
@@ -92,6 +92,51 @@ test('student asks for practice time within the weekly quota and is refused over
   });
   assert.equal(answer.status, 409);
   assert.equal(answer.body.code, 'practice_limit');
+});
+
+test('student creates an access key, lists the models with it from outside the studio, and revokes it', async (t) => {
+  const keyName = 'Journey laptop';
+  const models = `${host}/api/gateway/v1/models`;
+  const withKey = (secret) => fetch(models, { headers: { authorization: `Bearer ${secret}` } });
+  assert.equal((await fetch(models)).status, 401, 'the gateway answers nobody without a key or a session');
+  await withPage(student(), t, async (page) => {
+    await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'My account' }).click();
+    await page.getByRole('navigation', { name: 'My account pages' }).getByRole('link', { name: 'Access keys' }).click();
+    await page.getByRole('heading', { name: 'Access keys', level: 1 }).waitFor();
+    await page.getByRole('button', { name: 'Create an access key' }).first().click();
+    const form = page.getByRole('form', { name: 'Create an access key' });
+    await form.getByLabel('Name').fill(keyName);
+    await form.getByRole('button', { name: 'Create access key' }).click();
+
+    const ready = page.getByRole('region', { name: `Your access key "${keyName}" is ready` });
+    await ready.waitFor();
+    const secret = (await ready.locator('pre').first().innerText()).trim();
+    assert.match(secret, /^studio-key-[A-Za-z0-9_-]{20,}$/);
+
+    const listed = await withKey(secret);
+    assert.equal(listed.status, 200, `the new key lists the models: ${await listed.clone().text()}`);
+    const served = await listed.json();
+    assert.equal(served.object, 'list');
+    assert.ok(Array.isArray(served.data));
+
+    const setup = page.getByRole('region', { name: 'Set up your coding tools' });
+    const config = JSON.parse(await setup.locator('pre').filter({ hasText: '@ai-sdk/openai-compatible' }).innerText());
+    assert.equal(config.provider.reva.options.baseURL, `${host}/api/gateway/v1`);
+    assert.equal(config.provider.reva.options.apiKey, '{env:REVA_API_KEY}');
+    for (const model of served.data.filter((item) => item.kind !== 'embedding')) {
+      assert.ok(model.id in config.provider.reva.models, `the opencode setup names ${model.id}`);
+    }
+    assert.ok(!(await setup.innerText()).includes(secret), 'the setup guide never shows the key');
+
+    await ready.getByRole('button', { name: 'I have copied my key' }).click();
+    const table = page.getByRole('table', { name: 'Your access keys' });
+    await table.getByRole('row', { name: new RegExp(keyName) }).waitFor();
+    assert.ok(!(await page.locator('body').innerText()).includes(secret), 'the key is shown only once');
+
+    await table.getByRole('button', { name: `Revoke ${keyName}` }).click();
+    await page.getByText(`Revoked "${keyName}"`).waitFor();
+    assert.equal((await withKey(secret)).status, 401, 'a revoked key stops working at once');
+  });
 });
 
 test('a student in no batch sees that on Home and asks to be added', async (t) => {
