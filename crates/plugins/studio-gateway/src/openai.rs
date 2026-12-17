@@ -206,6 +206,7 @@ pub async fn models(
                 id,
                 kind: ModelKind::Chat,
                 vision: false,
+                context_tokens: None,
             })
             .collect();
         private.append(&mut served);

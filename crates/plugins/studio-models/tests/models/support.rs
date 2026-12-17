@@ -68,6 +68,7 @@ impl InferenceBackend for Shared {
                 id: id.clone(),
                 kind: ModelKind::Chat,
                 vision: false,
+                context_tokens: None,
             })
             .collect())
     }

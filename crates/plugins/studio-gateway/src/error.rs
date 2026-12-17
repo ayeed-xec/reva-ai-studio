@@ -11,7 +11,7 @@ use studio_ports::labs::LabAccessError;
 
 use crate::domain::{
     EmbeddingInputRefused, InvalidKeyName, InvalidLabId, InvalidSettings, MAX_ACTIVE_ACCESS_KEYS,
-    PromptOverCap,
+    PromptOverCap, PromptRefused,
 };
 use crate::scheduler::Refusal;
 
@@ -49,6 +49,10 @@ pub enum GatewayError {
         "Your message is about {estimated} tokens, more than the {cap} this lab accepts even after leaving out earlier turns. Shorten it and send it again."
     )]
     PromptOverCap { estimated: u32, cap: NonZeroU32 },
+    #[error(
+        "Your message is about {estimated} tokens, too long for the {context} tokens the model reads at once with room left for an answer, even after leaving out earlier turns. Shorten it and send it again."
+    )]
+    PromptOverContext { estimated: u32, context: NonZeroU32 },
     #[error(
         "You already have the most requests allowed at once waiting or running ({limit}). Wait for an answer to finish, then send the next one."
     )]
@@ -92,6 +96,18 @@ impl From<PromptOverCap> for GatewayError {
         Self::PromptOverCap {
             estimated: over.estimated,
             cap: over.cap,
+        }
+    }
+}
+
+impl From<PromptRefused> for GatewayError {
+    fn from(refused: PromptRefused) -> Self {
+        match refused {
+            PromptRefused::OverCap(over) => over.into(),
+            PromptRefused::OverContext(over) => Self::PromptOverContext {
+                estimated: over.estimated,
+                context: over.context,
+            },
         }
     }
 }
@@ -145,7 +161,9 @@ impl GatewayError {
             Self::InvalidLabToken => (StatusCode::UNAUTHORIZED, "invalid_lab_token"),
             Self::LabNotOpen => (StatusCode::FORBIDDEN, "lab_not_open"),
             Self::Labs(_) => (StatusCode::SERVICE_UNAVAILABLE, "labs_unavailable"),
-            Self::PromptOverCap { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
+            Self::PromptOverCap { .. } | Self::PromptOverContext { .. } => {
+                (StatusCode::BAD_REQUEST, "prompt_over_cap")
+            }
             Self::InFlight { .. } => (StatusCode::TOO_MANY_REQUESTS, "request_in_flight"),
             Self::QueueFull { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_full"),
             Self::UpstreamTimeout(_) => (StatusCode::GATEWAY_TIMEOUT, "upstream_timeout"),

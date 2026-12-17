@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::domain::{
     AccessKey, Caps, ChatUsage, ClassUsage, KeyLifetime, KeyName, LabCaps, LabId, LabToken,
-    ModelOff, PersonalCaps, Priority, Settings,
+    ModelContext, ModelOff, PersonalCaps, Priority, Settings, caps_warning,
 };
 use crate::error::GatewayError;
 use crate::gateway::Gateway;
@@ -210,21 +210,49 @@ pub async fn revoke_access_key(
     )
 }
 
+#[derive(Serialize)]
+pub struct SettingsView {
+    #[serde(flatten)]
+    settings: Settings,
+    model_context: Option<ModelContext>,
+    lab_caps_warning: Option<String>,
+    playground_caps_warning: Option<String>,
+}
+
+async fn view(
+    gateway: &Gateway,
+    state: &PluginState,
+    settings: Settings,
+) -> Result<Json<SettingsView>, Problem> {
+    let model_context = service::smallest_context(gateway, state.db.pool()).await?;
+    let warning = |name: &str, caps: Caps| {
+        model_context
+            .as_ref()
+            .and_then(|context| caps_warning(name, caps, context))
+    };
+    Ok(Json(SettingsView {
+        lab_caps_warning: warning("lab", settings.lab_caps),
+        playground_caps_warning: warning("playground", settings.playground_caps),
+        settings,
+        model_context,
+    }))
+}
+
 pub async fn settings(
     Extension(gateway): Extension<Arc<Gateway>>,
     State(state): State<PluginState>,
-) -> Result<Json<Settings>, Problem> {
-    Ok(Json(gateway.settings(state.db.pool()).await?))
+) -> Result<Json<SettingsView>, Problem> {
+    let settings = gateway.settings(state.db.pool()).await?;
+    view(&gateway, &state, settings).await
 }
 
 pub async fn save_settings(
     Extension(gateway): Extension<Arc<Gateway>>,
     State(state): State<PluginState>,
     Json(settings): Json<Settings>,
-) -> Result<Json<Settings>, Problem> {
-    Ok(Json(
-        service::save_settings(&gateway, &state, settings).await?,
-    ))
+) -> Result<Json<SettingsView>, Problem> {
+    let saved = service::save_settings(&gateway, &state, settings).await?;
+    view(&gateway, &state, saved).await
 }
 
 pub async fn labs(State(state): State<PluginState>) -> Result<Json<LabList>, Problem> {

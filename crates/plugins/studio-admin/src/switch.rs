@@ -241,6 +241,7 @@ mod tests {
                     id: ModelId::new(*name)?,
                     kind: ModelKind::Chat,
                     vision: false,
+                    context_tokens: None,
                 })
             })
             .collect()

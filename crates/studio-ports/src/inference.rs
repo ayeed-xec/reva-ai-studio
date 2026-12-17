@@ -125,7 +125,7 @@ text_value!(ModelId);
 /// ```
 /// use studio_ports::inference::{ModelId, ModelInfo, ModelKind};
 ///
-/// let model = ModelInfo { id: ModelId::new("student-embed")?, kind: ModelKind::Embedding, vision: false };
+/// let model = ModelInfo { id: ModelId::new("student-embed")?, kind: ModelKind::Embedding, vision: false, context_tokens: None };
 /// assert_eq!(model.kind, ModelKind::Embedding);
 /// # Ok::<(), studio_ports::value::InvalidValue>(())
 /// ```
@@ -137,6 +137,8 @@ pub struct ModelInfo {
     pub kind: ModelKind,
     /// Whether the model reads images, as the operator configured it.
     pub vision: bool,
+    /// How many tokens the model reads at once, prompt and answer together, when the router says.
+    pub context_tokens: Option<NonZeroU32>,
 }
 
 /// What a model serves.

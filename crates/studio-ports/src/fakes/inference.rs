@@ -73,6 +73,15 @@ impl ScriptedInference {
         self.with_model(tier, model, ModelKind::Embedding, false)
     }
 
+    /// Lists every model served so far as reading `tokens` at once.
+    #[must_use]
+    pub fn with_context_tokens(mut self, tokens: NonZeroU32) -> Self {
+        for info in self.models.values_mut().flatten() {
+            info.context_tokens = Some(tokens);
+        }
+        self
+    }
+
     /// Replies with `tokens`, in order, to every chat and completion.
     #[must_use]
     pub fn with_reply<T: Into<String>>(mut self, tokens: impl IntoIterator<Item = T>) -> Self {
@@ -100,10 +109,12 @@ impl ScriptedInference {
     }
 
     fn with_model(mut self, tier: Tier, id: ModelId, kind: ModelKind, vision: bool) -> Self {
-        self.models
-            .entry(tier)
-            .or_default()
-            .push(ModelInfo { id, kind, vision });
+        self.models.entry(tier).or_default().push(ModelInfo {
+            id,
+            kind,
+            vision,
+            context_tokens: None,
+        });
         self
     }
 

@@ -34,6 +34,9 @@ pub enum MeteringError {
         /// How long until the budget resets.
         retry_after: Duration,
     },
+    /// The question is too long for the model to read with room left for an answer.
+    #[error("{0}")]
+    PromptTooLong(String),
     /// The usage records could not be read or written.
     #[error("usage could not be recorded: {0}")]
     Unavailable(String),

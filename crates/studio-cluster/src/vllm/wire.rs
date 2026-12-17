@@ -153,6 +153,8 @@ pub(super) struct ModelCard {
     pub(super) id: String,
     #[serde(default)]
     pub(super) root: Option<String>,
+    #[serde(default)]
+    pub(super) max_model_len: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
