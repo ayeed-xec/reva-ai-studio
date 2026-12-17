@@ -35,6 +35,7 @@ export const homeQueries = {
   insights: homeQuery('insights', () =>
     answerOf(studioApi.GET('/api/insights/overview', { params: { query: { from: indiaDay(-6), to: indiaDay(0) } } })),
   ),
+  backups: homeQuery('backups', () => answerOf(studioApi.GET('/api/admin/backups'))),
   mail: homeQuery('mail', () => answerOf(studioApi.GET('/api/notifications/preferences'))),
   signIn: homeQuery('sign-in', () => answerOf(studioApi.GET('/api/settings/sign-in'))),
   nextTurn: queryOptions({

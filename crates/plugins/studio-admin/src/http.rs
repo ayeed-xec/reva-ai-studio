@@ -10,6 +10,7 @@ use studio_ports::inference::InferenceBackend;
 use uuid::Uuid;
 
 use crate::audit::{AuditPage, AuditQuery, PageQuery};
+use crate::backups::{self, Backups};
 use crate::catalogue::{self, Catalogue};
 use crate::error::AdminError;
 use crate::people::Person;
@@ -119,5 +120,11 @@ pub(crate) async fn export_audit(
             ),
         ],
         document,
+    ))
+}
+
+pub(crate) async fn backups(State(state): State<PluginState>) -> Result<Json<Backups>, AdminError> {
+    Ok(Json(
+        backups::read(state.db.pool(), state.clock.now()).await?,
     ))
 }

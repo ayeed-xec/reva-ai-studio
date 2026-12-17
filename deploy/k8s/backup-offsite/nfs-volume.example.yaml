@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: studio-backup-offsite
+spec:
+  capacity:
+    storage: 200Gi
+  accessModes: ["ReadWriteMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions: ["hard", "nfsvers=4.1"]
+  nfs:
+    server: nfs.example.edu
+    path: /exports/reva-studio-backups
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: studio-backup-offsite
+  namespace: reva-studio
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: ""
+  volumeName: studio-backup-offsite
+  resources:
+    requests:
+      storage: 200Gi

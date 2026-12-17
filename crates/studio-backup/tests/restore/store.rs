@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use sqlx::{Connection, PgConnection};
+use sqlx::{Connection, PgConnection, PgPool};
 
 pub async fn seed(url: &str, audit_events: i32, jobs: i32) -> Result<(), Box<dyn Error>> {
     let mut connection = PgConnection::connect(url).await?;
@@ -60,4 +60,45 @@ pub async fn drop_database(admin_url: &str, name: &str) -> Result<(), Box<dyn Er
         .await?;
     connection.close().await?;
     Ok(())
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub struct RecordedRun {
+    pub outcome: String,
+    pub archive_name: Option<String>,
+    pub size_bytes: Option<i64>,
+    pub sha256: Option<String>,
+    pub table_count: Option<i32>,
+    pub file_count: Option<i32>,
+    pub error: Option<String>,
+    pub removed: bool,
+    pub copy_outcome: Option<String>,
+    pub copy_error: Option<String>,
+    pub took_no_negative_time: bool,
+}
+
+pub async fn runs(url: &str) -> Result<Vec<RecordedRun>, Box<dyn Error>> {
+    let mut connection = PgConnection::connect(url).await?;
+    let runs = sqlx::query_as::<_, RecordedRun>(
+        "SELECT outcome::text AS outcome, archive_name, size_bytes, sha256, table_count,
+                file_count, error, archive_removed_at IS NOT NULL AS removed,
+                copy_outcome::text AS copy_outcome, copy_error,
+                finished_at >= started_at AS took_no_negative_time
+         FROM backup_runs ORDER BY finished_at, id",
+    )
+    .fetch_all(&mut connection)
+    .await?;
+    connection.close().await?;
+    Ok(runs)
+}
+
+pub async fn backup_tables_and_grants(pool: &PgPool) -> Result<(i64, i64), Box<dyn Error>> {
+    Ok(sqlx::query_as::<_, (i64, i64)>(
+        "SELECT (SELECT count(*) FROM information_schema.tables WHERE table_name = 'backup_runs'),
+                (SELECT count(*) FROM role_permissions
+                 JOIN roles ON roles.id = role_permissions.role_id
+                 WHERE roles.key = 'admin' AND permission = 'admin.view_backups')",
+    )
+    .fetch_one(pool)
+    .await?)
 }

@@ -58,6 +58,7 @@ const iconPaths = {
   report: 'M6 3h9l3 3v15H6zM9 7h4M9 11h6M9 15h6',
   mail: 'M3 6h18v12H3zM3 6l9 7 9-7',
   bars: 'M3 20h18M6 17v-6M10 17V7M14 17v-9M18 17V4',
+  backup: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4',
 } as const;
 
 export type IconName = keyof typeof iconPaths;

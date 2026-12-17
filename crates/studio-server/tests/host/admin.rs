@@ -532,6 +532,7 @@ async fn only_admins_reach_the_admin_console() -> TestResult {
         "/api/admin/models",
         "/api/admin/audit",
         "/api/admin/audit/export",
+        "/api/admin/backups",
     ] {
         for cookie in [&faculty, &student] {
             let answer = console
@@ -570,5 +571,127 @@ async fn everyone_signed_in_sees_how_to_reach_the_administrators() -> TestResult
         set,
         json!({ "contact": "ailab-help@example.edu, room 214" })
     );
+    Ok(())
+}
+
+const ARCHIVE_SHA256: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+impl Console {
+    async fn backup_finished(&self, ago: Duration, error: Option<&str>) -> TestResult {
+        let finished = self.host.state.clock.now() - ago;
+        let succeeded = error.is_none();
+        sqlx::query(
+            "INSERT INTO backup_runs
+                 (id, started_at, finished_at, outcome, archive_name, size_bytes, sha256,
+                  table_count, file_count, error)
+             VALUES ($1, $2, $3, $4::backup_outcome, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(uuid::Uuid::now_v7())
+        .bind(finished - Duration::minutes(4))
+        .bind(finished)
+        .bind(if succeeded { "succeeded" } else { "failed" })
+        .bind(succeeded.then_some("studio-backup-20261130T210000Z.tar"))
+        .bind(succeeded.then_some(52_428_800_i64))
+        .bind(succeeded.then_some(ARCHIVE_SHA256))
+        .bind(succeeded.then_some(146_i32))
+        .bind(succeeded.then_some(1_204_i32))
+        .bind(error)
+        .execute(self.host.pool())
+        .await?;
+        Ok(())
+    }
+
+    async fn backups(&self) -> Result<Value, Box<dyn Error>> {
+        let answer = self.admin(Method::GET, "/api/admin/backups", None).await?;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+        assert!(!answer.text.contains(ARCHIVE_SHA256));
+        answer.json()
+    }
+}
+
+#[tokio::test]
+async fn shows_last_nights_backup_with_its_size_and_counts_and_no_warning() -> TestResult {
+    let console = console().await?;
+    console.backup_finished(Duration::hours(12), None).await?;
+
+    let backups = console.backups().await?;
+
+    assert_eq!(backups["state"], "fresh");
+    assert_eq!(backups["warning"], Value::Null);
+    assert_eq!(
+        backups["last_success"]["archive_name"],
+        "studio-backup-20261130T210000Z.tar"
+    );
+    assert_eq!(backups["last_success"]["size_bytes"], 52_428_800);
+    assert_eq!(backups["last_success"]["table_count"], 146);
+    assert_eq!(backups["last_success"]["file_count"], 1204);
+    assert_eq!(backups["last_success"]["archive_removed"], false);
+    assert_eq!(backups["last_success"]["copy"], Value::Null);
+    assert_eq!(backups["runs"].as_array().map(Vec::len), Some(1));
+    assert_eq!(backups["runs"][0]["outcome"], "succeeded");
+    Ok(())
+}
+
+#[tokio::test]
+async fn warns_once_the_newest_successful_backup_is_older_than_26_hours() -> TestResult {
+    let console = console().await?;
+    console.backup_finished(Duration::hours(25), None).await?;
+
+    let in_time = console.backups().await?;
+    console.host.clock.advance(Duration::minutes(61));
+    let late = console.backups().await?;
+
+    assert_eq!(in_time["state"], "fresh");
+    assert_eq!(late["state"], "stale");
+    assert_eq!(
+        late["warning"],
+        "The newest successful backup is more than 26 hours old, so last night's backup did not run or did not finish"
+    );
+    assert_eq!(late["last_success"]["outcome"], "succeeded");
+    Ok(())
+}
+
+#[tokio::test]
+async fn warns_when_the_last_backup_failed_and_says_why() -> TestResult {
+    let console = console().await?;
+    console.backup_finished(Duration::hours(24), None).await?;
+    console
+        .backup_finished(
+            Duration::minutes(10),
+            Some("pg_dump failed: connection refused"),
+        )
+        .await?;
+
+    let backups = console.backups().await?;
+
+    assert_eq!(backups["state"], "failed");
+    assert_eq!(
+        backups["warning"],
+        "The last backup failed, so the studio's newest data is not backed up"
+    );
+    assert_eq!(backups["runs"][0]["outcome"], "failed");
+    assert_eq!(
+        backups["runs"][0]["error"],
+        "pg_dump failed: connection refused"
+    );
+    assert_eq!(backups["runs"][0]["archive_name"], Value::Null);
+    assert_eq!(backups["runs"][1]["outcome"], "succeeded");
+    assert_eq!(backups["last_success"]["outcome"], "succeeded");
+    Ok(())
+}
+
+#[tokio::test]
+async fn warns_when_no_backup_has_been_recorded() -> TestResult {
+    let console = console().await?;
+
+    let backups = console.backups().await?;
+
+    assert_eq!(backups["state"], "never");
+    assert_eq!(
+        backups["warning"],
+        "No successful backup has been recorded yet"
+    );
+    assert_eq!(backups["last_success"], Value::Null);
+    assert_eq!(backups["runs"], json!([]));
     Ok(())
 }

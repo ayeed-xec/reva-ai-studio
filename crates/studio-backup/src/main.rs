@@ -2,9 +2,11 @@
 
 mod backup;
 mod config;
+mod copy;
 mod error;
 mod manifest;
 mod pg;
+mod record;
 mod restore;
 mod store;
 
@@ -17,7 +19,7 @@ use error::BackupError;
 use restore::Targets;
 
 const USAGE: &str = "Usage:
-  studio-backup backup --config <studio.toml> --out <dir> [--secrets <dir>] [--keep <count>]
+  studio-backup backup --config <studio.toml> --out <dir> [--secrets <dir>] [--keep <count>] [--copy-to <dir>]
   studio-backup restore --archive <file> --database-url <url> --blobs <dir> [--config-dir <dir>] [--secrets-dir <dir>]
   studio-backup verify --archive <file> --database-url <url>";
 
@@ -27,6 +29,7 @@ enum Command {
         out: PathBuf,
         secrets: Option<PathBuf>,
         keep: Option<NonZeroUsize>,
+        copy_to: Option<PathBuf>,
     },
     Restore {
         archive: PathBuf,
@@ -73,7 +76,7 @@ fn parse(args: &[String]) -> Result<Command, BackupError> {
     };
     match command.as_str() {
         "backup" => {
-            let mut found = flags(rest, &["config", "out", "secrets", "keep"])?;
+            let mut found = flags(rest, &["config", "out", "secrets", "keep", "copy-to"])?;
             let keep = found
                 .remove("keep")
                 .map(|text| {
@@ -86,6 +89,7 @@ fn parse(args: &[String]) -> Result<Command, BackupError> {
                 out: required(&mut found, "out")?.into(),
                 secrets: found.remove("secrets").map(PathBuf::from),
                 keep,
+                copy_to: found.remove("copy-to").map(PathBuf::from),
             })
         }
         "restore" => {
@@ -127,8 +131,10 @@ async fn run(args: &[String]) -> Result<String, BackupError> {
             out,
             secrets,
             keep,
+            copy_to,
         } => {
-            let archive = backup::backup(&config, &out, secrets.as_deref(), keep).await?;
+            let archive =
+                backup::backup(&config, &out, secrets.as_deref(), keep, copy_to.as_deref()).await?;
             Ok(archive.display().to_string())
         }
         Command::Restore {

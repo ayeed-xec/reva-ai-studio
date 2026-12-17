@@ -14,6 +14,8 @@ export type ModelSwitchRequest = Schemas['ModelSwitchRequest'];
 export type SwitchOutcome = Schemas['SwitchResolutionRequest']['outcome'];
 export type AuditEntry = Schemas['AuditEntry'];
 export type GatewayModelSwitch = Schemas['GatewayModelSwitch'];
+export type Backups = Schemas['Backups'];
+export type BackupRun = Schemas['BackupRun'];
 
 export const SWITCH_MODELS = 'gateway.configure';
 
@@ -171,3 +173,8 @@ export async function exportAuditLog(filters: AuditFilters): Promise<string> {
   }
   return data;
 }
+
+export const backupsQuery = queryOptions({
+  queryKey: ['admin', 'backups'],
+  queryFn: () => answerOf(studioApi.GET('/api/admin/backups')),
+});
