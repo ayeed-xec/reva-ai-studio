@@ -1451,7 +1451,7 @@ async fn a_mentor_confirms_one_student_and_the_row_stops_following_activity() ->
     )
     .await?;
     assert_eq!(outcome.changed, [one]);
-    assert!(outcome.kept.is_empty());
+    assert_eq!(outcome.kept, Vec::<Uuid>::new());
     let row = outcome
         .attendance
         .rows
