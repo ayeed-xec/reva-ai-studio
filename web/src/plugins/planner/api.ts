@@ -172,6 +172,18 @@ export function changeShare(id: string, change: PlannerShareChange): Promise<Pla
     studioApi.PUT('/api/planner/shares/{id}', { params: { path: { id } }, body: change }),
   );
 }
+
+export type GpuImportPreview = Schemas['PlannerGpuImportPreview'];
+export type GpuImportRequest = Schemas['PlannerGpuImportRequest'];
+export type GpuImportResult = Schemas['PlannerGpuImportResult'];
+
+export function previewGpuImport(): Promise<GpuImportPreview> {
+  return answerOf(studioApi.GET('/api/planner/gpus/import'));
+}
+
+export function applyGpuImport(request: GpuImportRequest): Promise<GpuImportResult> {
+  return answerOf(studioApi.POST('/api/planner/gpus/import', { body: request }));
+}
 export type LiveClass = Schemas['PlannerLiveClass'];
 export type LiveStudent = Schemas['PlannerLiveStudent'];
 export type LiveMessage = Schemas['PlannerLiveMessage'];

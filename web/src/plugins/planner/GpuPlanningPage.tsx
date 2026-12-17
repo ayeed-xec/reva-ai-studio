@@ -10,6 +10,7 @@ import { Meter } from '../../ui/Meter';
 import { Pill } from '../../ui/Pill';
 import { Tabs } from '../../ui/Tabs';
 import { EmptyState } from '../../ui/states';
+import { GpuImportDialog } from './GpuImportDialog';
 import { useToasts } from '../../ui/toasts';
 import {
   addGpu,
@@ -33,6 +34,7 @@ const roleChoices: readonly { value: Role; label: string }[] = [
   { value: 'student_lab', label: 'Student labs' },
   { value: 'research', label: 'Research' },
   { value: 'ai_answers', label: 'AI answers' },
+  { value: 'unassigned', label: 'Not assigned yet' },
 ];
 
 function roleLabel(role: Role): string {
@@ -285,12 +287,30 @@ function GpuCard({ gpu }: { gpu: PlannerGpu }) {
 
 function GpusTab() {
   const gpus = useQuery(gpusQuery);
+  const [importing, setImporting] = useState(false);
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">Read the GPU nodes from the cluster, or add GPUs by hand below.</p>
+        <Button
+          onClick={() => {
+            setImporting(true);
+          }}
+        >
+          Import from cluster
+        </Button>
+      </div>
+      {importing ? (
+        <GpuImportDialog
+          onClose={() => {
+            setImporting(false);
+          }}
+        />
+      ) : null}
       <QueryStatus query={gpus} loading="Loading the GPUs" failure="The GPUs could not be loaded">
         {(list) =>
           list.length === 0 ? (
-            <EmptyState title="No GPUs yet" detail="Add the first GPU below. Its shares are made from the planning settings." />
+            <EmptyState title="No GPUs yet" detail="Import them from the cluster, or add the first GPU below. Its shares are made from the planning settings." />
           ) : (
             <div className="flex flex-col gap-4">
               {list.map((gpu) => (

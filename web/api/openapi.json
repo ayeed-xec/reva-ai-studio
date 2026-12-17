@@ -25978,6 +25978,128 @@
           }
         }
       }
+    },
+    "/api/planner/gpus/import": {
+      "get": {
+        "operationId": "previewPlannerGpuImport",
+        "responses": {
+          "200": {
+            "description": "The GPU nodes in the cluster and how they differ from the GPU list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerGpuImportPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster could not be read: cluster_not_configured, cluster_unreachable, cluster_unauthorized, cluster_forbidden, cluster_no_gpus or cluster_unexpected, with a message that says what to fix.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "applyPlannerGpuImport",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerGpuImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the import added, updated and took out of service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerGpuImportResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The cluster could not be read: cluster_not_configured, cluster_unreachable, cluster_unauthorized, cluster_forbidden, cluster_no_gpus or cluster_unexpected, with a message that says what to fix.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A chosen change touches confirmed turns and needs a reason, or the preview is out of date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -47301,7 +47423,8 @@
             "enum": [
               "student_lab",
               "research",
-              "ai_answers"
+              "ai_answers",
+              "unassigned"
             ]
           },
           "inService": {
@@ -47344,7 +47467,8 @@
             "enum": [
               "student_lab",
               "research",
-              "ai_answers"
+              "ai_answers",
+              "unassigned"
             ]
           },
           "inService": {
@@ -48073,6 +48197,286 @@
           "absent"
         ],
         "description": "Completed: submitted. Present: joined and worked. Joined: joined but did no work. Absent: neither."
+      },
+      "PlannerClusterNode": {
+        "type": "object",
+        "required": [
+          "name",
+          "ready",
+          "cordoned",
+          "gpuCount",
+          "allocatable",
+          "model",
+          "memoryGb"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "cordoned": {
+            "type": "boolean"
+          },
+          "gpuCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allocatable": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memoryGb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
+      "PlannerImportNewGpu": {
+        "type": "object",
+        "required": [
+          "id",
+          "node",
+          "gpuIndex",
+          "memoryGb",
+          "model",
+          "ready",
+          "cordoned",
+          "importable",
+          "note"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "gpuIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "memoryGb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "cordoned": {
+            "type": "boolean"
+          },
+          "importable": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlannerImportChangedGpu": {
+        "type": "object",
+        "required": [
+          "id",
+          "node",
+          "gpuIndex",
+          "memoryGb",
+          "clusterMemoryGb",
+          "bookedTurns",
+          "ready",
+          "cordoned"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "gpuIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "memoryGb": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "clusterMemoryGb": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bookedTurns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "cordoned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlannerImportMissingGpu": {
+        "type": "object",
+        "required": [
+          "id",
+          "node",
+          "gpuIndex",
+          "bookedTurns",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "gpuIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bookedTurns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PlannerGpuImportPreview": {
+        "type": "object",
+        "required": [
+          "source",
+          "nodes",
+          "nodesWithoutGpus",
+          "added",
+          "changed",
+          "missing",
+          "unchanged"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "in_cluster",
+              "rancher"
+            ]
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerClusterNode"
+            }
+          },
+          "nodesWithoutGpus": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerImportNewGpu"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerImportChangedGpu"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerImportMissingGpu"
+            }
+          },
+          "unchanged": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PlannerGpuImportRequest": {
+        "type": "object",
+        "properties": {
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "update": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retire": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overrideReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlannerGpuImportResult": {
+        "type": "object",
+        "required": [
+          "added",
+          "updated",
+          "retired"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retired": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     }
   }
