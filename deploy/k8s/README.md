@@ -18,6 +18,22 @@ Set `newTag` in `kustomization.yaml` to the published tag. If the GHCR package i
 
 Server and GPU notebooks need a JupyterHub on a second host name (`docs/NOTEBOOKS_IN_CLUSTER.md`). Until then labs open in the browser notebook, which the image includes.
 
+## GPU import
+
+Settings → GPU and planning → Import from cluster reads the nodes (`GET /api/v1/nodes`): GPU count from `nvidia.com/gpu` capacity, model and memory from the NVIDIA GPU feature discovery labels `nvidia.com/gpu.product` and `nvidia.com/gpu.memory` (MiB). The admin reviews new, changed and missing GPUs before anything is saved; imported GPUs start unassigned and the admin chooses their role.
+
+By default the server uses its own service account: `studio-server-rbac.yaml` creates the `studio-server` ServiceAccount and a ClusterRole that may only get and list nodes. Without it the page says the cluster refused (HTTP 403).
+
+To read through Rancher instead, add to `studio.toml`:
+
+```toml
+[gpu_import]
+api_url = "https://rancher-internal.cattle-system.svc/k8s/clusters/local"
+token_file = "/var/run/reva-studio/gpu_import_token"
+```
+
+`gpu_import_token` is a key of the `studio-server` Secret holding a Rancher API token that can read nodes of that cluster. The token is read from the file on each import; it is never stored in the database or logged. `ca_file` is optional; the `rancher-ca` bundle is already trusted.
+
 ## Grading
 
 Submissions are graded by the `grader` Deployment. Each pod grades one notebook at a time, has no network access and no secrets, and kills every process and empties `/tmp` before the next one. Add replicas to grade more at once. The network policy needs a CNI that enforces it.

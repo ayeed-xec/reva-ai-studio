@@ -84,6 +84,8 @@ pub struct OneDriveLink {
     pub secrets: Option<Arc<dyn SecretSource>>,
 }
 
+pub use studio_planner::gpus::cluster::ClusterSource as GpuImportSource;
+
 pub struct Ports {
     pub inference: Arc<dyn InferenceBackend>,
     pub metrics: Arc<dyn MetricsSource>,
@@ -98,6 +100,7 @@ pub struct Ports {
     pub pool: PgPool,
     pub placement: Option<Placement>,
     pub shares: Vec<(GpuDevice, String)>,
+    pub gpu_import: studio_planner::gpus::cluster::ClusterSource,
     pub live: Clients,
 }
 
@@ -710,6 +713,7 @@ impl Ports {
             roster,
             placement: None,
             shares: Vec::new(),
+            gpu_import: studio_planner::gpus::cluster::ClusterSource::in_cluster(),
         })
     }
 }

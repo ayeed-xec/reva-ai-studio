@@ -144,6 +144,8 @@ pub fn registry(
         People::new()
     };
     ports.shares = adapters::share_names(config.booking.as_ref());
+    ports.gpu_import =
+        studio_planner::gpus::cluster::ClusterSource::from_config(config.gpu_import.as_ref())?;
     let optional = adapters::optional_plugins_and_models(config, &ports, pool, onedrive)?;
     let gpus = adapters::gpu_devices(&config.monitoring.gpus)?;
     let mut available = registry::compiled_in_with(

@@ -37,6 +37,7 @@ spec:
       labels:
         app: studio-server
     spec:
+      serviceAccountName: studio-server
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

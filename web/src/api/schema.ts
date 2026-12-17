@@ -5369,6 +5369,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planner/gpus/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewPlannerGpuImport"];
+        put?: never;
+        post: operations["applyPlannerGpuImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9558,7 +9574,7 @@ export interface components {
             node: string;
             gpuIndex: number;
             memoryGb: number;
-            role: "student_lab" | "research" | "ai_answers";
+            role: "student_lab" | "research" | "ai_answers" | "unassigned";
             inService: boolean;
             shares: components["schemas"]["PlannerShare"][];
         };
@@ -9567,7 +9583,7 @@ export interface components {
             node: string;
             gpuIndex: number;
             memoryGb: number;
-            role: "student_lab" | "research" | "ai_answers";
+            role: "student_lab" | "research" | "ai_answers" | "unassigned";
             inService?: boolean;
             overrideReason?: string | null;
         };
@@ -9703,6 +9719,63 @@ export interface components {
             reasons: string[];
         };
         PlannerAttendanceStatus: "completed" | "present" | "joined" | "absent";
+        PlannerClusterNode: {
+            name: string;
+            ready: boolean;
+            cordoned: boolean;
+            gpuCount: number;
+            allocatable: number;
+            model: string | null;
+            memoryGb: number | null;
+        };
+        PlannerImportNewGpu: {
+            id: string;
+            node: string;
+            gpuIndex: number;
+            memoryGb: number | null;
+            model: string | null;
+            ready: boolean;
+            cordoned: boolean;
+            importable: boolean;
+            note: string | null;
+        };
+        PlannerImportChangedGpu: {
+            id: string;
+            node: string;
+            gpuIndex: number;
+            memoryGb: number;
+            clusterMemoryGb: number;
+            bookedTurns: number;
+            ready: boolean;
+            cordoned: boolean;
+        };
+        PlannerImportMissingGpu: {
+            id: string;
+            node: string;
+            gpuIndex: number;
+            bookedTurns: number;
+            reason: string;
+        };
+        PlannerGpuImportPreview: {
+            source: "in_cluster" | "rancher";
+            nodes: components["schemas"]["PlannerClusterNode"][];
+            nodesWithoutGpus: number;
+            added: components["schemas"]["PlannerImportNewGpu"][];
+            changed: components["schemas"]["PlannerImportChangedGpu"][];
+            missing: components["schemas"]["PlannerImportMissingGpu"][];
+            unchanged: number;
+        };
+        PlannerGpuImportRequest: {
+            add?: string[];
+            update?: string[];
+            retire?: string[];
+            overrideReason?: string | null;
+        };
+        PlannerGpuImportResult: {
+            added: string[];
+            updated: string[];
+            retired: string[];
+        };
         PlannerAttendanceRowAction: "confirm" | "present" | "absent" | "automatic";
         PlannerAttendanceRowSeen: {
             userId: string;
@@ -29895,6 +29968,112 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewPlannerGpuImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerGpuImportPreview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    applyPlannerGpuImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannerGpuImportRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerGpuImportResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

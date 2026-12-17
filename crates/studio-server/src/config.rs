@@ -66,6 +66,8 @@ pub struct Config {
     pub extensions: Option<ExtensionsConfig>,
     #[serde(default)]
     pub telemetry: TelemetryConfig,
+    #[serde(default)]
+    pub gpu_import: Option<studio_planner::gpus::cluster::GpuImportConfig>,
 }
 
 #[derive(Debug, Default, Deserialize)]
