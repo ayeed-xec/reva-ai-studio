@@ -49,6 +49,7 @@ spec:
             - name: secrets
               secret:
                 secretName: studio-server
+                defaultMode: 0440
             - name: data
               persistentVolumeClaim:
                 claimName: studio-data
