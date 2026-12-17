@@ -319,7 +319,7 @@ pub async fn live(
     id: Uuid,
     now: OffsetDateTime,
 ) -> Result<LiveClass, PlannerError> {
-    let current = class_of(ctx, actor, id).await?;
+    let current = marker_of(ctx, actor, id).await?;
     let rule = StuckRule::of(&crate::service::settings(ctx).await?);
     let gathered = gather(ctx, &current, now, rule).await?;
     let students: Vec<LiveStudent> = gathered
@@ -874,7 +874,7 @@ pub async fn attendance(
     id: Uuid,
     now: OffsetDateTime,
 ) -> Result<Attendance, PlannerError> {
-    let current = class_of(ctx, actor, id).await?;
+    let current = marker_of(ctx, actor, id).await?;
     refresh_attendance(ctx, &current, now).await?;
     read_attendance(ctx, &current).await
 }
@@ -1130,7 +1130,7 @@ pub async fn save_attendance(
     update: &AttendanceUpdate,
     now: OffsetDateTime,
 ) -> Result<Attendance, PlannerError> {
-    let current = class_of(ctx, actor, id).await?;
+    let current = marker_of(ctx, actor, id).await?;
     if update.confirm && now < current.reservation.starts_at {
         return Err(PlannerError::Conflict(
             "Attendance can be confirmed once the lab has started.".to_owned(),
@@ -1196,6 +1196,8 @@ type RowNow = (
     bool,
     Option<Uuid>,
     Option<OffsetDateTime>,
+    Option<Uuid>,
+    Option<OffsetDateTime>,
 );
 
 async fn mark_row(
@@ -1209,7 +1211,8 @@ async fn mark_row(
     let id = current.reservation.id;
     let title: String = current.reservation.title.chars().take(200).collect();
     let before: Option<RowNow> = sqlx::query_as(
-        "SELECT auto_joined, auto_present, auto_completed, present, completed, corrected_by, confirmed_at
+        "SELECT auto_joined, auto_present, auto_completed, present, completed, corrected_by, confirmed_at,
+                confirmed_by, finalised_at
          FROM planner_attendance WHERE reservation_id = $1 AND user_id = $2 FOR UPDATE",
     )
     .bind(id)
@@ -1224,15 +1227,23 @@ async fn mark_row(
         completed,
         corrected_by,
         confirmed_at,
+        confirmed_by,
+        finalised_at,
     )) = before
     else {
         return Err(PlannerError::Invalid(
             "That student is not in this lab's batch.".to_owned(),
         ));
     };
-    let moved = corrected_by.is_some()
-        && (corrected_by != row.corrected_by
-            || (present, completed) != (row.present, row.completed));
+    if action == RowAction::Automatic && finalised_at.is_some() {
+        return Err(PlannerError::Conflict(
+            "Attendance is final, so a row cannot go back to automatic; confirm or mark it instead."
+                .to_owned(),
+        ));
+    }
+    let moved = corrected_by != row.corrected_by
+        || (present, completed) != (row.present, row.completed)
+        || confirmed_at.and(confirmed_by) != row.confirmed_by;
     if moved {
         return Ok(false);
     }
@@ -1314,6 +1325,14 @@ pub async fn mark_rows(
     if request.rows.len() > 2000 {
         return Err(PlannerError::Invalid(
             "Choose at most 2000 students at once.".to_owned(),
+        ));
+    }
+    if !matches!(
+        current.reservation.state,
+        State::Confirmed | State::Finished
+    ) {
+        return Err(PlannerError::Conflict(
+            "This lab is not booked, so its attendance cannot change.".to_owned(),
         ));
     }
     if request.action != RowAction::Automatic && now < current.reservation.starts_at {

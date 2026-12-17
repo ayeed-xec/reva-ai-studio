@@ -119,6 +119,7 @@ export function AttendancePanel({ reservationId }: { reservationId: string }) {
           present: row.present,
           completed: row.completed,
           correctedBy: row.correctedBy,
+          confirmedBy: row.confirmedBy,
         })),
       );
       client.setQueryData(attendanceQuery(reservationId).queryKey, outcome.attendance);
@@ -344,7 +345,8 @@ export function AttendancePanel({ reservationId }: { reservationId: string }) {
                 >
                   Confirm
                 </Button>
-                {row.correctedBy !== null || row.confirmedAt !== null ? (
+                {data.finalisedAt === null &&
+                (row.correctedBy !== null || row.confirmedAt !== null) ? (
                   <Button
                     size="sm"
                     variant="ghost"

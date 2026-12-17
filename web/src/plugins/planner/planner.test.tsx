@@ -697,7 +697,9 @@ describe('attendance per student and in bulk', () => {
     expect(calls).toEqual([
       {
         action: 'confirm',
-        rows: [{ userId: ben, present: false, completed: false, correctedBy: null }],
+        rows: [
+          { userId: ben, present: false, completed: false, correctedBy: null, confirmedBy: null },
+        ],
       },
     ]);
     expect(screen.getByText(/^Mentor confirmed: Generated mentor, /)).toBeInTheDocument();
@@ -776,5 +778,27 @@ describe('attendance per student and in bulk', () => {
       expect(calls).toHaveLength(2);
     });
     expect(calls[1]?.rows.map((row) => row.userId)).toEqual([ana]);
+  });
+
+  it('offers_no_return_to_automatic_once_attendance_is_final', async () => {
+    server.use(
+      serveApi(`/api/planner/reservations/${liveId}/live`, liveClass),
+      serveApi(`/api/planner/reservations/${liveId}/attendance`, {
+        ...attendance,
+        finalisedAt: '2027-01-04T12:30:00Z',
+        rows: attendance.rows.map((row) =>
+          row.userId === ben ? { ...row, present: true, correctedBy: ana } : row,
+        ),
+      }),
+    );
+    renderStudio({
+      plugins,
+      nav: navFor('Faculty', '/planner/live', 'Live class'),
+      path: `/planner/live/${liveId}`,
+    });
+    expect(await screen.findByRole('button', { name: 'Confirm Ben Generated' })).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: 'Return Ben Generated to automatic' }),
+    ).not.toBeInTheDocument();
   });
 });

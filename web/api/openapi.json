@@ -25335,7 +25335,7 @@
             }
           },
           "409": {
-            "description": "The lab has not started yet.",
+            "description": "The lab has not started, is cancelled or declined, or a final row was asked to go back to automatic.",
             "content": {
               "application/json": {
                 "schema": {
@@ -48206,12 +48206,13 @@
       },
       "PlannerAttendanceRowSeen": {
         "type": "object",
-        "description": "A student and the mark the mentor saw, so a correction made meanwhile by someone else is kept.",
+        "description": "A student and the row the mentor saw. A row whose marks, corrector or confirmer changed since then is kept and reported.",
         "required": [
           "userId",
           "present",
           "completed",
-          "correctedBy"
+          "correctedBy",
+          "confirmedBy"
         ],
         "properties": {
           "userId": {
@@ -48225,6 +48226,13 @@
             "type": "boolean"
           },
           "correctedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "confirmedBy": {
             "type": [
               "string",
               "null"

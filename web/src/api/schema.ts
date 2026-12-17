@@ -9709,6 +9709,7 @@ export interface components {
             present: boolean;
             completed: boolean;
             correctedBy: string | null;
+            confirmedBy: string | null;
         };
         PlannerAttendanceRowsRequest: {
             action: components["schemas"]["PlannerAttendanceRowAction"];

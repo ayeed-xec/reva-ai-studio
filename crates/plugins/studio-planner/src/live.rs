@@ -415,6 +415,7 @@ pub struct RowSeen {
     pub present: bool,
     pub completed: bool,
     pub corrected_by: Option<Uuid>,
+    pub confirmed_by: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1388,6 +1388,7 @@ fn seen_of(
         present: row.present,
         completed: row.completed,
         corrected_by: row.corrected_by,
+        confirmed_by: row.confirmed_by,
     })
 }
 
@@ -1621,6 +1622,7 @@ async fn only_mentors_of_the_batch_or_an_admin_mark_rows_and_only_this_labs_stud
             present: false,
             completed: false,
             corrected_by: None,
+            confirmed_by: None,
         }],
     };
     let answer = live::mark_rows(
@@ -1693,5 +1695,219 @@ async fn a_bulk_action_keeps_a_correction_made_meanwhile_by_someone_else() -> Te
     )
     .await?;
     assert_eq!(undo.kept, [raced]);
+    Ok(())
+}
+
+fn note_for(user: Uuid) -> AttendanceUpdate {
+    AttendanceUpdate {
+        entries: vec![AttendanceEntry {
+            user_id: user,
+            present: true,
+            completed: false,
+            note: "Seen in the room".to_owned(),
+            confirmed: true,
+            auto_seen: None,
+        }],
+        confirm: false,
+    }
+}
+
+#[tokio::test]
+async fn an_admin_reads_and_writes_attendance_and_a_non_teaching_mentor_is_refused_everywhere()
+-> TestResult {
+    let class = class(2).await?;
+    let admin = Actor {
+        id: person(class.pool(), "Generated admin").await?,
+        manager: true,
+    };
+    let [first, second] = [class.students[0], class.students[1]];
+    live::live(class.ctx(), admin, class.reservation, at(30)).await?;
+    let read = live::attendance(class.ctx(), admin, class.reservation, at(30)).await?;
+    let saved = live::save_attendance(
+        class.ctx(),
+        admin,
+        class.reservation,
+        &note_for(first),
+        at(31),
+    )
+    .await?;
+    assert!(
+        saved
+            .rows
+            .iter()
+            .any(|row| row.user_id == first && row.present)
+    );
+    let marked = live::mark_rows(
+        class.ctx(),
+        admin,
+        class.reservation,
+        &RowsRequest {
+            action: RowAction::Confirm,
+            rows: vec![seen_of(&read, second)?],
+        },
+        at(32),
+    )
+    .await?;
+    assert_eq!(marked.changed, [second]);
+
+    let outsider = Class::as_user(class.outsider);
+    let read = live::attendance(class.ctx(), outsider, class.reservation, at(33)).await;
+    assert!(matches!(read, Err(PlannerError::Forbidden(_))), "{read:?}");
+    let saved = live::save_attendance(
+        class.ctx(),
+        outsider,
+        class.reservation,
+        &note_for(first),
+        at(33),
+    )
+    .await;
+    assert!(
+        matches!(saved, Err(PlannerError::Forbidden(_))),
+        "{saved:?}"
+    );
+    let marked = live::mark_rows(
+        class.ctx(),
+        outsider,
+        class.reservation,
+        &RowsRequest {
+            action: RowAction::Present,
+            rows: vec![seen_of(&marked.attendance, first)?],
+        },
+        at(33),
+    )
+    .await;
+    assert!(
+        matches!(marked, Err(PlannerError::Forbidden(_))),
+        "{marked:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_automatic_row_that_changed_since_it_was_loaded_is_kept() -> TestResult {
+    let class = class(2).await?;
+    let [worked, other] = [class.students[0], class.students[1]];
+    let stale = loaded(&class, 30).await?;
+    save_version(class.pool(), class.lab, worked, "submitted", 31).await?;
+    let refreshed = mentor_marks(
+        &class,
+        RowAction::Confirm,
+        vec![seen_of(&stale, worked)?],
+        32,
+    )
+    .await?;
+    assert_eq!(refreshed.kept, [worked]);
+    assert_eq!(refreshed.changed, Vec::<Uuid>::new());
+    let row = refreshed
+        .attendance
+        .rows
+        .iter()
+        .find(|row| row.user_id == worked)
+        .ok_or("missing row")?;
+    assert_eq!(row.confirmed_at, None);
+    assert!(row.present);
+
+    live::mark_rows(
+        class.ctx(),
+        Class::as_user(class.co_mentor),
+        class.reservation,
+        &RowsRequest {
+            action: RowAction::Confirm,
+            rows: vec![seen_of(&stale, other)?],
+        },
+        at(33),
+    )
+    .await?;
+    let again = mentor_marks(
+        &class,
+        RowAction::Confirm,
+        vec![seen_of(&stale, other)?],
+        34,
+    )
+    .await?;
+    assert_eq!(again.kept, [other]);
+    let row = again
+        .attendance
+        .rows
+        .iter()
+        .find(|row| row.user_id == other)
+        .ok_or("missing row")?;
+    assert_eq!(row.confirmed_by, Some(class.co_mentor));
+    assert_eq!(row.confirmed_at, Some(at(33)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_cancelled_lab_refuses_marks_and_a_final_row_cannot_go_back_to_automatic() -> TestResult {
+    let class = class(1).await?;
+    let student = class.students[0];
+    attendance_jobs::run(class.pool(), &PlannerDirectory, at(150)).await?;
+    let final_rows = loaded(&class, 151).await?;
+    assert!(final_rows.finalised_at.is_some());
+    let undo = mentor_marks(
+        &class,
+        RowAction::Automatic,
+        vec![seen_of(&final_rows, student)?],
+        152,
+    )
+    .await;
+    assert!(matches!(undo, Err(PlannerError::Conflict(_))), "{undo:?}");
+    let confirmed = mentor_marks(
+        &class,
+        RowAction::Present,
+        vec![seen_of(&final_rows, student)?],
+        153,
+    )
+    .await?;
+    assert_eq!(confirmed.changed, [student]);
+
+    sqlx::query(
+        "UPDATE planner_reservations SET state = 'cancelled', decided_by = $2, decided_at = now(), reason = 'Generated cancellation' WHERE id = $1",
+    )
+    .bind(class.reservation)
+    .bind(class.mentor)
+        .execute(class.pool())
+        .await?;
+    let refused = mentor_marks(
+        &class,
+        RowAction::Confirm,
+        vec![seen_of(&confirmed.attendance, student)?],
+        154,
+    )
+    .await;
+    assert!(
+        matches!(refused, Err(PlannerError::Conflict(_))),
+        "{refused:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn row_requests_are_bounded_and_the_lab_is_confirmed_only_when_every_row_is() -> TestResult {
+    let class = class(2).await?;
+    let [first, second] = [class.students[0], class.students[1]];
+    let empty = mentor_marks(&class, RowAction::Confirm, Vec::new(), 30).await;
+    assert!(matches!(empty, Err(PlannerError::Invalid(_))), "{empty:?}");
+    let base = loaded(&class, 30).await?;
+    let too_many = vec![seen_of(&base, first)?; 2001];
+    let capped = mentor_marks(&class, RowAction::Confirm, too_many, 30).await;
+    assert!(
+        matches!(capped, Err(PlannerError::Invalid(_))),
+        "{capped:?}"
+    );
+    let at_cap = vec![seen_of(&base, first)?; 2000];
+    let one = mentor_marks(&class, RowAction::Confirm, at_cap, 31).await?;
+    assert_eq!(one.changed, [first]);
+    assert_eq!(one.attendance.confirmed_at, None);
+    assert_eq!(one.attendance.confirmed_by, None);
+    let both = mentor_marks(
+        &class,
+        RowAction::Confirm,
+        vec![seen_of(&one.attendance, second)?],
+        32,
+    )
+    .await?;
+    assert_eq!(both.attendance.confirmed_at, Some(at(32)));
+    assert_eq!(both.attendance.confirmed_by, Some(class.mentor));
     Ok(())
 }
