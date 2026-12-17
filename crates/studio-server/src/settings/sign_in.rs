@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use serde::{Deserialize, Serialize};
 use studio_auth::config::{IssuerUrl, OidcConfig};
-use studio_auth::groups::Admission;
+use studio_auth::groups::{self, AcceptedDomains, Admission, SignInRules};
 use studio_auth::http::SignInMethod;
 use studio_auth::oidc::{CALLBACK_PATH, OidcClient};
-use studio_auth::roles;
+use studio_auth::roles::{self, RoleKey, RoleScope};
 use studio_auth::secret::{Credential, SecretSource, SecretStamp, SecretString};
 use studio_auth::service::OidcSignIn;
 use studio_auth::trial::{TRIAL_PATH, TrialOutcome};
@@ -23,6 +23,8 @@ const ACTIVE: &str = "sign_in";
 const DRAFT_SECRET: &str = "sign_in.draft.client_secret";
 const ACTIVE_SECRET: &str = "sign_in.client_secret";
 const LONGEST_FIELD: usize = 200;
+const NOT_A_GLOBAL_ROLE: &str =
+    "Choose one of the roles in the list. Reload the page if a role was just added or removed.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,6 +69,41 @@ pub(crate) struct SignInView {
     now: NowView,
     file: Option<SignInSettings>,
     draft: Option<DraftView>,
+    rules: RulesView,
+}
+
+#[derive(Serialize)]
+struct RulesView {
+    accepted_domains: Vec<String>,
+    default_role: String,
+    roles: Vec<RoleChoice>,
+    groups: Vec<GroupRole>,
+    file_groups: Vec<GroupRole>,
+}
+
+#[derive(Serialize)]
+struct RoleChoice {
+    key: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct GroupRole {
+    group: String,
+    role: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RulesForm {
+    accepted_domains: Vec<String>,
+    default_role: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct GroupForm {
+    role: String,
 }
 
 #[derive(Serialize)]
@@ -213,10 +250,128 @@ async fn draft(settings: &Settings) -> Result<Option<(SignInSettings, Saved)>, S
         .transpose()
 }
 
+async fn global_roles(settings: &Settings) -> Result<Vec<RoleChoice>, SettingsError> {
+    Ok(roles::roles(&settings.pool)
+        .await?
+        .into_iter()
+        .filter(|role| role.scope == RoleScope::Global)
+        .map(|role| RoleChoice {
+            key: role.key.into(),
+            name: role.name,
+        })
+        .collect())
+}
+
+async fn global_role(settings: &Settings, key: &str) -> Result<RoleKey, SettingsError> {
+    let invalid = || SettingsError::Invalid(NOT_A_GLOBAL_ROLE.to_owned());
+    global_roles(settings)
+        .await?
+        .into_iter()
+        .find(|role| role.key == key)
+        .ok_or_else(invalid)
+        .and_then(|role| RoleKey::try_from(role.key).map_err(|_| invalid()))
+}
+
+fn pairs(groups: Option<&groups::GroupMap>) -> Vec<GroupRole> {
+    groups
+        .into_iter()
+        .flat_map(groups::GroupMap::mappings)
+        .map(|(group, role)| GroupRole {
+            group: group.to_owned(),
+            role: role.to_string(),
+        })
+        .collect()
+}
+
+fn file_groups(running: &SignInMethod) -> Vec<GroupRole> {
+    match running {
+        SignInMethod::Oidc(sign_in) => pairs(sign_in.admission.file_groups()),
+        SignInMethod::Local | SignInMethod::EmergencyOnly => Vec::new(),
+    }
+}
+
+async fn rules_view(
+    settings: &Settings,
+    running: &SignInMethod,
+) -> Result<RulesView, SettingsError> {
+    let rules = groups::rules(&settings.pool).await?;
+    let stored = groups::stored_groups(&settings.pool).await?;
+    Ok(RulesView {
+        accepted_domains: rules.accepted_domains.into(),
+        default_role: rules.default_role,
+        roles: global_roles(settings).await?,
+        file_groups: file_groups(running),
+        groups: pairs(stored.as_ref()),
+    })
+}
+
+pub(crate) async fn save_rules(
+    State(settings): State<Settings>,
+    caller: Caller,
+    Json(form): Json<RulesForm>,
+) -> Result<Json<SignInView>, SettingsError> {
+    let rules = SignInRules {
+        accepted_domains: AcceptedDomains::try_from(form.accepted_domains)
+            .map_err(|error| SettingsError::Invalid(error.to_string()))?,
+        default_role: global_role(&settings, &form.default_role).await?.into(),
+    };
+    groups::save_rules(&settings.pool, &rules, actor(&caller), settings.clock.now()).await?;
+    tracing::info!(
+        domains = ?rules.accepted_domains.as_slice(),
+        default_role = %rules.default_role,
+        "an administrator changed who may sign in"
+    );
+    view(State(settings)).await
+}
+
+pub(crate) async fn map_group(
+    State(settings): State<Settings>,
+    caller: Caller,
+    Path(group): Path<String>,
+    Json(form): Json<GroupForm>,
+) -> Result<Json<SignInView>, SettingsError> {
+    let allowed = |character: char| character.is_ascii_alphanumeric() || "-_.".contains(character);
+    if group.is_empty() || group.len() > LONGEST_FIELD || !group.chars().all(allowed) {
+        return Err(SettingsError::Invalid(
+            "Enter the group's Object ID from Microsoft Entra, such as 1b2c3d4e-0000-4a5b-8c6d-7e8f9a0b1c2d.".to_owned(),
+        ));
+    }
+    let role = global_role(&settings, &form.role).await?;
+    groups::map_group(
+        &settings.pool,
+        &group,
+        &role,
+        actor(&caller),
+        settings.clock.now(),
+    )
+    .await?;
+    tracing::info!(%group, %role, "an administrator mapped a directory group to a role");
+    view(State(settings)).await
+}
+
+pub(crate) async fn unmap_group(
+    State(settings): State<Settings>,
+    Path(group): Path<String>,
+) -> Result<Json<SignInView>, SettingsError> {
+    if !groups::unmap_group(&settings.pool, &group).await? {
+        return Err(SettingsError::Invalid(
+            "This group is not mapped to a role any more. Reload the page.".to_owned(),
+        ));
+    }
+    tracing::info!(%group, "an administrator removed a directory group's role");
+    if groups::stored_groups(&settings.pool).await?.is_none()
+        && file_groups(&settings.auth.method()).is_empty()
+    {
+        roles::release_directory_roles(&settings.pool, settings.clock.now()).await?;
+    }
+    view(State(settings)).await
+}
+
 pub(crate) async fn view(
     State(settings): State<Settings>,
 ) -> Result<Json<SignInView>, SettingsError> {
     let running = settings.auth.method();
+    let rules = rules_view(&settings, &running).await?;
     let active = store::saved(&settings.pool, ACTIVE).await?;
     let active_settings = active
         .as_ref()
@@ -267,6 +422,7 @@ pub(crate) async fn view(
         },
         file: settings.from_file.sign_in.clone(),
         draft,
+        rules,
     }))
 }
 
@@ -369,7 +525,7 @@ pub(crate) async fn turn_on(
         now,
     )
     .await?;
-    if draft.mode == SignInMode::Entra {
+    if draft.mode == SignInMode::Entra && groups::stored_groups(&settings.pool).await?.is_none() {
         roles::release_directory_roles(&settings.pool, now).await?;
     }
     settings.auth.switch_to(method);

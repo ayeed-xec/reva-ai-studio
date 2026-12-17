@@ -4,7 +4,7 @@ use studio_auth::groups::{Admission, GroupClaim};
 use studio_auth::local::NewLocalAccount;
 use studio_auth::oidc::id_token::VerifiedIdentity;
 use studio_auth::persona::Persona;
-use studio_auth::roles::{self, Actor, Holders, NewAssignment, NewPerson, RoleError, RoleId};
+use studio_auth::roles::{self, Actor, NewAssignment, NewPerson, RoleError, RoleId};
 use studio_auth::secret::SecretString;
 use studio_auth::service;
 use studio_auth::session::{NewSession, Principal};
@@ -12,10 +12,13 @@ use studio_auth::user::UserId;
 use studio_plugin::{Caller, Catalogue, Permission};
 use time::OffsetDateTime;
 
-use crate::support::{ACCESS_CONTACT, FIXTURE_ISSUER, STUDENT_GROUPS, TestResult, oidc_config};
+use crate::support::{
+    ACCESS_CONTACT, FIXTURE_ISSUER, STUDENT_GROUPS, TestResult, accept_any_email, map_group,
+    oidc_config, save_rules,
+};
 
 const REQUEST: &str = "fixture-sign-in";
-const ADMIN: &str = "First.Admin@reva.example";
+const ADMIN: &str = "First.Admin@reva.edu.in";
 
 fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
@@ -109,18 +112,34 @@ fn no_catalogue() -> Catalogue {
 }
 
 #[sqlx::test(migrations = "../studio-db/migrations")]
-async fn a_first_sign_in_without_a_group_map_makes_the_person_a_student(
+async fn a_first_sign_in_without_a_group_map_gives_the_person_inference_only(
     pool: PgPool,
 ) -> TestResult {
     let session = admit(
         &pool,
         &studio_decides(),
-        &identity("sub-asha", "asha@reva.example"),
+        &identity("sub-asha", "asha@reva.edu.in"),
     )
     .await?;
 
     let signed_in = principal(&pool, &session).await?;
-    assert_eq!(signed_in.roles, ["Student"]);
+    assert_eq!(signed_in.roles, ["Inference only"]);
+    let mut permissions: Vec<&str> = signed_in
+        .grants
+        .iter()
+        .map(|grant| grant.permission.as_str())
+        .collect();
+    permissions.sort_unstable();
+    assert_eq!(
+        permissions,
+        [
+            "chat.use",
+            "gateway.view_own_usage",
+            "notifications.set_preferences",
+            "releases.view",
+            "shell.navigate",
+        ]
+    );
     let listed = service::users(&pool).await?;
     assert!(listed[0].signed_in_at.is_some());
     Ok(())
@@ -129,13 +148,9 @@ async fn a_first_sign_in_without_a_group_map_makes_the_person_a_student(
 #[sqlx::test(migrations = "../studio-db/migrations")]
 async fn a_role_set_in_the_studio_is_kept_at_the_next_sign_in(pool: PgPool) -> TestResult {
     let admin = Administrator::new(&pool).await?;
-    let asha = identity("sub-asha", "asha@reva.example");
+    let asha = identity("sub-asha", "asha@reva.edu.in");
     let first = admit(&pool, &studio_decides(), &asha).await?;
     let user = principal(&pool, &first).await?.user_id;
-    let student = roles::holders(&pool, Holders::OfPerson(user))
-        .await?
-        .pop()
-        .ok_or("the first sign-in gave no role")?;
     roles::assign(
         &pool,
         &admin.actor(),
@@ -149,7 +164,6 @@ async fn a_role_set_in_the_studio_is_kept_at_the_next_sign_in(pool: PgPool) -> T
         now(),
     )
     .await?;
-    roles::unassign(&pool, &admin.actor(), &no_catalogue(), student.id, now()).await?;
 
     let again = admit(&pool, &studio_decides(), &asha).await?;
 
@@ -168,7 +182,7 @@ async fn a_person_added_by_an_admin_is_matched_by_email_and_keeps_the_given_role
         &no_catalogue(),
         NewPerson {
             display_name: "Meera Iyer".to_owned(),
-            email: "Meera.Iyer@reva.example".to_owned(),
+            email: "Meera.Iyer@reva.edu.in".to_owned(),
             role: role_id(&pool, Persona::Faculty).await?,
         },
         now(),
@@ -178,7 +192,7 @@ async fn a_person_added_by_an_admin_is_matched_by_email_and_keeps_the_given_role
     let session = admit(
         &pool,
         &studio_decides(),
-        &identity("sub-meera", "meera.iyer@reva.example"),
+        &identity("sub-meera", "meera.iyer@reva.edu.in"),
     )
     .await?;
 
@@ -199,7 +213,7 @@ async fn an_email_the_provider_does_not_vouch_for_never_takes_over_an_added_pers
         &no_catalogue(),
         NewPerson {
             display_name: "Meera Iyer".to_owned(),
-            email: "meera.iyer@reva.example".to_owned(),
+            email: "meera.iyer@reva.edu.in".to_owned(),
             role: role_id(&pool, Persona::Faculty).await?,
         },
         now(),
@@ -207,14 +221,15 @@ async fn an_email_the_provider_does_not_vouch_for_never_takes_over_an_added_pers
     .await?;
     let guest = VerifiedIdentity {
         email_verified: false,
-        ..identity("sub-guest", "meera.iyer@reva.example")
+        ..identity("sub-guest", "meera.iyer@reva.edu.in")
     };
+    accept_any_email(&pool).await?;
 
     let session = admit(&pool, &studio_decides(), &guest).await?;
 
     let signed_in = principal(&pool, &session).await?;
     assert_ne!(signed_in.user_id, added);
-    assert_eq!(signed_in.roles, ["Student"]);
+    assert_eq!(signed_in.roles, ["Inference only"]);
     let meera = service::users(&pool)
         .await?
         .into_iter()
@@ -230,7 +245,7 @@ async fn an_account_named_in_the_settings_is_the_same_person_with_a_password_or_
     pool: PgPool,
 ) -> TestResult {
     let mut accounts = Vec::new();
-    for username in [ADMIN, "demo.admin@reva.example"] {
+    for username in [ADMIN, "demo.admin@reva.edu.in"] {
         accounts.push(
             service::create_local_account(
                 &pool,
@@ -250,11 +265,12 @@ async fn an_account_named_in_the_settings_is_the_same_person_with_a_password_or_
         email_verified: false,
         ..identity("sub-unverified", ADMIN)
     };
+    accept_any_email(&pool).await?;
     let stranger = admit(&pool, &studio_decides(), &unverified).await?;
     let unnamed = admit(
         &pool,
         &studio_decides(),
-        &identity("sub-demo", "demo.admin@reva.example"),
+        &identity("sub-demo", "demo.admin@reva.edu.in"),
     )
     .await?;
     let named = admit(
@@ -289,7 +305,7 @@ async fn the_same_email_cannot_be_added_twice(pool: PgPool) -> TestResult {
         &pool,
         &admin.actor(),
         &no_catalogue(),
-        person("ravi@reva.example"),
+        person("ravi@reva.edu.in"),
         now(),
     )
     .await?;
@@ -298,7 +314,7 @@ async fn the_same_email_cannot_be_added_twice(pool: PgPool) -> TestResult {
         &pool,
         &admin.actor(),
         &no_catalogue(),
-        person("RAVI@reva.example"),
+        person("RAVI@reva.edu.in"),
         now(),
     )
     .await;
@@ -311,7 +327,7 @@ async fn the_same_email_cannot_be_added_twice(pool: PgPool) -> TestResult {
 async fn a_disabled_person_is_signed_out_and_cannot_sign_in_until_enabled(
     pool: PgPool,
 ) -> TestResult {
-    let asha = identity("sub-asha", "asha@reva.example");
+    let asha = identity("sub-asha", "asha@reva.edu.in");
     let session = admit(&pool, &studio_decides(), &asha).await?;
     let user = principal(&pool, &session).await?.user_id;
 
@@ -372,21 +388,210 @@ async fn a_disabled_local_account_cannot_sign_in(pool: PgPool) -> TestResult {
     Ok(())
 }
 
+fn in_groups(subject: &str, email: &str, groups: &[&str]) -> VerifiedIdentity {
+    VerifiedIdentity {
+        groups: GroupClaim::Listed(groups.iter().map(|group| (*group).to_owned()).collect()),
+        ..identity(subject, email)
+    }
+}
+
+async fn roles_of(pool: &PgPool, session: &NewSession) -> TestResult<Vec<String>> {
+    let mut roles = principal(pool, session).await?.roles;
+    roles.sort();
+    Ok(roles)
+}
+
 #[sqlx::test(migrations = "../studio-db/migrations")]
-async fn with_a_group_map_an_account_in_no_mapped_group_is_still_refused(
+async fn with_a_group_map_an_account_in_no_mapped_group_gets_inference_only(
     pool: PgPool,
 ) -> TestResult {
     let config = oidc_config(FIXTURE_ISSUER, STUDENT_GROUPS)?;
     let mapped = Admission::new(config.groups, config.access_contact);
 
-    let refused = admit(&pool, &mapped, &identity("sub-asha", "asha@reva.example"))
-        .await
-        .err();
+    let session = admit(
+        &pool,
+        &mapped,
+        &in_groups("sub-asha", "asha@reva.edu.in", &["fixture-group-unrelated"]),
+    )
+    .await?;
+
+    assert_eq!(roles_of(&pool, &session).await?, ["Inference only"]);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn an_email_outside_the_accepted_domains_is_refused_before_an_account_exists(
+    pool: PgPool,
+) -> TestResult {
+    for email in [
+        "asha@evilreva.edu.in",
+        "asha@reva.edu.in.example.com",
+        "asha@example.com",
+    ] {
+        let refused = admit(&pool, &studio_decides(), &identity("sub-asha", email))
+            .await
+            .err();
+
+        assert!(
+            matches!(refused, Some(AuthError::AccessRefused(_))),
+            "{email}: {refused:?}"
+        );
+    }
+    let unconfirmed = VerifiedIdentity {
+        email_verified: false,
+        ..identity("sub-ravi", "ravi@reva.edu.in")
+    };
+    let without_email = VerifiedIdentity {
+        email: None,
+        ..identity("sub-meera", "meera@reva.edu.in")
+    };
+    assert!(admit(&pool, &studio_decides(), &unconfirmed).await.is_err());
+    assert!(
+        admit(&pool, &studio_decides(), &without_email)
+            .await
+            .is_err()
+    );
+    assert_eq!(service::users(&pool).await?.len(), 0);
+
+    admit(
+        &pool,
+        &studio_decides(),
+        &identity("sub-kiran", "Kiran@RACE.Reva.Edu.In"),
+    )
+    .await?;
+    assert_eq!(service::users(&pool).await?.len(), 1);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn the_accepted_domains_saved_in_the_studio_replace_the_built_in_ones(
+    pool: PgPool,
+) -> TestResult {
+    save_rules(&pool, &["partner.example.org"], "inference_only").await?;
+
+    let partner = admit(
+        &pool,
+        &studio_decides(),
+        &identity("sub-partner", "guest@partner.example.org"),
+    )
+    .await;
+    let university = admit(
+        &pool,
+        &studio_decides(),
+        &identity("sub-asha", "asha@reva.edu.in"),
+    )
+    .await;
+
+    assert!(partner.is_ok());
+    assert!(matches!(university, Err(AuthError::AccessRefused(_))));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn the_default_role_saved_in_the_studio_is_given_to_people_in_no_mapped_group(
+    pool: PgPool,
+) -> TestResult {
+    save_rules(&pool, &["reva.edu.in"], "student").await?;
+
+    let session = admit(
+        &pool,
+        &studio_decides(),
+        &identity("sub-asha", "asha@reva.edu.in"),
+    )
+    .await?;
+
+    assert_eq!(roles_of(&pool, &session).await?, ["Student"]);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn a_group_mapped_in_the_studio_gives_its_role_and_takes_it_back_when_the_group_goes(
+    pool: PgPool,
+) -> TestResult {
+    map_group(&pool, "fixture-group-faculty", "faculty").await?;
+    let member = in_groups("sub-asha", "asha@reva.edu.in", &["fixture-group-faculty"]);
+    let left = in_groups("sub-asha", "asha@reva.edu.in", &[]);
+
+    let joined = admit(&pool, &studio_decides(), &member).await?;
+    let after_joining = roles_of(&pool, &joined).await?;
+    let gone = admit(&pool, &studio_decides(), &left).await?;
+    let after_leaving = roles_of(&pool, &gone).await?;
+    let back = admit(&pool, &studio_decides(), &member).await?;
+    let after_returning = roles_of(&pool, &back).await?;
+
+    assert_eq!(after_joining, ["Faculty"]);
+    assert_eq!(after_leaving, ["Inference only"]);
+    assert_eq!(after_returning, ["Faculty"]);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn a_role_given_by_hand_is_kept_when_the_person_leaves_a_mapped_group(
+    pool: PgPool,
+) -> TestResult {
+    let admin = Administrator::new(&pool).await?;
+    map_group(&pool, "fixture-group-faculty", "faculty").await?;
+    let member = in_groups("sub-asha", "asha@reva.edu.in", &["fixture-group-faculty"]);
+    let joined = admit(&pool, &studio_decides(), &member).await?;
+    roles::assign(
+        &pool,
+        &admin.actor(),
+        &no_catalogue(),
+        NewAssignment {
+            user: joined.user_id,
+            role: role_id(&pool, Persona::Researcher).await?,
+            scope: None,
+            expires_at: None,
+        },
+        now(),
+    )
+    .await?;
+
+    let gone = admit(
+        &pool,
+        &studio_decides(),
+        &in_groups("sub-asha", "asha@reva.edu.in", &[]),
+    )
+    .await?;
+
+    assert_eq!(roles_of(&pool, &gone).await?, ["Researcher"]);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn groups_mapped_in_the_studio_are_used_in_place_of_the_configuration_file(
+    pool: PgPool,
+) -> TestResult {
+    let config = oidc_config(FIXTURE_ISSUER, STUDENT_GROUPS)?;
+    let from_file = Admission::new(config.groups, config.access_contact);
+    let member = in_groups("sub-asha", "asha@reva.edu.in", &["fixture-group-students"]);
+
+    let by_file = admit(&pool, &from_file, &member).await?;
+    let file_roles = roles_of(&pool, &by_file).await?;
+    map_group(&pool, "fixture-group-students", "researcher").await?;
+    let by_studio = admit(&pool, &from_file, &member).await?;
+    let studio_roles = roles_of(&pool, &by_studio).await?;
+
+    assert_eq!(file_roles, ["Student"]);
+    assert_eq!(studio_roles, ["Researcher"]);
+    Ok(())
+}
+
+#[sqlx::test(migrations = "../studio-db/migrations")]
+async fn too_many_groups_to_list_is_still_refused_when_groups_are_mapped(
+    pool: PgPool,
+) -> TestResult {
+    map_group(&pool, "fixture-group-faculty", "faculty").await?;
+    let overflowing = VerifiedIdentity {
+        groups: GroupClaim::TooManyToList,
+        ..identity("sub-asha", "asha@reva.edu.in")
+    };
+
+    let refused = admit(&pool, &studio_decides(), &overflowing).await.err();
 
     assert!(
         matches!(refused, Some(AuthError::AccessRefused(_))),
         "{refused:?}"
     );
-    assert_eq!(service::users(&pool).await?.len(), 0);
     Ok(())
 }

@@ -8,6 +8,9 @@ export type SignInSettingsView = Schemas["SignInSettingsView"];
 export type SignInSettingsForm = Schemas["SignInSettingsForm"];
 export type SignInDraft = Schemas["SignInDraft"];
 export type SignInMode = Schemas["SignInSettings"]["mode"];
+export type SignInRules = Schemas["SignInRules"];
+export type SignInRulesForm = Schemas["SignInRulesForm"];
+export type SignInGroupRole = Schemas["SignInGroupRole"];
 export type ConnectionName = Schemas["ConnectionName"];
 export type ConnectionCard = Schemas["ConnectionCard"];
 export type ConnectionForm = Schemas["ConnectionForm"];
@@ -41,6 +44,32 @@ export async function startSignInTest(): Promise<string> {
 
 export function turnOnSignIn(): Promise<SignInSettingsView> {
   return answerOf(studioApi.POST("/api/settings/sign-in/turn-on"));
+}
+
+export function saveSignInRules(
+  form: SignInRulesForm,
+): Promise<SignInSettingsView> {
+  return answerOf(studioApi.PUT("/api/settings/sign-in/rules", { body: form }));
+}
+
+export function mapSignInGroup(
+  group: string,
+  role: string,
+): Promise<SignInSettingsView> {
+  return answerOf(
+    studioApi.PUT("/api/settings/sign-in/groups/{group}", {
+      params: { path: { group } },
+      body: { role },
+    }),
+  );
+}
+
+export function unmapSignInGroup(group: string): Promise<SignInSettingsView> {
+  return answerOf(
+    studioApi.DELETE("/api/settings/sign-in/groups/{group}", {
+      params: { path: { group } },
+    }),
+  );
 }
 
 export const connectionsQuery = queryOptions({

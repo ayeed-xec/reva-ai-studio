@@ -8,8 +8,12 @@ use std::path::PathBuf;
 use axum::Router;
 use jsonwebtoken::jwk::JwkSet;
 use serde::Deserialize;
+use sqlx::PgPool;
 use studio_auth::config::{IdentityConfig, OidcConfig};
+use studio_auth::groups::{self, AcceptedDomains, SignInRules};
 use studio_auth::http::{AuthState, routes};
+use studio_auth::roles::RoleKey;
+use studio_auth::user::UserId;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -85,4 +89,39 @@ pub fn write_file(contents: &str, mode: u32) -> TestResult<PathBuf> {
     fs::write(&path, contents)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
     Ok(path)
+}
+
+pub async fn settings_admin(pool: &PgPool) -> TestResult<UserId> {
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, 'Fixture settings admin')")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(UserId::from_uuid(id))
+}
+
+pub async fn save_rules(pool: &PgPool, domains: &[&str], default_role: &str) -> TestResult {
+    let by = settings_admin(pool).await?;
+    let rules = SignInRules {
+        accepted_domains: AcceptedDomains::try_from(
+            domains
+                .iter()
+                .map(|domain| (*domain).to_owned())
+                .collect::<Vec<_>>(),
+        )?,
+        default_role: default_role.to_owned(),
+    };
+    groups::save_rules(pool, &rules, by, OffsetDateTime::now_utc()).await?;
+    Ok(())
+}
+
+pub async fn accept_any_email(pool: &PgPool) -> TestResult {
+    save_rules(pool, &[], groups::INFERENCE_ONLY).await
+}
+
+pub async fn map_group(pool: &PgPool, group: &str, role: &str) -> TestResult {
+    let by = settings_admin(pool).await?;
+    let role = RoleKey::try_from(role.to_owned())?;
+    groups::map_group(pool, group, &role, by, OffsetDateTime::now_utc()).await?;
+    Ok(())
 }

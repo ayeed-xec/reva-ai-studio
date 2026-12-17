@@ -14,7 +14,9 @@ use tower::ServiceExt;
 use url::Url;
 
 use crate::support::provider::{FakeProvider, http_client};
-use crate::support::{STUDENT_GROUPS, TestResult, auth_app, id_tokens, oidc_config};
+use crate::support::{
+    STUDENT_GROUPS, TestResult, accept_any_email, auth_app, id_tokens, oidc_config,
+};
 
 struct SignInStarted {
     cookie: String,
@@ -22,6 +24,7 @@ struct SignInStarted {
 }
 
 async fn oidc_app(pool: PgPool, provider: &FakeProvider) -> TestResult<Router> {
+    accept_any_email(&pool).await?;
     let config = oidc_config(&provider.issuer, STUDENT_GROUPS)?;
     let client = OidcClient::discover(
         &config,

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use studio_auth::config::{IdentityConfig, LocalAccountConfig};
 use studio_auth::error::AuthError;
-use studio_auth::groups::{Admission, GroupMap};
+use studio_auth::groups::{self, Admission, GroupMap};
 use studio_auth::http::{AuthState, SignInMethod};
 use studio_auth::local::NewLocalAccount;
 use studio_auth::oidc::{OidcClient, OidcError};
@@ -175,11 +175,18 @@ async fn check_groups(pool: &PgPool, groups: &GroupMap) -> Result<(), IdentityEr
 }
 
 async fn release_directory_roles(pool: &PgPool, now: OffsetDateTime) -> Result<(), IdentityError> {
+    if groups::stored_groups(pool)
+        .await
+        .map_err(RoleError::from)?
+        .is_some()
+    {
+        return Ok(());
+    }
     let released = roles::release_directory_roles(pool, now).await?;
     if released > 0 {
         tracing::info!(
             released,
-            "identity.groups is not set, so roles once given by directory groups are now managed in the studio"
+            "no directory group is mapped to a role, so roles once given by directory groups are now managed in the studio"
         );
     }
     Ok(())
