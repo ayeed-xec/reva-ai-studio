@@ -5,7 +5,7 @@ import { Api, daysAhead, localInput, loner, mentor, menuOf, needState, saveState
 const labTitle = 'Journey regression lab';
 const student = () => students()[0];
 
-test('student signs in and sees the seven-entry menu', async (t) => {
+test('student signs in and sees the learning pages first, then every other page they may open', async (t) => {
   await withPage(student(), t, async (page) => {
     const menu = await menuOf(page);
     assert.deepEqual(menu.main, [
@@ -16,6 +16,7 @@ test('student signs in and sees the seven-entry menu', async (t) => {
       'Practice requests',
       'AI chat',
       'My account',
+      'AI models',
     ]);
     assert.deepEqual(menu.advanced, []);
   });

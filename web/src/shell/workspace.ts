@@ -87,6 +87,27 @@ function linkOf(item: MenuItem, entries: ReadonlyMap<string, Entry>): WorkspaceL
   };
 }
 
+function menuFor(roles: readonly string[], open: ReadonlyMap<string, Entry>): readonly MenuItem[] {
+  const own = menus[menuRoleOf(roles)];
+  const placed = new Set(own.flatMap((item) => item.pages.map((page) => page.path)));
+  const labels = new Set(own.map((item) => item.label));
+  const others: MenuItem[] = [];
+  for (const item of Object.values(menus).flat()) {
+    const pages = item.pages.filter((page) => open.has(page.path) && !placed.has(page.path));
+    const [first] = pages;
+    if (first === undefined) {
+      continue;
+    }
+    for (const page of pages) {
+      placed.add(page.path);
+    }
+    const label = pages.length === 1 || labels.has(item.label) ? first.label : item.label;
+    labels.add(label);
+    others.push({ ...item, label, pages });
+  }
+  return [...own, ...others];
+}
+
 export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]): Workspace {
   const icons = new Map(plugins.flatMap((plugin) => plugin.nav.map((item) => [linkKey(plugin.id, item.path), item.icon])));
   const off = new Set(nav.off ?? []);
@@ -106,7 +127,7 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
   const hasHome = served.some((entry) => entry.plugin === 'home');
   const entries = hasHome && plugins.some((plugin) => plugin.id === accountEntry.plugin) ? [...served, accountEntry] : served;
   const byPath = new Map(entries.map((entry) => [entry.path, entry]));
-  const menu = menus[menuRoleOf(nav.person.roles)];
+  const menu = menuFor(nav.person.roles, byPath);
   const groups: (string | null)[] = [null, advancedGroup];
   const sections = groups
     .map((title) => ({

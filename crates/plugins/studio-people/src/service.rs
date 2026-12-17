@@ -1,6 +1,5 @@
 use sqlx::PgPool;
 use sqlx::error::DatabaseError;
-use studio_auth::persona::Persona;
 use studio_auth::roles::{self, Actor, Holders, NewAssignment, RoleError};
 use studio_auth::service as accounts;
 use studio_auth::user::UserId;
@@ -17,7 +16,7 @@ use crate::plan::{RosterReport, plan};
 use crate::roster;
 use crate::store::{self, CohortRow};
 use crate::teachers::{TeacherDraft, Teachers, TeachingRole};
-use crate::{IMPORT_ROSTER, VIEW_ROSTER};
+use crate::{IMPORT_ROSTER, TEACH, VIEW_ROSTER};
 
 pub(crate) async fn people(
     pool: &PgPool,
@@ -57,10 +56,11 @@ pub(crate) async fn set_disabled(
 }
 
 pub(crate) async fn faculty(pool: &PgPool) -> Result<Vec<FacultyMember>, PeopleError> {
+    let teaching = accounts::roles_granting(pool, TEACH).await?;
     Ok(accounts::users(pool)
         .await?
         .into_iter()
-        .filter(|user| user.holds(Persona::Faculty))
+        .filter(|user| user.holds_any(&teaching))
         .map(|user| FacultyMember {
             id: user.id.as_uuid(),
             display_name: user.display_name,
@@ -184,7 +184,9 @@ pub(crate) async fn assign_teacher(
         .into_iter()
         .find(|user| user.id.as_uuid() == person)
         .ok_or(PeopleError::PersonNotFound(person))?;
-    if draft.role == TeachingRole::Teacher && !user.holds(Persona::Faculty) {
+    if draft.role == TeachingRole::Teacher
+        && !user.holds_any(&accounts::roles_granting(pool, TEACH).await?)
+    {
         return Err(PeopleError::NotFaculty(user.display_name));
     }
     let assignment = NewAssignment {

@@ -220,3 +220,44 @@ async fn a_teacher_becomes_a_lead_with_one_role_on_the_lab() -> TestResult {
     assert_eq!(titles(&team, "team", "role"), ["lead", "lead"]);
     Ok(())
 }
+
+async fn hold_mentor_role(pool: &sqlx::PgPool, person: Uuid) -> TestResult {
+    let role = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO roles (id, key, name, description, scope) VALUES ($1, 'mtech_mentor', 'M.Tech mentor', 'Mentors M.Tech students.', 'global')",
+    )
+    .bind(role)
+    .execute(pool)
+    .await?;
+    sqlx::query("INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'people.teach')")
+        .bind(role)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, source) VALUES ($1, $2, $3, 'global', 'admin')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(person)
+    .bind(role)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_custom_role_that_may_teach_joins_a_lab_team() -> TestResult {
+    let host = Host::start().await?;
+    let asha = host.sign_in(Persona::Faculty, "Asha Rao").await?;
+    let meera = host.sign_in(Persona::Student, "Meera Iyer").await?;
+    let diya = host.sign_in(Persona::Student, "Diya Patel").await?;
+    let lab = host.create_lab(&asha, "G22").await?;
+    hold_mentor_role(host.pool(), meera.id).await?;
+
+    let mentor = host.add_to_team(&asha, &lab, &meera, "teacher").await?;
+    let student = host.add_to_team(&asha, &lab, &diya, "teacher").await?;
+
+    assert!(mentor.status.is_success(), "{}", mentor.body);
+    assert_eq!(student.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(student.body["code"], "not_faculty");
+    Ok(())
+}

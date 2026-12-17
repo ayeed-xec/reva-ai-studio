@@ -4,6 +4,7 @@ use studio_auth::persona::Persona::{Admin, Faculty, Student};
 use studio_plugin::Clock;
 use time::Duration;
 use time::format_description::well_known::Rfc3339;
+use uuid::Uuid;
 
 use crate::support::{Answer, Host, Session, TestResult, roster};
 
@@ -323,5 +324,57 @@ async fn an_elective_batch_needs_no_programme() -> TestResult {
 
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
     assert_eq!(created.json()?["programme"], Value::Null);
+    Ok(())
+}
+
+async fn hold_mentor_role(pool: &sqlx::PgPool, person: Uuid) -> TestResult {
+    let role = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO roles (id, key, name, description, scope) VALUES ($1, 'mtech_mentor', 'M.Tech mentor', 'Mentors M.Tech students.', 'global')",
+    )
+    .bind(role)
+    .execute(pool)
+    .await?;
+    sqlx::query("INSERT INTO role_permissions (role_id, permission) VALUES ($1, 'people.teach')")
+        .bind(role)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "INSERT INTO role_assignments (id, user_id, role_id, scope, source) VALUES ($1, $2, $3, 'global', 'admin')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(person)
+    .bind(role)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_custom_role_that_may_teach_joins_a_batch_team_and_the_mentor_list() -> TestResult {
+    let host = Host::start().await?;
+    let admin = host.sign_in(Admin, "Fixture Admin").await?;
+    let meera = host.sign_in(Student, "Meera Iyer").await?;
+    let diya = host.sign_in(Student, "Diya Patel").await?;
+    let batch = host.create_batch(&admin, "M.Tech Batch 1").await?;
+    hold_mentor_role(host.pool(), meera.user_id).await?;
+
+    give(&host, &admin, &batch, &meera, &json!({ "role": "teacher" })).await?;
+    let refused = host
+        .send(
+            Some(&admin),
+            Method::PUT,
+            &format!("/api/people/cohorts/{batch}/faculty/{}", diya.user_id),
+            Some(&json!({ "role": "teacher" })),
+        )
+        .await?;
+    let mentors = host
+        .send(Some(&admin), Method::GET, "/api/people/faculty", None)
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused.json()?["code"], "not_faculty");
+    assert!(mentors.text.contains("Meera Iyer"), "{}", mentors.text);
+    assert!(!mentors.text.contains("Diya Patel"), "{}", mentors.text);
     Ok(())
 }

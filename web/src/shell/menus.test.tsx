@@ -67,28 +67,51 @@ function everything(roles: string[], off: string[] = ['researcher']): ShellNav {
   };
 }
 
+function pathsOf(nav: ShellNav) {
+  return buildWorkspace(nav, plugins).sections.flatMap((section) =>
+    section.links.flatMap((link) => link.pages.map((page) => page.path)),
+  );
+}
+
 function menuOf(nav: ShellNav) {
   return buildWorkspace(nav, plugins).sections.map((section) => [section.title, section.links.map((link) => link.label)]);
 }
 
 describe('role menus', () => {
-  it('gives_a_student_their_learning_menu', () => {
-    expect(menuOf(everything(['Student']))).toEqual([
-      [null, ['Home', 'My labs', 'My notebooks', 'My grades', 'AI chat', 'My account']],
+  it('puts_a_students_learning_pages_first', () => {
+    expect(menuOf(everything(['Student']))[0]?.[1]?.slice(0, 6)).toEqual([
+      'Home',
+      'My labs',
+      'My notebooks',
+      'My grades',
+      'AI chat',
+      'My account',
     ]);
   });
 
-  it('gives_a_mentor_their_teaching_menu', () => {
-    expect(menuOf(everything(['Faculty']))).toEqual([
-      [null, ['Home', 'My batches', 'My labs', 'Grading', 'Reports', 'My account']],
+  it('puts_a_mentors_teaching_pages_first', () => {
+    expect(menuOf(everything(['Faculty']))[0]?.[1]?.slice(0, 6)).toEqual([
+      'Home',
+      'My batches',
+      'My labs',
+      'Grading',
+      'Reports',
+      'My account',
     ]);
   });
 
-  it('gives_an_admin_the_running_menu_with_advanced_tools_apart', () => {
-    expect(menuOf(everything(['Admin']))).toEqual([
-      [null, ['Overview', 'Approvals', 'People and batches', 'AI models', 'Reports', 'Settings', 'Audit log']],
-      ['Advanced', ['Cluster console', 'Role permissions', 'Connections', 'Features']],
+  it('puts_an_admins_running_pages_first_with_advanced_tools_apart', () => {
+    const [main, advanced] = menuOf(everything(['Admin']));
+    expect(main?.[1]?.slice(0, 7)).toEqual([
+      'Overview',
+      'Approvals',
+      'People and batches',
+      'AI models',
+      'Reports',
+      'Settings',
+      'Audit log',
     ]);
+    expect(advanced).toEqual(['Advanced', ['Cluster console', 'Role permissions', 'Connections', 'Features']]);
   });
 
   it('joins_merged_pages_as_tabs', () => {
@@ -113,14 +136,17 @@ describe('role menus', () => {
     ]);
   });
 
-  it('keeps_keys_models_usage_datasets_and_fine_tuning_away_from_students_and_mentors', () => {
-    const hidden = ['/access-keys', '/models', '/usage', '/datasets', '/finetune'];
-    for (const roles of [['Student'], ['Faculty']]) {
-      const paths = buildWorkspace(everything(roles), plugins).sections.flatMap((section) =>
-        section.links.flatMap((link) => link.pages.map((page) => page.path)),
-      );
-      expect(paths.filter((path) => hidden.includes(path))).toEqual([]);
+  it('lists_every_page_a_person_may_open_whatever_their_role', () => {
+    const admin = pathsOf(everything(['Admin'])).sort();
+    for (const roles of [['Student'], ['Faculty'], ['Lab coordinator']]) {
+      expect(pathsOf(everything(roles)).sort()).toEqual(admin);
     }
+    expect(admin).toEqual(expect.arrayContaining(['/labs', '/teaching/labs', '/admin/library', '/access-keys']));
+  });
+
+  it('lists_each_page_once', () => {
+    const paths = pathsOf(everything(['Admin']));
+    expect(paths).toHaveLength(new Set(paths).size);
   });
 
   it('never_lists_a_removed_page', () => {
@@ -136,7 +162,7 @@ describe('role menus', () => {
 describe('researcher phase', () => {
   it('hides_research_pages_kaggle_and_onedrive_until_it_is_turned_on', () => {
     const off = buildWorkspace(everything(['Researcher']), plugins);
-    expect(off.sections.flatMap((section) => section.links.map((link) => link.label))).toEqual([
+    expect(off.sections.flatMap((section) => section.links.map((link) => link.label)).slice(0, 7)).toEqual([
       'Home',
       'Fine-tune',
       'My notebooks',
@@ -150,7 +176,7 @@ describe('researcher phase', () => {
     expect([...off.off]).toEqual(expect.arrayContaining(['researcher', 'booking', 'queue', 'models', 'kaggle']));
 
     const on = buildWorkspace(everything(['Researcher'], []), plugins);
-    expect(on.sections.flatMap((section) => section.links.map((link) => link.label))).toEqual([
+    expect(on.sections.flatMap((section) => section.links.map((link) => link.label)).slice(0, 10)).toEqual([
       'Home',
       'Book a GPU',
       'Training jobs',

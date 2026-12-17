@@ -352,7 +352,7 @@ async fn enables_kaggle_with_the_default_kaggle_addresses() -> TestResult {
     assert_eq!(ids, ["kaggle"]);
     let kaggle = plugins.first().ok_or("no plugin")?;
     let keys: Vec<&str> = kaggle.policies().iter().map(|field| field.key).collect();
-    assert_eq!(keys, ["kaggle.import", "kaggle.gpu_runs"]);
+    assert_eq!(keys, ["kaggle.import"]);
 
     let host = host(plugins).await?;
     let account = host

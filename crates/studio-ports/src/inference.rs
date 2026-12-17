@@ -18,7 +18,7 @@ use crate::value::{InvalidValue, text_value};
 /// use futures::TryStreamExt;
 /// use studio_ports::fakes::ScriptedInference;
 /// use studio_ports::inference::{
-///     ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, StreamEvent, Tier,
+///     ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, StreamEvent, Thinking, Tier,
 /// };
 ///
 /// # #[tokio::main(flavor = "current_thread")]
@@ -31,6 +31,7 @@ use crate::value::{InvalidValue, text_value};
 ///     model,
 ///     messages: vec![ChatMessage { role: Role::User, content: "Hi".to_owned(), images: Vec::new() }],
 ///     max_tokens: 64.try_into()?,
+///     thinking: Thinking::ModelDefault,
 /// };
 /// let events: Vec<StreamEvent> = backend.chat(Tier::Student, request).await?.try_collect().await?;
 /// assert_eq!(events.len(), 3);
@@ -188,15 +189,34 @@ pub struct ChatMessage {
     pub images: Vec<String>,
 }
 
+/// Whether a reasoning model thinks before it answers.
+///
+/// Thinking is counted against `max_tokens`, so a model that thinks can use
+/// up the limit before it writes any answer.
+///
+/// ```
+/// use studio_ports::inference::Thinking;
+///
+/// assert_ne!(Thinking::Off, Thinking::ModelDefault);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Thinking {
+    /// The request says nothing, so the model does what it was started to do.
+    ModelDefault,
+    /// The model is told to answer without thinking first.
+    Off,
+}
+
 /// A chat completion request.
 ///
 /// ```
-/// use studio_ports::inference::{ChatRequest, ModelId};
+/// use studio_ports::inference::{ChatRequest, ModelId, Thinking};
 ///
 /// let request = ChatRequest {
 ///     model: ModelId::new("student-chat")?,
 ///     messages: Vec::new(),
 ///     max_tokens: 128.try_into()?,
+///     thinking: Thinking::Off,
 /// };
 /// assert_eq!(request.max_tokens.get(), 128);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -209,6 +229,8 @@ pub struct ChatRequest {
     pub messages: Vec<ChatMessage>,
     /// The most tokens the answer may have.
     pub max_tokens: NonZeroU32,
+    /// Whether the model thinks before it answers.
+    pub thinking: Thinking,
 }
 
 /// A text completion request.

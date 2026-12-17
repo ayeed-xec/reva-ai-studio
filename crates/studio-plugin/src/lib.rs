@@ -47,9 +47,7 @@ pub use jobs::{
     IdempotencyKey, InvalidIdempotencyKey, Job, JobFailure, JobHandler, JobQueue, JobQueueError,
 };
 pub use plugin::{NavEntry, Plugin, PluginState, WorkCheck};
-pub use policy::{
-    BatchRule, Features, Persona, Policy, PolicyError, PolicyField, PolicyKind, PolicyOption,
-};
+pub use policy::{BatchRule, Features, Policy, PolicyError, PolicyField, PolicyKind, PolicyOption};
 pub use problem::Problem;
 pub use routes::{Route, Routes};
 

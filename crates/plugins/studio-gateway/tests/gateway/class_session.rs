@@ -114,7 +114,7 @@ async fn an_answer_length_above_the_gateway_maximum_is_refused() -> TestResult {
 
     let refused = lab
         .usage
-        .set_answer_length(session, tokens(9_000)?)
+        .set_answer_length(session, tokens(70_001)?)
         .await
         .err();
 

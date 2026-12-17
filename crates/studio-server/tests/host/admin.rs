@@ -366,7 +366,7 @@ async fn settings_start_at_the_defaults_and_keep_what_an_admin_saves() -> TestRe
     assert_eq!(before["changed"], Value::Null);
     assert_eq!(
         before["ranges"]["student_max_input_tokens"],
-        json!({ "min": 128, "max": 8192 })
+        json!({ "min": 128, "max": 65535 })
     );
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
     assert_eq!(after["settings"], settings(4));
