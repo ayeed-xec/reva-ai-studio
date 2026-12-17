@@ -7,7 +7,7 @@ use futures::{StreamExt, TryStreamExt};
 use super::{Checked, ContractViolation, ensure, expect_failure};
 use crate::inference::{
     ChatMessage, ChatRequest, CompletionRequest, EmbeddingRequest, Finish, InferenceBackend,
-    InferenceError, ModelId, ModelKind, Role, StreamEvent, Tier, TokenStream,
+    InferenceError, ModelId, ModelKind, Role, StreamEvent, Thinking, Tier, TokenStream,
 };
 
 const SHORT_ANSWER: NonZeroU32 = NonZeroU32::MIN.saturating_add(31);
@@ -239,6 +239,7 @@ fn chat_request(model: &ModelId, max_tokens: NonZeroU32) -> ChatRequest {
             images: Vec::new(),
         }],
         max_tokens,
+        thinking: Thinking::ModelDefault,
     }
 }
 

@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
-use studio_ports::inference::{ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, Tier};
+use studio_ports::inference::{
+    ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, Thinking, Tier,
+};
 use tokio::time::Instant;
 
 use crate::support::{MODEL, TestResult, backend, chat, lab_with, question, student, words};
@@ -24,6 +26,7 @@ async fn adds_under_twenty_milliseconds_before_the_first_token() -> TestResult {
             images: Vec::new(),
         }],
         max_tokens: NonZeroU32::new(16).ok_or("max must be positive")?,
+        thinking: Thinking::ModelDefault,
     };
     for _ in 0..20 {
         lab.ask(&student(), &question("Warm the path"), None)

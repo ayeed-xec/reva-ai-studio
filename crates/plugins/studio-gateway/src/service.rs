@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{
     ChatMessage, ChatRequest, Embedding, EmbeddingRequest, InferenceBackend, InferenceError,
-    ModelId, Tier,
+    ModelId, Thinking, Tier,
 };
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
@@ -146,6 +146,7 @@ pub async fn answer(
         model: question.model.clone(),
         messages,
         max_tokens: granted,
+        thinking: Thinking::ModelDefault,
     };
     let tiers = tiers::reachable(caller, lab_token.is_some());
     let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
