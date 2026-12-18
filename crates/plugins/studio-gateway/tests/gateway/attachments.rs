@@ -139,7 +139,7 @@ async fn an_image_link_is_refused_and_never_fetched() -> TestResult {
         let message = refusal(&reply)?;
         assert!(message.contains("does not fetch links"), "{message}");
     }
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.chats().len(), 0);
     Ok(())
 }
 
@@ -172,7 +172,7 @@ async fn images_over_the_caps_are_refused() -> TestResult {
     assert!(message.contains("larger than 1 MiB"), "{message}");
     let message = refusal(&off)?;
     assert!(message.contains("Image input is turned off"), "{message}");
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.chats().len(), 0);
     Ok(())
 }
 
@@ -226,7 +226,7 @@ async fn content_that_is_not_what_it_declares_is_refused() -> TestResult {
     assert!(message.contains("content is a Word document"), "{message}");
     let message = refusal(&broken)?;
     assert!(message.contains("not a base64 data URL"), "{message}");
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.chats().len(), 0);
     Ok(())
 }
 
@@ -255,7 +255,7 @@ async fn a_pdf_reaches_the_model_as_text_labelled_with_its_name() -> TestResult 
         content.contains("stress is proportional to strain"),
         "{content}"
     );
-    assert!(sent[0].messages[0].images.is_empty());
+    assert_eq!(sent[0].messages[0].images.len(), 0);
     Ok(())
 }
 
@@ -339,7 +339,7 @@ async fn an_oversized_or_bomb_word_file_is_refused() -> TestResult {
     assert!(message.contains("contains macros"), "{message}");
     let message = refusal(&oversized)?;
     assert!(message.contains("larger than 1 MiB"), "{message}");
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.chats().len(), 0);
     Ok(())
 }
 
@@ -377,7 +377,7 @@ async fn audio_and_attachments_outside_user_messages_are_refused() -> TestResult
     assert!(message.contains("only user messages"), "{message}");
     let message = refusal(&lab.ask(&student(), &by_id, None).await?)?;
     assert!(message.contains("file_id is not supported"), "{message}");
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.chats().len(), 0);
     Ok(())
 }
 
@@ -407,7 +407,7 @@ async fn a_lab_token_cannot_send_images_or_files() -> TestResult {
         let error = &refused.json()?["error"];
         assert_eq!(error["code"], "attachments_not_allowed_in_lab");
     }
-    assert!(backend.chats().is_empty());
+    assert_eq!(backend.chats().len(), 0);
     Ok(())
 }
 
