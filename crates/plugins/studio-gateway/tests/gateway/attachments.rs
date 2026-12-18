@@ -251,7 +251,10 @@ async fn a_pdf_reaches_the_model_as_text_labelled_with_its_name() -> TestResult 
         content.contains("Attached file \"week3.pdf\" (PDF)."),
         "{content}"
     );
-    assert!(content.contains("stress is proportional to strain"), "{content}");
+    assert!(
+        content.contains("stress is proportional to strain"),
+        "{content}"
+    );
     assert!(sent[0].messages[0].images.is_empty());
     Ok(())
 }
