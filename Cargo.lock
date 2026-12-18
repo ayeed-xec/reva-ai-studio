@@ -2838,21 +2838,17 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
- "calamine",
- "csv",
  "futures",
- "lopdf",
- "quick-xml",
  "serde",
  "serde_json",
  "sqlx",
+ "studio-documents",
  "studio-plugin",
  "studio-ports",
  "time",
  "tokio",
  "tracing",
  "uuid",
- "zip",
 ]
 
 [[package]]
@@ -2960,6 +2956,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "studio-documents"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "calamine",
+ "csv",
+ "lopdf",
+ "quick-xml",
+ "zip",
+]
+
+[[package]]
 name = "studio-extension"
 version = "1.0.0"
 dependencies = [
@@ -3036,6 +3044,7 @@ dependencies = [
  "csv",
  "futures",
  "getrandom 0.3.4",
+ "lopdf",
  "reqwest",
  "serde",
  "serde_json",
@@ -3044,6 +3053,7 @@ dependencies = [
  "studio-auth",
  "studio-cluster",
  "studio-db",
+ "studio-documents",
  "studio-observability",
  "studio-plugin",
  "studio-ports",
@@ -3055,6 +3065,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "zip",
 ]
 
 [[package]]

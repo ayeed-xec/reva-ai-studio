@@ -3,7 +3,6 @@
 mod attachments;
 mod compaction;
 mod conversations;
-mod extract;
 mod http;
 mod notebook;
 mod store;
@@ -162,7 +161,9 @@ impl Plugin for Chat {
                 USE,
                 post(attachments::upload)
                     .layer::<_, Infallible>(Extension(Arc::clone(&self.blobs)))
-                    .layer::<_, Infallible>(DefaultBodyLimit::max(extract::MAX_FILE_BYTES + 1)),
+                    .layer::<_, Infallible>(DefaultBodyLimit::max(
+                        studio_documents::MAX_FILE_BYTES + 1,
+                    )),
             )
             .route(
                 "/tutoring/batches/{batch}",

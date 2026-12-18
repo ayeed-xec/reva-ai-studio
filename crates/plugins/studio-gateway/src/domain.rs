@@ -17,6 +17,7 @@ const MAX_QUEUE_BUDGET_SECONDS: u32 = 1800;
 const MAX_PROMPT_TOKENS: u32 = 131_072;
 const MAX_COMPLETION_TOKENS: u32 = 70_000;
 const CHARACTERS_PER_TOKEN: u32 = 4;
+pub const TOKENS_PER_IMAGE: u32 = 2_048;
 const PROMPT_MARGIN_DIVISOR: u32 = 4;
 const TOKENS_PER_MESSAGE: u32 = 8;
 pub const LEAST_ANSWER_TOKENS: u32 = 256;
@@ -436,7 +437,8 @@ pub trait Turn {
 
 impl Turn for ChatMessage {
     fn estimated(&self) -> u32 {
-        estimated_tokens(&self.content)
+        let images = u32::try_from(self.images.len()).unwrap_or(u32::MAX);
+        estimated_tokens(&self.content).saturating_add(images.saturating_mul(TOKENS_PER_IMAGE))
     }
 
     fn always_kept(&self) -> bool {

@@ -1,5 +1,6 @@
 mod access;
 mod access_keys;
+mod attachments;
 mod budgets;
 mod class_session;
 mod context;

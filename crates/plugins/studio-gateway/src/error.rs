@@ -76,6 +76,10 @@ pub enum GatewayError {
     )]
     ToolsNotAllowedInLab,
     #[error(
+        "Images and files need a personal access key and are not available on lab tokens. Make a key under AI, Access keys, or send this request as text only."
+    )]
+    AttachmentsNotAllowedInLab,
+    #[error(
         "You already have the most requests allowed at once waiting or running ({limit}). Wait for an answer to finish, then send the next one; try again in {} seconds.", retry_seconds(*retry_after)
     )]
     InFlight { limit: u32, retry_after: Duration },
@@ -237,6 +241,9 @@ impl GatewayError {
             | Self::PromptOverCapWithTools { .. } => (StatusCode::BAD_REQUEST, "prompt_over_cap"),
             Self::ToolsNotEnabled(_) => (StatusCode::BAD_REQUEST, "tool_calling_not_enabled"),
             Self::ToolsNotAllowedInLab => (StatusCode::FORBIDDEN, "tools_not_allowed_in_lab"),
+            Self::AttachmentsNotAllowedInLab => {
+                (StatusCode::FORBIDDEN, "attachments_not_allowed_in_lab")
+            }
             Self::InFlight { .. } => (StatusCode::TOO_MANY_REQUESTS, "request_in_flight"),
             Self::QueueFull { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_full"),
             Self::QueueTimeout { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_timeout"),

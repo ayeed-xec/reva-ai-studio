@@ -8,75 +8,89 @@ use calamine::{Data, Reader, Xlsx, open_workbook_from_rs};
 use quick_xml::events::Event;
 use zip::ZipArchive;
 
-pub(crate) const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
-pub(crate) const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
-pub(crate) const MAX_TEXT_CHARS: usize = 24_000;
-pub(crate) const MAX_PAGES: usize = 30;
-pub(crate) const MAX_SLIDES: usize = 40;
-pub(crate) const MAX_SHEETS: usize = 5;
-pub(crate) const MAX_ROWS: usize = 200;
-pub(crate) const MAX_COLUMNS: usize = 30;
-pub(crate) const MAX_IMAGES: usize = 8;
+pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_TEXT_CHARS: usize = 24_000;
+pub const MAX_PAGES: usize = 30;
+pub const MAX_SLIDES: usize = 40;
+pub const MAX_SHEETS: usize = 5;
+pub const MAX_ROWS: usize = 200;
+pub const MAX_COLUMNS: usize = 30;
+pub const MAX_IMAGES: usize = 8;
 const MAX_ZIP_ENTRIES: usize = 2_000;
 const MAX_ZIP_ENTRY_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_ZIP_TOTAL_BYTES: u64 = 150 * 1024 * 1024;
 const MAX_ZIP_RATIO: u64 = 200;
 const MAX_ZIP_DEPTH: usize = 12;
 const LITTLE_TEXT: usize = 200;
+pub const NO_TEXT: &str =
+    "No text was found in it: it may be a scanned document, and text is not read from page images.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Pdf,
     Png,
     Jpeg,
     Webp,
+    Gif,
     Xlsx,
     Pptx,
+    Docx,
     Csv,
 }
 
 impl Kind {
-    pub(crate) fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             Self::Pdf => "pdf",
             Self::Png => "png",
             Self::Jpeg => "jpeg",
             Self::Webp => "webp",
+            Self::Gif => "gif",
             Self::Xlsx => "xlsx",
             Self::Pptx => "pptx",
+            Self::Docx => "docx",
             Self::Csv => "csv",
         }
     }
 
-    pub(crate) fn parse(key: &str) -> Option<Self> {
+    pub fn parse(key: &str) -> Option<Self> {
         [
             Self::Pdf,
             Self::Png,
             Self::Jpeg,
             Self::Webp,
+            Self::Gif,
             Self::Xlsx,
             Self::Pptx,
+            Self::Docx,
             Self::Csv,
         ]
         .into_iter()
         .find(|kind| kind.key() == key)
     }
 
-    fn label(self) -> &'static str {
+    pub fn is_image(self) -> bool {
+        matches!(self, Self::Png | Self::Jpeg | Self::Webp | Self::Gif)
+    }
+
+    pub fn label(self) -> &'static str {
         match self {
             Self::Pdf => "PDF",
             Self::Png => "PNG image",
             Self::Jpeg => "JPEG image",
             Self::Webp => "WebP image",
+            Self::Gif => "GIF image",
             Self::Xlsx => "Excel workbook",
             Self::Pptx => "PowerPoint deck",
+            Self::Docx => "Word document",
             Self::Csv => "CSV table",
         }
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Refusal {
+pub enum Refusal {
     TooLarge,
     Unsupported,
     Encrypted,
@@ -93,14 +107,14 @@ impl std::fmt::Display for Refusal {
 impl std::error::Error for Refusal {}
 
 impl Refusal {
-    pub(crate) fn message(&self) -> String {
+    pub fn message(&self) -> String {
         match self {
             Self::TooLarge => format!(
                 "The file is larger than {} MB. Attach a smaller file or only the pages you need.",
                 MAX_FILE_BYTES / 1024 / 1024
             ),
             Self::Unsupported => {
-                "Attach a PDF, PNG, JPEG, WebP, Excel (.xlsx), CSV or PowerPoint (.pptx) file."
+                "Attach a PDF, Word (.docx), PNG, JPEG, WebP, GIF, Excel (.xlsx), CSV or PowerPoint (.pptx) file."
                     .to_owned()
             }
             Self::Encrypted => {
@@ -114,25 +128,26 @@ impl Refusal {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Image {
-    pub(crate) mime: &'static str,
-    pub(crate) bytes: Vec<u8>,
+pub struct Image {
+    pub mime: &'static str,
+    pub bytes: Vec<u8>,
 }
 
 impl Image {
-    pub(crate) fn data_url(&self) -> String {
+    pub fn data_url(&self) -> String {
         format!("data:{};base64,{}", self.mime, STANDARD.encode(&self.bytes))
     }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Extracted {
-    pub(crate) text: String,
-    pub(crate) images: Vec<Image>,
-    pub(crate) notes: Vec<String>,
+pub struct Extracted {
+    pub text: String,
+    pub images: Vec<Image>,
+    pub notes: Vec<String>,
+    pub textless: bool,
 }
 
-pub(crate) fn sniff(bytes: &[u8]) -> Result<Kind, Refusal> {
+pub fn sniff(bytes: &[u8]) -> Result<Kind, Refusal> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(Refusal::TooLarge);
     }
@@ -140,6 +155,7 @@ pub(crate) fn sniff(bytes: &[u8]) -> Result<Kind, Refusal> {
         return Ok(match mime {
             "image/png" => Kind::Png,
             "image/jpeg" => Kind::Jpeg,
+            "image/gif" => Kind::Gif,
             _ => Kind::Webp,
         });
     }
@@ -154,6 +170,8 @@ pub(crate) fn sniff(bytes: &[u8]) -> Result<Kind, Refusal> {
             Ok(Kind::Xlsx)
         } else if has("ppt/presentation.xml") {
             Ok(Kind::Pptx)
+        } else if has("word/document.xml") {
+            Ok(Kind::Docx)
         } else {
             Err(Refusal::Unsupported)
         };
@@ -165,9 +183,11 @@ pub(crate) fn sniff(bytes: &[u8]) -> Result<Kind, Refusal> {
     Err(Refusal::Unsupported)
 }
 
-fn image_type(bytes: &[u8]) -> Option<&'static str> {
+pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
     } else if bytes.starts_with(b"\xFF\xD8\xFF") {
         Some("image/jpeg")
     } else if bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
@@ -177,12 +197,12 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn extract(kind: Kind, bytes: &[u8]) -> Result<Extracted, Refusal> {
+pub fn extract(kind: Kind, bytes: &[u8]) -> Result<Extracted, Refusal> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(Refusal::TooLarge);
     }
     let mut extracted = match kind {
-        Kind::Png | Kind::Jpeg | Kind::Webp => image(bytes)?,
+        Kind::Png | Kind::Jpeg | Kind::Webp | Kind::Gif => image(bytes)?,
         Kind::Pdf => pdf(bytes)?,
         Kind::Csv => csv_table(bytes)?,
         Kind::Xlsx => {
@@ -192,6 +212,10 @@ pub(crate) fn extract(kind: Kind, bytes: &[u8]) -> Result<Extracted, Refusal> {
         Kind::Pptx => {
             guard_zip(bytes)?;
             deck(bytes)?
+        }
+        Kind::Docx => {
+            guard_zip(bytes)?;
+            document(bytes)?
         }
     };
     if extracted.text.chars().count() > MAX_TEXT_CHARS {
@@ -203,7 +227,7 @@ pub(crate) fn extract(kind: Kind, bytes: &[u8]) -> Result<Extracted, Refusal> {
     Ok(extracted)
 }
 
-pub(crate) fn describe(kind: Kind, name: &str, extracted: &Extracted) -> String {
+pub fn describe(kind: Kind, name: &str, extracted: &Extracted) -> String {
     let mut text = format!("Attached file \"{name}\" ({}).", kind.label());
     for note in &extracted.notes {
         text.push(' ');
@@ -228,6 +252,7 @@ fn image(bytes: &[u8]) -> Result<Extracted, Refusal> {
             bytes: bytes.to_vec(),
         }],
         notes: Vec::new(),
+        textless: false,
     })
 }
 
@@ -252,11 +277,13 @@ fn pdf(bytes: &[u8]) -> Result<Extracted, Refusal> {
             .notes
             .push(format!("It has {} pages.", pages.len()));
     }
+    extracted.textless = true;
     for (&number, &id) in pages.iter().take(MAX_PAGES) {
         let text = document
             .extract_text_with_limit(&[number], MAX_FILE_BYTES)
             .unwrap_or_default();
         let text = text.trim();
+        extracted.textless &= text.is_empty();
         let _ = write!(extracted.text, "--- Page {number} ---\n{text}\n\n");
         if text.chars().count() < LITTLE_TEXT && extracted.images.len() < MAX_IMAGES {
             let scan = document
@@ -283,6 +310,9 @@ fn pdf(bytes: &[u8]) -> Result<Extracted, Refusal> {
                 );
             }
         }
+    }
+    if extracted.textless {
+        extracted.notes.push(NO_TEXT.to_owned());
     }
     extracted.text = extracted.text.trim_end().to_owned();
     Ok(extracted)
@@ -535,6 +565,26 @@ fn deck(bytes: &[u8]) -> Result<Extracted, Refusal> {
     }
     extracted.text = extracted.text.trim_end().to_owned();
     Ok(extracted)
+}
+
+fn document(bytes: &[u8]) -> Result<Extracted, Refusal> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|error| Refusal::Malformed(error.to_string()))?;
+    if archive
+        .file_names()
+        .flatten()
+        .any(|name| name.to_ascii_lowercase().ends_with("vbaproject.bin"))
+    {
+        return Err(Refusal::Unsafe("it contains macros"));
+    }
+    let xml = read_entry(&mut archive, "word/document.xml")
+        .ok_or_else(|| Refusal::Malformed("the document body is missing".to_owned()))?;
+    Ok(Extracted {
+        text: slide_text(&xml)?,
+        images: Vec::new(),
+        notes: Vec::new(),
+        textless: false,
+    })
 }
 
 fn slide_text(xml: &[u8]) -> Result<String, Refusal> {

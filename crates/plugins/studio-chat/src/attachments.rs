@@ -11,8 +11,8 @@ use studio_ports::blobs::{BlobKey, BlobStore};
 use time::Duration;
 use uuid::Uuid;
 
-use crate::extract::{self, Extracted, Kind, Refusal};
 use crate::store;
+use studio_documents::{self as extract, Extracted, Kind, Refusal};
 
 pub(crate) const MAX_PER_MESSAGE: usize = 5;
 pub(crate) const MAX_PER_CONVERSATION: usize = 10;

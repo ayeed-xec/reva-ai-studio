@@ -22,7 +22,7 @@ export const chatModelsQuery = queryOptions({
 
 export { streamAnswer } from '../../api/stream';
 
-export const attachmentTypes = '.pdf,.png,.jpg,.jpeg,.webp,.xlsx,.csv,.pptx';
+export const attachmentTypes = '.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.xlsx,.csv,.pptx';
 
 export async function uploadAttachment(file: File): Promise<ChatAttachment> {
   const url = new URL('/api/chat/attachments', window.location.origin);

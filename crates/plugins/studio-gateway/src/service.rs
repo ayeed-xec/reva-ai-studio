@@ -44,6 +44,7 @@ pub struct Question {
     pub requested: Option<NonZeroU32>,
     pub thinking: Thinking,
     pub tools: ToolUse,
+    pub attachments: bool,
 }
 
 pub struct Answer {
@@ -87,8 +88,9 @@ pub async fn answer(
     let settings = gateway.settings(pool).await?;
     let mut grant = grant(pool, settings, caller.user(), lab_token, created).await?;
     let uses_tools = tools::uses_tools(&question.messages, &question.tools);
-    if uses_tools && grant.lab.is_some() {
-        return Err(GatewayError::ToolsNotAllowedInLab);
+    let refused = lab_refusal(uses_tools, question.attachments);
+    if let Some(refused) = refused.filter(|_| grant.lab.is_some()) {
+        return Err(refused);
     }
     let key = key_standing(gateway, state, caller, ticket.as_ref(), &mut grant).await?;
     if let Some(lab) = &grant.lab {
@@ -175,6 +177,16 @@ pub async fn answer(
         granted,
         tokens: MeteredStream::new(tokens, Some(admission.permit), draft, admission.waited),
     })
+}
+
+fn lab_refusal(uses_tools: bool, attachments: bool) -> Option<GatewayError> {
+    if uses_tools {
+        Some(GatewayError::ToolsNotAllowedInLab)
+    } else if attachments {
+        Some(GatewayError::AttachmentsNotAllowedInLab)
+    } else {
+        None
+    }
 }
 
 async fn begin(

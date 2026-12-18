@@ -1,8 +1,12 @@
 use std::num::NonZeroU32;
+use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use serde_json::value::RawValue;
+use studio_documents::{Kind, sniff};
 use studio_ports::inference::{
     ChatMessage, ModelId, Role, Thinking, ToolCall, ToolChatMessage, ToolChoice, ToolDefinition,
 };
@@ -13,6 +17,12 @@ use crate::tools::{Limits, MAX_TOOL_NAME_CHARS, ToolUse, schema_bytes, tool_name
 
 const PART_SEPARATOR: &str = "\n";
 const NO_ARGUMENTS: &str = "{}";
+const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const PDF_TYPE: &str = "application/pdf";
+const DOCX_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const MAX_NAME_CHARS: usize = 120;
+const READING_LIMIT: Duration = Duration::from_secs(20);
+static READING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 #[derive(Deserialize)]
 pub struct ChatCompletionBody {
@@ -84,6 +94,37 @@ struct PartBody {
     kind: String,
     #[serde(default)]
     text: Option<String>,
+    #[serde(default)]
+    image_url: Option<ImageUrlBody>,
+    #[serde(default)]
+    file: Option<FileBody>,
+}
+
+#[derive(Deserialize)]
+struct ImageUrlBody {
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct FileBody {
+    #[serde(default)]
+    filename: Option<String>,
+    #[serde(default)]
+    file_data: Option<String>,
+    #[serde(default)]
+    file_id: Option<String>,
+}
+
+#[derive(Default)]
+struct Said {
+    text: String,
+    images: Vec<String>,
+}
+
+#[derive(Default)]
+struct Counted {
+    images: usize,
+    files: usize,
 }
 
 #[derive(Deserialize)]
@@ -139,7 +180,7 @@ fn invalid(message: String) -> GatewayError {
     GatewayError::InvalidRequest(message)
 }
 
-pub fn question(
+pub async fn question(
     body: ChatCompletionBody,
     limits: Limits,
 ) -> Result<(Question, Shape), GatewayError> {
@@ -172,12 +213,11 @@ pub fn question(
     )?;
     let tools = tools(body.tools.unwrap_or_default(), limits)?;
     let choice = choice(body.tool_choice, &tools)?;
-    let messages = body
-        .messages
-        .into_iter()
-        .enumerate()
-        .map(|(index, message)| turn(index, message, limits))
-        .collect::<Result<_, _>>()?;
+    let mut counted = Counted::default();
+    let mut messages = Vec::with_capacity(body.messages.len());
+    for (index, message) in body.messages.into_iter().enumerate() {
+        messages.push(turn(index, message, limits, &mut counted).await?);
+    }
     Ok((
         Question {
             model,
@@ -189,6 +229,7 @@ pub fn question(
                 choice,
                 parallel: body.parallel_tool_calls,
             },
+            attachments: counted.images + counted.files > 0,
         },
         Shape {
             stream: body.stream,
@@ -321,34 +362,43 @@ fn mode_of(mode: &str) -> Option<ToolChoice> {
     }
 }
 
-fn turn(
+async fn turn(
     index: usize,
     message: MessageBody,
     limits: Limits,
+    counted: &mut Counted,
 ) -> Result<ToolChatMessage, GatewayError> {
-    let content = message
-        .content
-        .map(|content| text(index, content))
-        .transpose()?;
-    let said = |role: Role, content: Option<String>| {
+    let from_user = matches!(message.role, Speaker::User);
+    let content = match message.content {
+        None => None,
+        Some(content) => Some(said(index, content, from_user, limits, counted).await?),
+    };
+    let said = |role: Role, content: Option<Said>| {
         content
             .map(|content| {
                 ToolChatMessage::Text(ChatMessage {
                     role,
-                    content,
-                    images: Vec::new(),
+                    content: content.text,
+                    images: content.images,
                 })
             })
             .ok_or_else(|| invalid(format!("messages[{index}] has no content.")))
     };
+    let content_text = |content: Option<Said>| content.map(|said| said.text).unwrap_or_default();
     match message.role {
         Speaker::System | Speaker::Developer => said(Role::System, content),
         Speaker::User => said(Role::User, content),
         Speaker::Assistant => {
             let calls = calls(index, message.tool_calls.unwrap_or_default(), limits)?;
-            let content = content.unwrap_or_default();
+            let content = content_text(content);
             if calls.is_empty() {
-                said(Role::Assistant, Some(content))
+                said(
+                    Role::Assistant,
+                    Some(Said {
+                        text: content,
+                        images: Vec::new(),
+                    }),
+                )
             } else {
                 Ok(ToolChatMessage::Calls { content, calls })
             }
@@ -364,34 +414,207 @@ fn turn(
                 })?;
             Ok(ToolChatMessage::Result {
                 call_id,
-                content: content.unwrap_or_default(),
+                content: content_text(content),
             })
         }
     }
 }
 
-fn text(index: usize, content: ContentBody) -> Result<String, GatewayError> {
+async fn said(
+    index: usize,
+    content: ContentBody,
+    from_user: bool,
+    limits: Limits,
+    counted: &mut Counted,
+) -> Result<Said, GatewayError> {
     let parts = match content {
-        ContentBody::Text(text) => return Ok(text),
+        ContentBody::Text(text) => {
+            return Ok(Said {
+                text,
+                images: Vec::new(),
+            });
+        }
         ContentBody::Parts(parts) => parts,
     };
     let mut texts = Vec::with_capacity(parts.len());
+    let mut images = Vec::new();
     for part in parts {
-        match (part.kind.as_str(), part.text) {
-            ("text" | "input_text" | "output_text", Some(text)) => texts.push(text),
-            ("text" | "input_text" | "output_text", None) => {
+        match part.kind.as_str() {
+            "text" | "input_text" | "output_text" => {
+                texts.push(part.text.ok_or_else(|| {
+                    invalid(format!("messages[{index}] has a text part without text."))
+                })?);
+            }
+            "image_url" | "file" if !from_user => {
                 return Err(invalid(format!(
-                    "messages[{index}] has a text part without text."
+                    "messages[{index}] has a {} part; only user messages may carry images and files.",
+                    part.kind
                 )));
             }
-            (kind, _) => {
+            "image_url" => {
+                counted.images += 1;
+                if counted.images > limits.images {
+                    return Err(too_many_images(limits.images));
+                }
+                images.push(image(index, part.image_url, limits)?);
+            }
+            "file" => {
+                counted.files += 1;
+                texts.push(file(index, part.file, limits).await?);
+            }
+            kind => {
                 return Err(invalid(format!(
-                    "messages[{index}] has a content part of type {kind:?}; this endpoint reads text only. Send the text parts and leave images, audio and files out."
+                    "messages[{index}] has a content part of type {kind:?}, which the gateway does not accept. Send text, images as image_url parts, and PDF or Word files as file parts; audio is not read."
                 )));
             }
         }
     }
-    Ok(texts.join(PART_SEPARATOR))
+    Ok(Said {
+        text: texts.join(PART_SEPARATOR),
+        images,
+    })
+}
+
+fn too_many_images(most: usize) -> GatewayError {
+    if most == 0 {
+        return invalid(
+            "Image input is turned off on this gateway. Send the request as text only.".to_owned(),
+        );
+    }
+    invalid(format!(
+        "The request holds more than {most} images; the gateway accepts at most {most} in one request. Send fewer images, or ask an administrator to raise \"Most images in one API request\"."
+    ))
+}
+
+fn decoded(
+    index: usize,
+    url: &str,
+    most_bytes: usize,
+    what: &str,
+) -> Result<(String, Vec<u8>), GatewayError> {
+    let unreadable = || {
+        invalid(format!(
+            "messages[{index}] has a {what} that is not a base64 data URL; send it as data:<type>;base64,<data>."
+        ))
+    };
+    let (header, data) = url
+        .strip_prefix("data:")
+        .and_then(|rest| rest.split_once(','))
+        .ok_or_else(unreadable)?;
+    let declared = header
+        .strip_suffix(";base64")
+        .ok_or_else(unreadable)?
+        .to_ascii_lowercase();
+    if data.len() / 4 * 3 > most_bytes.saturating_add(3) {
+        return Err(too_large(index, what, most_bytes));
+    }
+    let bytes = STANDARD.decode(data).map_err(|_| unreadable())?;
+    if bytes.len() > most_bytes {
+        return Err(too_large(index, what, most_bytes));
+    }
+    Ok((declared, bytes))
+}
+
+fn too_large(index: usize, what: &str, most_bytes: usize) -> GatewayError {
+    invalid(format!(
+        "messages[{index}] has a {what} larger than {} MiB; send a smaller one.",
+        most_bytes / (1024 * 1024)
+    ))
+}
+
+fn image(index: usize, url: Option<ImageUrlBody>, limits: Limits) -> Result<String, GatewayError> {
+    let url = url.map(|image| image.url).ok_or_else(|| {
+        invalid(format!(
+            "messages[{index}] has an image_url part without a url."
+        ))
+    })?;
+    if !url.starts_with("data:") {
+        return Err(invalid(format!(
+            "messages[{index}] gives an image by link; the gateway does not fetch links. Send the image itself as a data URL: data:image/png;base64,<data>."
+        )));
+    }
+    let (declared, bytes) = decoded(index, &url, limits.image_bytes, "image")?;
+    if !IMAGE_TYPES.contains(&declared.as_str()) {
+        return Err(invalid(format!(
+            "messages[{index}] has an image of type {declared:?}; the gateway accepts PNG, JPEG, WebP and GIF images."
+        )));
+    }
+    if studio_documents::image_type(&bytes) != Some(declared.as_str()) {
+        return Err(invalid(format!(
+            "messages[{index}] has an image declared as {declared} whose content is not a {declared} image."
+        )));
+    }
+    Ok(url)
+}
+
+async fn file(
+    index: usize,
+    file: Option<FileBody>,
+    limits: Limits,
+) -> Result<String, GatewayError> {
+    let file =
+        file.ok_or_else(|| invalid(format!("messages[{index}] has a file part without a file.")))?;
+    let Some(data) = file.file_data else {
+        return Err(invalid(format!(
+            "messages[{index}] has a file without file_data{}; the gateway keeps no uploaded files, so send the file itself as a data URL.",
+            if file.file_id.is_some() {
+                " (file_id is not supported)"
+            } else {
+                ""
+            }
+        )));
+    };
+    let name = file_name(file.filename.as_deref());
+    let (declared, bytes) = decoded(index, &data, limits.file_bytes, "file")?;
+    let Ok(kind @ (Kind::Pdf | Kind::Docx)) = sniff(&bytes) else {
+        return Err(invalid(format!(
+            "messages[{index}] has the file {name:?}, which is not a PDF or Word (.docx) file. The gateway reads text from those two; send images as image_url parts and other files as text."
+        )));
+    };
+    let expected = if kind == Kind::Pdf {
+        PDF_TYPE
+    } else {
+        DOCX_TYPE
+    };
+    if declared != expected {
+        return Err(invalid(format!(
+            "messages[{index}] has the file {name:?} declared as {declared} whose content is a {}.",
+            kind.label()
+        )));
+    }
+    let extracted = tokio::time::timeout(READING_LIMIT, async {
+        let _turn = READING.acquire().await.ok();
+        tokio::task::spawn_blocking(move || studio_documents::extract(kind, &bytes)).await
+    })
+    .await
+    .map_err(|_| {
+        invalid(format!(
+            "messages[{index}]: reading the file {name:?} took too long. Send fewer pages, or its text."
+        ))
+    })?
+    .map_err(|_| invalid(format!("messages[{index}]: the file {name:?} could not be read.")))?
+    .map_err(|refusal| invalid(format!("messages[{index}] has the file {name:?}: {}", refusal.message())))?;
+    if extracted.textless || extracted.text.trim().is_empty() {
+        return Err(invalid(format!(
+            "messages[{index}] has the file {name:?}, in which no text was found. It may be a scanned document; the gateway does not read text from page images, so send the pages as images instead."
+        )));
+    }
+    Ok(studio_documents::describe(kind, &name, &extracted))
+}
+
+fn file_name(name: Option<&str>) -> String {
+    let cleaned: String = name
+        .unwrap_or_default()
+        .chars()
+        .filter(|character| !character.is_control() && *character != '"')
+        .take(MAX_NAME_CHARS)
+        .collect();
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        "attachment".to_owned()
+    } else {
+        cleaned.to_owned()
+    }
 }
 
 fn calls(index: usize, made: Vec<CallBody>, limits: Limits) -> Result<Vec<ToolCall>, GatewayError> {

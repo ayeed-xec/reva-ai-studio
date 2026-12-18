@@ -356,7 +356,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
                 multiple
                 accept={attachmentTypes}
                 disabled={uploading || chat.answering}
-                title="PDF, images, Excel, CSV, PowerPoint; up to 20 MB each"
+                title="PDF, Word, images, Excel, CSV, PowerPoint; up to 20 MB each"
                 onChange={(event) => {
                   void attach(event);
                 }}
