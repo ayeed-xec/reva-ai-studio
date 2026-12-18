@@ -11,6 +11,7 @@ use std::num::NonZeroU32;
 
 use futures::stream::BoxStream;
 use thiserror::Error;
+use uuid::Uuid;
 
 use super::{
     ChatMessage, Finish, FinishReason, InferenceError, ModelId, StreamEvent, Thinking, Usage,
@@ -140,6 +141,7 @@ impl ToolChatMessage {
 ///     tools: Vec::new(),
 ///     tool_choice: Some(ToolChoice::Auto),
 ///     parallel_tool_calls: None,
+///     user: None,
 /// };
 /// assert!(request.tools.is_empty());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -160,6 +162,9 @@ pub struct ToolChatRequest {
     pub tool_choice: Option<ToolChoice>,
     /// Whether the model may make several calls in one answer; `None` leaves it to the model server.
     pub parallel_tool_calls: Option<bool>,
+    /// The person asking, so the router sends each person's requests to the same engine;
+    /// `None` for work that no person asked for.
+    pub user: Option<Uuid>,
 }
 
 /// A piece of one tool call, as the model writes it.

@@ -65,6 +65,7 @@ async fn warm_up(gateway: &Gateway, state: &PluginState) -> Result<(), GatewayEr
             }],
             max_tokens: NonZeroU32::MIN,
             thinking: Thinking::ModelDefault,
+            user: None,
         };
         let answer = within(gateway.inference.chat(Tier::Student, request)).await??;
         within(answer.try_collect::<Vec<_>>()).await??;

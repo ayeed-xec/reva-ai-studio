@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use futures::StreamExt;
-use studio_plugin::{PluginState, PolicyField};
+use studio_plugin::{PluginState, PolicyField, UserId};
 use studio_ports::inference::{
     ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, Thinking, Tier, ToolCall,
     ToolChatMessage, ToolChatRequest, ToolChoice, ToolDefinition, ToolStreamEvent, ToolTokenStream,
@@ -188,6 +188,7 @@ impl Ask {
         max_tokens: NonZeroU32,
         tools: ToolUse,
         uses_tools: bool,
+        thinking: Thinking,
     ) -> Self {
         if uses_tools {
             let offered = !tools.tools.is_empty();
@@ -195,17 +196,19 @@ impl Ask {
                 model,
                 messages,
                 max_tokens,
-                thinking: Thinking::ModelDefault,
+                thinking,
                 tool_choice: tools.choice.filter(|_| offered),
                 parallel_tool_calls: tools.parallel.filter(|_| offered),
                 tools: tools.tools,
+                user: None,
             });
         }
         Self::Plain(ChatRequest {
             model,
             messages: messages.into_iter().filter_map(plain).collect(),
             max_tokens,
-            thinking: Thinking::ModelDefault,
+            thinking,
+            user: None,
         })
     }
 
@@ -220,14 +223,21 @@ impl Ask {
         self,
         engine: &dyn InferenceBackend,
         tier: Tier,
+        user: UserId,
     ) -> Result<ToolTokenStream, GatewayError> {
         match self {
-            Self::Plain(request) => Ok(engine
-                .chat(tier, request)
-                .await?
-                .map(|event| event.map(ToolStreamEvent::from))
-                .boxed()),
-            Self::Tools(request) => Ok(engine.chat_with_tools(tier, request).await?),
+            Self::Plain(mut request) => {
+                request.user = Some(user.as_uuid());
+                Ok(engine
+                    .chat(tier, request)
+                    .await?
+                    .map(|event| event.map(ToolStreamEvent::from))
+                    .boxed())
+            }
+            Self::Tools(mut request) => {
+                request.user = Some(user.as_uuid());
+                Ok(engine.chat_with_tools(tier, request).await?)
+            }
         }
     }
 }

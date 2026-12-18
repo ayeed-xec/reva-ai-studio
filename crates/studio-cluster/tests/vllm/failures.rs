@@ -17,6 +17,7 @@ fn embedding_request(model_name: &str) -> TestResult<EmbeddingRequest> {
     Ok(EmbeddingRequest {
         model: model(model_name)?,
         inputs: vec!["A notebook keeps code and results together.".to_owned()],
+        user: None,
     })
 }
 

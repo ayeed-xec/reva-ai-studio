@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{
-    Embedding, EmbeddingRequest, InferenceBackend, InferenceError, ModelId, ModelKind, Tier,
-    ToolChatMessage, ToolStreamEvent, ToolTokenStream,
+    Embedding, EmbeddingRequest, InferenceBackend, InferenceError, ModelId, ModelKind, Thinking,
+    Tier, ToolChatMessage, ToolStreamEvent, ToolTokenStream,
 };
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
@@ -42,6 +42,7 @@ pub struct Question {
     pub model: ModelId,
     pub messages: Vec<ToolChatMessage>,
     pub requested: Option<NonZeroU32>,
+    pub thinking: Thinking,
     pub tools: ToolUse,
 }
 
@@ -159,6 +160,7 @@ pub async fn answer(
         granted,
         question.tools,
         uses_tools,
+        question.thinking,
     );
     let tokens = match begin(gateway, private, tiers, ask, &mut draft).await {
         Ok(tokens) => tokens,
@@ -184,11 +186,11 @@ async fn begin(
 ) -> Result<ToolTokenStream, GatewayError> {
     let started = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
         if let Some(engine) = private {
-            return ask.send(&*engine, Tier::Researcher).await;
+            return ask.send(&*engine, Tier::Researcher, draft.user).await;
         }
         let tier = tiers::serving(&*gateway.inference, tiers, ask.model()).await?;
         draft.tier = Some(tier);
-        ask.send(&*gateway.inference, tier).await
+        ask.send(&*gateway.inference, tier, draft.user).await
     })
     .await;
     started
@@ -316,6 +318,7 @@ pub async fn embed(
     let request = EmbeddingRequest {
         model: ask.model.clone(),
         inputs: ask.inputs,
+        user: Some(caller.user().as_uuid()),
     };
     let answered = tokio::time::timeout(UPSTREAM_START_LIMIT, async {
         let tier = tiers::embedding_tier(&*gateway.inference, tiers, &request.model).await?;

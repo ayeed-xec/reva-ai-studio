@@ -683,6 +683,7 @@ async fn answer(
                     messages,
                     max_tokens: MAX_TOKENS,
                     thinking: Thinking::Off,
+                    user: None,
                 },
             },
         )

@@ -100,6 +100,9 @@ fn template_kwargs(thinking: Thinking) -> Option<TemplateKwargs> {
         Thinking::Off => Some(TemplateKwargs {
             enable_thinking: false,
         }),
+        Thinking::On => Some(TemplateKwargs {
+            enable_thinking: true,
+        }),
     }
 }
 
@@ -494,7 +497,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_studio_chat_request_goes_out_with_thinking_off_and_its_answer_limit()
+    fn thinking_goes_out_as_the_enable_thinking_template_kwarg_only_when_asked()
     -> Result<(), Box<dyn std::error::Error>> {
         let request = |thinking| -> Result<ChatRequest, Box<dyn std::error::Error>> {
             Ok(ChatRequest {
@@ -506,11 +509,13 @@ mod tests {
                 }],
                 max_tokens: 4096.try_into()?,
                 thinking,
+                user: None,
             })
         };
 
         let studio = serde_json::to_value(ChatBody::from(&request(Thinking::Off)?))?;
         let api = serde_json::to_value(ChatBody::from(&request(Thinking::ModelDefault)?))?;
+        let thinking = serde_json::to_value(ChatBody::from(&request(Thinking::On)?))?;
 
         assert_eq!(studio["max_tokens"], 4096);
         assert_eq!(
@@ -518,6 +523,10 @@ mod tests {
             serde_json::json!({ "enable_thinking": false })
         );
         assert_eq!(api.get("chat_template_kwargs"), None);
+        assert_eq!(
+            thinking["chat_template_kwargs"],
+            serde_json::json!({ "enable_thinking": true })
+        );
         Ok(())
     }
 

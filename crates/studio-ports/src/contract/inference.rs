@@ -158,6 +158,7 @@ async fn chat_that_may_use_tools_ends_with_one_finish(
         tools: Vec::new(),
         tool_choice: None,
         parallel_tool_calls: None,
+        user: None,
     };
     let stream = backend
         .chat_with_tools(fixture.tier, request)
@@ -194,6 +195,7 @@ async fn completion_respects_max_tokens(
         model: fixture.chat_model.clone(),
         prompt: "Count from one to twenty:".to_owned(),
         max_tokens: NonZeroU32::MIN,
+        user: None,
     };
     let stream = backend
         .complete(fixture.tier, request)
@@ -219,6 +221,7 @@ async fn embeddings_match_inputs(
             "GPUs run many threads at once.".to_owned(),
             "A notebook keeps code and results together.".to_owned(),
         ],
+        user: None,
     };
     let embeddings = backend
         .embed(fixture.tier, request)
@@ -287,6 +290,7 @@ fn chat_request(model: &ModelId, max_tokens: NonZeroU32) -> ChatRequest {
         }],
         max_tokens,
         thinking: Thinking::ModelDefault,
+        user: None,
     }
 }
 

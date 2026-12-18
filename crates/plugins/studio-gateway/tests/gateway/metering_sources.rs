@@ -36,6 +36,7 @@ pub async fn chat_page(lab: &Lab, user: Uuid, text: &str, max: u32) -> Result<u3
                     }],
                     max_tokens: NonZeroU32::new(max).ok_or("max must be positive")?,
                     thinking: Thinking::Off,
+                    user: None,
                 },
             },
         )

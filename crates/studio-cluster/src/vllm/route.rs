@@ -3,9 +3,11 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use reqwest::{Client, RequestBuilder, StatusCode};
+use sha2::{Digest, Sha256};
 use studio_ports::inference::{InferenceError, ModelId, ModelInfo, ModelKind, Tier};
 use studio_ports::value::SecretText;
 use url::Url;
+use uuid::Uuid;
 
 use super::config::{RouterSetupError, TierRoute, api_base, tier_name};
 use super::wire::ModelList;
@@ -27,6 +29,18 @@ impl Operation {
             Self::Embedding => "embeddings",
         }
     }
+}
+
+pub(super) const SESSION_HEADER: &str = "x-user-id";
+const SESSION_DOMAIN: &[u8] = b"reva-ai-studio router session\0";
+const SESSION_BYTES: usize = 16;
+
+pub(super) fn session_key(user: Uuid) -> String {
+    let digest = Sha256::new()
+        .chain_update(SESSION_DOMAIN)
+        .chain_update(user.as_bytes())
+        .finalize();
+    hex::encode(&digest[..SESSION_BYTES])
 }
 
 const EMBEDDER_FAMILIES: [&str; 6] = [
@@ -81,14 +95,23 @@ impl Route {
         })
     }
 
-    pub(super) fn request(&self, http: &Client, operation: Operation) -> RequestBuilder {
+    pub(super) fn request(
+        &self,
+        http: &Client,
+        operation: Operation,
+        user: Option<Uuid>,
+    ) -> RequestBuilder {
         let builder = match operation {
             Operation::Models => http.get(self.models.clone()),
             Operation::Chat => http.post(self.chat.clone()),
             Operation::Completion => http.post(self.completions.clone()),
             Operation::Embedding => http.post(self.embeddings.clone()),
         };
-        builder.bearer_auth(self.key.expose())
+        let builder = builder.bearer_auth(self.key.expose());
+        match user {
+            Some(user) => builder.header(SESSION_HEADER, session_key(user)),
+            None => builder,
+        }
     }
 
     pub(super) fn describe(&self, list: ModelList) -> Vec<ModelInfo> {

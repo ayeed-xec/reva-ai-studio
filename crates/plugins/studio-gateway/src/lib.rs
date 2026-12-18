@@ -165,6 +165,7 @@ impl Plugin for Gateway {
         &[
             budget::ENFORCE_BUDGETS,
             budget::RAW_USAGE_DAYS,
+            metering::FIRST_TOKEN_WAIT,
             tools::MAX_TOOLS,
             tools::MAX_TOOL_SCHEMA_KIB,
             tools::MAX_MESSAGES,

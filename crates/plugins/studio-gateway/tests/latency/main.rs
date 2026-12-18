@@ -27,6 +27,7 @@ async fn adds_under_twenty_milliseconds_before_the_first_token() -> TestResult {
         }],
         max_tokens: NonZeroU32::new(16).ok_or("max must be positive")?,
         thinking: Thinking::ModelDefault,
+        user: None,
     };
     for _ in 0..20 {
         lab.ask(&student(), &question("Warm the path"), None)
