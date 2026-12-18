@@ -12,12 +12,13 @@ use studio_booking::reconcile::LastCheck;
 use studio_booking::sessions::SessionTemplate;
 use studio_booking::settings::{BookingConfig, Settings as BookingSettings};
 use studio_cluster::jupyterhub::{HubSetupError, JupyterHub};
-use studio_cluster::kubernetes::{ClusterClient, KubernetesFinetune};
+use studio_cluster::kubernetes::{ClusterClient, KubernetesCards, KubernetesFinetune};
 use studio_cluster::prometheus::{InvalidEndpoint, PrometheusSource};
 use studio_cluster::rancher::RancherClient;
 use studio_cluster::vllm::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute, VllmRouter};
 use studio_clusterops::Clusterops;
 use studio_clusterops::config::{ClusteropsConfig, Console, ConsoleError};
+use studio_compute::cards::CardOps;
 use studio_compute::fakes::InMemoryCompute;
 use studio_compute::finetune::FinetuneSpace;
 use studio_compute::names::Namespace;
@@ -187,6 +188,10 @@ pub enum AdapterError {
     )]
     AidaptivNeedsClusterops,
     #[error(
+        "[[booking.cards]] lists a card that can be lent, which needs the clusterops plugin and its [clusterops] section to reach the cluster"
+    )]
+    CardsNeedClusterops,
+    #[error(
         "[finetune.aidaptiv] needs [booking.aidaptiv] enabled = true and the clusterops plugin, which reach the aiDAPTIV SSD slots"
     )]
     AidaptivJobsNeedSessions,
@@ -244,7 +249,7 @@ pub fn optional_plugins_and_models(
     let mut folders: Arc<dyn NotebookFolders> = Arc::new(NoNotebooks);
     let (grading, booking, finetune) = (wants("grading"), wants("booking"), wants("finetune"));
     let (queue, models) = (wants("queue"), wants("models"));
-    let fine_tuning = cluster_console(
+    let cluster_parts = cluster_console(
         wants("clusterops").then_some(&mut config.clusterops),
         config.booking.as_ref().filter(|_| booking),
         pool,
@@ -288,12 +293,10 @@ pub fn optional_plugins_and_models(
                 })?)?
             }
         };
-        let finetune_space = fine_tuning
-            .as_ref()
-            .map(|aidaptiv| Arc::clone(&aidaptiv.space));
+        let finetune_space = space_of(&cluster_parts);
         let mut sessions = None;
         if booking {
-            let (plugin, template) = booking_plugin(config, ports, pool, &compute, fine_tuning)?;
+            let (plugin, template) = booking_plugin(config, ports, pool, &compute, cluster_parts)?;
             sessions = Some(template);
             plugins.push(Box::new(plugin));
         }
@@ -356,7 +359,7 @@ fn booking_plugin(
     ports: &Ports,
     pool: &PgPool,
     compute: &Arc<dyn ComputeProvider>,
-    aidaptiv: Option<Aidaptiv>,
+    (aidaptiv, cards): ClusterParts,
 ) -> Result<(Booking, SessionTemplate), AdapterError> {
     let settings = required(&mut config.booking, "booking", "booking")?;
     let grants = required(&mut config.grants, "booking", "grants")?;
@@ -370,6 +373,7 @@ fn booking_plugin(
             grants: grant_balance(&grants, pool),
             last_check: Arc::new(LastCheck::default()),
             aidaptiv,
+            cards,
         }),
         template,
     ))
@@ -442,23 +446,42 @@ fn cluster_console(
     secrets: Option<Arc<dyn SecretSource>>,
     plugins: &mut Vec<Box<dyn Plugin>>,
     cluster: &ClusterClients,
-) -> Result<Option<Aidaptiv>, AdapterError> {
+) -> Result<ClusterParts, AdapterError> {
     let wants_aidaptiv = booking.is_some_and(|section| section.aidaptiv.enabled);
+    let wants_cards = booking.is_some_and(|section| section.cards.iter().any(|card| card.lendable));
     let Some(section) = section else {
         return if wants_aidaptiv {
             Err(AdapterError::AidaptivNeedsClusterops)
+        } else if wants_cards {
+            Err(AdapterError::CardsNeedClusterops)
         } else {
-            Ok(None)
+            Ok((None, None))
         };
     };
     let section = required(section, "clusterops", "clusterops")?;
     let fine_tuning = wants_aidaptiv
         .then(|| aidaptiv(&section, pool, cluster))
         .transpose()?;
+    let card_ops = wants_cards.then(|| card_ops(&section)).transpose()?;
     let console = Live::new(Arc::new(console(section, secrets)?));
     plugins.push(Box::new(Clusterops::sharing(console.shared())));
     let _ = cluster.console.set(console);
-    Ok(fine_tuning)
+    Ok((fine_tuning, card_ops))
+}
+
+fn space_of((aidaptiv, _): &ClusterParts) -> Option<Arc<dyn FinetuneSpace>> {
+    aidaptiv
+        .as_ref()
+        .map(|aidaptiv| Arc::clone(&aidaptiv.space))
+}
+
+fn card_ops(section: &ClusteropsConfig) -> Result<Arc<dyn CardOps>, AdapterError> {
+    let token = section.token_file.read().map_err(ConsoleError::from)?;
+    let cluster = ClusterClient::new(&section.api_url, token)?;
+    Ok(Arc::new(KubernetesCards::new(
+        cluster,
+        section.serving.helper_image.clone(),
+    )))
 }
 
 fn console(
@@ -471,6 +494,8 @@ fn console(
         None => console,
     })
 }
+
+type ClusterParts = (Option<Aidaptiv>, Option<Arc<dyn CardOps>>);
 
 type AidaptivClients = (Arc<dyn FinetuneSpace>, Arc<dyn ClusterAccounts>);
 

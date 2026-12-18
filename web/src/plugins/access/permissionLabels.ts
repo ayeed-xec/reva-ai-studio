@@ -61,6 +61,8 @@ export const permissionLabels: Readonly<Record<string, PermissionLabel>> = {
     group: 'GPU booking',
     fullControl: true,
   },
+  'booking.book_card': { label: 'Book a share of a whole GPU card', group: 'GPU booking' },
+  'booking.book_lab_card': { label: 'Book the lab GPU card for a class', group: 'GPU booking' },
   'booking.book_researcher_slice': { label: 'Book a GPU share for research', group: 'GPU booking' },
   'booking.queue_job': { label: 'Use add-ons that queue research jobs', group: 'GPU booking' },
   'compute.research': { label: 'Use research compute: the researcher model and aiDAPTIV sessions on the cluster', group: 'GPU booking' },

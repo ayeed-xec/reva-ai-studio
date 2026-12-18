@@ -166,6 +166,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
                 "admin.configure",
                 "admin.view_audit",
                 "admin.view_backups",
+                "booking.book_card",
                 "booking.manage",
                 "booking.see_sizes",
                 "chat.use",
@@ -245,6 +246,8 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             "faculty",
             RoleScope::Global,
             &[
+                "booking.book_card",
+                "booking.book_lab_card",
                 "booking.see_sizes",
                 "chat.use",
                 "compute.research",
@@ -291,6 +294,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             "management",
             RoleScope::Global,
             &[
+                "booking.book_card",
                 "gateway.use",
                 "insights.view",
                 "insights.weekly_report",
@@ -301,6 +305,7 @@ async fn builtin_roles_keep_todays_permissions(pool: PgPool) -> TestResult {
             "researcher",
             RoleScope::Global,
             &[
+                "booking.book_card",
                 "booking.book_researcher_slice",
                 "booking.queue_job",
                 "booking.see_sizes",

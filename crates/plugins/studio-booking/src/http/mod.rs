@@ -1,4 +1,5 @@
 mod admin;
+mod cards;
 mod holder;
 mod views;
 
@@ -10,7 +11,7 @@ use studio_plugin::{Permission, Routes};
 
 use crate::desk::Desk;
 use crate::domain::names::Pool;
-use crate::{BOOK_RESEARCHER_SLICE, MANAGE, SEE_SIZES};
+use crate::{BOOK_CARD, BOOK_LAB_CARD, BOOK_RESEARCHER_SLICE, MANAGE, SEE_SIZES};
 
 struct HolderPaths {
     board: &'static str,
@@ -36,6 +37,23 @@ pub fn routes(desk: &Arc<Desk>) -> Routes {
     );
     let desk = Extension(Arc::clone(desk));
     routes
+        .route(
+            "/cards/menu",
+            BOOK_CARD,
+            get(cards::menu).layer(desk.clone()),
+        )
+        .route(
+            "/cards/holds",
+            BOOK_CARD,
+            get(cards::mine).post(cards::book).layer(desk.clone()),
+        )
+        .route(
+            "/cards/labs",
+            BOOK_LAB_CARD,
+            post(cards::book_lab).layer(desk.clone()),
+        )
+        .route("/cards/holds/{id}/release", BOOK_CARD, post(cards::release))
+        .route("/cards", MANAGE, get(cards::states).layer(desk.clone()))
         .route("/sizes", SEE_SIZES, get(admin::sizes))
         .route(
             "/allocation",
