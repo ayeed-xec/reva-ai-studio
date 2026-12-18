@@ -500,7 +500,7 @@ mod tests {
             ..seen
         });
         assert_eq!(busy.state, CardState::Draining);
-        assert!(busy.acts.is_empty());
+        assert_eq!(busy.acts.len(), 0);
 
         let idle = step(Observed {
             state: CardState::Draining,
