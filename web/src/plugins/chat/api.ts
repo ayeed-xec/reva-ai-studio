@@ -7,6 +7,7 @@ export type ChatMessage = Schemas['ChatMessage'];
 export type ChatDone = Schemas['ChatDone'];
 export type ChatModel = Schemas['ChatModel'];
 export type ChatAttachment = Schemas['ChatAttachment'];
+export type ChatCompaction = Schemas['ChatCompaction'];
 
 export const classModelsQuery = queryOptions({
   queryKey: ['chat', 'models'],

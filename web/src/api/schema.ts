@@ -5567,6 +5567,7 @@ export interface components {
         };
         Conversation: {
             model: string;
+            conversation_id?: string;
             messages: components["schemas"]["ChatMessage"][];
         };
         ChatMessage: {
@@ -5581,6 +5582,10 @@ export interface components {
             reason: "stop" | "length";
             prompt_tokens: number;
             completion_tokens: number;
+        };
+        ChatCompaction: {
+            turns: number;
+            summary: string;
         };
         ChatFailure: {
             message: string;
@@ -9297,6 +9302,7 @@ export interface components {
             title: string;
             model: string;
             turns: components["schemas"]["SavedChatTurn"][];
+            compaction?: components["schemas"]["ChatCompaction"];
             created_at: string;
             updated_at: string;
         };

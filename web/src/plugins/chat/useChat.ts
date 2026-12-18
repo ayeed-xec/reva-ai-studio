@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { streamAnswer, type ChatAttachment, type ChatMessage } from './api';
+import { streamAnswer, type ChatAttachment, type ChatCompaction, type ChatMessage } from './api';
 
 export type TurnStatus = 'streaming' | 'complete' | 'cut_short' | 'stopped' | 'failed';
 
@@ -12,9 +12,13 @@ export interface Turn {
   failure?: string;
 }
 
+export function answered(turn: Turn) {
+  return turn.status === 'complete' || turn.status === 'cut_short';
+}
+
 function history(turns: readonly Turn[]): ChatMessage[] {
   return turns
-    .filter((turn) => turn.status === 'complete' || turn.status === 'cut_short')
+    .filter(answered)
     .flatMap((turn) => [
       { role: 'user', content: turn.question, attachments: turn.attachments.map((attachment) => attachment.id) },
       { role: 'assistant', content: turn.answer },
@@ -23,13 +27,14 @@ function history(turns: readonly Turn[]): ChatMessage[] {
 
 export function useChat(model: string) {
   const [turns, setTurns] = useState<readonly Turn[]>([]);
+  const [compaction, setCompaction] = useState<ChatCompaction>();
   const controller = useRef<AbortController | null>(null);
 
   function updateLast(change: (turn: Turn) => Turn) {
     setTurns((current) => current.map((turn, index) => (index === current.length - 1 ? change(turn) : turn)));
   }
 
-  async function ask(question: string, attachments: readonly ChatAttachment[]) {
+  async function ask(question: string, attachments: readonly ChatAttachment[], conversation: string | undefined) {
     const abort = new AbortController();
     controller.current = abort;
     const messages: ChatMessage[] = [
@@ -40,6 +45,8 @@ export function useChat(model: string) {
     try {
       const done = await streamAnswer(model, messages, {
         signal: abort.signal,
+        conversation,
+        onCompacted: setCompaction,
         onToken: (text) => {
           updateLast((turn) => ({ ...turn, answer: turn.answer + text }));
         },
@@ -59,19 +66,22 @@ export function useChat(model: string) {
 
   return {
     turns,
+    compaction,
     answering: turns.at(-1)?.status === 'streaming',
-    ask: (question: string, attachments: readonly ChatAttachment[] = []) => {
-      void ask(question, attachments);
+    ask: (question: string, attachments: readonly ChatAttachment[] = [], conversation?: string) => {
+      void ask(question, attachments, conversation);
     },
     stop: () => {
       controller.current?.abort();
     },
     clear: () => {
       setTurns([]);
+      setCompaction(undefined);
     },
-    load: (saved: readonly Turn[]) => {
+    load: (saved: readonly Turn[], summary?: ChatCompaction) => {
       controller.current?.abort();
       setTurns(saved);
+      setCompaction(summary);
     },
   };
 }

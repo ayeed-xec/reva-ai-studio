@@ -5,13 +5,16 @@ type ChatMessage = components['schemas']['ChatMessage'];
 type ChatDone = components['schemas']['ChatDone'];
 type ChatToken = components['schemas']['ChatToken'];
 type ChatFailure = components['schemas']['ChatFailure'];
+type ChatCompaction = components['schemas']['ChatCompaction'];
 
 interface StreamOptions {
   onToken: (text: string) => void;
+  onCompacted?: (compaction: ChatCompaction) => void;
+  conversation?: string | undefined;
   signal: AbortSignal;
 }
 
-function readEvent(block: string, onToken: (text: string) => void): ChatDone | undefined {
+function readEvent(block: string, { onToken, onCompacted }: StreamOptions): ChatDone | undefined {
   let name = 'message';
   const data: string[] = [];
   for (const line of block.split('\n')) {
@@ -26,6 +29,9 @@ function readEvent(block: string, onToken: (text: string) => void): ChatDone | u
     case 'token':
       onToken((JSON.parse(payload) as ChatToken).text);
       return undefined;
+    case 'compacted':
+      onCompacted?.(JSON.parse(payload) as ChatCompaction);
+      return undefined;
     case 'done':
       return JSON.parse(payload) as ChatDone;
     case 'error':
@@ -38,12 +44,13 @@ function readEvent(block: string, onToken: (text: string) => void): ChatDone | u
 export async function streamAnswer(
   model: string,
   messages: readonly ChatMessage[],
-  { onToken, signal }: StreamOptions,
+  options: StreamOptions,
 ): Promise<ChatDone> {
+  const { conversation, signal } = options;
   const response = await fetch(new URL('/api/chat/completions', window.location.origin), {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-    body: JSON.stringify({ model, messages }),
+    body: JSON.stringify({ model, messages, ...(conversation === undefined ? {} : { conversation_id: conversation }) }),
     signal,
   });
   if (!response.ok || response.body === null) {
@@ -60,7 +67,7 @@ export async function streamAnswer(
     buffer += value.replaceAll('\r\n', '\n');
     let end = buffer.indexOf('\n\n');
     while (end !== -1) {
-      const finished = readEvent(buffer.slice(0, end), onToken);
+      const finished = readEvent(buffer.slice(0, end), options);
       if (finished !== undefined) {
         await reader.cancel();
         return finished;

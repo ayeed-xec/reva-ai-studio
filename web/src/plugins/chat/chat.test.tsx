@@ -415,6 +415,82 @@ describe('saved chats', () => {
     expect(within(list).getByRole('button', { name: /What is a tensor\?/ })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('marks_where_an_earlier_chat_was_summarized_and_shows_the_summary_on_request', async () => {
+    const long = {
+      ...saved,
+      turns: [
+        saved.turns[0],
+        { ...saved.turns[0], question: 'And a matrix?', answer: 'A matrix is a tensor with two axes.' },
+      ],
+      compaction: { turns: 1, summary: 'Facts: a tensor is an array with any number of axes.' },
+    };
+    server.use(
+      serveApi('/api/chat/conversations', {
+        conversations: [{ id: saved.id, title: saved.title, model: saved.model, turns: 2, updated_at: saved.updated_at }],
+      }),
+      serveApi(`/api/chat/conversations/${saved.id}`, long),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+
+    await user.click(await screen.findByRole('button', { name: /What is a tensor\?/ }));
+
+    const conversation = await screen.findByRole('list', { name: 'Conversation' });
+    await within(conversation).findByText('A matrix is a tensor with two axes.');
+    const [first, marker, second] = within(conversation).getAllByRole('listitem');
+    expect(first).toHaveTextContent('What is a tensor?');
+    expect(marker).toHaveTextContent(/^Earlier messages summarized\. The model now reads a summary of the first question/);
+    expect(second).toHaveTextContent('And a matrix?');
+    expect(within(conversation).getByText('A tensor is an array with any number of axes.')).toBeVisible();
+    const summary = within(conversation).getByText('Facts: a tensor is an array with any number of axes.');
+    expect(summary).not.toBeVisible();
+    await user.click(within(conversation).getByText(/Earlier messages summarized/));
+    expect(summary).toBeVisible();
+  });
+
+  it('sends_the_saved_chat_with_each_question_and_marks_a_summary_made_while_answering', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      serveApi('/api/chat/conversations', {
+        conversations: [{ id: saved.id, title: saved.title, model: saved.model, turns: 1, updated_at: saved.updated_at }],
+      }),
+      http.post('*/api/chat/conversations', async ({ request }) => {
+        const form = (await request.json()) as { turns: unknown[] };
+        return HttpResponse.json({ ...saved, turns: form.turns }, { status: 201 });
+      }),
+      http.put('*/api/chat/conversations/:id', async ({ request }) => {
+        const form = (await request.json()) as { turns: unknown[] };
+        return HttpResponse.json({ ...saved, turns: form.turns });
+      }),
+      http.post('*/api/chat/completions', async ({ request }) => {
+        bodies.push(await request.json());
+        const events = [
+          ...(bodies.length === 2
+            ? ['event: compacted\ndata: {"turns":1,"summary":"Facts: the first answer."}\n\n']
+            : []),
+          `event: token\ndata: {"text":"Answer ${String(bodies.length)}."}\n\n`,
+          'event: done\ndata: {"reason":"stop","prompt_tokens":4,"completion_tokens":2}\n\n',
+        ];
+        return new HttpResponse(events.join(''), { headers: { 'content-type': 'text/event-stream' } });
+      }),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'First question');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    const conversation = await screen.findByRole('list', { name: 'Conversation' });
+    await within(conversation).findByText('Answer 1.');
+    expect(within(conversation).queryByText(/Earlier messages summarized/)).toBeNull();
+    await expect.poll(() => screen.getByRole('button', { name: /What is a tensor\?/ })).toHaveAttribute('aria-current', 'true');
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Second question');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await within(conversation).findByText('Answer 2.');
+
+    expect(bodies[0]).not.toHaveProperty('conversation_id');
+    expect(bodies[1]).toHaveProperty('conversation_id', saved.id);
+    const items = within(conversation).getAllByRole('listitem');
+    expect(items.map((item) => item.dataset.marker ?? 'turn')).toEqual(['turn', 'summary', 'turn']);
+  });
+
   it('says_how_the_chat_teaches', async () => {
     renderStudio({ plugins, path: '/chat' });
     expect(await screen.findByText('Tutor mode, standard: hints before answers')).toBeInTheDocument();

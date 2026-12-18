@@ -1,11 +1,12 @@
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::{Extension, Json};
-use futures::{Stream, StreamExt};
+use futures::{Stream, StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState, Problem};
 use studio_ports::inference::{
@@ -17,10 +18,13 @@ use uuid::Uuid;
 
 use crate::USE_RESEARCH_MODELS;
 use crate::attachments::{self, Blobs};
+use crate::compaction::{self, COMPACT_AT, SUMMARY_TOKENS, Summary};
+use crate::store;
 use crate::teaching::{Batches, system_prompt};
 
 const MAX_ANSWER_TOKENS: NonZeroU32 = NonZeroU32::MIN.saturating_add(4095);
-const MAX_CONVERSATION_CHARS: usize = 32_000;
+const MAX_CONVERSATION_CHARS: usize = 400_000;
+const SUMMARY_TIME_LIMIT: Duration = Duration::from_secs(120);
 const NOT_REACHABLE: &str = "The model is not reachable right now. Try again in a minute.";
 const NO_MODEL: &str = "No model is available right now. Try again in a minute.";
 const STUDENT_TIER: &[Tier] = &[Tier::Student];
@@ -60,6 +64,8 @@ struct Model {
 pub(crate) struct Conversation {
     #[serde(default)]
     model: Option<String>,
+    #[serde(default, rename = "conversation_id")]
+    saved: Option<Uuid>,
     messages: Vec<Message>,
 }
 
@@ -174,7 +180,7 @@ pub(crate) async fn complete(
     caller: Caller,
     Json(conversation): Json<Conversation>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, axum::Error>>>, Problem> {
-    let (tier, model, vision) = chosen_model(
+    let (tier, model, vision, context) = chosen_model(
         &inference,
         &meter,
         &state,
@@ -182,6 +188,7 @@ pub(crate) async fn complete(
         conversation.model.as_deref(),
     )
     .await?;
+    let saved = conversation.saved;
     let attached = attached(&conversation)?;
     let mut request = chat_request(model, conversation)?;
     let mut characters = 0;
@@ -204,14 +211,16 @@ pub(crate) async fn complete(
             ),
         ));
     }
-    request.messages.insert(
-        0,
-        ChatMessage {
-            role: Role::System,
-            content: system_prompt(&state, &roster, &caller).await?,
-            images: Vec::new(),
-        },
-    );
+    let prompt = system_prompt(&state, &roster, &caller).await?;
+    let asking = Asking {
+        meter: &meter,
+        state: &state,
+        user: caller.user().as_uuid(),
+        tier,
+        model: &request.model,
+    };
+    let (messages, summary) = fitted(&asking, context, saved, &prompt, &request.messages).await;
+    request.messages = messages;
     let answer = meter
         .chat(
             &state,
@@ -223,7 +232,97 @@ pub(crate) async fn complete(
         )
         .await
         .map_err(|error| not_metered(&error))?;
-    Ok(Sse::new(answer.map(|event| sse_event(&event))).keep_alive(KeepAlive::default()))
+    let compacted = summary.map(|summary| Event::default().event("compacted").json_data(summary));
+    Ok(
+        Sse::new(stream::iter(compacted).chain(answer.map(|event| sse_event(&event))))
+            .keep_alive(KeepAlive::default()),
+    )
+}
+
+struct Asking<'a> {
+    meter: &'a Meter,
+    state: &'a PluginState,
+    user: Uuid,
+    tier: Tier,
+    model: &'a ModelId,
+}
+
+async fn fitted(
+    asking: &Asking<'_>,
+    context: Option<NonZeroU32>,
+    saved: Option<Uuid>,
+    prompt: &str,
+    history: &[ChatMessage],
+) -> (Vec<ChatMessage>, Option<Summary>) {
+    let pool = asking.state.db.pool();
+    let setting = asking.state.policy().number(&COMPACT_AT);
+    let limit = compaction::limit(setting, context, MAX_ANSWER_TOKENS);
+    let found = match saved {
+        Some(id) => store::summary(pool, asking.user, id)
+            .await
+            .inspect_err(|error| tracing::warn!(%error, "the chat summary could not be read"))
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    let stored = found.as_ref().and_then(|row| {
+        Some(Summary {
+            turns: u32::try_from(row.summary_turns?).ok()?,
+            text: row.summary.clone()?,
+        })
+    });
+    let step = compaction::plan(prompt, history, stored.as_ref(), limit, found.is_some());
+    let (messages, summary) =
+        compaction::compacted(step, |messages| summarize(asking, messages)).await;
+    if let (Some(summary), Some(id)) = (&summary, saved) {
+        let turns = i32::try_from(summary.turns).unwrap_or(i32::MAX);
+        let kept = store::save_summary(
+            pool,
+            asking.user,
+            id,
+            turns,
+            &summary.text,
+            asking.state.clock.now(),
+        )
+        .await;
+        if let Err(error) = kept {
+            tracing::warn!(%error, "the chat summary could not be saved; it is used for this answer only");
+        }
+    }
+    (messages, summary)
+}
+
+async fn summarize(asking: &Asking<'_>, messages: Vec<ChatMessage>) -> Result<String, String> {
+    let request = ChatRequest {
+        model: asking.model.clone(),
+        messages,
+        max_tokens: SUMMARY_TOKENS,
+        thinking: Thinking::Off,
+    };
+    let written = tokio::time::timeout(SUMMARY_TIME_LIMIT, async {
+        let mut tokens = asking
+            .meter
+            .chat(
+                asking.state,
+                MeteredChat {
+                    user: asking.user,
+                    tier: asking.tier,
+                    request,
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        let mut text = String::new();
+        while let Some(event) = tokens.next().await {
+            match event.map_err(|error| error.to_string())? {
+                StreamEvent::Token(piece) => text.push_str(&piece),
+                StreamEvent::Finished(_) => return Ok(text),
+            }
+        }
+        Err("the summary stopped before it was finished".to_owned())
+    })
+    .await;
+    written.unwrap_or_else(|_| Err("the summary took longer than its time limit".to_owned()))
 }
 
 fn attached(conversation: &Conversation) -> Result<Vec<(usize, Vec<Uuid>)>, Problem> {
@@ -259,7 +358,7 @@ pub(crate) async fn chosen_model(
     state: &PluginState,
     caller: &Caller,
     named: Option<&str>,
-) -> Result<(Tier, ModelId, bool), Problem> {
+) -> Result<(Tier, ModelId, bool, Option<NonZeroU32>), Problem> {
     let mut chat = offered(inference, meter, state, reachable(caller))
         .await?
         .into_iter()
@@ -267,7 +366,7 @@ pub(crate) async fn chosen_model(
     let Some(name) = named else {
         return chat
             .next()
-            .map(|(tier, model)| (tier, model.id, model.vision))
+            .map(|(tier, model)| (tier, model.id, model.vision, model.context_tokens))
             .ok_or_else(|| {
                 Problem::new(
                     StatusCode::SERVICE_UNAVAILABLE,
@@ -284,7 +383,7 @@ pub(crate) async fn chosen_model(
         )
     })?;
     if let Some((tier, model)) = chat.find(|(_, model)| model.id == id) {
-        return Ok((tier, id, model.vision));
+        return Ok((tier, id, model.vision, model.context_tokens));
     }
     let research_only = !caller.holds(USE_RESEARCH_MODELS)
         && inference
@@ -298,7 +397,7 @@ pub(crate) async fn chosen_model(
             "This model is for researchers. Choose a class model from the list.",
         ));
     }
-    Ok((Tier::Student, id, false))
+    Ok((Tier::Student, id, false, None))
 }
 
 fn chat_request(model: ModelId, conversation: Conversation) -> Result<ChatRequest, Problem> {
