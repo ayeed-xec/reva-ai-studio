@@ -227,7 +227,7 @@ async fn chat_completions(
     body: Result<Json<ChatCompletionBody>, JsonRejection>,
 ) -> Result<Response, OpenAiError> {
     let Json(body) = body.map_err(|rejection| unreadable(&rejection))?;
-    let (question, shape) = request::question(body, Limits::of(&state))?;
+    let (question, shape) = request::question(body, Limits::of(&state)).await?;
     let answer =
         service::answer(&gateway, &state, &caller, credentials(&headers), question).await?;
     let queue_wait = HeaderValue::from(
@@ -247,7 +247,7 @@ async fn chat_completions(
 fn unreadable(rejection: &JsonRejection) -> GatewayError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         return GatewayError::InvalidRequest(format!(
-            "The request body is larger than the {} MiB the gateway reads. Send a shorter conversation or fewer tools.",
+            "The request body is larger than the {} MiB the gateway reads. Send a shorter conversation, fewer tools, or smaller images and files.",
             MAX_BODY_BYTES / (1024 * 1024)
         ));
     }

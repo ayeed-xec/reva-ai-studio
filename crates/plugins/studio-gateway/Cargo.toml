@@ -18,6 +18,7 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
 sqlx.workspace = true
+studio-documents = { path = "../../studio-documents" }
 studio-plugin = { path = "../../studio-plugin" }
 studio-ports = { path = "../../studio-ports" }
 thiserror.workspace = true
@@ -27,6 +28,7 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+lopdf.workspace = true
 reqwest.workspace = true
 studio-cluster = { path = "../../studio-cluster" }
 studio-db = { path = "../../studio-db" }
@@ -36,6 +38,7 @@ studio-server = { path = "../../studio-server" }
 tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true, features = ["util"] }
 url.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

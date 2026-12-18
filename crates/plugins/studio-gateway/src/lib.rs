@@ -58,7 +58,9 @@ pub const PERMISSIONS: &[Permission] = &[
     VIEW_BATCH_USAGE,
 ];
 pub use budget::ENFORCE_BUDGETS;
-pub use tools::{MAX_MESSAGES, MAX_TOOL_SCHEMA_KIB, MAX_TOOLS};
+pub use tools::{
+    MAX_FILE_MIB, MAX_IMAGE_MIB, MAX_IMAGES, MAX_MESSAGES, MAX_TOOL_SCHEMA_KIB, MAX_TOOLS,
+};
 
 pub struct Gateway {
     shared: Arc<Shared>,
@@ -169,6 +171,9 @@ impl Plugin for Gateway {
             tools::MAX_TOOLS,
             tools::MAX_TOOL_SCHEMA_KIB,
             tools::MAX_MESSAGES,
+            tools::MAX_IMAGES,
+            tools::MAX_IMAGE_MIB,
+            tools::MAX_FILE_MIB,
         ]
     }
 

@@ -151,6 +151,13 @@ fn pdf_with(text: Option<&str>, scan: bool, encrypted: bool) -> Outcome<Vec<u8>>
     Ok(bytes)
 }
 
+fn docx(extra: Parts<'_>) -> Outcome<Vec<u8>> {
+    let body: &[u8] = br#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Viva questions</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">Explain Ohm&apos;s law </w:t></w:r><w:r><w:t>with an example.</w:t></w:r></w:p></w:body></w:document>"#;
+    let mut parts: Vec<(&str, &[u8])> = vec![("word/document.xml", body)];
+    parts.extend_from_slice(extra);
+    archive(&parts, CompressionMethod::Deflated)
+}
+
 #[test]
 fn file_types_come_from_the_content_not_the_name() -> Outcome {
     assert_eq!(sniff(PNG), Ok(Kind::Png));
@@ -161,9 +168,11 @@ fn file_types_come_from_the_content_not_the_name() -> Outcome {
     assert_eq!(sniff(&deck()?), Ok(Kind::Pptx));
     assert_eq!(sniff(b"a,b\n1,2\n"), Ok(Kind::Csv));
     assert_eq!(sniff(b"MZ\x90\0\x03\0\0\0"), Err(Refusal::Unsupported));
+    assert_eq!(sniff(&docx(&[])?), Ok(Kind::Docx));
+    assert_eq!(sniff(b"GIF89a\x01\0\x01\0"), Ok(Kind::Gif));
     assert_eq!(
         sniff(&archive(
-            &[("word/document.xml", b"<w/>")],
+            &[("content.xml", b"<w/>")],
             CompressionMethod::Stored
         )?),
         Err(Refusal::Unsupported)
@@ -363,4 +372,47 @@ fn an_oversized_file_is_refused_before_it_is_read() {
         extract(Kind::Csv, &vec![b'a'; MAX_FILE_BYTES + 1]),
         Err(Refusal::TooLarge)
     );
+}
+
+#[test]
+fn a_word_document_gives_its_paragraphs() -> Outcome {
+    let extracted = extract(Kind::Docx, &docx(&[])?)?;
+    assert_eq!(
+        extracted.text,
+        "Viva questions\nExplain Ohm's law with an example."
+    );
+    assert!(extracted.images.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_word_document_with_macros_is_refused() -> Outcome {
+    let macros = docx(&[("word/vbaProject.bin", b"\xD0\xCF\x11\xE0")])?;
+    assert_eq!(
+        extract(Kind::Docx, &macros),
+        Err(Refusal::Unsafe("it contains macros"))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_word_zip_bomb_is_refused() -> Outcome {
+    let zeros = vec![0u8; 60 * 1024 * 1024];
+    let bomb = docx(&[("word/media/padding.bin", &zeros)])?;
+    assert!(bomb.len() < MAX_FILE_BYTES);
+    assert_eq!(sniff(&bomb), Ok(Kind::Docx));
+    assert!(matches!(
+        extract(Kind::Docx, &bomb),
+        Err(Refusal::Unsafe(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_pdf_without_a_text_layer_says_so() -> Outcome {
+    let extracted = extract(Kind::Pdf, &pdf(None, false)?)?;
+    assert!(extracted.textless);
+    assert!(extracted.notes.iter().any(|note| note == super::NO_TEXT));
+    assert!(!extract(Kind::Pdf, &pdf(Some("Text"), false)?)?.textless);
+    Ok(())
 }

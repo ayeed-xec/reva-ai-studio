@@ -37,6 +37,33 @@ pub const MAX_MESSAGES: PolicyField = PolicyField::number(
     "messages",
 );
 
+pub const MAX_IMAGES: PolicyField = PolicyField::number(
+    "gateway.max_images",
+    "Most images in one API request",
+    "A request to the model API with more images than this, counted over all its messages, is refused. Zero turns image input off.",
+    (0, 16),
+    4,
+    "images",
+);
+
+pub const MAX_IMAGE_MIB: PolicyField = PolicyField::number(
+    "gateway.max_image_mib",
+    "Largest image in an API request",
+    "An image sent to the model API may be at most this large once decoded. The whole request is also capped at 16 MiB, base64 included.",
+    (1, 12),
+    10,
+    "MiB",
+);
+
+pub const MAX_FILE_MIB: PolicyField = PolicyField::number(
+    "gateway.max_file_mib",
+    "Largest PDF or Word file in an API request",
+    "A PDF or Word file sent to the model API may be at most this large once decoded. Its text is read on the server; at most 30 PDF pages and 24,000 characters per file reach the model.",
+    (1, 12),
+    10,
+    "MiB",
+);
+
 pub const MAX_TOOL_NAME_CHARS: usize = 128;
 pub const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 const BYTES_PER_KIB: usize = 1024;
@@ -46,6 +73,9 @@ pub struct Limits {
     pub tools: usize,
     pub tool_schema_bytes: usize,
     pub messages: usize,
+    pub images: usize,
+    pub image_bytes: usize,
+    pub file_bytes: usize,
 }
 
 impl Limits {
@@ -56,6 +86,9 @@ impl Limits {
             tools: number(&MAX_TOOLS),
             tool_schema_bytes: number(&MAX_TOOL_SCHEMA_KIB).saturating_mul(BYTES_PER_KIB),
             messages: number(&MAX_MESSAGES),
+            images: number(&MAX_IMAGES),
+            image_bytes: number(&MAX_IMAGE_MIB).saturating_mul(BYTES_PER_KIB * BYTES_PER_KIB),
+            file_bytes: number(&MAX_FILE_MIB).saturating_mul(BYTES_PER_KIB * BYTES_PER_KIB),
         }
     }
 }

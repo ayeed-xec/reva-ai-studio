@@ -412,7 +412,7 @@ async fn a_coding_agent_loop_runs_from_the_question_through_a_tool_to_the_answer
 }
 
 #[tokio::test]
-async fn text_parts_are_joined_and_an_image_part_is_refused_in_plain_words() -> TestResult {
+async fn text_parts_are_joined_and_an_audio_part_is_refused_in_plain_words() -> TestResult {
     let (lab, backend) = agents(backend()?).await?;
     let parts = json!({
         "model": MODEL,
@@ -428,7 +428,7 @@ async fn text_parts_are_joined_and_an_image_part_is_refused_in_plain_words() -> 
         "model": MODEL,
         "messages": [{ "role": "user", "content": [
             { "type": "text", "text": "What is in this picture?" },
-            { "type": "image_url", "image_url": { "url": "data:image/png;base64,AAAA" } }
+            { "type": "input_audio", "input_audio": { "data": "AAAA", "format": "wav" } }
         ] }]
     });
 
@@ -448,10 +448,10 @@ async fn text_parts_are_joined_and_an_image_part_is_refused_in_plain_words() -> 
     assert_eq!(error["code"], "invalid_request");
     let message = error["message"].as_str().unwrap_or_default();
     assert!(
-        message.contains("messages[0] has a content part of type \"image_url\""),
+        message.contains("messages[0] has a content part of type \"input_audio\""),
         "{message}"
     );
-    assert!(message.contains("reads text only"), "{message}");
+    assert!(message.contains("audio is not read"), "{message}");
     Ok(())
 }
 
@@ -975,6 +975,9 @@ async fn the_bounds_are_settings_an_administrator_sees_with_generous_defaults() 
             ("gateway.max_tools", 256),
             ("gateway.max_tool_schema_kib", 1024),
             ("gateway.max_messages", 4096),
+            ("gateway.max_images", 4),
+            ("gateway.max_image_mib", 10),
+            ("gateway.max_file_mib", 10),
         ]
     );
     Ok(())

@@ -1,0 +1,17 @@
+[package]
+name = "studio-documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+calamine.workspace = true
+csv.workspace = true
+lopdf.workspace = true
+quick-xml.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true
