@@ -339,6 +339,7 @@ fn chat_request(model: ModelId, conversation: Conversation) -> Result<ChatReques
             .collect(),
         max_tokens: MAX_ANSWER_TOKENS,
         thinking: Thinking::Off,
+        user: None,
     })
 }
 

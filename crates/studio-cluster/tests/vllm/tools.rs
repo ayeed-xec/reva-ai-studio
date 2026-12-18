@@ -46,6 +46,7 @@ fn asking(
         tools,
         tool_choice: None,
         parallel_tool_calls: None,
+        user: None,
     })
 }
 

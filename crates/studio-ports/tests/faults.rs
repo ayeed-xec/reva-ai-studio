@@ -137,6 +137,7 @@ async fn inference_latency_delays_first_token_and_interval_paces_the_rest() -> T
         }],
         max_tokens: 16.try_into()?,
         thinking: Thinking::ModelDefault,
+        user: None,
     };
     let started = Instant::now();
     let stream = backend.chat(Tier::Student, request).await?;

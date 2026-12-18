@@ -48,6 +48,7 @@ async fn answer_is_cut_at_max_tokens_and_marked_as_length() -> TestResult {
         model,
         prompt: "Count to three".to_owned(),
         max_tokens: 2.try_into()?,
+        user: None,
     };
     let events: Vec<StreamEvent> = backend
         .complete(Tier::Student, request)
@@ -80,6 +81,7 @@ async fn models_are_served_only_on_their_tier() -> TestResult {
         messages: Vec::new(),
         max_tokens: 8.try_into()?,
         thinking: Thinking::ModelDefault,
+        user: None,
     };
     assert!(matches!(
         backend.chat(Tier::Student, request).await,
@@ -95,6 +97,7 @@ async fn chat_model_refuses_embedding_requests() -> TestResult {
     let request = EmbeddingRequest {
         model,
         inputs: vec!["text".to_owned()],
+        user: None,
     };
     assert!(matches!(
         backend.embed(Tier::Student, request).await,
@@ -111,7 +114,14 @@ async fn equal_inputs_embed_equally() -> TestResult {
         .map(str::to_owned)
         .to_vec();
     let embeddings = backend
-        .embed(Tier::Student, EmbeddingRequest { model, inputs })
+        .embed(
+            Tier::Student,
+            EmbeddingRequest {
+                model,
+                inputs,
+                user: None,
+            },
+        )
         .await?
         .vectors;
     assert_eq!(embeddings.first(), embeddings.get(2));

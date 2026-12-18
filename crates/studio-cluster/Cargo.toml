@@ -11,9 +11,11 @@ live = []
 [dependencies]
 async-trait.workspace = true
 futures.workspace = true
+hex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
 studio-auth = { path = "../studio-auth" }
 studio-compute = { path = "../studio-compute" }
 studio-ports = { path = "../studio-ports" }
@@ -22,6 +24,7 @@ time.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 axum.workspace = true

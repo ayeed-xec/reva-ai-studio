@@ -150,6 +150,7 @@ fn said(role: Role, content: &str) -> ToolChatMessage {
 async fn a_request_with_tools_reaches_the_model_with_its_tools_its_choice_and_its_history()
 -> TestResult {
     let (lab, backend) = agents(backend()?).await?;
+    let asker = student();
     let body = format!(
         r#"{{
             "model": "{MODEL}",
@@ -171,7 +172,7 @@ async fn a_request_with_tools_reaches_the_model_with_its_tools_its_choice_and_it
         }}"#
     );
 
-    let reply = lab.send(raw(&student(), body)?).await?;
+    let reply = lab.send(raw(&asker, body)?).await?;
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     assert_eq!(
@@ -212,6 +213,7 @@ async fn a_request_with_tools_reaches_the_model_with_its_tools_its_choice_and_it
             ],
             tool_choice: Some(ToolChoice::Function("read_file".to_owned())),
             parallel_tool_calls: Some(false),
+            user: Some(asker.user().as_uuid()),
         }]
     );
     assert_eq!(backend.chats(), Vec::new());

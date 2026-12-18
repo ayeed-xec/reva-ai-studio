@@ -38,10 +38,12 @@ async fn each_tier_is_called_on_its_own_path_with_its_own_key() -> TestResult {
             Seen {
                 path: "/student/v1/models".to_owned(),
                 authorization: Some(format!("Bearer {STUDENT_KEY}")),
+                user_id: None,
             },
             Seen {
                 path: "/researcher/v1/models".to_owned(),
                 authorization: Some(format!("Bearer {RESEARCHER_KEY}")),
+                user_id: None,
             },
         ]
     );

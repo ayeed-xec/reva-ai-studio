@@ -157,6 +157,7 @@ fn metered(estimated_tokens: usize, max: u32) -> Result<MeteredChat, Failure> {
             }],
             max_tokens: NonZeroU32::new(max).ok_or("max must be positive")?,
             thinking: Thinking::Off,
+            user: None,
         },
     })
 }

@@ -14,10 +14,11 @@ use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Embeddings, InferenceBackend, InferenceError,
     ModelId, ModelInfo, Tier, TokenStream, ToolChatError, ToolChatRequest, ToolTokenStream,
 };
+use uuid::Uuid;
 
 pub use self::config::{RouterConfig, RouterSetupError, RouterTimeouts, TierRoute};
 use self::route::{Operation, Route};
-use self::stream::{token_stream, tool_token_stream};
+use self::stream::{Waits, token_stream, tool_token_stream};
 use self::wire::{
     ChatBody, CompletionBody, EmbeddingBody, EmbeddingList, ErrorBody, ModelList, ToolChatBody,
 };
@@ -58,7 +59,7 @@ impl VllmRouter {
 
     async fn list(&self, route: &Route) -> Result<Vec<ModelInfo>, InferenceError> {
         let response = self
-            .send(route, || route.request(&self.http, Operation::Models))
+            .send(route, || route.request(&self.http, Operation::Models, None))
             .await?;
         let status = response.status();
         if !status.is_success() {
@@ -78,10 +79,13 @@ impl VllmRouter {
         route: &Route,
         operation: Operation,
         model: &ModelId,
+        user: Option<Uuid>,
         body: &(impl Serialize + Sync),
     ) -> Result<Response, InferenceError> {
         let response = self
-            .send(route, || route.request(&self.http, operation).json(body))
+            .send(route, || {
+                route.request(&self.http, operation, user).json(body)
+            })
             .await?;
         let status = response.status();
         if status.is_success() {
@@ -145,12 +149,15 @@ impl VllmRouter {
         tier: Tier,
         operation: Operation,
         model: &ModelId,
+        user: Option<Uuid>,
         body: &(impl Serialize + Sync),
     ) -> Result<TokenStream, InferenceError> {
-        let response = self.post(self.route(tier), operation, model, body).await?;
+        let response = self
+            .post(self.route(tier), operation, model, user, body)
+            .await?;
         Ok(token_stream(
             Box::pin(response.bytes_stream()),
-            self.timeouts.idle,
+            Waits::from(self.timeouts),
         ))
     }
 }
@@ -190,7 +197,7 @@ impl InferenceBackend for VllmRouter {
 
     async fn chat(&self, tier: Tier, request: ChatRequest) -> Result<TokenStream, InferenceError> {
         let body = ChatBody::from(&request);
-        self.stream(tier, Operation::Chat, &request.model, &body)
+        self.stream(tier, Operation::Chat, &request.model, request.user, &body)
             .await
     }
 
@@ -201,12 +208,18 @@ impl InferenceBackend for VllmRouter {
     ) -> Result<ToolTokenStream, ToolChatError> {
         let body = ToolChatBody::new(&request)?;
         let response = self
-            .post(self.route(tier), Operation::Chat, &request.model, &body)
+            .post(
+                self.route(tier),
+                Operation::Chat,
+                &request.model,
+                request.user,
+                &body,
+            )
             .await
             .map_err(|error| tools_refused(error, &request))?;
         Ok(tool_token_stream(
             Box::pin(response.bytes_stream()),
-            self.timeouts.idle,
+            Waits::from(self.timeouts),
         ))
     }
 
@@ -216,8 +229,14 @@ impl InferenceBackend for VllmRouter {
         request: CompletionRequest,
     ) -> Result<TokenStream, InferenceError> {
         let body = CompletionBody::from(&request);
-        self.stream(tier, Operation::Completion, &request.model, &body)
-            .await
+        self.stream(
+            tier,
+            Operation::Completion,
+            &request.model,
+            request.user,
+            &body,
+        )
+        .await
     }
 
     async fn embed(
@@ -228,7 +247,13 @@ impl InferenceBackend for VllmRouter {
         let route = self.route(tier);
         let body = EmbeddingBody::from(&request);
         let response = self
-            .post(route, Operation::Embedding, &request.model, &body)
+            .post(
+                route,
+                Operation::Embedding,
+                &request.model,
+                request.user,
+                &body,
+            )
             .await?;
         let list: EmbeddingList = self.read(route, Operation::Embedding, response).await?;
         let inputs = request.inputs.len();

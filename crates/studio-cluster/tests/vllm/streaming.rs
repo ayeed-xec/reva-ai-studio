@@ -145,6 +145,7 @@ async fn a_router_that_goes_quiet_part_way_is_reported_after_the_idle_timeout() 
         model: model("researcher-chat")?,
         prompt: "def add(a, b):".to_owned(),
         max_tokens: 32.try_into()?,
+        user: None,
     };
 
     let events: Vec<Result<StreamEvent, InferenceError>> = router
@@ -163,6 +164,56 @@ async fn a_router_that_goes_quiet_part_way_is_reported_after_the_idle_timeout() 
         ),
         "{events:?}"
     );
+    assert!(started_at.elapsed() < Duration::from_secs(2));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_first_token_slower_than_the_gap_but_inside_the_first_token_wait_arrives() -> TestResult {
+    let (mock, router) = started(|config| {
+        config.timeouts.first_token = Duration::from_secs(5);
+        config.timeouts.idle = Duration::from_millis(200);
+    })
+    .await?;
+    mock.next_answer(Next::HoldFirstToken(Duration::from_millis(800)));
+
+    let events: Vec<StreamEvent> = router
+        .chat(Tier::Student, chat_request("student-chat", 4)?)
+        .await?
+        .try_collect()
+        .await?;
+
+    assert!(
+        matches!(events.last(), Some(StreamEvent::Finished(_))),
+        "{events:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_that_never_starts_is_given_up_after_the_first_token_wait() -> TestResult {
+    let (mock, router) = started(|config| {
+        config.timeouts.first_token = Duration::from_millis(400);
+        config.timeouts.idle = Duration::from_millis(100);
+    })
+    .await?;
+    mock.next_answer(Next::HoldFirstToken(Duration::from_secs(5)));
+    let started_at = Instant::now();
+
+    let events: Vec<Result<StreamEvent, InferenceError>> = router
+        .chat(Tier::Student, chat_request("student-chat", 4)?)
+        .await?
+        .collect()
+        .await;
+
+    assert!(
+        matches!(
+            events.as_slice(),
+            [Err(InferenceError::Interrupted(detail))] if detail.contains("started no answer within")
+        ),
+        "{events:?}"
+    );
+    assert!(started_at.elapsed() >= Duration::from_millis(400));
     assert!(started_at.elapsed() < Duration::from_secs(2));
     Ok(())
 }

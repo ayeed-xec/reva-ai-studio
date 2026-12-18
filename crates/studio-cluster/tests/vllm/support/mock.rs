@@ -36,6 +36,7 @@ pub enum MissingModel {
 
 pub enum Next {
     HoldHeaders(Duration),
+    HoldFirstToken(Duration),
     StallAfterFirstToken,
     BreakAfterFirstToken,
     Released(mpsc::UnboundedReceiver<String>),
@@ -47,6 +48,7 @@ pub enum Next {
 pub struct Seen {
     pub path: String,
     pub authorization: Option<String>,
+    pub user_id: Option<String>,
 }
 
 pub struct MockRouter {
@@ -155,6 +157,10 @@ impl Shared {
         lock(&self.seen).push(Seen {
             path: uri.path().to_owned(),
             authorization: authorization.clone(),
+            user_id: headers
+                .get("x-user-id")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned),
         });
         let tier = self
             .tiers
@@ -297,6 +303,9 @@ async fn answer(
             tokio::time::sleep(wait).await;
             scripted(&frames, pace, prompt_tokens, max_tokens)
         }
+        Some(Next::HoldFirstToken(wait)) => stream::once(tokio::time::sleep(wait))
+            .flat_map(move |()| scripted(&frames, pace, prompt_tokens, max_tokens))
+            .boxed(),
         Some(Next::StallAfterFirstToken) => first_token(&frames).chain(stream::pending()).boxed(),
         Some(Next::BreakAfterFirstToken) => first_token(&frames)
             .chain(stream::once(async {

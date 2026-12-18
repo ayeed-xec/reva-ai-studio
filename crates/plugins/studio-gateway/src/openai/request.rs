@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use serde_json::value::RawValue;
 use studio_ports::inference::{
-    ChatMessage, ModelId, Role, ToolCall, ToolChatMessage, ToolChoice, ToolDefinition,
+    ChatMessage, ModelId, Role, Thinking, ToolCall, ToolChatMessage, ToolChoice, ToolDefinition,
 };
 
 use crate::error::GatewayError;
@@ -32,6 +32,16 @@ pub struct ChatCompletionBody {
     tool_choice: Option<Value>,
     #[serde(default)]
     parallel_tool_calls: Option<bool>,
+    #[serde(default)]
+    chat_template_kwargs: Option<TemplateKwargs>,
+    #[serde(default)]
+    enable_thinking: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct TemplateKwargs {
+    #[serde(default)]
+    enable_thinking: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -155,6 +165,11 @@ pub fn question(
             )
         })?),
     };
+    let thinking = thinking(
+        body.chat_template_kwargs
+            .and_then(|kwargs| kwargs.enable_thinking),
+        body.enable_thinking,
+    )?;
     let tools = tools(body.tools.unwrap_or_default(), limits)?;
     let choice = choice(body.tool_choice, &tools)?;
     let messages = body
@@ -168,6 +183,7 @@ pub fn question(
             model,
             messages,
             requested,
+            thinking,
             tools: ToolUse {
                 tools,
                 choice,
@@ -181,6 +197,18 @@ pub fn question(
                 .is_some_and(|options| options.include_usage),
         },
     ))
+}
+
+fn thinking(templated: Option<bool>, plain: Option<bool>) -> Result<Thinking, GatewayError> {
+    match (templated, plain) {
+        (Some(templated), Some(plain)) if templated != plain => Err(invalid(
+            "chat_template_kwargs.enable_thinking and enable_thinking disagree; send one of them."
+                .to_owned(),
+        )),
+        (Some(true), _) | (None, Some(true)) => Ok(Thinking::On),
+        (Some(false), _) | (None, Some(false)) => Ok(Thinking::Off),
+        (None, None) => Ok(Thinking::ModelDefault),
+    }
 }
 
 fn tools(offered: Vec<ToolBody>, limits: Limits) -> Result<Vec<ToolDefinition>, GatewayError> {

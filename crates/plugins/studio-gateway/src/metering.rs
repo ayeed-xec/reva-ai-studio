@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use futures::stream::BoxStream;
 use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use studio_plugin::{IdempotencyKey, Job, PluginState, UserId};
+use studio_plugin::{IdempotencyKey, Job, PluginState, PolicyField, UserId};
 use studio_ports::inference::{
     ChatMessage, FinishReason, InferenceError, Role, StreamEvent, Tier, ToolFinishReason,
     ToolStreamEvent, Usage,
@@ -39,7 +39,21 @@ impl Job for PruneUsage {
     const KIND: &'static str = "gateway.prune_usage";
 }
 
-const IDLE_LIMIT: Duration = Duration::from_secs(60);
+pub const FIRST_TOKEN_WAIT: PolicyField = PolicyField::number(
+    "gateway.first_token_wait_seconds",
+    "Wait for the first token",
+    "How long a request may wait at the model server for the first words of its answer before it is given up. Long prompts wait in the model server's queue while it is busy. Keep it below the 1,800-second read timeout of the proxy in front of the studio.",
+    (60, 1740),
+    600,
+    "seconds",
+);
+
+const TOKEN_GAP: Duration = Duration::from_secs(60);
+
+fn first_token_wait(state: &PluginState) -> Duration {
+    let seconds = state.policy().number(&FIRST_TOKEN_WAIT);
+    Duration::from_secs(u64::try_from(seconds).unwrap_or_default())
+}
 
 pub struct Draft {
     pub state: PluginState,
@@ -359,7 +373,7 @@ pub struct MeteredStream<E = StreamEvent> {
     first_token: Option<Duration>,
     streamed: u32,
     characters: u32,
-    idle: Pin<Box<Sleep>>,
+    patience: Patience,
 }
 
 impl<E> MeteredStream<E> {
@@ -369,6 +383,7 @@ impl<E> MeteredStream<E> {
         draft: Draft,
         queue_wait: Duration,
     ) -> Self {
+        let first_token_wait = first_token_wait(&draft.state);
         Self {
             tokens,
             permit,
@@ -377,7 +392,7 @@ impl<E> MeteredStream<E> {
             first_token: None,
             streamed: 0,
             characters: 0,
-            idle: Box::pin(tokio::time::sleep(IDLE_LIMIT)),
+            patience: Patience::new(first_token_wait, TOKEN_GAP),
         }
     }
 
@@ -422,7 +437,7 @@ impl<E: Metered> MeteredStream<E> {
                 }
                 self.streamed = self.streamed.saturating_add(1);
                 self.characters = self.characters.saturating_add(event.characters());
-                self.idle.as_mut().reset(Instant::now() + IDLE_LIMIT);
+                self.patience.heard();
             }
             Err(error) => {
                 if let Some(draft) = self.draft.as_mut() {
@@ -454,16 +469,123 @@ impl<E: Metered> Stream for MeteredStream<E> {
             }
             Poll::Ready(None) => self
                 .interrupted("the model service closed the answer before finishing it".to_owned()),
-            Poll::Pending if self.idle.as_mut().poll(context).is_ready() => self.interrupted(
-                format!("no text arrived for {} seconds", IDLE_LIMIT.as_secs()),
-            ),
-            Poll::Pending => Poll::Pending,
+            Poll::Pending => match self.patience.run_out(context) {
+                Some(reason) => self.interrupted(reason),
+                None => Poll::Pending,
+            },
         }
+    }
+}
+
+struct Patience {
+    first_token: Duration,
+    gap: Duration,
+    heard: bool,
+    timer: Pin<Box<Sleep>>,
+}
+
+impl Patience {
+    fn new(first_token: Duration, gap: Duration) -> Self {
+        Self {
+            first_token,
+            gap,
+            heard: false,
+            timer: Box::pin(tokio::time::sleep(first_token)),
+        }
+    }
+
+    fn heard(&mut self) {
+        self.heard = true;
+        let gap = self.gap;
+        self.timer.as_mut().reset(Instant::now() + gap);
+    }
+
+    fn run_out(&mut self, context: &mut Context<'_>) -> Option<String> {
+        if self.timer.as_mut().poll(context).is_pending() {
+            return None;
+        }
+        Some(if self.heard {
+            format!("no text arrived for {} seconds", self.gap.as_secs())
+        } else {
+            format!(
+                "the model server did not start the answer within {} seconds",
+                self.first_token.as_secs()
+            )
+        })
     }
 }
 
 impl<E> Drop for MeteredStream<E> {
     fn drop(&mut self) {
         self.settle(Outcome::Cancelled, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::poll_fn;
+
+    use studio_plugin::PolicyKind;
+
+    use super::*;
+
+    fn waited(patience: &mut Patience) -> impl Future<Output = String> + '_ {
+        poll_fn(|context| match patience.run_out(context) {
+            Some(reason) => Poll::Ready(reason),
+            None => Poll::Pending,
+        })
+    }
+
+    fn checked(patience: &mut Patience) -> Option<String> {
+        patience.run_out(&mut Context::from_waker(std::task::Waker::noop()))
+    }
+
+    #[test]
+    fn the_first_token_wait_defaults_to_ten_minutes_inside_the_proxy_timeout() {
+        assert_eq!(FIRST_TOKEN_WAIT.key, "gateway.first_token_wait_seconds");
+        assert!(matches!(
+            FIRST_TOKEN_WAIT.kind,
+            PolicyKind::Number {
+                min: 60,
+                max: 1740,
+                default: 600,
+                ..
+            }
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_queued_request_waits_the_first_token_wait_and_not_the_gap() {
+        let mut patience = Patience::new(Duration::from_secs(600), Duration::from_secs(60));
+
+        tokio::time::advance(Duration::from_secs(599)).await;
+        let still_waiting = checked(&mut patience);
+        let reason = waited(&mut patience).await;
+
+        assert_eq!(still_waiting, None);
+        assert_eq!(
+            reason,
+            "the model server did not start the answer within 600 seconds"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn once_text_streams_a_silence_longer_than_the_gap_ends_the_answer() {
+        let mut patience = Patience::new(Duration::from_secs(600), Duration::from_secs(60));
+
+        tokio::time::advance(Duration::from_secs(300)).await;
+        patience.heard();
+        tokio::time::advance(Duration::from_secs(59)).await;
+        let inside_the_gap = checked(&mut patience);
+        patience.heard();
+        tokio::time::advance(Duration::from_secs(59)).await;
+        let after_more_text = checked(&mut patience);
+        let started = Instant::now();
+        let reason = waited(&mut patience).await;
+
+        assert_eq!(inside_the_gap, None);
+        assert_eq!(after_more_text, None);
+        assert_eq!(started.elapsed(), Duration::from_secs(1));
+        assert_eq!(reason, "no text arrived for 60 seconds");
     }
 }

@@ -23,6 +23,7 @@ pub struct TierRoute {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouterTimeouts {
     pub answer: Duration,
+    pub first_token: Duration,
     pub idle: Duration,
 }
 
@@ -30,6 +31,7 @@ impl Default for RouterTimeouts {
     fn default() -> Self {
         Self {
             answer: Duration::from_secs(30),
+            first_token: Duration::from_secs(1800),
             idle: Duration::from_secs(60),
         }
     }

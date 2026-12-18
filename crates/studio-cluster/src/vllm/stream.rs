@@ -8,19 +8,35 @@ use studio_ports::inference::{
     ToolStreamEvent, ToolTokenStream,
 };
 
+use super::config::RouterTimeouts;
 use super::sse::EventDecoder;
 use super::wire::{Chunk, Frame, UsageBody};
 
 const END_OF_ANSWER: &str = "[DONE]";
 const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 
-pub(super) fn token_stream<S, B, E>(body: S, idle: Duration) -> TokenStream
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Waits {
+    pub(super) first: Duration,
+    pub(super) gap: Duration,
+}
+
+impl From<RouterTimeouts> for Waits {
+    fn from(timeouts: RouterTimeouts) -> Self {
+        Self {
+            first: timeouts.first_token,
+            gap: timeouts.idle,
+        }
+    }
+}
+
+pub(super) fn token_stream<S, B, E>(body: S, waits: Waits) -> TokenStream
 where
     S: Stream<Item = Result<B, E>> + Send + Unpin + 'static,
     B: AsRef<[u8]> + Send + 'static,
     E: Display + Send + 'static,
 {
-    tool_token_stream(body, idle)
+    tool_token_stream(body, waits)
         .filter_map(|event| async move {
             match event {
                 Ok(ToolStreamEvent::Token(text)) => Some(Ok(StreamEvent::Token(text))),
@@ -38,7 +54,7 @@ where
         .boxed()
 }
 
-pub(super) fn tool_token_stream<S, B, E>(body: S, idle: Duration) -> ToolTokenStream
+pub(super) fn tool_token_stream<S, B, E>(body: S, waits: Waits) -> ToolTokenStream
 where
     S: Stream<Item = Result<B, E>> + Send + Unpin + 'static,
     B: AsRef<[u8]> + Send + 'static,
@@ -46,7 +62,8 @@ where
 {
     let reading = Reading {
         body,
-        idle,
+        waits,
+        heard: false,
         decoder: EventDecoder::default(),
         answer: Answer::default(),
         ready: VecDeque::new(),
@@ -62,7 +79,8 @@ where
 
 struct Reading<S> {
     body: S,
-    idle: Duration,
+    waits: Waits,
+    heard: bool,
     decoder: EventDecoder,
     answer: Answer,
     ready: VecDeque<ToolStreamEvent>,
@@ -113,13 +131,23 @@ where
     }
 
     async fn read(&mut self) -> Result<(), InferenceError> {
-        let next = tokio::time::timeout(self.idle, self.body.next())
+        let wait = if self.heard {
+            self.waits.gap
+        } else {
+            self.waits.first
+        };
+        let next = tokio::time::timeout(wait, self.body.next())
             .await
             .map_err(|_| {
-                InferenceError::Interrupted(format!("the router sent nothing for {:?}", self.idle))
+                InferenceError::Interrupted(if self.heard {
+                    format!("the router sent nothing for {wait:?}")
+                } else {
+                    format!("the router started no answer within {wait:?}")
+                })
             })?;
         match next {
             Some(Ok(bytes)) => {
+                self.heard = true;
                 for data in self.decoder.push(bytes.as_ref()) {
                     if data == END_OF_ANSWER {
                         return self.finish(Phase::Draining);

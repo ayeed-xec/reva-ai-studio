@@ -66,7 +66,11 @@ pub(crate) fn code_blocks(answer: &str) -> Vec<String> {
     blocks
 }
 
-async fn ask(inference: &dyn InferenceBackend, question: String) -> Result<String, LabError> {
+async fn ask(
+    inference: &dyn InferenceBackend,
+    user: Uuid,
+    question: String,
+) -> Result<String, LabError> {
     let failed = |error: &dyn std::fmt::Display| LabError::DraftFailed(error.to_string());
     let model = inference
         .models(Tier::Researcher)
@@ -96,6 +100,7 @@ async fn ask(inference: &dyn InferenceBackend, question: String) -> Result<Strin
                     LabError::DraftFailed("the answer length is not valid".to_owned())
                 })?,
                 thinking: Thinking::ModelDefault,
+                user: Some(user),
             },
         )
         .await
@@ -155,7 +160,7 @@ pub async fn draft(
         let editing = editable(&mut connection, caller, path).await?;
         prompt(&experiment(&mut connection, editing.lab, editing.version, id).await?)
     };
-    let answer = ask(inference, question).await?;
+    let answer = ask(inference, caller.user().as_uuid(), question).await?;
     let mut blocks = code_blocks(&answer).into_iter();
     let (Some(solution), Some(checks)) = (blocks.next(), blocks.next()) else {
         return Err(LabError::DraftFailed(

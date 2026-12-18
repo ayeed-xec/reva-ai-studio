@@ -7,6 +7,7 @@ use std::num::NonZeroU32;
 use async_trait::async_trait;
 use futures::stream::BoxStream;
 use thiserror::Error;
+use uuid::Uuid;
 
 pub use self::tools::{
     ToolCall, ToolCallDelta, ToolChatError, ToolChatMessage, ToolChatRequest, ToolChoice,
@@ -38,6 +39,7 @@ use crate::value::{InvalidValue, text_value};
 ///     messages: vec![ChatMessage { role: Role::User, content: "Hi".to_owned(), images: Vec::new() }],
 ///     max_tokens: 64.try_into()?,
 ///     thinking: Thinking::ModelDefault,
+///     user: None,
 /// };
 /// let events: Vec<StreamEvent> = backend.chat(Tier::Student, request).await?.try_collect().await?;
 /// assert_eq!(events.len(), 3);
@@ -223,6 +225,8 @@ pub enum Thinking {
     ModelDefault,
     /// The model is told to answer without thinking first.
     Off,
+    /// The model is told to think before it answers.
+    On,
 }
 
 /// A chat completion request.
@@ -235,6 +239,7 @@ pub enum Thinking {
 ///     messages: Vec::new(),
 ///     max_tokens: 128.try_into()?,
 ///     thinking: Thinking::Off,
+///     user: Some(uuid::Uuid::nil()),
 /// };
 /// assert_eq!(request.max_tokens.get(), 128);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -249,6 +254,9 @@ pub struct ChatRequest {
     pub max_tokens: NonZeroU32,
     /// Whether the model thinks before it answers.
     pub thinking: Thinking,
+    /// The person asking, so the router sends each person's requests to the same engine;
+    /// `None` for work that no person asked for.
+    pub user: Option<Uuid>,
 }
 
 /// A text completion request.
@@ -260,6 +268,7 @@ pub struct ChatRequest {
 ///     model: ModelId::new("student-chat")?,
 ///     prompt: "def add(a, b):".to_owned(),
 ///     max_tokens: 32.try_into()?,
+///     user: None,
 /// };
 /// assert!(request.prompt.starts_with("def"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -272,6 +281,9 @@ pub struct CompletionRequest {
     pub prompt: String,
     /// The most tokens the continuation may have.
     pub max_tokens: NonZeroU32,
+    /// The person asking, so the router sends each person's requests to the same engine;
+    /// `None` for work that no person asked for.
+    pub user: Option<Uuid>,
 }
 
 /// An embedding request.
@@ -282,6 +294,7 @@ pub struct CompletionRequest {
 /// let request = EmbeddingRequest {
 ///     model: ModelId::new("student-embed")?,
 ///     inputs: vec!["first passage".to_owned(), "second passage".to_owned()],
+///     user: None,
 /// };
 /// assert_eq!(request.inputs.len(), 2);
 /// # Ok::<(), studio_ports::value::InvalidValue>(())
@@ -292,6 +305,9 @@ pub struct EmbeddingRequest {
     pub model: ModelId,
     /// The texts to embed.
     pub inputs: Vec<String>,
+    /// The person asking, so the router sends each person's requests to the same engine;
+    /// `None` for work that no person asked for.
+    pub user: Option<Uuid>,
 }
 
 /// The embedding vector of one input.

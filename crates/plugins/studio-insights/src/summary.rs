@@ -220,6 +220,7 @@ pub(crate) async fn write(
                     messages: prompt(&figures)?,
                     max_tokens: MAX_TOKENS,
                     thinking: Thinking::ModelDefault,
+                    user: None,
                 },
             )
             .await?;

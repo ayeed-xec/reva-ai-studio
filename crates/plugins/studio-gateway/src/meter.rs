@@ -56,6 +56,7 @@ impl ChatMeter<PluginState> for GatewayMeter {
         let at = state.clock.now();
         let user = UserId::from_uuid(chat.user);
         let mut request = chat.request;
+        request.user = Some(chat.user);
         if !self.available(state, &request.model).await? {
             return Err(MeteringError::Inference(InferenceError::ModelNotFound(
                 request.model.clone(),

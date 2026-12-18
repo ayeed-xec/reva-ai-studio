@@ -46,6 +46,7 @@ pub struct ScriptedInference {
     tool_calls: Vec<ToolCall>,
     tool_calling: bool,
     tool_chats: Mutex<Vec<ToolChatRequest>>,
+    embeddings: Mutex<Vec<EmbeddingRequest>>,
 }
 
 const EMBEDDING_DIMENSIONS: usize = 8;
@@ -66,6 +67,7 @@ impl ScriptedInference {
             tool_calls: Vec::new(),
             tool_calling: true,
             tool_chats: Mutex::new(Vec::new()),
+            embeddings: Mutex::new(Vec::new()),
         }
     }
 
@@ -152,6 +154,12 @@ impl ScriptedInference {
     #[must_use]
     pub fn tool_chats(&self) -> Vec<ToolChatRequest> {
         lock(&self.tool_chats).clone()
+    }
+
+    /// Every embedding request answered so far, oldest first.
+    #[must_use]
+    pub fn embeddings(&self) -> Vec<EmbeddingRequest> {
+        lock(&self.embeddings).clone()
     }
 
     fn with_model(mut self, tier: Tier, id: ModelId, kind: ModelKind, vision: bool) -> Self {
@@ -398,6 +406,7 @@ impl InferenceBackend for ScriptedInference {
     ) -> Result<Embeddings, InferenceError> {
         self.faults.admit().await?;
         self.require(tier, &request.model, ModelKind::Embedding)?;
+        lock(&self.embeddings).push(request.clone());
         Ok(Embeddings {
             vectors: request
                 .inputs

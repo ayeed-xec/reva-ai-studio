@@ -65,6 +65,7 @@ pub fn config(base: &str) -> TestResult<RouterConfig> {
         researcher: route("researcher", RESEARCHER_KEY)?,
         timeouts: RouterTimeouts {
             answer: Duration::from_secs(2),
+            first_token: Duration::from_secs(2),
             idle: Duration::from_secs(2),
         },
     })
@@ -84,5 +85,6 @@ pub fn chat_request(model_name: &str, max_tokens: u32) -> TestResult<ChatRequest
         }],
         max_tokens: max_tokens.try_into()?,
         thinking: Thinking::ModelDefault,
+        user: None,
     })
 }
