@@ -11,7 +11,9 @@ use uuid::Uuid;
 const MAX_LAB_ID_LENGTH: usize = 63;
 const MAX_IN_FLIGHT: u32 = 1024;
 const MAX_PER_USER_IN_FLIGHT: u32 = 16;
-const MAX_QUEUE_BUDGET_SECONDS: u32 = 300;
+const MAX_WAITING: u32 = 16_384;
+const MAX_PER_USER_WAITING: u32 = 256;
+const MAX_QUEUE_BUDGET_SECONDS: u32 = 1800;
 const MAX_PROMPT_TOKENS: u32 = 131_072;
 const MAX_COMPLETION_TOKENS: u32 = 70_000;
 const CHARACTERS_PER_TOKEN: u32 = 4;
@@ -105,6 +107,8 @@ impl Caps {
 pub struct Settings {
     pub max_in_flight: NonZeroU32,
     pub per_user_in_flight: NonZeroU32,
+    pub max_waiting: NonZeroU32,
+    pub per_user_waiting: NonZeroU32,
     pub queue_budget_seconds: NonZeroU32,
     pub slots: PerClass<NonZeroU32>,
     pub lab_caps: Caps,
@@ -123,6 +127,24 @@ impl Settings {
             return Err(InvalidSettings(format!(
                 "A person may have at most {MAX_PER_USER_IN_FLIGHT} requests in flight; {} was asked for.",
                 self.per_user_in_flight
+            )));
+        }
+        if self.max_waiting.get() > MAX_WAITING {
+            return Err(InvalidSettings(format!(
+                "At most {MAX_WAITING} requests can wait in the queue; {} was asked for.",
+                self.max_waiting
+            )));
+        }
+        if self.per_user_waiting.get() > MAX_PER_USER_WAITING {
+            return Err(InvalidSettings(format!(
+                "A person may have at most {MAX_PER_USER_WAITING} requests waiting; {} was asked for.",
+                self.per_user_waiting
+            )));
+        }
+        if self.per_user_waiting > self.max_waiting {
+            return Err(InvalidSettings(format!(
+                "A person may have {} requests waiting, more than the {} the whole queue holds.",
+                self.per_user_waiting, self.max_waiting
             )));
         }
         if self.queue_budget_seconds.get() > MAX_QUEUE_BUDGET_SECONDS {

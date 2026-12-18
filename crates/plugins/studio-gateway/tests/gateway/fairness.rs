@@ -2,14 +2,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::StatusCode;
 use futures::StreamExt;
 use futures::future::try_join_all;
 use serde_json::json;
 use tokio::time::Instant;
 
 use crate::support::{
-    Failure, Lab, TestResult, admin, backend, chat, lab, question, student, words,
+    Failure, Lab, TestResult, backend, chat, lab, question, queue_wait_ms, student, words,
 };
 
 const SPEED: Duration = Duration::from_millis(25);
@@ -25,68 +25,117 @@ async fn one_slot(lab: &Lab, budget_seconds: u32) -> Result<(), Failure> {
     Ok(())
 }
 
-async fn queue_shows(lab: &Lab, field: &[&str], count: u64) -> Result<(), Failure> {
-    let started = Instant::now();
-    loop {
-        let queue = lab
-            .call(&admin(), Method::GET, "/api/gateway/queue", None)
-            .await?
-            .json()?;
-        let value = field.iter().fold(&queue, |value, key| &value[*key]);
-        if *value == json!(count) {
-            return Ok(());
-        }
-        if started.elapsed() > Duration::from_secs(5) {
-            return Err(format!("the queue never showed {field:?} = {count}: {queue}").into());
-        }
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
-}
-
-fn queue_wait_ms(headers: &HeaderMap) -> Option<u64> {
-    headers
-        .get("x-studio-queue-wait-ms")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse().ok())
-}
-
-#[tokio::test]
-async fn one_person_has_one_request_in_flight_at_a_time() -> TestResult {
-    let lab = lab(backend()?.with_reply(words(20)).with_token_interval(SPEED)).await?;
-    let ananya = student();
-
-    let running = lab.open(chat(&ananya, &question("First"), None)?).await?;
-    let second = lab.ask(&ananya, &question("Second"), None).await?;
-    drop(running);
-    let third = lab.ask(&ananya, &question("Third"), None).await?;
-
-    assert_eq!(second.status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(second.json()?["error"]["code"], "request_in_flight");
-    assert_eq!(second.header("retry-after"), Some("1"));
-    assert_eq!(third.status, StatusCode::OK);
+async fn waiting_limits(lab: &Lab, all: u32, per_person: u32) -> Result<(), Failure> {
+    lab.configure(|settings| {
+        settings["max_waiting"] = json!(all);
+        settings["per_user_waiting"] = json!(per_person);
+    })
+    .await?;
     Ok(())
 }
 
 #[tokio::test]
-async fn a_queue_longer_than_the_budget_answers_429_with_the_position() -> TestResult {
-    let lab = lab(backend()?.with_reply(words(40)).with_token_interval(SPEED)).await?;
-    one_slot(&lab, 2).await?;
+async fn a_persons_second_request_waits_for_their_first_instead_of_being_refused() -> TestResult {
+    let lab = lab(backend()?.with_reply(words(8)).with_token_interval(SPEED)).await?;
+    let ananya = student();
+
+    let running = lab.open(chat(&ananya, &question("First"), None)?).await?;
+    let again = question("Second");
+    let (second, someone_else) = tokio::try_join!(lab.ask(&ananya, &again, None), async {
+        lab.queue_shows(&["classes", "playground", "waiting"], 1)
+            .await?;
+        let someone_else = lab.ask(&student(), &question("Mine"), None).await?;
+        drop(running);
+        Ok::<_, Failure>(someone_else)
+    })?;
+
+    assert_eq!(second.status, StatusCode::OK, "{}", second.text);
+    assert!(queue_wait_ms(&second.headers).is_some_and(|wait| wait > 0));
+    assert_eq!(someone_else.status, StatusCode::OK, "{}", someone_else.text);
+    assert_eq!(queue_wait_ms(&someone_else.headers), Some(0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_person_with_their_share_of_the_queue_waiting_is_refused_with_a_retry_time() -> TestResult
+{
+    let lab = lab(backend()?.with_reply(words(8)).with_token_interval(SPEED)).await?;
+    waiting_limits(&lab, 64, 1).await?;
+    let ananya = student();
+
+    let running = lab.open(chat(&ananya, &question("First"), None)?).await?;
+    let again = question("Second");
+    let (second, (third, someone_else)) =
+        tokio::try_join!(lab.ask(&ananya, &again, None), async {
+            lab.queue_shows(&["classes", "playground", "waiting"], 1)
+                .await?;
+            let third = lab.ask(&ananya, &question("Third"), None).await?;
+            let someone_else = lab.ask(&student(), &question("Mine"), None).await?;
+            drop(running);
+            Ok::<_, Failure>((third, someone_else))
+        })?;
+
+    assert_eq!(third.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(third.json()?["error"]["code"], "request_in_flight");
+    assert!(third.header("retry-after").is_some());
+    assert_eq!(second.status, StatusCode::OK, "{}", second.text);
+    assert_eq!(someone_else.status, StatusCode::OK, "{}", someone_else.text);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_full_queue_answers_429_with_the_position() -> TestResult {
+    let lab = lab(backend()?.with_reply(words(8)).with_token_interval(SPEED)).await?;
+    one_slot(&lab, 30).await?;
+    waiting_limits(&lab, 1, 1).await?;
 
     let running = lab.open(chat(&student(), &question("Long"), None)?).await?;
-    let refused = lab.ask(&student(), &question("Me too"), None).await?;
-    drop(running);
+    let (priya, waiting) = (student(), question("Waiting"));
+    let (waited, refused) = tokio::try_join!(lab.ask(&priya, &waiting, None), async {
+        lab.queue_shows(&["classes", "playground", "waiting"], 1)
+            .await?;
+        let refused = lab.ask(&student(), &question("Me too"), None).await?;
+        drop(running);
+        Ok::<_, Failure>(refused)
+    })?;
 
     assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
     let error = &refused.json()?["error"];
     assert_eq!(error["code"], "queue_full");
-    assert_eq!(error["position"], 1);
+    assert_eq!(error["position"], 2);
     assert!(
         error["message"]
             .as_str()
-            .is_some_and(|message| message.contains("number 1 in the queue")),
+            .is_some_and(|message| message.contains("number 2 in it")),
         "{error}"
     );
     assert!(refused.header("retry-after").is_some());
+    assert_eq!(waited.status, StatusCode::OK, "{}", waited.text);
+    let rows = lab.usage_rows(3).await?;
+    assert!(rows.iter().any(|row| row.outcome == "refused"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_still_waiting_at_the_end_of_the_budget_answers_429_and_leaves_the_queue()
+-> TestResult {
+    let lab = lab(backend()?.with_reply(words(400)).with_token_interval(SPEED)).await?;
+    one_slot(&lab, 1).await?;
+
+    let running = lab.open(chat(&student(), &question("Long"), None)?).await?;
+    let started = Instant::now();
+    let refused = lab.ask(&student(), &question("Me too"), None).await?;
+    let waited = started.elapsed();
+    lab.queue_shows(&["classes", "playground", "waiting"], 0)
+        .await?;
+    drop(running);
+
+    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+    let error = &refused.json()?["error"];
+    assert_eq!(error["code"], "queue_timeout");
+    assert_eq!(error["position"], 1);
+    assert!(refused.header("retry-after").is_some());
+    assert!(waited >= Duration::from_secs(1), "{waited:?}");
     let rows = lab.usage_rows(2).await?;
     assert!(rows.iter().any(|row| row.outcome == "refused"));
     Ok(())
@@ -100,7 +149,7 @@ async fn a_queued_request_is_served_when_the_slot_frees() -> TestResult {
     let (ananya, opening) = (student(), question("First"));
     let first = lab.ask(&ananya, &opening, None);
     let second = async {
-        queue_shows(&lab, &["in_flight"], 1).await?;
+        lab.queue_shows(&["in_flight"], 1).await?;
         lab.ask(&student(), &question("Second"), None).await
     };
     let (first, second) = tokio::try_join!(first, second)?;
@@ -145,7 +194,8 @@ async fn a_live_class_request_goes_ahead_of_an_earlier_playground_request() -> T
             Ok::<_, Failure>((reply, Instant::now()))
         }
     });
-    queue_shows(&lab, &["classes", "playground", "waiting"], 1).await?;
+    lab.queue_shows(&["classes", "playground", "waiting"], 1)
+        .await?;
     let live = tokio::spawn({
         let lab = Arc::clone(&lab);
         async move {
@@ -153,7 +203,8 @@ async fn a_live_class_request_goes_ahead_of_an_earlier_playground_request() -> T
             Ok::<_, Failure>((reply, Instant::now()))
         }
     });
-    queue_shows(&lab, &["classes", "live_class", "waiting"], 1).await?;
+    lab.queue_shows(&["classes", "live_class", "waiting"], 1)
+        .await?;
     drop(holder);
     let (playground, playground_done) = playground.await??;
     let (live, live_done) = live.await??;
@@ -197,7 +248,8 @@ async fn sixty_students_finish_inside_the_budget_and_the_playground_never_delays
             })
         })
         .collect();
-    queue_shows(&lab, &["classes", "playground", "in_flight"], 4).await?;
+    lab.queue_shows(&["classes", "playground", "in_flight"], 4)
+        .await?;
 
     let lessons = class.iter().zip(&tokens).map(|(person, token)| {
         let lab = Arc::clone(&lab);

@@ -97,7 +97,10 @@ function SettingsForm({ current }: { current: GatewaySettingsView }) {
 
   return (
     <form aria-label="Gateway settings" onSubmit={submit} className="flex flex-col gap-5">
-      <Group legend="Throughput">
+      <Group
+        legend="Throughput"
+        about="A request that cannot be answered at once waits in the queue. People with waiting requests take turns, one request each, so a coding tool with many requests waiting does not hold up someone with one. A request is refused, with a time to try again, only when the queue or the person's own share of it is full, or when it has waited the longest queue wait."
+      >
         <NumberField
           label="Requests in flight at once"
           value={draft.max_in_flight}
@@ -110,6 +113,20 @@ function SettingsForm({ current }: { current: GatewaySettingsView }) {
           value={draft.per_user_in_flight}
           onChange={(value) => {
             setDraft({ ...draft, per_user_in_flight: value });
+          }}
+        />
+        <NumberField
+          label="Requests waiting at once"
+          value={draft.max_waiting}
+          onChange={(value) => {
+            setDraft({ ...draft, max_waiting: value });
+          }}
+        />
+        <NumberField
+          label="Requests waiting per person"
+          value={draft.per_user_waiting}
+          onChange={(value) => {
+            setDraft({ ...draft, per_user_waiting: value });
           }}
         />
         <NumberField
