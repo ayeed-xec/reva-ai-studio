@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, state AS \"state: CardState\", layout AS \"layout: Size\"\n           FROM booking_cards ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "state: CardState",
+        "type_info": {
+          "Custom": {
+            "name": "booking_card_state",
+            "kind": {
+              "Enum": [
+                "serving",
+                "draining",
+                "reslicing",
+                "lent",
+                "restoring"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "layout: Size",
+        "type_info": {
+          "Custom": {
+            "name": "booking_card_size",
+            "kind": {
+              "Enum": [
+                "gb24",
+                "gb48",
+                "gb96"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "267067124a8a25bc3b5e9404b86936c9217b2749a72d6161534783786ab4fd47"
+}

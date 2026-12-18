@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE booking_cards SET state = $2, layout = $3, changed_at = $4, updated_at = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "booking_card_state",
+            "kind": {
+              "Enum": [
+                "serving",
+                "draining",
+                "reslicing",
+                "lent",
+                "restoring"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "booking_card_size",
+            "kind": {
+              "Enum": [
+                "gb24",
+                "gb48",
+                "gb96"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8bf8b6dc934b6473cf9b74ef661bfeab060e766ce46f6d0b8a0c666112c6e261"
+}

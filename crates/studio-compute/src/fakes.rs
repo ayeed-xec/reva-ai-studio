@@ -5,6 +5,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use studio_ports::fakes::Faults;
 
+use studio_ports::gpu::NodeName;
+
+use crate::cards::{CardOps, LayoutRun};
 use crate::finetune::{FinetuneSettings, FinetuneSpace, HomeClaim, SessionPod};
 use crate::labels::Labels;
 use crate::names::{Namespace, WorkloadName};
@@ -416,6 +419,106 @@ impl FinetuneSpace for InMemoryFinetune {
         if space.pods.remove(name).is_some() {
             space.stopped.push(name.to_owned());
         }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CardCall {
+    Scale { engine: String, replicas: u32 },
+    Layout { node: String, layout: String },
+    RestartExporter { node: String },
+}
+
+#[derive(Default)]
+struct Cards {
+    engine_pods: BTreeMap<String, u32>,
+    runs: BTreeMap<String, LayoutRun>,
+    finish_runs_as: Option<LayoutRun>,
+    calls: Vec<CardCall>,
+}
+
+#[derive(Default)]
+pub struct InMemoryCards {
+    cards: Mutex<Cards>,
+    faults: Faults<ComputeError>,
+}
+
+impl InMemoryCards {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set_engine_pods(&self, engine: &str, pods: u32) {
+        self.lock().engine_pods.insert(engine.to_owned(), pods);
+    }
+
+    pub fn finish_layouts_as(&self, run: Option<LayoutRun>) {
+        let mut cards = self.lock();
+        cards.finish_runs_as = run;
+        if let Some(run) = run {
+            for state in cards.runs.values_mut() {
+                *state = run;
+            }
+        }
+    }
+
+    pub fn calls(&self) -> Vec<CardCall> {
+        self.lock().calls.clone()
+    }
+
+    pub fn faults(&self) -> &Faults<ComputeError> {
+        &self.faults
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Cards> {
+        self.cards.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[async_trait]
+impl CardOps for InMemoryCards {
+    async fn scale_engine(&self, engine: &str, replicas: u32) -> Result<(), ComputeError> {
+        self.faults.admit().await?;
+        let mut cards = self.lock();
+        cards.calls.push(CardCall::Scale {
+            engine: engine.to_owned(),
+            replicas,
+        });
+        if replicas > 0 {
+            cards.engine_pods.insert(engine.to_owned(), replicas);
+        }
+        Ok(())
+    }
+
+    async fn engine_pods(&self, engine: &str) -> Result<u32, ComputeError> {
+        self.faults.admit().await?;
+        Ok(self.lock().engine_pods.get(engine).copied().unwrap_or(1))
+    }
+
+    async fn write_layout(&self, node: &NodeName, layout: &str) -> Result<(), ComputeError> {
+        self.faults.admit().await?;
+        let mut cards = self.lock();
+        cards.calls.push(CardCall::Layout {
+            node: node.as_str().to_owned(),
+            layout: layout.to_owned(),
+        });
+        let run = cards.finish_runs_as.unwrap_or(LayoutRun::Running);
+        cards.runs.insert(node.as_str().to_owned(), run);
+        Ok(())
+    }
+
+    async fn layout_run(&self, node: &NodeName) -> Result<Option<LayoutRun>, ComputeError> {
+        self.faults.admit().await?;
+        Ok(self.lock().runs.get(node.as_str()).copied())
+    }
+
+    async fn restart_exporter(&self, node: &NodeName) -> Result<(), ComputeError> {
+        self.faults.admit().await?;
+        self.lock().calls.push(CardCall::RestartExporter {
+            node: node.as_str().to_owned(),
+        });
         Ok(())
     }
 }

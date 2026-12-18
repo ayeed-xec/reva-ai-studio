@@ -13,10 +13,10 @@ use studio_booking::desk::Desk;
 use studio_booking::domain::names::{BookingId, Minutes, Pool};
 use studio_booking::reconcile::{self, LastCheck};
 use studio_booking::settings::{
-    AidaptivConfig, BookingConfig, GridConfig, SessionConfig, Settings, SliceConfig,
+    AidaptivConfig, BookingConfig, CardConfig, GridConfig, SessionConfig, Settings, SliceConfig,
 };
 use studio_booking::{BOOK_RESEARCHER_SLICE, Booking, MANAGE};
-use studio_compute::fakes::{InMemoryCompute, InMemoryFinetune};
+use studio_compute::fakes::{InMemoryCards, InMemoryCompute, InMemoryFinetune};
 use studio_compute::finetune::FinetuneSettings;
 use studio_compute::names::{Namespace, ResourceName};
 use studio_compute::node::{GpuNode, GpuResource};
@@ -61,6 +61,7 @@ pub struct Studio {
     pub features: Features,
     pub fine_tuning: Option<FineTuning>,
     pub told: Arc<Mutex<Vec<NotificationRequested>>>,
+    pub cards: Option<Arc<InMemoryCards>>,
 }
 
 impl Studio {
@@ -90,6 +91,39 @@ impl Studio {
             .as_ref()
             .ok_or("aiDAPTIV is not set up")?
             .accounts)
+    }
+
+    pub async fn with_cards() -> Result<Self, Box<dyn Error>> {
+        let mut booking = config(&["S3"]);
+        booking.cards = vec![
+            card("A", STUDENT_NODE, 0, "student-llm", "none", false, false),
+            card(
+                "D",
+                RESEARCH_NODE,
+                1,
+                "student-llm4",
+                "4g.96gb",
+                true,
+                false,
+            ),
+            card(
+                "C",
+                RESEARCH_NODE,
+                0,
+                "student-llm3",
+                "4g.96gb",
+                true,
+                false,
+            ),
+            card("B", STUDENT_NODE, 1, "student-llm2", "none", true, true),
+        ];
+        let mut studio = Self::build(booking, 1).await?;
+        studio.cards = Some(Arc::new(InMemoryCards::new()));
+        Ok(studio)
+    }
+
+    pub fn card_ops(&self) -> Result<&InMemoryCards, Box<dyn Error>> {
+        Ok(self.cards.as_deref().ok_or("cards are not set up")?)
     }
 
     pub async fn with_student_slices(slices: &[&str]) -> Result<Self, Box<dyn Error>> {
@@ -136,6 +170,7 @@ impl Studio {
             features: Features::new(),
             fine_tuning: None,
             told: Arc::default(),
+            cards: None,
         };
         reconcile::seed_slices(&studio.desk(), studio.pool(), studio.now()).await?;
         Ok(studio)
@@ -156,6 +191,7 @@ impl Studio {
                     port: 32222,
                 },
             }),
+            cards: self.cards.as_ref().map(|cards| Arc::clone(cards) as _),
         }
     }
 
@@ -360,6 +396,27 @@ fn config(student_slices: &[&str]) -> BookingConfig {
         },
         reconcile_namespaces: vec![SESSIONS.to_owned()],
         aidaptiv: AidaptivConfig::default(),
+        cards: Vec::new(),
+    }
+}
+
+fn card(
+    id: &str,
+    node: &str,
+    gpu: u8,
+    engine: &str,
+    serving_layout: &str,
+    lendable: bool,
+    lab: bool,
+) -> CardConfig {
+    CardConfig {
+        id: id.to_owned(),
+        node: node.to_owned(),
+        gpu,
+        engine: engine.to_owned(),
+        serving_layout: serving_layout.to_owned(),
+        lendable,
+        lab,
     }
 }
 

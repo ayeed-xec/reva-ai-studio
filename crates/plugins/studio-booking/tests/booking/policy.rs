@@ -19,6 +19,7 @@ async fn sessions_still_end_on_time_while_booking_is_off() -> TestResult {
     assert_eq!(
         while_off,
         [
+            ("booking.tend_cards", true),
             ("booking.apply_time_rules", true),
             ("booking.reconcile", false)
         ]

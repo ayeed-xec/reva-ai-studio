@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO booking_cards (id, state, layout, changed_at, created_at, updated_at)\n         SELECT id, 'serving', NULL, $2, $2, $2 FROM unnest($1::text[]) AS id\n         ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ed433a8573de7a5aeee27ac9c7e6f856e204db20ed4409f83f9aea79199fe699"
+}

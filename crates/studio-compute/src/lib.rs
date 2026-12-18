@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod cards;
 pub mod finetune;
 pub mod labels;
 pub mod names;

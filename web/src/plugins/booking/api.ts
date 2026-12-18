@@ -73,3 +73,25 @@ export function setLending(lender: BookingPool, enabled: boolean): Promise<Lendi
     studioApi.PUT('/api/booking/allocation/lending/{lender}', { params: { path: { lender } }, body: { enabled } }),
   );
 }
+
+export type CardChoice = Schemas['CardChoice'];
+export type CardHold = Schemas['CardHold'];
+export type CardSize = CardChoice['size_gb'];
+
+export const cardApi = {
+  menu: (startsAt: string, endsAt: string) =>
+    answerOf(studioApi.GET('/api/booking/cards/menu', { params: { query: { starts_at: startsAt, ends_at: endsAt } } })),
+  book: (sizeGb: CardSize, startsAt: string, endsAt: string) =>
+    answerOf(
+      studioApi.POST('/api/booking/cards/holds', {
+        body: { size_gb: sizeGb, starts_at: startsAt, ends_at: endsAt },
+      }),
+    ),
+};
+
+export function cardMenuQuery(startsAt: string, endsAt: string) {
+  return queryOptions({
+    queryKey: ['booking', 'cards', 'menu', startsAt, endsAt],
+    queryFn: () => cardApi.menu(startsAt, endsAt),
+  });
+}
