@@ -381,7 +381,7 @@ fn a_word_document_gives_its_paragraphs() -> Outcome {
         extracted.text,
         "Viva questions\nExplain Ohm's law with an example."
     );
-    assert!(extracted.images.is_empty());
+    assert_eq!(extracted.images.len(), 0);
     Ok(())
 }
 
