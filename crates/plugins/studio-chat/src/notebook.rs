@@ -671,7 +671,7 @@ async fn answer(
     {
         return Ok(Answer::Busy(position));
     }
-    let (tier, model, _) = chosen_model(inference, meter, state, caller, None).await?;
+    let (tier, model, _, _) = chosen_model(inference, meter, state, caller, None).await?;
     let mut stream = meter
         .chat(
             state,

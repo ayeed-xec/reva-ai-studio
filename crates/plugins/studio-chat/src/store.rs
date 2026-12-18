@@ -124,6 +124,8 @@ pub(crate) struct ConversationRow {
     pub(crate) title: String,
     pub(crate) model: String,
     pub(crate) turns: serde_json::Value,
+    pub(crate) summary: Option<String>,
+    pub(crate) summary_turns: Option<i32>,
     pub(crate) created_at: OffsetDateTime,
     pub(crate) updated_at: OffsetDateTime,
 }
@@ -158,13 +160,55 @@ pub(crate) async fn conversation(
     id: Uuid,
 ) -> Result<Option<ConversationRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, title, model, turns, created_at, updated_at \
+        "SELECT id, title, model, turns, summary, summary_turns, created_at, updated_at \
          FROM chat_conversations WHERE owner_id = $1 AND id = $2",
     )
     .bind(owner)
     .bind(id)
     .fetch_optional(pool)
     .await
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct SummaryRow {
+    pub(crate) summary: Option<String>,
+    pub(crate) summary_turns: Option<i32>,
+}
+
+pub(crate) async fn summary(
+    pool: &PgPool,
+    owner: Uuid,
+    id: Uuid,
+) -> Result<Option<SummaryRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT summary, summary_turns FROM chat_conversations WHERE owner_id = $1 AND id = $2",
+    )
+    .bind(owner)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+pub(crate) async fn save_summary(
+    pool: &PgPool,
+    owner: Uuid,
+    id: Uuid,
+    turns: i32,
+    summary: &str,
+    at: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query(
+        "UPDATE chat_conversations SET summary = $3, summary_turns = $4, summarized_at = $5 \
+         WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(id)
+    .bind(owner)
+    .bind(summary)
+    .bind(turns)
+    .bind(at)
+    .execute(pool)
+    .await
+    .map(|done| done.rows_affected() == 1)
 }
 
 pub(crate) async fn insert_conversation(

@@ -8,11 +8,7 @@ import {
   type ChatConversationForm,
   type SavedChatTurn,
 } from './api';
-import type { Turn } from './useChat';
-
-function answered(turn: Turn) {
-  return turn.status === 'complete' || turn.status === 'cut_short';
-}
+import { answered, type Turn } from './useChat';
 
 export function savedTurn(turn: Turn): SavedChatTurn | undefined {
   if (turn.status === 'streaming') {

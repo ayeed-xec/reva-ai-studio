@@ -6,6 +6,7 @@ use studio_plugin::{Caller, PluginState, Problem};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::compaction::Summary;
 use crate::store::{self, ConversationRow, SavedConversation};
 
 const LIST_LENGTH: i64 = 50;
@@ -85,6 +86,8 @@ pub(crate) struct ConversationView {
     title: String,
     model: String,
     turns: Vec<SavedTurn>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compaction: Option<Summary>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -150,11 +153,19 @@ fn checked(form: &ConversationForm) -> Result<String, Problem> {
 
 fn view(row: ConversationRow) -> Result<ConversationView, Problem> {
     let turns: Vec<SavedTurn> = serde_json::from_value(row.turns).map_err(|_| unavailable())?;
+    let compaction = row
+        .summary
+        .zip(
+            row.summary_turns
+                .and_then(|turns| u32::try_from(turns).ok()),
+        )
+        .map(|(text, turns)| Summary { turns, text });
     Ok(ConversationView {
         id: row.id,
         title: row.title,
         model: row.model,
         turns,
+        compaction,
         created_at: row.created_at,
         updated_at: row.updated_at,
     })
@@ -219,6 +230,7 @@ pub(crate) async fn start(
             title,
             model: form.model,
             turns: form.turns,
+            compaction: None,
             created_at: at,
             updated_at: at,
         }),

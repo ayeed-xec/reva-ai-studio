@@ -3,6 +3,7 @@ mod access_keys;
 mod admin;
 mod attachments;
 mod class_records;
+mod compaction;
 mod conversations;
 mod declared;
 mod events;

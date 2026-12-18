@@ -171,7 +171,7 @@
         },
         "responses": {
           "200": {
-            "description": "Server-sent events: `token` events carry ChatToken, then one `done` event carries ChatDone, or an `error` event carries ChatFailure.",
+            "description": "Server-sent events: a `compacted` event carries ChatCompaction when the older turns were summarized for this answer, `token` events carry ChatToken, then one `done` event carries ChatDone, or an `error` event carries ChatFailure.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -27026,6 +27026,11 @@
           "model": {
             "type": "string"
           },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The saved chat this question continues, from POST /api/chat/conversations. When its turns pass the chat.compact_at_tokens policy, the older ones are sent to the model as one stored summary."
+          },
           "messages": {
             "type": "array",
             "items": {
@@ -27096,6 +27101,24 @@
           },
           "completion_tokens": {
             "type": "integer"
+          }
+        }
+      },
+      "ChatCompaction": {
+        "type": "object",
+        "required": [
+          "turns",
+          "summary"
+        ],
+        "additionalProperties": false,
+        "description": "The summary the model now reads in place of the first `turns` answered turns of a chat. The turns themselves stay saved.",
+        "properties": {
+          "turns": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "summary": {
+            "type": "string"
           }
         }
       },
@@ -46149,6 +46172,9 @@
             "items": {
               "$ref": "#/components/schemas/SavedChatTurn"
             }
+          },
+          "compaction": {
+            "$ref": "#/components/schemas/ChatCompaction"
           },
           "created_at": {
             "type": "string",

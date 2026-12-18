@@ -1,5 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Suspense, lazy, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  Fragment,
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
@@ -13,11 +23,12 @@ import {
   conversationsQuery,
   uploadAttachment,
   type ChatAttachment,
+  type ChatCompaction,
   type ChatModel,
   type ChatTeachingMode,
 } from './api';
 import { answeredBy, modelLabel, modelName } from './modelName';
-import { useChat, type Turn } from './useChat';
+import { answered, useChat, type Turn } from './useChat';
 import { turnOf, useSavedChat } from './useSavedChat';
 
 const Answer = lazy(() => import('./Answer').then(({ Answer }) => ({ default: Answer })));
@@ -73,6 +84,28 @@ function TurnView({ turn }: { turn: Turn }) {
       {turn.status === 'complete' || turn.status === 'failed' ? null : (
         <p className="text-xs text-muted">{statusText[turn.status]}</p>
       )}
+    </li>
+  );
+}
+
+function summarizedAfter(turns: readonly Turn[], covered: number) {
+  let count = 0;
+  return turns.findIndex((turn) => {
+    count += answered(turn) ? 1 : 0;
+    return count === covered;
+  });
+}
+
+function SummaryMarker({ compaction }: { compaction: ChatCompaction }) {
+  const questions = compaction.turns === 1 ? 'question' : `${String(compaction.turns)} questions`;
+  return (
+    <li data-marker="summary" className="border-b border-line px-4 py-1.5 text-xs text-muted">
+      <details>
+        <summary className="cursor-pointer">
+          {`Earlier messages summarized. The model now reads a summary of the first ${questions}, which stay here in full.`}
+        </summary>
+        <p className="mt-1.5 whitespace-pre-wrap text-text">{compaction.summary}</p>
+      </details>
     </li>
   );
 }
@@ -156,6 +189,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const lastAnswer = chat.turns.at(-1)?.answer;
+  const marker = chat.compaction === undefined ? -1 : summarizedAfter(chat.turns, chat.compaction.turns);
   useEffect(() => {
     const box = scroller.current;
     if (box !== null && pinned.current) {
@@ -169,7 +203,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
       return;
     }
     pinned.current = true;
-    chat.ask(question, attached);
+    chat.ask(question, attached, saved.id);
     setDraft('');
     setAttached([]);
   }
@@ -191,7 +225,7 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
       const conversation = await client.query(conversationQuery(id));
       const turns = conversation.turns.map(turnOf);
       saved.reset({ id, length: turns.length });
-      chat.load(turns);
+      chat.load(turns, conversation.compaction);
       setAttached([]);
       if (models.some((entry) => entry.id === conversation.model)) {
         onModel(conversation.model);
@@ -276,7 +310,12 @@ export function Conversation({ models, model, onModel, student }: ConversationPr
           ) : (
             <ol aria-label="Conversation" aria-live="polite">
               {chat.turns.map((turn, index) => (
-                <TurnView key={index} turn={turn} />
+                <Fragment key={index}>
+                  <TurnView turn={turn} />
+                  {index === marker && chat.compaction !== undefined ? (
+                    <SummaryMarker compaction={chat.compaction} />
+                  ) : null}
+                </Fragment>
               ))}
             </ol>
           )}

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod attachments;
+mod compaction;
 mod conversations;
 mod extract;
 mod http;
@@ -14,7 +15,7 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post, put};
-use studio_plugin::{NavEntry, Permission, Plugin, PluginState, Routes};
+use studio_plugin::{NavEntry, Permission, Plugin, PluginState, PolicyField, Routes};
 use studio_ports::blobs::BlobStore;
 use studio_ports::experiments::{Experiments, NoExperiments};
 use studio_ports::inference::InferenceBackend;
@@ -130,6 +131,10 @@ impl Plugin for Chat {
 
     fn permissions(&self) -> &'static [Permission] {
         PERMISSIONS
+    }
+
+    fn policies(&self) -> &'static [PolicyField] {
+        &[compaction::COMPACT_AT]
     }
 
     fn routes(&self) -> Routes {
