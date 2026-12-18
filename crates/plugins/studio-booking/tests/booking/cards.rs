@@ -143,7 +143,7 @@ async fn card_a_is_never_lent_even_when_every_other_card_is_taken() -> TestResul
     studio.move_to(at(9, 30));
     tend(&studio).await?;
     let calls = studio.card_ops()?.calls();
-    assert!(scaled(&calls, "student-llm").is_empty());
+    assert_eq!(scaled(&calls, "student-llm"), [] as [u32; 0]);
     assert_eq!(scaled(&calls, "student-llm4"), vec![0]);
     assert_eq!(card_state(&studio, "A").await?, "serving");
     Ok(())
@@ -165,7 +165,7 @@ async fn a_busy_card_is_drained_but_never_resliced_until_it_is_idle() -> TestRes
     assert_eq!(card_state(&studio, "D").await?, "draining");
     tend(&studio).await?;
     assert_eq!(card_state(&studio, "D").await?, "draining");
-    assert!(layouts(&studio.card_ops()?.calls()).is_empty());
+    assert_eq!(layouts(&studio.card_ops()?.calls()), [] as [String; 0]);
 
     studio.card_ops()?.set_engine_pods("student-llm4", 0);
     tend(&studio).await?;
@@ -275,7 +275,7 @@ async fn a_returned_card_is_restored_to_whole_inference() -> TestResult {
         .await?;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     tend(&studio).await?;
-    assert!(sessions(&studio).await?.is_empty());
+    assert_eq!(sessions(&studio).await?.len(), 0);
     tend(&studio).await?;
     assert_eq!(card_state(&studio, "D").await?, "restoring");
     tend(&studio).await?;
