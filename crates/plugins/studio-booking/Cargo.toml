@@ -9,6 +9,7 @@ publish = false
 async-trait.workspace = true
 axum.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 studio-auth = { path = "../../studio-auth" }
 studio-compute = { path = "../../studio-compute" }

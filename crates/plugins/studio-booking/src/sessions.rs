@@ -3,11 +3,14 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use studio_compute::labels::Labels;
-use studio_compute::names::{ImageRef, LabelKey, LabelValue, Namespace, WorkloadName};
+use studio_compute::names::{
+    ImageRef, LabelKey, LabelValue, Namespace, ResourceName, WorkloadName,
+};
 use studio_compute::node::GpuReading;
 use studio_compute::provider::{ComputeError, ComputeProvider};
 use studio_compute::workload::{GpuRequest, Workload, WorkloadKind, WorkloadPhase, WorkloadSpec};
 use studio_plugin::UserId;
+use studio_ports::gpu::NodeName;
 use studio_ports::value::InvalidValue;
 
 use crate::deadline::answer;
@@ -30,13 +33,24 @@ impl SessionTemplate {
         holder: UserId,
         slice: &Slice,
     ) -> Result<WorkloadSpec, InvalidValue> {
+        self.spec_on(booking, holder, &slice.resource, &slice.node, Labels::new())
+    }
+
+    pub fn spec_on(
+        &self,
+        booking: BookingId,
+        holder: UserId,
+        resource: &ResourceName,
+        node: &NodeName,
+        labels: Labels,
+    ) -> Result<WorkloadSpec, InvalidValue> {
         Ok(WorkloadSpec {
             namespace: self.namespace.clone(),
             name: workload_name(booking)?,
             kind: WorkloadKind::Session,
             image: self.image.clone(),
             command: self.command.clone(),
-            labels: Labels::new()
+            labels: labels
                 .with(
                     LabelKey::new(BOOKING_LABEL)?,
                     LabelValue::new(booking.to_string())?,
@@ -46,10 +60,10 @@ impl SessionTemplate {
                     LabelValue::new(holder.as_uuid().simple().to_string())?,
                 ),
             gpu: Some(GpuRequest {
-                resource: slice.resource.clone(),
+                resource: resource.clone(),
                 count: NonZeroU32::MIN,
             }),
-            pinned_node: Some(slice.node.clone()),
+            pinned_node: Some(node.clone()),
             memory_mib: self.memory_mib,
             env: BTreeMap::new(),
             volumes: Vec::new(),

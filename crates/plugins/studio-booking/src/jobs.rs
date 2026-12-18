@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 use studio_plugin::{IdempotencyKey, InvalidIdempotencyKey, Job, JobHandler, PluginState};
 use time::OffsetDateTime;
 
-use crate::clock;
 use crate::desk::Desk;
 use crate::error::BookingError;
 use crate::reconcile;
+use crate::{cards, clock};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ApplyTimeRules {}
@@ -23,6 +23,13 @@ impl Job for Reconcile {
     const KIND: &'static str = "booking.reconcile";
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TendCards {}
+
+impl Job for TendCards {
+    const KIND: &'static str = "booking.tend_cards";
+}
+
 pub fn minute_key(now: OffsetDateTime) -> Result<IdempotencyKey, InvalidIdempotencyKey> {
     IdempotencyKey::new(format!("minute-{}", now.unix_timestamp().div_euclid(60)))
 }
@@ -30,7 +37,17 @@ pub fn minute_key(now: OffsetDateTime) -> Result<IdempotencyKey, InvalidIdempote
 pub fn handlers(desk: &Arc<Desk>) -> Vec<JobHandler> {
     let clock_desk = Arc::clone(desk);
     let reconcile_desk = Arc::clone(desk);
+    let cards_desk = Arc::clone(desk);
     vec![
+        JobHandler::new(move |_: TendCards, state: PluginState| {
+            let desk = Arc::clone(&cards_desk);
+            async move {
+                let changed = cards::tend(&desk, state.db.pool(), state.clock.now()).await?;
+                tracing::info!(?changed, "GPU cards tended");
+                Ok::<(), BookingError>(())
+            }
+        })
+        .also_while_off(),
         JobHandler::new(move |_: ApplyTimeRules, state: PluginState| {
             let desk = Arc::clone(&clock_desk);
             async move {

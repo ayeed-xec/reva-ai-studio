@@ -26781,6 +26781,442 @@
           }
         }
       }
+    },
+    "/api/booking/cards/menu": {
+      "get": {
+        "operationId": "cardMenu",
+        "summary": "Which GPU card sizes can be honoured for a time window, and the next feasible slot for those that cannot.",
+        "parameters": [
+          {
+            "name": "starts_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "ends_at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every size with whether it is greyed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardMenu"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The window ends before it starts or has already begun.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "GPU cards are not lent on this studio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/booking/cards/holds": {
+      "get": {
+        "operationId": "myCardHolds",
+        "summary": "The caller's open GPU card bookings.",
+        "responses": {
+          "200": {
+            "description": "Open card bookings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CardHold"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "bookCard",
+        "summary": "Book a 24, 48 or 96 GB share of a lendable GPU card.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardBookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The share is booked on a card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardHold"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No card can honour the size then; the message names the next feasible slot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The size is not 24, 48 or 96 GB, or the window is not bookable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "GPU cards are not lent on this studio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/booking/cards/labs": {
+      "post": {
+        "operationId": "bookLabCard",
+        "summary": "Book the lab card for a mentor's lab between 2 and 5 PM; its share size follows the number of students.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardLabRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The lab card is booked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardHold"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The lab card is taken then, or the window is outside lab hours.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The window is not bookable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "GPU cards are not lent on this studio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/booking/cards/holds/{id}/release": {
+      "post": {
+        "operationId": "releaseCardHold",
+        "summary": "End the caller's card booking now; the card returns to whole inference.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The booking has ended."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "GPU cards are not lent on this studio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/booking/cards": {
+      "get": {
+        "operationId": "cardStates",
+        "summary": "Every configured GPU card and where it is in serving, draining, re-slicing, lent and restoring.",
+        "responses": {
+          "200": {
+            "description": "Every card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CardView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "GPU cards are not lent on this studio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The booking records or the cluster could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -50571,6 +51007,190 @@
           },
           "truncated": {
             "type": "boolean"
+          }
+        }
+      },
+      "CardChoice": {
+        "type": "object",
+        "required": [
+          "size_gb",
+          "greyed",
+          "answer"
+        ],
+        "properties": {
+          "size_gb": {
+            "type": "integer",
+            "enum": [
+              24,
+              48,
+              96
+            ]
+          },
+          "greyed": {
+            "type": "boolean"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "available",
+              "next_slot",
+              "unavailable"
+            ]
+          },
+          "card": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CardMenu": {
+        "type": "object",
+        "required": [
+          "sizes"
+        ],
+        "properties": {
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardChoice"
+            }
+          }
+        }
+      },
+      "CardBookRequest": {
+        "type": "object",
+        "required": [
+          "size_gb",
+          "starts_at",
+          "ends_at"
+        ],
+        "properties": {
+          "size_gb": {
+            "type": "integer",
+            "enum": [
+              24,
+              48,
+              96
+            ]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CardLabRequest": {
+        "type": "object",
+        "required": [
+          "students",
+          "starts_at",
+          "ends_at"
+        ],
+        "properties": {
+          "students": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CardHold": {
+        "type": "object",
+        "required": [
+          "id",
+          "card",
+          "size_gb",
+          "lab",
+          "starts_at",
+          "ends_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "card": {
+            "type": "string"
+          },
+          "size_gb": {
+            "type": "integer"
+          },
+          "lab": {
+            "type": "boolean"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CardView": {
+        "type": "object",
+        "required": [
+          "id",
+          "node",
+          "gpu",
+          "engine",
+          "lendable",
+          "lab",
+          "state",
+          "layout_gb"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "gpu": {
+            "type": "integer"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "lendable": {
+            "type": "boolean"
+          },
+          "lab": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "serving",
+              "draining",
+              "reslicing",
+              "lent",
+              "restoring"
+            ]
+          },
+          "layout_gb": {
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       }

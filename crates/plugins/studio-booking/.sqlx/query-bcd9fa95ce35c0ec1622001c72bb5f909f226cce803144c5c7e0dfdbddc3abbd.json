@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO booking_card_holds\n               (id, user_id, card_id, size, lab, students, starts_at, ends_at, created_at,\n                updated_at)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        {
+          "Custom": {
+            "name": "booking_card_size",
+            "kind": {
+              "Enum": [
+                "gb24",
+                "gb48",
+                "gb96"
+              ]
+            }
+          }
+        },
+        "Bool",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bcd9fa95ce35c0ec1622001c72bb5f909f226cce803144c5c7e0dfdbddc3abbd"
+}

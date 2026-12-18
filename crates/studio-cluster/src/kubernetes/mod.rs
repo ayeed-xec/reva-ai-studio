@@ -1,4 +1,5 @@
 mod api;
+pub mod cards;
 pub(crate) mod client;
 mod finetune;
 pub(crate) mod kind;
@@ -13,6 +14,7 @@ mod readback;
 mod service;
 mod settings;
 
+pub use cards::KubernetesCards;
 pub use client::{
     ClusterClient, ClusterError, Eviction, ObjectRef, PodCall, PodPort, Preconditions, Removal,
 };

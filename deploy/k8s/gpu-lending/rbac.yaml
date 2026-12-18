@@ -1,0 +1,74 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reva-studio-lend-engines
+  namespace: reva-inference
+rules:
+  - apiGroups: ["production-stack.vllm.ai"]
+    resources: ["vllmruntimes"]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reva-studio-write-mig-layout
+  namespace: reva-gpu-admin
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["list", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reva-studio-restart-dcgm
+  namespace: gpu-monitoring
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reva-studio-lend-engines
+  namespace: reva-inference
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: reva-studio-lend-engines
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: CONSOLE_TOKEN_USER
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reva-studio-write-mig-layout
+  namespace: reva-gpu-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: reva-studio-write-mig-layout
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: CONSOLE_TOKEN_USER
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reva-studio-restart-dcgm
+  namespace: gpu-monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: reva-studio-restart-dcgm
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: CONSOLE_TOKEN_USER

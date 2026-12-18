@@ -462,6 +462,8 @@ async fn students_no_longer_book_gpu_time() -> TestResult {
     assert_eq!(
         declared,
         [
+            "booking.book_card",
+            "booking.book_lab_card",
             "booking.book_researcher_slice",
             "booking.manage",
             "booking.queue_job",

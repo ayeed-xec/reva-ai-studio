@@ -3,6 +3,7 @@
 pub mod aidaptiv;
 mod boards;
 mod capacity;
+pub mod cards;
 pub mod clock;
 mod deadline;
 pub mod desk;
@@ -27,12 +28,21 @@ use studio_plugin::{
 
 use crate::desk::Desk;
 
+pub const BOOK_CARD: Permission = Permission::new("booking.book_card");
+pub const BOOK_LAB_CARD: Permission = Permission::new("booking.book_lab_card");
 pub const BOOK_RESEARCHER_SLICE: Permission = Permission::new("booking.book_researcher_slice");
 pub const MANAGE: Permission = Permission::new("booking.manage");
 pub const QUEUE_JOB: Permission = Permission::new("booking.queue_job");
 pub const SEE_SIZES: Permission = Permission::new("booking.see_sizes");
 
-pub const PERMISSIONS: &[Permission] = &[BOOK_RESEARCHER_SLICE, MANAGE, QUEUE_JOB, SEE_SIZES];
+pub const PERMISSIONS: &[Permission] = &[
+    BOOK_CARD,
+    BOOK_LAB_CARD,
+    BOOK_RESEARCHER_SLICE,
+    MANAGE,
+    QUEUE_JOB,
+    SEE_SIZES,
+];
 
 pub struct Booking {
     desk: Arc<Desk>,

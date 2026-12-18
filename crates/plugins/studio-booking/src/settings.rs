@@ -8,6 +8,7 @@ use studio_ports::gpu::NodeName;
 use studio_ports::value::InvalidValue;
 use time::UtcOffset;
 
+use crate::domain::cards::Card;
 use crate::domain::names::{InvalidSliceId, Pool, SliceId};
 use crate::domain::slice::Slice;
 use crate::domain::slot::{InvalidGrid, SlotGrid};
@@ -26,6 +27,21 @@ pub struct BookingConfig {
     pub reconcile_namespaces: Vec<String>,
     #[serde(default)]
     pub aidaptiv: AidaptivConfig,
+    #[serde(default)]
+    pub cards: Vec<CardConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CardConfig {
+    pub id: String,
+    pub node: String,
+    pub gpu: u8,
+    pub engine: String,
+    pub serving_layout: String,
+    pub lendable: bool,
+    #[serde(default)]
+    pub lab: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,6 +106,8 @@ pub struct Settings {
     pub sessions: SessionTemplate,
     pub reconcile_namespaces: Vec<Namespace>,
     pub aidaptiv: AidaptivSettings,
+    pub cards: Vec<Card>,
+    pub days_ahead: NonZeroU8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,6 +133,10 @@ pub enum SettingsError {
     DuplicateSlice(SliceId),
     #[error("booking.slices: slice {0} needs a purpose, such as \"Student bookings\"")]
     NoPurpose(SliceId),
+    #[error("booking.cards: card {0} is listed more than once")]
+    DuplicateCard(SliceId),
+    #[error("booking.cards: card {0} needs its engine and its serving layout, such as 4g.96gb")]
+    IncompleteCard(SliceId),
 }
 
 impl Settings {
@@ -169,6 +191,8 @@ impl TryFrom<BookingConfig> for Settings {
                 enabled: config.aidaptiv.enabled,
                 stop_grace: Duration::from_secs(config.aidaptiv.stop_grace_seconds),
             },
+            cards: cards(config.cards)?,
+            days_ahead: config.days_ahead,
         })
     }
 }
@@ -204,6 +228,31 @@ fn slices(configured: Vec<SliceConfig>) -> Result<Vec<Slice>, SettingsError> {
                 resource: ResourceName::new(slice.resource)?,
                 purpose,
                 bookable: slice.bookable,
+            })
+        })
+        .collect()
+}
+
+fn cards(configured: Vec<CardConfig>) -> Result<Vec<Card>, SettingsError> {
+    let mut seen = BTreeSet::new();
+    configured
+        .into_iter()
+        .map(|card| {
+            let id = SliceId::new(card.id)?;
+            if !seen.insert(id.clone()) {
+                return Err(SettingsError::DuplicateCard(id));
+            }
+            if card.engine.trim().is_empty() || card.serving_layout.trim().is_empty() {
+                return Err(SettingsError::IncompleteCard(id));
+            }
+            Ok(Card {
+                id,
+                node: NodeName::new(card.node)?,
+                gpu_index: card.gpu,
+                engine: card.engine,
+                serving_layout: card.serving_layout,
+                lendable: card.lendable,
+                lab: card.lab,
             })
         })
         .collect()
