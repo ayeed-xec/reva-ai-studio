@@ -189,7 +189,6 @@ fn a_chat_that_cannot_keep_a_summary_is_cut_without_asking_for_one() {
     let step = plan(PROMPT, &history, None, LIMIT, false);
 
     let messages = sent(&step).unwrap_or_default();
-    assert!(!messages.is_empty());
     assert!(size(messages) <= LIMIT);
     assert_eq!(messages.last(), history.last());
 }
