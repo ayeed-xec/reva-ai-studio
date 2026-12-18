@@ -298,6 +298,7 @@ async fn summarize(asking: &Asking<'_>, messages: Vec<ChatMessage>) -> Result<St
         messages,
         max_tokens: SUMMARY_TOKENS,
         thinking: Thinking::Off,
+        user: None,
     };
     let written = tokio::time::timeout(SUMMARY_TIME_LIMIT, async {
         let mut tokens = asking
