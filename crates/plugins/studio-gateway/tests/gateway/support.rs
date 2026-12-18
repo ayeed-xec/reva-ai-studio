@@ -102,6 +102,13 @@ pub fn admin() -> Caller {
     )
 }
 
+pub fn queue_wait_ms(headers: &HeaderMap) -> Option<u64> {
+    headers
+        .get("x-studio-queue-wait-ms")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+}
+
 pub fn question(text: &str) -> Value {
     json!({ "model": MODEL, "messages": [{ "role": "user", "content": text }], "stream": true })
 }
@@ -294,6 +301,24 @@ impl Lab {
             None => builder.body(Body::empty())?,
         };
         self.send(request).await
+    }
+
+    pub async fn queue_shows(&self, field: &[&str], count: u64) -> Result<(), Failure> {
+        let started = tokio::time::Instant::now();
+        loop {
+            let queue = self
+                .call(&admin(), Method::GET, "/api/gateway/queue", None)
+                .await?
+                .json()?;
+            let value = field.iter().fold(&queue, |value, key| &value[*key]);
+            if *value == json!(count) {
+                return Ok(());
+            }
+            if started.elapsed() > Duration::from_secs(5) {
+                return Err(format!("the queue never showed {field:?} = {count}: {queue}").into());
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
     }
 
     pub async fn open(&self, request: Request<Body>) -> Result<Response<Body>, Failure> {

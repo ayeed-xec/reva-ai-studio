@@ -37,6 +37,8 @@ const queue: Schemas['GatewayQueue'] = {
 const settings: Schemas['GatewaySettingsView'] = {
   max_in_flight: 64,
   per_user_in_flight: 1,
+  max_waiting: 1024,
+  per_user_waiting: 16,
   queue_budget_seconds: 20,
   slots: { live_class: 64, graded_work: 48, tutor: 16, playground: 4 },
   lab_caps: { prompt_tokens: 512, completion_tokens: 128 },

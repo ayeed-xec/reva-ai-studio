@@ -30426,6 +30426,8 @@
         "required": [
           "max_in_flight",
           "per_user_in_flight",
+          "max_waiting",
+          "per_user_waiting",
           "queue_budget_seconds",
           "slots",
           "lab_caps",
@@ -30435,15 +30437,32 @@
         "properties": {
           "max_in_flight": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 1024
           },
           "per_user_in_flight": {
+            "description": "The most requests one person may have answered at once; more of theirs wait in the queue behind each other.",
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 16
+          },
+          "max_waiting": {
+            "description": "The most requests that may wait in the queue at once, across every class. A request that finds it full is refused with queue_full and a Retry-After.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384
+          },
+          "per_user_waiting": {
+            "description": "The most requests one person may have waiting at once. One more is refused with request_in_flight and a Retry-After.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 256
           },
           "queue_budget_seconds": {
+            "description": "The longest a request waits in the queue. A request still waiting then is refused with queue_timeout and a Retry-After.",
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 1800
           },
           "slots": {
             "$ref": "#/components/schemas/ClassSlots"
@@ -30461,6 +30480,8 @@
         "required": [
           "max_in_flight",
           "per_user_in_flight",
+          "max_waiting",
+          "per_user_waiting",
           "queue_budget_seconds",
           "slots",
           "lab_caps",
@@ -30473,15 +30494,32 @@
         "properties": {
           "max_in_flight": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 1024
           },
           "per_user_in_flight": {
+            "description": "The most requests one person may have answered at once; more of theirs wait in the queue behind each other.",
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 16
+          },
+          "max_waiting": {
+            "description": "The most requests that may wait in the queue at once, across every class. A request that finds it full is refused with queue_full and a Retry-After.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384
+          },
+          "per_user_waiting": {
+            "description": "The most requests one person may have waiting at once. One more is refused with request_in_flight and a Retry-After.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 256
           },
           "queue_budget_seconds": {
+            "description": "The longest a request waits in the queue. A request still waiting then is refused with queue_timeout and a Retry-After.",
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 1800
           },
           "slots": {
             "$ref": "#/components/schemas/ClassSlots"

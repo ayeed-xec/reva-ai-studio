@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT max_in_flight, per_user_in_flight, queue_budget_seconds,\n                live_class_slots, graded_work_slots, tutor_slots, playground_slots,\n                lab_prompt_tokens, lab_completion_tokens,\n                playground_prompt_tokens, playground_completion_tokens\n         FROM gateway_settings WHERE singleton",
+  "query": "SELECT max_in_flight, per_user_in_flight, max_waiting, per_user_waiting,\n                queue_budget_seconds,\n                live_class_slots, graded_work_slots, tutor_slots, playground_slots,\n                lab_prompt_tokens, lab_completion_tokens,\n                playground_prompt_tokens, playground_completion_tokens\n         FROM gateway_settings WHERE singleton",
   "describe": {
     "columns": [
       {
@@ -15,46 +15,56 @@
       },
       {
         "ordinal": 2,
-        "name": "queue_budget_seconds",
+        "name": "max_waiting",
         "type_info": "Int4"
       },
       {
         "ordinal": 3,
-        "name": "live_class_slots",
+        "name": "per_user_waiting",
         "type_info": "Int4"
       },
       {
         "ordinal": 4,
-        "name": "graded_work_slots",
+        "name": "queue_budget_seconds",
         "type_info": "Int4"
       },
       {
         "ordinal": 5,
-        "name": "tutor_slots",
+        "name": "live_class_slots",
         "type_info": "Int4"
       },
       {
         "ordinal": 6,
-        "name": "playground_slots",
+        "name": "graded_work_slots",
         "type_info": "Int4"
       },
       {
         "ordinal": 7,
-        "name": "lab_prompt_tokens",
+        "name": "tutor_slots",
         "type_info": "Int4"
       },
       {
         "ordinal": 8,
-        "name": "lab_completion_tokens",
+        "name": "playground_slots",
         "type_info": "Int4"
       },
       {
         "ordinal": 9,
-        "name": "playground_prompt_tokens",
+        "name": "lab_prompt_tokens",
         "type_info": "Int4"
       },
       {
         "ordinal": 10,
+        "name": "lab_completion_tokens",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "playground_prompt_tokens",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 12,
         "name": "playground_completion_tokens",
         "type_info": "Int4"
       }
@@ -73,8 +83,10 @@
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "571debef1b915247d25d6ae8211b4a3ca9c9255f507992f3ae8373ef7cabc9eb"
+  "hash": "38aa662237a3be60030aa00fb73644023d332dbe573cf70bbbd199a0bebf685b"
 }

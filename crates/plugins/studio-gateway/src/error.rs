@@ -76,13 +76,21 @@ pub enum GatewayError {
     )]
     ToolsNotAllowedInLab,
     #[error(
-        "You already have the most requests allowed at once waiting or running ({limit}). Wait for an answer to finish, then send the next one."
+        "You already have the most requests allowed at once waiting or running ({limit}). Wait for an answer to finish, then send the next one; try again in {} seconds.", retry_seconds(*retry_after)
     )]
-    InFlight { limit: u32 },
+    InFlight { limit: u32, retry_after: Duration },
     #[error(
-        "You are number {position} in the queue, and the wait is longer than this lab allows. Try again in {} seconds.", retry_seconds(*retry_after)
+        "The queue is full: you would be number {position} in it, and it holds no more requests for now. Try again in {} seconds.", retry_seconds(*retry_after)
     )]
     QueueFull {
+        position: usize,
+        retry_after: Duration,
+    },
+    #[error(
+        "Your request waited {} seconds in the queue, the longest the gateway lets a request wait, and was still number {position} in it. Try again in {} seconds.", waited.as_secs(), retry_seconds(*retry_after)
+    )]
+    QueueTimeout {
+        waited: Duration,
         position: usize,
         retry_after: Duration,
     },
@@ -164,11 +172,20 @@ impl From<ToolChatError> for GatewayError {
 impl From<Refusal> for GatewayError {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::InFlight { limit } => Self::InFlight { limit },
+            Refusal::InFlight { limit, retry_after } => Self::InFlight { limit, retry_after },
             Refusal::QueueFull {
                 position,
                 retry_after,
             } => Self::QueueFull {
+                position,
+                retry_after,
+            },
+            Refusal::WaitedTooLong {
+                waited,
+                position,
+                retry_after,
+            } => Self::QueueTimeout {
+                waited,
                 position,
                 retry_after,
             },
@@ -222,6 +239,7 @@ impl GatewayError {
             Self::ToolsNotAllowedInLab => (StatusCode::FORBIDDEN, "tools_not_allowed_in_lab"),
             Self::InFlight { .. } => (StatusCode::TOO_MANY_REQUESTS, "request_in_flight"),
             Self::QueueFull { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_full"),
+            Self::QueueTimeout { .. } => (StatusCode::TOO_MANY_REQUESTS, "queue_timeout"),
             Self::UpstreamTimeout(_) => (StatusCode::GATEWAY_TIMEOUT, "upstream_timeout"),
             Self::InvalidSettings(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_settings"),
             Self::NotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
@@ -259,18 +277,21 @@ impl GatewayError {
 
     fn retry_after(&self) -> Option<u64> {
         match self {
-            Self::QueueFull { retry_after, .. }
+            Self::InFlight { retry_after, .. }
+            | Self::QueueFull { retry_after, .. }
+            | Self::QueueTimeout { retry_after, .. }
             | Self::OverBudget { retry_after, .. }
             | Self::KeyRateLimited { retry_after, .. }
             | Self::KeyBudgetSpent { retry_after, .. } => Some(retry_seconds(*retry_after)),
-            Self::InFlight { .. } => Some(1),
             _ => None,
         }
     }
 
     fn position(&self) -> Option<usize> {
         match self {
-            Self::QueueFull { position, .. } => Some(*position),
+            Self::QueueFull { position, .. } | Self::QueueTimeout { position, .. } => {
+                Some(*position)
+            }
             _ => None,
         }
     }

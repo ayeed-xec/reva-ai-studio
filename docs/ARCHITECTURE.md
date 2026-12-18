@@ -261,7 +261,7 @@ Chat puts a system prompt first in every conversation; the browser cannot send o
 
 A chat message can name attachments uploaded through `POST /api/chat/attachments` (the raw file as the body, its name in `?name=`). Chat detects the type from the bytes, refuses anything over 20 MB, encrypted PDFs and Office files whose zip entries are too deep, too large, too compressed or larger than they declare, keeps the file in the blob store under `chat/attachments/{user}/{id}` with a row in `chat_attachments`, and deletes files older than 24 hours on each upload, since the conversation itself lives only in the browser. When a message is sent, Chat reads each file again and adds its text (PDF pages, sheets as Markdown tables with a numeric summary, slides with notes) to the message, up to 48,000 characters in all. Images (pictures, scanned PDF pages, slide images) go as OpenAI `image_url` parts only to models listed in `vision_models` under `[inference]` or `[inference.researcher]`; `/api/chat/models` marks those with `vision: true`, and a text-only model gets a note that the images were left out. Macros are never read and external or out-of-package links in a deck are never followed. Uploads are audited like every other write.
 
-The gateway applies, in order: identity, the caps for that lab (512 tokens in, 128 out by default; 2,048 in for retrieval labs), one request in flight per student, then a priority queue (live class, graded work, tutor, playground). It clamps `max_tokens` before forwarding, streams the answer back without buffering, and writes one usage row. If the queue wait would exceed the lab's budget it answers 429 with a `Retry-After` and the queue position, which the notebook helper shows to the student as "you are number 7".
+The gateway applies, in order: identity, the caps for that lab (512 tokens in, 128 out by default; 2,048 in for retrieval labs), a set number of requests in flight per person (later ones wait behind that person's own), then a priority queue (live class, graded work, tutor, playground) in which people waiting in the same class take turns. It clamps `max_tokens` before forwarding, streams the answer back without buffering, and writes one usage row. A request is refused only when the queue, or that person's share of it, is full, or when it has waited the longest wait allowed; the gateway then answers 429 with a `Retry-After` and the queue position, which the notebook helper shows to the student as "you are number 7".
 
 Fifteen minutes before a reserved class slot, a job sends a warm-up request so the first student does not pay the load time.
 
@@ -531,7 +531,7 @@ Only T0, S1 and S2, roughly 130 GB reserved, serve the 2,000 students. The rest 
 ### 13.5 Rules the platform enforces to hold these numbers
 
 1. The labs plugin refuses a class slot that would put more than 300 students in GPU-backed labs at once (configurable).
-2. The gateway keeps the caps and one request in flight per student.
+2. The gateway keeps the caps and a set number of requests in flight per person; the rest wait their turn.
 3. Live classes outrank tutor and playground traffic.
 4. The notebooks plugin opens Year 1 and API-only labs in the browser, and sizes a server for the rest from the lab manifest, 1 GB by default.
 5. Faculty are warned when a new deadline falls in an hour that already holds more than a set share of the day's submissions.

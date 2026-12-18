@@ -16,7 +16,8 @@ use studio_ports::inference::{
 use uuid::Uuid;
 
 use crate::support::{
-    Failure, Lab, MODEL, Reply, TestResult, backend, chat, lab_with, question, student, words,
+    Failure, Lab, MODEL, Reply, TestResult, backend, chat, lab_with, question, queue_wait_ms,
+    student, words,
 };
 
 const CHAT: &str = "/api/gateway/v1/chat/completions";
@@ -1201,7 +1202,7 @@ async fn a_request_with_tools_waits_its_turn_like_any_other() -> TestResult {
     .await?;
     lab.configure(|settings| {
         settings["max_in_flight"] = json!(1);
-        settings["queue_budget_seconds"] = json!(1);
+        settings["queue_budget_seconds"] = json!(30);
         settings["slots"] =
             json!({ "live_class": 1, "graded_work": 1, "tutor": 1, "playground": 1 });
     })
@@ -1211,21 +1212,30 @@ async fn a_request_with_tools_waits_its_turn_like_any_other() -> TestResult {
     let running = lab
         .open(chat(&ananya, &agent_question("Read it all.", true), None)?)
         .await?;
-    let same_person = lab
-        .ask(&ananya, &agent_question("And this too.", false), None)
-        .await?;
-    let someone_else = lab
-        .ask(&student(), &agent_question("Me too.", false), None)
-        .await?;
-    drop(running);
+    let again = agent_question("And this too.", false);
+    let (same_person, someone_else, ()) = tokio::try_join!(
+        lab.ask(&ananya, &again, None),
+        async {
+            lab.queue_shows(&["classes", "playground", "waiting"], 1)
+                .await?;
+            lab.ask(&student(), &agent_question("Me too.", false), None)
+                .await
+        },
+        async {
+            lab.queue_shows(&["classes", "playground", "waiting"], 2)
+                .await?;
+            drop(running);
+            Ok::<_, Failure>(())
+        }
+    )?;
     let afterwards = lab
         .ask(&ananya, &agent_question("Now this.", false), None)
         .await?;
 
-    assert_eq!(same_person.status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(same_person.json()?["error"]["code"], "request_in_flight");
-    assert_eq!(someone_else.status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(someone_else.json()?["error"]["code"], "queue_full");
+    assert_eq!(same_person.status, StatusCode::OK, "{}", same_person.text);
+    assert!(queue_wait_ms(&same_person.headers).is_some_and(|wait| wait > 0));
+    assert_eq!(someone_else.status, StatusCode::OK, "{}", someone_else.text);
+    assert!(queue_wait_ms(&someone_else.headers).is_some_and(|wait| wait > 0));
     assert_eq!(afterwards.status, StatusCode::OK, "{}", afterwards.text);
     Ok(())
 }

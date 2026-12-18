@@ -80,6 +80,8 @@ impl Gateway {
             scheduler: Scheduler::new(Limits {
                 capacity: 0,
                 per_user: 0,
+                waiting: 0,
+                per_user_waiting: 0,
                 budget: Duration::ZERO,
                 slots: PerClass::default(),
             }),

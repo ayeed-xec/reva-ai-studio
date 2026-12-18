@@ -6230,6 +6230,8 @@ export interface components {
         GatewaySettings: {
             max_in_flight: number;
             per_user_in_flight: number;
+            max_waiting: number;
+            per_user_waiting: number;
             queue_budget_seconds: number;
             slots: components["schemas"]["ClassSlots"];
             lab_caps: components["schemas"]["Caps"];
@@ -6238,6 +6240,8 @@ export interface components {
         GatewaySettingsView: {
             max_in_flight: number;
             per_user_in_flight: number;
+            max_waiting: number;
+            per_user_waiting: number;
             queue_budget_seconds: number;
             slots: components["schemas"]["ClassSlots"];
             lab_caps: components["schemas"]["Caps"];

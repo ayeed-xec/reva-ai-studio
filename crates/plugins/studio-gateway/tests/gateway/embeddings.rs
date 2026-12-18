@@ -12,7 +12,7 @@ use studio_ports::inference::ModelId;
 use tokio::time::Instant;
 
 use crate::support::{
-    Failure, Lab, Reply, TestResult, admin, lab_with, request, researcher, student,
+    Failure, Lab, Reply, TestResult, admin, lab_with, queue_wait_ms, request, researcher, student,
 };
 use crate::vllm::{MissingModel, MockRouter, MockTier, Next, RESEARCHER_KEY, STUDENT_KEY, config};
 
@@ -293,25 +293,23 @@ async fn embeddings_share_the_per_person_limit_with_chat() -> TestResult {
         )?)
         .await?;
 
-    let refused = cluster
-        .embed(&ananya, &embedding(json!("a passage")), None)
-        .await?;
-    let someone_else = cluster
-        .embed(&student(), &embedding(json!("a passage")), None)
-        .await?;
-    drop(chatting);
+    let passage = embedding(json!("a passage"));
+    let (waited, someone_else) = tokio::try_join!(cluster.embed(&ananya, &passage, None), async {
+        cluster
+            .lab
+            .queue_shows(&["classes", "playground", "waiting"], 1)
+            .await?;
+        let someone_else = cluster
+            .embed(&student(), &embedding(json!("a passage")), None)
+            .await?;
+        drop(chatting);
+        Ok::<_, Failure>(someone_else)
+    })?;
 
-    assert_eq!(
-        refused.status,
-        StatusCode::TOO_MANY_REQUESTS,
-        "{}",
-        refused.text
-    );
-    assert_eq!(refused.json()?["error"]["code"], "request_in_flight");
-    assert_eq!(refused.header("retry-after"), Some("1"));
+    assert_eq!(waited.status, StatusCode::OK, "{}", waited.text);
+    assert!(queue_wait_ms(&waited.headers).is_some_and(|wait| wait > 0));
     assert_eq!(someone_else.status, StatusCode::OK, "{}", someone_else.text);
-    let rows = cluster.rows(2).await?;
-    assert!(rows.iter().any(|row| row.outcome == "refused"), "{rows:?}");
+    assert_eq!(queue_wait_ms(&someone_else.headers), Some(0));
     Ok(())
 }
 

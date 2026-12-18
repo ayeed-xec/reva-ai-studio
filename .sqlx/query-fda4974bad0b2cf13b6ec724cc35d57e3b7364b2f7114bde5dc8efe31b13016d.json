@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gateway_settings SET\n            max_in_flight = $1, per_user_in_flight = $2,\n            max_waiting = $3, per_user_waiting = $4, queue_budget_seconds = $5,\n            live_class_slots = $6, graded_work_slots = $7, tutor_slots = $8, playground_slots = $9,\n            lab_prompt_tokens = $10, lab_completion_tokens = $11,\n            playground_prompt_tokens = $12, playground_completion_tokens = $13,\n            updated_at = $14\n         WHERE singleton",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fda4974bad0b2cf13b6ec724cc35d57e3b7364b2f7114bde5dc8efe31b13016d"
+}

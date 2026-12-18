@@ -38,7 +38,8 @@ pub struct TokenGrant {
 
 pub async fn settings(executor: impl PgExecutor<'_>) -> Result<Settings, GatewayError> {
     let row = sqlx::query!(
-        "SELECT max_in_flight, per_user_in_flight, queue_budget_seconds,
+        "SELECT max_in_flight, per_user_in_flight, max_waiting, per_user_waiting,
+                queue_budget_seconds,
                 live_class_slots, graded_work_slots, tutor_slots, playground_slots,
                 lab_prompt_tokens, lab_completion_tokens,
                 playground_prompt_tokens, playground_completion_tokens
@@ -49,6 +50,8 @@ pub async fn settings(executor: impl PgExecutor<'_>) -> Result<Settings, Gateway
     Ok(Settings {
         max_in_flight: positive("max_in_flight", row.max_in_flight)?,
         per_user_in_flight: positive("per_user_in_flight", row.per_user_in_flight)?,
+        max_waiting: positive("max_waiting", row.max_waiting)?,
+        per_user_waiting: positive("per_user_waiting", row.per_user_waiting)?,
         queue_budget_seconds: positive("queue_budget_seconds", row.queue_budget_seconds)?,
         slots: PerClass {
             live_class: positive("live_class_slots", row.live_class_slots)?,
@@ -76,14 +79,17 @@ pub async fn save_settings(
 ) -> Result<(), GatewayError> {
     sqlx::query!(
         "UPDATE gateway_settings SET
-            max_in_flight = $1, per_user_in_flight = $2, queue_budget_seconds = $3,
-            live_class_slots = $4, graded_work_slots = $5, tutor_slots = $6, playground_slots = $7,
-            lab_prompt_tokens = $8, lab_completion_tokens = $9,
-            playground_prompt_tokens = $10, playground_completion_tokens = $11,
-            updated_at = $12
+            max_in_flight = $1, per_user_in_flight = $2,
+            max_waiting = $3, per_user_waiting = $4, queue_budget_seconds = $5,
+            live_class_slots = $6, graded_work_slots = $7, tutor_slots = $8, playground_slots = $9,
+            lab_prompt_tokens = $10, lab_completion_tokens = $11,
+            playground_prompt_tokens = $12, playground_completion_tokens = $13,
+            updated_at = $14
          WHERE singleton",
         stored(settings.max_in_flight)?,
         stored(settings.per_user_in_flight)?,
+        stored(settings.max_waiting)?,
+        stored(settings.per_user_waiting)?,
         stored(settings.queue_budget_seconds)?,
         stored(settings.slots.live_class)?,
         stored(settings.slots.graded_work)?,
