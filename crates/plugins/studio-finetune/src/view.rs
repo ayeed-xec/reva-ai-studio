@@ -8,7 +8,7 @@ use crate::class::estimate::{Recipe, vram_mib};
 use crate::class::view::ClassOptions;
 use crate::domain::RunScope;
 use crate::run::RunId;
-use crate::store::{Artefact, MetricSample, RunRecord, RunSummary};
+use crate::store::{Artefact, ContinuableRun, MetricSample, RunRecord, RunSummary};
 use crate::template::{BaseModel, Template};
 
 #[derive(Serialize)]
@@ -17,6 +17,7 @@ pub(crate) struct RunOptions {
     pub(crate) templates: Vec<TemplateOption>,
     pub(crate) models: Vec<ModelOption>,
     pub(crate) bookings: Vec<BookingOption>,
+    pub(crate) continuable: Vec<ContinuableRun>,
     pub(crate) class: Option<ClassOptions>,
     pub(crate) can_open_lab_windows: bool,
     pub(crate) aidaptiv: Option<AidaptivOption>,
@@ -74,6 +75,7 @@ impl RunOptions {
     pub(crate) fn research(
         models: &[BaseModel],
         bookings: &[Booking],
+        continuable: Vec<ContinuableRun>,
         can_open_lab_windows: bool,
         aidaptiv: Option<AidaptivOption>,
     ) -> Self {
@@ -108,6 +110,7 @@ impl RunOptions {
                     ends_at: booking.ends_at,
                 })
                 .collect(),
+            continuable,
             class: None,
             can_open_lab_windows,
             aidaptiv,
@@ -120,6 +123,7 @@ impl RunOptions {
             templates: Vec::new(),
             models: Vec::new(),
             bookings: Vec::new(),
+            continuable: Vec::new(),
             class,
             can_open_lab_windows,
             aidaptiv: None,

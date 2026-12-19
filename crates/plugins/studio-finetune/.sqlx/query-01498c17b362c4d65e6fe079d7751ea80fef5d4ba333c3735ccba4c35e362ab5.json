@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: RunId\", name, template AS \"template: Template\", base_model,\n                  lora_rank, finished_at\n           FROM finetune_runs\n           WHERE owner_id = $1 AND state = 'succeeded' AND engine = 'standard'\n                 AND template IN ('lora', 'qlora')\n           ORDER BY finished_at DESC, id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: RunId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "template: Template",
+        "type_info": {
+          "Custom": {
+            "name": "finetune_template",
+            "kind": {
+              "Enum": [
+                "lora",
+                "qlora",
+                "full"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "base_model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "lora_rank",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "01498c17b362c4d65e6fe079d7751ea80fef5d4ba333c3735ccba4c35e362ab5"
+}

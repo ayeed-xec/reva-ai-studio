@@ -6765,6 +6765,7 @@ export interface components {
             templates: components["schemas"]["FinetuneTemplateOption"][];
             models: components["schemas"]["FinetuneModelOption"][];
             bookings: components["schemas"]["FinetuneBookingOption"][];
+            continuable: components["schemas"]["FinetuneContinuableRun"][];
             class: components["schemas"]["FinetuneClassOptions"] | null;
             can_open_lab_windows: boolean;
             aidaptiv: components["schemas"]["FinetuneAidaptivOption"] | null;
@@ -6799,6 +6800,7 @@ export interface components {
             engine?: components["schemas"]["FinetuneEngine"];
             data?: components["schemas"]["FinetuneDataRecipe"] | null;
             max_seq_len?: 512 | 1024 | 2048 | 4096 | 8192 | null;
+            continue_from?: string | null;
         };
         FinetuneRunStarted: {
             id: string;
@@ -6816,6 +6818,8 @@ export interface components {
             started_at: string;
             finished_at: string | null;
             engine: components["schemas"]["FinetuneEngine"];
+            continued_from: string | null;
+            continued_from_name: string | null;
         };
         FinetuneRunDetail: {
             id: string;
@@ -6846,6 +6850,8 @@ export interface components {
             queue: components["schemas"]["FinetuneQueuePlace"] | null;
             engine: components["schemas"]["FinetuneEngine"];
             offload_claim: string | null;
+            continued_from: string | null;
+            continued_from_name: string | null;
         };
         FinetuneMetricSample: {
             metric: "gpu_memory_used_bytes" | "gpu_utilisation_percent" | "training_loss" | "training_step";
@@ -10279,6 +10285,14 @@ export interface components {
             lab: boolean;
             state: "serving" | "draining" | "reslicing" | "lent" | "restoring";
             layout_gb: number | null;
+        };
+        FinetuneContinuableRun: {
+            id: string;
+            name: string;
+            template: components["schemas"]["FinetuneTemplate"];
+            base_model: string;
+            lora_rank: number;
+            finished_at: string | null;
         };
     };
     responses: never;

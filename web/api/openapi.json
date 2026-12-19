@@ -33175,6 +33175,7 @@
           "templates",
           "models",
           "bookings",
+          "continuable",
           "class",
           "can_open_lab_windows",
           "aidaptiv"
@@ -33204,6 +33205,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FinetuneBookingOption"
+            }
+          },
+          "continuable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinetuneContinuableRun"
             }
           },
           "class": {
@@ -33384,6 +33391,13 @@
               8192,
               null
             ]
+          },
+          "continue_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -33429,7 +33443,9 @@
           "state",
           "started_at",
           "finished_at",
-          "engine"
+          "engine",
+          "continued_from",
+          "continued_from_name"
         ],
         "additionalProperties": false,
         "properties": {
@@ -33462,6 +33478,19 @@
           },
           "engine": {
             "$ref": "#/components/schemas/FinetuneEngine"
+          },
+          "continued_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "continued_from_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -33493,7 +33522,9 @@
           "cluster_reachable",
           "queue",
           "engine",
-          "offload_claim"
+          "offload_claim",
+          "continued_from",
+          "continued_from_name"
         ],
         "additionalProperties": false,
         "properties": {
@@ -33626,6 +33657,19 @@
             "$ref": "#/components/schemas/FinetuneEngine"
           },
           "offload_claim": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "continued_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "continued_from_name": {
             "type": [
               "string",
               "null"
@@ -51191,6 +51235,43 @@
               "integer",
               "null"
             ]
+          }
+        }
+      },
+      "FinetuneContinuableRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "template",
+          "base_model",
+          "lora_rank",
+          "finished_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "template": {
+            "$ref": "#/components/schemas/FinetuneTemplate"
+          },
+          "base_model": {
+            "type": "string"
+          },
+          "lora_rank": {
+            "type": "integer"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       }

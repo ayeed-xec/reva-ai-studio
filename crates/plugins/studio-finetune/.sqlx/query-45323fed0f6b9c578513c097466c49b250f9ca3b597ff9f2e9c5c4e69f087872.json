@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO finetune_runs (id, owner_id, booking_id, name, template, base_model, dataset,\n                                    lora_rank, epochs, namespace, job_spec, state, started_at,\n                                    engine, offload_claim)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'starting', $12, $13, $14)",
+  "query": "INSERT INTO finetune_runs (id, owner_id, booking_id, name, template, base_model, dataset,\n                                    lora_rank, epochs, namespace, job_spec, state, started_at,\n                                    engine, offload_claim, continued_from)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'starting', $12, $13, $14, $15)",
   "describe": {
     "columns": [],
     "parameters": {
@@ -39,10 +39,11 @@
             }
           }
         },
-        "Text"
+        "Text",
+        "Uuid"
       ]
     },
     "nullable": []
   },
-  "hash": "847db6805cd63f70de392d548b22a8203fba5394bb3e2acf3857dcd507a93d46"
+  "hash": "45323fed0f6b9c578513c097466c49b250f9ca3b597ff9f2e9c5c4e69f087872"
 }

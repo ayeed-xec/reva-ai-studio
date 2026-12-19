@@ -1,6 +1,7 @@
 mod aidaptiv;
 mod bookings;
 mod class_runs;
+mod continuing;
 mod pod_security;
 mod settings;
 mod starting;

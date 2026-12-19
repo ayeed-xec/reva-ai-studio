@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: RunId\", booking_id, name, template AS \"template: Template\",\n                  base_model, dataset, lora_rank, epochs, namespace, job_spec,\n                  state AS \"state: RunState\", outcome, started_at, finished_at, reserved_mib,\n                  micro_batch, seq_len, admitted_at, time_limit_minutes, report,\n                  engine AS \"engine: Engine\", offload_claim\n           FROM finetune_runs WHERE id = $1 AND owner_id = $2",
+  "query": "SELECT run.id AS \"id: RunId\", run.booking_id, run.name,\n                  run.template AS \"template: Template\", run.base_model, run.dataset,\n                  run.lora_rank, run.epochs, run.namespace, run.job_spec,\n                  run.state AS \"state: RunState\", run.outcome, run.started_at, run.finished_at,\n                  run.reserved_mib, run.micro_batch, run.seq_len, run.admitted_at,\n                  run.time_limit_minutes, run.report, run.engine AS \"engine: Engine\",\n                  run.offload_claim, run.continued_from AS \"continued_from: RunId\",\n                  earlier.name AS \"continued_from_name?\"\n           FROM finetune_runs run\n           LEFT JOIN finetune_runs earlier\n                  ON earlier.id = run.continued_from AND earlier.owner_id = run.owner_id\n           WHERE run.id = $1 AND run.owner_id = $2",
   "describe": {
     "columns": [
       {
@@ -147,6 +147,16 @@
         "ordinal": 21,
         "name": "offload_claim",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 22,
+        "name": "continued_from: RunId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 23,
+        "name": "continued_from_name?",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -177,8 +187,10 @@
       true,
       true,
       false,
-      true
+      true,
+      true,
+      false
     ]
   },
-  "hash": "a36bb8bac9b8c1419cf03596c58d2b4a102226fbc56bf3504fe08540825f8821"
+  "hash": "9bfe30b00e0da544607f1d6b64fe94d6f85e2a8b97d2090456c0838fcff67a3d"
 }

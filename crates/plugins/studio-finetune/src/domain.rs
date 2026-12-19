@@ -75,6 +75,18 @@ pub(crate) enum Refusal {
         "All {total} aiDAPTIV SSD slots are in use by other runs and sessions. Try again when one finishes, or use the Standard engine for a smaller model."
     )]
     OffloadFull { total: usize },
+    #[error(
+        "None of your fine-tune runs has that id, so there is nothing to continue from. Choose one of your finished runs."
+    )]
+    NotYourRun,
+    #[error(
+        "{run} has not finished successfully, so it has no adapter to continue from. Choose a run that finished."
+    )]
+    RunNotFinished { run: String },
+    #[error(
+        "{run} trained a {template} adapter. Continue it with the same template, or start a new adapter."
+    )]
+    OtherTemplate { run: String, template: &'static str },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize, sqlx::Type)]
