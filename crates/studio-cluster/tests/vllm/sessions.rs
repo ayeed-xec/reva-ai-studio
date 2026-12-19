@@ -1,7 +1,7 @@
 use futures::TryStreamExt;
 use studio_ports::inference::{
-    ChatMessage, CompletionRequest, EmbeddingRequest, InferenceBackend, Role, Thinking, Tier,
-    ToolChatMessage, ToolChatRequest,
+    ChatMessage, CompletionRequest, EmbeddingRequest, InferenceBackend, Role, Sampling, Thinking,
+    Tier, ToolChatMessage, ToolChatRequest,
 };
 use uuid::Uuid;
 
@@ -73,6 +73,7 @@ async fn the_session_key_goes_with_tool_chats_completions_and_embeddings() -> Te
                 tools: Vec::new(),
                 tool_choice: None,
                 parallel_tool_calls: None,
+                sampling: Sampling::default(),
                 user: person,
             },
         )
@@ -86,6 +87,7 @@ async fn the_session_key_goes_with_tool_chats_completions_and_embeddings() -> Te
                 model: model("researcher-chat")?,
                 prompt: "def add(a, b):".to_owned(),
                 max_tokens: 4.try_into()?,
+                sampling: Sampling::default(),
                 user: person,
             },
         )

@@ -3,6 +3,10 @@ import { Tabs } from '../../ui/Tabs';
 import { chatModels, type AccessKeyGuide, type GatewayModel } from './api';
 import { CopyBlock } from './CopyBlock';
 import {
+  anthropicBaseOf,
+  anthropicCurl,
+  anthropicPython,
+  claudeToolVariables,
   curlWithVariable,
   keyInPowerShell,
   keyInTerminal,
@@ -59,7 +63,7 @@ export function DeveloperGuide({ baseUrl, models, guide }: DeveloperGuideProps) 
   return (
     <Panel
       title="Set up your coding tools"
-      description="An access key works with opencode, Cline, Continue, the OpenAI libraries and curl."
+      description="An access key works with opencode, Cline, Continue, Claude-compatible tools, the OpenAI and Anthropic libraries and curl."
     >
       <div className="flex flex-col gap-4">
         {guide === undefined ? null : <p className="text-sm text-muted">{limits(guide)}</p>}
@@ -128,6 +132,35 @@ export function DeveloperGuide({ baseUrl, models, guide }: DeveloperGuideProps) 
                   <p className="text-sm text-text">
                     API key: paste your access key. If the tool can read a variable instead, point it at {KEY_VARIABLE}.
                   </p>
+                </div>
+              ),
+            },
+            {
+              id: 'anthropic',
+              label: 'Claude-compatible tools',
+              panel: (
+                <div className="flex flex-col gap-4">
+                  <p className="text-sm text-text">
+                    The studio also answers the Anthropic Messages API, so tools and libraries made for Claude work with
+                    your key. Their base URL is the studio&apos;s gateway address without /v1, and the key goes in the
+                    x-api-key header; Authorization: Bearer works too.
+                  </p>
+                  <CopyBlock label="Anthropic base URL" text={anthropicBaseOf(baseUrl)} />
+                  <Step number={1}>Keep your key in a variable, so it never sits in a file you might share.</Step>
+                  <KeyVariable />
+                  <Step number={2}>
+                    Set these variables in the same terminal. Claude Code and other tools built on the Anthropic SDK
+                    read them; start the tool from that terminal.
+                  </Step>
+                  <CopyBlock label="Variables for Claude-compatible tools" text={claudeToolVariables(input)} />
+                  <p className="text-sm text-muted">
+                    In a tool with a settings page, choose the provider called Anthropic, paste the Anthropic base URL
+                    into its base URL or endpoint box, paste your access key as the API key, and type {first} as the
+                    model.
+                  </p>
+                  <CopyBlock label="Anthropic curl example" text={anthropicCurl(input)} />
+                  <CopyBlock label="Anthropic Python example" text={anthropicPython(input)} />
+                  <p className="text-sm text-muted">Install the library first with: pip install anthropic</p>
                 </div>
               ),
             },

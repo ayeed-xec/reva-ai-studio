@@ -14,7 +14,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::{
-    ChatMessage, Finish, FinishReason, InferenceError, ModelId, StreamEvent, Thinking, Usage,
+    ChatMessage, Finish, FinishReason, InferenceError, ModelId, Sampling, StreamEvent, Thinking,
+    Usage,
 };
 
 /// A function the model may ask its caller to run.
@@ -131,7 +132,7 @@ impl ToolChatMessage {
 /// A chat completion request that may offer tools and carry tool results.
 ///
 /// ```
-/// use studio_ports::inference::{ModelId, Thinking, ToolChatRequest, ToolChoice};
+/// use studio_ports::inference::{ModelId, Sampling, Thinking, ToolChatRequest, ToolChoice};
 ///
 /// let request = ToolChatRequest {
 ///     model: ModelId::new("student-chat")?,
@@ -141,12 +142,13 @@ impl ToolChatMessage {
 ///     tools: Vec::new(),
 ///     tool_choice: Some(ToolChoice::Auto),
 ///     parallel_tool_calls: None,
+///     sampling: Sampling::default(),
 ///     user: None,
 /// };
 /// assert!(request.tools.is_empty());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ToolChatRequest {
     /// The model to answer with.
     pub model: ModelId,
@@ -162,6 +164,8 @@ pub struct ToolChatRequest {
     pub tool_choice: Option<ToolChoice>,
     /// Whether the model may make several calls in one answer; `None` leaves it to the model server.
     pub parallel_tool_calls: Option<bool>,
+    /// How the answer is sampled; the default leaves every choice to the model server.
+    pub sampling: Sampling,
     /// The person asking, so the router sends each person's requests to the same engine;
     /// `None` for work that no person asked for.
     pub user: Option<Uuid>,
@@ -207,6 +211,8 @@ pub struct ToolCallDelta {
 pub enum ToolStreamEvent {
     /// Text produced by the model, forwarded as it arrives.
     Token(String),
+    /// Thinking the model wrote before its answer, forwarded as it arrives.
+    Reasoning(String),
     /// A piece of a tool call, forwarded as it arrives.
     ToolCall(ToolCallDelta),
     /// The end of the answer; always the last event.
@@ -265,6 +271,8 @@ pub enum ToolFinishReason {
     Length,
     /// The model stopped to have its tool calls run.
     ToolCalls,
+    /// The model wrote one of the request's stop sequences.
+    StopSequence,
 }
 
 impl From<FinishReason> for ToolFinishReason {

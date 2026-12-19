@@ -10,7 +10,7 @@ use futures::stream::{self, StreamExt};
 use super::{Faults, lock};
 use crate::inference::{
     ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings, Finish, FinishReason,
-    InferenceBackend, InferenceError, ModelId, ModelInfo, ModelKind, StreamEvent, Tier,
+    InferenceBackend, InferenceError, ModelId, ModelInfo, ModelKind, StreamEvent, Thinking, Tier,
     TokenStream, ToolCall, ToolCallDelta, ToolChatError, ToolChatMessage, ToolChatRequest,
     ToolChoice, ToolFinish, ToolFinishReason, ToolStreamEvent, ToolTokenStream, Usage,
 };
@@ -40,6 +40,7 @@ use crate::inference::{
 pub struct ScriptedInference {
     models: HashMap<Tier, Vec<ModelInfo>>,
     reply: Vec<String>,
+    reasoning: Vec<String>,
     token_interval: Duration,
     faults: Faults<InferenceError>,
     chats: Mutex<Vec<ChatRequest>>,
@@ -61,6 +62,7 @@ impl ScriptedInference {
         Self {
             models: HashMap::new(),
             reply: vec!["Scripted".to_owned(), " answer.".to_owned()],
+            reasoning: Vec::new(),
             token_interval: Duration::ZERO,
             faults: Faults::new(),
             chats: Mutex::new(Vec::new()),
@@ -102,6 +104,20 @@ impl ScriptedInference {
     #[must_use]
     pub fn with_reply<T: Into<String>>(mut self, tokens: impl IntoIterator<Item = T>) -> Self {
         self.reply = tokens.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Thinks these tokens before the reply when a chat that may use tools asks for thinking.
+    ///
+    /// ```
+    /// use studio_ports::fakes::ScriptedInference;
+    ///
+    /// let backend = ScriptedInference::new().with_reasoning(["Let me", " think."]);
+    /// # drop(backend);
+    /// ```
+    #[must_use]
+    pub fn with_reasoning<T: Into<String>>(mut self, tokens: impl IntoIterator<Item = T>) -> Self {
+        self.reasoning = tokens.into_iter().map(Into::into).collect();
         self
     }
 
@@ -214,6 +230,51 @@ impl ScriptedInference {
 }
 
 impl ScriptedInference {
+    fn replying(&self, request: &ToolChatRequest, prompt_tokens: u32) -> ToolTokenStream {
+        let limit = usize::try_from(request.max_tokens.get()).unwrap_or(usize::MAX);
+        let thought = if request.thinking == Thinking::On {
+            self.reasoning.clone()
+        } else {
+            Vec::new()
+        };
+        let stop = self.reply.iter().position(|token| {
+            request
+                .sampling
+                .stop
+                .iter()
+                .any(|stop| token.trim() == stop)
+        });
+        let said = &self.reply[..stop.unwrap_or(self.reply.len())];
+        let events: Vec<ToolStreamEvent> = thought
+            .into_iter()
+            .map(ToolStreamEvent::Reasoning)
+            .chain(said.iter().cloned().map(ToolStreamEvent::Token))
+            .collect();
+        let reason = if events.len() > limit {
+            ToolFinishReason::Length
+        } else if stop.is_some() {
+            ToolFinishReason::StopSequence
+        } else {
+            ToolFinishReason::Stop
+        };
+        let sent: Vec<ToolStreamEvent> = events.into_iter().take(limit).collect();
+        let finish = ToolStreamEvent::Finished(ToolFinish {
+            reason,
+            usage: Usage {
+                prompt_tokens,
+                completion_tokens: u32::try_from(sent.len()).unwrap_or(u32::MAX),
+            },
+        });
+        let interval = self.token_interval;
+        stream::iter(sent)
+            .then(move |event| async move {
+                tokio::time::sleep(interval).await;
+                Ok(event)
+            })
+            .chain(stream::once(async move { Ok(finish) }))
+            .boxed()
+    }
+
     fn calls_for(&self, request: &ToolChatRequest) -> Vec<ToolCall> {
         let reads_a_result = matches!(
             request.messages.last(),
@@ -380,10 +441,7 @@ impl InferenceBackend for ScriptedInference {
         let prompt_tokens = tool_prompt_tokens(&request);
         let calls = self.calls_for(&request);
         if calls.is_empty() {
-            Ok(self
-                .answer(prompt_tokens, request.max_tokens)
-                .map(|event| event.map(ToolStreamEvent::from))
-                .boxed())
+            Ok(self.replying(&request, prompt_tokens))
         } else {
             Ok(self.calling(calls, prompt_tokens, request.max_tokens))
         }

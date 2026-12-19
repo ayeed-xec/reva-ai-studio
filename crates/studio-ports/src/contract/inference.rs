@@ -7,7 +7,7 @@ use futures::{StreamExt, TryStreamExt};
 use super::{Checked, ContractViolation, ensure, expect_failure};
 use crate::inference::{
     ChatMessage, ChatRequest, CompletionRequest, EmbeddingRequest, Finish, InferenceBackend,
-    InferenceError, ModelId, ModelKind, Role, StreamEvent, Thinking, Tier, TokenStream,
+    InferenceError, ModelId, ModelKind, Role, Sampling, StreamEvent, Thinking, Tier, TokenStream,
     ToolChatMessage, ToolChatRequest, ToolStreamEvent,
 };
 
@@ -158,6 +158,7 @@ async fn chat_that_may_use_tools_ends_with_one_finish(
         tools: Vec::new(),
         tool_choice: None,
         parallel_tool_calls: None,
+        sampling: Sampling::default(),
         user: None,
     };
     let stream = backend
@@ -195,6 +196,7 @@ async fn completion_respects_max_tokens(
         model: fixture.chat_model.clone(),
         prompt: "Count from one to twenty:".to_owned(),
         max_tokens: NonZeroU32::MIN,
+        sampling: Sampling::default(),
         user: None,
     };
     let stream = backend

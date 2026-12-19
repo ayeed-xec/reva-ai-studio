@@ -3,8 +3,9 @@ use std::num::NonZeroU32;
 use futures::StreamExt;
 use studio_plugin::{PluginState, PolicyField, UserId};
 use studio_ports::inference::{
-    ChatMessage, ChatRequest, InferenceBackend, ModelId, Role, Thinking, Tier, ToolCall,
-    ToolChatMessage, ToolChatRequest, ToolChoice, ToolDefinition, ToolStreamEvent, ToolTokenStream,
+    ChatMessage, ChatRequest, CompletionRequest, InferenceBackend, ModelId, Role, Sampling,
+    Thinking, Tier, ToolCall, ToolChatMessage, ToolChatRequest, ToolChoice, ToolDefinition,
+    ToolStreamEvent, ToolTokenStream,
 };
 
 use crate::domain::{Turn, estimated_tokens};
@@ -212,6 +213,13 @@ pub fn prompt(messages: &[ToolChatMessage], tools: &ToolUse) -> String {
 pub enum Ask {
     Plain(ChatRequest),
     Tools(ToolChatRequest),
+    Completion(CompletionRequest),
+}
+
+pub struct Shaping {
+    pub thinking: Thinking,
+    pub sampling: Sampling,
+    pub completion: bool,
 }
 
 impl Ask {
@@ -221,9 +229,26 @@ impl Ask {
         max_tokens: NonZeroU32,
         tools: ToolUse,
         uses_tools: bool,
-        thinking: Thinking,
+        shaping: Shaping,
     ) -> Self {
-        if uses_tools {
+        let Shaping {
+            thinking,
+            sampling,
+            completion,
+        } = shaping;
+        if completion {
+            return Self::Completion(CompletionRequest {
+                model,
+                prompt: messages
+                    .into_iter()
+                    .map(|message| message.content().to_owned())
+                    .collect(),
+                max_tokens,
+                sampling,
+                user: None,
+            });
+        }
+        if uses_tools || thinking == Thinking::On || !sampling.is_default() {
             let offered = !tools.tools.is_empty();
             return Self::Tools(ToolChatRequest {
                 model,
@@ -233,6 +258,7 @@ impl Ask {
                 tool_choice: tools.choice.filter(|_| offered),
                 parallel_tool_calls: tools.parallel.filter(|_| offered),
                 tools: tools.tools,
+                sampling,
                 user: None,
             });
         }
@@ -249,6 +275,7 @@ impl Ask {
         match self {
             Self::Plain(request) => &request.model,
             Self::Tools(request) => &request.model,
+            Self::Completion(request) => &request.model,
         }
     }
 
@@ -270,6 +297,14 @@ impl Ask {
             Self::Tools(mut request) => {
                 request.user = Some(user.as_uuid());
                 Ok(engine.chat_with_tools(tier, request).await?)
+            }
+            Self::Completion(mut request) => {
+                request.user = Some(user.as_uuid());
+                Ok(engine
+                    .complete(tier, request)
+                    .await?
+                    .map(|event| event.map(ToolStreamEvent::from))
+                    .boxed())
             }
         }
     }

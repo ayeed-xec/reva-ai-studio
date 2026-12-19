@@ -14,10 +14,11 @@ use zip::{CompressionMethod, ZipWriter};
 
 use crate::support::{Failure, Lab, MODEL, Reply, TestResult, backend, lab_with, student};
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
+pub(crate) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
 const JPEG: &[u8] = b"\xFF\xD8\xFF\xE0\0\x10JFIF\0";
-const PDF: &str = "application/pdf";
-const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+pub(crate) const PDF: &str = "application/pdf";
+pub(crate) const DOCX: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 async fn gateway() -> Result<(Lab, Arc<ScriptedInference>), Failure> {
     let backend = Arc::new(backend()?.with_reply(["Seen."]));
@@ -58,7 +59,7 @@ fn refusal(reply: &Reply) -> Result<String, Failure> {
     Ok(error["message"].as_str().unwrap_or_default().to_owned())
 }
 
-fn pdf(text: Option<&str>) -> Result<Vec<u8>, Failure> {
+pub(crate) fn pdf(text: Option<&str>) -> Result<Vec<u8>, Failure> {
     let mut document = Document::with_version("1.5");
     let pages_id = document.new_object_id();
     let font_id = document.add_object(dictionary! {
@@ -94,7 +95,7 @@ fn pdf(text: Option<&str>) -> Result<Vec<u8>, Failure> {
     Ok(bytes)
 }
 
-fn docx(extra: &[(&str, &[u8])]) -> Result<Vec<u8>, Failure> {
+pub(crate) fn docx(extra: &[(&str, &[u8])]) -> Result<Vec<u8>, Failure> {
     let body: &[u8] = br#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Lab record</w:t></w:r></w:p><w:p><w:r><w:t>Kirchhoff's current law holds at every node.</w:t></w:r></w:p></w:body></w:document>"#;
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default()

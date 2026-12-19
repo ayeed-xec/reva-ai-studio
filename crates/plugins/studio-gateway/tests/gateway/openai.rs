@@ -1,8 +1,15 @@
+use std::sync::Arc;
+
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use studio_ports::inference::InferenceError;
+use studio_ports::fakes::ScriptedInference;
+use studio_ports::inference::{InferenceError, Thinking};
 
-use crate::support::{MODEL, TestResult, backend, lab, question, student, words};
+use crate::support::{
+    Failure, Lab, MODEL, Reply, TestResult, backend, lab, lab_with, question, student, words,
+};
+
+const COMPLETIONS: &str = "/api/gateway/v1/completions";
 
 #[tokio::test]
 async fn lists_the_chat_models_in_the_openai_shape() -> TestResult {
@@ -208,5 +215,263 @@ async fn says_plainly_when_the_model_service_is_down() -> TestResult {
         "The model is not reachable right now. Try again in a minute."
     );
     assert!(!reply.text.contains("127.0.0.1"), "{}", reply.text);
+    Ok(())
+}
+
+async fn parity(backend: ScriptedInference) -> Result<(Lab, Arc<ScriptedInference>), Failure> {
+    let backend = Arc::new(backend);
+    let lab = lab_with(backend.clone()).await?;
+    Ok((lab, backend))
+}
+
+fn asked(extra: &Value) -> Value {
+    let mut body = question("Count to three.");
+    body["stream"] = json!(false);
+    if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
+        body.extend(extra.clone());
+    }
+    body
+}
+
+fn chunks_of(reply: &Reply) -> Result<Vec<Value>, Failure> {
+    Ok(reply
+        .events()
+        .iter()
+        .filter(|event| *event != "[DONE]")
+        .map(|event| serde_json::from_str(event))
+        .collect::<Result<_, _>>()?)
+}
+
+fn refusal(reply: &Reply) -> Result<String, Failure> {
+    assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.text);
+    let error = &reply.json()?["error"];
+    assert_eq!(error["type"], "invalid_request_error", "{}", reply.text);
+    Ok(error["message"].as_str().unwrap_or_default().to_owned())
+}
+
+#[tokio::test]
+async fn sampling_stop_seed_and_a_json_schema_reach_the_model_server() -> TestResult {
+    let (lab, backend) = parity(backend()?.with_reply(["One", " two", " STOP", " three"])).await?;
+    let schema = json!({
+        "type": "json_schema",
+        "json_schema": { "name": "count", "schema": { "type": "object", "properties": { "n": { "type": "integer" } } } }
+    });
+    let body = asked(&json!({
+        "temperature": 0.4,
+        "top_p": 0.8,
+        "top_k": 40,
+        "seed": 7,
+        "stop": "STOP",
+        "response_format": schema,
+        "n": 1,
+        "presence_penalty": 0.5
+    }));
+
+    let reply = lab.ask(&student(), &body, None).await?;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let answer = reply.json()?;
+    assert_eq!(answer["choices"][0]["message"]["content"], "One two");
+    assert_eq!(answer["choices"][0]["finish_reason"], "stop");
+    let sampling = &backend.tool_chats()[0].sampling;
+    assert_eq!(sampling.temperature, Some(0.4));
+    assert_eq!(sampling.top_p, Some(0.8));
+    assert_eq!(sampling.top_k, Some(40));
+    assert_eq!(sampling.seed, Some(7));
+    assert_eq!(sampling.stop, ["STOP"]);
+    let format: Value =
+        serde_json::from_str(sampling.response_format.as_deref().unwrap_or("null"))?;
+    assert_eq!(format, schema);
+    Ok(())
+}
+
+#[tokio::test]
+async fn json_object_mode_reaches_the_model_server_and_text_mode_sends_nothing() -> TestResult {
+    let (lab, backend) = parity(backend()?.with_reply(["{}"])).await?;
+
+    let object = lab
+        .ask(
+            &student(),
+            &asked(&json!({ "response_format": { "type": "json_object" } })),
+            None,
+        )
+        .await?;
+    let text = lab
+        .ask(
+            &student(),
+            &asked(&json!({ "response_format": { "type": "text" }, "temperature": 1 })),
+            None,
+        )
+        .await?;
+
+    assert_eq!(object.status, StatusCode::OK, "{}", object.text);
+    assert_eq!(text.status, StatusCode::OK, "{}", text.text);
+    let sent = backend.tool_chats();
+    assert_eq!(
+        sent[0].sampling.response_format.as_deref(),
+        Some(r#"{"type":"json_object"}"#)
+    );
+    assert_eq!(sent[1].sampling.response_format, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn requests_the_gateway_cannot_honour_are_refused_with_what_to_send_instead() -> TestResult {
+    let (lab, backend) = parity(backend()?.with_reply(["Hi"])).await?;
+
+    for (extra, expected) in [
+        (json!({ "n": 2 }), "returns one answer per request"),
+        (json!({ "logprobs": true }), "logprobs are not returned"),
+        (json!({ "top_logprobs": 3 }), "logprobs are not returned"),
+        (
+            json!({ "response_format": { "type": "json_schema" } }),
+            "response_format must be",
+        ),
+        (
+            json!({ "response_format": { "type": "grammar" } }),
+            "response_format must be",
+        ),
+        (json!({ "temperature": 3 }), "temperature"),
+        (json!({ "top_p": 0 }), "top_p"),
+        (json!({ "stop": 4 }), "stop must be"),
+        (json!({ "reasoning_effort": "maximum" }), "reasoning_effort"),
+    ] {
+        let reply = lab.ask(&student(), &asked(&extra), None).await?;
+        let message = refusal(&reply)?;
+        assert!(message.contains(expected), "{extra}: {message}");
+    }
+    assert_eq!(backend.chats().len() + backend.tool_chats().len(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn reasoning_effort_turns_thinking_on_and_off_and_the_thinking_comes_back_apart() -> TestResult
+{
+    let (lab, backend) = parity(
+        backend()?
+            .with_reasoning(["Add", " them."])
+            .with_reply(["Three."]),
+    )
+    .await?;
+
+    let thought = lab
+        .ask(
+            &student(),
+            &asked(&json!({ "reasoning_effort": "high" })),
+            None,
+        )
+        .await?;
+    let streamed = lab
+        .ask(
+            &student(),
+            &asked(&json!({ "reasoning_effort": "low", "stream": true })),
+            None,
+        )
+        .await?;
+    let plain = lab
+        .ask(
+            &student(),
+            &asked(&json!({ "reasoning_effort": "none" })),
+            None,
+        )
+        .await?;
+
+    assert_eq!(thought.status, StatusCode::OK, "{}", thought.text);
+    let message = &thought.json()?["choices"][0]["message"];
+    assert_eq!(message["reasoning_content"], "Add them.");
+    assert_eq!(message["content"], "Three.");
+    let chunks = chunks_of(&streamed)?;
+    let delta = |field: &str| -> String {
+        chunks
+            .iter()
+            .filter_map(|chunk| chunk["choices"][0]["delta"][field].as_str())
+            .collect()
+    };
+    assert_eq!(delta("reasoning_content"), "Add them.");
+    assert_eq!(delta("content"), "Three.");
+    assert_eq!(plain.status, StatusCode::OK, "{}", plain.text);
+    assert_eq!(
+        plain.json()?["choices"][0]["message"].get("reasoning_content"),
+        None
+    );
+    let thinking: Vec<Thinking> = backend
+        .tool_chats()
+        .iter()
+        .map(|request| request.thinking)
+        .collect();
+    assert_eq!(thinking, [Thinking::On, Thinking::On]);
+    assert_eq!(backend.chats()[0].thinking, Thinking::Off);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_usage_chunk_is_sent_once_at_the_end_when_asked_for() -> TestResult {
+    let (lab, _) = parity(backend()?.with_reply(["One", " two"])).await?;
+    let body = asked(&json!({ "stream": true, "stream_options": { "include_usage": true } }));
+
+    let reply = lab.ask(&student(), &body, None).await?;
+
+    let chunks = chunks_of(&reply)?;
+    let with_usage: Vec<&Value> = chunks
+        .iter()
+        .filter(|chunk| !chunk["usage"].is_null())
+        .collect();
+    assert_eq!(with_usage.len(), 1, "{}", reply.text);
+    assert_eq!(with_usage[0]["choices"], json!([]));
+    assert_eq!(with_usage[0]["usage"]["completion_tokens"], 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_text_completion_answers_in_one_body_and_as_a_stream() -> TestResult {
+    let (lab, _) = parity(backend()?.with_reply(["fn", " main()"])).await?;
+    let prompt = json!({ "model": MODEL, "prompt": "// Rust\n", "max_tokens": 16 });
+    let mut streaming = prompt.clone();
+    streaming["stream"] = json!(true);
+
+    let collected = lab
+        .call(&student(), Method::POST, COMPLETIONS, Some(&prompt))
+        .await?;
+    let streamed = lab
+        .call(&student(), Method::POST, COMPLETIONS, Some(&streaming))
+        .await?;
+
+    assert_eq!(collected.status, StatusCode::OK, "{}", collected.text);
+    let body = collected.json()?;
+    assert_eq!(body["object"], "text_completion");
+    assert_eq!(body["choices"][0]["text"], "fn main()");
+    assert_eq!(body["choices"][0]["finish_reason"], "stop");
+    assert_eq!(body["usage"]["completion_tokens"], 2);
+    assert_eq!(streamed.status, StatusCode::OK, "{}", streamed.text);
+    assert_eq!(streamed.events().last().map(String::as_str), Some("[DONE]"));
+    let text: String = chunks_of(&streamed)?
+        .iter()
+        .filter_map(|chunk| chunk["choices"][0]["text"].as_str())
+        .collect();
+    assert_eq!(text, "fn main()");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_text_completion_refuses_what_it_cannot_do() -> TestResult {
+    let (lab, _) = parity(backend()?).await?;
+
+    for (extra, expected) in [
+        (json!({ "suffix": "}" }), "suffix is not supported"),
+        (json!({ "echo": true }), "logprobs and echo"),
+        (json!({ "logprobs": 2 }), "logprobs and echo"),
+        (json!({ "n": 3 }), "one answer per request"),
+        (json!({ "prompt": ["one", "two"] }), "prompt"),
+    ] {
+        let mut body = json!({ "model": MODEL, "prompt": "fn" });
+        if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
+            body.extend(extra.clone());
+        }
+        let reply = lab
+            .call(&student(), Method::POST, COMPLETIONS, Some(&body))
+            .await?;
+        let message = refusal(&reply)?;
+        assert!(message.contains(expected), "{extra}: {message}");
+    }
     Ok(())
 }

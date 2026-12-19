@@ -894,7 +894,9 @@ An opencode example, `opencode.json` in the project or `~/.config/opencode/openc
 
 Replace `<MODEL_NAME>` with the name from **Available models**, and set `limit` to what the gateway allows (below), so the tool compacts its history before the gateway has to refuse it. Then run `opencode` and pick the model with `/models`.
 
-What the gateway accepts on `POST /chat/completions`: `tools` (function tools with a JSON schema), `tool_choice` (`none`, `auto`, `required` or one named function), `parallel_tool_calls`, the roles `system`, `developer` (read as system), `user`, `assistant` (with `tool_calls`) and `tool` (with `tool_call_id`), `content` as text or as a list of text parts, `stream` and `stream_options.include_usage`. Fields it does not use, such as `temperature`, `top_p`, `seed` and `stop`, are accepted and left out. Image parts are refused with a 400 on this route. The model's thinking is never sent to the client, and never becomes part of a tool call.
+What the gateway accepts on `POST /chat/completions`: `tools` (function tools with a JSON schema), `tool_choice` (`none`, `auto`, `required` or one named function), `parallel_tool_calls`, the roles `system`, `developer` (read as system), `user`, `assistant` (with `tool_calls`) and `tool` (with `tool_call_id`), `content` as text or as a list of text, `image_url` (data URLs only) and `file` (PDF and Word) parts, `stream` and `stream_options.include_usage`, `max_tokens` and `max_completion_tokens`, `temperature` (0 to 2), `top_p`, `top_k`, `stop` (up to 16), `seed`, `response_format` (`text`, `json_object`, or `json_schema`, which vLLM enforces), `reasoning_effort` (`none` turns thinking off, any other level turns it on) and `n: 1`. Refused with a 400 that says what to send instead: `n` above 1, `logprobs` and `top_logprobs`, and image links. Accepted and not used: `presence_penalty`, `frequency_penalty`, `logit_bias`, `user` and other fields the gateway does not know. When the model thinks, the thinking comes back apart from the answer, as `reasoning_content` on the message or on each streamed delta, and never becomes part of a tool call.
+
+`POST /completions` (plain text completion, for editor autocomplete) takes `model`, `prompt` (one text), `max_tokens`, `stream`, `stream_options`, `temperature`, `top_p`, `top_k`, `stop` and `seed`; `suffix`, `echo`, `logprobs`, `n` and `best_of` above 1 are refused. `POST /embeddings` serves the models in `[inference] embedding_models`.
 
 **Thinking.** A reasoning model such as Qwen3.6 thinks before it answers, and its thinking counts against `max_tokens`, so a short limit can end with empty `content` and `finish_reason: length`. Send `"chat_template_kwargs": {"enable_thinking": false}` (the vLLM field; in the OpenAI Python library, `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`) or the same flag at the top level, `"enable_thinking": false`, to answer without thinking; `true` asks for thinking. Only `enable_thinking` is passed to the model; other `chat_template_kwargs` are ignored. If both fields are sent and disagree, the gateway answers 400.
 
@@ -910,7 +912,7 @@ What an administrator sets:
 - **Request bounds**, on **Administration, Features**, Model gateway: **Most tools in one API request** (256), **Most tool definition text in one API request** (1024 KiB) and **Most messages in one API request** (4096). A tool name is 1 to 128 letters, digits, underscores, hyphens and dots, which covers MCP names such as `mcp__server__tool`. A tool result is bounded only by the prompt cap and the model's context. One request body may be 16 MiB.
 - **Wait for the first token**, on **Administration, Features**, Model gateway (`gateway.first_token_wait_seconds`, 60 to 1,740 seconds, 600 by default). A long prompt waits in the model server's queue before its first token when the engines are busy; the gateway gives up on it after this many seconds with `answer_interrupted`. Once text streams, 60 seconds without text ends the answer. Keep it below the proxy read timeout (1,800 seconds on the `aistudio` ingress), or the proxy closes the connection first. Keep 600 in production; raise it toward 1,200 only if long-prompt load tests still end with `the model server did not start the answer within 600 seconds`.
 - **Engine stickiness.** The studio sends `X-User-Id` (a hash of the person's studio id) with every model request it makes for a person, so the router must run `--routing-logic session --session-key x-user-id`: each person then stays on one engine and reuses its KV cache, and people spread over all engines. If one engine takes every request while others sit idle, check the router's arguments first.
-- **A proxy in front of the studio** must allow these requests: a body of a few MiB and an answer that streams for minutes. The cluster ingress (`deploy/k8s/ingress.yaml`) already does; the rivo nginx file gives this one route a 16 MiB body and a 30-minute read timeout.
+- **A proxy in front of the studio** must allow these requests: a body of a few MiB and an answer that streams for minutes. The cluster ingress (`deploy/k8s/ingress.yaml`) already does; the rivo nginx file gives `/v1/chat/completions`, `/v1/completions` and `/v1/messages` a 16 MiB body and a 30-minute read timeout.
 
 Checks, with a key in `REVA_STUDIO_KEY` and a model name in `MODEL`:
 
@@ -923,6 +925,26 @@ curl -sS https://aistudio.reva.edu.in/api/gateway/v1/chat/completions \
 ```
 
 A working answer has `"finish_reason": "tool_calls"` and a `tool_calls` list with `read_file`. `tool_calling_not_enabled` means the engine's Tool calling is off; `prompt_over_cap` means the caps above are too small; 401 means the key is wrong or expired; 403 means the person lost `gateway.use`, or `tools_not_allowed_in_lab` that a lab token was used in place of an access key.
+
+### 10.2 The Anthropic Messages API
+
+The gateway also speaks the Anthropic Messages API, so tools and libraries made for Claude work with the same access key. Their base URL is the gateway address without `/v1`: `https://aistudio.reva.edu.in/api/gateway`. The key goes in `x-api-key`; `Authorization: Bearer` works too. `anthropic-version` and `anthropic-beta` are accepted and ignored. Claude Code and other tools built on the Anthropic SDK read `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`; **AI, Access keys** shows them filled in.
+
+Routes: `POST /v1/messages`, `POST /v1/messages/count_tokens` (an estimate, not metered) and `GET /v1/models` (one list in both the OpenAI and the Anthropic shape). A request on `/v1/messages` takes the same path as one on `/chat/completions`: the same caps, budgets, queue, per-person and per-key limits, metering to the key, lab-token rules (tools refused with a 403 `permission_error`) and first-token wait.
+
+Accepted: `model`, `max_tokens`, `system` (text or text blocks), `messages` with `text`, `image` (base64 only), `document` (base64 PDF or Word, or a `text` or `content` source), `tool_use`, `tool_result` (with `is_error` and nested text, image and document blocks), `thinking` and `redacted_thinking` blocks (dropped from the history); `tools` with `input_schema`; `tool_choice` `auto`, `any`, `tool` and `none`, with `disable_parallel_tool_use`; `temperature`, `top_p`, `top_k`, `stop_sequences`, `stream`, `metadata` (ignored); `thinking` as `enabled` with `budget_tokens` (sent to vLLM as `thinking_token_budget`), `adaptive`, or `disabled`. Without `thinking` the model answers without thinking. Refused: image and document links and `file` sources, server tools (any tool with a `type` other than `custom`) and `mcp_servers`. Run MCP servers in the client instead.
+
+Answers have `content` blocks `thinking` (with an empty `signature`), `text` and `tool_use` (with `input` parsed from the model's arguments), `stop_reason` `end_turn`, `max_tokens`, `stop_sequence` or `tool_use`, and `usage`. A stream sends `message_start`, `ping`, then `content_block_start`, `content_block_delta` (`text_delta`, `thinking_delta`, `input_json_delta`) and `content_block_stop` for each block, `message_delta` with the stop reason and the usage, and `message_stop`; a `ping` follows every 15 seconds of silence. `message_start` carries zero tokens; the counts are in `message_delta`. Errors have the shape `{"type":"error","error":{"type":"invalid_request_error","message":"..."}}`; the types are `authentication_error` (401), `permission_error` (403), `not_found_error` (404), `request_too_large` (413), `rate_limit_error` (429, with `Retry-After`), `overloaded_error` (503) and `api_error`.
+
+A check, with a key in `REVA_STUDIO_KEY` and a model name in `MODEL`:
+
+```sh
+curl -sS https://aistudio.reva.edu.in/api/gateway/v1/messages \
+  -H "x-api-key: $REVA_STUDIO_KEY" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \
+  -d '{"model":"'"$MODEL"'","max_tokens":256,"messages":[{"role":"user","content":"Say hello."}]}'
+```
+
+A working answer has `"type": "message"` and a `text` block.
 
 ## 11. Settings and secrets
 

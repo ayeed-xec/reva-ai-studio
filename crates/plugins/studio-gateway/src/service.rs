@@ -8,8 +8,8 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use studio_plugin::{Caller, Permission, PluginState, Scope, UserId};
 use studio_ports::inference::{
-    Embedding, EmbeddingRequest, InferenceBackend, InferenceError, ModelId, ModelKind, Thinking,
-    Tier, ToolChatMessage, ToolStreamEvent, ToolTokenStream,
+    Embedding, EmbeddingRequest, InferenceBackend, InferenceError, ModelId, ModelKind, Tier,
+    ToolChatMessage, ToolStreamEvent, ToolTokenStream,
 };
 use studio_ports::labs::LabStanding;
 use studio_ports::roster::PersonId;
@@ -30,7 +30,7 @@ use crate::live;
 use crate::metering::{Draft, MeteredStream, Trace};
 use crate::store::{self, NewLabToken};
 use crate::tiers;
-use crate::tools::{self, Ask, ToolUse};
+use crate::tools::{self, Ask, Shaping, ToolUse};
 
 const UPSTREAM_START_LIMIT: Duration = Duration::from_secs(30);
 const TOKEN_PREFIX: &str = "studio-lab-";
@@ -42,8 +42,8 @@ pub struct Question {
     pub model: ModelId,
     pub messages: Vec<ToolChatMessage>,
     pub requested: Option<NonZeroU32>,
-    pub thinking: Thinking,
     pub tools: ToolUse,
+    pub shaping: Shaping,
     pub attachments: bool,
 }
 
@@ -162,7 +162,7 @@ pub async fn answer(
         granted,
         question.tools,
         uses_tools,
-        question.thinking,
+        question.shaping,
     );
     let tokens = match begin(gateway, private, tiers, ask, &mut draft).await {
         Ok(tokens) => tokens,
@@ -394,11 +394,8 @@ pub struct Credentials<'a> {
     pub access_key: Option<&'a str>,
 }
 
-pub fn access_key_of(authorization: &str) -> Option<&str> {
-    authorization
-        .strip_prefix("Bearer ")
-        .map(str::trim)
-        .filter(|key| key.starts_with(KEY_PREFIX))
+pub fn access_key_of(secret: &str) -> Option<&str> {
+    Some(secret).filter(|key| key.starts_with(KEY_PREFIX))
 }
 
 async fn ensure_model_on(pool: &PgPool, model: &ModelId) -> Result<(), GatewayError> {
@@ -593,11 +590,8 @@ pub async fn smallest_context(
         .min_by_key(|context| context.tokens))
 }
 
-pub fn lab_token_of(authorization: &str) -> Option<&str> {
-    authorization
-        .strip_prefix("Bearer ")
-        .map(str::trim)
-        .filter(|token| !token.is_empty() && !token.starts_with(KEY_PREFIX))
+pub fn lab_token_of(secret: &str) -> Option<&str> {
+    Some(secret).filter(|token| !token.is_empty() && !token.starts_with(KEY_PREFIX))
 }
 
 pub(crate) fn digest(secret: &str) -> [u8; 32] {

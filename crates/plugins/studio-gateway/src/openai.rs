@@ -1,5 +1,5 @@
 mod reply;
-mod request;
+pub(crate) mod request;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use serde_json::Value;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::inference::{ModelId, ModelInfo, ModelKind};
 
-use self::request::ChatCompletionBody;
+use self::request::{ChatCompletionBody, CompletionBody};
 use crate::error::{GatewayError, OpenAiError};
 use crate::gateway::Gateway;
 use crate::service::{self, Credentials, EmbeddingAsk};
@@ -27,11 +27,16 @@ use crate::{store, tiers};
 const QUEUE_WAIT_HEADER: HeaderName = HeaderName::from_static("x-studio-queue-wait-ms");
 const GRANTED_HEADER: HeaderName = HeaderName::from_static("x-studio-max-tokens");
 const OWNER: &str = "reva-ai-studio";
+const API_KEY_HEADER: HeaderName = HeaderName::from_static("x-api-key");
+const LISTED_AT: &str = "1970-01-01T00:00:00Z";
 
 #[derive(Serialize)]
 pub struct ModelList {
     object: &'static str,
     data: Vec<ModelCard>,
+    has_more: bool,
+    first_id: Option<String>,
+    last_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -41,6 +46,10 @@ struct ModelCard {
     created: i64,
     owned_by: &'static str,
     kind: &'static str,
+    #[serde(rename = "type")]
+    card_type: &'static str,
+    display_name: String,
+    created_at: &'static str,
 }
 
 #[derive(Deserialize)]
@@ -114,21 +123,28 @@ pub async fn models(
         private.append(&mut served);
         served = private;
     }
+    let data: Vec<ModelCard> = served
+        .into_iter()
+        .map(|model| ModelCard {
+            id: model.id.as_str().to_owned(),
+            object: "model",
+            created: 0,
+            owned_by: OWNER,
+            kind: match model.kind {
+                ModelKind::Chat => "chat",
+                ModelKind::Embedding => "embedding",
+            },
+            card_type: "model",
+            display_name: model.id.as_str().to_owned(),
+            created_at: LISTED_AT,
+        })
+        .collect();
     Ok(Json(ModelList {
         object: "list",
-        data: served
-            .into_iter()
-            .map(|model| ModelCard {
-                id: model.id.as_str().to_owned(),
-                object: "model",
-                created: 0,
-                owned_by: OWNER,
-                kind: match model.kind {
-                    ModelKind::Chat => "chat",
-                    ModelKind::Embedding => "embedding",
-                },
-            })
-            .collect(),
+        has_more: false,
+        first_id: data.first().map(|card| card.id.clone()),
+        last_id: data.last().map(|card| card.id.clone()),
+        data,
     }))
 }
 
@@ -244,7 +260,38 @@ async fn chat_completions(
     Ok(response)
 }
 
-fn unreadable(rejection: &JsonRejection) -> GatewayError {
+pub fn completion_route(gateway: Extension<Arc<Gateway>>) -> MethodRouter<PluginState> {
+    post(completions)
+        .layer::<_, Infallible>(gateway)
+        .layer::<_, Infallible>(DefaultBodyLimit::max(MAX_BODY_BYTES))
+}
+
+async fn completions(
+    Extension(gateway): Extension<Arc<Gateway>>,
+    State(state): State<PluginState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: Result<Json<CompletionBody>, JsonRejection>,
+) -> Result<Response, OpenAiError> {
+    let Json(body) = body.map_err(|rejection| unreadable(&rejection))?;
+    let (question, shape) = request::completion(body)?;
+    let answer =
+        service::answer(&gateway, &state, &caller, credentials(&headers), question).await?;
+    let queue_wait = HeaderValue::from(
+        u64::try_from(answer.tokens.queue_wait().as_millis()).unwrap_or(u64::MAX),
+    );
+    let granted = HeaderValue::from(answer.granted.get());
+    let mut response = if shape.stream {
+        reply::completion_streamed(answer, shape.usage_chunk)
+    } else {
+        reply::completion_collected(answer).await?
+    };
+    response.headers_mut().insert(QUEUE_WAIT_HEADER, queue_wait);
+    response.headers_mut().insert(GRANTED_HEADER, granted);
+    Ok(response)
+}
+
+pub(crate) fn unreadable(rejection: &JsonRejection) -> GatewayError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         return GatewayError::InvalidRequest(format!(
             "The request body is larger than the {} MiB the gateway reads. Send a shorter conversation, fewer tools, or smaller images and files.",
@@ -254,19 +301,23 @@ fn unreadable(rejection: &JsonRejection) -> GatewayError {
     GatewayError::InvalidRequest(rejection.body_text())
 }
 
-fn lab_token(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(service::lab_token_of)
+fn secret(headers: &HeaderMap) -> Option<&str> {
+    let header = |name: &HeaderName| headers.get(name).and_then(|value| value.to_str().ok());
+    header(&header::AUTHORIZATION)
+        .and_then(|authorization| authorization.strip_prefix("Bearer "))
+        .or_else(|| header(&API_KEY_HEADER))
+        .map(str::trim)
+        .filter(|secret| !secret.is_empty())
 }
 
-fn credentials(headers: &HeaderMap) -> Credentials<'_> {
-    let authorization = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok());
+fn lab_token(headers: &HeaderMap) -> Option<&str> {
+    credentials(headers).lab_token
+}
+
+pub(crate) fn credentials(headers: &HeaderMap) -> Credentials<'_> {
+    let secret = secret(headers);
     Credentials {
-        lab_token: authorization.and_then(service::lab_token_of),
-        access_key: authorization.and_then(service::access_key_of),
+        lab_token: secret.and_then(service::lab_token_of),
+        access_key: secret.and_then(service::access_key_of),
     }
 }

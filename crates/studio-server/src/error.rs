@@ -21,7 +21,7 @@ pub(crate) enum ServerError {
 }
 
 impl ServerError {
-    fn problem(&self) -> Problem {
+    pub(crate) fn problem(&self) -> Problem {
         match self {
             Self::SignInRequired => Problem::sign_in_required(),
             Self::Forbidden(permission) => Problem::new(

@@ -383,3 +383,65 @@ impl IntoResponse for OpenAiError {
         response
     }
 }
+
+pub struct AnthropicError(GatewayError);
+
+impl<E: Into<GatewayError>> From<E> for AnthropicError {
+    fn from(error: E) -> Self {
+        Self(error.into())
+    }
+}
+
+#[derive(Serialize)]
+pub struct AnthropicBody {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    error: AnthropicDetail,
+}
+
+#[derive(Serialize)]
+struct AnthropicDetail {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    message: String,
+}
+
+impl AnthropicError {
+    pub fn body(&self) -> AnthropicBody {
+        let (status, _) = self.0.status_and_code();
+        AnthropicBody {
+            kind: "error",
+            error: AnthropicDetail {
+                kind: anthropic_kind(status),
+                message: self.0.message(),
+            },
+        }
+    }
+}
+
+pub fn anthropic_kind(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::UNAUTHORIZED => "authentication_error",
+        StatusCode::FORBIDDEN => "permission_error",
+        StatusCode::NOT_FOUND => "not_found_error",
+        StatusCode::PAYLOAD_TOO_LARGE => "request_too_large",
+        StatusCode::TOO_MANY_REQUESTS => "rate_limit_error",
+        StatusCode::SERVICE_UNAVAILABLE => "overloaded_error",
+        status if status.is_client_error() => "invalid_request_error",
+        _ => "api_error",
+    }
+}
+
+impl IntoResponse for AnthropicError {
+    fn into_response(self) -> Response {
+        let (status, _) = self.0.status_and_code();
+        let retry_after = self.0.retry_after();
+        let mut response = (status, Json(self.body())).into_response();
+        if let Some(seconds) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
+    }
+}
