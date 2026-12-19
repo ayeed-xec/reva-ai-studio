@@ -155,19 +155,19 @@ pub(crate) async fn gpus(
     State(state): State<PluginState>,
     Extension(fleet): Extension<Fleet>,
 ) -> Json<GpuBoard> {
+    let devices = fleet.live_devices().await;
     let (memory, utilisation, temperature, power) = futures::join!(
-        fleet.gpu_now(GpuMetric::MemoryUsed),
-        fleet.gpu_now(GpuMetric::Utilisation),
-        fleet.gpu_now(GpuMetric::Temperature),
-        fleet.gpu_now(GpuMetric::Power),
+        fleet.gpu_now(GpuMetric::MemoryUsed, &devices),
+        fleet.gpu_now(GpuMetric::Utilisation, &devices),
+        fleet.gpu_now(GpuMetric::Temperature, &devices),
+        fleet.gpu_now(GpuMetric::Power, &devices),
     );
     let problem = [&memory, &utilisation, &temperature, &power]
         .into_iter()
         .find_map(|answer| answer.as_ref().err().map(ToString::to_string));
     let [memory, utilisation, temperature, power] =
         [memory, utilisation, temperature, power].map(values_or_no_data);
-    let gpus = fleet
-        .devices()
+    let gpus = devices
         .iter()
         .enumerate()
         .map(|(position, device)| GpuCard {
