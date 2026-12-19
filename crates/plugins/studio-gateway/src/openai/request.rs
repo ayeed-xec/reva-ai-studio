@@ -12,8 +12,9 @@ use studio_ports::inference::{
 };
 
 use crate::error::GatewayError;
+use crate::sampling::Asked;
 use crate::service::Question;
-use crate::tools::{Limits, MAX_TOOL_NAME_CHARS, ToolUse, schema_bytes, tool_name};
+use crate::tools::{Limits, MAX_TOOL_NAME_CHARS, Shaping, ToolUse, schema_bytes, tool_name};
 
 const PART_SEPARATOR: &str = "\n";
 const NO_ARGUMENTS: &str = "{}";
@@ -46,6 +47,58 @@ pub struct ChatCompletionBody {
     chat_template_kwargs: Option<TemplateKwargs>,
     #[serde(default)]
     enable_thinking: Option<bool>,
+    #[serde(default)]
+    reasoning_effort: Option<String>,
+    #[serde(default)]
+    temperature: Option<f64>,
+    #[serde(default)]
+    top_p: Option<f64>,
+    #[serde(default)]
+    top_k: Option<i64>,
+    #[serde(default)]
+    stop: Option<Value>,
+    #[serde(default)]
+    seed: Option<i64>,
+    #[serde(default)]
+    response_format: Option<Value>,
+    #[serde(default)]
+    n: Option<u32>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    logprobs: bool,
+    #[serde(default)]
+    top_logprobs: Option<u32>,
+}
+
+#[derive(Deserialize)]
+pub struct CompletionBody {
+    model: String,
+    prompt: Value,
+    #[serde(default)]
+    max_tokens: Option<u32>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    stream: bool,
+    #[serde(default)]
+    stream_options: Option<StreamOptions>,
+    #[serde(default)]
+    temperature: Option<f64>,
+    #[serde(default)]
+    top_p: Option<f64>,
+    #[serde(default)]
+    top_k: Option<i64>,
+    #[serde(default)]
+    stop: Option<Value>,
+    #[serde(default)]
+    seed: Option<i64>,
+    #[serde(default)]
+    n: Option<u32>,
+    #[serde(default)]
+    logprobs: Option<Value>,
+    #[serde(default)]
+    suffix: Option<String>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    echo: bool,
+    #[serde(default)]
+    best_of: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -116,15 +169,15 @@ struct FileBody {
 }
 
 #[derive(Default)]
-struct Said {
+pub(crate) struct Said {
     text: String,
     images: Vec<String>,
 }
 
 #[derive(Default)]
-struct Counted {
-    images: usize,
-    files: usize,
+pub(crate) struct Counted {
+    pub(crate) images: usize,
+    pub(crate) files: usize,
 }
 
 #[derive(Deserialize)]
@@ -162,7 +215,7 @@ struct FunctionBody {
     strict: Option<bool>,
 }
 
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+pub(crate) fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de> + Default,
@@ -176,41 +229,137 @@ pub struct Shape {
     pub usage_chunk: bool,
 }
 
-fn invalid(message: String) -> GatewayError {
+pub(crate) fn invalid(message: String) -> GatewayError {
     GatewayError::InvalidRequest(message)
+}
+
+pub(crate) fn model_of(name: String) -> Result<ModelId, GatewayError> {
+    ModelId::new(name).map_err(|error| invalid(format!("{error}.")))
+}
+
+pub(crate) fn conversation_length(count: usize, limits: Limits) -> Result<(), GatewayError> {
+    if count == 0 {
+        return Err(invalid(
+            "The conversation has no messages. Send at least one user message.".to_owned(),
+        ));
+    }
+    if count > limits.messages {
+        return Err(invalid(format!(
+            "The conversation has {count} messages; the gateway accepts at most {} in one request. Summarise the earlier turns or start a new conversation.",
+            limits.messages
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn requested(limit: Option<u32>) -> Result<Option<NonZeroU32>, GatewayError> {
+    match limit {
+        None => Ok(None),
+        Some(limit) => Ok(Some(NonZeroU32::new(limit).ok_or_else(|| {
+            invalid(
+                "max_tokens must be at least 1; leave it out to get this lab's full allowance."
+                    .to_owned(),
+            )
+        })?)),
+    }
+}
+
+fn one_answer(n: Option<u32>) -> Result<(), GatewayError> {
+    match n {
+        None | Some(1) => Ok(()),
+        Some(n) => Err(invalid(format!(
+            "n is {n}; the gateway returns one answer per request. Leave n out, or send {n} requests."
+        ))),
+    }
+}
+
+fn stops(stop: Option<Value>) -> Result<Vec<String>, GatewayError> {
+    let refused = || invalid("stop must be a piece of text or a list of texts.".to_owned());
+    match stop {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::String(stop)) => Ok(vec![stop]),
+        Some(Value::Array(items)) => items
+            .into_iter()
+            .map(|item| match item {
+                Value::String(stop) => Ok(stop),
+                _ => Err(refused()),
+            })
+            .collect(),
+        Some(_) => Err(refused()),
+    }
+}
+
+fn response_format(asked: Option<Value>, limits: Limits) -> Result<Option<String>, GatewayError> {
+    let Some(format) = asked.filter(|format| !format.is_null()) else {
+        return Ok(None);
+    };
+    let unreadable = || {
+        invalid(
+            "response_format must be {\"type\": \"text\"}, {\"type\": \"json_object\"} or {\"type\": \"json_schema\", \"json_schema\": {\"name\": ..., \"schema\": {...}}}."
+                .to_owned(),
+        )
+    };
+    match format.get("type").and_then(Value::as_str) {
+        Some("text") => return Ok(None),
+        Some("json_object") => {}
+        Some("json_schema")
+            if format
+                .get("json_schema")
+                .and_then(|schema| schema.get("schema"))
+                .is_some_and(Value::is_object) => {}
+        _ => return Err(unreadable()),
+    }
+    let text = format.to_string();
+    if text.len() > limits.tool_schema_bytes {
+        return Err(invalid(format!(
+            "The response_format is {} bytes; the gateway accepts at most {}, the same as for tool definitions.",
+            text.len(),
+            limits.tool_schema_bytes
+        )));
+    }
+    Ok(Some(text))
+}
+
+fn effort(asked: Option<&str>) -> Result<Option<bool>, GatewayError> {
+    match asked {
+        None => Ok(None),
+        Some("none") => Ok(Some(false)),
+        Some("minimal" | "low" | "medium" | "high" | "xhigh") => Ok(Some(true)),
+        Some(other) => Err(invalid(format!(
+            "reasoning_effort {other:?} is not one the gateway knows; use \"none\" to turn thinking off, or \"low\", \"medium\" or \"high\" to turn it on."
+        ))),
+    }
 }
 
 pub async fn question(
     body: ChatCompletionBody,
     limits: Limits,
 ) -> Result<(Question, Shape), GatewayError> {
-    let model = ModelId::new(body.model).map_err(|error| invalid(format!("{error}.")))?;
-    if body.messages.is_empty() {
+    let model = model_of(body.model)?;
+    conversation_length(body.messages.len(), limits)?;
+    one_answer(body.n)?;
+    if body.logprobs || body.top_logprobs.is_some_and(|count| count > 0) {
         return Err(invalid(
-            "The conversation has no messages. Send at least one user message.".to_owned(),
+            "logprobs are not returned by this gateway; send the request without logprobs and top_logprobs.".to_owned(),
         ));
     }
-    if body.messages.len() > limits.messages {
-        return Err(invalid(format!(
-            "The conversation has {} messages; the gateway accepts at most {} in one request. Summarise the earlier turns or start a new conversation.",
-            body.messages.len(),
-            limits.messages
-        )));
-    }
-    let requested = match body.max_completion_tokens.or(body.max_tokens) {
-        None => None,
-        Some(limit) => Some(NonZeroU32::new(limit).ok_or_else(|| {
-            invalid(
-                "max_tokens must be at least 1; leave it out to get this lab's full allowance."
-                    .to_owned(),
-            )
-        })?),
-    };
+    let requested = requested(body.max_completion_tokens.or(body.max_tokens))?;
     let thinking = thinking(
         body.chat_template_kwargs
             .and_then(|kwargs| kwargs.enable_thinking),
-        body.enable_thinking,
+        body.enable_thinking
+            .or(effort(body.reasoning_effort.as_deref())?),
     )?;
+    let sampling = Asked {
+        temperature: body.temperature,
+        top_p: body.top_p,
+        top_k: body.top_k,
+        stop: stops(body.stop)?,
+        seed: body.seed,
+        response_format: response_format(body.response_format, limits)?,
+        thinking_budget: None,
+    }
+    .checked("stop")?;
     let tools = tools(body.tools.unwrap_or_default(), limits)?;
     let choice = choice(body.tool_choice, &tools)?;
     let mut counted = Counted::default();
@@ -223,13 +372,89 @@ pub async fn question(
             model,
             messages,
             requested,
-            thinking,
             tools: ToolUse {
                 tools,
                 choice,
                 parallel: body.parallel_tool_calls,
             },
+            shaping: Shaping {
+                thinking,
+                sampling,
+                completion: false,
+            },
             attachments: counted.images + counted.files > 0,
+        },
+        Shape {
+            stream: body.stream,
+            usage_chunk: body
+                .stream_options
+                .is_some_and(|options| options.include_usage),
+        },
+    ))
+}
+
+pub fn completion(body: CompletionBody) -> Result<(Question, Shape), GatewayError> {
+    let model = model_of(body.model)?;
+    one_answer(body.n)?;
+    one_answer(body.best_of)?;
+    if body.logprobs.is_some_and(|logprobs| !logprobs.is_null()) || body.echo {
+        return Err(invalid(
+            "logprobs and echo are not supported by this gateway; send the request without them."
+                .to_owned(),
+        ));
+    }
+    if body.suffix.is_some_and(|suffix| !suffix.is_empty()) {
+        return Err(invalid(
+            "suffix is not supported; put the whole fill-in-the-middle prompt in prompt, in the model's own format.".to_owned(),
+        ));
+    }
+    let prompt = match body.prompt {
+        Value::String(prompt) => prompt,
+        Value::Array(mut items)
+            if items.len() == 1 && items.first().is_some_and(Value::is_string) =>
+        {
+            items
+                .pop()
+                .and_then(|item| item.as_str().map(str::to_owned))
+                .unwrap_or_default()
+        }
+        _ => {
+            return Err(invalid(
+                "prompt must be one piece of text. Token ids and lists of prompts are not accepted.".to_owned(),
+            ));
+        }
+    };
+    if prompt.is_empty() {
+        return Err(invalid(
+            "prompt is empty; send the text to continue.".to_owned(),
+        ));
+    }
+    let sampling = Asked {
+        temperature: body.temperature,
+        top_p: body.top_p,
+        top_k: body.top_k,
+        stop: stops(body.stop)?,
+        seed: body.seed,
+        response_format: None,
+        thinking_budget: None,
+    }
+    .checked("stop")?;
+    Ok((
+        Question {
+            model,
+            messages: vec![ToolChatMessage::Text(ChatMessage {
+                role: Role::User,
+                content: prompt,
+                images: Vec::new(),
+            })],
+            requested: requested(body.max_tokens)?,
+            tools: ToolUse::default(),
+            shaping: Shaping {
+                thinking: Thinking::ModelDefault,
+                sampling,
+                completion: true,
+            },
+            attachments: false,
         },
         Shape {
             stream: body.stream,
@@ -253,18 +478,27 @@ fn thinking(templated: Option<bool>, plain: Option<bool>) -> Result<Thinking, Ga
 }
 
 fn tools(offered: Vec<ToolBody>, limits: Limits) -> Result<Vec<ToolDefinition>, GatewayError> {
-    if offered.len() > limits.tools {
-        return Err(invalid(format!(
-            "The request offers {} tools; the gateway accepts at most {}. Send fewer tools, or ask an administrator to raise \"Most tools in one API request\".",
-            offered.len(),
-            limits.tools
-        )));
-    }
+    checked_tools(offered.len(), limits)?;
     let tools: Vec<ToolDefinition> = offered
         .into_iter()
         .enumerate()
         .map(|(index, tool)| definition(index, tool))
         .collect::<Result<_, _>>()?;
+    schema_size(&tools, limits)?;
+    Ok(tools)
+}
+
+pub(crate) fn checked_tools(offered: usize, limits: Limits) -> Result<(), GatewayError> {
+    if offered > limits.tools {
+        return Err(invalid(format!(
+            "The request offers {offered} tools; the gateway accepts at most {}. Send fewer tools, or ask an administrator to raise \"Most tools in one API request\".",
+            limits.tools
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn schema_size(tools: &[ToolDefinition], limits: Limits) -> Result<(), GatewayError> {
     let bytes = tools
         .iter()
         .map(schema_bytes)
@@ -275,7 +509,7 @@ fn tools(offered: Vec<ToolBody>, limits: Limits) -> Result<Vec<ToolDefinition>, 
             limits.tool_schema_bytes
         )));
     }
-    Ok(tools)
+    Ok(())
 }
 
 fn definition(index: usize, tool: ToolBody) -> Result<ToolDefinition, GatewayError> {
@@ -289,15 +523,30 @@ fn definition(index: usize, tool: ToolBody) -> Result<ToolDefinition, GatewayErr
             "tools[{index}] has no function; give it a name and the JSON schema of its parameters."
         ))
     })?;
-    let name = tool_name(&function.name)
+    named_tool(
+        index,
+        &function.name,
+        function.description,
+        function.parameters,
+        function.strict,
+    )
+}
+
+pub(crate) fn named_tool(
+    index: usize,
+    name: &str,
+    description: Option<String>,
+    parameters: Option<Box<RawValue>>,
+    strict: Option<bool>,
+) -> Result<ToolDefinition, GatewayError> {
+    let name = tool_name(name)
         .ok_or_else(|| {
             invalid(format!(
-                "tools[{index}] is named {:?}; a function name is 1 to {MAX_TOOL_NAME_CHARS} letters, digits, underscores, hyphens and dots.",
-                function.name
+                "tools[{index}] is named {name:?}; a function name is 1 to {MAX_TOOL_NAME_CHARS} letters, digits, underscores, hyphens and dots."
             ))
         })?
         .to_owned();
-    let parameters = function.parameters.map(|schema| schema.get().to_owned());
+    let parameters = parameters.map(|schema| schema.get().to_owned());
     if parameters
         .as_deref()
         .is_some_and(|schema| !schema.trim_start().starts_with('{'))
@@ -308,9 +557,9 @@ fn definition(index: usize, tool: ToolBody) -> Result<ToolDefinition, GatewayErr
     }
     Ok(ToolDefinition {
         name,
-        description: function.description,
+        description,
         parameters,
-        strict: function.strict,
+        strict,
     })
 }
 
@@ -475,7 +724,7 @@ async fn said(
     })
 }
 
-fn too_many_images(most: usize) -> GatewayError {
+pub(crate) fn too_many_images(most: usize) -> GatewayError {
     if most == 0 {
         return invalid(
             "Image input is turned off on this gateway. Send the request as text only.".to_owned(),
@@ -528,6 +777,14 @@ fn image(index: usize, url: Option<ImageUrlBody>, limits: Limits) -> Result<Stri
             "messages[{index}] has an image_url part without a url."
         ))
     })?;
+    image_data(index, url, limits)
+}
+
+pub(crate) fn image_data(
+    index: usize,
+    url: String,
+    limits: Limits,
+) -> Result<String, GatewayError> {
     if !url.starts_with("data:") {
         return Err(invalid(format!(
             "messages[{index}] gives an image by link; the gateway does not fetch links. Send the image itself as a data URL: data:image/png;base64,<data>."
@@ -564,8 +821,17 @@ async fn file(
             }
         )));
     };
-    let name = file_name(file.filename.as_deref());
-    let (declared, bytes) = decoded(index, &data, limits.file_bytes, "file")?;
+    read_file(index, file.filename.as_deref(), &data, limits).await
+}
+
+pub(crate) async fn read_file(
+    index: usize,
+    name: Option<&str>,
+    data: &str,
+    limits: Limits,
+) -> Result<String, GatewayError> {
+    let name = file_name(name);
+    let (declared, bytes) = decoded(index, data, limits.file_bytes, "file")?;
     let Ok(kind @ (Kind::Pdf | Kind::Docx)) = sniff(&bytes) else {
         return Err(invalid(format!(
             "messages[{index}] has the file {name:?}, which is not a PDF or Word (.docx) file. The gateway reads text from those two; send images as image_url parts and other files as text."
@@ -602,7 +868,7 @@ async fn file(
     Ok(studio_documents::describe(kind, &name, &extracted))
 }
 
-fn file_name(name: Option<&str>) -> String {
+pub(crate) fn file_name(name: Option<&str>) -> String {
     let cleaned: String = name
         .unwrap_or_default()
         .chars()

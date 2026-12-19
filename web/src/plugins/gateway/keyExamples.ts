@@ -21,6 +21,10 @@ export function baseUrlOf(served: string | null | undefined): string {
   return served ?? `${window.location.origin}${GATEWAY_PATH}`;
 }
 
+export function anthropicBaseOf(baseUrl: string): string {
+  return baseUrl.replace(/\/v1\/?$/, '');
+}
+
 function modelOf({ model }: KeyExampleInput) {
   return model ?? MODEL_PLACEHOLDER;
 }
@@ -125,5 +129,42 @@ reply = client.chat.completions.create(
     messages=[{"role": "user", "content": "Explain what a tensor is in one sentence."}],
 )
 print(reply.choices[0].message.content)
+`;
+}
+
+export function claudeToolVariables(input: ToolExampleInput): string {
+  const model = firstOf(input);
+  return `export ANTHROPIC_BASE_URL="${anthropicBaseOf(input.baseUrl)}"
+export ANTHROPIC_API_KEY="$${KEY_VARIABLE}"
+export ANTHROPIC_MODEL="${model}"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="${model}"
+`;
+}
+
+export function anthropicCurl(input: ToolExampleInput): string {
+  return `curl ${anthropicBaseOf(input.baseUrl)}/v1/messages \\
+  -H "x-api-key: $${KEY_VARIABLE}" \\
+  -H "anthropic-version: 2023-06-01" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "${firstOf(input)}", "max_tokens": 1024, "messages": [{"role": "user", "content": "Hello"}]}'
+`;
+}
+
+export function anthropicPython(input: ToolExampleInput): string {
+  return `import os
+
+import anthropic
+
+client = anthropic.Anthropic(
+    base_url="${anthropicBaseOf(input.baseUrl)}",
+    api_key=os.environ["${KEY_VARIABLE}"],
+)
+
+reply = client.messages.create(
+    model="${firstOf(input)}",
+    max_tokens=1024,
+    messages=[{"role": "user", "content": "Explain what a tensor is in one sentence."}],
+)
+print(reply.content[0].text)
 `;
 }

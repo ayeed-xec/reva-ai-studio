@@ -39,6 +39,8 @@ struct Choice {
 struct AssistantMessage {
     role: &'static str,
     content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tool_calls: Vec<CallBody>,
 }
@@ -85,8 +87,29 @@ struct Delta<'a> {
     role: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     content: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tool_calls: Vec<CallBody>,
+}
+
+#[derive(Serialize)]
+struct TextCompletion<'a> {
+    id: &'a str,
+    object: &'static str,
+    created: i64,
+    model: &'a str,
+    choices: Vec<TextChoice<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage: Option<UsageBody>,
+}
+
+#[derive(Serialize)]
+struct TextChoice<'a> {
+    index: u32,
+    text: &'a str,
+    logprobs: Option<()>,
+    finish_reason: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -226,7 +249,9 @@ fn finish_reason(finish: ToolFinish, called: bool) -> &'static str {
     match finish.reason {
         ToolFinishReason::Length => "length",
         ToolFinishReason::ToolCalls | ToolFinishReason::Stop if called => "tool_calls",
-        ToolFinishReason::ToolCalls | ToolFinishReason::Stop => "stop",
+        ToolFinishReason::ToolCalls | ToolFinishReason::Stop | ToolFinishReason::StopSequence => {
+            "stop"
+        }
     }
 }
 
@@ -262,6 +287,10 @@ pub fn streamed(answer: Answer, usage_chunk: bool) -> Response {
         let events = match event {
             Ok(ToolStreamEvent::Token(text)) => vec![part(Delta {
                 content: Some(&text),
+                ..Delta::default()
+            })],
+            Ok(ToolStreamEvent::Reasoning(text)) => vec![part(Delta {
+                reasoning_content: Some(&text),
                 ..Delta::default()
             })],
             Ok(ToolStreamEvent::ToolCall(piece)) => calls
@@ -319,10 +348,12 @@ pub async fn collected(answer: Answer) -> Result<Response, OpenAiError> {
     let id = completion_id(&answer);
     let mut tokens = answer.tokens;
     let mut content = String::new();
+    let mut reasoning = String::new();
     let mut calls = Calls::default();
     while let Some(event) = tokens.next().await {
         match event? {
             ToolStreamEvent::Token(text) => content.push_str(&text),
+            ToolStreamEvent::Reasoning(text) => reasoning.push_str(&text),
             ToolStreamEvent::ToolCall(piece) => {
                 calls.take(piece);
             }
@@ -342,11 +373,108 @@ pub async fn collected(answer: Answer) -> Result<Response, OpenAiError> {
                         message: AssistantMessage {
                             role: "assistant",
                             content: (!called || !content.is_empty()).then_some(content),
+                            reasoning_content: (!reasoning.is_empty()).then_some(reasoning),
                             tool_calls,
                         },
                         finish_reason: finish_reason(finish, called),
                     }],
                     usage: finish.usage.into(),
+                })
+                .into_response());
+            }
+        }
+    }
+    Err(InferenceError::Interrupted("the answer ended before it was finished".to_owned()).into())
+}
+
+fn text_completion_id(answer: &Answer) -> String {
+    format!("cmpl-{}", answer.id.simple())
+}
+
+fn text_finish(finish: ToolFinish) -> &'static str {
+    match finish.reason {
+        ToolFinishReason::Length => "length",
+        ToolFinishReason::Stop | ToolFinishReason::ToolCalls | ToolFinishReason::StopSequence => {
+            "stop"
+        }
+    }
+}
+
+pub fn completion_streamed(answer: Answer, usage_chunk: bool) -> Response {
+    let id = text_completion_id(&answer);
+    let model = answer.model.as_str().to_owned();
+    let created = answer.created.unix_timestamp();
+    let events = answer.tokens.flat_map(move |event| {
+        let chunk =
+            |text: &str, finish: Option<&'static str>, usage: Option<Usage>, empty: bool| {
+                Event::default().json_data(TextCompletion {
+                    id: &id,
+                    object: "text_completion",
+                    created,
+                    model: &model,
+                    choices: if empty {
+                        Vec::new()
+                    } else {
+                        vec![TextChoice {
+                            index: 0,
+                            text,
+                            logprobs: None,
+                            finish_reason: finish,
+                        }]
+                    },
+                    usage: usage.map(UsageBody::from),
+                })
+            };
+        let events = match event {
+            Ok(ToolStreamEvent::Token(text)) => vec![chunk(&text, None, None, false)],
+            Ok(ToolStreamEvent::Reasoning(_) | ToolStreamEvent::ToolCall(_)) => Vec::new(),
+            Ok(ToolStreamEvent::Finished(finish)) => {
+                let mut last = vec![chunk(
+                    "",
+                    Some(text_finish(finish)),
+                    (!usage_chunk).then_some(finish.usage),
+                    false,
+                )];
+                if usage_chunk {
+                    last.push(chunk("", None, Some(finish.usage), true));
+                }
+                last.push(Ok(Event::default().data("[DONE]")));
+                last
+            }
+            Err(error) => vec![Event::default().json_data(ErrorChunk {
+                error: OpenAiError::from(error).detail(),
+            })],
+        };
+        stream::iter(events)
+    });
+    (
+        [(BUFFERING_HEADER, HeaderValue::from_static("no"))],
+        Sse::new(events).keep_alive(KeepAlive::default()),
+    )
+        .into_response()
+}
+
+pub async fn completion_collected(answer: Answer) -> Result<Response, OpenAiError> {
+    let id = text_completion_id(&answer);
+    let mut tokens = answer.tokens;
+    let mut text = String::new();
+    while let Some(event) = tokens.next().await {
+        match event? {
+            ToolStreamEvent::Token(piece) => text.push_str(&piece),
+            ToolStreamEvent::Reasoning(_) | ToolStreamEvent::ToolCall(_) => {}
+            ToolStreamEvent::Finished(finish) => {
+                return Ok(Json(TextCompletion {
+                    id: &id,
+                    object: "text_completion",
+                    created: answer.created.unix_timestamp(),
+                    model: answer.model.as_str(),
+                    choices: vec![TextChoice {
+                        index: 0,
+                        text: &text,
+                        logprobs: None,
+                        finish_reason: Some(text_finish(finish)),
+                    }],
+                    usage: Some(finish.usage.into()),
                 })
                 .into_response());
             }

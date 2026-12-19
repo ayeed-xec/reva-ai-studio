@@ -2,8 +2,8 @@ use std::time::{Duration, Instant};
 
 use futures::{StreamExt, TryStreamExt};
 use studio_ports::inference::{
-    CompletionRequest, Finish, FinishReason, InferenceBackend, InferenceError, StreamEvent, Tier,
-    Usage,
+    CompletionRequest, Finish, FinishReason, InferenceBackend, InferenceError, Sampling,
+    StreamEvent, Tier, Usage,
 };
 use tokio::sync::mpsc;
 use tokio::time::timeout;
@@ -145,6 +145,7 @@ async fn a_router_that_goes_quiet_part_way_is_reported_after_the_idle_timeout() 
         model: model("researcher-chat")?,
         prompt: "def add(a, b):".to_owned(),
         max_tokens: 32.try_into()?,
+        sampling: Sampling::default(),
         user: None,
     };
 

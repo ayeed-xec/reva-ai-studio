@@ -341,6 +341,33 @@ describe('developer setup guide', () => {
     expect(await navigator.clipboard.readText()).toBe(model);
   });
 
+  it('gives_claude_compatible_tools_the_gateway_address_without_v1_and_the_key_in_x_api_key', async () => {
+    server.use(...serveKeys([laptop]).handlers, serveGuide());
+    const { user } = openPage();
+    const anthropicBase = servedAt.replace(/\/v1$/, '');
+
+    const setup = await screen.findByRole('region', { name: 'Set up your coding tools' });
+    await user.click(within(setup).getByRole('tab', { name: 'Claude-compatible tools' }));
+    expect(setup).toHaveTextContent('the key goes in the x-api-key header');
+    await user.click(within(setup).getByRole('button', { name: 'Copy the anthropic base url' }));
+    expect(await navigator.clipboard.readText()).toBe(anthropicBase);
+    await user.click(within(setup).getByRole('button', { name: 'Copy the variables for claude-compatible tools' }));
+    const variables = await navigator.clipboard.readText();
+    expect(variables).toContain(`export ANTHROPIC_BASE_URL="${anthropicBase}"`);
+    expect(variables).toContain('export ANTHROPIC_API_KEY="$REVA_API_KEY"');
+    expect(variables).toContain(`export ANTHROPIC_MODEL="${model}"`);
+    await user.click(within(setup).getByRole('button', { name: 'Copy the anthropic curl example' }));
+    const curl = await navigator.clipboard.readText();
+    expect(curl).toContain(`curl ${anthropicBase}/v1/messages`);
+    expect(curl).toContain('-H "x-api-key: $REVA_API_KEY"');
+    expect(curl).toContain('-H "anthropic-version: 2023-06-01"');
+    await user.click(within(setup).getByRole('button', { name: 'Copy the anthropic python example' }));
+    const python = await navigator.clipboard.readText();
+    expect(python).toContain(`base_url="${anthropicBase}"`);
+    expect(python).toContain('client.messages.create(');
+    expect(python).toContain(`model="${model}"`);
+  });
+
   it('never_puts_a_real_key_into_the_setup_guide', async () => {
     server.use(...serveKeys([]).handlers, serveGuide());
     const { user } = openPage();
@@ -354,7 +381,7 @@ describe('developer setup guide', () => {
     expect(await navigator.clipboard.readText()).toBe(`export REVA_API_KEY="${secret}"\n`);
     const setup = screen.getByRole('region', { name: 'Set up your coding tools' });
     expect(setup).not.toHaveTextContent(secret);
-    for (const tab of ['curl', 'Python', 'Cline, Continue and other tools', 'opencode']) {
+    for (const tab of ['curl', 'Python', 'Cline, Continue and other tools', 'Claude-compatible tools', 'opencode']) {
       await user.click(within(setup).getByRole('tab', { name: tab }));
       expect(setup).not.toHaveTextContent(secret);
       expect(screen.getByRole('region', { name: 'Use embeddings in your notebook' })).not.toHaveTextContent(secret);

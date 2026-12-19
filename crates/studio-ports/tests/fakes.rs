@@ -7,7 +7,7 @@ use studio_ports::gpu::{GpuDevice, NodeName};
 use studio_ports::identity::{IdentityError, IdentityProvider, Subject, VerifiedIdentity};
 use studio_ports::inference::{
     ChatRequest, CompletionRequest, EmbeddingRequest, Finish, FinishReason, InferenceBackend,
-    InferenceError, ModelId, StreamEvent, Thinking, Tier, Usage,
+    InferenceError, ModelId, Sampling, StreamEvent, Thinking, Tier, Usage,
 };
 use studio_ports::metrics::{GpuMetric, MetricsSource, Point, Reading};
 use studio_ports::notebooks::{HubUserName, NotebookRuntime, ServerSpec};
@@ -48,6 +48,7 @@ async fn answer_is_cut_at_max_tokens_and_marked_as_length() -> TestResult {
         model,
         prompt: "Count to three".to_owned(),
         max_tokens: 2.try_into()?,
+        sampling: Sampling::default(),
         user: None,
     };
     let events: Vec<StreamEvent> = backend

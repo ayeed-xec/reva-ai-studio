@@ -3,8 +3,8 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 use studio_ports::inference::{
     ChatMessage, ChatRequest, CompletionRequest, Embedding, EmbeddingRequest, Embeddings,
-    InferenceError, Role, Thinking, ToolCall, ToolCallDelta, ToolChatMessage, ToolChatRequest,
-    ToolChoice, ToolDefinition, Usage,
+    InferenceError, Role, Sampling, Thinking, ToolCall, ToolCallDelta, ToolChatMessage,
+    ToolChatRequest, ToolChoice, ToolDefinition, Usage,
 };
 
 const DETAIL_LIMIT: usize = 300;
@@ -121,6 +121,45 @@ pub(super) struct ToolChatBody<'a> {
     tool_choice: Option<ChoiceBody<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     parallel_tool_calls: Option<bool>,
+    #[serde(flatten)]
+    sampling: SamplingBody<'a>,
+}
+
+#[derive(Debug, Serialize)]
+struct SamplingBody<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    top_p: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    top_k: Option<u32>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    stop: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response_format: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking_token_budget: Option<u32>,
+}
+
+fn sampling_body(sampling: &Sampling) -> Result<SamplingBody<'_>, InferenceError> {
+    Ok(SamplingBody {
+        temperature: sampling.temperature,
+        top_p: sampling.top_p,
+        top_k: sampling.top_k,
+        stop: &sampling.stop,
+        seed: sampling.seed,
+        response_format: sampling
+            .response_format
+            .as_deref()
+            .map(|format| RawValue::from_string(format.to_owned()))
+            .transpose()
+            .map_err(|error| {
+                InferenceError::Rejected(format!("the response_format is not JSON: {error}"))
+            })?,
+        thinking_token_budget: sampling.thinking_budget.map(std::num::NonZeroU32::get),
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -199,6 +238,7 @@ impl<'a> ToolChatBody<'a> {
                 .collect::<Result<_, _>>()?,
             tool_choice: request.tool_choice.as_ref().map(choice_body),
             parallel_tool_calls: request.parallel_tool_calls,
+            sampling: sampling_body(&request.sampling)?,
         })
     }
 }
@@ -287,17 +327,20 @@ pub(super) struct CompletionBody<'a> {
     max_tokens: u32,
     stream: bool,
     stream_options: StreamOptions,
+    #[serde(flatten)]
+    sampling: SamplingBody<'a>,
 }
 
-impl<'a> From<&'a CompletionRequest> for CompletionBody<'a> {
-    fn from(request: &'a CompletionRequest) -> Self {
-        Self {
+impl<'a> CompletionBody<'a> {
+    pub(super) fn new(request: &'a CompletionRequest) -> Result<Self, InferenceError> {
+        Ok(Self {
             model: request.model.as_str(),
             prompt: &request.prompt,
             max_tokens: request.max_tokens.get(),
             stream: true,
             stream_options: WITH_USAGE,
-        }
+            sampling: sampling_body(&request.sampling)?,
+        })
     }
 }
 
@@ -381,9 +424,27 @@ pub(super) struct Choice {
     delta: Option<Delta>,
     text: Option<String>,
     pub(super) finish_reason: Option<String>,
+    #[serde(default)]
+    stop_reason: Option<Value>,
 }
 
 impl Choice {
+    pub(super) fn stopped_at_a_sequence(&self) -> bool {
+        matches!(self.stop_reason, Some(Value::String(_)))
+    }
+
+    pub(super) fn take_reasoning(&mut self) -> Option<String> {
+        self.delta
+            .as_mut()
+            .and_then(|delta| {
+                delta
+                    .reasoning
+                    .take()
+                    .or_else(|| delta.reasoning_content.take())
+            })
+            .filter(|text| !text.is_empty())
+    }
+
     pub(super) fn take_text(&mut self) -> Option<String> {
         self.delta
             .as_mut()
@@ -415,6 +476,10 @@ impl Choice {
 #[derive(Debug, Deserialize)]
 struct Delta {
     content: Option<String>,
+    #[serde(default)]
+    reasoning: Option<String>,
+    #[serde(default)]
+    reasoning_content: Option<String>,
     #[serde(default)]
     tool_calls: Option<Vec<CallDelta>>,
 }

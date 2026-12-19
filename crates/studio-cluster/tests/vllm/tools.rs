@@ -4,9 +4,10 @@ use axum::http::StatusCode;
 use futures::TryStreamExt;
 use serde_json::{Value, json};
 use studio_ports::inference::{
-    ChatMessage, Finish, FinishReason, InferenceBackend, InferenceError, Role, StreamEvent,
-    Thinking, Tier, ToolCall, ToolCallDelta, ToolChatError, ToolChatMessage, ToolChatRequest,
-    ToolChoice, ToolDefinition, ToolFinish, ToolFinishReason, ToolStreamEvent, Usage,
+    ChatMessage, Finish, FinishReason, InferenceBackend, InferenceError, Role, Sampling,
+    StreamEvent, Thinking, Tier, ToolCall, ToolCallDelta, ToolChatError, ToolChatMessage,
+    ToolChatRequest, ToolChoice, ToolDefinition, ToolFinish, ToolFinishReason, ToolStreamEvent,
+    Usage,
 };
 
 use crate::support::{Next, TestResult, chat_request, model, started};
@@ -46,6 +47,7 @@ fn asking(
         tools,
         tool_choice: None,
         parallel_tool_calls: None,
+        sampling: Sampling::default(),
         user: None,
     })
 }
@@ -178,7 +180,7 @@ async fn a_request_without_tools_or_a_choice_names_neither() -> TestResult {
 }
 
 #[tokio::test]
-async fn reads_a_tool_call_whose_arguments_arrive_in_pieces_and_leaves_the_thinking_out()
+async fn reads_a_tool_call_whose_arguments_arrive_in_pieces_and_keeps_the_thinking_apart()
 -> TestResult {
     let (mock, router) = started(|_| {}).await?;
     mock.next_answer(Next::Replay(RECORDED_TOOL_CALL));
@@ -206,6 +208,11 @@ async fn reads_a_tool_call_whose_arguments_arrive_in_pieces_and_leaves_the_think
     assert_eq!(
         events,
         vec![
+            ToolStreamEvent::Reasoning("The user wants the repository cloned".to_owned()),
+            ToolStreamEvent::Reasoning(
+                ", so call bash with {\"command\": \"THINKING-ONLY\"} or rather git clone."
+                    .to_owned()
+            ),
             piece(Some("chatcmpl-tool-4f1c9d"), Some("bash"), ""),
             piece(None, None, "{\"command\": \""),
             piece(None, None, "git clone https://example.org/caf\u{e9}.git"),
@@ -224,7 +231,7 @@ async fn reads_a_tool_call_whose_arguments_arrive_in_pieces_and_leaves_the_think
         serde_json::from_str::<Value>(&calls[0].arguments)?,
         json!({ "command": "git clone https://example.org/caf\u{e9}.git", "timeout": 120 })
     );
-    assert!(!format!("{events:?}").contains("THINKING-ONLY"));
+    assert!(!calls[0].arguments.contains("THINKING-ONLY"));
     Ok(())
 }
 
@@ -366,5 +373,79 @@ async fn a_plain_chat_never_yields_tool_calls_and_ends_as_an_ordinary_answer() -
     let bodies = mock.chat_bodies();
     let sent: Value = serde_json::from_str(bodies.last().ok_or("nothing was sent")?)?;
     assert_eq!(sent.get("tools"), None, "{sent}");
+    Ok(())
+}
+
+const REASONING_THEN_STOP: &str = concat!(
+    "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"Short answer.\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" Done.\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Yes\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"},\"finish_reason\":\"stop\",\"stop_reason\":\"END\"}]}\n\n",
+    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":4,\"total_tokens\":9}}\n\n",
+    "data: [DONE]\n\n",
+);
+
+#[tokio::test]
+async fn sends_the_sampling_choices_and_the_thinking_budget_to_the_router() -> TestResult {
+    let (mock, router) = started(|_| {}).await?;
+    let mut request = asking(vec![said(Role::User, "Say yes.")], Vec::new())?;
+    request.sampling = Sampling {
+        temperature: Some(0.2),
+        top_p: Some(0.9),
+        top_k: Some(20),
+        stop: vec!["END".to_owned()],
+        seed: Some(7),
+        response_format: Some(r#"{"type":"json_object"}"#.to_owned()),
+        thinking_budget: 512.try_into().ok(),
+    };
+
+    router
+        .chat_with_tools(Tier::Student, request)
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
+
+    let bodies = mock.chat_bodies();
+    let sent: Value = serde_json::from_str(bodies.last().ok_or("no chat reached the router")?)?;
+    assert_eq!(sent["temperature"], json!(0.2));
+    assert_eq!(sent["top_p"], json!(0.9));
+    assert_eq!(sent["top_k"], json!(20));
+    assert_eq!(sent["stop"], json!(["END"]));
+    assert_eq!(sent["seed"], json!(7));
+    assert_eq!(sent["response_format"], json!({ "type": "json_object" }));
+    assert_eq!(sent["thinking_token_budget"], json!(512));
+    Ok(())
+}
+
+#[tokio::test]
+async fn reads_reasoning_under_either_name_and_an_answer_ended_by_a_stop_sequence() -> TestResult {
+    let (mock, router) = started(|_| {}).await?;
+    mock.next_answer(Next::Replay(REASONING_THEN_STOP));
+
+    let events: Vec<ToolStreamEvent> = router
+        .chat_with_tools(
+            Tier::Student,
+            asking(vec![said(Role::User, "Say yes.")], Vec::new())?,
+        )
+        .await?
+        .try_collect()
+        .await?;
+
+    assert_eq!(
+        events,
+        vec![
+            ToolStreamEvent::Reasoning("Short answer.".to_owned()),
+            ToolStreamEvent::Reasoning(" Done.".to_owned()),
+            ToolStreamEvent::Token("Yes".to_owned()),
+            ToolStreamEvent::Finished(ToolFinish {
+                reason: ToolFinishReason::StopSequence,
+                usage: Usage {
+                    prompt_tokens: 5,
+                    completion_tokens: 4,
+                },
+            }),
+        ]
+    );
     Ok(())
 }

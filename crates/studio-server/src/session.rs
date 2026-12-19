@@ -12,6 +12,7 @@ use studio_plugin::{Caller, Catalogue, PluginState, UserId};
 use crate::settings::FeatureList;
 
 const KEY_PATH: &str = "/api/gateway/v1/";
+const API_KEY_HEADER: &str = "x-api-key";
 
 #[derive(Clone)]
 pub(crate) struct Sessions {
@@ -74,8 +75,17 @@ fn key_secret(request: &Request) -> Option<Key> {
     if !gateway && path != SYNC_PATH {
         return None;
     }
-    let authorization = request.headers().get(AUTHORIZATION)?.to_str().ok()?;
-    let secret = authorization.strip_prefix("Bearer ")?.trim().to_owned();
+    let header = |name| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+    };
+    let secret = header(AUTHORIZATION.as_str())
+        .and_then(|authorization| authorization.strip_prefix("Bearer "))
+        .or_else(|| header(API_KEY_HEADER).filter(|_| gateway))?
+        .trim()
+        .to_owned();
     Some(if gateway {
         Key::Gateway(secret)
     } else {

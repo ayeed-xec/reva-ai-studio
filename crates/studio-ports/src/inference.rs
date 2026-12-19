@@ -259,21 +259,59 @@ pub struct ChatRequest {
     pub user: Option<Uuid>,
 }
 
+/// How an answer is sampled, for the choices an API caller may make.
+///
+/// Every field left at its default leaves that choice to the model server.
+///
+/// ```
+/// use studio_ports::inference::Sampling;
+///
+/// let sampling = Sampling { temperature: Some(0.2), stop: vec!["\n\n".to_owned()], ..Sampling::default() };
+/// assert!(!sampling.is_default());
+/// assert!(Sampling::default().is_default());
+/// ```
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Sampling {
+    /// How random the answer is, from 0 to 2.
+    pub temperature: Option<f64>,
+    /// The share of probability mass the next token is drawn from, above 0 and at most 1.
+    pub top_p: Option<f64>,
+    /// How many of the likeliest tokens the next token is drawn from.
+    pub top_k: Option<u32>,
+    /// Texts that end the answer when the model writes them; they are not sent back.
+    pub stop: Vec<String>,
+    /// A seed for repeatable sampling.
+    pub seed: Option<i64>,
+    /// The JSON text of a `response_format`, in the shape the chat completions API takes.
+    pub response_format: Option<String>,
+    /// The most tokens the model may think before it answers.
+    pub thinking_budget: Option<NonZeroU32>,
+}
+
+impl Sampling {
+    /// Whether every choice is left to the model server.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A text completion request.
 ///
 /// ```
-/// use studio_ports::inference::{CompletionRequest, ModelId};
+/// use studio_ports::inference::{CompletionRequest, ModelId, Sampling};
 ///
 /// let request = CompletionRequest {
 ///     model: ModelId::new("student-chat")?,
 ///     prompt: "def add(a, b):".to_owned(),
 ///     max_tokens: 32.try_into()?,
+///     sampling: Sampling::default(),
 ///     user: None,
 /// };
 /// assert!(request.prompt.starts_with("def"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CompletionRequest {
     /// The model to answer with.
     pub model: ModelId,
@@ -281,6 +319,8 @@ pub struct CompletionRequest {
     pub prompt: String,
     /// The most tokens the continuation may have.
     pub max_tokens: NonZeroU32,
+    /// How the continuation is sampled.
+    pub sampling: Sampling,
     /// The person asking, so the router sends each person's requests to the same engine;
     /// `None` for work that no person asked for.
     pub user: Option<Uuid>,

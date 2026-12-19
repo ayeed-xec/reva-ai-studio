@@ -323,10 +323,12 @@ impl Metered for StreamEvent {
 impl Metered for ToolStreamEvent {
     fn ending(&self) -> Option<(Outcome, Usage)> {
         match self {
-            Self::Token(_) | Self::ToolCall(_) => None,
+            Self::Token(_) | Self::Reasoning(_) | Self::ToolCall(_) => None,
             Self::Finished(finish) => Some((
                 match finish.reason {
-                    ToolFinishReason::Stop | ToolFinishReason::ToolCalls => Outcome::Completed,
+                    ToolFinishReason::Stop
+                    | ToolFinishReason::ToolCalls
+                    | ToolFinishReason::StopSequence => Outcome::Completed,
                     ToolFinishReason::Length => Outcome::CutShort,
                 },
                 finish.usage,
@@ -348,13 +350,13 @@ impl Metered for ToolStreamEvent {
                 }
                 completion.push_str(&piece.arguments);
             }
-            Self::Finished(_) => {}
+            Self::Reasoning(_) | Self::Finished(_) => {}
         }
     }
 
     fn characters(&self) -> u32 {
         match self {
-            Self::Token(text) => characters_of(text),
+            Self::Token(text) | Self::Reasoning(text) => characters_of(text),
             Self::ToolCall(piece) => piece
                 .name
                 .as_deref()

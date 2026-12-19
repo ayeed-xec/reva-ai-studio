@@ -228,7 +228,7 @@ impl InferenceBackend for VllmRouter {
         tier: Tier,
         request: CompletionRequest,
     ) -> Result<TokenStream, InferenceError> {
-        let body = CompletionBody::from(&request);
+        let body = CompletionBody::new(&request)?;
         self.stream(
             tier,
             Operation::Completion,

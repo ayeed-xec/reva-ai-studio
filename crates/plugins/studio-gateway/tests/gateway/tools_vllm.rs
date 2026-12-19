@@ -143,7 +143,7 @@ async fn the_model_server_receives_the_tools_as_the_client_wrote_them_and_the_wh
     assert_eq!(sent["tool_choice"], "auto");
     assert_eq!(sent["parallel_tool_calls"], true);
     assert_eq!(sent["max_tokens"], 512);
-    assert_eq!(sent.get("temperature"), None);
+    assert_eq!(sent["temperature"], 0.2);
     Ok(())
 }
 
@@ -169,7 +169,7 @@ async fn a_request_without_tools_reaches_the_model_server_without_any_tool_field
 }
 
 #[tokio::test]
-async fn a_tool_call_streamed_by_the_model_server_reaches_the_client_whole_and_without_the_thinking()
+async fn a_tool_call_streamed_by_the_model_server_reaches_the_client_whole_with_the_thinking_apart()
 -> TestResult {
     let (lab, mock) = cluster().await?;
     mock.next_answer(Next::Replay(RECORDED_TOOL_CALL));
@@ -179,10 +179,17 @@ async fn a_tool_call_streamed_by_the_model_server_reaches_the_client_whole_and_w
     let reply = lab.ask(&student(), &body, None).await?;
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
-    assert!(!reply.text.contains("THINKING-ONLY"), "{}", reply.text);
     let events = reply.events();
     assert_eq!(events.last().map(String::as_str), Some("[DONE]"));
     let chunks = chunks(&events)?;
+    let thought: String = chunks
+        .iter()
+        .filter_map(|chunk| chunk["choices"][0]["delta"]["reasoning_content"].as_str())
+        .collect();
+    assert!(
+        thought.starts_with("The user wants the repository cloned"),
+        "{thought}"
+    );
     let pieces: Vec<&Value> = chunks
         .iter()
         .filter_map(|chunk| chunk["choices"][0]["delta"]["tool_calls"].get(0))

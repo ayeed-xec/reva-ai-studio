@@ -10,7 +10,7 @@ use studio_gateway::{Gateway, MAX_MESSAGES, MAX_TOOL_SCHEMA_KIB, MAX_TOOLS, VIEW
 use studio_plugin::{Caller, Plugin, PolicyKind, UserId};
 use studio_ports::fakes::ScriptedInference;
 use studio_ports::inference::{
-    ChatMessage, Role, Thinking, ToolCall, ToolChatMessage, ToolChatRequest, ToolChoice,
+    ChatMessage, Role, Sampling, Thinking, ToolCall, ToolChatMessage, ToolChatRequest, ToolChoice,
     ToolDefinition,
 };
 use uuid::Uuid;
@@ -214,6 +214,7 @@ async fn a_request_with_tools_reaches_the_model_with_its_tools_its_choice_and_it
             ],
             tool_choice: Some(ToolChoice::Function("read_file".to_owned())),
             parallel_tool_calls: Some(false),
+            sampling: Sampling::default(),
             user: Some(asker.user().as_uuid()),
         }]
     );

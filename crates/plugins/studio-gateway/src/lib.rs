@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod anthropic;
 mod budget;
 mod budget_http;
 mod domain;
@@ -14,6 +15,7 @@ mod meter;
 mod metering;
 mod openai;
 mod private;
+mod sampling;
 mod scheduler;
 mod service;
 mod store;
@@ -115,6 +117,32 @@ impl Gateway {
     }
 }
 
+fn api_routes(routes: Routes, shared: &Extension<Arc<Shared>>) -> Routes {
+    routes
+        .route("/v1/models", USE, get(openai::models).layer(shared.clone()))
+        .route(
+            "/v1/chat/completions",
+            USE,
+            openai::chat_route(shared.clone()),
+        )
+        .route(
+            "/v1/completions",
+            USE,
+            openai::completion_route(shared.clone()),
+        )
+        .route(
+            "/v1/embeddings",
+            USE,
+            post(openai::embeddings).layer(shared.clone()),
+        )
+        .route(
+            "/v1/messages",
+            USE,
+            anthropic::messages_route(shared.clone()),
+        )
+        .route("/v1/messages/count_tokens", USE, anthropic::count_route())
+}
+
 fn key_routes(routes: Routes, shared: Extension<Arc<Shared>>) -> Routes {
     routes
         .route(
@@ -179,18 +207,7 @@ impl Plugin for Gateway {
 
     fn routes(&self) -> Routes {
         let shared = Extension(Arc::clone(&self.shared));
-        let routes = Routes::new()
-            .route("/v1/models", USE, get(openai::models).layer(shared.clone()))
-            .route(
-                "/v1/chat/completions",
-                USE,
-                openai::chat_route(shared.clone()),
-            )
-            .route(
-                "/v1/embeddings",
-                USE,
-                post(openai::embeddings).layer(shared.clone()),
-            )
+        let routes = api_routes(Routes::new(), &shared)
             .route(
                 "/tokens",
                 USE,

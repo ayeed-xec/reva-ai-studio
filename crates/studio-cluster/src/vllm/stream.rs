@@ -40,11 +40,13 @@ where
         .filter_map(|event| async move {
             match event {
                 Ok(ToolStreamEvent::Token(text)) => Some(Ok(StreamEvent::Token(text))),
-                Ok(ToolStreamEvent::ToolCall(_)) => None,
+                Ok(ToolStreamEvent::ToolCall(_) | ToolStreamEvent::Reasoning(_)) => None,
                 Ok(ToolStreamEvent::Finished(finish)) => Some(Ok(StreamEvent::Finished(Finish {
                     reason: match finish.reason {
                         ToolFinishReason::Length => FinishReason::Length,
-                        ToolFinishReason::Stop | ToolFinishReason::ToolCalls => FinishReason::Stop,
+                        ToolFinishReason::Stop
+                        | ToolFinishReason::ToolCalls
+                        | ToolFinishReason::StopSequence => FinishReason::Stop,
                     },
                     usage: finish.usage,
                 }))),
@@ -198,6 +200,7 @@ impl Answer {
         }
         let mut events = Vec::new();
         for mut choice in chunk.choices {
+            events.extend(choice.take_reasoning().map(ToolStreamEvent::Reasoning));
             events.extend(choice.take_text().map(ToolStreamEvent::Token));
             events.extend(
                 choice
@@ -206,7 +209,7 @@ impl Answer {
                     .map(ToolStreamEvent::ToolCall),
             );
             if let Some(reason) = choice.finish_reason.as_deref() {
-                self.reason = Some(finish_reason(reason)?);
+                self.reason = Some(finish_reason(reason, choice.stopped_at_a_sequence())?);
             }
         }
         Ok(events)
@@ -228,8 +231,9 @@ impl Answer {
     }
 }
 
-fn finish_reason(reason: &str) -> Result<ToolFinishReason, InferenceError> {
+fn finish_reason(reason: &str, at_a_sequence: bool) -> Result<ToolFinishReason, InferenceError> {
     match reason {
+        "stop" if at_a_sequence => Ok(ToolFinishReason::StopSequence),
         "length" => Ok(ToolFinishReason::Length),
         "tool_calls" => Ok(ToolFinishReason::ToolCalls),
         "abort" => Err(InferenceError::Interrupted(
