@@ -126,7 +126,7 @@ pub fn layout_job(node: &NodeName, layout: &str, image: &str, name: &str) -> Val
                             "nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--",
                             "sh", "-c", script,
                         ],
-                        "securityContext": { "privileged": true },
+                        "securityContext": { "privileged": true, "runAsUser": 0, "runAsNonRoot": false },
                     }],
                 },
             },
@@ -259,6 +259,7 @@ mod tests {
         assert_eq!(pod["nodeName"], "worker-1");
         assert_eq!(pod["hostPID"], true);
         assert_eq!(pod["containers"][0]["securityContext"]["privileged"], true);
+        assert_eq!(pod["containers"][0]["securityContext"]["runAsUser"], 0);
         assert_eq!(
             pod["containers"][0]["env"][0]["value"],
             "0 4g.96gb\n1 2g.48gb,2g.48gb\n"
