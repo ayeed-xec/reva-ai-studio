@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
@@ -50,6 +51,14 @@ export function RunFacts({ run }: { run: RunDetail }) {
         {run.template === 'full' ? null : <Kpi label="LoRA rank" value={String(run.lora_rank)} />}
         <Kpi label="Epochs" value={String(run.epochs)} />
       </KpiRow>
+      {run.continued_from === null ? null : (
+        <p className="text-sm text-text">
+          Continued from{' '}
+          <Link to={`/finetune/runs/${run.continued_from}`} className="font-medium text-action">
+            {run.continued_from_name ?? 'an earlier run'}
+          </Link>
+        </p>
+      )}
       {run.outcome === null ? null : <p className="text-sm text-text">{run.outcome}</p>}
     </div>
   );

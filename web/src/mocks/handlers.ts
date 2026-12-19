@@ -222,6 +222,7 @@ export const handlers = [
         ends_at: "2026-12-01T10:30:00Z",
       },
     ],
+    continuable: [],
     class: null,
     can_open_lab_windows: false,
     aidaptiv: null,

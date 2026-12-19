@@ -4,13 +4,11 @@ import os
 import sys
 from pathlib import Path
 
+from reva_train.checks import Refused, inside, load_adapter, resume_adapter
+
 BATCH_SIZE = 4
 MAX_TOKENS = 512
 LEARNING_RATE = 2e-4
-
-
-class Refused(Exception):
-    pass
 
 
 def parse(argv):
@@ -29,15 +27,9 @@ def parse(argv):
     parser.add_argument("--max-steps", type=int, default=0)
     parser.add_argument("--minutes", type=int, default=0)
     parser.add_argument("--memory-cap-mib", type=int, default=0)
+    parser.add_argument("--resume-adapter", default=None)
+    parser.add_argument("--artefact-root", default=os.environ.get("REVA_ARTEFACT_ROOT", "/artefacts/finetune"))
     return parser.parse_args(argv)
-
-
-def inside(root, relative):
-    root = Path(root).resolve()
-    path = (root / relative).resolve()
-    if root != path and root not in path.parents:
-        raise Refused(f"{relative} is outside {root}")
-    return path
 
 
 def dataset_file(root, name):
@@ -65,6 +57,11 @@ def train(arguments, rows):
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
+    resume = (
+        resume_adapter(arguments.artefact_root, arguments.resume_adapter, arguments.base_model, arguments.lora_rank)
+        if arguments.resume_adapter
+        else None
+    )
     if not torch.cuda.is_available():
         raise Refused("no GPU is visible to the trainer")
     student = arguments.recipe == "student"
@@ -90,15 +87,19 @@ def train(arguments, rows):
         model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=student)
     elif student:
         model.gradient_checkpointing_enable()
-    model = get_peft_model(
-        model,
-        LoraConfig(
-            r=arguments.lora_rank,
-            lora_alpha=2 * arguments.lora_rank,
-            lora_dropout=0.05,
-            target_modules="all-linear",
-            task_type="CAUSAL_LM",
-        ),
+    model = (
+        load_adapter(model, resume)
+        if resume
+        else get_peft_model(
+            model,
+            LoraConfig(
+                r=arguments.lora_rank,
+                lora_alpha=2 * arguments.lora_rank,
+                lora_dropout=0.05,
+                target_modules="all-linear",
+                task_type="CAUSAL_LM",
+            ),
+        )
     )
     if student:
         from reva_train import student as recipe

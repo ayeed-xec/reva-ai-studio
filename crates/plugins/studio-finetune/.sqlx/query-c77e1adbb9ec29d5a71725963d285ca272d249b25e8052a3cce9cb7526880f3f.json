@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id: RunId\", name, template AS \"template: Template\",\n                  engine AS \"engine: Engine\", base_model,\n                  state AS \"state: RunState\", started_at, finished_at\n           FROM finetune_runs WHERE owner_id = $1\n           ORDER BY started_at DESC, id DESC",
+  "query": "SELECT run.id AS \"id: RunId\", run.name, run.template AS \"template: Template\",\n                  run.engine AS \"engine: Engine\", run.base_model,\n                  run.state AS \"state: RunState\", run.started_at, run.finished_at,\n                  run.continued_from AS \"continued_from: RunId\",\n                  earlier.name AS \"continued_from_name?\"\n           FROM finetune_runs run\n           LEFT JOIN finetune_runs earlier\n                  ON earlier.id = run.continued_from AND earlier.owner_id = run.owner_id\n           WHERE run.owner_id = $1\n           ORDER BY run.started_at DESC, run.id DESC",
   "describe": {
     "columns": [
       {
@@ -77,6 +77,16 @@
         "ordinal": 7,
         "name": "finished_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "continued_from: RunId",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 9,
+        "name": "continued_from_name?",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -92,8 +102,10 @@
       false,
       false,
       false,
-      true
+      true,
+      true,
+      false
     ]
   },
-  "hash": "d0ca3a57f2d96fdc7a2695483068e282bd41c2f53781fc539999db271abe16fb"
+  "hash": "c77e1adbb9ec29d5a71725963d285ca272d249b25e8052a3cce9cb7526880f3f"
 }

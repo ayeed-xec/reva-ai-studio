@@ -37,6 +37,8 @@ pub(crate) struct NewRun {
     data: Option<DataRecipe>,
     #[serde(default)]
     max_seq_len: Option<u32>,
+    #[serde(default)]
+    continue_from: Option<Uuid>,
 }
 
 impl NewRun {
@@ -58,6 +60,7 @@ impl NewRun {
             epochs: body.epochs,
             data: body.data,
             max_seq_len: body.max_seq_len,
+            continue_from: body.continue_from.map(RunId::from_uuid),
         })
     }
 }

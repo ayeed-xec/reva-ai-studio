@@ -175,6 +175,7 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
   const [dataset, setDataset] = useState('');
   const [rank, setRank] = useState<LoraRank>(DEFAULT_RANK);
   const [epochs, setEpochs] = useState('3');
+  const [continueFrom, setContinueFrom] = useState('');
   const [recipe, setRecipe] = useState<Columns>({
     strategy: 'qa',
     question: 'question',
@@ -187,7 +188,12 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
   );
   const summary =
     offered.find((option) => option.id === template)?.summary ?? 'Choose how the adapters are trained.';
-  const model = models.find((option) => option.id === baseModel);
+  const continuable =
+    engine === 'standard' ? options.continuable.filter((run) => run.template === template) : [];
+  const earlier = continuable.find((run) => run.id === continueFrom);
+  const chosenModel = earlier?.base_model ?? baseModel;
+  const chosenRank = RANKS.find((option) => option === earlier?.lora_rank) ?? rank;
+  const model = models.find((option) => option.id === chosenModel);
   const gpuGib = Math.max(0, ...bookings.map((booking) => booking.memory_gib)) || (aidaptiv?.slice_memory_gib ?? 0);
   const needsGib = model === undefined ? 0 : template === 'full' ? model.full_gib : model.lora_gib;
   const suggestAidaptiv = engine === 'standard' && aidaptiv !== null && needsGib > gpuGib;
@@ -205,15 +211,15 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
     const common = {
       name: name.trim(),
       template,
-      base_model: baseModel,
+      base_model: chosenModel,
       dataset: dataset.trim(),
-      lora_rank: rank,
+      lora_rank: chosenRank,
       epochs: Number(epochs),
     };
     onStart(
       engine === 'aidaptiv'
         ? { ...common, engine: 'aidaptiv', data: recipeOf(recipe) }
-        : { ...common, booking_id: bookingId },
+        : { ...common, booking_id: bookingId, ...(earlier === undefined ? {} : { continue_from: earlier.id }) },
     );
   }
 
@@ -269,11 +275,39 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
           />
         )}
       </Field>
-      <Field label="Base model" hint="Every model in the catalogue is open to you.">
+      {continuable.length === 0 ? null : (
+        <Field
+          label="Continue from"
+          hint="Train the adapter of one of your finished runs further on a new dataset. It keeps that run's base model and LoRA rank."
+        >
+          {(control) => (
+            <Select
+              {...control}
+              value={earlier?.id ?? ''}
+              options={[
+                { value: '', label: 'A new adapter' },
+                ...continuable.map((run) => ({ value: run.id, label: run.name })),
+              ]}
+              onChange={(event) => {
+                setContinueFrom(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+      )}
+      <Field
+        label="Base model"
+        hint={
+          earlier === undefined
+            ? 'Every model in the catalogue is open to you.'
+            : `Kept from ${earlier.name}, the run this one continues.`
+        }
+      >
         {(control) => (
           <Select
             {...control}
-            value={baseModel}
+            disabled={earlier !== undefined}
+            value={chosenModel}
             options={models.map((option) => ({
               value: option.id,
               label: `${option.label} · ${billions(option.parameters_millions)} parameters`,
@@ -314,11 +348,17 @@ export function NewRunForm({ options, bookings, starting, failure, onStart }: Ne
       {engine === 'aidaptiv' ? <DatasetColumns recipe={recipe} onChange={setRecipe} /> : null}
       <div className="grid grid-cols-2 gap-4">
         {template === 'full' ? null : (
-          <Field label="LoRA rank" hint="Higher ranks learn more and use more memory.">
+          <Field
+            label="LoRA rank"
+            hint={
+              earlier === undefined ? 'Higher ranks learn more and use more memory.' : `Kept from ${earlier.name}.`
+            }
+          >
             {(control) => (
               <Select
                 {...control}
-                value={String(rank)}
+                disabled={earlier !== undefined}
+                value={String(chosenRank)}
                 options={RANKS.map((option) => ({ value: String(option), label: String(option) }))}
                 onChange={(event) => {
                   const chosen = RANKS.find((option) => String(option) === event.target.value);
