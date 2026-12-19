@@ -84,10 +84,11 @@ pub(crate) fn build(
         .into_iter()
         .map(|unit| (unit.device.clone(), unit))
         .collect();
-    for device in configured {
+    let live: Vec<GpuDevice> = units.keys().cloned().collect();
+    for device in current(&live, configured) {
         units
             .entry(device.clone())
-            .or_insert_with(|| silent(device.clone()));
+            .or_insert_with(|| silent(device));
     }
     let devices: Vec<DeviceCard> = units
         .into_values()
@@ -131,6 +132,19 @@ pub(crate) fn build(
         serving_collected: snapshot.serving_collected,
         notes: explanations,
     }
+}
+
+pub(crate) fn current(live: &[GpuDevice], configured: &[GpuDevice]) -> Vec<GpuDevice> {
+    let on_gpu = |device: &GpuDevice| (device.node.clone(), device.index);
+    let seen: BTreeSet<_> = live.iter().map(on_gpu).collect();
+    let mut devices: BTreeSet<GpuDevice> = live.iter().cloned().collect();
+    devices.extend(
+        configured
+            .iter()
+            .filter(|device| !seen.contains(&on_gpu(device)))
+            .cloned(),
+    );
+    devices.into_iter().collect()
 }
 
 fn silent(device: GpuDevice) -> GpuUnit {
@@ -383,6 +397,22 @@ mod tests {
             ]
         );
         assert_eq!(overview.summary.devices_in_use, 1);
+        assert_eq!(overview.summary.devices_total, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn a_configured_slice_of_a_resliced_gpu_is_not_listed() -> Result<(), InvalidValue> {
+        let stale = GpuDevice::mig(NodeName::new("worker-1")?, 0, 3);
+
+        let overview = build(
+            snapshot()?,
+            &[stale],
+            &BTreeMap::new(),
+            &ServedModels::default(),
+        );
+
+        assert_eq!(overview.devices.len(), 3);
         assert_eq!(overview.summary.devices_total, 3);
         Ok(())
     }

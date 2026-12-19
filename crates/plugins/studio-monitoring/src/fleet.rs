@@ -160,8 +160,22 @@ impl Fleet {
         &self.devices
     }
 
-    pub(crate) async fn gpu_now(&self, metric: GpuMetric) -> Result<Vec<GpuReading>, MetricsError> {
-        self.metrics.gpu_now(metric, &self.devices).await
+    pub(crate) async fn live_devices(&self) -> Vec<GpuDevice> {
+        let live: Vec<GpuDevice> = self
+            .metrics
+            .cluster_now()
+            .await
+            .map(|snapshot| snapshot.gpus.into_iter().map(|unit| unit.device).collect())
+            .unwrap_or_default();
+        crate::overview::current(&live, &self.devices)
+    }
+
+    pub(crate) async fn gpu_now(
+        &self,
+        metric: GpuMetric,
+        devices: &[GpuDevice],
+    ) -> Result<Vec<GpuReading>, MetricsError> {
+        self.metrics.gpu_now(metric, devices).await
     }
 
     pub(crate) async fn gpu_memory_by_pod(
@@ -210,7 +224,8 @@ impl Fleet {
     }
 
     pub(crate) async fn history(&self, query: &RangeQuery) -> Partial<UnitHistory> {
-        let units = join_all(self.devices.iter().map(|device| async move {
+        let devices = self.live_devices().await;
+        let units = join_all(devices.iter().map(|device| async move {
             let read = |metric| self.metrics.gpu_range(metric, device, query);
             let (utilisation, memory, temperature, power) = futures::join!(
                 read(GpuMetric::Utilisation),
@@ -291,8 +306,9 @@ impl Fleet {
     }
 
     pub(crate) async fn observations(&self) -> Checked {
+        let devices = self.live_devices().await;
         let (temperatures, latencies) = futures::join!(
-            self.gpu_now(GpuMetric::Temperature),
+            self.gpu_now(GpuMetric::Temperature, &devices),
             self.first_token_latencies()
         );
         let mut checked = Checked {
