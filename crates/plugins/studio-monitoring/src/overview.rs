@@ -137,14 +137,17 @@ pub(crate) fn build(
 pub(crate) fn current(live: &[GpuDevice], configured: &[GpuDevice]) -> Vec<GpuDevice> {
     let on_gpu = |device: &GpuDevice| (device.node.clone(), device.index);
     let seen: BTreeSet<_> = live.iter().map(on_gpu).collect();
-    let mut devices: BTreeSet<GpuDevice> = live.iter().cloned().collect();
-    devices.extend(
-        configured
-            .iter()
-            .filter(|device| !seen.contains(&on_gpu(device)))
-            .cloned(),
-    );
-    devices.into_iter().collect()
+    let mut devices: Vec<GpuDevice> = configured
+        .iter()
+        .filter(|device| live.contains(device) || !seen.contains(&on_gpu(device)))
+        .cloned()
+        .collect();
+    for device in live {
+        if !devices.contains(device) {
+            devices.push(device.clone());
+        }
+    }
+    devices
 }
 
 fn silent(device: GpuDevice) -> GpuUnit {
