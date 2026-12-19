@@ -191,3 +191,40 @@ pub async fn session_started(
     .await?;
     Ok(())
 }
+
+pub async fn close_session(
+    executor: impl PgExecutor<'_>,
+    id: BookingId,
+    now: OffsetDateTime,
+) -> Result<bool, BookingError> {
+    let closed = sqlx::query(
+        "UPDATE booking_card_holds SET session_closed_at = $2, updated_at = $2
+         WHERE id = $1 AND ended_at IS NULL",
+    )
+    .bind(id.as_uuid())
+    .bind(now)
+    .execute(executor)
+    .await?;
+    Ok(closed.rows_affected() > 0)
+}
+
+pub async fn closed_sessions(executor: impl PgExecutor<'_>) -> Result<Vec<Uuid>, BookingError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM booking_card_holds
+         WHERE ended_at IS NULL AND session_closed_at IS NOT NULL",
+    )
+    .fetch_all(executor)
+    .await?)
+}
+
+pub async fn cards_of(
+    executor: impl PgExecutor<'_>,
+    holds: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, BookingError> {
+    Ok(
+        sqlx::query_as("SELECT id, card_id FROM booking_card_holds WHERE id = ANY($1)")
+            .bind(holds)
+            .fetch_all(executor)
+            .await?,
+    )
+}

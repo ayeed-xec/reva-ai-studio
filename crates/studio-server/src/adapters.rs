@@ -6,6 +6,7 @@ use studio_auth::secret::{Credential, SecretFileError, SecretSource, SecretStrin
 use studio_booking::Booking;
 use studio_booking::aidaptiv::{Aidaptiv, ClusterAccounts, Connect};
 use studio_booking::desk::Desk;
+use studio_booking::domain::cards::Card;
 use studio_booking::domain::names::Minutes;
 use studio_booking::grants::GrantBalance;
 use studio_booking::reconcile::LastCheck;
@@ -171,6 +172,8 @@ pub enum AdapterError {
     },
     #[error("compute: {0}")]
     Compute(#[from] studio_cluster::kubernetes::SettingsError),
+    #[error("finetune.namespace: {0}")]
+    FinetuneNamespace(String),
     #[error("compute.namespaces: {0}")]
     ComputeNamespace(InvalidValue),
     #[error("grading.image: {0}")]
@@ -296,7 +299,8 @@ pub fn optional_plugins_and_models(
         let finetune_space = space_of(&cluster_parts);
         let mut sessions = None;
         if booking {
-            let (plugin, template) = booking_plugin(config, ports, pool, &compute, cluster_parts)?;
+            let (plugin, template) =
+                booking_plugin(config, ports, pool, &compute, cluster_parts, finetune)?;
             sessions = Some(template);
             plugins.push(Box::new(plugin));
         }
@@ -360,11 +364,19 @@ fn booking_plugin(
     pool: &PgPool,
     compute: &Arc<dyn ComputeProvider>,
     (aidaptiv, cards): ClusterParts,
-) -> Result<(Booking, SessionTemplate), AdapterError> {
+    finetune: bool,
+) -> Result<(Booking, (SessionTemplate, Vec<Card>)), AdapterError> {
     let settings = required(&mut config.booking, "booking", "booking")?;
     let grants = required(&mut config.grants, "booking", "grants")?;
     let settings = BookingSettings::try_from(settings)?;
-    let template = settings.sessions.clone();
+    let template = (settings.sessions.clone(), settings.cards.clone());
+    let finetune = config
+        .finetune
+        .as_ref()
+        .filter(|_| finetune)
+        .map(|section| Namespace::new(section.namespace.clone()))
+        .transpose()
+        .map_err(|error| AdapterError::FinetuneNamespace(error.to_string()))?;
     Ok((
         Booking::new(Desk {
             settings,
@@ -374,6 +386,7 @@ fn booking_plugin(
             last_check: Arc::new(LastCheck::default()),
             aidaptiv,
             cards,
+            finetune,
         }),
         template,
     ))
@@ -410,12 +423,12 @@ fn finetune_plugin(
 fn bookings_for(
     pool: &PgPool,
     compute: &Arc<dyn ComputeProvider>,
-    sessions: Option<&SessionTemplate>,
+    sessions: Option<&(SessionTemplate, Vec<Card>)>,
 ) -> PgBookings {
     match sessions {
-        Some(template) => {
-            PgBookings::new(pool.clone()).closing_sessions(Arc::clone(compute), template.clone())
-        }
+        Some((template, cards)) => PgBookings::new(pool.clone())
+            .closing_sessions(Arc::clone(compute), template.clone())
+            .lending(cards.clone()),
         None => PgBookings::new(pool.clone()),
     }
 }

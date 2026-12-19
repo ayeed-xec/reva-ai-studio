@@ -287,6 +287,9 @@ pub async fn close_session(
     id: BookingId,
     now: OffsetDateTime,
 ) -> Result<(), BookingError> {
+    if crate::cards::store::close_session(db, id, now).await? {
+        return Ok(sessions::stop(compute, template, id).await?);
+    }
     store::set_session_closed(db, id, true, now).await?;
     Ok(sessions::stop(compute, template, id).await?)
 }

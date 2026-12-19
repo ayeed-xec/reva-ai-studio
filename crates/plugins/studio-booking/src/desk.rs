@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use studio_compute::cards::CardOps;
+use studio_compute::names::Namespace;
 use studio_compute::provider::ComputeProvider;
 use studio_ports::metrics::MetricsSource;
 
@@ -19,6 +20,7 @@ pub struct Desk {
     pub last_check: Arc<LastCheck>,
     pub aidaptiv: Option<Aidaptiv>,
     pub cards: Option<Arc<dyn CardOps>>,
+    pub finetune: Option<Namespace>,
 }
 
 impl Desk {
