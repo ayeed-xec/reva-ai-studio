@@ -8,12 +8,13 @@ use studio_compute::cards::{CardOps, LayoutRun};
 use studio_compute::labels::Labels;
 use studio_compute::names::{LabelKey, LabelValue, ResourceName};
 use studio_compute::provider::ComputeError;
-use studio_compute::workload::{Workload, WorkloadPhase};
+use studio_compute::workload::{Workload, WorkloadKind, WorkloadPhase};
 use studio_db::DbError;
 use studio_db::jobs::{JobId, NewJob};
 use studio_plugin::{Job, UserId};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use crate::desk::Desk;
 use crate::domain::cards::{
@@ -21,6 +22,7 @@ use crate::domain::cards::{
     Size, answer, menu as size_menu, node_layout, step,
 };
 use crate::domain::names::{BookingId, SliceId};
+use crate::domain::slice::BOOKING_LABEL;
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
 use crate::jobs::TendCards;
@@ -214,8 +216,11 @@ pub async fn tend(
     store::end_finished(db, now).await?;
     let sessions =
         sessions::running(desk.compute.as_ref(), &desk.settings.sessions.namespace).await?;
+    let closed = store::closed_sessions(db).await?;
+    let tuning = finetune_jobs(desk, db).await?;
     for row in store::open_holds(db).await? {
         let finished = row.session_started_at.is_some()
+            && !closed.contains(&row.id)
             && session_of(&sessions, row.id()).is_none_or(|workload| {
                 matches!(
                     workload.phase,
@@ -250,6 +255,10 @@ pub async fn tend(
             .iter()
             .filter(|workload| on(workload, &card.id) && live(workload))
             .collect();
+        let card_jobs = tuning
+            .iter()
+            .filter(|(on_card, _)| on_card == card.id.as_str())
+            .count();
         let seen = Observed {
             state,
             layout,
@@ -259,7 +268,7 @@ pub async fn tend(
             } else {
                 0
             },
-            sessions: u32::try_from(card_sessions.len()).unwrap_or(u32::MAX),
+            sessions: u32::try_from(card_sessions.len() + card_jobs).unwrap_or(u32::MAX),
             job: match state {
                 CardState::Reslicing | CardState::Restoring => {
                     ops.layout_run(&card.node).await?.map(|run| match run {
@@ -281,13 +290,45 @@ pub async fn tend(
             perform(desk, ops, card, *act, &rows, &card_sessions).await?;
         }
         if next.state == CardState::Lent && next.layout.is_some() && next.layout == wanted {
-            start_sessions(desk, db, card, &on_card, &sessions, now).await?;
+            let startable: Vec<&HoldRow> = on_card
+                .iter()
+                .copied()
+                .filter(|row| !closed.contains(&row.id))
+                .collect();
+            start_sessions(desk, db, card, &startable, &sessions, now).await?;
         }
     }
     if rows.values().any(|(state, _)| *state != CardState::Serving) || !open.is_empty() {
         keep_tending(db, now + Duration::MINUTE).await?;
     }
     Ok(done)
+}
+
+async fn finetune_jobs(desk: &Desk, db: &PgPool) -> Result<Vec<(String, Uuid)>, BookingError> {
+    let Some(namespace) = &desk.finetune else {
+        return Ok(Vec::new());
+    };
+    let jobs: Vec<Uuid> = sessions::running(desk.compute.as_ref(), namespace)
+        .await?
+        .iter()
+        .filter(|workload| workload.spec.kind == WorkloadKind::BatchJob && live(workload))
+        .filter_map(|workload| {
+            workload
+                .spec
+                .labels
+                .iter()
+                .find(|(key, _)| key.as_str() == BOOKING_LABEL)
+                .and_then(|(_, value)| Uuid::parse_str(value.as_str()).ok())
+        })
+        .collect();
+    if jobs.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(store::cards_of(db, &jobs)
+        .await?
+        .into_iter()
+        .map(|(hold, card)| (card, hold))
+        .collect())
 }
 
 async fn perform(

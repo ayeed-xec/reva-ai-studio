@@ -3,6 +3,7 @@ use std::num::NonZeroU32;
 
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
+use studio_booking::domain::cards::{Card, Size};
 use studio_compute::names::ResourceName;
 use studio_finetune::booking::{BookedSlice, Booking, BookingId, BookingsError};
 use studio_notebooks::{
@@ -20,6 +21,63 @@ const LIVE_BOOKINGS: &str = "SELECT b.id, b.user_id, b.starts_at, b.ends_at, s.i
     s.node, s.gpu_index, s.mig_instance, s.resource, s.size_gb \
     FROM booking_bookings b JOIN booking_slices s ON s.id = b.slice_id \
     WHERE b.state IN ('confirmed', 'active')";
+
+const LENT_HOLDS: &str = "SELECT h.id, h.user_id, h.starts_at, h.ends_at, h.card_id, \
+    h.size AS size \
+    FROM booking_card_holds h JOIN booking_cards c ON c.id = h.card_id \
+    WHERE h.ended_at IS NULL AND NOT h.lab AND c.state = 'lent' AND c.layout = h.size";
+
+pub async fn card_booking(
+    pool: &PgPool,
+    cards: &[Card],
+    id: BookingId,
+) -> Result<Option<Booking>, BookingsError> {
+    let row = sqlx::query(&format!("{LENT_HOLDS} AND h.id = $1"))
+        .bind(id.as_uuid())
+        .fetch_optional(pool)
+        .await
+        .map_err(unavailable)?;
+    match row {
+        Some(row) => decode_hold(&row, cards).map_err(unavailable),
+        None => Ok(None),
+    }
+}
+
+pub async fn card_bookings_for(
+    pool: &PgPool,
+    cards: &[Card],
+    holder: UserId,
+    now: OffsetDateTime,
+) -> Result<Vec<Booking>, BookingsError> {
+    let rows = sqlx::query(&format!(
+        "{LENT_HOLDS} AND h.user_id = $1 AND h.starts_at <= $2 AND $2 < h.ends_at \
+         ORDER BY h.starts_at"
+    ))
+    .bind(holder.as_uuid())
+    .bind(now)
+    .fetch_all(pool)
+    .await
+    .map_err(unavailable)?;
+    rows.iter()
+        .filter_map(|row| decode_hold(row, cards).transpose())
+        .collect::<Result<_, _>>()
+        .map_err(unavailable)
+}
+
+fn decode_hold(row: &PgRow, cards: &[Card]) -> Result<Option<Booking>, Box<dyn Error>> {
+    let card_id: String = row.try_get("card_id")?;
+    let Some(card) = cards.iter().find(|card| card.id.as_str() == card_id) else {
+        return Ok(None);
+    };
+    let size: Size = row.try_get("size")?;
+    Ok(Some(Booking {
+        id: BookingId::from_uuid(row.try_get::<Uuid, _>("id")?),
+        holder: UserId::from_uuid(row.try_get::<Uuid, _>("user_id")?),
+        starts_at: row.try_get("starts_at")?,
+        ends_at: row.try_get("ends_at")?,
+        slice: crate::bookings::card_slice(card, size)?,
+    }))
+}
 
 pub async fn trace_people(
     pool: &PgPool,

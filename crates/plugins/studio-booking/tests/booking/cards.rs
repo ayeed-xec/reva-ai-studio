@@ -1,17 +1,19 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use studio_booking::cards;
-use studio_booking::domain::names::Pool;
+use studio_booking::domain::names::{BookingId, Pool};
+use studio_booking::domain::slice::BOOKING_LABEL;
 use studio_booking::{BOOK_CARD, BOOK_LAB_CARD, Booking, MANAGE};
+use studio_booking::{cards, service};
 use studio_compute::cards::LayoutRun;
 use studio_compute::fakes::CardCall;
 use studio_compute::labels::Labels;
-use studio_compute::names::Namespace;
+use studio_compute::names::{LabelKey, LabelValue, Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
-use studio_compute::workload::Workload;
+use studio_compute::workload::{Workload, WorkloadKind, WorkloadPhase, WorkloadSpec};
 use studio_plugin::{Caller, Plugin, UserId};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use uuid::Uuid;
 
 use crate::support::{SESSIONS, Studio, TestResult, at};
 
@@ -349,5 +351,123 @@ async fn a_mentors_lab_takes_card_b_sized_by_the_class() -> TestResult {
         .await?;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body.as_array().map(Vec::len), Some(4));
+    Ok(())
+}
+
+async fn lend_d_for_an_hour(studio: &Studio, user: UserId) -> Outcome<BookingId> {
+    let ops = studio.card_ops()?;
+    ops.finish_layouts_as(Some(LayoutRun::Succeeded));
+    ops.set_engine_pods("student-llm4", 0);
+    let (status, body) = book(studio, user, 96, at(10, 0), at(11, 0)).await?;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["card"], "D");
+    let id = BookingId::from_uuid(Uuid::parse_str(
+        body["id"].as_str().ok_or("the booking has an id")?,
+    )?);
+    studio.move_to(at(9, 30));
+    for _ in 0..3 {
+        tend(studio).await?;
+    }
+    studio.move_to(at(10, 0));
+    tend(studio).await?;
+    assert_eq!(card_state(studio, "D").await?, "lent");
+    assert_eq!(sessions(studio).await?.len(), 1);
+    Ok(id)
+}
+
+async fn start_fine_tune(studio: &Studio, hold: BookingId) -> Outcome<WorkloadName> {
+    let session = sessions(studio)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or("the hold has a session")?;
+    service::close_session(
+        studio.pool(),
+        studio.compute.as_ref(),
+        &studio.settings.sessions,
+        hold,
+        studio.now(),
+    )
+    .await?;
+    let name = WorkloadName::new("finetune-run-1")?;
+    let labels = Labels::new().with(
+        LabelKey::new(BOOKING_LABEL)?,
+        LabelValue::new(hold.as_uuid().to_string())?,
+    );
+    studio
+        .compute
+        .create_workload(&WorkloadSpec {
+            name: name.clone(),
+            kind: WorkloadKind::BatchJob,
+            labels,
+            ..session.spec
+        })
+        .await?;
+    Ok(name)
+}
+
+#[tokio::test]
+async fn a_hold_closed_for_a_fine_tune_keeps_the_card_until_the_job_ends() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    let asha = studio.person("Asha", Pool::Researcher).await?;
+    let hold = lend_d_for_an_hour(&studio, asha).await?;
+    let job = start_fine_tune(&studio, hold).await?;
+
+    studio.move_to(at(10, 30));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    let left: Vec<WorkloadKind> = sessions(&studio)
+        .await?
+        .iter()
+        .map(|workload| workload.spec.kind)
+        .collect();
+    assert_eq!(left, vec![WorkloadKind::BatchJob]);
+    assert_eq!(cards::mine(studio.pool(), asha).await?.len(), 1);
+    assert_eq!(card_state(&studio, "D").await?, "lent");
+
+    studio.move_to(at(11, 1));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(cards::mine(studio.pool(), asha).await?.len(), 0);
+    assert_eq!(card_state(&studio, "D").await?, "lent");
+    assert_eq!(sessions(&studio).await?.len(), 1);
+    assert_eq!(scaled(&studio.card_ops()?.calls(), "student-llm4"), vec![0]);
+
+    studio
+        .compute
+        .set_phase(&Namespace::new(SESSIONS)?, &job, WorkloadPhase::Succeeded);
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(card_state(&studio, "D").await?, "serving");
+    assert_eq!(
+        scaled(&studio.card_ops()?.calls(), "student-llm4"),
+        vec![0, 1]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_hold_whose_session_ends_without_a_fine_tune_still_returns_the_card() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    let asha = studio.person("Asha", Pool::Researcher).await?;
+    lend_d_for_an_hour(&studio, asha).await?;
+    let session = sessions(&studio)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or("the hold has a session")?;
+    studio.compute.set_phase(
+        &Namespace::new(SESSIONS)?,
+        &session.spec.name,
+        WorkloadPhase::Succeeded,
+    );
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(cards::mine(studio.pool(), asha).await?.len(), 0);
+    assert_eq!(card_state(&studio, "D").await?, "serving");
     Ok(())
 }

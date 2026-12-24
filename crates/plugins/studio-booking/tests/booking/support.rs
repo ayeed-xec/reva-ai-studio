@@ -192,6 +192,7 @@ impl Studio {
                 },
             }),
             cards: self.cards.as_ref().map(|cards| Arc::clone(cards) as _),
+            finetune: Namespace::new(SESSIONS).ok(),
         }
     }
 
