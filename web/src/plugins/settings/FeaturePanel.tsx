@@ -53,7 +53,7 @@ function Switch({
       type="button"
       role="switch"
       aria-checked={on}
-      aria-label={`${title} is on`}
+      aria-label={title}
       onClick={() => {
         onChange(!on);
       }}
