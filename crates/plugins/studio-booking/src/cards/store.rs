@@ -8,12 +8,16 @@ use crate::domain::names::{BookingId, SliceId};
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
 
+#[derive(sqlx::FromRow)]
 pub struct CardRow {
     pub id: String,
     pub state: CardState,
     pub layout: Option<Size>,
+    pub engine: Option<String>,
+    pub changed_at: OffsetDateTime,
 }
 
+#[derive(sqlx::FromRow)]
 pub struct HoldRow {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -23,6 +27,7 @@ pub struct HoldRow {
     pub starts_at: OffsetDateTime,
     pub ends_at: OffsetDateTime,
     pub session_started_at: Option<OffsetDateTime>,
+    pub failure: Option<String>,
 }
 
 impl HoldRow {
@@ -45,6 +50,11 @@ impl HoldRow {
         })
     }
 }
+
+const HOLDS: &str =
+    "SELECT id, user_id, card_id, size, lab, starts_at, ends_at, session_started_at,
+            failure
+     FROM booking_card_holds";
 
 pub struct NewHold<'a> {
     pub id: BookingId,
@@ -78,10 +88,8 @@ pub async fn ensure_cards(
 }
 
 pub async fn cards(executor: impl PgExecutor<'_>) -> Result<Vec<CardRow>, BookingError> {
-    Ok(sqlx::query_as!(
-        CardRow,
-        r#"SELECT id, state AS "state: CardState", layout AS "layout: Size"
-           FROM booking_cards ORDER BY id"#
+    Ok(sqlx::query_as(
+        "SELECT id, state, layout, engine, changed_at FROM booking_cards ORDER BY id",
     )
     .fetch_all(executor)
     .await?)
@@ -92,32 +100,64 @@ pub async fn save_card(
     id: &str,
     state: CardState,
     layout: Option<Size>,
+    engine: Option<&str>,
     now: OffsetDateTime,
 ) -> Result<(), BookingError> {
-    sqlx::query!(
-        "UPDATE booking_cards SET state = $2, layout = $3, changed_at = $4, updated_at = $4
+    sqlx::query(
+        "UPDATE booking_cards SET state = $2, layout = $3, engine = $4, changed_at = $5,
+                updated_at = $5
          WHERE id = $1",
-        id,
-        state as CardState,
-        layout as Option<Size>,
-        now,
     )
+    .bind(id)
+    .bind(state)
+    .bind(layout)
+    .bind(engine)
+    .bind(now)
     .execute(executor)
     .await?;
     Ok(())
 }
 
 pub async fn open_holds(executor: impl PgExecutor<'_>) -> Result<Vec<HoldRow>, BookingError> {
-    Ok(sqlx::query_as!(
-        HoldRow,
-        r#"SELECT id, user_id, card_id, size AS "size: Size", lab, starts_at, ends_at,
-                  session_started_at
-           FROM booking_card_holds
-           WHERE ended_at IS NULL
-           ORDER BY starts_at, id"#
-    )
+    Ok(sqlx::query_as(&format!(
+        "{HOLDS} WHERE ended_at IS NULL ORDER BY starts_at, id"
+    ))
     .fetch_all(executor)
     .await?)
+}
+
+pub async fn my_holds(
+    executor: impl PgExecutor<'_>,
+    user: UserId,
+    now: OffsetDateTime,
+) -> Result<Vec<HoldRow>, BookingError> {
+    Ok(sqlx::query_as(&format!(
+        "{HOLDS} WHERE user_id = $1
+           AND (ended_at IS NULL OR (failure IS NOT NULL AND ends_at > $2))
+         ORDER BY starts_at, id"
+    ))
+    .bind(user.as_uuid())
+    .bind(now)
+    .fetch_all(executor)
+    .await?)
+}
+
+pub async fn fail_hold(
+    executor: impl PgExecutor<'_>,
+    id: BookingId,
+    failure: &str,
+    now: OffsetDateTime,
+) -> Result<(), BookingError> {
+    sqlx::query(
+        "UPDATE booking_card_holds SET ended_at = $3, failure = $2, updated_at = $3
+         WHERE id = $1 AND ended_at IS NULL",
+    )
+    .bind(id.as_uuid())
+    .bind(failure)
+    .bind(now)
+    .execute(executor)
+    .await?;
+    Ok(())
 }
 
 pub async fn insert_hold(

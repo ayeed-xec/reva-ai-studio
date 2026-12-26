@@ -10285,6 +10285,7 @@ export interface components {
             lab: boolean;
             starts_at: string;
             ends_at: string;
+            failure: string | null;
         };
         CardView: {
             id: string;
