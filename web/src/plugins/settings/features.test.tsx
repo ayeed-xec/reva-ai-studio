@@ -79,10 +79,10 @@ describe("features", () => {
       within(built).queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("switch", { name: "GPU booking is on" }),
+      screen.getByRole("switch", { name: "GPU booking" }),
     ).toBeChecked();
     expect(
-      screen.getByRole("switch", { name: "Add-ons is on" }),
+      screen.getByRole("switch", { name: "Add-ons" }),
     ).not.toBeChecked();
     expect(
       screen.getByText(
@@ -164,7 +164,7 @@ describe("features", () => {
     });
 
     await user.click(
-      await screen.findByRole("switch", { name: "GPU booking is on" }),
+      await screen.findByRole("switch", { name: "GPU booking" }),
     );
     const booking = screen.getByRole("form", { name: "GPU booking feature" });
     await user.click(within(booking).getByRole("button", { name: "Save" }));
@@ -213,7 +213,7 @@ describe("features", () => {
     });
 
     await user.click(
-      await screen.findByRole("switch", { name: "Fine-tuning is on" }),
+      await screen.findByRole("switch", { name: "Fine-tuning" }),
     );
     const finetune = screen.getByRole("form", { name: "Fine-tuning feature" });
     await user.click(within(finetune).getByRole("button", { name: "Save" }));
