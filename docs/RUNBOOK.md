@@ -1,5 +1,7 @@
 # REVA AI Studio: operations runbook
 
+This runbook covers the old single-host install. The live studio runs in the cluster: to deploy a release there, follow [`DEPLOY.md`](DEPLOY.md).
+
 For the person who keeps REVA AI Studio running on the host. It assumes the layout that `deploy/rivo/install.sh` creates: everything under `$HOME/reva-studio`, run as the deploy user, with these systemd user services.
 
 | Service | What it is |
