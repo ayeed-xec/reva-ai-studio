@@ -181,6 +181,24 @@ pub(crate) async fn submit(
     Ok(id)
 }
 
+pub(crate) async fn delete(
+    state: &PluginState,
+    caller: &Caller,
+    id: JobId,
+) -> Result<(), QueueError> {
+    let pool = state.db.pool();
+    let owner = caller.user().as_uuid();
+    if store::delete_ended_job(pool, id, owner).await? {
+        return Ok(());
+    }
+    match store::tracked_job(pool, id, owner).await? {
+        Some(_) => Err(QueueError::WrongState(
+            "This job is still queued or running. Stop it first, then delete it.",
+        )),
+        None => Err(QueueError::NotFound),
+    }
+}
+
 pub(crate) async fn stop(
     state: &PluginState,
     desk: &Experiments,

@@ -533,3 +533,25 @@ async fn a_job_waits_while_its_dataset_is_copied_to_the_cluster_and_others_go_ah
     assert!(names(lab.workloads().await?).contains(&workload_name(&waiting, 1)?));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_stopped_job_can_be_deleted_but_a_waiting_one_cannot() -> TestResult {
+    let lab = lab(0).await?;
+    let researcher = lab.researcher().await?;
+    let id = lab
+        .submitted(&researcher, &job("resnet-baseline", 1))
+        .await?;
+    let path = format!("/jobs/{id}");
+
+    let waiting = lab.send(&researcher, Method::DELETE, &path, None).await?;
+    assert_eq!(waiting.status, StatusCode::CONFLICT);
+
+    lab.post(&researcher, &format!("/jobs/{id}/stop"), &Value::Null)
+        .await?;
+    let deleted = lab.send(&researcher, Method::DELETE, &path, None).await?;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert_eq!(lab.board(&researcher).await?["jobs"], json!([]));
+    let again = lab.send(&researcher, Method::DELETE, &path, None).await?;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    Ok(())
+}
