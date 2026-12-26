@@ -8,6 +8,7 @@ use super::names::SliceId;
 use super::slot::TimeSlot;
 
 pub const RESLICE_LEAD: Duration = Duration::minutes(30);
+pub const RESLICE_LIMIT: Duration = Duration::minutes(15);
 pub const SEARCH_STEP: Duration = Duration::minutes(30);
 pub const LAB_OPENS_HOUR: u8 = 14;
 pub const LAB_CLOSES_HOUR: u8 = 17;
@@ -111,6 +112,7 @@ pub enum CardEvent {
     Return,
     Restored,
     Keep,
+    GiveUp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -125,7 +127,9 @@ pub fn next(state: CardState, event: CardEvent) -> Result<CardState, CardRefused
         (CardState::Serving, CardEvent::Drain) => Ok(CardState::Draining),
         (CardState::Draining | CardState::Lent, CardEvent::Idle) => Ok(CardState::Reslicing),
         (CardState::Reslicing, CardEvent::Resliced) => Ok(CardState::Lent),
-        (CardState::Lent, CardEvent::Return) => Ok(CardState::Restoring),
+        (CardState::Lent, CardEvent::Return) | (CardState::Reslicing, CardEvent::GiveUp) => {
+            Ok(CardState::Restoring)
+        }
         (CardState::Restoring, CardEvent::Restored) | (CardState::Draining, CardEvent::Keep) => {
             Ok(CardState::Serving)
         }
@@ -311,6 +315,7 @@ pub struct Observed {
     pub engine_pods: u32,
     pub sessions: u32,
     pub job: Option<JobPhase>,
+    pub overdue: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -355,6 +360,11 @@ pub fn step(seen: Observed) -> Step {
             layout: Some(size),
             ..stay
         },
+        (CardState::Reslicing, wanted)
+            if seen.job != Some(JobPhase::Succeeded) && (seen.overdue || wanted.is_none()) =>
+        {
+            to(CardEvent::GiveUp, None, vec![Act::Unslice])
+        }
         (CardState::Reslicing | CardState::Restoring, _) => match seen.job {
             Some(JobPhase::Succeeded) if seen.state == CardState::Reslicing => {
                 to(CardEvent::Resliced, seen.layout, vec![Act::RestartExporter])
@@ -490,6 +500,7 @@ mod tests {
             engine_pods: 1,
             sessions: 0,
             job: None,
+            overdue: false,
         };
         let drained = step(seen);
         assert_eq!(drained.state, CardState::Draining);
@@ -520,6 +531,7 @@ mod tests {
             engine_pods: 0,
             sessions: 1,
             job: None,
+            overdue: false,
         };
         assert_eq!(step(seen).acts, vec![Act::StopSessions]);
         let quiet = step(Observed {
@@ -528,6 +540,42 @@ mod tests {
         });
         assert_eq!(quiet.state, CardState::Restoring);
         assert_eq!(quiet.acts, vec![Act::Unslice]);
+    }
+
+    #[test]
+    fn a_reslice_that_runs_late_or_loses_its_hold_gives_up_and_restores() {
+        let seen = Observed {
+            state: CardState::Reslicing,
+            layout: Some(Size::Gb48),
+            wanted: Some(Size::Gb48),
+            engine_pods: 0,
+            sessions: 0,
+            job: Some(JobPhase::Failed),
+            overdue: false,
+        };
+        assert_eq!(step(seen).acts, vec![Act::Slice(Size::Gb48)]);
+        for late in [
+            Observed {
+                overdue: true,
+                ..seen
+            },
+            Observed {
+                wanted: None,
+                job: Some(JobPhase::Running),
+                ..seen
+            },
+        ] {
+            let given_up = step(late);
+            assert_eq!(given_up.state, CardState::Restoring);
+            assert_eq!(given_up.layout, None);
+            assert_eq!(given_up.acts, vec![Act::Unslice]);
+        }
+        let done = step(Observed {
+            overdue: true,
+            job: Some(JobPhase::Succeeded),
+            ..seen
+        });
+        assert_eq!(done.state, CardState::Lent);
     }
 
     #[test]

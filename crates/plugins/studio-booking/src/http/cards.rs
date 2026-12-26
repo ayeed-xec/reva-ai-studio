@@ -60,7 +60,9 @@ pub async fn mine(
     State(state): State<PluginState>,
     caller: Caller,
 ) -> Result<Json<Vec<HoldView>>, Problem> {
-    Ok(Json(cards::mine(state.db.pool(), caller.user()).await?))
+    Ok(Json(
+        cards::mine(state.db.pool(), caller.user(), state.clock.now()).await?,
+    ))
 }
 
 pub async fn book(

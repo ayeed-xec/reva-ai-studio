@@ -51181,7 +51181,8 @@
           "size_gb",
           "lab",
           "starts_at",
-          "ends_at"
+          "ends_at",
+          "failure"
         ],
         "properties": {
           "id": {
@@ -51203,6 +51204,12 @@
           "ends_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

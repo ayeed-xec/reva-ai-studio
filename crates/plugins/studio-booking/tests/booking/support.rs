@@ -27,7 +27,8 @@ use studio_plugin::{
     Caller, Clock, EventBus, Features, ManualClock, Plugin, PluginState, Subscription, UserId,
 };
 use studio_ports::fakes::RecordedMetrics;
-use studio_ports::gpu::NodeName;
+use studio_ports::gpu::{GpuDevice, NodeName};
+use studio_ports::metrics::{ClusterSnapshot, GpuUnit, PodName, Reading};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -119,7 +120,42 @@ impl Studio {
         ];
         let mut studio = Self::build(booking, 1).await?;
         studio.cards = Some(Arc::new(InMemoryCards::new()));
+        studio.engines_on(&[
+            (STUDENT_NODE, 0, "student-llm"),
+            (STUDENT_NODE, 1, "student-llm2"),
+            (RESEARCH_NODE, 0, "student-llm3"),
+            (RESEARCH_NODE, 1, "student-llm4"),
+        ])?;
         Ok(studio)
+    }
+
+    pub fn engines_on(&self, engines: &[(&str, u32, &str)]) -> Result<(), Box<dyn Error>> {
+        let gpus = engines
+            .iter()
+            .map(|(node, gpu, engine)| {
+                Ok(GpuUnit {
+                    device: GpuDevice::mig(NodeName::new(*node)?, *gpu, 1),
+                    product: None,
+                    profile: None,
+                    memory_used_bytes: Reading::NoData,
+                    memory_free_bytes: Reading::NoData,
+                    memory_reserved_bytes: Reading::NoData,
+                    activity_percent: Reading::NoData,
+                    temperature_celsius: Reading::NoData,
+                    power_watts: Reading::NoData,
+                    holders: vec![PodName {
+                        namespace: "reva-inference".to_owned(),
+                        pod: format!("{engine}-7d9f8-abcde"),
+                        container: None,
+                    }],
+                })
+            })
+            .collect::<Result<_, Box<dyn Error>>>()?;
+        self.metrics.record_cluster(ClusterSnapshot {
+            gpus,
+            ..ClusterSnapshot::default()
+        });
+        Ok(())
     }
 
     pub fn card_ops(&self) -> Result<&InMemoryCards, Box<dyn Error>> {
