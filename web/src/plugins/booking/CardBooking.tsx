@@ -93,7 +93,7 @@ export function CardBooking() {
     },
   });
   const sizes = menu.data?.sizes ?? [];
-  const earliest = toLocalInput(new Date(Date.now() + HALF_HOUR).toISOString());
+  const [earliest] = useState(() => toLocalInput(new Date(Date.now() + HALF_HOUR).toISOString()));
   return (
     <Panel
       title="Book a share of a GPU card"
