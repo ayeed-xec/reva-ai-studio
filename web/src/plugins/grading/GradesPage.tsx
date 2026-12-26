@@ -57,11 +57,11 @@ function GradedAssignments({ list }: { list: readonly MyAssignment[] }) {
                 variant={assignment.latest === null ? 'primary' : 'secondary'}
                 to={`/grading/assignments/${assignment.assignment_id}`}
               >
-                {assignment.latest === null ? 'Submit' : 'Open'}
-                <span className="sr-only"> {assignment.title}</span>
+                {assignment.latest === null ? 'Submit ' : 'Open '}
+                <span className="sr-only">{assignment.title}</span>
               </ButtonLink>
               <ButtonLink to={`/notebooks/${assignment.lab_id}`}>
-                Open notebook<span className="sr-only"> for {assignment.title}</span>
+                Open notebook <span className="sr-only">for {assignment.title}</span>
               </ButtonLink>
             </span>
           ),
@@ -86,7 +86,7 @@ function UngradedLabs({ labs }: { labs: readonly OpenLab[] }) {
           header: 'Action',
           cell: (lab) => (
             <ButtonLink to={`/notebooks/${lab.lab_id}`}>
-              Open notebook<span className="sr-only"> for {lab.title}</span>
+              Open notebook <span className="sr-only">for {lab.title}</span>
             </ButtonLink>
           ),
         },
