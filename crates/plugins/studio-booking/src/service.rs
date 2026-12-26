@@ -427,7 +427,7 @@ async fn offer(
     Ok(())
 }
 
-fn require(available: Minutes, needed: Minutes) -> Result<(), BookingError> {
+pub(crate) fn require(available: Minutes, needed: Minutes) -> Result<(), BookingError> {
     if available >= needed {
         Ok(())
     } else {

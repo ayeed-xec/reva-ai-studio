@@ -50,7 +50,7 @@ pub async fn menu(
     Query(window): Query<Window>,
 ) -> Result<Json<Menu>, Problem> {
     let now = state.clock.now();
-    let slot = cards::slot(window.starts_at, window.ends_at, now)?;
+    let slot = cards::slot(&desk, window.starts_at, window.ends_at, now)?;
     Ok(Json(Menu {
         sizes: cards::menu(&desk, state.db.pool(), slot, now).await?,
     }))
@@ -71,7 +71,7 @@ pub async fn book(
 ) -> Result<(StatusCode, Json<HoldView>), Problem> {
     let now = state.clock.now();
     let size = cards::size(request.size_gb)?;
-    let slot = cards::slot(request.starts_at, request.ends_at, now)?;
+    let slot = cards::slot(&desk, request.starts_at, request.ends_at, now)?;
     let hold = cards::book(
         &desk,
         state.db.pool(),
@@ -91,7 +91,7 @@ pub async fn book_lab(
     Json(request): Json<LabRequest>,
 ) -> Result<(StatusCode, Json<HoldView>), Problem> {
     let now = state.clock.now();
-    let slot = cards::slot(request.starts_at, request.ends_at, now)?;
+    let slot = cards::slot(&desk, request.starts_at, request.ends_at, now)?;
     let wants = Wants::Lab {
         students: request.students.max(1),
     };

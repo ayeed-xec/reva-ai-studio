@@ -21,11 +21,12 @@ use crate::domain::cards::{
     Act, Answer, Card, CardState, Choice, Hold, JobPhase, Observed, RESLICE_LEAD, Request, Rules,
     Size, answer, menu as size_menu, node_layout, step,
 };
-use crate::domain::names::{BookingId, SliceId};
+use crate::domain::names::{BookingId, Pool, SliceId};
 use crate::domain::slice::BOOKING_LABEL;
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
 use crate::jobs::TendCards;
+use crate::service;
 use crate::sessions;
 use store::{HoldRow, NewHold};
 
@@ -70,11 +71,12 @@ pub fn rules(desk: &Desk, now: OffsetDateTime) -> Rules {
 }
 
 pub fn slot(
+    desk: &Desk,
     starts_at: OffsetDateTime,
     ends_at: OffsetDateTime,
     now: OffsetDateTime,
 ) -> Result<TimeSlot, BookingError> {
-    if starts_at <= now {
+    if starts_at <= now || ends_at > rules(desk, now).horizon {
         return Err(BookingError::CardSlot);
     }
     TimeSlot::new(starts_at, ends_at).map_err(|_| BookingError::CardSlot)
@@ -120,6 +122,10 @@ pub async fn book(
     let request = Request { size, slot, lab };
     let mut transaction = db.begin().await?;
     store::lock(&mut transaction).await?;
+    if !lab {
+        let left = service::available(desk, &mut transaction, user, Pool::Researcher, now).await?;
+        service::require(left, slot.minutes())?;
+    }
     store::ensure_cards(&mut *transaction, &card_ids(desk), now).await?;
     let holds = holds(&store::open_holds(&mut *transaction).await?)?;
     let card = match answer(&desk.settings.cards, &holds, request, rules(desk, now)) {
