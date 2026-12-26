@@ -196,6 +196,7 @@ pub(crate) async fn start(
             namespace: studio_compute::finetune::NAMESPACE,
             job_spec: &prepared.manifest,
             started_at: state.clock.now(),
+            continued_from: None,
         },
     )
     .await;

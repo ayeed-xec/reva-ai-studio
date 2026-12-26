@@ -163,6 +163,10 @@ fn refused(refusal: &Refusal) -> Problem {
         Refusal::ResearchInBooking => (StatusCode::CONFLICT, "research_needs_booking"),
         Refusal::AidaptivForResearchers => (StatusCode::FORBIDDEN, "aidaptiv_researchers_only"),
         Refusal::OffloadFull { .. } => (StatusCode::CONFLICT, "aidaptiv_full"),
+        Refusal::NotYourRun => (StatusCode::NOT_FOUND, "continue_run_not_found"),
+        Refusal::RunNotFinished { .. } | Refusal::OtherTemplate { .. } => {
+            (StatusCode::CONFLICT, "cannot_continue_run")
+        }
     };
     Problem::new(status, code, refusal.to_string())
 }

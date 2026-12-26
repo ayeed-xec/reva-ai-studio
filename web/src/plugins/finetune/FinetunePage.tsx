@@ -19,9 +19,14 @@ function RunTable({ runs }: { runs: readonly RunSummary[] }) {
         {
           header: 'Run',
           cell: (run) => (
-            <Link to={`/finetune/runs/${run.id}`} className="font-medium text-action">
-              {run.name}
-            </Link>
+            <div className="flex flex-col">
+              <Link to={`/finetune/runs/${run.id}`} className="font-medium text-action">
+                {run.name}
+              </Link>
+              {run.continued_from_name === null ? null : (
+                <span className="text-xs text-muted">continued from {run.continued_from_name}</span>
+              )}
+            </div>
           ),
         },
         { header: 'Template', cell: (run) => templateLabels[run.template] },

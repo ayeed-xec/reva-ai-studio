@@ -60,6 +60,7 @@ pub(crate) struct RunRequest {
     pub(crate) epochs: u32,
     pub(crate) data: Option<DataRecipe>,
     pub(crate) max_seq_len: Option<u32>,
+    pub(crate) continue_from: Option<RunId>,
 }
 
 pub(crate) struct Checked<'a> {
@@ -109,9 +110,15 @@ pub(crate) async fn options(
                 .active_for(caller.user(), state.clock.now()),
         )
         .await?;
+        let continuable = store::continuable_runs_of(state.db.pool(), caller.user().as_uuid())
+            .await?
+            .into_iter()
+            .filter(|run| trainer.settings.model(&run.base_model).is_some())
+            .collect();
         return Ok(RunOptions::research(
             &trainer.settings.models,
             &bookings,
+            continuable,
             can_open_lab_windows,
             aidaptiv::option(trainer).await,
         ));
@@ -124,10 +131,20 @@ pub(crate) async fn start(
     state: &PluginState,
     trainer: &Trainer,
     caller: &Caller,
-    request: RunRequest,
+    mut request: RunRequest,
 ) -> Result<RunId, FinetuneError> {
     if request.engine == Engine::Aidaptiv {
+        if request.continue_from.is_some() {
+            return Err(FinetuneError::Invalid(
+                "Continuing an earlier run works on the Standard engine. Choose Standard, or start a new adapter.".to_owned(),
+            ));
+        }
         return aidaptiv::start(state, trainer, caller, &request).await;
+    }
+    if let Some(earlier) = request.continue_from {
+        let (base_model, lora_rank) = continued(state, caller, earlier, request.template).await?;
+        request.base_model = base_model;
+        request.lora_rank = lora_rank;
     }
     let Checked {
         name,
@@ -161,6 +178,7 @@ pub(crate) async fn start(
             epochs,
             now,
             stop_grace: STOP_GRACE,
+            resume: request.continue_from,
         },
         &trainer.settings,
     )
@@ -188,6 +206,7 @@ pub(crate) async fn start(
             namespace: trainer.settings.namespace.as_str(),
             job_spec: &manifest,
             started_at: now,
+            continued_from: request.continue_from,
         },
     )
     .await;
@@ -203,6 +222,30 @@ pub(crate) async fn start(
         });
     }
     Ok(run)
+}
+
+async fn continued(
+    state: &PluginState,
+    caller: &Caller,
+    earlier: RunId,
+    template: Template,
+) -> Result<(String, u32), FinetuneError> {
+    let run = store::run_of(state.db.pool(), earlier, caller.user().as_uuid())
+        .await?
+        .ok_or(Refusal::NotYourRun)?;
+    if run.state != RunState::Succeeded || run.engine != Engine::Standard {
+        return Err(Refusal::RunNotFinished { run: run.name }.into());
+    }
+    if run.template != template {
+        return Err(Refusal::OtherTemplate {
+            run: run.name,
+            template: run.template.label(),
+        }
+        .into());
+    }
+    let rank = u32::try_from(run.lora_rank)
+        .map_err(|_| FinetuneError::Invalid(format!("{} has no usable LoRA rank", run.name)))?;
+    Ok((run.base_model, rank))
 }
 
 pub(crate) async fn list(

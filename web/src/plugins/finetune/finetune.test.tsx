@@ -29,6 +29,8 @@ const summary: RunSummary = {
   started_at: '2026-12-01T09:00:00Z',
   finished_at: null,
   engine: 'standard',
+  continued_from: null,
+  continued_from_name: null,
 };
 
 const options: RunOptions = {
@@ -50,6 +52,7 @@ const options: RunOptions = {
       ends_at: '2026-12-01T10:30:00Z',
     },
   ],
+  continuable: [],
   class: null,
   can_open_lab_windows: false,
   aidaptiv: null,
@@ -183,6 +186,73 @@ describe('new fine-tune run', () => {
       dataset: 'y3/amazon_reviews_polarity',
       lora_rank: 16,
       epochs: 3,
+    });
+  });
+
+  it('continues_an_earlier_run_with_its_base_model_and_rank', async () => {
+    const earlierId = '0193a1c4-5b6e-7c00-8d00-000000000101';
+    let sent: NewRun | undefined;
+    server.use(
+      serveApi('/api/finetune/run-options', {
+        ...options,
+        continuable: [
+          {
+            id: earlierId,
+            name: 'headlines-first',
+            template: 'lora',
+            base_model: 'meta-llama/Llama-3.1-8B',
+            lora_rank: 8,
+            finished_at: '2026-11-30T12:00:00Z',
+          },
+          {
+            id: '0193a1c4-5b6e-7c00-8d00-000000000102',
+            name: 'reviews-qlora',
+            template: 'qlora',
+            base_model: 'meta-llama/Llama-3.2-1B',
+            lora_rank: 16,
+            finished_at: '2026-11-29T12:00:00Z',
+          },
+        ],
+      }),
+      serveApi(`/api/finetune/runs/${runId}`, {
+        ...detail,
+        continued_from: earlierId,
+        continued_from_name: 'headlines-first',
+      }),
+      http.post('*/api/finetune/runs', async ({ request }) => {
+        sent = (await request.json()) as NewRun;
+        return HttpResponse.json({ id: runId }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
+
+    const form = await screen.findByRole('form', { name: 'New fine-tune run' });
+    const choice = within(form).getByRole('combobox', { name: 'Continue from' });
+    expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'A new adapter',
+      'headlines-first',
+    ]);
+    await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'headlines-second');
+    await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'y3/headlines_2026');
+    await user.selectOptions(choice, earlierId);
+    expect(within(form).getByRole('combobox', { name: 'Base model' })).toBeDisabled();
+    expect(within(form).getByRole('combobox', { name: 'Base model' })).toHaveValue('meta-llama/Llama-3.1-8B');
+    expect(within(form).getByRole('combobox', { name: 'LoRA rank' })).toHaveValue('8');
+    await user.click(within(form).getByRole('button', { name: 'Start run' }));
+
+    expect(await screen.findByRole('link', { name: 'headlines-first' })).toHaveAttribute(
+      'href',
+      `/finetune/runs/${earlierId}`,
+    );
+    expect(sent).toEqual({
+      name: 'headlines-second',
+      booking_id: bookingId,
+      template: 'lora',
+      base_model: 'meta-llama/Llama-3.1-8B',
+      dataset: 'y3/headlines_2026',
+      lora_rank: 8,
+      epochs: 3,
+      continue_from: earlierId,
     });
   });
 

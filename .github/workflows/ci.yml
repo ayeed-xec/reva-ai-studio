@@ -377,6 +377,10 @@ jobs:
         working-directory: examples/python-hello
         run: python -m unittest
 
+      - name: Fine-tune trainer checks
+        working-directory: deploy/images/trainer
+        run: python -m unittest discover -s tests
+
       - name: TypeScript SDK and the shared conformance vectors
         run: |
           npm ci --prefix sdk/typescript

@@ -5,13 +5,14 @@ use std::time::Duration;
 use serde::Serialize;
 use studio_compute::labels::Labels;
 use studio_compute::names::{LabelKey, LabelValue};
-use studio_compute::workload::{GpuRequest, WorkloadKind, WorkloadSpec};
+use studio_compute::workload::{ClaimMount, GpuRequest, WorkloadKind, WorkloadSpec};
 use studio_plugin::UserId;
 use studio_ports::value::InvalidValue;
 use time::OffsetDateTime;
 
 use crate::booking::Booking;
 use crate::config::Settings;
+use crate::domain::ArtefactKind;
 use crate::run::RunId;
 use crate::template::{BaseModel, DatasetName, Epochs, LoraRank, Template};
 
@@ -35,6 +36,7 @@ pub(crate) struct RunPlan<'a> {
     pub(crate) epochs: Epochs,
     pub(crate) now: OffsetDateTime,
     pub(crate) stop_grace: Duration,
+    pub(crate) resume: Option<RunId>,
 }
 
 pub(crate) struct TrainingJob {
@@ -59,7 +61,22 @@ impl TrainingJob {
             plan.run.output(&settings.artefact_root),
         ]);
         let label = |key: &str, value: String| Ok((LabelKey::new(key)?, LabelValue::new(value)?));
-        let (volumes, env) = settings.mounts_on(&plan.booking.slice.device.node);
+        let (mut volumes, env) = settings.mounts_on(&plan.booking.slice.device.node);
+        if let Some(earlier) = plan.resume {
+            let adapter = earlier.artefact(&settings.artefact_root, ArtefactKind::Adapter);
+            command.extend([
+                "--resume-adapter".to_owned(),
+                adapter.clone(),
+                "--artefact-root".to_owned(),
+                settings.artefact_root.clone(),
+            ]);
+            volumes.extend(settings.artefacts.as_ref().map(|artefacts| ClaimMount {
+                claim: artefacts.claim.clone(),
+                mount_path: adapter,
+                sub_path: Some(format!("{earlier}/{}", ArtefactKind::Adapter.directory())),
+                read_only: true,
+            }));
+        }
         let labels = [
             label(BOOKING_LABEL, plan.booking.id.as_uuid().to_string())?,
             label(USER_LABEL, plan.owner.as_uuid().to_string())?,
@@ -187,6 +204,7 @@ pub(crate) fn manifest_of(spec: &WorkloadSpec) -> JobManifest {
                             .map(|(index, mount)| VolumeMount {
                                 name: format!("{VOLUME_PREFIX}{index}"),
                                 mount_path: mount.mount_path.clone(),
+                                sub_path: mount.sub_path.clone(),
                                 read_only: mount.read_only,
                             })
                             .collect(),
@@ -279,6 +297,8 @@ struct ClaimSource {
 struct VolumeMount {
     name: String,
     mount_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sub_path: Option<String>,
     read_only: bool,
 }
 

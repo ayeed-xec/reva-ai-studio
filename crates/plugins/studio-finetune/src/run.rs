@@ -19,6 +19,10 @@ impl RunId {
         Self(Uuid::now_v7())
     }
 
+    pub(crate) fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
     pub(crate) fn parse(text: &str) -> Option<Self> {
         Uuid::parse_str(text).ok().map(Self)
     }

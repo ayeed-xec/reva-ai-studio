@@ -27,6 +27,7 @@ pub(crate) struct NewRun<'a> {
     pub(crate) namespace: &'a str,
     pub(crate) job_spec: &'a Value,
     pub(crate) started_at: OffsetDateTime,
+    pub(crate) continued_from: Option<RunId>,
 }
 
 pub(crate) struct TrackedRun {
@@ -58,6 +59,19 @@ pub(crate) struct RunSummary {
     pub(crate) started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub(crate) finished_at: Option<OffsetDateTime>,
+    pub(crate) continued_from: Option<RunId>,
+    pub(crate) continued_from_name: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ContinuableRun {
+    pub(crate) id: RunId,
+    pub(crate) name: String,
+    pub(crate) template: Template,
+    pub(crate) base_model: String,
+    pub(crate) lora_rank: i32,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub(crate) finished_at: Option<OffsetDateTime>,
 }
 
 #[derive(Serialize)]
@@ -87,6 +101,8 @@ pub(crate) struct RunRecord {
     pub(crate) report: Option<Value>,
     pub(crate) engine: Engine,
     pub(crate) offload_claim: Option<String>,
+    pub(crate) continued_from: Option<RunId>,
+    pub(crate) continued_from_name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -110,8 +126,8 @@ pub(crate) async fn insert_run(
     sqlx::query!(
         "INSERT INTO finetune_runs (id, owner_id, booking_id, name, template, base_model, dataset,
                                     lora_rank, epochs, namespace, job_spec, state, started_at,
-                                    engine, offload_claim)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'starting', $12, $13, $14)",
+                                    engine, offload_claim, continued_from)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'starting', $12, $13, $14, $15)",
         run.id.as_uuid(),
         run.owner,
         run.booking,
@@ -126,6 +142,7 @@ pub(crate) async fn insert_run(
         run.started_at,
         run.engine as Engine,
         run.offload_claim,
+        run.continued_from.map(RunId::as_uuid),
     )
     .execute(executor)
     .await
@@ -165,11 +182,34 @@ pub(crate) async fn runs_of(
 ) -> Result<Vec<RunSummary>, sqlx::Error> {
     sqlx::query_as!(
         RunSummary,
-        r#"SELECT id AS "id: RunId", name, template AS "template: Template",
-                  engine AS "engine: Engine", base_model,
-                  state AS "state: RunState", started_at, finished_at
-           FROM finetune_runs WHERE owner_id = $1
-           ORDER BY started_at DESC, id DESC"#,
+        r#"SELECT run.id AS "id: RunId", run.name, run.template AS "template: Template",
+                  run.engine AS "engine: Engine", run.base_model,
+                  run.state AS "state: RunState", run.started_at, run.finished_at,
+                  run.continued_from AS "continued_from: RunId",
+                  earlier.name AS "continued_from_name?"
+           FROM finetune_runs run
+           LEFT JOIN finetune_runs earlier
+                  ON earlier.id = run.continued_from AND earlier.owner_id = run.owner_id
+           WHERE run.owner_id = $1
+           ORDER BY run.started_at DESC, run.id DESC"#,
+        owner,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub(crate) async fn continuable_runs_of(
+    executor: impl PgExecutor<'_>,
+    owner: Uuid,
+) -> Result<Vec<ContinuableRun>, sqlx::Error> {
+    sqlx::query_as!(
+        ContinuableRun,
+        r#"SELECT id AS "id: RunId", name, template AS "template: Template", base_model,
+                  lora_rank, finished_at
+           FROM finetune_runs
+           WHERE owner_id = $1 AND state = 'succeeded' AND engine = 'standard'
+                 AND template IN ('lora', 'qlora')
+           ORDER BY finished_at DESC, id DESC"#,
         owner,
     )
     .fetch_all(executor)
@@ -215,12 +255,18 @@ pub(crate) async fn run_of(
 ) -> Result<Option<RunRecord>, sqlx::Error> {
     sqlx::query_as!(
         RunRecord,
-        r#"SELECT id AS "id: RunId", booking_id, name, template AS "template: Template",
-                  base_model, dataset, lora_rank, epochs, namespace, job_spec,
-                  state AS "state: RunState", outcome, started_at, finished_at, reserved_mib,
-                  micro_batch, seq_len, admitted_at, time_limit_minutes, report,
-                  engine AS "engine: Engine", offload_claim
-           FROM finetune_runs WHERE id = $1 AND owner_id = $2"#,
+        r#"SELECT run.id AS "id: RunId", run.booking_id, run.name,
+                  run.template AS "template: Template", run.base_model, run.dataset,
+                  run.lora_rank, run.epochs, run.namespace, run.job_spec,
+                  run.state AS "state: RunState", run.outcome, run.started_at, run.finished_at,
+                  run.reserved_mib, run.micro_batch, run.seq_len, run.admitted_at,
+                  run.time_limit_minutes, run.report, run.engine AS "engine: Engine",
+                  run.offload_claim, run.continued_from AS "continued_from: RunId",
+                  earlier.name AS "continued_from_name?"
+           FROM finetune_runs run
+           LEFT JOIN finetune_runs earlier
+                  ON earlier.id = run.continued_from AND earlier.owner_id = run.owner_id
+           WHERE run.id = $1 AND run.owner_id = $2"#,
         id.as_uuid(),
         owner,
     )
