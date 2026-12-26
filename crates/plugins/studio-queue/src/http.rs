@@ -42,6 +42,16 @@ pub(crate) async fn submit(
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
+pub(crate) async fn delete(
+    State(state): State<PluginState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<StatusCode, QueueError> {
+    let id = JobId::parse(&id).ok_or(QueueError::NotFound)?;
+    service::delete(&state, &caller, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) async fn stop(
     State(state): State<PluginState>,
     Extension(desk): Shared,

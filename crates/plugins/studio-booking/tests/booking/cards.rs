@@ -1,19 +1,21 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
-use studio_booking::cards;
-use studio_booking::domain::names::Pool;
+use studio_booking::domain::names::{BookingId, Minutes, Pool};
+use studio_booking::domain::slice::BOOKING_LABEL;
 use studio_booking::{BOOK_CARD, BOOK_LAB_CARD, Booking, MANAGE};
+use studio_booking::{cards, service};
 use studio_compute::cards::LayoutRun;
 use studio_compute::fakes::CardCall;
 use studio_compute::labels::Labels;
-use studio_compute::names::Namespace;
+use studio_compute::names::{LabelKey, LabelValue, Namespace, WorkloadName};
 use studio_compute::provider::ComputeProvider;
-use studio_compute::workload::Workload;
+use studio_compute::workload::{Workload, WorkloadKind, WorkloadPhase, WorkloadSpec};
 use studio_plugin::{Caller, Plugin, UserId};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use uuid::Uuid;
 
-use crate::support::{SESSIONS, Studio, TestResult, at};
+use crate::support::{SESSIONS, Studio, TestResult, at, on};
 
 type Outcome<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -349,5 +351,255 @@ async fn a_mentors_lab_takes_card_b_sized_by_the_class() -> TestResult {
         .await?;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body.as_array().map(Vec::len), Some(4));
+    Ok(())
+}
+
+async fn lend_d_for_an_hour(studio: &Studio, user: UserId) -> Outcome<BookingId> {
+    let ops = studio.card_ops()?;
+    ops.finish_layouts_as(Some(LayoutRun::Succeeded));
+    ops.set_engine_pods("student-llm4", 0);
+    let (status, body) = book(studio, user, 96, at(10, 0), at(11, 0)).await?;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["card"], "D");
+    let id = BookingId::from_uuid(Uuid::parse_str(
+        body["id"].as_str().ok_or("the booking has an id")?,
+    )?);
+    studio.move_to(at(9, 30));
+    for _ in 0..3 {
+        tend(studio).await?;
+    }
+    studio.move_to(at(10, 0));
+    tend(studio).await?;
+    assert_eq!(card_state(studio, "D").await?, "lent");
+    assert_eq!(sessions(studio).await?.len(), 1);
+    Ok(id)
+}
+
+async fn start_fine_tune(studio: &Studio, hold: BookingId) -> Outcome<WorkloadName> {
+    let session = sessions(studio)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or("the hold has a session")?;
+    service::close_session(
+        studio.pool(),
+        studio.compute.as_ref(),
+        &studio.settings.sessions,
+        hold,
+        studio.now(),
+    )
+    .await?;
+    let name = WorkloadName::new("finetune-run-1")?;
+    let labels = Labels::new().with(
+        LabelKey::new(BOOKING_LABEL)?,
+        LabelValue::new(hold.as_uuid().to_string())?,
+    );
+    studio
+        .compute
+        .create_workload(&WorkloadSpec {
+            name: name.clone(),
+            kind: WorkloadKind::BatchJob,
+            labels,
+            ..session.spec
+        })
+        .await?;
+    Ok(name)
+}
+
+#[tokio::test]
+async fn a_hold_closed_for_a_fine_tune_keeps_the_card_until_the_job_ends() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    let asha = studio.person("Asha", Pool::Researcher).await?;
+    let hold = lend_d_for_an_hour(&studio, asha).await?;
+    let job = start_fine_tune(&studio, hold).await?;
+
+    studio.move_to(at(10, 30));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    let left: Vec<WorkloadKind> = sessions(&studio)
+        .await?
+        .iter()
+        .map(|workload| workload.spec.kind)
+        .collect();
+    assert_eq!(left, vec![WorkloadKind::BatchJob]);
+    assert_eq!(
+        cards::mine(studio.pool(), asha, studio.now()).await?.len(),
+        1
+    );
+    assert_eq!(card_state(&studio, "D").await?, "lent");
+
+    studio.move_to(at(11, 1));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(
+        cards::mine(studio.pool(), asha, studio.now()).await?.len(),
+        0
+    );
+    assert_eq!(card_state(&studio, "D").await?, "lent");
+    assert_eq!(sessions(&studio).await?.len(), 1);
+    assert_eq!(scaled(&studio.card_ops()?.calls(), "student-llm4"), vec![0]);
+
+    studio
+        .compute
+        .set_phase(&Namespace::new(SESSIONS)?, &job, WorkloadPhase::Succeeded);
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(card_state(&studio, "D").await?, "serving");
+    assert_eq!(
+        scaled(&studio.card_ops()?.calls(), "student-llm4"),
+        vec![0, 1]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_hold_whose_session_ends_without_a_fine_tune_still_returns_the_card() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    let asha = studio.person("Asha", Pool::Researcher).await?;
+    lend_d_for_an_hour(&studio, asha).await?;
+    let session = sessions(&studio)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or("the hold has a session")?;
+    studio.compute.set_phase(
+        &Namespace::new(SESSIONS)?,
+        &session.spec.name,
+        WorkloadPhase::Succeeded,
+    );
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(
+        cards::mine(studio.pool(), asha, studio.now()).await?.len(),
+        0
+    );
+    assert_eq!(card_state(&studio, "D").await?, "serving");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_card_booking_needs_gpu_time_and_a_sane_range() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    let poor = studio
+        .person_with_hours("Esha", Pool::Researcher, Minutes::new(59))
+        .await?;
+    let (status, body) = book(&studio, poor, 48, at(12, 0), at(13, 0)).await?;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "not_enough_hours");
+
+    let user = studio.person("Farah", Pool::Researcher).await?;
+    for (from, to) in [
+        (at(13, 0), at(12, 0)),
+        (at(8, 0), at(9, 0)),
+        (on(20, 12, 0), on(20, 13, 0)),
+    ] {
+        let (status, body) = book(&studio, user, 48, from, to).await?;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["code"], "slot_not_bookable");
+    }
+    let (status, body) = book(&studio, user, 48, at(12, 0), at(13, 0)).await?;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn lending_a_card_stops_the_engine_that_is_really_on_it() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    studio.engines_on(&[
+        ("worker-1", 0, "student-llm4"),
+        ("worker-1", 1, "student-llm3"),
+    ])?;
+    let ops = studio.card_ops()?;
+    ops.finish_layouts_as(Some(LayoutRun::Succeeded));
+    let asha = studio.person("Asha", Pool::Researcher).await?;
+    let (_, body) = book(&studio, asha, 48, at(10, 0), at(11, 0)).await?;
+    assert_eq!(body["card"], "D");
+
+    studio.move_to(at(9, 30));
+    tend(&studio).await?;
+    assert_eq!(card_state(&studio, "D").await?, "draining");
+    assert_eq!(scaled(&ops.calls(), "student-llm3"), vec![0]);
+    assert_eq!(scaled(&ops.calls(), "student-llm4"), [] as [u32; 0]);
+
+    ops.set_engine_pods("student-llm3", 0);
+    for _ in 0..2 {
+        tend(&studio).await?;
+    }
+    assert_eq!(card_state(&studio, "D").await?, "lent");
+
+    studio.move_to(at(11, 1));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(card_state(&studio, "D").await?, "serving");
+    assert_eq!(scaled(&ops.calls(), "student-llm3"), vec![0, 1]);
+    assert_eq!(scaled(&ops.calls(), "student-llm4"), [] as [u32; 0]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_card_whose_engine_cannot_be_placed_is_never_drained() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    studio.engines_on(&[("worker-1", 0, "student-llm3")])?;
+    let asha = studio.person("Asha", Pool::Researcher).await?;
+    let (_, body) = book(&studio, asha, 48, at(10, 0), at(11, 0)).await?;
+    assert_eq!(body["card"], "D");
+
+    studio.move_to(at(9, 30));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    let calls = studio.card_ops()?.calls();
+    assert_eq!(card_state(&studio, "D").await?, "serving");
+    assert_eq!(scaled(&calls, "student-llm3"), [] as [u32; 0]);
+    assert_eq!(scaled(&calls, "student-llm4"), [] as [u32; 0]);
+    assert_eq!(layouts(&calls), [] as [String; 0]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_reslice_that_never_succeeds_gives_the_card_back_and_fails_the_hold() -> TestResult {
+    let studio = Studio::with_cards().await?;
+    let ops = studio.card_ops()?;
+    ops.finish_layouts_as(Some(LayoutRun::Failed));
+    ops.set_engine_pods("student-llm4", 0);
+    let asha = studio.person("Asha", Pool::Researcher).await?;
+    let (_, body) = book(&studio, asha, 48, at(10, 0), at(11, 0)).await?;
+    assert_eq!(body["card"], "D");
+
+    studio.move_to(at(9, 30));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(card_state(&studio, "D").await?, "reslicing");
+
+    studio.move_to(at(9, 45));
+    ops.finish_layouts_as(None);
+    tend(&studio).await?;
+    assert_eq!(card_state(&studio, "D").await?, "restoring");
+    assert_eq!(
+        layouts(&ops.calls()).last().map(String::as_str),
+        Some("0 4g.96gb\n1 4g.96gb\n")
+    );
+    let holds = cards::mine(studio.pool(), asha, studio.now()).await?;
+    assert_eq!(holds.len(), 1);
+    assert!(
+        holds[0]
+            .failure
+            .as_deref()
+            .is_some_and(|why| why.contains("re-sliced"))
+    );
+
+    ops.finish_layouts_as(Some(LayoutRun::Succeeded));
+    for _ in 0..3 {
+        tend(&studio).await?;
+    }
+    assert_eq!(card_state(&studio, "D").await?, "serving");
+    assert_eq!(scaled(&ops.calls(), "student-llm4"), vec![0, 1]);
+    assert_eq!(sessions(&studio).await?.len(), 0);
     Ok(())
 }

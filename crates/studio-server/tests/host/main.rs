@@ -2,6 +2,7 @@ mod access;
 mod access_keys;
 mod admin;
 mod attachments;
+mod card_bookings;
 mod class_records;
 mod compaction;
 mod conversations;

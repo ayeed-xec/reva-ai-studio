@@ -7,6 +7,8 @@ import { useToasts } from '../../ui/toasts';
 import { cardApi, cardMenuQuery, type CardChoice, type CardSize } from './api';
 import { refusalMessage } from './useHolderDesk';
 
+const HALF_HOUR = 30 * 60 * 1000;
+
 function toInstant(local: string): string | null {
   const parsed = new Date(local);
   return local === '' || Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
@@ -91,10 +93,11 @@ export function CardBooking() {
     },
   });
   const sizes = menu.data?.sizes ?? [];
+  const [earliest] = useState(() => toLocalInput(new Date(Date.now() + HALF_HOUR).toISOString()));
   return (
     <Panel
       title="Book a share of a GPU card"
-      description="A card is re-sliced for you, so a booking starts at least half an hour from now. Sizes that cannot be honoured are greyed out."
+      description="A card is re-sliced for you, so a booking starts at least half an hour from now. Pick the times to see the sizes; ones that cannot be honoured are greyed out."
     >
       <div className="flex flex-col gap-4 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -103,6 +106,8 @@ export function CardBooking() {
               <TextInput
                 {...control}
                 type="datetime-local"
+                min={earliest}
+                step={HALF_HOUR / 1000}
                 value={from}
                 onChange={(event) => {
                   setFrom(event.target.value);
@@ -115,6 +120,8 @@ export function CardBooking() {
               <TextInput
                 {...control}
                 type="datetime-local"
+                min={from === '' ? earliest : from}
+                step={HALF_HOUR / 1000}
                 value={to}
                 onChange={(event) => {
                   setTo(event.target.value);
@@ -124,7 +131,9 @@ export function CardBooking() {
           </Field>
         </div>
         {menu.isError ? <p className="text-sm text-err">{refusalMessage(menu.error)}</p> : null}
-        {sizes.length === 0 ? null : (
+        {sizes.length === 0 ? (
+          <p className="text-sm text-muted">Choose From and Until to see which sizes are free then.</p>
+        ) : (
           <div role="group" aria-label="GPU share size" className="grid gap-3 sm:grid-cols-3">
             {sizes.map((choice) => (
               <SizeButton

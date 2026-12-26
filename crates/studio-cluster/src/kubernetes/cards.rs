@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use studio_compute::cards::{CardOps, LayoutRun};
+pub use studio_compute::cards::{ENGINE_NAMESPACE, engine_pod};
 use studio_compute::provider::ComputeError;
 use studio_ports::gpu::NodeName;
 use time::OffsetDateTime;
@@ -9,7 +10,6 @@ use time::OffsetDateTime;
 use super::client::{ClusterClient, ClusterError, ObjectRef, Removal};
 use super::kind::Kind;
 
-pub const ENGINE_NAMESPACE: &str = "reva-inference";
 pub const EXPORTER_NAMESPACE: &str = "gpu-monitoring";
 pub const EXPORTER_SELECTOR: &str = "app=nvidia-dcgm-exporter";
 pub const LAYOUT_NAMESPACE: &str = "reva-gpu-admin";
@@ -126,18 +126,12 @@ pub fn layout_job(node: &NodeName, layout: &str, image: &str, name: &str) -> Val
                             "nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--",
                             "sh", "-c", script,
                         ],
-                        "securityContext": { "privileged": true },
+                        "securityContext": { "privileged": true, "runAsUser": 0, "runAsNonRoot": false },
                     }],
                 },
             },
         },
     })
-}
-
-pub fn engine_pod(engine: &str, pod: &str) -> bool {
-    pod.strip_prefix(engine)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .is_some_and(|rest| rest.split('-').count() == 2)
 }
 
 #[async_trait]
@@ -259,6 +253,7 @@ mod tests {
         assert_eq!(pod["nodeName"], "worker-1");
         assert_eq!(pod["hostPID"], true);
         assert_eq!(pod["containers"][0]["securityContext"]["privileged"], true);
+        assert_eq!(pod["containers"][0]["securityContext"]["runAsUser"], 0);
         assert_eq!(
             pod["containers"][0]["env"][0]["value"],
             "0 4g.96gb\n1 2g.48gb,2g.48gb\n"

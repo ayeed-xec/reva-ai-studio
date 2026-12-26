@@ -86,7 +86,9 @@ pub enum BookingError {
     CardsOff,
     #[error("{0} GB is not a size a GPU card is split into. Pick 24, 48 or 96 GB.")]
     NoSuchSize(u16),
-    #[error("A booking must end after it starts, and start in the future.")]
+    #[error(
+        "A booking must start in the future, end after it starts, and end within the days open for booking."
+    )]
     CardSlot,
     #[error("{0}")]
     CardTaken(String),

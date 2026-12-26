@@ -64,7 +64,7 @@ export default function ReviewPage() {
                   header: 'Action',
                   cell: (assignment) => (
                     <ButtonLink to={`/grading/review/${assignment.assignment_id}`}>
-                      Review<span className="sr-only"> {assignment.title}</span>
+                      Review <span className="sr-only">{assignment.title}</span>
                     </ButtonLink>
                   ),
                 },

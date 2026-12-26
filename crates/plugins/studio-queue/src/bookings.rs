@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use studio_compute::names::ResourceName;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 #[async_trait]
 pub trait BookedShares: Send + Sync {
@@ -10,6 +11,8 @@ pub trait BookedShares: Send + Sync {
         from: OffsetDateTime,
         to: OffsetDateTime,
     ) -> Result<u32, BookingsUnavailable>;
+
+    async fn gpu_minutes_left(&self, holder: Uuid) -> Result<u32, BookingsUnavailable>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
