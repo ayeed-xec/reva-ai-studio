@@ -127,6 +127,11 @@ pub(crate) async fn submit(
         now,
         settings.offset,
     )?;
+    domain::require_gpu_time(
+        gpu_shares,
+        max_run_hours,
+        desk.bookings.gpu_minutes_left(owner.as_uuid()).await?,
+    )?;
     let id = JobId::generate();
     let checkpoint_dir = spec::checkpoint_dir(settings, owner, &request.checkpoint_folder);
     let workload = spec::workload(
@@ -174,6 +179,24 @@ pub(crate) async fn submit(
     }
     admission::run(state, desk).await?;
     Ok(id)
+}
+
+pub(crate) async fn delete(
+    state: &PluginState,
+    caller: &Caller,
+    id: JobId,
+) -> Result<(), QueueError> {
+    let pool = state.db.pool();
+    let owner = caller.user().as_uuid();
+    if store::delete_ended_job(pool, id, owner).await? {
+        return Ok(());
+    }
+    match store::tracked_job(pool, id, owner).await? {
+        Some(_) => Err(QueueError::WrongState(
+            "This job is still queued or running. Stop it first, then delete it.",
+        )),
+        None => Err(QueueError::NotFound),
+    }
 }
 
 pub(crate) async fn stop(
@@ -228,6 +251,11 @@ pub(crate) async fn resume(
         &windows,
         now,
         settings.offset,
+    )?;
+    domain::require_gpu_time(
+        gpu_shares,
+        max_run_hours,
+        desk.bookings.gpu_minutes_left(owner.as_uuid()).await?,
     )?;
     let attempt = job
         .attempt

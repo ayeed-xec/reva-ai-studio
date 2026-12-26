@@ -22,9 +22,9 @@ use crate::domain::lifecycle::Stage;
 use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
-use crate::lending;
 use crate::service::{self, HolderAction};
 use crate::store::SliceRow;
+use crate::{lending, reconcile};
 
 #[derive(Serialize)]
 pub struct HolderBoard {
@@ -178,6 +178,7 @@ pub async fn book(
             Some(aidaptiv::account_for_booking(&desk, &state.policy(), caller.user(), pool).await?)
         }
     };
+    reconcile::seed_slices(&desk, state.db.pool(), state.clock.now()).await?;
     let booking = service::book_as(
         &desk,
         state.db.pool(),

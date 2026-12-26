@@ -53,10 +53,15 @@ const CONFIG: &str = r#"
 #[derive(Default)]
 pub struct DueBookings {
     due: AtomicU32,
+    spent: AtomicU32,
     ahead: Mutex<Vec<(OffsetDateTime, OffsetDateTime)>>,
 }
 
 impl DueBookings {
+    pub fn spend_all_but(&self, minutes: u32) {
+        self.spent.store(u32::MAX - minutes, Ordering::SeqCst);
+    }
+
     pub fn set(&self, shares: u32) {
         self.due.store(shares, Ordering::SeqCst);
     }
@@ -88,6 +93,10 @@ impl BookedShares for DueBookings {
             .due
             .load(Ordering::SeqCst)
             .saturating_add(u32::try_from(ahead).unwrap_or(u32::MAX)))
+    }
+
+    async fn gpu_minutes_left(&self, _holder: Uuid) -> Result<u32, BookingsUnavailable> {
+        Ok(u32::MAX - self.spent.load(Ordering::SeqCst))
     }
 }
 

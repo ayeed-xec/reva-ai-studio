@@ -183,7 +183,16 @@ describe('queue a training job', () => {
   });
 
   it('names_the_alternatives_when_a_larger_job_is_refused', async () => {
-    server.use(serveApi('/api/queue/board', board), failApi('/api/queue/jobs', 409, refusal, 'post'));
+    const openWindow = {
+      id: 'w1',
+      starts_at: new Date(Date.now() - 3_600_000).toISOString(),
+      ends_at: new Date(Date.now() + 3_600_000).toISOString(),
+      gpu_shares: 2,
+      reason: 'llama',
+      state: 'approved' as const,
+      decided_at: null,
+    };
+    server.use(serveApi('/api/queue/board', { ...board, windows: [openWindow] }), failApi('/api/queue/jobs', 409, refusal, 'post'));
     const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
 
     const form = await screen.findByRole('form', { name: 'Queue a training job' });
@@ -198,6 +207,35 @@ describe('queue a training job', () => {
       'href',
       '/experiments/whole-gpu',
     );
+  });
+
+  it('offers_one_share_only_without_approved_whole_gpu_time', async () => {
+    server.use(serveApi('/api/queue/board', board));
+    renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
+
+    const form = await screen.findByRole('form', { name: 'Queue a training job' });
+    const options = within(within(form).getByRole('combobox', { name: 'GPU shares' })).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(['1 × 48 GB']);
+    expect(form).toHaveTextContent('Saved under /checkpoints/u1/.');
+    expect(form).not.toHaveTextContent('//');
+  });
+
+  it('deletes_a_stopped_job', async () => {
+    let deleted = false;
+    const stopped: Job = { ...waiting, state: 'stopped', position: null, waiting_reason: null, outcome: 'Stopped by you.' };
+    server.use(
+      serveApi('/api/queue/board', { ...board, jobs: [stopped] }),
+      http.delete(`*/api/queue/jobs/${jobId}`, () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments' });
+
+    await user.click(await screen.findByRole('button', { name: 'Delete resnet-baseline from the list' }));
+
+    expect(await screen.findByText(/was removed from your list/)).toBeInTheDocument();
+    expect(deleted).toBe(true);
   });
 
   it('derives_a_safe_checkpoint_folder', () => {

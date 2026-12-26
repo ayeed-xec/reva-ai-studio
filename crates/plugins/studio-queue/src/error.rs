@@ -63,6 +63,7 @@ impl QueueError {
                     | Refusal::WindowTooSmall { .. }
                     | Refusal::WindowEndsSooner { .. } => "needs_whole_gpu_window",
                     Refusal::FolderBusy { .. } => "checkpoint_folder_busy",
+                    Refusal::NeedsGpuTime { .. } => "needs_gpu_time",
                     _ => "window_not_allowed",
                 },
                 refusal.to_string(),

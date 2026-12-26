@@ -50,7 +50,7 @@ export default function StudentVersionsPage() {
                         className="text-sm font-medium text-action"
                         to={`/notebooks/${labId}/students/${studentId}/versions/${version.id}`}
                       >
-                        Open<span className="sr-only"> the version from {savedAt(version)}</span>
+                        Open <span className="sr-only">the version from {savedAt(version)}</span>
                       </Link>
                     ),
                   },
