@@ -76,7 +76,7 @@ gpus = [
 ]
 
 [plugins]
-enabled = ["chat", "monitoring", "people", "releases", "admin", "labs", "gateway", "notifications", "notebooks", "access", "clusterops", "grading", "booking", "finetune", "queue", "datasets", "insights", "kaggle", "planner"]
+enabled = ["chat", "monitoring", "people", "releases", "admin", "labs", "gateway", "notifications", "notebooks", "access", "clusterops", "grading", "booking", "finetune", "queue", "datasets", "insights", "kaggle", "planner", "models"]
 
 [grading]
 adapter = "service"
@@ -145,6 +145,16 @@ image = "ghcr.io/ayeed-xec/reva-gpu-session:1.0.0-rc.1@sha256:2459f1671ff2422bfa
 command = ["start-session"]
 memory_mib = 16384
 stop_grace_seconds = 120
+
+[models]
+root = "/var/lib/reva-studio/models"
+claim = "researcher-models"
+namespace = "reva-finetune"
+engine_image = "ghcr.io/ayeed-xec/reva-vllm-qwen4@sha256:5d69309e5067a00e3696fec66a9537bdf3deee504ea5e827c1e92051a18cd009"
+copy_image = "ghcr.io/ayeed-xec/reva-helper:1.0.0-rc.1@sha256:f1fed5a81f96f7c3b45bd010f536802a99021d77b3fbe3e94bf402731f98e37a"
+quota_gib = 200
+max_model_gib = 60
+share_gib = 48
 
 [finetune]
 namespace = "reva-finetune"
