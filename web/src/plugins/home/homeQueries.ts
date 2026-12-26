@@ -29,7 +29,11 @@ export const homeQueries = {
   assignedLabs: homeQuery('assigned-labs', () => answerOf(studioApi.GET('/api/labs/assigned'))),
   myGrants: homeQuery('my-grants', () => answerOf(studioApi.GET('/api/people/grants/mine'))),
   myGrades: homeQuery('my-grades', () => answerOf(studioApi.GET('/api/grading/my/assignments'))),
-  researchBoard: homeQuery('research-board', () => answerOf(studioApi.GET('/api/booking/researcher/board'))),
+  researchBoard: queryOptions({
+    queryKey: ['booking', 'researcher', 'board'],
+    queryFn: () => answerOf(studioApi.GET('/api/booking/researcher/board')),
+    retry: false,
+  }),
   myJobs: homeQuery('my-jobs', () => answerOf(studioApi.GET('/api/queue/board'))),
   myRuns: homeQuery('my-runs', () => answerOf(studioApi.GET('/api/finetune/runs'))),
   insights: homeQuery('insights', () =>
