@@ -15,7 +15,7 @@ mod windows;
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use studio_compute::provider::ComputeProvider;
 use studio_plugin::{JobHandler, NavEntry, Permission, Plugin, Routes};
 use studio_ports::datasets::DatasetLibrary;
@@ -73,6 +73,7 @@ impl Plugin for Queue {
         Routes::new()
             .route("/board", SUBMIT, get(http::board).layer(desk.clone()))
             .route("/jobs", SUBMIT, post(http::submit).layer(desk.clone()))
+            .route("/jobs/{id}", SUBMIT, delete(http::delete))
             .route(
                 "/jobs/{id}/stop",
                 SUBMIT,

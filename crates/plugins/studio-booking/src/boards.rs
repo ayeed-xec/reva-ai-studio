@@ -56,6 +56,7 @@ pub async fn holder_overview(
         .map(|slot| slot.end())
         .max()
         .unwrap_or(now);
+    crate::reconcile::seed_slices(desk, db, now).await?;
     let all_slices = store::slices_in_service(db).await?;
     let switches = lending::switches(db).await?;
     let needed = size_needed(&desk.settings.slices, pool).map_or(0, |size| i32::from(size.get()));

@@ -2,12 +2,18 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use sqlx::PgPool;
+use std::num::NonZeroU32;
+
+use studio_booking::domain::cards::{Card, Size};
+use studio_booking::domain::names::{Minutes, Pool};
+use studio_booking::grants::GrantBalance;
 use studio_booking::sessions::SessionTemplate;
 use studio_compute::names::ResourceName;
 use studio_compute::provider::ComputeProvider;
-use studio_finetune::booking::{Booking, BookingId, Bookings, BookingsError};
+use studio_finetune::booking::{BookedSlice, Booking, BookingId, Bookings, BookingsError};
 use studio_models::booking as models;
 use studio_plugin::UserId;
+use studio_ports::gpu::GpuDevice;
 use studio_queue::bookings::{BookedShares, BookingsUnavailable};
 use time::OffsetDateTime;
 
@@ -16,6 +22,8 @@ use crate::store;
 pub struct PgBookings {
     pool: PgPool,
     sessions: Option<(Arc<dyn ComputeProvider>, SessionTemplate)>,
+    cards: Vec<Card>,
+    grants: Option<Arc<dyn GrantBalance>>,
 }
 
 impl PgBookings {
@@ -23,7 +31,21 @@ impl PgBookings {
         Self {
             pool,
             sessions: None,
+            cards: Vec::new(),
+            grants: None,
         }
+    }
+
+    #[must_use]
+    pub fn spending(mut self, grants: Arc<dyn GrantBalance>) -> Self {
+        self.grants = Some(grants);
+        self
+    }
+
+    #[must_use]
+    pub fn lending(mut self, cards: Vec<Card>) -> Self {
+        self.cards = cards;
+        self
     }
 
     #[must_use]
@@ -40,7 +62,10 @@ impl PgBookings {
 #[async_trait]
 impl Bookings for PgBookings {
     async fn booking(&self, id: BookingId) -> Result<Option<Booking>, BookingsError> {
-        store::booking(&self.pool, id).await
+        match store::booking(&self.pool, id).await? {
+            Some(booking) => Ok(Some(booking)),
+            None => store::card_booking(&self.pool, &self.cards, id).await,
+        }
     }
 
     async fn active_for(
@@ -48,7 +73,10 @@ impl Bookings for PgBookings {
         holder: UserId,
         now: OffsetDateTime,
     ) -> Result<Vec<Booking>, BookingsError> {
-        store::active_for(&self.pool, holder, now).await
+        let mut found = store::active_for(&self.pool, holder, now).await?;
+        found.extend(store::card_bookings_for(&self.pool, &self.cards, holder, now).await?);
+        found.sort_by_key(|booking| booking.starts_at);
+        Ok(found)
     }
 
     async fn close_session(&self, id: BookingId) -> Result<(), BookingsError> {
@@ -78,6 +106,36 @@ impl BookedShares for PgBookings {
     ) -> Result<u32, BookingsUnavailable> {
         store::booked_between(&self.pool, resource, from, to).await
     }
+
+    async fn gpu_minutes_left(&self, holder: uuid::Uuid) -> Result<u32, BookingsUnavailable> {
+        let Some(grants) = &self.grants else {
+            return Ok(0);
+        };
+        let mut connection = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|error| BookingsUnavailable(error.to_string()))?;
+        studio_booking::service::minutes_left(
+            grants.as_ref(),
+            &mut connection,
+            UserId::from_uuid(holder),
+            Pool::Researcher,
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .map(Minutes::get)
+        .map_err(|error| BookingsUnavailable(error.to_string()))
+    }
+}
+
+pub fn card_slice(card: &Card, size: Size) -> Result<BookedSlice, Box<dyn std::error::Error>> {
+    Ok(BookedSlice {
+        label: card.id.to_string(),
+        device: GpuDevice::whole(card.node.clone(), u32::from(card.gpu_index)),
+        resource: ResourceName::new(size.resource())?,
+        memory_gib: NonZeroU32::try_from(u32::from(size.gb()))?,
+    })
 }
 
 fn for_models(booking: Booking) -> models::Booking {

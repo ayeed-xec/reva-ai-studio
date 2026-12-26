@@ -35,4 +35,17 @@ describe('booking a share of a GPU card', () => {
     expect(screen.getByText('Not available in the days open for booking')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use that time' })).toBeEnabled();
   });
+
+  it('says_how_to_see_sizes_and_limits_the_times_to_half_hours_from_thirty_minutes_ahead', () => {
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <CardBooking />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('Choose From and Until to see which sizes are free then.')).toBeInTheDocument();
+    const from = screen.getByLabelText('From');
+    expect(from).toHaveAttribute('step', '1800');
+    expect(new Date(from.getAttribute('min') ?? '').getTime()).toBeGreaterThan(Date.now() + 29 * 60 * 1000);
+  });
 });

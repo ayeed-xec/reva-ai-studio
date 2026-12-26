@@ -41,6 +41,10 @@ export function stopJob(id: string): Promise<void> {
   return completed(studioApi.POST('/api/queue/jobs/{id}/stop', { params: { path: { id } } }));
 }
 
+export function deleteJob(id: string): Promise<void> {
+  return completed(studioApi.DELETE('/api/queue/jobs/{id}', { params: { path: { id } } }));
+}
+
 export function resumeJob(id: string): Promise<void> {
   return completed(studioApi.POST('/api/queue/jobs/{id}/resume', { params: { path: { id } } }));
 }

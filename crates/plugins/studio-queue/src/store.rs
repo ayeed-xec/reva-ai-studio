@@ -170,6 +170,21 @@ pub(crate) async fn tracked_job(
     .await
 }
 
+pub(crate) async fn delete_ended_job(
+    executor: impl PgExecutor<'_>,
+    id: JobId,
+    owner: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let deleted = sqlx::query(
+        "DELETE FROM queue_jobs WHERE id = $1 AND owner_id = $2 AND state NOT IN ('waiting', 'running')",
+    )
+    .bind(id.as_uuid())
+    .bind(owner)
+    .execute(executor)
+    .await?;
+    Ok(deleted.rows_affected() == 1)
+}
+
 pub(crate) async fn admitted_live_jobs(
     executor: impl PgExecutor<'_>,
 ) -> Result<Vec<TrackedJob>, sqlx::Error> {
